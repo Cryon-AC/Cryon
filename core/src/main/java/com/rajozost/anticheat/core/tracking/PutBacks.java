@@ -274,11 +274,6 @@ public final class PutBacks {
         return possible;
     }
 
-    /** With {@link #possible}: its move fits that better than going on, and ends within a block of there. */
-    public boolean closer() {
-        return closer;
-    }
-
     /**
      * With {@link #possible}: out of a block it dug, which the server held there. Else out of one it clicked, which
      * brought it back only if the server holds a block around {@link #fromX}, {@link #fromY}, {@link #fromZ}.

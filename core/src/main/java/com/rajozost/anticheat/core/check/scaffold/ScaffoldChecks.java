@@ -2,10 +2,10 @@ package com.rajozost.anticheat.core.check.scaffold;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.CheckFamily;
+import com.rajozost.anticheat.core.check.ClickFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.MouseStep;
+import com.rajozost.anticheat.core.check.LookReturns;
 import com.rajozost.anticheat.core.check.PoseClicks;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
@@ -19,7 +19,6 @@ import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
-import com.rajozost.anticheat.geometry.Vec3;
 
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.function.Supplier;
@@ -28,16 +27,10 @@ import java.util.function.Supplier;
  * ScaffoldA, ScaffoldB and ScaffoldC: block clicks ({@code C08} with a face) whose target the 1.8.9 client could not
  * have picked. See {@code docs/checks/scaffold.md}.
  */
-public final class ScaffoldChecks extends CheckFamily
+public final class ScaffoldChecks extends ClickFamily
         implements PlayerContext.PlaceListener, PlayerContext.TickListener {
 
-    static final int MAX_PENDING = 8;
-    public static final double SURVIVAL_REACH = 4.5D;
-    public static final double CREATIVE_REACH = 5.0D;
-    /** Float rounding of the eye and hit point (every trig variant is tried exactly, see {@link #rays}). */
-    static final double NUMERIC_SLACK = 0.01D;
     private static final double CUBE = 1.0D / 16.0D;
-    private static final double MAX_EXPANSION = 3.0D;
     private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D};
     private static final CheckType[] TYPES = {CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C,
             CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F,
@@ -66,13 +59,6 @@ public final class ScaffoldChecks extends CheckFamily
     private static final int SNAP_WAIT = MAX_PLATEAU + 1;
     /** Ticks before the click that are read: the held look may start at t-3, after a turn and one calm tick. */
     private static final int SNAP_BACK = MAX_PLATEAU + 2;
-    private static final int RING = 32;
-    /** ScaffoldI: the excursion turned at least this far (yaw, degrees) from the look it returned to; margin adds. */
-    public static final double RETURN_YAW_MIN = 30.0D;
-    /** ScaffoldI: ... and at least this far in pitch (degrees); margin adds. */
-    public static final double RETURN_PITCH_MIN = 10.0D;
-    /** ScaffoldI: the look before the click lies at most this many ticks before the return (less than RING). */
-    static final int RETURN_WINDOW = 30;
     /** ScaffoldE: the previous click's look from this eye misses this click's 1/16 cell by at least this (blocks). */
     public static final double ANCHOR_SHIFT = 3.0D / 16.0D;
     /** ScaffoldE: two hit points (block-relative, on the face) are the same point within this (blocks, per axis). */
@@ -82,78 +68,33 @@ public final class ScaffoldChecks extends CheckFamily
     /** ScaffoldE: judged repeats in a row before a repeat is evidence (the third click on the same cell). */
     static final int ANCHOR_RUN = 2;
 
-
     private final Aabb cube = new Aabb();
     private final Aabb grown = new Aabb();
-    private final Aabb scratch = new Aabb();
-    private final Vec3 look = new Vec3();
-    /** The client's release: eye heights, look formula and pick rotations ({@link BlockPick}). */
-    private final BlockPick pick = new BlockPick();
-    private final float[] yaws = new float[BlockPick.MAX_ROTATIONS];
-    private final float[] pitches = new float[BlockPick.MAX_ROTATIONS];
-    private int rotations;
-    /** 1.13+ clicks only a lower pose's eye explains, waiting for the main thread; made with the first one. */
-    private volatile PoseClicks poseClicks;
-    /** The eyes looked from: those of {@link #ownEyes}, or the one of {@link #lowerEye}. */
-    private double[] heights = new double[0];
-    private int eyeFrom;
-    private int eyeTo;
-    private final double[] oneEye = new double[1];
-    /** The client may have been sprinting, so swimming; {@link #lowers}: the world tells which lower poses it can have had. */
-    private final boolean[] maySwim = new boolean[MAX_PENDING];
-    private final boolean[] lowers = new boolean[MAX_PENDING];
     /** A click of this span was picked with the previous flying packet's look (1.11+): in a skipped tick. */
     private boolean pickedIdle;
 
     private int pendingFace = -1;
-    private int pending;
-    private final int[] blockX = new int[MAX_PENDING];
-    private final int[] blockY = new int[MAX_PENDING];
-    private final int[] blockZ = new int[MAX_PENDING];
     private final int[] faces = new int[MAX_PENDING];
     private final int[] cursorX = new int[MAX_PENDING];
     private final int[] cursorY = new int[MAX_PENDING];
     private final int[] cursorZ = new int[MAX_PENDING];
-    private final double[] eyeX = new double[MAX_PENDING];
-    private final double[] eyeBaseY = new double[MAX_PENDING];
-    private final double[] eyeZ = new double[MAX_PENDING];
-    private final double[] eyeLow = new double[MAX_PENDING];
-    private final double[] eyeHigh = new double[MAX_PENDING];
-    /** The eye heights each click may have been picked from, lowest first ({@link BlockPick#eyes}). */
-    private final double[] eyeHeights = new double[MAX_PENDING * BlockPick.MAX_EYES];
-    private final int[] eyeCount = new int[MAX_PENDING];
-    private final double[] slack = new double[MAX_PENDING];
-    private final float[] prevYaw = new float[MAX_PENDING];
-    private final float[] prevPitch = new float[MAX_PENDING];
-    private final float[] tickYaw = new float[MAX_PENDING];
-    private final float[] tickPitch = new float[MAX_PENDING];
-    private final double[] reach = new double[MAX_PENDING];
 
-    // ScaffoldD: the look of the last RING ticks and the clicks waiting for their return.
+    // ScaffoldD: the look of the last LookReturns.RING ticks and the clicks waiting for their return.
     private long tick;
-    private final float[] ringYaw = new float[RING];
-    private final float[] ringPitch = new float[RING];
-    private final boolean[] ringBlind = new boolean[RING];
+    /** The looks of the last ticks (ScaffoldD, I) and the clicks in them (I). */
+    private final LookReturns returns = new LookReturns();
     /** The skipped ticks counted in {@link #maxTicks}, and those ScaffoldB's clicks were picked in. */
     private final SkipClock skips = new SkipClock();
     private final SkipClock pickSkips = new SkipClock();
     /** The most client ticks so far: one per flying packet plus the ticks each span may have skipped. */
     private long maxTicks;
     /** {@link #maxTicks} at each ring tick. */
-    private final long[] ringMaxTicks = new long[RING];
-    /** ScaffoldI: a block click in this tick that no return has covered yet. */
-    private final boolean[] ringClick = new boolean[RING];
-    /** ScaffoldI: the last tick with a block click (a return is looked for while it lies in the window). */
-    private long lastClickTick = Long.MIN_VALUE / 2;
+    private final long[] ringMaxTicks = new long[LookReturns.RING];
     private long returnsJudged;
     private final long[] snapTicks = new long[MAX_PENDING];
     private int snapCount;
 
     // ScaffoldE: the last click with a known look.
-    private float hitYaw;
-    private float hitPitch;
-    private int hitTrig;
-    private int hitEye;
     /** ScaffoldE: the hit point of the judged click on its face, block-relative (two tangent axes). */
     private double pointU;
     private double pointV;
@@ -176,8 +117,6 @@ public final class ScaffoldChecks extends CheckFamily
     private long snapsJudged;
     private long anchorsJudged;
 
-    /** ScaffoldI: the player's mouse step. */
-    private final MouseStep mouse = new MouseStep();
     private volatile long clicksJudged;
     private volatile long facesJudged;
 
@@ -219,38 +158,17 @@ public final class ScaffoldChecks extends CheckFamily
             return;
         }
         // State at arrival: the eye of the previous tick and its rotation, before this tick's flying packet.
-        int i = pending++;
-        blockX[i] = x;
-        blockY[i] = y;
-        blockZ[i] = z;
+        int i = keep(player, x, y, z, player.gameMode().possibly(GameModeTracker.CREATIVE));
         faces[i] = face;
         cursorX[i] = cx;
         cursorY[i] = cy;
         cursorZ[i] = cz;
-        eyeX[i] = self.baseX();
-        eyeBaseY[i] = self.baseY();
-        eyeZ[i] = self.baseZ();
-        pick.follow(player);
-        // A 1.8 server's world tells whether the client can have swum or had no room for its pose (PoseClicks).
-        lowers[i] = pick.modern() && player.modernSelf() == null;
-        maySwim[i] = pick.maySwim(player);
-        int eyes = lowers[i] ? pick.uprightEyes(player, eyeHeights, i * BlockPick.MAX_EYES)
-                : pick.eyes(player, eyeHeights, i * BlockPick.MAX_EYES);
-        eyeCount[i] = eyes;
-        eyeLow[i] = eyeHeights[i * BlockPick.MAX_EYES];
-        eyeHigh[i] = eyeHeights[i * BlockPick.MAX_EYES + eyes - 1];
-        slack[i] = pick.positionSlack(self) + NUMERIC_SLACK;
         double lying = lowers[i] ? pick.lowerEye(SwimPose.LYING) : Double.NaN;
-        if (pick.insideHits() && eyeInBlock(i, slack[i], lying < eyeLow[i] ? lying : eyeLow[i])) {
+        if (pick.insideHits() && eyeInBlock(i, slack[i], lying < lowestEye(i) ? lying : lowestEye(i))) {
             // 1.14+: a pick that starts inside the block hits it there (VoxelShape.clip, "inside"), off every face.
             insideClicks.set(insideNext, blockKey(x, y, z));
             insideNext = (insideNext + 1) & (INSIDE_KEPT - 1);
         }
-        prevYaw[i] = self.yaw();
-        prevPitch[i] = self.pitch();
-        tickYaw[i] = self.tickYaw();
-        tickPitch[i] = self.tickPitch();
-        reach[i] = player.gameMode().possibly(GameModeTracker.CREATIVE) ? CREATIVE_REACH : SURVIVAL_REACH;
         // ScaffoldD: the flying packet that ends this click's tick is tick + 1; one entry per tick.
         long clickTick = tick + 1;
         if (snapCount < MAX_PENDING && (snapCount == 0 || snapTicks[snapCount - 1] != clickTick)) {
@@ -262,9 +180,7 @@ public final class ScaffoldChecks extends CheckFamily
     public void onClientTick(PlayerContext player, long nanos) {
         boolean skipping = player.skipsTicks();
         long now = ++tick;
-        int slot = (int) (now & (RING - 1));
-        ringYaw[slot] = player.self().yaw();
-        ringPitch[slot] = player.self().pitch();
+        int slot = (int) (now & (LookReturns.RING - 1));
         // A client that skips idle ticks (1.9-1.21.1): the span may hold ticks without a packet, which did not turn.
         int gap = 0;
         int pickGap = 0;
@@ -276,16 +192,13 @@ public final class ScaffoldChecks extends CheckFamily
         }
         maxTicks += 1L + gap;
         ringMaxTicks[slot] = maxTicks;
-        ringBlind[slot] = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick()
+        boolean blind = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick()
                 || player.selfPossiblyRiding();
-        if (ringBlind[slot]) {
+        returns.add(now, player.self().yaw(), player.self().pitch(), blind);
+        if (blind) {
             // Teleport, respawn, world change, camera or vehicle: E and G never chain a click across it, clicked or not.
             anchorValid = false;
             anchorRun = 0;
-        } else {
-            int prev = (int) ((now - 1) & (RING - 1));
-            mouse.sample(now, ringYaw[prev], ringPitch[prev], now >= 2 && !ringBlind[prev], ringYaw[slot],
-                    ringPitch[slot]);
         }
         if (poseClicks != null) {
             judgeAnswered(player);
@@ -296,7 +209,7 @@ public final class ScaffoldChecks extends CheckFamily
         int n = pending;
         pending = 0;
         pendingFace = -1;
-        judgeReturn(player, now, n > 0 && !ringBlind[slot]);
+        judgeReturn(player, now, n > 0 && !blind);
         if (n == 0 || player.camera().cameraAwayThisTick()) {
             if (skipping) {
                 pickSkips.settle(player);
@@ -349,12 +262,12 @@ public final class ScaffoldChecks extends CheckFamily
                 continue;
             }
             // The window t-4 .. t+4 must still be in the ring and its looks the client's own.
-            if (t - SNAP_BACK < 1 || now - (t - SNAP_BACK) >= RING) {
+            if (t - SNAP_BACK < 1 || now - (t - SNAP_BACK) >= LookReturns.RING) {
                 continue;
             }
             boolean blind = false;
             for (long j = t - SNAP_BACK; j <= t + SNAP_WAIT && !blind; j++) {
-                blind = ringBlind[(int) (j & (RING - 1))];
+                blind = returns.blind(j);
             }
             if (blind) {
                 continue;
@@ -366,8 +279,7 @@ public final class ScaffoldChecks extends CheckFamily
                 continue;
             }
             fail(player, D, s, snap, 1.0D, String.format("turned %.0f deg to a block for the click and back the next "
-                    + "tick (yaw %.1f, pitch %.1f)", snap, ringYaw[(int) (t & (RING - 1))],
-                    ringPitch[(int) (t & (RING - 1))]));
+                    + "tick (yaw %.1f, pitch %.1f)", snap, returns.yaw(t), returns.pitch(t)));
         }
         snapCount = kept;
     }
@@ -388,7 +300,7 @@ public final class ScaffoldChecks extends CheckFamily
                 if (m < min || m <= best) {
                     continue;
                 }
-                if (ringMaxTicks[(int) (e + 1 & (RING - 1))] - ringMaxTicks[(int) (s & (RING - 1))] > MAX_PLATEAU) {
+                if (ringMaxTicks[(int) (e + 1 & (LookReturns.RING - 1))] - ringMaxTicks[(int) (s & (LookReturns.RING - 1))] > MAX_PLATEAU) {
                     continue; // ticks without a packet may have held the look longer than its packets show
                 }
                 double drift = m * PLATEAU_SHARE;
@@ -406,107 +318,34 @@ public final class ScaffoldChecks extends CheckFamily
 
     /** Angle in degrees between the looks of ticks {@code a} and {@code b} (yaw wrapped, then with pitch). */
     private double angle(long a, long b) {
-        int i = (int) (a & (RING - 1));
-        int j = (int) (b & (RING - 1));
-        double dy = (ringYaw[j] - ringYaw[i]) % 360.0D;
+        double dy = (returns.yaw(b) - returns.yaw(a)) % 360.0D;
         if (dy > 180.0D) {
             dy -= 360.0D;
         } else if (dy < -180.0D) {
             dy += 360.0D;
         }
-        double dp = ringPitch[j] - ringPitch[i];
+        double dp = returns.pitch(b) - returns.pitch(a);
         return Math.sqrt(dy * dy + dp * dp);
     }
 
     // ---- ScaffoldI: the exact look back after the click ---------------------------------------------------------
 
-    /**
-     * At the first tick of a new look, looks back up to {@link #RETURN_WINDOW} ticks for the nearest tick with the
-     * same yaw and pitch, bit for bit. If the look turned at least {@link #RETURN_YAW_MIN} degrees in yaw and
-     * {@link #RETURN_PITCH_MIN} in pitch away from it in between, and a block click came in between (up to the
-     * return's own tick, whose {@code C08} arrived before the flying packet that returned), the client went
-     * back to exactly the look it left: silent rotations that hand the camera's own look back after the click. A hand
-     * that turns away and back moves the mouse by another count of steps in at least one axis (and a float sum of
-     * the steps there and back is not always the start again). A return a hand with this
-     * mouse step makes now and then counts only with another one ({@link MouseStep#returnWeight}). A click no return
-     * covered within the window passes.
-     * O({@value #RETURN_WINDOW}) on a tick that changed the look while a click lies in the window, no allocation.
-     */
+    /** A block click between a look and the exact way back to it ({@link LookReturns}). One no return covered passes. */
     private void judgeReturn(PlayerContext player, long now, boolean click) {
-        int slot = (int) (now & (RING - 1));
-        ringClick[slot] = click;
-        if (click) {
-            lastClickTick = now;
-        }
-        long expired = now - RETURN_WINDOW;
-        if (expired >= 1 && ringClick[(int) (expired & (RING - 1))]) {
-            // The look before this click would now lie beyond the window: no return covers it any more.
-            ringClick[(int) (expired & (RING - 1))] = false;
-            returnsJudged++;
-            pass(I, settings(CheckType.SCAFFOLD_I));
-        }
-        if (now < 2 || ringBlind[slot] || now - lastClickTick >= RETURN_WINDOW) {
-            return;
-        }
-        float yaw = ringYaw[slot];
-        float pitch = ringPitch[slot];
-        int prev = (int) ((now - 1) & (RING - 1));
-        if (ringYaw[prev] == yaw && ringPitch[prev] == pitch) {
-            return;
-        }
-        // A click in this tick counts: its C08 came before the flying packet that returned (a module that places
-        // after its turned flying packet).
-        boolean clicked = click;
-        long home = -1L;
-        long first = Math.max(1L, now - RETURN_WINDOW);
-        for (long j = now - 1; j >= first; j--) {
-            int q = (int) (j & (RING - 1));
-            if (ringBlind[q]) {
-                return;
-            }
-            if (ringYaw[q] == yaw && ringPitch[q] == pitch) {
-                home = j;
-                break;
-            }
-            clicked |= ringClick[q];
-        }
-        if (home < 0L || !clicked) {
-            return;
-        }
-        // Rare from here on (an exact return over a click): how far the excursion turned.
-        double devYaw = 0.0D;
-        double devPitch = 0.0D;
-        for (long j = home + 1; j < now; j++) {
-            int q = (int) (j & (RING - 1));
-            double dy = (double) ringYaw[q] - yaw;
-            if (dy >= 180.0D || dy < -180.0D) {
-                dy -= 360.0D * Math.floor((dy + 180.0D) / 360.0D);
-            }
-            devYaw = Math.max(devYaw, Math.abs(dy));
-            devPitch = Math.max(devPitch, Math.abs(ringPitch[q] - pitch));
-        }
         CheckSettings s = settings(CheckType.SCAFFOLD_I);
-        if (devYaw < RETURN_YAW_MIN + s.margin || devPitch < RETURN_PITCH_MIN + s.margin) {
-            return;
+        if (returns.click(now, click)) {
+            returnsJudged++;
+            pass(I, s);
         }
-        int covered = 0;
-        for (long k = home + 1; k <= now; k++) {
-            int c = (int) (k & (RING - 1));
-            covered += ringClick[c] ? 1 : 0;
-            ringClick[c] = false;
-        }
+        int covered = returns.covered(now, s.margin);
         returnsJudged += covered;
-        if (!s.enabled) {
+        if (covered == 0 || !s.enabled) {
             return;
         }
-        double chance = mouse.returnChance(devYaw, devPitch);
-        double weight = mouse.returnWeight(now, chance);
-        if (weight == 0.0D) {
-            return; // a coarse mouse comes back like this now and then: evidence only with another one
+        double weight = returns.weight(now);
+        if (weight > 0.0D) {
+            fail(player, I, s, 0.0D, weight, returns.describe(now, "block click(s)"));
         }
-        fail(player, I, s, 0.0D, weight, String.format("turned %.1f/%.1f deg (yaw/pitch) away for %d block click(s) and "
-                + "came back to the exact look of %d ticks before (yaw %.4f, pitch %.4f, mouse step at most %.3f, "
-                + "chance %.5f)", devYaw, devPitch, covered, now - home, yaw, pitch, mouse.bound(), chance));
     }
 
     // ---- ScaffoldE: the same point of every new block -------------------------------------------------------------
@@ -584,7 +423,7 @@ public final class ScaffoldChecks extends CheckFamily
      */
     private boolean eyeKnown(int i) {
         return eyeCount[i] == 1
-                || eyeCount[i] == 2 && hitEye == 1 && eyeLow[i] == BlockPick.SWIM_EYE_HEIGHT;
+                || eyeCount[i] == 2 && hitEye == 1 && lowestEye(i) == BlockPick.SWIM_EYE_HEIGHT;
     }
 
     /**
@@ -683,14 +522,14 @@ public final class ScaffoldChecks extends CheckFamily
     private boolean eyeInBlock(int i, double sl, double low) {
         return eyeX[i] > blockX[i] - sl && eyeX[i] < blockX[i] + 1 + sl
                 && eyeZ[i] > blockZ[i] - sl && eyeZ[i] < blockZ[i] + 1 + sl
-                && eyeBaseY[i] + eyeHigh[i] > blockY[i] - sl && eyeBaseY[i] + low < blockY[i] + 1 + sl;
+                && eyeBaseY[i] + highestEye(i) > blockY[i] - sl && eyeBaseY[i] + low < blockY[i] + 1 + sl;
     }
 
     /** ScaffoldA: how far the eye is behind the clicked face's plane, or 0. */
     private void judgeFace(PlayerContext player, int i, CheckSettings s) {
-        double high = eyeBaseY[i] + eyeHigh[i];
+        double high = eyeBaseY[i] + highestEye(i);
         double sl = slack[i] + s.margin;
-        if (eyeInBlock(i, sl, eyeLow[i])) {
+        if (eyeInBlock(i, sl, lowestEye(i))) {
             // The eye may be inside the clicked block: the ray then starts inside it and leaves through any face.
             pass(0, s);
             return;
@@ -698,7 +537,7 @@ public final class ScaffoldChecks extends CheckFamily
         double behind;
         switch (faces[i]) {
             case 0: // down: the ray comes from below
-                behind = eyeBaseY[i] + eyeLow[i] - cube.maxY;
+                behind = eyeBaseY[i] + lowestEye(i) - cube.maxY;
                 break;
             case 1: // up
                 behind = cube.minY - high;
@@ -740,7 +579,7 @@ public final class ScaffoldChecks extends CheckFamily
     /** ScaffoldB: no candidate ray passes through the hit point. */
     private boolean judgeRay(PlayerContext player, int i, float curYaw, float curPitch, boolean idlePossible,
                              CheckSettings s) {
-        if (eyeInBlock(i, slack[i] + s.margin, eyeLow[i])) {
+        if (eyeInBlock(i, slack[i] + s.margin, lowestEye(i))) {
             // Head inside the clicked block (suffocating, glitched into a wall): the pick starts inside it, where a
             // position off by the omitted-move radius moves the exit point along the face. Not judged.
             return false;
@@ -749,7 +588,7 @@ public final class ScaffoldChecks extends CheckFamily
         rotations = pick.rotations(prevYaw[i], prevPitch[i], curYaw, curPitch, tickYaw[i], tickPitch[i],
                 idlePossible, yaws, pitches);
         ownEyes(i);
-        if (rays(i, false) == 0.0D) {
+        if (rays(i, grown, false) == 0.0D) {
             // From 1.11 only a tick without a flying packet picks with the look before this packet's.
             // From 1.21.11 its yaw alone goes with every pick.
             pickedIdle |= idlePossible && !pick.headYaw()
@@ -760,7 +599,7 @@ public final class ScaffoldChecks extends CheckFamily
         if (!s.enabled) {
             pass(1, s);
         } else {
-            double miss = rays(i, true);
+            double miss = rays(i, grown, true);
             int pose = lowerPose(i, slack[i] + s.margin);
             if (pose != SwimPose.OWN) {
                 ask(player, i, 1, pose, miss);
@@ -774,33 +613,13 @@ public final class ScaffoldChecks extends CheckFamily
 
     // ---- ScaffoldA-C, 1.9+: clicks only the eye of a lower pose explains ----------------------------------------------
 
-    /** Looks from the eyes of the poses the client's packets say. */
-    private void ownEyes(int i) {
-        heights = eyeHeights;
-        eyeFrom = i * BlockPick.MAX_EYES;
-        eyeTo = eyeFrom + eyeCount[i];
-    }
-
-    /** Looks from the eye of {@code pose} instead. False if the client has no such pose below those. */
-    private boolean lowerEye(int i, int pose) {
-        double height = lowers[i] ? pick.lowerEye(pose) : Double.NaN;
-        if (!(height < eyeLow[i])) {
-            return false;
-        }
-        oneEye[0] = height;
-        heights = oneEye;
-        eyeFrom = 0;
-        eyeTo = 1;
-        return true;
-    }
-
     /**
      * The first lower pose from whose eye a candidate ray enters {@link #grown}, or whose eye may be inside the clicked
      * block, {@code sl} grown; {@link SwimPose#OWN} if there is none.
      */
     private int lowerPose(int i, double sl) {
         for (int p = SwimPose.CROUCHED; p <= SwimPose.LYING; p++) {
-            if (lowerEye(i, p) && (eyeInBlock(i, sl, oneEye[0]) || rays(i, false) == 0.0D)) {
+            if (lowerEye(i, p) && (eyeInBlock(i, sl, oneEye[0]) || rays(i, grown, false) == 0.0D)) {
                 return p;
             }
         }
@@ -812,15 +631,11 @@ public final class ScaffoldChecks extends CheckFamily
      * main thread looks whether the client can have had that pose. Neither a pass nor a failure if too many already wait.
      */
     private void ask(PlayerContext player, int i, int check, int pose, double miss) {
-        PoseClicks clicks = poseClicks;
-        if (clicks == null) {
-            poseClicks = clicks = new PoseClicks();
-        }
-        int slot = clicks.add(eyeX[i], eyeBaseY[i], eyeZ[i], slack[i] - NUMERIC_SLACK, pick.poseNeeded(pose), maySwim[i],
-                player.latency().ackedSequence());
+        int slot = askPose(i, pose, player.latency().ackedSequence());
         if (slot < 0) {
             return;
         }
+        PoseClicks clicks = poseClicks;
         clicks.check[slot] = check;
         clicks.miss[slot] = miss;
         clicks.blockX[slot] = blockX[i];
@@ -868,39 +683,6 @@ public final class ScaffoldChecks extends CheckFamily
                         clicks.blockZ[k], miss));
             }
         }
-    }
-
-    /**
-     * Over every eye height and candidate rotation: 0 if a ray enters {@link #grown}; otherwise, with {@code measure},
-     * the smallest further expansion that lets one in (else {@link #MAX_EXPANSION}).
-     */
-    private double rays(int i, boolean measure) {
-        double best = MAX_EXPANSION;
-        int formula = pick.lookFormula();
-        // The highest eye first: ScaffoldE goes on with the one found.
-        for (int e = eyeTo - 1; e >= eyeFrom; e--) {
-            double ey = eyeBaseY[i] + heights[e];
-            for (int r = 0; r < rotations; r++) {
-                // Vanilla table, OptiFine Fast Math (up to 3.2E-3 rad off) and accurate sine, each exact.
-                for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
-                    LookVector.variant(formula, trig, yaws[r], pitches[r], look);
-                    if (!measure) {
-                        if (Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y, look.z, grown)
-                                != Intersections.MISS) {
-                            hitYaw = yaws[r];
-                            hitPitch = pitches[r];
-                            hitTrig = trig;
-                            hitEye = e - eyeFrom;
-                            return 0.0D;
-                        }
-                    } else {
-                        best = Math.min(best, Intersections.requiredExpansion(eyeX[i], ey, eyeZ[i], look.x,
-                                look.y, look.z, grown, MAX_EXPANSION, 1.0e-3D, scratch));
-                    }
-                }
-            }
-        }
-        return best;
     }
 
     /** ScaffoldC: the hit point lies beyond the block reach from both eye heights. */

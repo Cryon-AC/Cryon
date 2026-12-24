@@ -241,10 +241,6 @@ public final class NukerChecks extends CheckFamily implements PlayerContext.DigL
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.NUKER_A || type == CheckType.NUKER_B || type == CheckType.NUKER_C;
-    }
-
     /** NukerB: digs whose block was certain on the client. */
     public long airJudged() {
         return airJudged;

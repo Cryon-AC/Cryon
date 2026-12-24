@@ -70,8 +70,8 @@ public final class CheckMenu implements Listener {
         this.plugin = plugin;
         this.checks = checks;
         this.checkPages = new CheckPages(this, checks);
-        this.bulkPage = new BulkPage(this, checks);
-        this.shieldPage = new ShieldPage(this, checks);
+        this.bulkPage = new BulkPage(checks);
+        this.shieldPage = new ShieldPage(checks);
         this.settingsPages = new SettingsPages(this, checks);
         this.playerPages = new PlayerPages(this, checks);
     }

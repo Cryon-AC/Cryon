@@ -324,17 +324,8 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
 
     // ---- for /ac info and tests ------------------------------------------------------------------------------------
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.ANCHORAURA_A;
-    }
-
     /** Anchors placed, charged and set off whose ticks are certain. */
     public long judged() {
         return judged;
-    }
-
-    /** Reported from {@link Evidence#FIRST} on. */
-    public double evidence() {
-        return evidence.value();
     }
 }

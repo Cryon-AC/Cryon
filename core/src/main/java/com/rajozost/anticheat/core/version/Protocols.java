@@ -220,14 +220,6 @@ public final class Protocols {
     }
 
     /**
-     * {@code EntityLivingBase.onLivingUpdate}: a motion component smaller than this is zeroed before the move, 0.005 up
-     * to 1.8 and 0.003 from 1.9 ({@code LivingEntity.aiStep}).
-     */
-    public static double motionCutoff(int protocol) {
-        return newerThan18(protocol) ? 0.003D : 0.005D;
-    }
-
-    /**
      * 1.21.5+: the horizontal motion is zeroed as a whole when its length is under the cutoff ({@code
      * horizontalDistanceSqr() < 9.0E-6}), not each of x and z on its own; y keeps the per-axis rule.
      */
@@ -500,16 +492,6 @@ public final class Protocols {
      */
     public static int doubleTapTicks(int protocol) {
         return protocol >= V1_21_9 ? 10 : 7;
-    }
-
-    /**
-     * 1.16+: {@code handleRespawn} gives the new {@code LocalPlayer} the old one's sneak key and sprint flag as
-     * {@code wasShiftKeyDown}/{@code wasSprinting} ({@code MultiPlayerGameMode.createPlayer(..., boolean, boolean)}): a
-     * key held through a world change is not sent again, and one let go is ended with the new player's first tick.
-     * Older clients start with both off.
-     */
-    public static boolean respawnKeepsKeys(int protocol) {
-        return protocol >= V1_16;
     }
 
     /**

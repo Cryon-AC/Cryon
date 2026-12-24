@@ -1279,21 +1279,6 @@ public final class AttackGeometry {
         return n;
     }
 
-    /**
-     * The shortest legitimate ray entry distance (same eyes and rotations as {@link #evaluate}) to the boxes of the
-     * given points (x, y, z, radius, see {@link TrackedPlayer#freshView}), each grown by the collision border, the
-     * position slack, {@link #REACH_SLACK} and its radius. {@link Intersections#MISS} when no ray touches any. An item
-     * look ({@link #lookItem}) gives its {@link #itemDistance} instead.
-     */
-    public double rayDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
-                                      boolean sneaking, boolean sneakUncertain,
-                                      float prevYaw, float prevPitch, float curYaw, float curPitch,
-                                      float tickYaw, float tickPitch, double[] points, int offset, int count) {
-        return rayDistanceToPoints(eyeBaseX, eyeBaseY, eyeBaseZ, positionExact, sneaking, sneakUncertain, prevYaw,
-                prevPitch, curYaw, curPitch, tickYaw, tickPitch, points, offset, count, Aabb.PLAYER_HALF_WIDTH,
-                Aabb.PLAYER_HEIGHT);
-    }
-
     /** As above, for a target whose box has this half width and height (a mob's, {@code MobSizes}). */
     public double rayDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
                                       boolean sneaking, boolean sneakUncertain,
@@ -1331,13 +1316,6 @@ public final class AttackGeometry {
             }
         }
         return best;
-    }
-
-    /** Nearest point of the boxes of the given points from the sneak state's eye heights (as {@link #minPointDistance}). */
-    public double pointDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
-                                        boolean sneaking, boolean sneakUncertain, double[] points, int offset, int count) {
-        return pointDistanceToPoints(eyeBaseX, eyeBaseY, eyeBaseZ, positionExact, sneaking, sneakUncertain, points,
-                offset, count, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT);
     }
 
     /** As above, for a target whose box has this half width and height. */

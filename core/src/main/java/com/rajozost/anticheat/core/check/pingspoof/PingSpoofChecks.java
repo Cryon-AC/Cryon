@@ -365,13 +365,6 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
-    /** True for the checks this class judges. */
-    public static boolean judges(CheckType type) {
-        return type == CheckType.PINGSPOOF_A || type == CheckType.PINGSPOOF_B || type == CheckType.PINGSPOOF_C
-                || type == CheckType.PINGSPOOF_D || type == CheckType.PINGSPOOF_E
-                || type == CheckType.PINGSPOOF_F || type == CheckType.PINGSPOOF_G;
-    }
-
     /** PingSpoofG: what it compares. */
     AnswerGap gap() {
         return gap;

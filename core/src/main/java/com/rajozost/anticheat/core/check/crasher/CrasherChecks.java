@@ -89,7 +89,6 @@ public final class CrasherChecks extends CheckFamily {
     private long packetCount;
     private long clicksJudged;
     private long payloadsJudged;
-    private long chatsJudged;
     private long screenJudged;
     private long droppedFlood;
     private long droppedOther;
@@ -260,7 +259,6 @@ public final class CrasherChecks extends CheckFamily {
         if (!s.enabled) {
             return false;
         }
-        chatsJudged++;
         boolean tab = kind == CHAT_TAB;
         Bucket bucket = tab ? tabs : chats;
         double rate = (tab ? TAB_RATE : CHAT_RATE) + s.margin;
@@ -413,10 +411,6 @@ public final class CrasherChecks extends CheckFamily {
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
-
-    public static boolean judges(CheckType type) {
-        return type.family().equals("Crasher");
-    }
 
     /** Client packets counted by CrasherA. */
     public long packets() {

@@ -238,8 +238,6 @@ class InteractChecksEdgeTest {
 
     @Test
     void resultsPerCheck() {
-        assertTrue(InteractChecks.judges(CheckType.INTERACT_C));
-        assertFalse(InteractChecks.judges(CheckType.REACH_A));
         assertThrows(IllegalArgumentException.class, () -> checks.buffer(CheckType.REACH_A));
         lookAt(10.5, 65.5, 0.5);
         dig(-2, 64, 0);

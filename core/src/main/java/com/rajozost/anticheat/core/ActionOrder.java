@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core;
 
-import com.rajozost.anticheat.core.PlayerEvents.TickListener;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 
 /**

@@ -796,12 +796,6 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
         each.accept(turnStart.check());
     }
 
-    /** AimH has two rules with a buffer each: the fuller one. */
-    public double buffer(CheckType type) {
-        double buffer = sub(type).buffer();
-        return type == CheckType.AIM_H ? Math.max(buffer, turnStart.check().buffer()) : buffer;
-    }
-
     /** Failures that left the buffer at or above the threshold (confirmed violations). */
     public int violations(CheckType type) {
         return sub(type).violations() + (type == CheckType.AIM_H ? turnStart.check().violations() : 0);

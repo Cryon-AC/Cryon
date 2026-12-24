@@ -176,10 +176,6 @@ public final class HorseJumpChecks extends CheckFamily implements PlayerContext.
         a.failWeighted(player, s, sink, 2.0D, 1.0D, detail);
     }
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.HORSEJUMP_A;
-    }
-
     /** Horse jumps judged (sent while the key history was known). */
     public long judged() {
         return judged;

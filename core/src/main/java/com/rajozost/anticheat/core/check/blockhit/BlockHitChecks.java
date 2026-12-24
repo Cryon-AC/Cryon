@@ -275,10 +275,6 @@ public final class BlockHitChecks extends CheckFamily implements PlayerContext.I
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.BLOCKHIT_A;
-    }
-
     /** Holds that matched the pattern (blocking, hit, held, release and attack in the burst). */
     public long episodes() {
         return episodes;

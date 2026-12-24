@@ -91,8 +91,6 @@ public final class BacktrackWaitChecks extends CheckFamily
     private long pairs;
     /** {@link #pairs} when the window was last emptied. */
     private long windowStart;
-    private double lastZ;
-    private double maxZ;
 
     public BacktrackWaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.BACKTRACK_F);
@@ -296,13 +294,9 @@ public final class BacktrackWaitChecks extends CheckFamily
         }
         double z = tSum / Math.sqrt(strata);
         double diff = diffSum / strata;
-        lastZ = z;
         boolean repeat = windowStart > 0L && check.buffer() > 0.0D;
         if (pairs - windowStart < (repeat ? REPEAT_WARMUP_PAIRS : WARMUP_PAIRS)) {
             return;
-        }
-        if (z > maxZ) {
-            maxZ = z;
         }
         if (z >= (repeat ? REPEAT_Z_LIMIT : Z_LIMIT) + s.margin && diff >= MIN_DIFF_MS
                 && skippedDiff / strata >= MIN_SKIPPED_MS && s.enabled) {
@@ -346,31 +340,13 @@ public final class BacktrackWaitChecks extends CheckFamily
         return pairs;
     }
 
-    public double lastZ() {
-        return lastZ;
-    }
-
-    /** Highest combined t since the warm-up (for the trace statistics). */
-    public double maxZ() {
-        return maxZ;
-    }
-
     /** Answers {@link SplitHold} judged. */
     public long splitJudged() {
         return split.judged();
     }
 
-    /** Those that came late. */
-    public long splitLate() {
-        return split.late();
-    }
-
     /** Its highest evidence (for the trace statistics). */
     public int splitEvidence() {
         return split.maxEvidence();
-    }
-
-    public static boolean judges(CheckType type) {
-        return type == CheckType.BACKTRACK_F;
     }
 }

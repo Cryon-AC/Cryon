@@ -199,7 +199,6 @@ public final class KnockbackDelayChecks implements RuleSource, PlayerContext.Mot
     private int lateCount;
     private int lateHeld;
     private long lateJudged;
-    private long maxLateNanos;
     private double lowestLateLog;
     private final SubCheck d = new SubCheck(CheckType.KNOCKBACK_DELAY_D);
 
@@ -357,7 +356,6 @@ public final class KnockbackDelayChecks implements RuleSource, PlayerContext.Mot
         lateRing[lateNext] = late;
         lateHeld += late ? 1 : 0;
         lateNext = (lateNext + 1) % LONG_WINDOW;
-        maxLateNanos = Math.max(maxLateNanos, lateNanos);
         if (!s.enabled || !late) {
             return;
         }
@@ -535,20 +533,9 @@ public final class KnockbackDelayChecks implements RuleSource, PlayerContext.Mot
         return false;
     }
 
-    /** True for the checks this class judges. */
-    public static boolean judges(CheckType type) {
-        return type == CheckType.KNOCKBACK_DELAY_B
-                || type == CheckType.KNOCKBACK_DELAY_C || type == CheckType.KNOCKBACK_DELAY_D
-                || type == CheckType.KNOCKBACK_DELAY_E;
-    }
-
     /** Knockbacks whose onset could be measured (both answers arrived in order). */
     public long judged() {
         return judged;
-    }
-
-    public double buffer(CheckType type) {
-        return sub(type).buffer();
     }
 
     public int violations(CheckType type) {

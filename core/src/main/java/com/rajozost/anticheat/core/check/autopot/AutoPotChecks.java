@@ -367,10 +367,6 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.AUTOPOT_A || type == CheckType.AUTOPOT_B || type == CheckType.AUTOPOT_C;
-    }
-
     /** Ticks with a use or attack judged by AutoPotA. */
     public long ticksJudged() {
         return ticksJudged;

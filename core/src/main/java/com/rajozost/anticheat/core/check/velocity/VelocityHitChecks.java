@@ -96,8 +96,6 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
     private final int[] baseIn = new int[WINDOWS.length];
 
     private long samples;
-    private long kbHits;
-    private long baseTotal;
     private double lowestLog = 0.0D;
 
     public VelocityHitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -241,10 +239,6 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
         hitRing[next] = hit;
         baseRing[next] = (byte) base;
         next = (next + 1) % LONGEST;
-        if (hit) {
-            kbHits++;
-        }
-        baseTotal += base;
         samples++;
         if (count < MIN_SAMPLES) {
             return;

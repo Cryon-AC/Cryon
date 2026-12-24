@@ -256,15 +256,6 @@ public final class CrystalAuraChecks extends CheckFamily implements PlayerContex
 
     // ---- for /ac info and tests ------------------------------------------------------------------------------------
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.CRYSTALAURA_A;
-    }
-
-    /** Reported from {@link Evidence#FIRST} on. */
-    public double evidence() {
-        return evidence.value();
-    }
-
     /** Hits ({@code true}) or places after a sight that fell in a certain tick. */
     public long judged(boolean hit) {
         return (hit ? hits : places).judged();

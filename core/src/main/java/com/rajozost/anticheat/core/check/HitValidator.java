@@ -45,7 +45,6 @@ public final class HitValidator implements AttackListener {
     private final Supplier<CheckConfig> config;
     private final long[] serials = new long[CAPACITY];
     private final byte[] verdicts = new byte[CAPACITY];
-    private long judged;
     private long refusedReach;
     private long refusedHitbox;
     private long refusedBacktrack;
@@ -68,9 +67,6 @@ public final class HitValidator implements AttackListener {
         int slot = (int) (a.serial & (CAPACITY - 1));
         serials[slot] = a.serial;
         verdicts[slot] = (byte) v;
-        if (a.status == AttackResult.Status.OK) {
-            judged++;
-        }
         if (v == REACH) {
             refusedReach++;
         } else if (v == HITBOX) {
@@ -150,11 +146,6 @@ public final class HitValidator implements AttackListener {
     private static boolean fails(CheckConfig cfg, CheckType type, double magnitude) {
         CheckSettings s = cfg.get(type);
         return s.enabled && magnitude > s.margin;
-    }
-
-    /** Attacks evaluated (status OK). */
-    public long judged() {
-        return judged;
     }
 
     public long refusedReach() {

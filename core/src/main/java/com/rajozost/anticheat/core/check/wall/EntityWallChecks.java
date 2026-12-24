@@ -144,7 +144,6 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
     private long ackedAtLastTick;
     private boolean spectatorAtLastTick;
     private volatile long lastAttackNanos = Long.MIN_VALUE;
-    private volatile long lastFailureNanos = Long.MIN_VALUE;
     private volatile long judged;
     private volatile long eyeInside;
     private volatile long stillHeld;
@@ -165,7 +164,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
     /** Called for the attacks of a tick before the tick listeners, so the "last tick" fields are the previous one's. */
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
-        judgeAnswered(player, a.arrivalNanos);
+        judgeAnswered(player);
         lastAttackNanos = a.arrivalNanos;
         CheckSettings s = settings(CheckType.WALL_B);
         if (a.status != AttackResult.Status.OK || a.spectatorPossible || spectatorAtLastTick
@@ -202,7 +201,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             ask(0, a.targetId, outcome, covers.crystal(outcome), a.eyeX, a.eyeY, a.eyeZ, a.eyeSlack, a.maySwim,
                     a.ackedSequenceAtArrival);
         } else {
-            apply(player, s, a.targetId, outcome, covers.crystal(outcome), a.arrivalNanos);
+            apply(player, s, a.targetId, outcome, covers.crystal(outcome));
         }
     }
 
@@ -256,7 +255,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
     }
 
     /** Counts the failures {@link #drain} has answered, in order. */
-    private void judgeAnswered(PlayerContext player, long nanos) {
+    private void judgeAnswered(PlayerContext player) {
         PoseClicks waiting = lower;
         if (waiting == null) {
             return;
@@ -271,9 +270,9 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
                 continue;
             }
             if (aimed) {
-                failAimed(player, s, targetId, cover, crystal, nanos);
+                failAimed(player, s, targetId, cover, crystal);
             } else {
-                apply(player, s, targetId, cover, crystal, nanos);
+                apply(player, s, targetId, cover, crystal);
             }
         }
     }
@@ -291,7 +290,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
     public void onClientTick(PlayerContext player, long nanos) {
         ackedAtLastTick = player.latency().ackedSequence();
         spectatorAtLastTick = player.gameMode().possibly(GameModeTracker.SPECTATOR);
-        judgeAnswered(player, nanos);
+        judgeAnswered(player);
         if (pending.isEmpty()) {
             return;
         }
@@ -308,16 +307,16 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
                 if (still && p.lowerSees) {
                     ask(0, p.targetId, p.exactOutcome, p.crystal, p.x, p.y, p.z, p.slack, p.maySwim, p.acked);
                 } else {
-                    apply(player, s, p.targetId, still ? p.exactOutcome : p.outcome, still && p.crystal, nanos);
+                    apply(player, s, p.targetId, still ? p.exactOutcome : p.outcome, still && p.crystal);
                 }
             } else if (self.tick() - p.tick > MAX_HOLD_TICKS) {
                 it.remove();
-                apply(player, s, p.targetId, p.outcome, false, nanos);
+                apply(player, s, p.targetId, p.outcome, false);
             }
         }
     }
 
-    private void apply(PlayerContext player, CheckSettings s, int targetId, int outcome, boolean crystal, long nanos) {
+    private void apply(PlayerContext player, CheckSettings s, int targetId, int outcome, boolean crystal) {
         if (outcome == EYE_INSIDE) {
             eyeInside++;
             return;
@@ -330,7 +329,6 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             check.pass(s);
             return;
         }
-        lastFailureNanos = nanos;
         check.fail(player, s, sink, 1.0D, String.format(
                 "attack #%d through %s #%d: every line of sight enters that %s box first",
                 targetId, crystal ? "end crystal" : "player", outcome,
@@ -365,13 +363,11 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             aimedCheck.pass(s);
             return;
         }
-        failAimed(player, s, a.targetId, outcome, crystal, a.arrivalNanos);
+        failAimed(player, s, a.targetId, outcome, crystal);
     }
 
-    private void failAimed(PlayerContext player, CheckSettings s, int targetId, int outcome, boolean crystal,
-                           long nanos) {
+    private void failAimed(PlayerContext player, CheckSettings s, int targetId, int outcome, boolean crystal) {
         aimedJudged++;
-        lastFailureNanos = nanos;
         aimedCheck.fail(player, s, sink, 1.0D, String.format(
                 "attack #%d aimed through %s #%d: every look ray that reaches it enters that %s box first",
                 targetId, crystal ? "end crystal" : "player", outcome,

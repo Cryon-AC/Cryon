@@ -12,7 +12,6 @@ import com.rajozost.anticheat.core.rating.CheckProfile;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import com.rajozost.anticheat.core.rating.Severity;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
-import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;

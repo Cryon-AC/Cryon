@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core;
 
-import com.rajozost.anticheat.core.PlayerEvents.TickListener;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 
 /** This tick's hits on fireballs, as {@link AttackQueue} judged them (AntiFireball). */

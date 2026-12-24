@@ -229,11 +229,6 @@ public final class SureUse {
         return judged(kind) ? kind : endingKind;
     }
 
-    /** One of {@link ConnectionEvents}' {@code USE_*} kinds; {@code USE_NONE} when no use goes on. */
-    public int kind() {
-        return kind;
-    }
-
     static boolean judged(int kind) {
         return kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW
                 || kind == ConnectionEvents.USE_CONSUME;

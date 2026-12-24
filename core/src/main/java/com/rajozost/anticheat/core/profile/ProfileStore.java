@@ -282,10 +282,6 @@ public final class ProfileStore {
         return n;
     }
 
-    public int size() {
-        return players.size();
-    }
-
     /** Writes the file if anything changed (atomic replace). */
     public void save() throws IOException {
         if (!dirty) {

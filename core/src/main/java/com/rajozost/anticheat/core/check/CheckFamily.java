@@ -51,10 +51,6 @@ public abstract class CheckFamily implements RuleSource {
         return checks[0].violations();
     }
 
-    public final double buffer() {
-        return checks[0].buffer();
-    }
-
     @Override
     public final void rules(Consumer<SubCheck> each) {
         for (SubCheck check : checks) {

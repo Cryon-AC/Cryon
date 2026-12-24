@@ -60,10 +60,6 @@ public final class AntiFireballChecks extends CheckFamily implements PlayerConte
                 player.fireballHits().fireballReachLimit());
     }
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.ANTIFIREBALL_A || type == CheckType.ANTIFIREBALL_B;
-    }
-
     /** Hits on large fireballs AntiFireballA judged. */
     public long judged() {
         return judged;

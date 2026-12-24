@@ -106,7 +106,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     private long judged;
     private long judgedTicks;
-    private long judgedSlots;
 
     // C/D/E state from tick-ending flying packets.
     private boolean rotationKnown;
@@ -170,13 +169,11 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     private long judgedBlockTicks;
     // H: a failure needs a new proof of the open window before the next.
     private boolean windowArmed = true;
-    private long judgedWindowActions;
     // I: whether a C08 item use came since the last C07 release (unknown until the first of either).
     private int useState = USE_UNKNOWN;
     /** 1.9+: transaction written before the last flag byte that may start a use on the client, or -1 (none left). */
     private long useFlagSeq = -1;
     private long judgedReleases;
-    private long postTicks;
     private long judgedTeleports;
     private long judgedSteers;
     private long judgedRidingPackets;
@@ -213,12 +210,10 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     private long silentFrom = Long.MIN_VALUE;
     private long silentLast;
     private int silenceFailed;
-    private long longestSilence;
     private int tickRespawns;
     private int tickChunkX = Integer.MIN_VALUE;
     private int tickChunkZ = Integer.MIN_VALUE;
     private int overtakenTicks;
-    private long maxExcessNanos;
 
     public BadPacketsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, TYPES);
@@ -265,7 +260,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             return;
         }
         silenceFailed++;
-        longestSilence = Math.max(longestSilence, proven);
         judge(player, Y, String.format("answered transactions for %.1f s without a movement packet", proven / 1e9));
     }
 
@@ -341,7 +335,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             return;
         }
         heldItemThisTick = true;
-        judgedSlots++;
         int slot = player.hand().slotPacket();
         if (slot < 0 || slot > 8) {
             judge(player, C, "held item slot " + slot + " (the hotbar is 0-8)");
@@ -437,7 +430,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             return;
         }
         long excess = age - floor;
-        maxExcessNanos = Math.max(maxExcessNanos, excess);
         if (excess <= limit) {
             return;
         }
@@ -543,7 +535,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             }
             return;
         }
-        judgedWindowActions += actions;
         if (!windowArmed && !proven) {
             return;
         }
@@ -581,7 +572,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         // flying packet, so an answer after it proves nothing unless the span is one tick.
         int post = player.order().postActionThisTick();
         if (oneTick && post >= 0 && !forced && !player.camera().cameraAwayThisTick()) {
-            postTicks++;
             judge(player, K, ORDER_NAMES[post] + " sent after its tick's movement packet");
         } else if (oneTick) {
             pass(K);
@@ -715,11 +705,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
-
-    /** True for the checks this class judges. */
-    public static boolean judges(CheckType type) {
-        return type.family().equals("BadPackets");
-    }
 
     /** Tick-ending flying packets judged by C, D and E. */
     public long judgedTicks() {
@@ -1154,10 +1139,5 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     /** Transaction answers in order. */
     public long judged() {
         return judged;
-    }
-
-    /** BadPacketsB: largest unanswered age above the round trip seen while ticking, once it passed the limit's age. */
-    public long maxExcessNanos() {
-        return maxExcessNanos;
     }
 }

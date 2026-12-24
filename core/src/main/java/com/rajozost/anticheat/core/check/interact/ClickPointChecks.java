@@ -537,8 +537,4 @@ public final class ClickPointChecks extends CheckFamily
     public long judged() {
         return judged;
     }
-
-    public static boolean judges(CheckType type) {
-        return type == CheckType.INTERACT_F;
-    }
 }

@@ -3,37 +3,28 @@ package com.rajozost.anticheat.core;
 import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
-import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.movement.BlockShapes;
-import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.ClientTick;
-import com.rajozost.anticheat.core.movement.LegacyBlocks;
-import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
-import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.self.StaleUse;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
-import com.rajozost.anticheat.core.tracking.Generation;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
-import com.rajozost.anticheat.core.tracking.SkipClock;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.UseRotations;
 import com.rajozost.anticheat.core.version.ViaSettings;
-import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.UUID;
 
@@ -247,7 +238,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         lastInteractExcess = attacks.interactExcessNow(entityId, at, x, y, z);
         lastInteractQueued = at && !legacyClient()
-                && attacks.enqueueHitPoint(nanos, entityId, x, y, z, lastInteractExcess);
+                && attacks.enqueueHitPoint(entityId, x, y, z, lastInteractExcess);
         listeners.onInteract(nanos, entityId, at, x, y, z);
         world.removedTarget(entityId, false, nanos);
     }
@@ -751,11 +742,6 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         return answers.canariesSent();
     }
 
-    /** Answers to transactions that are not the anti-cheat's own (rejected window clicks, or impossible ones). */
-    public long foreignAnswers() {
-        return answers.foreignAnswers();
-    }
-
     @Override
     public void serverKeepAlive(long nanos, long id) {
         latency.onKeepAliveSent(id, nanos);
@@ -933,11 +919,6 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** A velocity, explosion or teleport may have moved the client since the last position it sent. */
     boolean pushMayBeUnseen() {
         return serverMotionSeq >= ackedAtLastPosition;
-    }
-
-    /** The eye heights the client may have now by its release and pose, into {@code out} ({@link AttackGeometry#MAX_EYES} long); how many. */
-    public int eyeHeights(double[] out) {
-        return attacks.eyeHeights(out);
     }
 
     /** {@link #clientTickEnd} was reported: the translator ends each tick with a flying packet. */

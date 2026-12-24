@@ -40,7 +40,6 @@ import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.GameModeTracker;
-import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
@@ -371,7 +370,6 @@ final class InboundBridge implements PacketListener {
                 }
                 return;
             }
-            SelfState self = session.context().self();
             if (hasPos && hasLook && session.offerUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(),
                     loc.getPitch(), flying.isOnGround())) {
                 // Maybe written for a use-item packet (1.17+, UseRotations): the next packet tells.

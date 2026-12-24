@@ -3,7 +3,6 @@ package com.rajozost.anticheat.core.check.phase;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
-import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
@@ -75,7 +74,6 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
     /** Scratch: the move being looked at. */
     private final SentMove move = new SentMove();
     private long judged;
-    private double maxDepth;
 
     // This drain's.
     private Marks marks;
@@ -87,11 +85,6 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
 
     public PhaseChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D);
-    }
-
-    public static boolean judges(CheckType type) {
-        return type == CheckType.PHASE_A || type == CheckType.PHASE_B || type == CheckType.PHASE_C
-                || type == CheckType.PHASE_D;
     }
 
     /** Network thread. */
@@ -244,7 +237,6 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
         boolean cube = rule == MoveJudge.INTO_CUBE || rule == MoveJudge.THROUGH_CUBE;
         String block = (cube ? "solid block " : "the shape of block ") + hit.x + "," + hit.y + "," + hit.z;
         if (rule == MoveJudge.INTO_CUBE || rule == MoveJudge.INTO_SHAPE) {
-            maxDepth = Math.max(maxDepth, hit.depth);
             fail(rule, hit.depth, String.format("moved %.4f into %s", hit.depth, block));
             return;
         }
@@ -312,10 +304,5 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
     /** Moves judged (main thread). */
     public long judged() {
         return judged;
-    }
-
-    /** Deepest a failed PhaseA or PhaseC move went into a block. */
-    public double maxDepth() {
-        return maxDepth;
     }
 }

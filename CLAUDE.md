@@ -133,6 +133,8 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
       }
   }
   ```
+- Blokklik (Scaffold, Interact): `C/check/ClickFamily` har klikkets øjne, rotationer og stråler; `C/check/LookReturns` finder den
+  nøjagtige vej tilbage efter et klik.
 - `C/check/SubCheck`: al buffer-logik. Fejl lægger `1 + min(1, magnitude/0.25)` (eller egen vægt) til, cap
   `2*threshold`, pass trækker `decay` fra (pr. hændelse, ikke tid), bekræftet ved `buffer >= threshold`. Ingen egen
   buffer-kode i checks. `C/check/CheckSettings` = immutable værdier for ét check.

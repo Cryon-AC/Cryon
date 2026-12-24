@@ -384,8 +384,4 @@ public final class EntityTracker {
             action.accept(players.valueAt(slot));
         }
     }
-
-    public void clear() {
-        players.clear();
-    }
 }

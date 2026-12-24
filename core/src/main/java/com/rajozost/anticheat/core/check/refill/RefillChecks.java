@@ -44,7 +44,6 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
     private long openNanos;
     /** Transaction written before the last server close, -1 for a client close. */
     private long serverCloseSeq = -1L;
-    private long clicksJudged;
     private long opensJudged;
 
     public RefillChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -85,7 +84,6 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
         if (windowId != OWN_INVENTORY || !known || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
             return;
         }
-        clicksJudged++;
         if (!announced) {
             if (!Protocols.announcesInventory(player.protocol())) {
                 // 1.12+: the own inventory opens without a packet.
@@ -193,14 +191,6 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
-
-    public static boolean judges(CheckType type) {
-        return type == CheckType.REFILL_A || type == CheckType.REFILL_B;
-    }
-
-    public long clicksJudged() {
-        return clicksJudged;
-    }
 
     public long opensJudged() {
         return opensJudged;

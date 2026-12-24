@@ -58,12 +58,6 @@ public final class SelfState {
     private boolean sprintKnown;
     private long sprintChangedTick = Long.MIN_VALUE;
 
-    /** Applies a flying packet and advances the tick counter. */
-    public void onFlying(long nanos, boolean hasPos, double x, double y, double z,
-                         boolean look, float yaw, float pitch, boolean onGround) {
-        onFlying(nanos, hasPos, x, y, z, look, yaw, pitch, onGround, false);
-    }
-
     /** As above; {@code teleportAnswer} marks the C06 that answers a teleport (it does not move the omission reference). */
     public void onFlying(long nanos, boolean hasPos, double x, double y, double z,
                          boolean look, float yaw, float pitch, boolean onGround, boolean teleportAnswer) {
@@ -140,24 +134,6 @@ public final class SelfState {
     public void newPlayerGround(boolean onGround) {
         tickReported = false;
         tickGround = onGround;
-    }
-
-    /**
-     * Widens {@code box} (min x, y, z, max x, y, z; the space of the last two moves) by the start of the move before
-     * them. A 1.21.5+ client looks for cobwebs along a move and not only where it ended ({@code Entity.checkInsideBlocks};
-     * from 1.21.9 also where it began), so a cobweb it had left by the end of one move still slows the next.
-     * {@code side} is half the width with its margin, {@code omitted} what an omitted position hides.
-     */
-    public void addWebReach(int protocol, double[] box, double side, double omitted, double height) {
-        if (protocol < Protocols.V1_21_5) {
-            return;
-        }
-        box[0] = Math.min(box[0], trail[6] - side);
-        box[1] = Math.min(box[1], trail[7] - omitted + Protocols.insideMargin(protocol));
-        box[2] = Math.min(box[2], trail[8] - side);
-        box[3] = Math.max(box[3], trail[6] + side);
-        box[4] = Math.max(box[4], trail[7] + omitted + height + 0.05D);
-        box[5] = Math.max(box[5], trail[8] + side);
     }
 
     /** How far the last tick moved the client, squared, as reported. */

@@ -283,10 +283,6 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.AUTOTOOL_A || type == CheckType.AUTOTOOL_B;
-    }
-
     public long judged() {
         return judged;
     }
@@ -308,24 +304,12 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
         return failures(CheckType.AUTOTOOL_A);
     }
 
-    public int violations() {
-        return violations(CheckType.AUTOTOOL_A);
-    }
-
-    public double buffer() {
-        return buffer(CheckType.AUTOTOOL_A);
-    }
-
     public long failures(CheckType type) {
         return check(type).failures();
     }
 
     public int violations(CheckType type) {
         return check(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return check(type).buffer();
     }
 
     private SubCheck check(CheckType type) {

@@ -243,7 +243,6 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     private long shelfAtBreak;
     private int cleanShelfRun;
     private int maxShelfRun;
-    private int lastShelfTick;
     private long tightIntervals;
     /** AutoClickerE: intervals since the last pause of {@link #PAUSE_RESET_TICKS}+ (it is judged every 10 of them). */
     private long tightSincePause;
@@ -849,9 +848,6 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
         shelfRun = shelf > 0 ? shelfRun + 1 : 0;
         cleanShelfRun = shelf > 0 && shelfIntervals - shelfAtBreak >= SHELF_INTERVALS ? cleanShelfRun + 1 : 0;
         maxShelfRun = Math.max(maxShelfRun, shelfRun);
-        if (shelf > 0) {
-            lastShelfTick = shelf;
-        }
         CheckSettings s = settings(CheckType.AUTOCLICKER_J);
         if (!s.enabled) {
             return;
@@ -934,14 +930,6 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
         sub(type).pass(s);
     }
 
-    /** True for the checks this class judges. */
-    public static boolean judges(CheckType type) {
-        return type == CheckType.AUTOCLICKER_A || type == CheckType.AUTOCLICKER_B || type == CheckType.AUTOCLICKER_C
-                || type == CheckType.AUTOCLICKER_D || type == CheckType.AUTOCLICKER_E
-                || type == CheckType.AUTOCLICKER_G || type == CheckType.AUTOCLICKER_H
-                || type == CheckType.AUTOCLICKER_I || type == CheckType.AUTOCLICKER_J;
-    }
-
     /** 1.9+ spans that may have held ticks without a flying packet ({@link TickSpans#skippedBeforeTick}). */
     public long unsureSpans() {
         return unsureSpans;
@@ -959,10 +947,6 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
 
     public long clicks() {
         return clicks;
-    }
-
-    public long ticks() {
-        return ticks;
     }
 
     /** Most clicks in any 20 ticks. */
@@ -1033,10 +1017,5 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
      */
     public double minRhythmRatio() {
         return minRhythmRatio;
-    }
-
-    /** Count of click intervals of {@code i} ticks within a click series ({@code 0..MAX_INTERVAL_TICKS}). */
-    public long interval(int i) {
-        return intervals[i];
     }
 }

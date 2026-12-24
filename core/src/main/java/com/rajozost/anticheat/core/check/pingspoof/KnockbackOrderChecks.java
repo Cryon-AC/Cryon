@@ -224,8 +224,4 @@ public final class KnockbackOrderChecks extends CheckFamily implements PlayerCon
     public long ahead() {
         return ahead;
     }
-
-    public static boolean judges(CheckType type) {
-        return type == CheckType.PINGSPOOF_H;
-    }
 }

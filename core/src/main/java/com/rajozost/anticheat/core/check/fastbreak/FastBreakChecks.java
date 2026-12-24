@@ -436,11 +436,6 @@ public final class FastBreakChecks extends CheckFamily
                 blockId, x, y, z, itemId, ticks, delayTicks, 100.0D * damage, speedText));
     }
 
-    /** True for the checks this class judges. */
-    public static boolean judges(CheckType type) {
-        return type == CheckType.FASTBREAK_A;
-    }
-
     /**
      * Network thread: the most levels of Haste the client may have now, the old and the new level until it answered a
      * change (a dig's START that may break its block at once, {@link BreakSpeed#mayBreakAtOnce}).

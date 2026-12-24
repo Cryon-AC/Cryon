@@ -85,10 +85,6 @@ final class ShareRun {
         return num / den;
     }
 
-    int count() {
-        return count;
-    }
-
     void clear() {
         count = 0;
         idle = 0;

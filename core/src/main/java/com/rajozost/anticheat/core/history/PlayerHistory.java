@@ -98,11 +98,6 @@ public final class PlayerHistory {
         this.name = name;
     }
 
-    void record(long millis, String name, String check, int count, boolean confirmed, double magnitude, int pingMs,
-                String detail) {
-        record(millis, name, check, count, confirmed, magnitude, pingMs, detail, -1);
-    }
-
     /** As above, with the cheat rating (percent) after this flag, or -1 if unknown. */
     void record(long millis, String name, String check, int count, boolean confirmed, double magnitude, int pingMs,
                 String detail, int rating) {

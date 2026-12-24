@@ -60,7 +60,6 @@ abstract class QueueRows {
     static final class Scratch {
         final double[] next = new double[TrackedPlayer.MAX_BRANCHES * ROW];
         final double[] work = new double[WORK_ROWS * ROW];
-        final double[] spare = new double[ROW];
         /** Per work row: what it shows, x, y, z, radius. */
         final double[] shown = new double[WORK_ROWS * 4];
         /** Ball being grown: x, y, z, radius. */
@@ -156,10 +155,6 @@ abstract class QueueRows {
     /** Coordinate {@code axis} (0 to 2) of where step {@code i} of row {@code b} ends. */
     double stepEnd(int b, int i, int axis) {
         return rows[b * ROW + STEPS + i * STEP + axis];
-    }
-
-    double slack(int b) {
-        return rows[b * ROW + SLACK];
     }
 
     void ensure(int branches) {

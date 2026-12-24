@@ -113,7 +113,6 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     private long tickNo;
     private long lastJumpTick = Long.MIN_VALUE / 2;
     private long jumpResets;
-    private long earlyJumps;
     /**
      * VelocityI: this tick and the one before, each -1 (not usable, not standing on the ground for the two moves before
      * it or the height not known), 0 (standing, no jump) or 1 (an exact jump from standing); and per placed knockback
@@ -272,8 +271,6 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         countOutcome(outcome, 1);
         if (outcome == OUTCOME_RESET) {
             jumpResets++;
-        } else if (outcome == OUTCOME_EARLY) {
-            earlyJumps++;
         }
         int resets = windowResets;
         int early = windowEarly;
@@ -423,10 +420,6 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     /** VelocityE: knockbacks on the ground met with an exact jump reset, and with a jump 1-3 ticks early. */
     public long jumpResets() {
         return jumpResets;
-    }
-
-    public long earlyJumps() {
-        return earlyJumps;
     }
 
     /** A potion level the client may have, as the highest of the old and new level until the change is acked. */

@@ -83,11 +83,6 @@ public final class BlockPick {
         return modern;
     }
 
-    /** A client that may run a tick without a flying packet ({@link Protocols#skipsTicks}). */
-    public boolean skipsTicks() {
-        return skipsTicks;
-    }
-
     /** 1.14+: a pick from inside the block hits it at the eye, on no face ({@link Protocols#insideHits}). */
     public boolean insideHits() {
         return insideHits;

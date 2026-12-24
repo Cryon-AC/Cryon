@@ -170,7 +170,6 @@ public final class HistoryService {
 
     /** A stored profile with how it compares with the server's other players. */
     public static final class ProfileView {
-        public final UUID player;
         public final ProfileTotals totals;
         /** Rank of the share of hits at 2.8 blocks or more. */
         public final ProfileStore.Rank far;
@@ -182,7 +181,6 @@ public final class HistoryService {
         public final OutcomeScore outcome;
 
         ProfileView(UUID player, ProfileTotals totals, ProfileStore store) {
-            this.player = player;
             this.totals = totals;
             this.far = store.rankFarShare(player, totals.farShare());
             this.accuracy = store.rankAccuracy(player, totals.accuracy());

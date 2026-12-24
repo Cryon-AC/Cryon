@@ -64,21 +64,6 @@ public final class TailFit {
         return new TailFit(u, k, xi, sigma);
     }
 
-    /** P(value > u + y | value > u). */
-    public double survival(double y) {
-        if (y <= 0.0D) {
-            return 1.0D;
-        }
-        if (sigma <= 0.0D) {
-            return 0.0D;
-        }
-        if (Math.abs(xi) < 1e-9) {
-            return Math.exp(-y / sigma);
-        }
-        double base = 1.0D + xi * y / sigma;
-        return base <= 0.0D ? 0.0D : Math.pow(base, -1.0D / xi);
-    }
-
     /**
      * The level the tail passes with probability {@code p} per tail value: {@code u} when {@code p >= 1} (the data
      * allow no level below the threshold), the upper end point at most when {@code xi < 0}.

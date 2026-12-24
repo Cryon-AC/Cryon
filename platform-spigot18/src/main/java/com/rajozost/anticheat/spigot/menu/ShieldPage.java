@@ -22,11 +22,9 @@ final class ShieldPage {
 
     private static final int SHIELD_FIRST = 19;
 
-    private final CheckMenu menu;
     private final CheckService checks;
 
-    ShieldPage(CheckMenu menu, CheckService checks) {
-        this.menu = menu;
+    ShieldPage(CheckService checks) {
         this.checks = checks;
     }
 

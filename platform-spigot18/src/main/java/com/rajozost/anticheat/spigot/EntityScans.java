@@ -1,11 +1,8 @@
 package com.rajozost.anticheat.spigot;
 
-import org.bukkit.Location;
-import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
-import java.util.Collection;
 import java.util.List;
 
 /**
@@ -28,13 +25,6 @@ final class EntityScans {
     static List<Entity> near(Player player, double x, double y, double z) {
         synchronized (LOCK) {
             return player.getNearbyEntities(x, y, z);
-        }
-    }
-
-    /** {@link World#getNearbyEntities}, one lane at a time. */
-    static Collection<Entity> near(World world, Location centre, double x, double y, double z) {
-        synchronized (LOCK) {
-            return world.getNearbyEntities(centre, x, y, z);
         }
     }
 }

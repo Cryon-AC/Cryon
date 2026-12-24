@@ -80,7 +80,6 @@ public final class ChestStealerChecks extends CheckFamily
     private int lastShiftSlot = OUTSIDE;
     private long lastShiftTick = Long.MIN_VALUE;
     private boolean doubleClickArmed;
-    private long burstTicksJudged;
 
     // ChestStealerC: counted clicks per client tick over the last RATE_TICKS ticks.
     private final int[] rateRing = new int[RATE_TICKS];
@@ -398,7 +397,6 @@ public final class ChestStealerChecks extends CheckFamily
         if (!s.enabled || count < 2) {
             return;
         }
-        burstTicksJudged++;
         int limit = BURST_SLOTS + (int) s.margin;
         if (count >= limit) {
             burst.fail(player, s, sink, count - limit + 1, released == 0
@@ -413,10 +411,6 @@ public final class ChestStealerChecks extends CheckFamily
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.CHESTSTEALER_A || type == CheckType.CHESTSTEALER_B
-                || type == CheckType.CHESTSTEALER_C;
-    }
     /** ChestStealerA: windows whose first click was a right click (not judged). */
     public long rightFirstClicks() {
         return rightFirst;

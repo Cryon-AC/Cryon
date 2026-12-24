@@ -175,11 +175,6 @@ public final class TrackedPlayer implements PickTarget {
         }
     }
 
-    /** The flag byte last sent ({@link #onFlags}), 0 before any. */
-    public int flags() {
-        return size.flags;
-    }
-
     /** Whether the viewer gives a sneaking player the crouching pose (1.14+); never for a mob. */
     public void setPoses(boolean on) {
         size.setPoses(on);

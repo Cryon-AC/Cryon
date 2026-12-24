@@ -39,7 +39,6 @@ public final class MouseStep {
     private double step;
     private double stepError;
     private int changes;
-    private int fits;
 
     /** The estimated step in degrees, or 0 if unknown. */
     public double step() {
@@ -55,11 +54,6 @@ public final class MouseStep {
         return changes;
     }
 
-    /** Counts the successful fits (a step was found or refined). */
-    public int fits() {
-        return fits;
-    }
-
     /** Adds the magnitude of a pitch change seen outside combat (larger than the tolerance). */
     public void add(double magnitude) {
         samples[next] = magnitude;
@@ -68,10 +62,6 @@ public final class MouseStep {
             count++;
         }
         addedSinceFit++;
-    }
-
-    int samples() {
-        return count;
     }
 
     /**
@@ -143,7 +133,6 @@ public final class MouseStep {
             }
             step = best;
             stepError = bestError;
-            fits++;
         }
     }
 

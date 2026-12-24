@@ -59,7 +59,6 @@ final class FrozenPitchCheck {
     private int tracked;
     private int off;
     private double bearingPath;
-    private double yawPath;
     /** The smallest yaw turn of the run: whole mouse counts, so never below the real step. */
     private double minTurn = Double.POSITIVE_INFINITY;
     private int failedInRun;
@@ -156,7 +155,6 @@ final class FrozenPitchCheck {
         }
         tracked++;
         bearingPath += Math.abs(dBearing);
-        yawPath += Math.abs(dYaw);
         if (tracked > longestRun) {
             longestRun = tracked;
         }
@@ -192,7 +190,6 @@ final class FrozenPitchCheck {
         tracked = 0;
         off = 0;
         bearingPath = 0.0D;
-        yawPath = 0.0D;
         minTurn = Double.POSITIVE_INFINITY;
         failedInRun = 0;
     }

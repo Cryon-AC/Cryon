@@ -3,7 +3,6 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.CheckType;
 import org.bukkit.configuration.file.FileConfiguration;
 
-import java.util.Set;
 import java.util.function.Consumer;
 
 /**
