@@ -724,6 +724,12 @@ approach (out of reach, then in it) among it, the 4 before and the `N` after. It
   from separate stalls.
 - A stall within 5 ticks of the last judged one is left out: a line that hangs for a second right after one approach
   would count that approach again and again.
+- **A slow computer hitches over its own hits** (particles, sounds), and the first hits follow an approach. So a stall
+  after an approach is not judged when the approach can be its cause (since 2026-12-24, after a false flag in
+  simulation). It is judged when the approach was in the very last tick and that one had no attack, or when it was no
+  hitch: the client answered a transaction 55 ms or more after its last tick and 15 ms or more before the next, so its
+  frames ran without the tick that was due; or the last tick before it came 20 ms or more ahead of the 20 a second of
+  the 10 before it (TickBase Future runs its extra tick first), and a hitch only delays.
 - `q(N)` follows the fight (halved every 3,000 ticks), starts from a prior of 200 ticks at 0.05 per tick, and is raised
   by a quarter for fights that run in and out more just while the line is bad. The tail is a binomial at the average
   chance, which is an upper bound when the chances differ.
@@ -741,17 +747,20 @@ reference M6). Only 1.8 clients: 1.7 answers inside its ticks, and 1.9+ is not v
 
 | Traces / simulation | Stalls | Result |
 |---|---|---|
-| The corpus's legit and pending traces: is the moment independent of the stall? | 2,786 | held it in 491, expected 529; the least likely trace 10^-1.2 (fails at 10^-4) |
+| The corpus's and archive's legit and pending traces: does the moment come more often than by chance? | 2,171 (385 more not judged) | held it in 169, expected 428; the least likely trace 10^-0.2 (fails at 10^-4) |
+| The same traces: do stalls begin within 4 ticks after an own hit? | 4,380 | 1,671, expected 1,655 |
+| Hitches of 160 and 250 ms over own hits, at once or when the answer shows, 60 and 144 fps, 60-150 ms | 108 h of fights | 0 failures (before, hitches of 80 and 130 ms: 22 of 32 runs of 5 minutes flagged) |
 | Random stalls laid over 66 recorded fights (76 h a setting), 0.5-40 % of the ticks, short and long bursts, also in clusters | 10 million | 0 failures, the least likely 10^-2.8 |
-| TickBase of one tick, Past and Future, 20 and 150 ms, at most every 0.3-2 s | flag within 60 s of fighting | every run |
+| TickBase of one tick, Future, 10-150 ms, at most once a second | 5 minutes with 3-4 of fighting | flagged in every run |
 | LagRange of 72 ms (asleep) and 64-68 ms (holding), 20 and 80 ms | flag within 150 s of fighting | every run |
 | Late attack, closest attack in those 75 (1,624 bursts, 350 attacks behind a burst's first tick) | | 62 ms short of the proof |
 | Same, simulated legit clients (5,445 bursts, 166 attacks) | | 48 ms short |
 | LagRange laid over 30 real fights (stalls of 100 ms+ only, 2026-12-22): 100 / 150 / 200 / 300 / 400 ms | flag after 12 / 13 / 14 / 15 / 20 | 26 / 25 / 26 / 23 / 19 of 30 fights, after 38 / 47 / 54 / 70 / 75 s of fighting |
 | Vape HitFlick 90 + Blink; all other real cheat traces | | 40 / 39 as before; unchanged |
 
-Limits: stalls under 70 ms are not judged; holds that do not wait for the target are FakeLagA's and the Blink checks'. Known false-positive risks: none measured. In theory a client whose frame rate drops just as an
-opponent it already fights comes back into reach, again and again (traces: 491 of 2,786 against 529 by chance). Cost:
+Holds that do not wait for the target are FakeLagA's and the Blink checks'. Known false-positive risks: a client whose
+frame rate drops just as an opponent it already fights comes back into reach, again and again (traces: 169 of 2,171
+against 428 by chance). Cost:
 about 30 ns and 0.1 B a tick more on the corpus's legit traces; O(1) per tick, O(64) per stall that held the moment.
 
 ## Constant FakeLag (research, 2026-11-16)
@@ -1643,7 +1652,7 @@ incoming and intentionally outside this audit.
 | FakeLagC | keep-alive answers pass; wire-order regression (3 tested floors) | 1600 ms | 16, 120, 300 |
 | FakeLagD | random combat holds, released on own hit | 300–600 ms | 20, 80, 150, 300 |
 | FakeLagD | LagRange: held or asleep until the target is in reach (2026-12-22, `sim-bypass-lagrange-*`) | 72–300 ms | 20, 80, 150 |
-| FakeLagD | TickBase of one tick at the approach (2026-12-24) | 50 ms | 20, 150 |
+| FakeLagD | TickBase of one tick at the approach, Future (2026-12-24) | 50 ms | 10-150 |
 | BlinkA | periodic all outgoing; internal confirmations (log only) | 1500 ms | 80 |
 | BlinkB | periodic with keep-alive passing | 600, 1500, 3000 ms | 20, 80, 150, 300 |
 | BlinkC | repeating all outgoing / keep-alive passing | 1500, 3000 ms | 20, 80, 150, 300 |

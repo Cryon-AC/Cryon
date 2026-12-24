@@ -261,6 +261,8 @@ public final class NetworkSimulation {
         public long longFrameMaxMs = 100;
         /** The frame after a tick that hits takes this much longer (its particles and sounds), 0.5-1.5x of it at random. */
         public double hitFrameMs;
+        /** The same for the frame that shows the server's answer to the hit (its sound and velocity), a ping later. */
+        public double hitAnswerFrameMs;
         /**
          * While fighting: how long the client works on each of a frame's ticks (a weak PC). The frame's answers leave
          * before the first, a tick's flying packet {@link #tickSendShare} into that tick. A hand that block-hits
@@ -1372,6 +1374,16 @@ public final class NetworkSimulation {
                 if (frameHit && cfg.hitFrameMs > 0.0D) {
                     frameAt += cfg.hitFrameMs * (0.5D + blockRandom.nextDouble());
                 }
+                if (cfg.hitAnswerFrameMs > 0.0D) {
+                    if (t >= hitAnswerAt) {
+                        frameAt += cfg.hitAnswerFrameMs * (0.5D + blockRandom.nextDouble());
+                        hitAnswerAt = Double.MAX_VALUE;
+                    }
+                    if (frameHit) {
+                        hitAnswerAt = Math.min(hitAnswerAt,
+                                t + cfg.up.baseMs + cfg.down.baseMs + 50.0D * blockRandom.nextDouble());
+                    }
+                }
             }
         }
     }
@@ -1381,6 +1393,7 @@ public final class NetworkSimulation {
      * frame's first tick has all of its clicks and the later ones none.
      */
     private int clickTicks;
+    private double hitAnswerAt = Double.MAX_VALUE;
 
     /** The client's main thread handles what it has received by {@code t}: answers go out, updates set the target. */
     private void handleReceived(long t) {

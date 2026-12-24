@@ -241,13 +241,41 @@ class FlushChecksTest {
         }
     }
 
+    /** A slow computer hitches over its own hits, at once or when the answer shows, and the first hits follow an approach. */
+    @Test
+    void hitchesOverOwnHitsNeverFail() {
+        for (double hitch : new double[]{80, 160}) {
+            for (boolean answer : new boolean[]{false, true}) {
+                for (double fps : new double[]{30, 60}) {
+                    for (int width : new int[]{6, 8}) {
+                        for (long seed : SEEDS) {
+                            FlushChecks d = run(seed, 40, c -> {
+                                strafing(c);
+                                c.strafeHalfWidth = width;
+                                c.targetDistance = 2.6;
+                                c.fps = fps;
+                                c.hitFrameMs = answer ? 0 : hitch;
+                                c.hitAnswerFrameMs = answer ? hitch : 0;
+                                c.fights = new long[][]{{20_000, 80_000}, {100_000, 160_000}, {180_000, 290_000}};
+                            });
+                            assertEquals(0, d.failures(), hitch + " ms (answer " + answer + ") at " + fps + " fps, width "
+                                    + width + ", seed " + seed);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** TickBase of a single tick and LagRange below 100 ms: too short for the other signs, but always at the approach. */
     @Test
     void shortStallsAtEveryApproachFail() {
         for (NetworkSimulation.Cheat cheat : new NetworkSimulation.Cheat[]{NetworkSimulation.Cheat.TICKBASE_PAST,
                 NetworkSimulation.Cheat.TICKBASE_FUTURE, NetworkSimulation.Cheat.LAG_RANGE}) {
             for (long seed : SEEDS) {
-                FlushChecks d = run(seed, 20, c -> {
+                // Past pauses first, like a hitch: the answers from its pause prove that it is none.
+                double line = cheat == NetworkSimulation.Cheat.TICKBASE_PAST ? 20 : 20 + 60 * (seed % 3);
+                FlushChecks d = run(seed, line, c -> {
                     strafing(c);
                     c.cheat = cheat;
                     c.tickShift = 1;
