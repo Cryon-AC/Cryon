@@ -291,7 +291,7 @@ class MarginAuditTest {
             out.add(new Trace(f[0], f[1], f[2], "-", null, bytes("/corpus/" + f[0])));
         }
         for (String[] f : manifest("/archive/archive.tsv")) {
-            out.add(new Trace("archive/" + f[0], f[1], "-", "-", null, bytes("/archive/" + f[0])));
+            out.add(new Trace("archive/" + f[0], f[1], f.length > 4 ? f[4] : "-", "-", null, bytes("/archive/" + f[0])));
         }
         for (SimScenarios.Scenario s : SimScenarios.all()) {
             if (s.protocol != Protocols.V1_8) {

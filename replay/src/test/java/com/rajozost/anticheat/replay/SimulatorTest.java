@@ -105,7 +105,7 @@ class SimulatorTest {
                     continue;
                 }
                 String[] f = line.split("\t");
-                results.add(replay(ARCHIVE + f[0], f[1], "-", "-", null, defaults,
+                results.add(replay(ARCHIVE + f[0], f[1], f.length > 4 ? f[4] : "-", "-", null, defaults,
                         () -> CorpusTest.class.getResourceAsStream("/archive/" + f[0])));
             }
         }
