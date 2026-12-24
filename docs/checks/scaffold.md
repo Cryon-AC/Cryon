@@ -1,8 +1,9 @@
 # ScaffoldA-ScaffoldF, ScaffoldH, ScaffoldI
 
 Code: `core/.../check/scaffold/`: `ScaffoldChecks` gets the clicks and judges A, B and C, `LookBack` D and I,
-`AnchorRule` E, `ClickedBlocks` F and H. Native 1.8.x clients only. Uses the platform's `placeTarget` record (block position and cursor bytes of every `C08` with a face, added with
-FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing cancelled.
+`AnchorRule` E, `ClickedBlocks` F and H. Uses the platform's `placeTarget` record (block position and cursor bytes of
+every `C08` with a face, added with FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing
+cancelled.
 
 | Check | Fails | Targets |
 |---|---|---|
