@@ -82,6 +82,9 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
     private final CorrectionCheck correction = new CorrectionCheck();
     private final ReflexCheck reflex = new ReflexCheck();
     private final TurnStartCheck turnStart = new TurnStartCheck();
+    private final TurnSpeedCheck turnSpeed = new TurnSpeedCheck();
+    /** AimH's rules beside {@link AimHeuristics}', a buffer each. */
+    private final SubCheck[] turnRules = {turnStart.check(), turnSpeed.check()};
     private final CameraWatch camera;
 
     // Attacks resolved in the current tick.
@@ -572,7 +575,9 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
         correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, gap, sink);
         reflex.onTick(player, cfg.get(CheckType.AIM_P), firstPlayer, unknown || spectator, forced, gap,
                 rotation.step(), sink);
-        turnStart.onTick(player, cfg.get(CheckType.AIM_H), firstPlayer, unknown || spectator, forced, gap, nanos, sink);
+        CheckSettings turns = cfg.get(CheckType.AIM_H);
+        turnStart.onTick(player, turns, firstPlayer, unknown || spectator, forced, gap, nanos, sink);
+        turnSpeed.onTick(player, turns, firstPlayer, unknown || spectator, forced, gap, sink);
     }
 
     /**
@@ -793,19 +798,33 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
         for (CheckType type : TYPES) {
             each.accept(sub(type));
         }
-        each.accept(turnStart.check());
+        for (SubCheck rule : turnRules) {
+            each.accept(rule);
+        }
     }
 
     /** Failures that left the buffer at or above the threshold (confirmed violations). */
     public int violations(CheckType type) {
-        return sub(type).violations() + (type == CheckType.AIM_H ? turnStart.check().violations() : 0);
+        int violations = sub(type).violations();
+        if (type == CheckType.AIM_H) {
+            for (SubCheck rule : turnRules) {
+                violations += rule.violations();
+            }
+        }
+        return violations;
     }
 
     /**
      * Failed events (runs of combat rotations for D), whether or not they were confirmed.
      */
     public long failures(CheckType type) {
-        return sub(type).failures() + (type == CheckType.AIM_H ? turnStart.check().failures() : 0L);
+        long failures = sub(type).failures();
+        if (type == CheckType.AIM_H) {
+            for (SubCheck rule : turnRules) {
+                failures += rule.failures();
+            }
+        }
+        return failures;
     }
 
     /** Events judged: attacks for A, combat rotations for D, turns of 15+ degrees for F. */
@@ -832,7 +851,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
             case AIM_P:
                 return reflex.judged();
             case AIM_H:
-                return aim.judgedProportional() + turnStart.judged();
+                return aim.judgedProportional() + turnStart.judged() + turnSpeed.judged();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -856,6 +875,11 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
     /** AimH: turns onto an attacked player whose start was judged (research). */
     public long judgedStarts() {
         return turnStart.judged();
+    }
+
+    /** AimH: how little the turning speed grew with the distance in any window with a ceiling (research), or infinity. */
+    public double lowestSpeedGrowth() {
+        return turnSpeed.lowest();
     }
 
     /** AimP: the largest score of any judged window or run of windows (research), or -Infinity. */

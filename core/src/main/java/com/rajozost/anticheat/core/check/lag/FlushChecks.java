@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
@@ -40,9 +41,10 @@ public final class FlushChecks extends CheckFamily
     static final int COMBAT_TICKS = 60;
     /** Longest pattern counted (ticks); longer bursts use it. */
     static final int MAX_TICKS = 20;
-    static final int WINDOW = 16;
+    static final int WINDOW = 32;
     static final int MIN_HITS = 4;
-    static final double TAIL = 1e-5D;
+    /** Chance (log10, negated) of so many hits among those stalls at which the first sign fails. */
+    static final double HIT_LOG = 5.0D;
     /** Prior weight (fighting ticks) at the bound {@code 1 / N}: a new player's clicking is not known yet. */
     static final double PRIOR_TICKS = 200.0D;
     /** The counts are halved when the fighting ticks pass this (~20 minutes of fighting), so they follow the player. */
@@ -288,33 +290,26 @@ public final class FlushChecks extends CheckFamily
             return;
         }
         hits++;
-        int h = 0;
-        double expected = 0.0D;
-        for (int i = 0; i < ringCount; i++) {
-            h += ringHit[i] ? 1 : 0;
-            expected += ringQ[i];
-        }
-        if (h < MIN_HITS + Math.round(s.margin)) {
-            return;
-        }
-        double tail = poissonTail(h, expected);
-        if (tail > TAIL || !s.enabled) {
-            return;
-        }
-        fail(player, s, String.format("%.0fms without ticks (floor %s), then %d ticks at once, the only attack in the last;"
-                + " %d of the last %d stalls ended so, %.1f expected from the player's clicking", burstGap / 1e6,
-                burstFloor < 0 ? "-" : String.format("%.0fms", burstFloor / 1e6), burstTicks, h, ringCount, expected));
+        judgeHits(player, s);
     }
 
-    /** P(X >= h) for X Poisson with mean {@code mean}. O(h), no allocation. */
-    static double poissonTail(int h, double mean) {
-        double term = Math.exp(-mean);
-        double below = 0.0D;
-        for (int k = 0; k < h; k++) {
-            below += term;
-            term *= mean / (k + 1);
+    /** First sign: the last {@value #WINDOW} stalls, or half of them (a cheat turned on just now). */
+    private void judgeHits(PlayerContext player, CheckSettings s) {
+        int h = 0;
+        double expected = 0.0D;
+        for (int n = 1; n <= ringCount; n++) {
+            int i = (ringNext - n + WINDOW) % WINDOW;
+            h += ringHit[i] ? 1 : 0;
+            expected += ringQ[i];
+            if (n != ringCount && n != WINDOW / 2 || h < MIN_HITS + Math.round(s.margin)
+                    || VelocityHitChecks.log10Tail(n, h, expected / n) > -HIT_LOG || !s.enabled) {
+                continue;
+            }
+            fail(player, s, String.format("%.0fms without ticks (floor %s), then %d ticks at once, the only attack in the"
+                    + " last; %d of the last %d stalls ended so, %.1f expected from the player's clicking", burstGap / 1e6,
+                    burstFloor < 0 ? "-" : String.format("%.0fms", burstFloor / 1e6), burstTicks, h, n, expected));
+            return;
         }
-        return Math.max(0.0D, 1.0D - below);
     }
 
     public long judged() {

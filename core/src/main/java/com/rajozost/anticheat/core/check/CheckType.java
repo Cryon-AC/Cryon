@@ -1046,7 +1046,8 @@ public enum CheckType {
      */
     AIM_H("Aim", "H", "aim turned by a share of the angle left to the target (smoothing)",
             "5 turns in a row were the same share of the angle left to the target (smoothing), or most "
-                    + "turns onto a player were at full speed from their first tick.",
+                    + "turns onto a player were at full speed from their first tick, or the turns of a long "
+                    + "fight had a highest speed, however far off the opponent was.",
             Rule.of(4.0D, 0.01D, 0.0D).banWeight(Rule.STATISTICAL)),
     // AimJ (the turn's correlation with the target's moves peaked at 0-1 ticks) and AimO (the yaw tracked with a frozen
     // pitch) went into AimP on 2026-12-22; AimD, G, I, K, L and N were deleted on 2026-12-23

@@ -111,6 +111,39 @@ landing error (median 5 degrees), reaction time.
 
 **Wanted:** a legit fight at about 30 FPS, and a real aura or aim assist with a random share.
 
+### Third rule: a turning speed with a ceiling (2026-12-24, #536)
+
+Code: `TurnSpeedCheck` (own buffer, same `AimH` settings), run by `KillAuraChecks`; unit tests `TurnSpeedTest`.
+
+**Idea.** Smoothing with a constant speed turns at most its setting per tick, however far off the opponent is. A hand has
+no such ceiling. Most of its turns in a fight are small, it flicks many times faster when the opponent runs past it, and
+even a slow hand turns faster the farther off he is.
+
+**Rule.** The last 600 turns of 1+ degree within 20 ticks of an attack are judged together, every 100 turns. A window
+fails on two signs at once:
+
+1. All but 2 % of its turns are slower than 2.5 times the middle one (the *fast turn* is the one 2 % are faster than).
+2. The speed did not grow with the distance. Of the turns that began at least 1.5 fast turns away from the opponent (40
+   or more), the half that began farther away was less than 1.1 times as fast as the nearer half, although the opponent
+   was at least 1.6 times as far off.
+
+The second sign is there for a hand that follows an opponent round and round: its turns are much alike, but a larger lag
+makes them faster. A hand that only shakes on a standing opponent has no turns that far off. A failure weighs 2.25
+against the threshold (4): the second one confirms.
+
+**Measured (2026-12-24):**
+
+| Turns | Fast turn over the middle one | Growth with the distance | AimH |
+|---|---|---|---|
+| Real, every recording without an aim cheat that is long enough | 3.4 at least | not asked | 0 failures |
+| The 14 fitted hands against moving opponents, 30 to 240 FPS, 448 sessions of 10 minutes | 2.5 or more | not asked | 0 failures |
+| The same hands after an opponent who strafes round them, sensitivity 60 to 200 %, 224 sessions of 10 minutes | 1.7 at least | 1.18 at least | 0 failures |
+| Simulated aura with a constant speed, with and without smooth noise | 1.1-2.3 | 0.7-1.0 | confirmed, half of them within 1.5 to 4 minutes of fighting |
+
+A scripted bot of the live test that aims with a capped speed fails too. Its recording is marked `~Aim`.
+
+**Wanted:** a long legit fight with a very low sensitivity, and one with a controller, whose stick has a highest speed.
+
 ## AimJ and AimO: now part of AimP (2026-12-22)
 
 AimJ (2026-12-08) compared the correlation of the turn with the target's moves 0-1 and 3-5 ticks earlier over 400 combat
