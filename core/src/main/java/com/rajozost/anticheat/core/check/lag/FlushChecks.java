@@ -31,8 +31,9 @@ public final class FlushChecks extends CheckFamily
         implements PlayerContext.TickListener, PlayerContext.TransactionListener,
         AttackListener {
 
-    /** A stall: no flying packet for this long. */
+    /** A stall: no flying packet for this long. The second sign, which knows no line, counts shorter ones too. */
     static final int MIN_GAP_MS = 100;
+    static final int REACH_GAP_MS = 70;
     /**
      * Client packets the burst brought before its attack's tick (the lost segment and three after it): a lost segment
      * is resent after three duplicate ACKs or when a later segment is SACKed, so with this many sent behind it, the
@@ -54,6 +55,8 @@ public final class FlushChecks extends CheckFamily
     static final int FREEZE_MS = 500;
     static final int SLOW_TIMER_MS = 10_000;
     private static final double FULL_WEIGHT_MS = 500.0D;
+    /** Two failures confirm. */
+    private static final double MIN_WEIGHT = 1.25D;
 
     private final SubCheck check = sub(CheckType.FAKELAG_D);
 
@@ -140,7 +143,7 @@ public final class FlushChecks extends CheckFamily
         heard(nanos);
         boolean combat = attacked || tick - lastAttackTick <= COMBAT_TICKS;
         readBurst(player, nanos, gap, attacked, combat);
-        if (attacked && burst && burstTicks > 1 && !burstLateAttack) {
+        if (attacked && burst && burstTicks > 1 && burstGap >= MIN_GAP_MS * MS && !burstLateAttack) {
             judgeLateAttack(player, nanos);
         }
         ticksSinceAnswer++;
@@ -168,7 +171,7 @@ public final class FlushChecks extends CheckFamily
             judgeReach(player);
             judgeAttack(player);
         }
-        if (!burst && gap >= MIN_GAP_MS * MS) {
+        if (!burst && gap >= REACH_GAP_MS * MS) {
             burst = true;
             burstLateAttack = false;
             reach.stallBegins();
@@ -202,7 +205,7 @@ public final class FlushChecks extends CheckFamily
 
     /** First sign. */
     private void judgeAttack(PlayerContext player) {
-        if (burstTicks < AttackStalls.MIN_TICKS || !burstCombat
+        if (burstGap < MIN_GAP_MS * MS || burstTicks < AttackStalls.MIN_TICKS || !burstCombat
                 || burstPacketsBeforeLast - burstFirstPackets + 1 < MIN_PACKETS_BEFORE) {
             return;
         }
@@ -225,14 +228,14 @@ public final class FlushChecks extends CheckFamily
 
     /** Second sign. */
     private void judgeReach(PlayerContext player) {
-        double log = reach.stallEnded(burstTicks);
+        double log = reach.stallEnded(burstTicks, burstGap >= MIN_GAP_MS * MS);
         if (log > -REACH_LOG - check.settings().margin || !check.settings().enabled) {
             return;
         }
-        fail(player, String.format("%.0fms without ticks, and the target came into reach meanwhile, as in %d of the last"
+        fail(player, String.format("%.0fms without ticks, and the target came into reach then, as in %d of the last"
                 + " %d stalls; %.1f expected (chance 10^%.1f)", burstGap / 1e6, reach.odds.hits, reach.odds.size(),
                 reach.odds.expected, log));
-        reach.odds.clear();
+        reach.clear();
     }
 
     /**
@@ -258,7 +261,8 @@ public final class FlushChecks extends CheckFamily
     }
 
     private void fail(PlayerContext player, String detail) {
-        check.failWeighted(player, 1.0D + Math.min(1.0D, burstGap / 1e6 / FULL_WEIGHT_MS), burstGap / 1e6, detail);
+        check.failWeighted(player, Math.max(MIN_WEIGHT, 1.0D + Math.min(1.0D, burstGap / 1e6 / FULL_WEIGHT_MS)),
+                burstGap / 1e6, detail);
     }
 
     /** Stalls judged by whether they ended with an attack, and those that did. */

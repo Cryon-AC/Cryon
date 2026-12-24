@@ -65,7 +65,7 @@ skipped and never made up (LiquidBounce `PauseAfterTick`), `3x` makes the ticks 
 | 3 / 4 / 6 ticks, 4 lost | 80-150 ms | **nothing** | TickBaseA |
 | 2 ticks, 2 lost, 3x | 80-150 ms | **nothing** | TickBaseA/B |
 | 2 / 3 ticks, 3x | 150 ms | **nothing** | TickBaseB |
-| 1 tick (50 ms) | any | nothing | nothing |
+| 1 tick (50 ms) | any | nothing | nothing; FakeLagD, when it comes at every approach |
 
 2,500 random settings (2-8 ticks, 0-8 lost, made up at once or at 1.2x-6x, 10-250 ms ping, jitter up to 20 ms, a use every
 0.3-10 s; 3 seeds of 3 min): every setting that skips and makes up 3 ticks or more is flagged in every seed; 31 with

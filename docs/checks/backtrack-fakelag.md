@@ -13,7 +13,7 @@ attack. Only native 1.8.x clients are checked.
 | BacktrackF | Smart Backtrack; Backtrack or an ack-only hold that delays only what comes after the other players' moves | the answers wait for the target's next move: later when it goes away than when it comes closer (t 3.5, 12 ms+); or the answer to the transaction written right after a tick's moves comes 28 ms+ later than the one written right before them, on more than two thirds of the ticks of a fight |
 | BacktrackG | Backtrack with a constant delay that is only on while fighting, from 10 ms up | a fight's fast answers stand 9 ms+ above the calm level before it, block of 24 answers against block of 24, in 3 fights (and half of all judged fights) within 5 min, and by more than the line's own spread and slower frames explain; or 60 ms+ in 2 fights within 5 min (BacktrackD's rule, retired into G 2026-12-20) |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, beyond what 2.5x the player's calm hold rate gives by chance |
-| FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink); LagRange, holding packets or putting the client to sleep; an aura in a client that froze | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (binomial tail ≤ 1e-5 over the last 16 or 32 stalls); or the target comes into reach during the stalls, far more often than during as many ticks of the fight at any other time (chance ≤ 1e-4 over the last 64); or an attack is proven to be behind the first tick of its frame |
+| FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink); LagRange, holding packets or putting the client to sleep; an aura in a client that froze | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (binomial tail ≤ 1e-5 over the last 16 or 32 stalls); or the target comes into reach during the stalls or just before them (LagRange, TickBase of one tick), far more often than around as many ticks of the fight at any other time (chance ≤ 1e-4 over the last 64); or an attack is proven to be behind the first tick of its frame |
 
 ## Model
 
@@ -710,16 +710,20 @@ up, and lets go in the tick that shows the target in reach: on the opponent's sc
 reach and then hits. With a player's own clicks the attack comes a few ticks later, so the first sign misses it.
 
 **Second sign** (`ReachStalls`). Loss, Wi-Fi and frame hitches come at any moment of a fight; a LagRange's stalls all
-hold the moment the target comes into reach. The null hypothesis is the fight itself: a stall whose burst brought `N`
-ticks holds that moment with the chance `q(N)`, the share of the fight's ticks after which the target, out of reach,
-came into it within `N` more. It needs no model of the line and no floor.
+end as the target comes into reach, and a TickBase's all begin just after it did. The null hypothesis is the fight itself:
+a stall whose burst brought `N` ticks holds that moment with the chance `q(N)`, the share of the fight's ticks with an
+approach (out of reach, then in it) among it, the 4 before and the `N` after. It needs no model of the line and no floor.
 
 - The target is the player attacked last, for 100 ticks after an attack and within 8 blocks. In reach is 2.9 blocks
   from the eye to the nearest point of its box as the client shows it at that tick (the branch model, so a held or late
   answer does not move it).
-- Judged: stalls of 100 ms or more that end with 2-20 ticks at once, the last 64 of them. Fails when so many of them
-  held the moment that chance gives it at most 1 time in 10,000 (+ `margin`, in powers of ten); then the window starts
-  over, so a flag (threshold 2.5) takes two failures from separate stalls.
+- Judged: stalls of 70 ms or more that end with 1-20 ticks at once (since 2026-12-24; before 100 ms, 2-20 ticks and
+  only approaches during the stall), the last 64 of them, and the last 64 of 100 ms or more alone, so a long hold is not
+  lost among a bad line's short stalls. Fails when so many of them held the moment that chance gives it at most 1 time
+  in 10,000 (+ `margin`, in powers of ten); then both windows start over, so a flag (threshold 2.5) takes two failures
+  from separate stalls.
+- A stall within 5 ticks of the last judged one is left out: a line that hangs for a second right after one approach
+  would count that approach again and again.
 - `q(N)` follows the fight (halved every 3,000 ticks), starts from a prior of 200 ticks at 0.05 per tick, and is raised
   by a quarter for fights that run in and out more just while the line is bad. The tail is a binomial at the average
   chance, which is an upper bound when the chances differ.
@@ -737,17 +741,17 @@ reference M6). Only 1.8 clients: 1.7 answers inside its ticks, and 1.9+ is not v
 
 | Traces / simulation | Stalls | Result |
 |---|---|---|
-| All 195 legit and pending traces (75 real, the rest simulated) | 3,012 judged by reach | 0 failures, 0 late attacks |
-| The 75 real legit traces: is the moment independent of the stall? | 813 | held it in 79, expected 86.3 |
-| Random stalls laid over 30 real fights (about 57,000 h of fighting) | 88 million | 3 single failures, never two together (no flag) |
+| The corpus's legit and pending traces: is the moment independent of the stall? | 2,786 | held it in 491, expected 529; the least likely trace 10^-1.2 (fails at 10^-4) |
+| Random stalls laid over 66 recorded fights (76 h a setting), 0.5-40 % of the ticks, short and long bursts, also in clusters | 10 million | 0 failures, the least likely 10^-2.8 |
+| TickBase of one tick, Past and Future, 20 and 150 ms, at most every 0.3-2 s | flag within 60 s of fighting | every run |
+| LagRange of 72 ms (asleep) and 64-68 ms (holding), 20 and 80 ms | flag within 150 s of fighting | every run |
 | Late attack, closest attack in those 75 (1,624 bursts, 350 attacks behind a burst's first tick) | | 62 ms short of the proof |
 | Same, simulated legit clients (5,445 bursts, 166 attacks) | | 48 ms short |
-| LagRange laid over the same 30 real fights: 100 / 150 / 200 / 300 / 400 ms | flag after 12 / 13 / 14 / 15 / 20 | 26 / 25 / 26 / 23 / 19 of 30 fights, after 38 / 47 / 54 / 70 / 75 s of fighting |
+| LagRange laid over 30 real fights (stalls of 100 ms+ only, 2026-12-22): 100 / 150 / 200 / 300 / 400 ms | flag after 12 / 13 / 14 / 15 / 20 | 26 / 25 / 26 / 23 / 19 of 30 fights, after 38 / 47 / 54 / 70 / 75 s of fighting |
 | Vape HitFlick 90 + Blink; all other real cheat traces | | 40 / 39 as before; unchanged |
 
-Limits: stalls under 100 ms or with a single tick are not judged; holds that do not wait for the target are FakeLagA's
-and the Blink checks'. Known false-positive risks: none measured. In theory a client whose frame rate drops just as an
-opponent it already fights comes back into reach, again and again (real traces: 79 of 813 against 86 by chance). Cost:
+Limits: stalls under 70 ms are not judged; holds that do not wait for the target are FakeLagA's and the Blink checks'. Known false-positive risks: none measured. In theory a client whose frame rate drops just as an
+opponent it already fights comes back into reach, again and again (traces: 491 of 2,786 against 529 by chance). Cost:
 about 30 ns and 0.1 B a tick more on the corpus's legit traces; O(1) per tick, O(64) per stall that held the moment.
 
 ## Constant FakeLag (research, 2026-11-16)
@@ -1638,7 +1642,8 @@ incoming and intentionally outside this audit.
 | FakeLagB | periodic outgoing | 3000 ms | 20 |
 | FakeLagC | keep-alive answers pass; wire-order regression (3 tested floors) | 1600 ms | 16, 120, 300 |
 | FakeLagD | random combat holds, released on own hit | 300–600 ms | 20, 80, 150, 300 |
-| FakeLagD | LagRange: held or asleep until the target is in reach (2026-12-22, `sim-bypass-lagrange-*`) | 140–300 ms | 20, 80, 150 |
+| FakeLagD | LagRange: held or asleep until the target is in reach (2026-12-22, `sim-bypass-lagrange-*`) | 72–300 ms | 20, 80, 150 |
+| FakeLagD | TickBase of one tick at the approach (2026-12-24) | 50 ms | 20, 150 |
 | BlinkA | periodic all outgoing; internal confirmations (log only) | 1500 ms | 80 |
 | BlinkB | periodic with keep-alive passing | 600, 1500, 3000 ms | 20, 80, 150, 300 |
 | BlinkC | repeating all outgoing / keep-alive passing | 1500, 3000 ms | 20, 80, 150, 300 |
