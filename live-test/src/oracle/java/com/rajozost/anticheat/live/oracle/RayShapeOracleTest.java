@@ -40,7 +40,7 @@ class RayShapeOracleTest {
     /**
      * How far past a box's entry vanilla may stop the ray (blocks): a ray that enters a face right at its edge is
      * rounded onto the next face, a few 1E-5 later. The wall checks keep every plane they prove at least
-     * {@code WallGeometry.DEEP_GAP} (1E-3) before the target and grow its rectangle by {@code EPSILON} (1E-4), so a
+     * {@code BlockWalls.DEEP_GAP} (1E-3) before the target and grow its rectangle by {@code EPSILON} (1E-4), so a
      * ray stopped this close to the entry is stopped before the target.
      */
     private static final double LATE = 1.0e-4;
@@ -49,7 +49,7 @@ class RayShapeOracleTest {
      * axis squared is below 1E-7 (3.2E-4 blocks): a ray that grazes in through such a face is registered where it
      * leaves the box. Box entries are counted only through a face whose axis the ray still moves by this much from the
      * entry to its end. The wall checks rely only on entries through the near face on their plane's axis, with the ray
-     * moving at least {@code WallGeometry.DEEP_GAP} (1E-3) along it from there to the target.
+     * moving at least {@code BlockWalls.DEEP_GAP} (1E-3) along it from there to the target.
      */
     private static final double FACE_MOVE = 5.0e-4;
     private static final int X = 8;

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
@@ -110,8 +111,8 @@ class WallVersionTest {
                 f.attack();
                 // Without the joins a 1.13+ client sees posts two sixteenths wide with gaps between them.
                 boolean window = protocol < Protocols.V1_13 || links == RayShapes.LINKS_ALL;
-                assertEquals(window ? 1 : 0, f.walls.shapeFailures(), Protocols.name(protocol) + ", links " + links);
-                assertEquals(1, f.walls.shapeJudged());
+                assertEquals(window ? 1 : 0, f.walls.failures(CheckType.WALL_D), Protocols.name(protocol) + ", links " + links);
+                assertEquals(1, f.walls.judged(CheckType.WALL_D));
             }
         }
     }
@@ -128,7 +129,7 @@ class WallVersionTest {
             f.ctx.clientEntityAction(f.now += MS, START_SNEAKING);
             f.settle();
             f.attack();
-            assertEquals(protocol >= Protocols.V1_14 ? 0 : 1, f.walls.shapeFailures(), Protocols.name(protocol));
+            assertEquals(protocol >= Protocols.V1_14 ? 0 : 1, f.walls.failures(CheckType.WALL_D), Protocols.name(protocol));
         }
     }
 
@@ -172,7 +173,7 @@ class WallVersionTest {
                 f.ctx.clientEntityAction(f.now += MS, START_SPRINTING);
                 f.settle();
                 f.attack();
-                assertEquals(protocol >= Protocols.V1_13 && water ? 0 : 1, f.walls.shapeFailures(),
+                assertEquals(protocol >= Protocols.V1_13 && water ? 0 : 1, f.walls.failures(CheckType.WALL_D),
                         Protocols.name(protocol) + ", water " + water);
             }
         }
@@ -194,7 +195,7 @@ class WallVersionTest {
                     f.world.set(0, 65, 0, 1 << 4);
                 }
                 f.attack();
-                assertEquals(protocol >= Protocols.V1_13 && !room ? 0 : 1, f.walls.shapeFailures(),
+                assertEquals(protocol >= Protocols.V1_13 && !room ? 0 : 1, f.walls.failures(CheckType.WALL_D),
                         Protocols.name(protocol) + ", room " + room);
             }
         }
@@ -209,7 +210,7 @@ class WallVersionTest {
         f.ctx.clientEntityAction(f.now += MS, START_SPRINTING);
         f.settle();
         f.attack(() -> f.world.set(0, 64, -1, 9 << 4));
-        assertEquals(0, f.walls.shapeFailures());
-        assertEquals(1, f.walls.shapeJudged());
+        assertEquals(0, f.walls.failures(CheckType.WALL_D));
+        assertEquals(1, f.walls.judged(CheckType.WALL_D));
     }
 }
