@@ -16,12 +16,12 @@ public final class HitPointResult {
     public float hitX;
     public float hitY;
     public float hitZ;
-    /** {@link AttackGeometry#hitPointRayResidual}: 0 when a legitimate look ray passes through the hit point. */
+    /** {@link HitPointGeometry#offRays}: 0 when a legitimate look ray passes through the hit point. */
     public double rayResidual;
     /** {@link HitPoints#outside}: 0 when the hit point is within the vanilla grown box. */
     public double outsideBox;
     /**
-     * {@link AttackGeometry#hitPointMovedBox} when {@link #outsideBox} is over 0: how far a box moved towards the
+     * {@link HitPointGeometry#movedBox} when {@link #outsideBox} is over 0: how far a box moved towards the
      * attacker puts the hit point on it; infinite when only a grown box does. 0 otherwise.
      */
     public double movedBox;

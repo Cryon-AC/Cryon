@@ -154,7 +154,7 @@ final class RidingReach {
 
     /** Eye slot {@code slot}: the attacker on foot, at its reported position with the eye heights of its sneak state. */
     private void footEye(int slot) {
-        geometry.eyeRange(self.sneaking(), self.eyeHeightUncertain(), eyeRange);
+        geometry.eyes().range(self.sneaking(), self.eyeHeightUncertain(), eyeRange);
         int o = slot * 6;
         eyes[o] = self.baseX();
         eyes[o + 1] = self.baseY() + eyeRange[0];

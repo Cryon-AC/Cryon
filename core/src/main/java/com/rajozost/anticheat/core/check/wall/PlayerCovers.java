@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.ItemPick;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
@@ -36,7 +37,7 @@ public final class PlayerCovers {
     /** The ray must enter the cover at least this much earlier along the axis than the target. */
     static final double GAP = 1.0e-3D;
     /**
-     * The same for an item pick: the greatest {@code |u_axis| * AttackGeometry.itemDepth(u)} of any unit look
+     * The same for an item pick: the greatest {@code |u_axis| * ItemPick.depth(u)} of any unit look
      * {@code u}, 0.1936 on a horizontal axis and 0.2686 on the vertical one.
      */
     static final double ITEM_GAP_FLAT = 0.195D;
@@ -91,7 +92,7 @@ public final class PlayerCovers {
 
     /**
      * The border for the pick of {@code a}. An item pick (1.21.11+) takes the nearest hit point, and the target's may
-     * lie {@link AttackGeometry#itemDepth} nearer than where the look enters its margin, so a cover counts from that
+     * lie {@link ItemPick#depth} nearer than where the look enters its margin, so a cover counts from that
      * far before the target on ({@link #ITEM_GAP_FLAT}, {@link #ITEM_GAP_UP} along an axis, whatever the look). The
      * cover's own margin never counts: only its real box is surely hit where the look enters it.
      */
@@ -108,7 +109,7 @@ public final class PlayerCovers {
     /** As above, for looks along {@code dir}. */
     private double gap(double[] dir, int axis) {
         return !itemPick ? GAP
-                : Math.max(GAP, Math.abs(dir[axis]) * AttackGeometry.itemDepth(dir[0], dir[1], dir[2]) + ITEM_ROUNDING);
+                : Math.max(GAP, Math.abs(dir[axis]) * ItemPick.depth(dir[0], dir[1], dir[2]) + ITEM_ROUNDING);
     }
 
     /**

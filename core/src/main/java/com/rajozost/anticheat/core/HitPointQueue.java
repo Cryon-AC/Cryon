@@ -99,8 +99,8 @@ final class HitPointQueue {
         r.height = target.height();
         r.outsideBox = HitPoints.outside(r.hitX, r.hitY, r.hitZ, r.border, r.halfWidth, r.height);
         if (r.outsideBox > 0.0D) {
-            r.movedBox = geometry.hitPointMovedBox(attacker.eye(), target, r.hitX, r.hitY, r.hitZ);
+            r.movedBox = geometry.hitPoints().movedBox(attacker.eye(), target, r.hitX, r.hitY, r.hitZ);
         }
-        r.rayResidual = geometry.hitPointRayResidual(attacker.look(attacker.eye()), target, r.hitX, r.hitY, r.hitZ);
+        r.rayResidual = geometry.hitPoints().offRays(attacker.look(attacker.eye()), target, r.hitX, r.hitY, r.hitZ);
     }
 }

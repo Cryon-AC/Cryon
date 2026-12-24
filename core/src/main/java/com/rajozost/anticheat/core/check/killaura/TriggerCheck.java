@@ -3,7 +3,7 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.Clicks;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.ItemPick;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -298,7 +298,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
 
     /**
      * True if this look from a scanned eye enters a scanned box within {@link #near}. {@code item}: if the 1.21.11+
-     * item pick sends an attack on one, its hit point within {@link AttackGeometry#ITEM_LIMIT}; on a box that stands
+     * item pick sends an attack on one, its hit point within {@link ItemPick#LIMIT}; on a box that stands
      * for several positions, the box's nearest point.
      */
     private boolean on(float yaw, float pitch, boolean item) {
@@ -307,12 +307,12 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             Aabb box = boxes[i];
             for (int e = 0; e < eyeCount; e++) {
                 double d = item
-                        ? AttackGeometry.itemHitDistance(scan.x, eyes[e], scan.z, look.x, look.y, look.z, box, grown)
+                        ? ItemPick.hitDistance(scan.x, eyes[e], scan.z, look.x, look.y, look.z, box, grown)
                         : Intersections.rayEntryDistance(scan.x, eyes[e], scan.z, look.x, look.y, look.z, box);
                 if (item && d != Intersections.MISS && !boxExact[i]) {
                     d = Intersections.pointDistance(scan.x, eyes[e], scan.z, box);
                 }
-                if (d <= (item ? AttackGeometry.ITEM_LIMIT : near)) {
+                if (d <= (item ? ItemPick.LIMIT : near)) {
                     return true;
                 }
             }

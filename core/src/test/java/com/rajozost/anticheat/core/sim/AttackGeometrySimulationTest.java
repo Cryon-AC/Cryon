@@ -4,7 +4,7 @@ import java.util.Random;
 import com.rajozost.anticheat.geometry.Vec3;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.Aabb;
-import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.ItemPick;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -305,7 +305,7 @@ class AttackGeometrySimulationTest {
     }
 
     /**
-     * {@code AttackGeometry.itemHitDistance} against the client's own item pick ({@code VanillaCombatSimulation.itemPick})
+     * {@code ItemPick.hitDistance} against the client's own item pick ({@code VanillaCombatSimulation.itemPick})
      * on random eyes, boxes, looks and ray lengths 3 to 4 (the motion along the look): every attack the client sends
      * (hit point within 3.1F) is within that limit for the geometry too.
      */
@@ -342,16 +342,16 @@ class AttackGeometrySimulationTest {
                 continue;
             }
             double client = Math.sqrt(p[0] * p[0] + (p[1] - ey) * (p[1] - ey) + p[2] * p[2]);
-            double model = AttackGeometry.itemHitDistance(0.0, ey, 0.0, look.x,
+            double model = ItemPick.hitDistance(0.0, ey, 0.0, look.x,
                     look.y, look.z, real, scratch);
-            if (client <= AttackGeometry.ITEM_LIMIT) {
+            if (client <= ItemPick.LIMIT) {
                 sent++;
                 if (Intersections.rayEntryDistance(0.0, ey, 0.0, look.x, look.y, look.z, real) == Intersections.MISS) {
                     margin++;
                 }
-                assertTrue(model <= AttackGeometry.ITEM_LIMIT + 1.0e-12,
+                assertTrue(model <= ItemPick.LIMIT + 1.0e-12,
                         "client sent a hit at " + client + ", model " + model);
-            } else if (model <= AttackGeometry.ITEM_LIMIT) {
+            } else if (model <= ItemPick.LIMIT) {
                 lenient++;
             }
         }
