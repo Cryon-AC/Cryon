@@ -3,7 +3,7 @@ package com.rajozost.anticheat.core.check.lag;
 import java.util.Arrays;
 
 /**
- * The line out of combat, for {@link BacktrackStepChecks}: the level and spread of its last blocks of answers, and how
+ * The line out of combat, for {@link StepFights}: the level and spread of its last blocks of answers, and how
  * far the ticks' arrivals spread.
  *
  * <p>O({@value #BLOCKS} log {@value #BLOCKS}) per fight, no allocation. Not thread safe: only the connection's network
@@ -22,6 +22,7 @@ final class CalmLine {
     private static final float LONG_FRAMES = 1.4F;
     /** Standard deviations of the calm blocks a line moves over a fight at most. */
     private static final int MOST_MOVED = 4;
+    private static final int FLUSHED_PERCENT = 4;
     private static final long MAX_AGE_NANOS = MAX_AGE_SECONDS * 1_000_000_000L;
 
     private final long[] at = new long[BLOCKS];
@@ -32,6 +33,9 @@ final class CalmLine {
     private final float[] run = new float[RUNS];
     private int nextRun;
     private final float[] scratch = new float[RUNS];
+    /** Calm ticks and those of them that ended a burst; halved now and then, so they follow the line. */
+    private int ticks;
+    private int bursts;
 
     CalmLine() {
         Arrays.fill(at, Long.MIN_VALUE);
@@ -49,6 +53,20 @@ final class CalmLine {
         runAt[nextRun] = nanos;
         run[nextRun] = tickSpread;
         nextRun = (nextRun + 1) % RUNS;
+    }
+
+    void addTick(boolean endsBurst) {
+        ticks++;
+        bursts += endsBurst ? 1 : 0;
+        if (ticks >= MAX_AGE_SECONDS * 20) {
+            ticks /= 2;
+            bursts /= 2;
+        }
+    }
+
+    /** The line itself brings the ticks in bursts. */
+    boolean flushed() {
+        return 100 * bursts > FLUSHED_PERCENT * ticks;
     }
 
     /** Reads the calm level for the fight that starts now; false when too little of the line is known. */

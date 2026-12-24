@@ -3,7 +3,6 @@ package com.rajozost.anticheat.core.check.pingspoof;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
-import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -55,7 +54,6 @@ public final class KnockbackOrderChecks extends CheckFamily implements PlayerCon
     private double lastSentY;
     private long teleportsAtLastSent = Long.MIN_VALUE;
 
-    private long judged;
     private long legal;
     private long ahead;
 
@@ -97,56 +95,25 @@ public final class KnockbackOrderChecks extends CheckFamily implements PlayerCon
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (player.skipsTicks() && player.tickStatusOnly()) {
-            // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
-            return;
-        }
         SelfState self = player.self();
         long answers = player.teleportAnswers();
         boolean sent = self.positionExact();
-        boolean exact = sent && prevExact && answers == teleportsAtLastSent && player.pendingTeleports() == 0;
-        double dy = exact ? self.y() - lastSentY : Double.NaN;
+        boolean teleported = answers != teleportsAtLastSent || player.pendingTeleports() != 0;
+        boolean exact = sent && prevExact && !teleported;
+        double dy = self.y() - lastSentY;
         prevExact = sent;
-        if (size == 0) {
-            if (sent) {
-                lastSentY = self.y();
-                teleportsAtLastSent = answers;
-            }
-            return;
-        }
-        boolean claimed = false;
-        // The tick after a candidate's: the knockback's second tick, or the candidate was not the knockback.
-        for (int k = 0; k < size; k++) {
-            int i = (head + k) % CAPACITY;
-            if (early[i] == CANDIDATE) {
-                if (exact && Math.abs(dy - (up[i] - GRAVITY) * DRAG) <= EXACT) {
-                    early[i] = EARLY;
-                    claimed = true;
-                } else {
-                    early[i] = NONE;
-                }
-            }
-        }
-        if (exact) {
-            if (!claimed) {
-                match(dy, nanos);
-            }
-        } else if (sent) {
-            // A tick that moved and cannot be read exactly may be where a vanilla client applied an answered early
-            // one: the position before it was omitted (within 0.03 of the last sent one) or a teleport came between.
-            boolean teleported = answers != teleportsAtLastSent || player.pendingTeleports() != 0;
-            double approx = self.y() - lastSentY;
-            for (int k = 0; k < size; k++) {
-                int i = (head + k) % CAPACITY;
-                if (answered[i] && early[i] == EARLY && (teleported
-                        || Math.abs(approx - up[i]) <= SelfState.OMITTED_POSITION_RADIUS + EXACT)) {
-                    cleared[i] = true;
-                }
-            }
-        }
         if (sent) {
             lastSentY = self.y();
             teleportsAtLastSent = answers;
+        }
+        if (size == 0) {
+            return;
+        }
+        boolean claimed = secondTick(exact, dy);
+        if (exact && !claimed) {
+            match(dy, nanos);
+        } else if (sent && !exact) {
+            unread(dy, teleported);
         }
         // Once the transaction written after a velocity is answered, the client has handled it.
         long acked = player.latency().ackedSequence();
@@ -154,6 +121,34 @@ public final class KnockbackOrderChecks extends CheckFamily implements PlayerCon
             resolve(player, head);
             head = (head + 1) % CAPACITY;
             size--;
+        }
+    }
+
+    /** The tick after a candidate's: the knockback's second tick (true), or the candidate was not the knockback. */
+    private boolean secondTick(boolean exact, double dy) {
+        boolean claimed = false;
+        for (int k = 0; k < size; k++) {
+            int i = (head + k) % CAPACITY;
+            if (early[i] == CANDIDATE) {
+                boolean second = exact && Math.abs(dy - (up[i] - GRAVITY) * DRAG) <= EXACT;
+                early[i] = second ? EARLY : NONE;
+                claimed |= second;
+            }
+        }
+        return claimed;
+    }
+
+    /**
+     * A tick that moved and cannot be read exactly may be where a vanilla client applied an answered early one: the
+     * position before it was omitted (within 0.03 of the last sent one) or a teleport came between.
+     */
+    private void unread(double dy, boolean teleported) {
+        for (int k = 0; k < size; k++) {
+            int i = (head + k) % CAPACITY;
+            if (answered[i] && early[i] == EARLY && (teleported
+                    || Math.abs(dy - up[i]) <= SelfState.OMITTED_POSITION_RADIUS + EXACT)) {
+                cleared[i] = true;
+            }
         }
     }
 
@@ -165,7 +160,7 @@ public final class KnockbackOrderChecks extends CheckFamily implements PlayerCon
             if (answered[i] && Math.abs(dy - up[i]) <= EXACT) {
                 if (early[i] != NONE) {
                     cleared[i] = true;
-                } else if (!matched && !applied[i]) {
+                } else if (!matched) {
                     applied[i] = true;
                 }
                 matched = true;
@@ -185,26 +180,20 @@ public final class KnockbackOrderChecks extends CheckFamily implements PlayerCon
     }
 
     private void resolve(PlayerContext player, int i) {
-        CheckSettings s = settings(CheckType.PINGSPOOF_H);
         if (early[i] == EARLY && !cleared[i]) {
-            judged++;
             ahead++;
-            if (!s.enabled) {
-                return;
-            }
             double ms = answerNanos[i] == Long.MIN_VALUE ? 0.0D : (answerNanos[i] - earlyNanos[i]) / 1e6D;
-            check.failWeighted(player, s, sink, WEIGHT, ms, String.format("knockback (%.3f up) moved a tick that"
+            check.failWeighted(player, WEIGHT, ms, String.format("knockback (%.3f up) moved a tick that"
                     + " arrived %.0fms before the answer to the transaction written ahead of it", up[i], ms));
         } else if (applied[i]) {
-            judged++;
             legal++;
-            check.pass(s);
+            check.pass();
         }
     }
 
     /** Knockbacks whose tick was read: in order, or ahead of the answer. */
     public long judged() {
-        return judged;
+        return legal + ahead;
     }
 
     /** Knockbacks moved in a tick after their answer, as vanilla. */

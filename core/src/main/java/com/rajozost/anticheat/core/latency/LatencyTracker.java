@@ -194,7 +194,7 @@ public final class LatencyTracker {
 
     /**
      * The fastest transaction round trip answered in the last {@value RoundTripSeconds#SECONDS} s: what the connection can
-     * do when nothing holds packets back. -1 without an answer in that time. O(30), no allocation.
+     * do when nothing holds packets back. -1 without an answer in that time. O(1), no allocation.
      */
     public long floorNanos(long now) {
         return roundTrips.floorNanos(now);

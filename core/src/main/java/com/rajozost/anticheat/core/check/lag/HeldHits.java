@@ -6,24 +6,15 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 final class HeldHits {
 
     private static final int HITS = 32;
-    private final boolean[] ring = new boolean[HITS];
-    private int next;
-    private int count;
+    /** One bit per hit, the newest lowest: it hit only because of the held view. */
     private int advantages;
+    private int count;
 
     void onAttack(AttackResult result) {
-        if (result.freshRayDistance != result.freshRayDistance) {
-            return;
+        if (result.freshRayDistance == result.freshRayDistance) {
+            advantages = advantages << 1 | (result.heldAdvantage() ? 1 : 0);
+            count = Math.min(HITS, count + 1);
         }
-        boolean advantage = result.heldAdvantage();
-        if (count == HITS) {
-            advantages -= ring[next] ? 1 : 0;
-        } else {
-            count++;
-        }
-        ring[next] = advantage;
-        advantages += advantage ? 1 : 0;
-        next = (next + 1) % HITS;
     }
 
     /**
@@ -32,6 +23,6 @@ final class HeldHits {
      */
     String note() {
         return count == 0 ? "" : String.format("; %d of the last %d held hits only legal on the held view",
-                advantages, count);
+                Integer.bitCount(advantages), count);
     }
 }

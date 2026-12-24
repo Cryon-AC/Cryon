@@ -174,12 +174,12 @@ class BacktrackWaitChecksTest {
     /** The failure that confirms another is judged on pairs of its own, not on the first one's again. */
     @Test
     void everyFailureHasItsOwnPairs() {
-        long before = BacktrackWaitChecks.WARMUP_PAIRS - BacktrackWaitChecks.REPEAT_WARMUP_PAIRS;
+        long before = WaitSides.WARMUP_PAIRS - WaitSides.REPEAT_WARMUP_PAIRS;
         List<Violation> v = run(80, 20, true, 80);
         assertTrue(v.size() >= 2, "failures " + v.size());
         for (Violation one : v) {
             long pairs = Long.parseLong(one.detail.replaceAll(".*, (\\d+) pairs\\)", "$1"));
-            assertTrue(pairs - before >= BacktrackWaitChecks.REPEAT_WARMUP_PAIRS, before + " then " + pairs);
+            assertTrue(pairs - before >= WaitSides.REPEAT_WARMUP_PAIRS, before + " then " + pairs);
             before = pairs;
         }
     }

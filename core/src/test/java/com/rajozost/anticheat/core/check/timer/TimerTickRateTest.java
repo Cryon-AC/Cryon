@@ -30,7 +30,7 @@ class TimerTickRateTest {
         ctx.addTickListener(timer);
         profile.modern = true;
         new TimerSimulation(profile, seed).run(5 * MINUTE, speed, MINUTE, ctx);
-        return new long[]{timer.failedTicks(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B)};
+        return new long[]{timer.failures(CheckType.TIMER_A), timer.failures(CheckType.TIMER_B)};
     }
 
     /** Rate changes both ways, a freeze with steps at a slow rate, a sprint, and the slowest rate there is. */

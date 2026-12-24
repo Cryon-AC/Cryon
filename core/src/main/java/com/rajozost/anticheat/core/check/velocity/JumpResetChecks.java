@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.util.Chance;
 
 import java.util.function.Supplier;
 
@@ -334,7 +335,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         if (now < 0 || iTicks < I_MIN_TICKS || iBefores < I_MIN_BEFORE) {
             return;
         }
-        double log = VelocityHitChecks.log10Tail(iTicks, iTickJumps, jumpAllowance(iBeforeJumps, iBefores));
+        double log = Chance.log10Binomial(iTicks, iTickJumps, jumpAllowance(iBeforeJumps, iBefores));
         iLowestLog = Math.min(iLowestLog, log);
         CheckSettings s = settings(CheckType.VELOCITY_I);
         boolean significant = log < -s.margin;

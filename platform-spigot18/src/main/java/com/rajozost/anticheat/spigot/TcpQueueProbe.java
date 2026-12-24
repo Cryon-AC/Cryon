@@ -313,7 +313,7 @@ final class TcpQueueProbe {
             return;
         }
         long now = System.nanoTime();
-        long min = (hold ? PingSpoofChecks.D_PENDING_MS : PENDING_MS) * 1_000_000L;
+        long min = (hold ? PingSpoofChecks.PENDING_MS : PENDING_MS) * 1_000_000L;
         Map<String, Session> wanted = new HashMap<>();
         for (Session session : sessions.all()) {
             String[] keys = session.tcpKeys();

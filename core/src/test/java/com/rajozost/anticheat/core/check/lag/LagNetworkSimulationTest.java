@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Cheat;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Config;
+import com.rajozost.anticheat.core.util.Chance;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -391,10 +392,10 @@ class LagNetworkSimulationTest {
 
     @Test
     void chanceOfHoldsIsThePoissonTail() {
-        assertEquals(1.0D, HoldRate.chanceOf(0, 0.6D), 1e-12);
-        assertEquals(1.0D - Math.exp(-0.6D), HoldRate.chanceOf(1, 0.6D), 1e-12);
-        assertEquals(0.0231D, HoldRate.chanceOf(3, 0.6D), 1e-4);
-        assertEquals(0.0318D, HoldRate.chanceOf(10, 5.0D), 1e-4);
+        assertEquals(1.0D, Chance.poisson(0, 0.6D), 1e-12);
+        assertEquals(1.0D - Math.exp(-0.6D), Chance.poisson(1, 0.6D), 1e-12);
+        assertEquals(0.0231D, Chance.poisson(3, 0.6D), 1e-4);
+        assertEquals(0.0318D, Chance.poisson(10, 5.0D), 1e-4);
     }
 
     /**

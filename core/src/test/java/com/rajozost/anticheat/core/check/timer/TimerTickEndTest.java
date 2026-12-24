@@ -52,7 +52,7 @@ class TimerTickEndTest {
                 ctx.clientFlying(now, false, 0, 0, 0, false, 0F, 0F, true);
             }
         }
-        return timer.failedTicks(CheckType.TIMER_B);
+        return timer.failures(CheckType.TIMER_B);
     }
 
     @Test
@@ -107,7 +107,7 @@ class TimerTickEndTest {
                 ctx.clientFlying(now, false, 0, 0, 0, false, 0F, 0F, true);
             }
         }
-        long b = timer.failedTicks(CheckType.TIMER_B);
-        return new long[]{timer.failedTicks(CheckType.TIMER_A) + b, b};
+        long b = timer.failures(CheckType.TIMER_B);
+        return new long[]{timer.failures(CheckType.TIMER_A) + b, b};
     }
 }

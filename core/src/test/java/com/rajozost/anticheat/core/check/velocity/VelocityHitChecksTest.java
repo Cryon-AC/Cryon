@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.velocity;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.util.Chance;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -186,7 +187,7 @@ class VelocityHitChecksTest {
         for (int knockbacks = 1; knockbacks <= VelocityHitChecks.WINDOW; knockbacks++) {
             double p = VelocityHitChecks.baseline(0, knockbacks);
             assertTrue(p > 0.0D && p < 1.0D, knockbacks + ": " + p);
-            assertTrue(Double.isFinite(VelocityHitChecks.log10Tail(knockbacks, knockbacks, p)), knockbacks + ": " + p);
+            assertTrue(Double.isFinite(Chance.log10Binomial(knockbacks, knockbacks, p)), knockbacks + ": " + p);
         }
         // Hits next to the knockbacks: the prior raises the allowance (rate plus two standard errors) by under one
         // percentage point over a full window (0.6 at 10 % hits, 0.06 at 40 %).
@@ -201,9 +202,9 @@ class VelocityHitChecksTest {
 
     @Test
     void tailIsBinomial() {
-        assertEquals(Math.log10(Math.pow(0.5D, 20)), VelocityHitChecks.log10Tail(20, 20, 0.5D), 1e-9);
-        assertEquals(0.0D, VelocityHitChecks.log10Tail(20, 0, 0.5D), 1e-12);
+        assertEquals(Math.log10(Math.pow(0.5D, 20)), Chance.log10Binomial(20, 20, 0.5D), 1e-9);
+        assertEquals(0.0D, Chance.log10Binomial(20, 0, 0.5D), 1e-12);
         // P(X >= 1) for n = 2, p = 0.5: 0.75.
-        assertEquals(Math.log10(0.75D), VelocityHitChecks.log10Tail(2, 1, 0.5D), 1e-9);
+        assertEquals(Math.log10(0.75D), Chance.log10Binomial(2, 1, 0.5D), 1e-9);
     }
 }

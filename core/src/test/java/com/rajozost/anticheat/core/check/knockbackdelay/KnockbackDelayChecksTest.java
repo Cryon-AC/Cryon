@@ -282,8 +282,8 @@ class KnockbackDelayChecksTest {
                     sim.kbTimerCatchUp = x[2];
                 });
                 assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_D) > 0, "speed " + x[0] + " x " + x[1]
-                        + " seed " + seed + ": " + checks.lateHeld() + " late of " + checks.lateJudged() + ", 10^"
-                        + checks.lowestLateLog() + ", reference " + checks.lateBaseline());
+                        + " seed " + seed + ": " + checks.share(CheckType.KNOCKBACK_DELAY_D).knockbacks.count() + " late of " + checks.lateJudged() + ", 10^"
+                        + checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog + ", reference " + checks.share(CheckType.KNOCKBACK_DELAY_D).rate());
             }
         }
     }
@@ -310,10 +310,10 @@ class KnockbackDelayChecksTest {
             }
             List<String> failures = new ArrayList<>();
             KnockbackDelayChecks checks = w.run(62_000, failures);
-            assertTrue(checks.lateHeld() >= 3, "seed " + seed + ": " + checks.lateHeld() + " late of "
+            assertTrue(checks.share(CheckType.KNOCKBACK_DELAY_D).knockbacks.count() >= 3, "seed " + seed + ": " + checks.share(CheckType.KNOCKBACK_DELAY_D).knockbacks.count() + " late of "
                     + checks.lateJudged());
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + failures);
-            assertTrue(checks.lowestLateLog() > -5.0D, "seed " + seed + ": 10^" + checks.lowestLateLog());
+            assertTrue(checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog > -5.0D, "seed " + seed + ": 10^" + checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog);
         }
     }
 
@@ -321,10 +321,10 @@ class KnockbackDelayChecksTest {
     void legitDuelsDoNotFailKnockbackDelayD() {
         for (long seed = 1; seed <= 20; seed++) {
             KnockbackDelayChecks checks = duel(seed, 6_000, sim -> { });
-            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + checks.lateHeld()
-                    + " late of " + checks.lateJudged() + ", reference " + checks.lateBaseline());
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + checks.share(CheckType.KNOCKBACK_DELAY_D).knockbacks.count()
+                    + " late of " + checks.lateJudged() + ", reference " + checks.share(CheckType.KNOCKBACK_DELAY_D).rate());
             assertTrue(checks.lateJudged() > 50, "seed " + seed + ": " + checks.lateJudged() + " judged");
-            assertTrue(checks.lowestLateLog() > -4.0D, "seed " + seed + ": 10^" + checks.lowestLateLog());
+            assertTrue(checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog > -4.0D, "seed " + seed + ": 10^" + checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog);
         }
     }
 
@@ -362,7 +362,7 @@ class KnockbackDelayChecksTest {
             List<String> failures = new ArrayList<>();
             KnockbackDelayChecks checks = w.run(300_000, failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_C), "seed " + seed + ": " + failures);
-            assertTrue(checks.lowestLongLog() > -3.0D, "seed " + seed + ": 10^" + checks.lowestLongLog());
+            assertTrue(checks.share(CheckType.KNOCKBACK_DELAY_C).lowestLog > -3.0D, "seed " + seed + ": 10^" + checks.share(CheckType.KNOCKBACK_DELAY_C).lowestLog);
         }
     }
 
@@ -412,7 +412,7 @@ class KnockbackDelayChecksTest {
                 List<String> failures = new ArrayList<>();
                 KnockbackDelayChecks checks = w.run(60_000, failures);
                 assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_E) > 0, delay + " ms on " + share + ": "
-                        + checks.frozenHeld() + " frozen of " + checks.judged() + ", 10^" + checks.lowestFrozenLog());
+                        + checks.share(CheckType.KNOCKBACK_DELAY_E).knockbacks.count() + " frozen of " + checks.judged() + ", 10^" + checks.share(CheckType.KNOCKBACK_DELAY_E).lowestLog);
             }
         }
     }
@@ -456,7 +456,7 @@ class KnockbackDelayChecksTest {
             KnockbackDelayChecks checks = w.run(300_000, failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_E), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), "seed " + seed + ": " + failures);
-            assertTrue(checks.lowestFrozenLog() > -3.0D, "seed " + seed + ": 10^" + checks.lowestFrozenLog());
+            assertTrue(checks.share(CheckType.KNOCKBACK_DELAY_E).lowestLog > -3.0D, "seed " + seed + ": 10^" + checks.share(CheckType.KNOCKBACK_DELAY_E).lowestLog);
         }
     }
 
@@ -469,7 +469,7 @@ class KnockbackDelayChecksTest {
         KnockbackDelayChecks checks = w.run(30_000, failures);
         assertEquals(0, checks.slowed());
         assertEquals(0, checks.slowed());
-        assertEquals(0, checks.longHeld());
+        assertEquals(0, checks.share(CheckType.KNOCKBACK_DELAY_C).knockbacks.count());
         assertTrue(checks.judged() > 30);
     }
 
@@ -534,7 +534,7 @@ class KnockbackDelayChecksTest {
                 KnockbackDelayChecks checks = w.run(60_000, failures);
                 CheckType check = still ? CheckType.KNOCKBACK_DELAY_E : CheckType.KNOCKBACK_DELAY_B;
                 assertTrue(checks.violations(check) > 0, delay + " ms, still " + still + ": " + checks.slowed()
-                        + " held, " + checks.frozenHeld() + " frozen of " + checks.judged());
+                        + " held, " + checks.share(CheckType.KNOCKBACK_DELAY_E).knockbacks.count() + " frozen of " + checks.judged());
             }
         }
     }
@@ -558,8 +558,8 @@ class KnockbackDelayChecksTest {
                     sim.kbTimerCatchUp = x[2];
                 });
                 System.out.printf("1.9+ D %d speed %.2f x %.0f seed %d: %d late of %d, 10^%.1f, reference %.3f of %.0f%n",
-                        protocol, x[0], x[1], seed, checks.lateHeld(), checks.lateJudged(), checks.lowestLateLog(),
-                        checks.lateBaseline(), checks.lateRefs());
+                        protocol, x[0], x[1], seed, checks.share(CheckType.KNOCKBACK_DELAY_D).knockbacks.count(), checks.lateJudged(), checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog,
+                        checks.share(CheckType.KNOCKBACK_DELAY_D).rate(), checks.share(CheckType.KNOCKBACK_DELAY_D).references());
                 if (checks.violations(CheckType.KNOCKBACK_DELAY_D) > 0) {
                     caught++;
                 }
@@ -576,11 +576,11 @@ class KnockbackDelayChecksTest {
         for (long seed = 1; seed <= 10; seed++) {
             KnockbackDelayChecks checks = duel(seed, ONE_NINE_DUEL_TICKS, protocol, sim -> sim.jumpNoise = 0.3D);
             System.out.printf("1.9+ D %d legit seed %d: %d late of %d, 10^%.1f, reference %.3f of %.0f%n", protocol, seed,
-                    checks.lateHeld(), checks.lateJudged(), checks.lowestLateLog(), checks.lateBaseline(),
-                    checks.lateRefs());
-            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + checks.lateHeld()
-                    + " late of " + checks.lateJudged() + ", reference " + checks.lateBaseline());
-            assertTrue(checks.lowestLateLog() > -4.0D, "seed " + seed + ": 10^" + checks.lowestLateLog());
+                    checks.share(CheckType.KNOCKBACK_DELAY_D).knockbacks.count(), checks.lateJudged(), checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog, checks.share(CheckType.KNOCKBACK_DELAY_D).rate(),
+                    checks.share(CheckType.KNOCKBACK_DELAY_D).references());
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + checks.share(CheckType.KNOCKBACK_DELAY_D).knockbacks.count()
+                    + " late of " + checks.lateJudged() + ", reference " + checks.share(CheckType.KNOCKBACK_DELAY_D).rate());
+            assertTrue(checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog > -4.0D, "seed " + seed + ": 10^" + checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog);
             judged += checks.lateJudged() > 0 ? 1 : 0;
         }
         assertTrue(judged >= 5, judged + " of 10 seeds judged");

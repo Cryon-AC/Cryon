@@ -3,7 +3,7 @@
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
 BacktrackA-C, FakeLagA, FakeLagC and Blink live behind `core/.../check/lag/LagChecks.java`, one class per kind of hold (`InboundHolds`,
-`OutboundStalls`, `BlinkStalls`, ...; `LagLine` is what they read), and judge *hold episodes*, not single packets. They read every
+`OutboundStalls`, `BlinkStalls`, ...; `LagLine` is what they read, `FightHolds` the holds in combat against the calm ones), and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
 attack. Only native 1.8.x clients are checked.
 
@@ -660,7 +660,7 @@ packets for several frames (no known 1.8.9 client does).
 
 ## FakeLagD: held until an own attack (2026-12-19)
 
-`core/.../check/lag/FlushChecks.java`. The red team's FakeLag (random holds of up to 0.9 s, released by the player's
+`core/.../check/lag/FlushChecks.java`, its first two signs in `AttackStalls` and `ReachStalls`. The red team's FakeLag (random holds of up to 0.9 s, released by the player's
 own hit, pause after it) needs its own check: its holds are too
 rare and too varied for FakeLagA's rate and BlinkD's equal lengths, and they hold the keep-alives too (no FakeLagC or
 BlinkB proof).
@@ -992,7 +992,7 @@ length as well when the round trip is steady, on simulated lines from 10 % loss 
 seven stalls of 211-223 ms in a row. A sender without RACK sends a lost packet again once three later
 ones have arrived, so each loss stalls the client up to a tick, three ticks and a round trip: under 200 ms next to the
 server, the same 210-280 ms every time at a floor of 20-80 ms. There a stall must now last the floor + 200 ms
-(`BLINKD_ABOVE_FLOOR_MS`); up to a 20 ms floor nothing changes.
+(`EqualStalls.ABOVE_FLOOR_MS`); up to a 20 ms floor nothing changes.
 
 | 30 min per line, 20-90 ms, 3-40 ms jitter, 1-5 % loss | Lines with BlinkD | BlinkD before | Now |
 |---|---|---|---|
@@ -1287,7 +1287,7 @@ that needed the old position (its target walked straight at the player).
 
 ## BacktrackF: answers that wait for the target's next move (2026-12-15)
 
-`core/.../check/lag/BacktrackWaitChecks.java`. Smart Backtrack (LiquidBounce nextgen / FDPClient, read as research)
+`core/.../check/lag/BacktrackWaitChecks.java` pairs answers with moves, `WaitSides.java` compares them. Smart Backtrack (LiquidBounce nextgen / FDPClient, read as research)
 holds every incoming packet after the player's own hits while the target moves away, and lets them all through as soon
 as a move arrives that shows the target closer. BacktrackA-C abstain above an 80 ms floor and BacktrackE's window
 covers a 100-150 ms hold, so on an 80 ms+ line it was not seen.
@@ -1338,7 +1338,7 @@ more for a player moving away; none of the traces shows it.
   label a move. A Backtrack's hold follows the target's move, which is unchanged.
 - *Answers of one stall are not independent.* A stall delivers its held answers together with one shared delay;
   counted as separate pairs they ran the t up by chance over a long fight. Answers less than
-  5 ms apart (`CLUSTER_MS`) now form one cluster, and the variance is cluster-robust (sum of each cluster's
+  5 ms apart (`BURST_MS`) now form one cluster, and the variance is cluster-robust (sum of each cluster's
   squared deviation from the stratum mean, per stratum). A Backtrack's answers that wait for different moves are
   separate clusters, so its t is kept.
 
@@ -1428,7 +1428,7 @@ between two answers more than 28 ms apart would be one. Registered for every cli
 
 ## BacktrackG: a small step in fight after fight (2026-12-19)
 
-`core/.../check/lag/BacktrackStepChecks.java`. A Backtrack of 20-50 ms at low ping was caught by nothing:
+`core/.../check/lag/BacktrackStepChecks.java` files the answers, `StepFights.java` judges. A Backtrack of 20-50 ms at low ping was caught by nothing:
 BacktrackD needs a 60 ms step, BacktrackA-C see no hold (the delay is constant, not a hold episode), BacktrackE's
 window is wider than the delay and BacktrackF needs a hold that follows the target.
 

@@ -3,116 +3,117 @@ package com.rajozost.anticheat.core.check.lag;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
-import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.util.Stamps;
 
 import java.util.function.Supplier;
 
 /**
- * BacktrackF: the answer to an own transaction waits for the target's <em>next</em> move. See
- * {@code docs/checks/backtrack-fakelag.md}.
+ * BacktrackF: the answer to an own transaction waits for the target's <em>next</em> move, which the server wrote after
+ * it: later when that move went away than when it came closer. {@link WaitSides} compares the two. TCP delivers in
+ * order, so no line does that. See {@code docs/checks/backtrack-fakelag.md}.
  */
 public final class BacktrackWaitChecks extends CheckFamily
         implements PlayerContext.TransactionListener, PlayerContext.EntityMoveListener,
         PlayerContext.TickListener, AttackListener {
 
-    static final int WINDOW = 600;
-    static final double Z_LIMIT = 3.5D;
-    static final double REPEAT_Z_LIMIT = 2.5D;
-    static final double MIN_DIFF_MS = 12.0D;
-    static final double MIN_SKIPPED_MS = 6.0D;
-    static final int MIN_PAIRS = 30;
-    /** Causes per side of a stratum, where each weighs the same (Kish's effective sample size). */
-    static final double MIN_CAUSES = 7.0D;
-    /** Pairs before the first verdict: the weighted window must be about full. */
-    static final int WARMUP_PAIRS = 400;
-    static final int REPEAT_WARMUP_PAIRS = 300;
-    private static final int RING = 128;
     /** Attacked players whose move chain is kept. */
     static final int TARGETS = 4;
+    /** Answers this close together are one burst. */
+    static final long BURST_MS = 5L;
+    private static final int RING = 128;
     /** 6 blocks, squared: moves farther away are not paired. */
     private static final double MAX_DISTANCE_SQ = 36.0D;
     private static final long MS = 1_000_000L;
     private static final long COMBAT_NANOS = 1000L * MS;
     private static final long CAP_NANOS = 500L * MS;
-    private static final double LAMBDA = 1.0D - 1.0D / WINDOW;
-    private static final byte NONE = -1;
-    /** Answers this close together are one burst. */
-    static final long BURST_MS = 5L;
-    private static final long BURST_NANOS = BURST_MS * MS;
+    private static final int NONE = -1;
+    /** The target's next move, against the one before. */
+    private static final int FARTHER = 0;
+    private static final int CLOSER = 1;
+
+    /** An own transaction: its answer and the target's next move after it, whichever comes first. */
+    private static final class Pair {
+        long sequence = -1L;
+        /** The answer's delay over the floor in ms, or negative before it. */
+        double excess;
+        /** How long after the answer was due the client still ran a tick without it (ms). */
+        double skipped;
+        /** The {@link #burst} the answer arrived in. */
+        long burst = -1L;
+        int before;
+        int next;
+        /** The move, by the last sequence before it. */
+        long move;
+
+        void reset(long sequence) {
+            this.sequence = sequence;
+            excess = -1.0D;
+            next = NONE;
+        }
+
+        void moved(int before, int next, long move) {
+            this.before = before;
+            this.next = next;
+            this.move = move;
+        }
+    }
+
+    /** The moves of an attacked player. */
+    private static final class Chain {
+        int id = NONE;
+        long attack;
+        /** The sequence before the last move, and that move's direction. */
+        long move;
+        int direction;
+        /** NaN before the first move. */
+        double x;
+        double z;
+
+        void start(int id) {
+            this.id = id;
+            move = -1L;
+            direction = NONE;
+            x = Double.NaN;
+        }
+    }
 
     private final SubCheck check = sub(CheckType.BACKTRACK_F);
-    private final SplitHold split;
-
-    // Per transaction (sequence modulo RING): which sequence the slot holds, its delay over the floor once answered,
-    // and the stratum once its next move is known.
-    private final long[] slotSeq = new long[RING];
-    private final double[] slotExcess = new double[RING];
-    /** How long after the answer was due the client still ran a tick without it (ms). */
-    private final double[] slotSkipped = new double[RING];
-    private final byte[] slotPrev = new byte[RING];
-    private final byte[] slotNext = new byte[RING];
-    /** The {@link #burst} the slot's answer arrived in. */
-    private final long[] slotBurst = new long[RING];
-    /** The slot's next move, by the last sequence before it. */
-    private final long[] slotMove = new long[RING];
-
+    private final SplitHold split = new SplitHold(check);
+    private final WaitSides sides = new WaitSides(check);
+    /** By sequence modulo {@link #RING}. */
+    private final Pair[] ring = new Pair[RING];
+    private final Chain[] chains = new Chain[TARGETS];
     private int target = -1;
-    private long lastAttack = Long.MIN_VALUE;
-    // Per kept target: its id (-1 free), last attack on it, and its move chain (horizontal position, NaN before the
-    // first move; direction; the sequence before its last move).
-    private final int[] chainId = new int[TARGETS];
-    private final long[] chainAttack = new long[TARGETS];
-    private final long[] chainMoveSeq = new long[TARGETS];
-    private final byte[] chainDir = new byte[TARGETS];
-    private final double[] chainX = new double[TARGETS];
-    private final double[] chainZ = new double[TARGETS];
-
-    // Weighted sums per stratum [previous direction][next direction], direction 0 = farther, 1 = closer: count, sum,
-    // slotSkipped, and per closed cause the square of its deviations' sum and of its count.
-    private final double[][] n = new double[2][2];
-    private final double[][] sum = new double[2][2];
-    private final double[][] skippedSum = new double[2][2];
-    private final double[][] causeSq = new double[2][2];
-    private final double[][] sizeSq = new double[2][2];
+    private long lastAttack = Stamps.NEVER;
     private long lastTick = Long.MIN_VALUE / 2;
     private long burst;
     private long lastAnswerNanos = Long.MIN_VALUE / 2;
-    // The open cause: its first pair's burst and move, and its pairs' count and sum per stratum.
-    private long openBurst = -1L;
-    private long openMove = -1L;
-    private final double[][] openN = new double[2][2];
-    private final double[][] openSum = new double[2][2];
-    private long pairs;
-    /** {@link #pairs} when the window was last emptied. */
-    private long windowStart;
 
     public BacktrackWaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.BACKTRACK_F);
-        this.split = new SplitHold(config, sink, check);
-        java.util.Arrays.fill(slotSeq, -1L);
-        java.util.Arrays.fill(slotBurst, -1L);
-        java.util.Arrays.fill(chainId, -1);
+        for (int i = 0; i < RING; i++) {
+            ring[i] = new Pair();
+        }
+        for (int i = 0; i < TARGETS; i++) {
+            chains[i] = new Chain();
+        }
     }
 
-    private int chain(int entityId) {
-        for (int c = 0; c < TARGETS; c++) {
-            if (chainId[c] == entityId) {
+    private Chain chain(int entityId) {
+        for (Chain c : chains) {
+            if (c.id == entityId) {
                 return c;
             }
         }
-        return -1;
+        return null;
     }
 
-    /**
-     * Mobs are fighting too; an attack on an id the client was never sent (the server ignores it) is not: it would keep
-     * every second "fighting", so the calm baselines were never learnt (review 2026-12-20).
-     */
     @Override
     public boolean acceptsMobs() {
         return true;
@@ -126,77 +127,71 @@ public final class BacktrackWaitChecks extends CheckFamily
         target = attack.targetId;
         lastAttack = attack.arrivalNanos;
         split.onAttack(lastAttack);
-        int c = chain(target);
-        if (c < 0) {
+        Chain c = chain(target);
+        if (c == null) {
             // A new target takes the chain attacked longest ago, from scratch.
-            c = 0;
-            for (int i = 1; i < TARGETS; i++) {
-                if (chainId[i] == -1 || (chainId[c] != -1 && chainAttack[i] < chainAttack[c])) {
-                    c = i;
+            c = chains[0];
+            for (Chain other : chains) {
+                if (other.id == NONE || c.id != NONE && other.attack < c.attack) {
+                    c = other;
                 }
             }
-            chainId[c] = target;
-            chainMoveSeq[c] = -1;
-            chainDir[c] = NONE;
-            chainX[c] = Double.NaN;
+            c.start(target);
         }
-        chainAttack[c] = lastAttack;
+        c.attack = lastAttack;
     }
 
     @Override
     public void onEntityMove(PlayerContext player, int entityId, long seqBefore, long nanos) {
         split.onEntityMove(seqBefore);
-        int c = chain(entityId);
-        if (c < 0 || !player.self().hasPosition()) {
-            return;
-        }
-        TrackedPlayer t = player.entities().get(entityId);
+        Chain c = chain(entityId);
+        TrackedPlayer t = c == null || !player.self().hasPosition() ? null : player.entities().get(entityId);
         if (t == null) {
             return;
         }
-        double x = t.serverX();
-        double z = t.serverZ();
-        double beforeX = chainX[c];
-        double beforeZ = chainZ[c];
-        chainX[c] = x;
-        chainZ[c] = z;
-        if (beforeX != beforeX || (x == beforeX && z == beforeZ)) {
+        int next = direction(player, c, t.serverX(), t.serverZ());
+        if (next == NONE) {
             return;
         }
-        // Both distances from where the player is now (see class comment).
+        int before = c.direction;
+        c.direction = next;
+        long from = c.move;
+        if (seqBefore == from) {
+            return; // only the first move after a transaction counts
+        }
+        c.move = seqBefore;
+        if (entityId != target || before == NONE || from < 0 || nanos - lastAttack > COMBAT_NANOS) {
+            return;
+        }
+        for (long seq = Math.max(from + 1, seqBefore - RING + 1); seq <= seqBefore; seq++) {
+            Pair p = ring[(int) (seq & RING - 1)];
+            if (p.sequence != seq) {
+                p.reset(seq);
+                p.moved(before, next, seqBefore);
+            } else if (p.next == NONE && p.excess >= 0.0D) {
+                p.moved(before, next, seqBefore);
+                add(player, p);
+            }
+        }
+    }
+
+    /**
+     * The chain moves to there: closer to the player or farther, or {@link #NONE} if that says nothing. Both distances
+     * are from where the player is now, so that the player's own movement cannot label a move.
+     */
+    private static int direction(PlayerContext player, Chain c, double x, double z) {
+        double beforeX = c.x;
+        double beforeZ = c.z;
+        c.x = x;
+        c.z = z;
+        if (beforeX != beforeX || x == beforeX && z == beforeZ) {
+            return NONE;
+        }
         double px = player.self().x();
         double pz = player.self().z();
         double distanceSq = (x - px) * (x - px) + (z - pz) * (z - pz);
         double before = (beforeX - px) * (beforeX - px) + (beforeZ - pz) * (beforeZ - pz);
-        if (distanceSq == before || distanceSq > MAX_DISTANCE_SQ) {
-            return;
-        }
-        byte dir = distanceSq < before ? (byte) 1 : (byte) 0;
-        byte prev = chainDir[c];
-        chainDir[c] = dir;
-        long from = chainMoveSeq[c];
-        if (seqBefore == from) {
-            return; // only the first move after a transaction counts
-        }
-        chainMoveSeq[c] = seqBefore;
-        if (entityId != target || prev == NONE || from < 0 || nanos - lastAttack > COMBAT_NANOS) {
-            return;
-        }
-        for (long seq = Math.max(from + 1, seqBefore - RING + 1); seq <= seqBefore; seq++) {
-            int i = (int) (seq & (RING - 1));
-            if (slotSeq[i] == seq && slotNext[i] == NONE && slotExcess[i] >= 0.0D) {
-                slotPrev[i] = prev;
-                slotNext[i] = dir;
-                slotMove[i] = seqBefore;
-                add(player, i);
-            } else if (slotSeq[i] != seq) {
-                slotSeq[i] = seq;
-                slotExcess[i] = -1.0D;
-                slotPrev[i] = prev;
-                slotNext[i] = dir;
-                slotMove[i] = seqBefore;
-            }
-        }
+        return distanceSq == before || distanceSq > MAX_DISTANCE_SQ ? NONE : distanceSq < before ? CLOSER : FARTHER;
     }
 
     @Override
@@ -206,128 +201,31 @@ public final class BacktrackWaitChecks extends CheckFamily
         if (floor < 0) {
             return;
         }
-        double excess = Math.max(0L, Math.min(CAP_NANOS, rttNanos - floor)) / (double) MS;
-        double skipped = Math.max(0L, Math.min(CAP_NANOS, lastTick - (nanos - rttNanos + floor))) / (double) MS;
-        if (nanos - lastAnswerNanos > BURST_NANOS) {
+        if (nanos - lastAnswerNanos > BURST_MS * MS) {
             burst++;
         }
         lastAnswerNanos = nanos;
-        int i = (int) (sequence & (RING - 1));
-        if (slotSeq[i] == sequence && slotExcess[i] < 0.0D && slotNext[i] != NONE) {
-            slotExcess[i] = excess;
-            slotBurst[i] = burst;
-            slotSkipped[i] = skipped;
-            add(player, i);
-        } else if (slotSeq[i] != sequence) {
-            slotSeq[i] = sequence;
-            slotExcess[i] = excess;
-            slotSkipped[i] = skipped;
-            slotBurst[i] = burst;
-            slotNext[i] = NONE;
-        }
-    }
-
-    /** Ends the open cause: the squared sum of its deviations goes into the variance. */
-    private void closeCause() {
-        for (int a = 0; a < 2; a++) {
-            for (int b = 0; b < 2; b++) {
-                if (openN[a][b] > 0.0D) {
-                    double d = openSum[a][b] - openN[a][b] * (sum[a][b] / n[a][b]);
-                    causeSq[a][b] += d * d;
-                    sizeSq[a][b] += openN[a][b] * openN[a][b];
-                    openN[a][b] = 0.0D;
-                    openSum[a][b] = 0.0D;
-                }
-            }
-        }
-    }
-
-    /** Counts the pair in slot {@code i}: its answer and its next move are both known. */
-    private void add(PlayerContext player, int i) {
-        if (slotBurst[i] != openBurst && slotMove[i] != openMove) {
-            closeCause();
-            openBurst = slotBurst[i];
-            openMove = slotMove[i];
-        }
-        for (int a = 0; a < 2; a++) {
-            for (int b = 0; b < 2; b++) {
-                n[a][b] *= LAMBDA;
-                sum[a][b] *= LAMBDA;
-                skippedSum[a][b] *= LAMBDA;
-                causeSq[a][b] *= LAMBDA;
-                sizeSq[a][b] *= LAMBDA;
-            }
-        }
-        int prev = slotPrev[i];
-        int next = slotNext[i];
-        double x = slotExcess[i];
-        n[prev][next] += 1.0D;
-        sum[prev][next] += x;
-        skippedSum[prev][next] += slotSkipped[i];
-        openN[prev][next] += 1.0D;
-        openSum[prev][next] += x;
-        pairs++;
-        CheckSettings s = settings(CheckType.BACKTRACK_F);
-        double tSum = 0.0D;
-        double diffSum = 0.0D;
-        double skippedDiff = 0.0D;
-        int strata = 0;
-        for (int a = 0; a < 2; a++) {
-            double n0 = n[a][0];
-            double n1 = n[a][1];
-            if (n0 < MIN_PAIRS || n1 < MIN_PAIRS || causes(a, 0) < MIN_CAUSES || causes(a, 1) < MIN_CAUSES) {
-                continue;
-            }
-            double m0 = sum[a][0] / n0;
-            double m1 = sum[a][1] / n1;
-            // Variance of each mean from its causes, the open one included as it stands.
-            double o0 = openSum[a][0] - openN[a][0] * m0;
-            double o1 = openSum[a][1] - openN[a][1] * m1;
-            double se = Math.sqrt((causeSq[a][0] + o0 * o0) / (n0 * n0) + (causeSq[a][1] + o1 * o1) / (n1 * n1) + 1.0D);
-            tSum += (m0 - m1) / se;
-            diffSum += m0 - m1;
-            skippedDiff += skippedSum[a][0] / n0 - skippedSum[a][1] / n1;
-            strata++;
-        }
-        if (strata == 0) {
+        Pair p = ring[(int) (sequence & RING - 1)];
+        if (p.sequence != sequence) {
+            p.reset(sequence);
+        } else if (p.excess >= 0.0D || p.next == NONE) {
             return;
         }
-        double z = tSum / Math.sqrt(strata);
-        double diff = diffSum / strata;
-        boolean repeat = windowStart > 0L && check.buffer() > 0.0D;
-        if (pairs - windowStart < (repeat ? REPEAT_WARMUP_PAIRS : WARMUP_PAIRS)) {
-            return;
-        }
-        if (z >= (repeat ? REPEAT_Z_LIMIT : Z_LIMIT) + s.margin && diff >= MIN_DIFF_MS
-                && skippedDiff / strata >= MIN_SKIPPED_MS && s.enabled) {
-            emptyWindow();
-            check.fail(player, s, sink, z, String.format(
-                    "answers waited for the target's next move: %.0f ms later when it moved away next than when it"
-                            + " came closer (t %.1f, %d pairs)", diff, z, pairs));
-        } else {
-            check.pass(s);
+        p.excess = cappedMs(rttNanos - floor);
+        p.skipped = cappedMs(lastTick - (nanos - rttNanos + floor));
+        p.burst = burst;
+        if (p.next != NONE) {
+            add(player, p);
         }
     }
 
-    private void emptyWindow() {
-        for (int a = 0; a < 2; a++) {
-            for (int b = 0; b < 2; b++) {
-                n[a][b] = 0.0D;
-                sum[a][b] = 0.0D;
-                skippedSum[a][b] = 0.0D;
-                causeSq[a][b] = 0.0D;
-                sizeSq[a][b] = 0.0D;
-                openN[a][b] = 0.0D;
-                openSum[a][b] = 0.0D;
-            }
-        }
-        windowStart = pairs;
+    private static double cappedMs(long nanos) {
+        return Math.max(0L, Math.min(CAP_NANOS, nanos)) / (double) MS;
     }
 
-    /** How many causes of the same weight the pairs of a side are worth. */
-    private double causes(int prev, int next) {
-        double count = n[prev][next];
-        return count * count / (sizeSq[prev][next] + openN[prev][next] * openN[prev][next]);
+    /** The pair's answer and its next move are both known. */
+    private void add(PlayerContext player, Pair p) {
+        sides.add(player, p.before, p.next, p.excess, p.skipped, p.burst, p.move);
     }
 
     @Override
@@ -337,7 +235,7 @@ public final class BacktrackWaitChecks extends CheckFamily
     }
 
     public long pairs() {
-        return pairs;
+        return sides.pairs();
     }
 
     /** Answers {@link SplitHold} judged. */

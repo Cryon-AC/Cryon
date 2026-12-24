@@ -9,7 +9,8 @@ public interface AttackListener {
 
     /**
      * True if this listener judges attacks on mobs ({@link AttackResult#mob}) like attacks on players. False (the
-     * default): such attacks reach it with {@link AttackResult.Status#UNKNOWN_TARGET}.
+     * default): such attacks reach it with {@link AttackResult.Status#UNKNOWN_TARGET}, as does one on an id the client was
+     * never sent, which the server ignores: a listener that learns the calm time must not take it for a fight.
      */
     default boolean acceptsMobs() {
         return false;

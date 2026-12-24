@@ -156,7 +156,7 @@ class TimerSkippedTicksTest {
                 ctx.clientFlying(nanos, e[3] == 1, e[4], e[5], e[6], false, 0F, 0F, e[7] == 1);
             }
         }
-        return new long[]{timer.failedTicks(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B)};
+        return new long[]{timer.failures(CheckType.TIMER_A), timer.failures(CheckType.TIMER_B)};
     }
 
     /**

@@ -573,8 +573,8 @@ final class ModernTimerSimulation {
             }
         }
         r.ticks = ticks;
-        r.failedA = timer.failedTicks(CheckType.TIMER_A);
-        r.failedB = timer.failedTicks(CheckType.TIMER_B);
+        r.failedA = timer.failures(CheckType.TIMER_A);
+        r.failedB = timer.failures(CheckType.TIMER_B);
         r.maxAheadMs = timer.maxAheadNanos() / 1.0E6D;
         r.maxSlowMs = timer.maxSlowNanos() / 1.0E6D;
         return r;

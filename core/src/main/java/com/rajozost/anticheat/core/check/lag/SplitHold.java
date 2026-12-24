@@ -1,13 +1,12 @@
 package com.rajozost.anticheat.core.check.lag;
 
+import static com.rajozost.anticheat.core.check.lag.LagLine.MS;
+
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.util.Stamps;
 
 import java.util.Arrays;
-import java.util.function.Supplier;
 
 /**
  * BacktrackF's second rule ({@link BacktrackWaitChecks} owns it and its buffer): the answer to the transaction written
@@ -26,15 +25,12 @@ final class SplitHold {
     /** Two failures confirm. */
     static final double WEIGHT = 2.0D;
     private static final int RING = 256;
-    private static final long MS = 1_000_000L;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     private final SubCheck check;
 
     /** Per sequence (modulo {@link #RING}): the sequence itself when a player moved right after it was written. */
     private final long[] movedAfter = new long[RING];
-    private long lastAttack = Long.MIN_VALUE;
+    private long lastAttack = Stamps.NEVER;
     private long lastSequence = -1L;
     private long lastRtt;
     private long lastAnswer;
@@ -54,9 +50,7 @@ final class SplitHold {
     private int runLate;
     private long runLost;
 
-    SplitHold(Supplier<CheckConfig> config, ViolationSink sink, SubCheck check) {
-        this.config = config;
-        this.sink = sink;
+    SplitHold(SubCheck check) {
         this.check = check;
         Arrays.fill(movedAfter, -1L);
     }
@@ -66,7 +60,7 @@ final class SplitHold {
     }
 
     void onEntityMove(long seqBefore) {
-        movedAfter[(int) (seqBefore & (RING - 1))] = seqBefore;
+        movedAfter[(int) (seqBefore & RING - 1)] = seqBefore;
     }
 
     void onClientTick(long nanos) {
@@ -80,7 +74,7 @@ final class SplitHold {
 
     void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         long before = sequence - 1L;
-        boolean pair = before == lastSequence && movedAfter[(int) (before & (RING - 1))] == before;
+        boolean pair = before == lastSequence && movedAfter[(int) (before & RING - 1)] == before;
         // What the second answer lost to the first: the answers' distance less that of the transactions.
         long lost = rttNanos - lastRtt;
         long apart = nanos - lastAnswer;
@@ -94,11 +88,7 @@ final class SplitHold {
         withTick = nanos - lastTick <= SAME_FRAME_MS * MS;
         laterTick = 0L;
         together = apart <= SAME_FRAME_MS * MS;
-        if (!pair || gap > MAX_GAP_MS * MS || lastAttack == Long.MIN_VALUE || nanos - lastAttack > COMBAT_MS * MS) {
-            return;
-        }
-        CheckSettings s = config.get().get(check.type);
-        if (!s.enabled) {
+        if (!pair || gap > MAX_GAP_MS * MS || lastAttack == Stamps.NEVER || nanos - lastAttack > COMBAT_MS * MS) {
             return;
         }
         judged++;
@@ -107,7 +97,7 @@ final class SplitHold {
             if (evidence <= 0) {
                 clear();
             }
-            check.pass(s);
+            check.pass();
             return;
         }
         late++;
@@ -118,7 +108,7 @@ final class SplitHold {
             double mean = runLost / (double) runLate / MS;
             int of = runLate;
             clear();
-            check.failWeighted(player, s, sink, WEIGHT, mean, String.format(java.util.Locale.ROOT,
+            check.failWeighted(player, WEIGHT, mean, String.format(java.util.Locale.ROOT,
                     "answers after the moves of others come %.0f ms behind the ones before them (%d late, %.0f%% of all)",
                     mean, of, 100.0D * late / judged));
         }

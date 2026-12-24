@@ -1,9 +1,11 @@
 # TimerA, TimerB
 
-Both checks run once per client tick (`PlayerContext.TickListener`, `core/.../check/timer/TimerChecks.java`). A 1.8.9
+Both checks run once per client tick (`PlayerContext.TickListener`). In `core/.../check/timer/`: `TimerChecks` is the
+wiring, `FastTicks` TimerA, `SlowTicks` with `TimerDip` (what a vanilla timer loses after a freeze) TimerB,
+`AnswerFrames` the client's frames, `ExtraTicks` packets that tick the player without being a tick. A 1.8.9
 client on foot or riding sends exactly one flying packet per tick (client reference M1); the immediate `C06` answer to
 a server teleport is not a tick (M4) and never reaches the checks, because `PlayerContext` does not raise a tick for
-it. Only native 1.8.x clients are checked (1.9+ clients through ViaVersion skip idle flying packets).
+it. 1.9+ clients skip idle ticks; they have their own sections below.
 
 | Check | Fails a tick when | Magnitude |
 |---|---|---|
@@ -91,7 +93,7 @@ the red team:
   player keeps ticking, a teleport answer is not a tick), and a catch-up grant already ends with its frame. A reset
   would let a cheater clear TimerB evidence by respawning.
 - One `grantClock` for 32 grants (§7): a grant is only made when the frame changes, after all older ones are settled,
-  so at most one is live. `takeExcessTick` (§12): single writer, read right after its flying packet on the network
+  so at most one is live (since 2026-12-24 `FastTicks` keeps only that one). `takeExcessTick` (§12): single writer, read right after its flying packet on the network
   thread; other readers use `excessTicks` (cumulative).
 - 1 % slow band and 0.1 % drift allowance (§8): by design (the vanilla clock sync wobbles); confirmed by `timer-slow`.
 - The first tick gap was measured from 0 when the ticks before the first answer were skipped (§9): fixed, harmless
@@ -252,7 +254,7 @@ ticks. So time the clock floor gave back can only be caught up by ticks before t
 10 of them. Until now each grant could be spent by any tick for 4 s, so a timer had up to 550 ms (11 ticks) to spend
 after every lag spike, freeze or 8 fps frame. Now a grant ends with its frame; what is left lowers the frame's last
 tick (not the next one) to the clock that frame proved, so the following frames start from the time it covered. The
-4 s window stays as an outer limit for a client that answers no transaction at all.
+4 s window went on 2026-12-24: ticks of one frame that far apart are never ahead of their arrival.
 
 Simulator, TimerA, worst of 5 seeds, first alert before -> after (`TimerChecksTest.timerCheatsAreDetected`):
 
@@ -303,7 +305,7 @@ external review measured the full one as needed for 30 s after a freeze). None c
 
 Adaptive strictness (`adaptive.md`) tightens TimerA's margin to 15 ms for a player other checks flag, a value measured on
 traces of high frame rates. A tick waits for the client's next frame, so that fails honest slow clients on a short line.
-Since 2026-12-22 the margin never goes under the client's own frame (`TimerChecks.frameFloor`: the highest frame
+Since 2026-12-22 the margin never goes under the client's own frame (`AnswerFrames.floor`: the highest frame
 interval of the last 8 s + 10 ms for frame jitter, at most the 50 ms tick). The configured 50 ms is unaffected.
 The live test's legit PvP bots (12-144 fps, `docs/LIVE-TEST.md`), failed / confirmed:
 

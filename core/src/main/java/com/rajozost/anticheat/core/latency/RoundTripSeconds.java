@@ -4,8 +4,8 @@ import java.util.Arrays;
 
 /**
  * The fastest and the slowest transaction round trip of each of the last {@value #SECONDS} s: what the connection can do
- * when nothing holds packets back, and whether that changed all at once. O(1) per answer, O({@value #SECONDS}) per ask, no
- * allocation.
+ * when nothing holds packets back, and whether that changed all at once. O(1) per answer, O({@value #SECONDS}) per ask (the
+ * floor: once a second), no allocation.
  */
 final class RoundTripSeconds {
 
@@ -20,10 +20,15 @@ final class RoundTripSeconds {
     /** Lost segments spread the answers of a second more than this, a constant delay does not. */
     static final long STEADY_NANOS = 60_000_000L;
     private static final long SECOND = 1_000_000_000L;
+    /** The second in progress, too: {@value #SECONDS} s back is in the one before the others. */
+    private static final int SLOTS = SECONDS + 1;
 
-    private final long[] seconds = new long[SECONDS];
-    private final long[] fastest = new long[SECONDS];
-    private final long[] slowest = new long[SECONDS];
+    private final long[] seconds = new long[SLOTS];
+    private final long[] fastest = new long[SLOTS];
+    private final long[] slowest = new long[SLOTS];
+    /** The floor of the second it was last asked for. */
+    private long floorSecond = Long.MIN_VALUE;
+    private long floor;
 
     RoundTripSeconds() {
         Arrays.fill(seconds, Long.MIN_VALUE);
@@ -40,27 +45,33 @@ final class RoundTripSeconds {
             fastest[slot] = Math.min(fastest[slot], rtt);
             slowest[slot] = Math.max(slowest[slot], rtt);
         }
+        if (second == floorSecond) {
+            floor = floor < 0 ? rtt : Math.min(floor, rtt);
+        }
     }
 
     private static int slot(long second) {
-        return (int) Math.floorMod(second, (long) SECONDS);
+        return (int) Math.floorMod(second, (long) SLOTS);
     }
 
-    private boolean recent(int slot, long second) {
+    private boolean recent(int slot, long second, int most) {
         long s = seconds[slot];
-        return s != Long.MIN_VALUE && second - s < SECONDS && second >= s;
+        return s != Long.MIN_VALUE && second - s < most && second >= s;
     }
 
     /** See {@link LatencyTracker#floorNanos}. */
     long floorNanos(long now) {
         long second = Math.floorDiv(now, SECOND);
-        long min = -1;
-        for (int i = 0; i < SECONDS; i++) {
-            if (recent(i, second) && (min < 0 || fastest[i] < min)) {
-                min = fastest[i];
+        if (second != floorSecond) {
+            floorSecond = second;
+            floor = -1;
+            for (int i = 0; i < SLOTS; i++) {
+                if (recent(i, second, SLOTS) && (floor < 0 || fastest[i] < floor)) {
+                    floor = fastest[i];
+                }
             }
         }
-        return min;
+        return floor;
     }
 
     /** See {@link LatencyTracker#floorSpreadNanos}. */
@@ -68,8 +79,8 @@ final class RoundTripSeconds {
         long second = Math.floorDiv(now, SECOND);
         long sum = 0;
         int count = 0;
-        for (int i = 0; i < SECONDS; i++) {
-            if (recent(i, second)) {
+        for (int i = 0; i < SLOTS; i++) {
+            if (recent(i, second, SECONDS)) {
                 sum += fastest[i] - floorNanos;
                 count++;
             }

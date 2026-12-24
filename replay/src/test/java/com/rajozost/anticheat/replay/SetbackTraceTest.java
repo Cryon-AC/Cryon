@@ -32,8 +32,8 @@ class SetbackTraceTest {
             reader.replay(ctx);
             // 14.4 s of play: about 288 ticks, not the 2058 flying packets.
             assertTrue(timer.evaluatedTicks() < 300, "ticks " + timer.evaluatedTicks());
-            assertEquals(0, timer.failedTicks(CheckType.TIMER_A));
-            assertEquals(0, timer.failedTicks(CheckType.TIMER_B));
+            assertEquals(0, timer.failures(CheckType.TIMER_A));
+            assertEquals(0, timer.failures(CheckType.TIMER_B));
         }
     }
 }
