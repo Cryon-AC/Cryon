@@ -775,7 +775,7 @@ within a slack. No margin changed; the state after a left-out tick is now what t
   0.36 ends 0.01 from the ceiling of a 1.65 high client either way. The next tick may go on from both.
 - **The height alone** (`OpenHeight`): with no block within 0.1 of the box, the first tick off the ground is the full jump
   or one tick of gravity, and every later one follows from the one before, whatever the keys and wherever in the slack
-  the client was, on 1.8.9 and every 1.9+ release (`StandingStartTest`). Up to 1.13.2 a fall may step onto a carpet and
+  the client was, on 1.7.10, 1.8.9 and every 1.9+ release (`StandingStartTest`). Up to 1.13.2 a fall may step onto a carpet and
   end above it; the tick after it sinks to the carpet without a position, and the height is not known until the next one.
 - **A teleport on its way changes nothing for the client**: its ticks are judged like any other until it answers.
 - **Where the two sides of the slack are not alike** (a wall, a step, a floor edge under a sneak, ice, a ladder, a cobweb,
@@ -877,6 +877,9 @@ counted as air before the dig (the plugin's `BlockSync` does not know it then, a
   The floor under the last position counts as it was then: it may be dug in the tick the client jumps
   (`BlockChangesTest`, `DugWhileJumpingTest`).
   `ClimbAndVoidTest`: 0 of 40 ticks of Spider failed before, over 30 now; red team `spider-motion` 474 flags to 924.
+  From an unknown start (a join, a teleport, unloaded blocks) every tick from the fourth on fails. Both height rules
+  hold for 1.7 clients too since 2026-12-23 (1.7.10 has the same gravity, drag and jump, and sends its feet): hops of
+  0.031 of a standing 1.7 client failed 0 of 28 times, now all but the first; `VanillaClient17Test` 0 failures.
 - **Cut knockbacks have a buffer of their own.** They come once per knockback, and the ticks between two of them took the
   buffer down again: a cheat that cuts every eighth failed 13 to 37 times without a flag. Now only knockbacks taken whole
   take it down, each as much as 5 ticks. PredictionA alone (every Velocity check off) closes `velocity-horizontal`, `-both`,

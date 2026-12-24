@@ -103,8 +103,7 @@ final class OpenHeight {
         }
         boolean fromBent = bent && !ground;
         bent = Math.abs(off) > limit;
-        if (!bent || !t.exact || t.onGround || !known || !fell || marked || lifted || wait > 0
-                || Protocols.legacy(t.protocol)) {
+        if (!bent || !t.exact || t.onGround || !known || !fell || marked || lifted || wait > 0) {
             return 0.0D;
         }
         // Knocked up, faster than a jump: a ceiling may be that far away.
@@ -172,7 +171,7 @@ final class OpenHeight {
      */
     double climbed(BlockStates w, ClientTick t, double limit, int inside) {
         if (!t.exact || !known || !fell || stood || marked || wait > 0 || t.ghosts > 0 || Double.isNaN(moved)
-                || Double.isNaN(movedBefore) || Protocols.legacy(t.protocol)) {
+                || Double.isNaN(movedBefore)) {
             return 0.0D;
         }
         double motion = (moved - GRAVITY) * DRAG;
