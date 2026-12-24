@@ -228,14 +228,14 @@ public final class FlushChecks extends CheckFamily
 
     /** Second sign. */
     private void judgeReach(PlayerContext player) {
-        double log = reach.stallEnded(burstTicks);
+        double log = reach.stallEnded(burstTicks, burstGap >= MIN_GAP_MS * MS);
         if (log > -REACH_LOG - check.settings().margin || !check.settings().enabled) {
             return;
         }
         fail(player, String.format("%.0fms without ticks, and the target came into reach then, as in %d of the last"
                 + " %d stalls; %.1f expected (chance 10^%.1f)", burstGap / 1e6, reach.odds.hits, reach.odds.size(),
                 reach.odds.expected, log));
-        reach.odds.clear();
+        reach.clear();
     }
 
     /**

@@ -213,7 +213,7 @@ class FlushChecksTest {
 
     /**
      * LagRange that holds its packets and one that puts the client to sleep, with a player's own clicks: confirmed, and
-     * a sleeping one (no other sign sees it) fails about once per 5-15 stalls, the line's own short ones included.
+     * a sleeping one (no other sign sees it) fails again and again, each time on at least 5 new stalls.
      */
     @Test
     void aLagRangeFails() {
@@ -233,7 +233,7 @@ class FlushChecksTest {
                                 + d.failures() + " failures, " + d.reachStalls() + " stalls";
                         assertTrue(d.violations() > 0, what);
                         if (sleeps) {
-                            assertTrue(d.reachStalls() > 4 * d.failures() && d.reachStalls() < 16 * d.failures(), what);
+                            assertTrue(d.failures() > 3 && d.reachStalls() > 4 * d.failures(), what);
                         }
                     }
                 }

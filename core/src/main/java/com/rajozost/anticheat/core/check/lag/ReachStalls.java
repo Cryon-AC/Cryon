@@ -9,7 +9,8 @@ package com.rajozost.anticheat.core.check.lag;
  * at any moment of the fight. So the null hypothesis needs no model of the line or of clicking: a stall whose burst
  * brought {@code N} ticks holds the moment with the chance {@code q(N)}, the share of the fight's ticks with an approach
  * among it, the {@code BEFORE - 1} ticks before and the {@code N} after. Stalls whose windows overlap would count one
- * approach twice, so the later one is not judged.
+ * approach twice, so the later one is not judged. The long stalls are also counted alone: on a line full of short ones
+ * a cheat's long holds would be lost among them.
  *
  * <p>The target is the player attacked last, for {@value #FIGHT_TICKS} ticks after an attack while it is within
  * {@value #NEAR} blocks, in reach at {@value #REACH} blocks from the eye to the nearest point of its box as the client
@@ -35,17 +36,27 @@ final class ReachStalls {
     private boolean apart;
     /** Ticks since it last came into reach; {@value #BEFORE} more than those followed, if it has not. */
     private int sinceApproach;
-    /** Ticks since the last judged stall's burst. */
-    private int sinceJudged = BEFORE;
+    private long clock;
     /** Ticks followed, and per N those with an approach in the window of a stall of N that begins after them. */
     private double ticks;
     private final double[] coming = new double[MAX_TICKS + 1];
 
-    /** The stall being read is judged, and the target came into reach in its window. */
-    private boolean stallJudged;
+    // The stall being read: when it began, whether the target was followed, and whether it came into reach in its window.
+    private long stallAt;
+    private boolean stallFollowed;
     private boolean stallReached;
 
-    final StallOdds odds = new StallOdds(WINDOW);
+    /** Stalls whose windows do not overlap. */
+    private static final class Ring {
+        final StallOdds odds = new StallOdds(WINDOW);
+        /** When the burst of the last one ended. */
+        long end = -BEFORE;
+    }
+
+    private final Ring all = new Ring();
+    private final Ring longOnes = new Ring();
+    /** The stalls that gave the last chance returned. */
+    StallOdds odds = all.odds;
     private long judged;
 
     /** Another target: its approach starts anew. */
@@ -56,13 +67,14 @@ final class ReachStalls {
 
     /** The next tick comes after a stall. */
     void stallBegins() {
-        stallJudged = followed && sinceJudged >= BEFORE;
+        stallAt = clock;
+        stallFollowed = followed;
         stallReached = sinceApproach < BEFORE;
     }
 
     /** A client tick after which the client shows the target {@code distance} away; NaN: unknown, or no fight. */
     void tick(double distance) {
-        sinceJudged++;
+        clock++;
         boolean before = followed;
         followed = distance <= NEAR;
         if (!followed) {
@@ -93,15 +105,35 @@ final class ReachStalls {
      * The stall ended with {@code n} ticks at once. Returns the chance (log10) that so many of the last stalls held an
      * approach, or 0 if this one did not or is not judged.
      */
-    double stallEnded(int n) {
-        if (!stallJudged || n > MAX_TICKS) {
+    double stallEnded(int n, boolean isLong) {
+        if (!stallFollowed || n > MAX_TICKS) {
             return 0.0D;
         }
-        judged++;
-        sinceJudged = 0;
-        odds.add(stallReached, Math.min(1.0D, ALLOWANCE
+        double log = judge(all, n);
+        odds = all.odds;
+        double alone = isLong ? judge(longOnes, n) : 0.0D;
+        if (alone < log) {
+            odds = longOnes.odds;
+            return alone;
+        }
+        return log;
+    }
+
+    private double judge(Ring ring, int n) {
+        if (stallAt - ring.end < BEFORE) {
+            return 0.0D;
+        }
+        ring.end = clock;
+        judged += ring == all ? 1 : 0;
+        ring.odds.add(stallReached, Math.min(1.0D, ALLOWANCE
                 * (coming[n] + PRIOR_TICKS * Math.min(1.0D, PRIOR_PER_TICK * (n + BEFORE))) / (ticks + PRIOR_TICKS)));
-        return stallReached ? odds.log10(odds.size()) : 0.0D;
+        return stallReached ? ring.odds.log10(ring.odds.size()) : 0.0D;
+    }
+
+    /** A failure: the next one needs new stalls. */
+    void clear() {
+        all.odds.clear();
+        longOnes.odds.clear();
     }
 
     long judged() {
