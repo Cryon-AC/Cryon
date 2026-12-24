@@ -88,6 +88,9 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         stalls.onAnswer(player, nanos, rttNanos, floor);
         if (!LagLine.judged(floor)) {
             inbound.abort();
+            if (floor >= 0) {
+                inbound.onLevel(player, nanos, rttNanos, floor);
+            }
             return;
         }
         hitHolds.onAnswer(player, nanos, rttNanos, floor);

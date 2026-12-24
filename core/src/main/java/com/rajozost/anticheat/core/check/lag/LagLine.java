@@ -38,7 +38,7 @@ final class LagLine {
     private boolean answerSinceFlying;
     long lastFlying = -1;
 
-    final RecentTimes attacks = new RecentTimes(16);
+    final RecentTimes attacks = new RecentTimes(REMEMBERED);
     long lastAttack = Stamps.NEVER;
     /** Arrival of the last own attack or knockback, or {@link Stamps#NEVER}. */
     long lastCombat = Stamps.NEVER;

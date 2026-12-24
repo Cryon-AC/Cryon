@@ -1370,6 +1370,7 @@ public final class NetworkSimulation {
                     readsMouse = k == 0;
                     tick(t + Math.round(k * cost), t + Math.round((k + cfg.tickSendShare) * cost));
                 }
+                readsMouse = true;
                 frameAt = Math.max(frameAt, t + due * cost); // the next frame waits for this one's ticks
                 if (frameHit && cfg.hitFrameMs > 0.0D) {
                     frameAt += cfg.hitFrameMs * (0.5D + blockRandom.nextDouble());
@@ -1798,6 +1799,9 @@ public final class NetworkSimulation {
             return 0;
         }
         idleSince = -1;
+        if (cfg.clicker == Clicker.HUMAN && !readsMouse) {
+            return 0; // a hand's clicks are all in the first tick of the frame, also when the ticks take time
+        }
         if (planEnd < 0) {
             startCombo(t);
         }

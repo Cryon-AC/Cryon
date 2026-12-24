@@ -73,6 +73,8 @@ final class InboundHolds {
     private final int[] steadyAnswers = new int[STEADY_HOLDS];
     private final long[] steadySpan = new long[STEADY_HOLDS];
     private int combatHolds;
+    private long failed;
+    private final LevelHolds levels = new LevelHolds();
 
     InboundHolds(SubCheck check, LagLine line, FightHolds rate, HeldShare share, HeldHits heldHits) {
         this.check = check;
@@ -100,6 +102,28 @@ final class InboundHolds {
     }
 
     void onAnswer(PlayerContext player, long nanos, long rttNanos, long floor) {
+        long failures = failed;
+        judge(player, nanos, rttNanos, floor);
+        if (failures == failed) {
+            onLevel(player, nanos, rttNanos, floor);
+        } else {
+            levels.ended(rttNanos - floor);
+        }
+    }
+
+    /** {@link LevelHolds}, at any floor. */
+    void onLevel(PlayerContext player, long nanos, long rttNanos, long floor) {
+        long excess = rttNanos - floor;
+        if (excess > INBOUND_EXCESS_MS * MS + Math.round(check.settings().margin * MS)) {
+            levels.held(nanos, excess, levels.holding() || rate.inCombat(nanos - rttNanos));
+        } else if (levels.ended(excess)) {
+            check.failWeighted(player, FightHolds.weight(levels.middle()), levels.middle() / 1e6, String.format(
+                    "answers %.0fms above the %.0fms floor from the first to the last of a hold, %d combat holds in a row"
+                            + " like that", levels.middle() / 1e6, floor / 1e6, levels.row()) + heldHits.note());
+        }
+    }
+
+    private void judge(PlayerContext player, long nanos, long rttNanos, long floor) {
         long excess = rttNanos - floor;
         if (excess > INBOUND_EXCESS_MS * MS + Math.round(check.settings().margin * MS)) {
             held(player, nanos, rttNanos, floor);
@@ -160,6 +184,7 @@ final class InboundHolds {
         }
         int recent = rate.addCombat(nanos);
         if (rate.tooOften(recent, steady)) {
+            failed++;
             // Every failed hold is reported; only confirmed ones count as violations for punishment.
             check.failWeighted(player, FightHolds.weight(maxExcess), maxExcess / 1e6, String.format(
                     "answers held %.0fms above the %.0fms floor with smooth ticks, %d combat holds in %ds%s",
