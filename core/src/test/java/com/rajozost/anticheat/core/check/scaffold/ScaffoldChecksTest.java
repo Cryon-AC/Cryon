@@ -422,20 +422,20 @@ class ScaffoldChecksTest {
     /** ScaffoldF: a click on air, a liquid or fire fails (twice: confirmed); a click on a real block passes. */
     @Test
     void clickOnAirOrLiquidFailsScaffoldF() {
-        checks.clickedBlock(player, 0, 63, 0, 1 << 4);
+        checks.clickedBlock(player, 0, 63, 0, 1 << 4, -1);
         assertEquals(0, checks.failures(CheckType.SCAFFOLD_F));
-        checks.clickedBlock(player, 0, 64, 0, 0);
+        checks.clickedBlock(player, 0, 64, 0, 0, -1);
         assertEquals(1, checks.failures(CheckType.SCAFFOLD_F));
         assertEquals(0, checks.violations(CheckType.SCAFFOLD_F));
-        checks.clickedBlock(player, 0, 64, 0, 9 << 4);
+        checks.clickedBlock(player, 0, 64, 0, 9 << 4, -1);
         assertEquals(2, checks.failures(CheckType.SCAFFOLD_F));
         assertEquals(1, checks.violations(CheckType.SCAFFOLD_F));
         for (int id : new int[] {8, 10, 11, 51}) {
-            assertTrue(ScaffoldChecks.unpickable(id));
+            assertTrue(ClickedBlocks.unpickable(id));
         }
         // Pickable without a collision box: tall grass, flowers, torches, snow layers, string.
         for (int id : new int[] {31, 37, 50, 78, 132, 106, 175}) {
-            assertFalse(ScaffoldChecks.unpickable(id));
+            assertFalse(ClickedBlocks.unpickable(id));
         }
         assertEquals(3, checks.clicksJudged());
     }

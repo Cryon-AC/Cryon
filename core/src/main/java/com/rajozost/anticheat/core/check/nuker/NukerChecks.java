@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
+import com.rajozost.anticheat.core.check.scaffold.ClickedBlocks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.tracking.SkipClock;
 
@@ -226,7 +226,7 @@ public final class NukerChecks extends CheckFamily implements PlayerContext.DigL
         }
         airJudged++;
         int id = state >>> 4;
-        if (!ScaffoldChecks.unpickable(id, player.protocol())) {
+        if (!ClickedBlocks.unpickable(id, player.protocol())) {
             air.pass(s);
             return;
         }
