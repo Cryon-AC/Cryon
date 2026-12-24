@@ -214,6 +214,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverHealth(long nanos, float health, int food) {
         hand.serverFood(food);
+        life.health(health);
         listeners.onHealth(health, food, nanos);
     }
 
@@ -269,6 +270,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         clientPackets++;
         clicks.onFlying();
+        life.moved();
         uses.onFlying(self, hasLook);
         boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround,
                 order.actionsThisTick() > 0 && !skipsTicks()
@@ -604,7 +606,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             modernSelf.onAcked(latency.ackedSequence());
             turns.onAcked(latency.ackedSequence(), protocol);
         }
-        teleports.onAcked(latency.ackedSequence(), anomaly > 0);
+        teleports.onAcked(latency.ackedSequence(), anomaly > 0,
+                Protocols.translatorDropsDeadMoves(protocol, serverProtocol) && life.movesDropped());
         if (respawns.certainlyProcessed()) {
             respawnProcessed();
         }

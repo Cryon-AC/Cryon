@@ -297,6 +297,52 @@ class BadPacketsVersionTest {
         assertEquals(1, failures(CheckType.BADPACKETS_M));
     }
 
+    /** A death, then ten teleports no answer reaches the server for, and the respawn with its own. */
+    private void loseTeleportsWhileDead() {
+        player.serverJoinGame(0, SELF);
+        teleport(-1, 5, 90.0F, 10.0F);
+        teleportAnswer(-1, 5, 90.0F, 10.0F);
+        player.serverHealth(0, 0.0F, 20);
+        fly(0, false, 0, false, 0F); // the first ones still come
+        for (int id = -2; id >= -11; id--) {
+            teleport(id, 5, 90.0F, 10.0F);
+            answer(id);
+        }
+        player.serverTransaction(600 * MS, 0, (short) -12, false);
+        answer(-12);
+        player.serverRespawn(640 * MS);
+        teleport(-13, 9, 90.0F, 10.0F);
+        answer(-13);
+    }
+
+    @Test
+    void answersTheTranslatorDropsForTheDeadAreNoIgnoredTeleportsM() {
+        version(763);
+        loseTeleportsWhileDead();
+        player.clientFlying(700 * MS, true, 9, 70, 5, true, 90.0F, 10.0F, false);
+        fly(750, true, 9, false, 0F);
+        assertEquals(0, player.unansweredTeleports());
+        assertEquals(0, failures(CheckType.BADPACKETS_M));
+    }
+
+    @Test
+    void teleportIgnoredAfterTheRespawnFailsM() {
+        version(763);
+        loseTeleportsWhileDead();
+        fly(700, true, 1, false, 0F); // moves come again, and this is no answer
+        player.serverTransaction(700 * MS, 0, (short) -14, false);
+        answer(-14);
+        fly(750, true, 1.1, false, 0F);
+        assertEquals(1, failures(CheckType.BADPACKETS_M));
+    }
+
+    @Test
+    void aOneEightClientAnswersTeleportsWhileDeadM() {
+        loseTeleportsWhileDead();
+        fly(750, true, 9, false, 0F);
+        assertEquals(10, failures(CheckType.BADPACKETS_M));
+    }
+
     // ---- Q and S ---------------------------------------------------------------------------------------------------
 
     private void click(long ms, int window) {

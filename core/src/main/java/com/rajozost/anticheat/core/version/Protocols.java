@@ -661,6 +661,15 @@ public final class Protocols {
     }
 
     /**
+     * A 1.9+ client on a 1.8 server: ViaVersion passes 20 movement packets of a dead player on, the ones it makes up
+     * for idle ticks among them, and drops the rest until the respawn ({@code MovementTracker.countMovement}), answers
+     * to teleports too.
+     */
+    public static boolean translatorDropsDeadMoves(int protocol, int serverProtocol) {
+        return protocol >= V1_9 && serverProtocol < V1_9;
+    }
+
+    /**
      * The client answers an {@code S32} that is not accepted and ignores an accepted one
      * ({@code handleConfirmTransaction}, 1.9-1.16.5 {@code handleContainerAck}: the same rule). From 1.17 ViaVersion
      * turns only the unaccepted ones into pings and drops the accepted ones, so they never reach the client.

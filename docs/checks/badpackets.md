@@ -298,6 +298,17 @@ ignored at the next transaction. Now a `C06` that is exactly the pending head's 
 the head first; a late answer is only taken when it is not also that. No grace: an ignored teleport still fails at the
 first transaction after it.
 
+### Answers of a dead 1.9+ player (2026-12-24)
+
+Seen in the extended live test: a legit 1.9+ player that died on a slow line and lay dead for some seconds failed
+`BadPacketsM` at the respawn, once per teleport. ViaVersion passes on 20 movement packets of a dead player, the ones it
+makes up for idle ticks among them, and drops the rest until the respawn (`MovementTracker.countMovement`), answers to
+teleports too, but not transactions. The server repeats an unanswered teleport, so one death could fail many times. For
+a 1.9+ client on a 1.8 server, teleports passed by from the death until the first movement packet after the respawn no
+longer count (`LifeState.movesDropped`); a dead player's movement does nothing on the server. 1.8.9 clients have no
+translator between and are judged as before. Reproduced with ten bots at 150 ms that were killed while chunks loaded:
+up to 147 failures per bot before, 0 after.
+
 1.7.10 clients (ViaRewind) answer with the `S08`'s raw rotation and onGround and a rounded y (`docs/CLIENT-1.7.md`);
 they are now matched exactly too.
 
