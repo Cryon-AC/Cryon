@@ -62,8 +62,8 @@ class TimerTraceTest {
             ctx.addTickListener(timer);
             reader.replay(ctx);
             assertTrue(timer.evaluatedTicks() > 200);
-            assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA");
-            assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB");
+            assertEquals(0, timer.failures(CheckType.TIMER_A), "TimerA");
+            assertEquals(0, timer.failures(CheckType.TIMER_B), "TimerB");
         }
     }
 
@@ -92,7 +92,7 @@ class TimerTraceTest {
             ctx.addTickListener(timer);
             Injector injector = new Injector(ctx, speed - 1, start);
             reader.replay(new ConnectionEventsTee(ctx, injector));
-            result[2] = timer.failedTicks(CheckType.TIMER_B);
+            result[2] = timer.failures(CheckType.TIMER_B);
         }
         return result;
     }

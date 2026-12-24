@@ -60,8 +60,8 @@ class TimerChecksTest {
         });
         ctx.addTickListener(checks);
         new TimerSimulation(profile, seed).run(durationMs, speed, cheatFromMs, ctx);
-        r.failedA = checks.failedTicks(CheckType.TIMER_A);
-        r.failedB = checks.failedTicks(CheckType.TIMER_B);
+        r.failedA = checks.failures(CheckType.TIMER_A);
+        r.failedB = checks.failures(CheckType.TIMER_B);
         r.violationsA = checks.violations(CheckType.TIMER_A);
         r.violationsB = checks.violations(CheckType.TIMER_B);
         r.maxAheadNanos = checks.maxAheadNanos();
@@ -643,7 +643,7 @@ class TimerChecksTest {
     /**
      * A client that lost two or three ticks (a world change) and hitches soon after. The gap gives the balance two ticks'
      * worth at once, and at the first of the ticks that catch up only one of them is off it again: judged there, with
-     * everything older than {@link TimerChecks#SLOW_WINDOW_NANOS} forgotten, it was a slow client (packet fuzzer, world
+     * everything older than its window forgotten, it was a slow client (packet fuzzer, world
      * changes; 14 of 60 simulated five-minute sessions with a world change a minute and a hitch every 5 s).
      */
     @Test
@@ -686,7 +686,7 @@ class TimerChecksTest {
                 }
             }
         }
-        return checks.failedTicks(CheckType.TIMER_B);
+        return checks.failures(CheckType.TIMER_B);
     }
 
     /** Two minutes of a full downlink (a download), then it empties: the lag may be old, but it is still the line's. */
@@ -865,8 +865,8 @@ class TimerChecksTest {
         }
         assertEquals(0, ctx.unansweredTeleports());
         assertEquals(20 * 120 - 1, checks.evaluatedTicks());
-        assertEquals(0, checks.failedTicks(CheckType.TIMER_A));
-        assertEquals(0, checks.failedTicks(CheckType.TIMER_B));
+        assertEquals(0, checks.failures(CheckType.TIMER_A));
+        assertEquals(0, checks.failures(CheckType.TIMER_B));
     }
 
     @Test
@@ -891,7 +891,7 @@ class TimerChecksTest {
         for (int i = 0; i < 100; i++) {
             ctx.clientFlying(t + 11 * ms, false, 0, 0, 0, false, 0, 0, true);
         }
-        long failed = checks.failedTicks(CheckType.TIMER_A);
+        long failed = checks.failures(CheckType.TIMER_A);
         assertTrue(failed >= 80 && failed <= 92, "failed " + failed);
         assertTrue(checks.violations(CheckType.TIMER_A) > 0);
     }
@@ -929,7 +929,7 @@ class TimerChecksTest {
         for (int i = 0; i < 10; i++) {
             ctx.clientFlying(t + 11 * ms, false, 0, 0, 0, false, 0, 0, true);
         }
-        assertTrue(checks.failedTicks(CheckType.TIMER_A) >= 7, "failed " + checks.failedTicks(CheckType.TIMER_A));
+        assertTrue(checks.failures(CheckType.TIMER_A) >= 7, "failed " + checks.failures(CheckType.TIMER_A));
     }
 
     /**
