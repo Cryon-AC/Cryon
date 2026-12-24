@@ -17,6 +17,7 @@ import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.LineOfSight;
 import com.rajozost.anticheat.core.check.wall.LowPose;
 import com.rajozost.anticheat.core.check.wall.PlayerCovers;
+import com.rajozost.anticheat.core.check.wall.AttackBoxes;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
@@ -50,7 +51,7 @@ public final class InteractChecks extends ClickFamily
     private static final double CUBE = 1.0D / 16.0D;
     /** The cursor byte is {@code (int) ((float) f * 16)}: float rounding may put the true point just outside. */
     private static final double CURSOR_SLACK = 1.0e-4D;
-    /** As {@code WallChecks.eyeBox}: float rounding of the eye. */
+    /** As {@code AttackBoxes.eyeBox}: float rounding of the eye. */
     private static final double EYE_SLACK = 1.0e-3D;
 
     private static final int KIND_PLACE = 0;
@@ -259,7 +260,7 @@ public final class InteractChecks extends ClickFamily
             eyes[i] = new double[]{self.baseX() - box, self.baseY() + lowestEye(i) - box, self.baseZ() - box,
                     self.baseX() + box, self.baseY() + highestEye(i) + box, self.baseZ() + box};
         } else {
-            eyes[i] = WallChecks.eyeBox(self);
+            eyes[i] = AttackBoxes.eyeBox(self);
         }
         acked[i] = player.latency().ackedSequence();
         arrival[i] = pendingNanos;

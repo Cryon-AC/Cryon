@@ -59,8 +59,8 @@ class AttackGeometryTest {
         assertEquals(sneaking, either, 1.0e-12D);
         assertTrue(standing - sneaking > 0.015D);
         // The hit point on the top front edge of that box.
-        double hitStanding = g.minHitPointDistance(view(true, false, false), below, 0.0F, 1.9F, -0.4F);
-        double hitSneaking = g.minHitPointDistance(view(true, true, false), below, 0.0F, 1.9F, -0.4F);
+        double hitStanding = g.hitPoints().distance(view(true, false, false), below, 0.0F, 1.9F, -0.4F);
+        double hitSneaking = g.hitPoints().distance(view(true, true, false), below, 0.0F, 1.9F, -0.4F);
         assertTrue(hitStanding - hitSneaking > 0.015D, hitStanding + " vs " + hitSneaking);
     }
 
@@ -69,7 +69,7 @@ class AttackGeometryTest {
     void nonFiniteHitPointsAreInfinitelyFar() {
         AttackGeometry g = new AttackGeometry();
         assertEquals(Double.POSITIVE_INFINITY,
-                g.minHitPointDistance(view(true, false, false), target(), Float.NaN, 1.0F, 0.0F));
+                g.hitPoints().distance(view(true, false, false), target(), Float.NaN, 1.0F, 0.0F));
         assertEquals(Double.POSITIVE_INFINITY, HitPoints.outside(0.0F, Float.NaN, 0.0F, 0.1D,
                 Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT));
         assertEquals(Double.POSITIVE_INFINITY,

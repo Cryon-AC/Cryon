@@ -1,7 +1,8 @@
 # BadPacketsA, BadPacketsB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH
 
-Code: `core/.../check/badpackets/BadPacketsChecks` (`PlayerContext.TransactionListener`), from the anomalies
-`LatencyTracker` already counted. 1.8.9 rules; 1.7.10 and 1.9+ clients through version branches (1.9+:
+Code: `core/.../check/badpackets/`: `BadPacketsChecks` gets the packets and judges the short rules, `AnswerRules` A, B and
+M, `SilenceRule` Y, `PositionRules` E and L, `LookRules` C's pitch, D's looks and V, `SwordBlockRule` G, `FieldRules` T
+and W, `RidingRules` P and R, `ClickCounters` S. 1.8.9 rules; 1.7.10 and 1.9+ clients through version branches (1.9+:
 `docs/CLIENT-1.9.md`, "BadPackets and PacketOrder", flags only). New check: alerts and `violations.log` only, nothing is
 punished.
 

@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
-import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.ItemPick;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -994,7 +994,7 @@ public final class VanillaCombatSimulation {
                     toServerAt(frameTime, (s, n) -> s.clientSwing(n));
                 }
             }
-            double shift = itemPoint == null ? 0.0D : AttackGeometry.ITEM_MARGIN;
+            double shift = itemPoint == null ? 0.0D : ItemPick.MARGIN;
             double d = itemPoint == null ? Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box)
                     : distance(itemPoint, ex, ey, ez);
             if (itemStopped || itemPoint == null && !cfg.throughWalls && blocked(ex, ey, ez, look, d)) {

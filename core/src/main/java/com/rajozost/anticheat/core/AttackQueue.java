@@ -324,19 +324,19 @@ final class AttackQueue {
         double ray = freshRay(a, target);
         double point = freshPoint(a, target);
         attacker.pose();
-        if (!geometry.lowPossible() || !(ray > r.reachLimit)) {
+        if (!geometry.eyes().lowPossible() || !(ray > r.reachLimit)) {
             r.setFresh(ray, point, ray, point, ray, point);
             return;
         }
         // Without the swimming pose only the crouching eye of a client without room to stand comes in.
         attacker.upright();
-        geometry.lowEyes(SwimPose.CROUCHED);
+        geometry.eyes().lowEyes(SwimPose.CROUCHED);
         double crouchedRay = freshRay(a, target);
         double crouchedPoint = freshPoint(a, target);
         attacker.pose();
-        geometry.lowEyes(SwimPose.LYING);
+        geometry.eyes().lowEyes(SwimPose.LYING);
         r.setFresh(ray, point, crouchedRay, crouchedPoint, freshRay(a, target), freshPoint(a, target));
-        geometry.lowEyes(SwimPose.OWN);
+        geometry.eyes().lowEyes(SwimPose.OWN);
     }
 
     private double freshRay(PendingAttack a, TrackedPlayer target) {

@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.RayShapes;
+import com.rajozost.anticheat.core.check.wall.HitGate;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -151,7 +152,7 @@ final class WallService implements Listener {
         int verdict;
         try {
             verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverNewWorldNanos());
-            if (verdict != WallChecks.GATE_ALLOW) {
+            if (verdict != HitGate.ALLOW) {
                 // Not behind a wall that was set since the last drain and that the attacker's client has not been sent.
                 sessions.engine().unsentBlocks(attacker.getWorld(), recent);
                 verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverNewWorldNanos());
@@ -164,9 +165,9 @@ final class WallService implements Listener {
                 Perf.detail(perf, WallChecks.class, spent);
             }
         }
-        if (verdict != WallChecks.GATE_ALLOW) {
+        if (verdict != HitGate.ALLOW) {
             event.setCancelled(true);
-            session.hitHold().countWall(verdict == WallChecks.GATE_AIM);
+            session.hitHold().countWall(verdict == HitGate.AIM);
         }
     }
 

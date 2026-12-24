@@ -135,15 +135,15 @@ public final class AttackResult {
 
     /** How far beyond the target's box a look may enter and still have picked it: the item pick's margin or the border. */
     public double targetBorder() {
-        return itemPick ? AttackGeometry.ITEM_BORDER : pickBorder;
+        return itemPick ? ItemPick.BORDER : pickBorder;
     }
 
     /**
      * The longest a look may run before it enters the box grown by {@link #targetBorder}: {@link #reachLimit}, or for
-     * an item pick, whose hit point lies {@code AttackGeometry.ITEM_DEPTH} or less from there, its own limit and that.
+     * an item pick, whose hit point lies {@code ItemPick.DEPTH} or less from there, its own limit and that.
      */
     public double lookLimit() {
-        return itemPick ? reachLimit + AttackGeometry.ITEM_MARGIN + AttackGeometry.ITEM_DEPTH : reachLimit;
+        return itemPick ? reachLimit + ItemPick.MARGIN + ItemPick.DEPTH : reachLimit;
     }
 
     /** Number of (eye, rotation, box) combinations evaluated. */
@@ -156,7 +156,7 @@ public final class AttackResult {
     public boolean attackerPositionApproximate;
 
     /**
-     * True if the eye of a lower pose than the packets say ({@link AttackGeometry#lowPossible}) explains the hit better than
+     * True if the eye of a lower pose than the packets say ({@link EyeHeights#lowPossible}) explains the hit better than
      * the client's other eye heights, which do not explain it as a legitimate one. The distances and expansions of this
      * result count it; {@link #standUp} replaces them with those of the eyes the client can have had, once the blocks
      * around it are known.

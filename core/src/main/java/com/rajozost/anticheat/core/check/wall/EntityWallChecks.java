@@ -176,7 +176,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             return;
         }
         SelfState self = player.self();
-        double[][] targets = WallChecks.targetBoxes(target, box, a.targetBorder(), targetsBySize);
+        double[][] targets = AttackBoxes.targetBoxes(target, box, a.targetBorder(), targetsBySize);
         covers.setPick(a);
         int outcome = hidden(player, a, a.eyeSlack, targets);
         boolean ask = lowerSees;
@@ -210,7 +210,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
      * client under a low block may have picked from a lower one: {@link #lowerSees} if that sees past the cover.
      */
     private int hidden(PlayerContext player, AttackResult a, double omission, double[][] targets) {
-        int outcome = covers.hiddenBehind(player, a.targetId, WallChecks.eyeBox(a, omission, eye), targets, occluders,
+        int outcome = covers.hiddenBehind(player, a.targetId, AttackBoxes.eyeBox(a, omission, eye), targets, occluders,
                 true);
         lowerSees = outcome >= 0 && lowerEye(a)
                 && covers.hiddenBehind(player, a.targetId, eye, targets, occluders, true) < 0;

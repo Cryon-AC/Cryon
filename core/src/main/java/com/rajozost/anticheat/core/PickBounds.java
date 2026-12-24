@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.ItemPick;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
@@ -54,7 +55,7 @@ final class PickBounds {
         }
         double limit = attacker.reach(-1L);
         double extra = attacker.spearExtra(limit, -1L);
-        limit += extra > 0.0D ? extra + AttackGeometry.SPEAR_MARGIN : 0.0D;
+        limit += extra > 0.0D ? extra + ItemPick.SPEAR_MARGIN : 0.0D;
         attacker.pose();
         boolean rides = owner.anyRiding(entityId);
         if (hull != null) {
@@ -84,7 +85,7 @@ final class PickBounds {
         // A 1.21.11+ item pick's hit point may lie beyond the reach (its ray grows with the client's motion); the click
         // is sent only while the box is within it, so that is judged.
         double distance = at && !geometry.itemPick()
-                ? geometry.minHitPointDistance(attacker.eye(), target, x, y, z)
+                ? geometry.hitPoints().distance(attacker.eye(), target, x, y, z)
                 : geometry.interactPointDistance(attacker.eye(), target);
         return distance - attacker.reach(-1L);
     }

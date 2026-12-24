@@ -203,6 +203,6 @@ class WallDTest {
     void theHitGateIgnoresWallD() {
         row(-3, 4, 85 << 4);
         attack(TARGET);
-        assertEquals(WallChecks.GATE_ALLOW, checks.refuseHit(TARGET, world, now, WallChecks.NEVER));
+        assertEquals(HitGate.ALLOW, checks.refuseHit(TARGET, world, now, WallChecks.NEVER));
     }
 }

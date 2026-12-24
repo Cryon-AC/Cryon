@@ -409,7 +409,7 @@ Method, numbers and the MisplaceA residual that uses the same hit point: `mispla
 Some Reach modules (Drip Lite's, by its hit points) do not lengthen the ray: they move the target's box towards the
 player and keep its position. The block-hit point (relative to that position) then lies outside the vanilla box on the
 attacker's side, on the look ray, which until now failed HitboxD and KillAuraJ (rule 2: "off the box"): one reach
-cheat, three families. `AttackGeometry.hitPointMovedBox` asks whether a move of the box towards the attacker puts the
+cheat, three families. `HitPointGeometry.movedBox` asks whether a move of the box towards the attacker puts the
 point on it: horizontally from the target towards the attacker, or back along the ray through the hit point, each line
 off by up to 0.1 rad plus the view's own uncertainty per block moved (two linear bounds per axis, no allocation). A
 grown box also puts points above, below or behind the box, where no such move reaches.

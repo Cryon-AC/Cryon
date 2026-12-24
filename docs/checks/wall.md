@@ -18,7 +18,7 @@ proofs with their release's facts ("1.9+ clients" at the end, 2026-12-22); the h
 Every failed attack is reported. The buffer works as for the KillAura checks: a failure adds 2, a judged attack that
 passes removes 0.05, and 2.5 is confirmed, so the second failure within 30 judged attacks confirms.
 
-Code: `core/.../check/wall/` (`WallChecks`, `WallGeometry`, `BlockSync`, `BlockView`) and, on the server,
+Code: `core/.../check/wall/` (`WallChecks`, `WallProofs`, `WallGeometry`, `HitGate`, `BlockSync`, `BlockView`) and, on the server,
 `platform-spigot18/.../WallService` and `BukkitBlockView`.
 `BlockSync` is the door to what one client was sent: `SentChunks`, `BlockRecords` (one `BlockRecord` per touched block),
 `UnsettledBlocks` (what the client holds there meanwhile), `SentPistons`, `GhostBlocks`, `ClickTargets`, `DoorClicks`.
@@ -162,7 +162,7 @@ Not judged:
 ## Limitations
 
 - Attacks whose eye box lies more than 7 blocks (creative's 6.0 entity reach + 1) from any target candidate are not
-  judged by WallA, WallC or WallD (2026-12-21, `WallChecks.withinReach`): no hit lands from there (ReachA's attack,
+  judged by WallA, WallC or WallD (2026-12-21, `AttackBoxes.withinReach`): no hit lands from there (ReachA's attack,
   refused by hit validation), and before that a far position the client claims made the proofs walk every block
   layer up to the target on the main thread (packet fuzzer, `docs/FUZZ.md`).
 - Only one layer on a whole-block plane is proven. A target behind a corner, a wall with gaps or a diagonal wall is

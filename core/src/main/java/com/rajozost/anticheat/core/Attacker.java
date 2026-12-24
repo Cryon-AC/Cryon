@@ -77,16 +77,16 @@ final class Attacker {
         ModernSelf modern = owner.modernSelf();
         if (modern != null) {
             low |= modern.lowPosePossible(owner.latency().sentSequence());
-            geometry.setScale(modern.scale());
+            geometry.eyes().setScale(modern.scale());
         }
-        geometry.setPose(low, owner.abilities().possiblyMayFly());
+        geometry.eyes().setPose(low, owner.abilities().possiblyMayFly());
         // A modern server's blocks are not looked up (CombatChecks.onAttack).
-        geometry.setWorldKnown(modern == null);
+        geometry.eyes().setWorldKnown(modern == null);
     }
 
     /** As {@link #pose}, without the swimming pose. */
     void upright() {
-        geometry.setPose(false, owner.abilities().possiblyMayFly());
+        geometry.eyes().setPose(false, owner.abilities().possiblyMayFly());
     }
 
     /** Where the client stood for a pick of this tick, with its own sneak state. */
@@ -161,7 +161,7 @@ final class Attacker {
      */
     double hullDistance(MobHulls.Hull hull) {
         hull.positionBox(hullBox);
-        geometry.eyeRange(self.sneaking(), self.eyeHeightUncertain(), eyeHeights);
+        geometry.eyes().range(self.sneaking(), self.eyeHeightUncertain(), eyeHeights);
         int protocol = owner.protocol();
         double w = MobSizes.halfWidth(hull.type, protocol);
         eyeBox[0] = self.baseX();

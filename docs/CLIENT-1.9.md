@@ -731,11 +731,11 @@ option off gets the lenient side of this.
 
 - **MisplaceA**: a hit point that came through the margin does not lie on the look ray. The line it was moved along
   runs through the box's centre, so the entry into the grown box is known exactly from the hit point, and that entry
-  must lie on the ray (`AttackGeometry.hitPointRayResidual`), to the same margin as a normal hit point.
+  must lie on the ray (`HitPointGeometry.offRays`), to the same margin as a normal hit point.
 - **WallA to WallE**: the look only has to reach the target's margin before a block (`AttackResult.targetBorder`,
   `lookLimit`). Another player covers the target with its real box only, and only so far before the target's margin
   that its hit point is surely the nearer one: the target's may lie up to a quarter of the way to its box's centre
-  nearer than where the look entered the margin (`AttackGeometry.itemDepth`, `PlayerCovers.setPick`: 0.195 along a
+  nearer than where the look entered the margin (`ItemPick.depth`, `PlayerCovers.setPick`: 0.195 along a
   horizontal axis, 0.27 along the vertical one for any look, less along a known one).
 - **KillAuraG and AimP**: the crosshair half width is 0.4 again, as on 1.8 (`KillAuraChecks.crosshairHalfWidth`).
 

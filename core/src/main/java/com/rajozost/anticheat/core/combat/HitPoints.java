@@ -22,7 +22,7 @@ public final class HitPoints {
     private static final double DEAD_HEIGHT = (double) 0.2F;
 
     /**
-     * Direction slack of {@link AttackGeometry#hitPointMovedBox} in radians, on top of the views' own
+     * Direction slack of {@link HitPointGeometry#movedBox} in radians, on top of the views' own
      * uncertainty: a client may move the box along a line from a slightly different position (its interpolated one, the
      * previous tick's: up to about a sprinting tick, 0.3 blocks at 3 blocks).
      */
