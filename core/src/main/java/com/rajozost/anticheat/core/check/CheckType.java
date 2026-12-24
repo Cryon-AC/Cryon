@@ -264,7 +264,7 @@ public enum CheckType {
      *
      * <p>AutoClickerI: margin is the longest run of single clicks in consecutive ticks (1-tick intervals) that does
      * not count (legit corpus and archive: two runs of 9 within 20 s, never two of 10). A failure needs a second
-     * counted run within 20 s and adds {@code AutoClickerChecks.RUN_FAIL_WEIGHT} (2.5), so it is confirmed at once;
+     * counted run within 20 s and adds {@code HeldRule.FAIL_WEIGHT} (2.5), so it is confirmed at once;
      * decay is per counted run with no other one in the window.
      */
     AUTOCLICKER_I("AutoClicker", "I", "clicked in every tick again and again: a clicker held down",

@@ -438,9 +438,7 @@ class ModernAuraTest {
         }
         assertEquals(true, clicker.unsureSpans() > 0);
         assertEquals(true, failed.getOrDefault(CheckType.AUTOCLICKER_H, 0) > 0,
-                "unknown " + clicker.unknownIntervals() + " of " + clicker.clicks() + ", blocks unjudged "
-                        + clicker.boundUnknown() + ", paused " + clicker.boundPaused() + ", H run "
-                        + clicker.maxBoundRun());
+                "unknown " + clicker.unknownIntervals() + " of " + clicker.clicks());
     }
 
     /**

@@ -553,7 +553,7 @@ class HumanModelTest {
     }
 
     /**
-     * AutoClickerG's view of the clicks ({@code AutoClickerChecks.steady}): over the last 100 intervals within series
+     * AutoClickerG's view of the clicks ({@code EvenRules.judgeSteady}): over the last 100 intervals within series
      * (gaps up to 20 ticks; a pause up to 60 keeps the window, a longer one clears it), judged every 10 at 5-10.5 CPS,
      * the variance over the least any whole-tick intervals with that mean can have. Returns its lowest value and the
      * longest run of judgements at most {@link #STEADY_MARGIN} (8 fail G).
