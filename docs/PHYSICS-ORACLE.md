@@ -280,5 +280,4 @@ a model without the wall and one with the wall's stone to every query are caught
   the variants are all there are).
 - A moving world border (its size lerps on the client's clock): `ClientBorder` keeps it as a range, uncertain cells
   are not judged; the oracle only has still borders.
-- Riding, boats and minecarts (not judged by PredictionA). Vehicles on modern servers have an oracle of their own,
-  `:live-test:oracle20Test` ([vehicle.md](checks/vehicle.md)).
+- Riding, boats and minecarts (not judged by PredictionA).

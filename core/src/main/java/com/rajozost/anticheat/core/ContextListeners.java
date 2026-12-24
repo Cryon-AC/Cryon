@@ -215,34 +215,6 @@ final class ContextListeners {
         each(vehicle, l -> l.onRidingJump(player, nanos, boost));
     }
 
-    void onServerVehicle(int entityId, int kind, float width, float height, float speed, double gravity) {
-        each(vehicle, l -> l.onServerVehicle(player, entityId, kind, width, height, speed, gravity));
-    }
-
-    void onVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
-        for (VehicleListener listener : vehicle) {
-            try {
-                listener.onVehicleMove(player, nanos, x, y, z, yaw, pitch);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
-    }
-
-    void onServerVehicleMove(double x, double y, double z) {
-        for (VehicleListener listener : vehicle) {
-            try {
-                listener.onServerVehicleMove(player, x, y, z);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
-    }
-
-    void onServerVehicleMotion(int entityId, double x, double y, double z) {
-        each(vehicle, l -> l.onServerVehicleMotion(player, entityId, x, y, z));
-    }
-
     void onSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
         for (VehicleListener listener : vehicle) {
             try {

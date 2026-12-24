@@ -206,28 +206,6 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
-    public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
-                              double gravity) {
-        listeners.onServerVehicle(entityId, kind, width, height, speed, gravity);
-    }
-
-    @Override
-    public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
-        clientPackets++;
-        listeners.onVehicleMove(nanos, x, y, z, yaw, pitch);
-    }
-
-    @Override
-    public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
-        listeners.onServerVehicleMove(x, y, z);
-    }
-
-    @Override
-    public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
-        listeners.onServerVehicleMotion(entityId, x, y, z);
-    }
-
-    @Override
     public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
         clientPackets++;
         listeners.onSteerVehicle(nanos, strafe, forward, jump, unmount);

@@ -209,31 +209,6 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
-    public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
-                              double gravity) {
-        first.serverVehicle(nanos, entityId, kind, width, height, speed, gravity);
-        second.serverVehicle(nanos, entityId, kind, width, height, speed, gravity);
-    }
-
-    @Override
-    public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
-        first.clientVehicleMove(nanos, x, y, z, yaw, pitch);
-        second.clientVehicleMove(nanos, x, y, z, yaw, pitch);
-    }
-
-    @Override
-    public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
-        first.serverVehicleMove(nanos, x, y, z, yaw, pitch);
-        second.serverVehicleMove(nanos, x, y, z, yaw, pitch);
-    }
-
-    @Override
-    public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
-        first.serverVehicleMotion(nanos, entityId, x, y, z);
-        second.serverVehicleMotion(nanos, entityId, x, y, z);
-    }
-
-    @Override
     public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
         first.clientSteerVehicle(nanos, strafe, forward, jump, unmount);
         second.clientSteerVehicle(nanos, strafe, forward, jump, unmount);
