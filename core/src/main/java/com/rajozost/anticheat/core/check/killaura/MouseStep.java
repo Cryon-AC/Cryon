@@ -186,37 +186,29 @@ public final class MouseStep {
 
     /**
      * True if all {@code n} values (positive angle changes, each with its own rounding allowance) are whole multiples
-     * of one step between {@link #MIN_STEP} and {@link #MAX_STEP}: the changes a mouse makes at some sensitivity. The
-     * smallest value fixes the candidate steps; each further value, in ascending order, must fit within its rounding
-     * plus the candidate's remaining error, and refines the candidate by least squares. Random angles of an aura fit
-     * with a chance of roughly {@code (2 * rounding / step)^(n - 1)} per candidate, so a handful of values settles it.
+     * of one step between {@link #MIN_STEP} and {@link #MAX_STEP}: the changes a mouse makes at some sensitivity. Sorts
+     * them by value: the smallest one fixes the candidate steps, and each further one must fit within its rounding plus
+     * the candidate's remaining error, and refines the candidate by least squares. Random angles of an aura fit with a
+     * chance of roughly {@code (2 * rounding / step)^(n - 1)} per candidate, so a handful of values settles it.
      */
-    static boolean commonStep(double[] values, double[] rounding, int n) {
-        return commonStep(values, rounding, n, new double[n], new double[n]);
-    }
-
-    /** {@link #commonStep(double[], double[], int)} sorting into the given scratch arrays (at least {@code n} long). */
-    static boolean commonStep(double[] values, double[] rounding, int n, double[] v, double[] r) {
+    static boolean commonStep(double[] v, double[] r, int n) {
         if (n == 0) {
             return false;
         }
-        for (int i = 0; i < n; i++) {
-            // Insertion sort, ascending by value.
+        for (int i = 1; i < n; i++) {
+            double value = v[i];
+            double rounding = r[i];
             int j = i;
-            while (j > 0 && v[j - 1] > values[i]) {
+            for (; j > 0 && v[j - 1] > value; j--) {
                 v[j] = v[j - 1];
                 r[j] = r[j - 1];
-                j--;
             }
-            v[j] = values[i];
-            r[j] = rounding[i];
+            v[j] = value;
+            r[j] = rounding;
         }
         int maxDivisor = Math.min(MAX_COMMON_DIVISOR, (int) Math.floor((v[0] + r[0]) / MIN_STEP));
         for (int k = 1; k <= maxDivisor; k++) {
-            if (v[0] / k > MAX_STEP) {
-                continue;
-            }
-            if (fitsProgressively(v, r, n, k)) {
+            if (v[0] / k <= MAX_STEP && fitsProgressively(v, r, n, k)) {
                 return true;
             }
         }

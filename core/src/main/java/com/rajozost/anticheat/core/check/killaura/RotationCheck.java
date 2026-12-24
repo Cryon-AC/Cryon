@@ -1,92 +1,55 @@
 package com.rajozost.anticheat.core.check.killaura;
 
-import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
-import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.check.ViolationSink;
-
-import java.util.Arrays;
 
 /**
  * KillAuraD: rotations in combat that are not whole mouse steps ({@link MouseStep}) while the player's other rotations
  * are. An aura that computes angles towards its target sends arbitrary floats; a mouse can only turn by whole steps.
+ * See {@code docs/checks/killaura.md}.
  *
- * <h2>When a rotation fails</h2>
- * Each tick's rotation change is classified against the player's step: whole steps (mouse), or not. Rotations of a
- * tick with an attack within {@value #CONTEXT_TICKS} ticks before or after are "combat"; rotations with no attack
- * within {@value #CALM_TICKS} ticks are "calm". Calm rotations that are not whole steps mean the camera is not driven
- * by the mouse alone right now (cinematic camera, OptiFine zoom, a sensitivity change, or an aura aiming before it
- * attacks): the check disarms until {@value #ARM_ROTATIONS} whole-step rotations were seen again. Combat rotations
- * that are not whole steps are held as a run; rotations between the two (pauses in a fight) neither join nor end it.
- * Changes smaller than one step on every axis stay out of runs (a smoothed camera makes them constantly while it
- * speeds up or settles, and their direction is mostly rounding).
- * The run is judged only once {@value #CONFIRM_ROTATIONS} whole-step rotations in a row followed it, so it is bounded
- * on both sides by plain mouse movement and contains no calm non-mouse rotation; a lone rotation that is a whole
- * number of steps by chance cannot end it. It is then dropped, not failed, if it is too short to tell
- * ({@value #MIN_RUN_VALUES} angle changes), glides like a smoothed camera, or is made of whole steps of another
- * sensitivity (a zoom that scales the mouse). A run that crosses a server-set rotation, a span that is not judged
- * (spectator mode, or the camera on another entity) or a change of the estimated step is dropped too. A fight that goes on for {@value #MAX_RUN_TICKS} ticks without plain mouse
- * movement is judged at that point. A judged run is one failure, however many rotations it holds; passes are the
- * whole-step combat rotations while armed.
+ * <p>Rotations with an attack within {@value #CONTEXT_TICKS} ticks are "combat", those with none within
+ * {@value #CALM_TICKS} are "calm". A calm one that is no whole step means the camera is not driven by the mouse alone
+ * right now (cinematic camera, OptiFine zoom, a sensitivity change): the check disarms until
+ * {@value #ARM_ROTATIONS} whole-step rotations were seen again. Combat ones that are no whole steps are held as a run;
+ * those between the two, and changes smaller than one step on every axis, neither join nor end it. The run is judged
+ * once {@value #CONFIRM_ROTATIONS} whole-step rotations in a row followed it, so plain mouse movement bounds it on both
+ * sides, or once it lasted {@value #MAX_RUN_TICKS} ticks. It is dropped if it is too short to tell, glides like a
+ * smoothed camera, is made of whole steps of another sensitivity, or crosses a server rotation, a span that is not
+ * judged or a change of the step. A run is one failure, however many rotations it holds.
  *
- * <p>Pitch is the main axis: it is clamped to +-90 degrees, so float rounding stays tiny. Yaw is used only while its
- * magnitude keeps rounding well below a step. Pitch within {@value #CLAMP_GUARD} degrees of the clamp is not used (a
- * frame inside the tick may have been clamped), and the tick of a server rotation
- * ({@link PlayerContext#rotationForcedThisTick()}) and spans that are not judged are not used.
- *
- * <p>Auras that round their rotations to the player's own mouse step ("GCD fix") pass this check by construction, and
- * auras that turn smoothly towards their target look like a smoothed camera.
+ * <p>Pitch is the main axis: it is clamped to +-90 degrees, so its float rounding stays tiny. Yaw is used only while
+ * its magnitude keeps rounding well below a step.
  */
 final class RotationCheck {
 
     static final int CONTEXT_TICKS = 2;
-    /** Rotations with no attack within this many ticks are calm. */
     static final int CALM_TICKS = 20;
     static final int ARM_ROTATIONS = 10;
-    /** Whole-step rotations in a row needed after a run before it is judged. */
     static final int CONFIRM_ROTATIONS = 4;
     /** Usable angle changes a run needs before it is judged: enough to rule out the steps of another sensitivity. */
     static final int MIN_RUN_VALUES = 6;
-    /** A run is judged once it spans this many ticks, even if the fight goes on. */
     static final int MAX_RUN_TICKS = 200;
     /** Runs at least this long whose changes keep their direction are taken for a smoothed camera. */
     static final int SMOOTH_MIN_RUN = 3;
-    /** Pitch closer than this to +-90 degrees is not used. */
+    /** Pitch closer than this to +-90 degrees is not used: a frame inside the tick may have been clamped. */
     static final double CLAMP_GUARD = 15.0D;
     /** Two consecutive changes of a run glide when the angle between them is below this. */
     private static final double GLIDE_COS = Math.cos(Math.toRadians(35.0D));
 
-    private static final int LINE = 2 * CALM_TICKS + 2;
-    private static final int KIND_SKIP = 0;
-    private static final int KIND_DELTA = 1;
+    // What a change is: unusable, whole steps, a whole number of half or third steps, or neither.
+    private static final int UNUSABLE = 0;
+    private static final int ON = 1;
+    /** A wrong estimate (twice or three times the real step) would also give this, so it never counts as failed. */
+    private static final int AMBIGUOUS = 2;
+    private static final int OFF = 3;
 
-    private final SubCheck check = new SubCheck(CheckType.KILLAURA_D);
+    private final SubCheck check;
     private final MouseStep mouse = new MouseStep();
-
-    private boolean havePrev;
-    private float prevYaw;
-    private float prevPitch;
-
-    // Tick records waiting until their context (attacks CALM_TICKS later) is known. Indexed by tick % LINE.
-    private long tick;
-    private final int[] kind = new int[LINE];
-    private final boolean[] attack = new boolean[LINE];
-    /**
-     * Ticks the client may have run without a flying packet before each one, summed from the first
-     * ({@link TickSpans#tickGap}; always 0 for a client that ends every tick with one): the most ticks between two
-     * records is their distance plus the difference of these.
-     */
-    private final long[] gaps = new long[LINE];
-    private long gapSum;
-    private final float[] fromYaw = new float[LINE];
-    private final float[] fromPitch = new float[LINE];
-    private final float[] toYaw = new float[LINE];
-    private final float[] toPitch = new float[LINE];
-
+    /** Flying packets so far, and the last with an attack. */
+    private long packets;
+    private long lastAttack = Long.MIN_VALUE / 2;
     private int mouseRotations;
-    private long judgedRotations;
     private int stepChanges;
 
     // Combat rotations that were not whole steps, waiting for CONFIRM_ROTATIONS mouse rotations in a row.
@@ -95,77 +58,54 @@ final class RotationCheck {
     private boolean runArmed;
     private long runStart;
     private int confirmations;
-    // Grown on demand up to MAX_RUN_TICKS; most players never fill the first block.
-    private double[] runYaw = new double[64];
-    private double[] runPitch = new double[64];
-    private double[] runYawRounding = new double[64];
-    private double[] runOff = new double[64];
-    // Scratch for otherStep (grown with the runs, at most 2 * MAX_RUN_TICKS).
-    private double[] stepValues = new double[128];
-    private double[] stepRounding = new double[128];
-    private double[] sortValues = new double[128];
-    private double[] sortRounding = new double[128];
+    // Allocated with the first run: its changes (NaN if not usable), and what they are off whole steps.
+    private double[] runYaw;
+    private double[] runPitch;
+    private double[] runYawRounding;
+    private double[] runOff;
+    // Scratch for otherStep.
+    private double[] stepValues;
+    private double[] stepRounding;
 
-    /**
-     * {@code unknown}: the span since the previous flying packet is not judged (spectator mode, or the camera on
-     * another entity, see {@link KillAuraChecks}). {@code gap}: the most ticks beyond one that span may hold
-     * ({@link TickSpans#tickGap}). Its turn is still one tick's: a tick without a flying packet did not turn.
-     */
-    void onTick(PlayerContext player, CheckConfig cfg, ViolationSink sink, boolean attacked, boolean unknown,
-                boolean forced, int gap) {
-        float yaw = player.self().yaw();
-        float pitch = player.self().pitch();
-        int slot = (int) (tick % LINE);
-        attack[slot] = attacked;
-        gapSum += gap;
-        gaps[slot] = gapSum;
-        if (!havePrev || forced || unknown || !player.self().hasLook()) {
-            kind[slot] = KIND_SKIP;
-        } else {
-            kind[slot] = KIND_DELTA;
-            fromYaw[slot] = prevYaw;
-            fromPitch[slot] = prevPitch;
-            toYaw[slot] = yaw;
-            toPitch[slot] = pitch;
-        }
-        havePrev = player.self().hasLook();
-        prevYaw = yaw;
-        prevPitch = pitch;
-
-        long judged = tick - CALM_TICKS;
-        tick++;
-        if (judged >= 0) {
-            judge(player, cfg, sink, judged);
-        }
+    RotationCheck(SubCheck check) {
+        this.check = check;
     }
 
-    private void judge(PlayerContext player, CheckConfig cfg, ViolationSink sink, long t) {
-        int slot = (int) (t % LINE);
-        if (kind[slot] == KIND_SKIP) {
+    void onTick(AimTick now) {
+        packets++;
+        if (now.attack) {
+            lastAttack = packets;
+        }
+        // The tick whose context on both sides is known now.
+        AimTick t = now.back(CALM_TICKS);
+        AimTick from = t.before();
+        if (!t.look || !from.hasLook) {
             // A server rotation, a span that is not judged or a missing rotation: nothing before it can be bounded.
             dropRun();
             return;
         }
-        double dYaw = (double) toYaw[slot] - (double) fromYaw[slot];
-        double dPitch = (double) toPitch[slot] - (double) fromPitch[slot];
-        if (dYaw == 0.0D && dPitch == 0.0D) {
-            return;
+        double yaw = (double) t.yaw - (double) from.yaw;
+        double pitch = (double) t.pitch - (double) from.pitch;
+        if (yaw != 0.0D || pitch != 0.0D) {
+            boolean calm = packets - lastAttack > 2 * CALM_TICKS;
+            judge(now, t, yaw, pitch, calm, !calm && inCombat(now, t));
         }
-        boolean combat = false;
-        boolean calm = true;
-        for (long u = Math.max(0L, t - CALM_TICKS); u <= t + CALM_TICKS; u++) {
-            if (attack[(int) (u % LINE)]) {
-                // Records are at least a tick apart, so calm holds in ticks too; combat only where the most
-                // ticks the records may be apart are within them (a tick-skipping client, PlayerContext.tickGap).
-                calm = false;
-                long most = Math.abs(u - t) + Math.abs(gaps[(int) (u % LINE)] - gaps[slot]);
-                combat |= most <= CONTEXT_TICKS;
+    }
+
+    private static boolean inCombat(AimTick now, AimTick t) {
+        for (int k = CALM_TICKS - CONTEXT_TICKS; k <= CALM_TICKS + CONTEXT_TICKS; k++) {
+            AimTick u = now.back(k);
+            if (u.attack && Math.abs(u.clock - t.clock) <= CONTEXT_TICKS) {
+                return true;
             }
         }
-        boolean pitchFine = Math.abs(fromPitch[slot]) < 90.0D - CLAMP_GUARD
-                && Math.abs(toPitch[slot]) < 90.0D - CLAMP_GUARD;
-        boolean pitchUsable = pitchFine && dPitch != 0.0D;
-        if (calm && pitchUsable && Math.abs(dPitch) > 2.0D * MouseStep.PITCH_TOLERANCE) {
+        return false;
+    }
+
+    private void judge(AimTick now, AimTick t, double dYaw, double dPitch, boolean calm, boolean combat) {
+        AimTick from = t.before();
+        boolean pitchFine = Math.abs(from.pitch) < 90.0D - CLAMP_GUARD && Math.abs(t.pitch) < 90.0D - CLAMP_GUARD;
+        if (calm && pitchFine && Math.abs(dPitch) > 2.0D * MouseStep.PITCH_TOLERANCE) {
             mouse.add(Math.abs(dPitch));
             mouse.update();
         }
@@ -180,97 +120,54 @@ final class RotationCheck {
         }
         double step = mouse.step();
         double yawRounding = Math.max(MouseStep.PITCH_TOLERANCE, MouseStep.YAW_TOLERANCE_ULPS
-                * Math.ulp(Math.max(Math.abs(fromYaw[slot]), Math.abs(toYaw[slot]))));
-        boolean yawFine = yawRounding < step / 8.0D;
-        boolean yawUsable = yawFine && dYaw != 0.0D;
-
-        int pitchClass = pitchUsable ? classify(dPitch, MouseStep.PITCH_TOLERANCE) : UNUSABLE;
-        int yawClass = yawUsable ? classify(dYaw, yawRounding) : UNUSABLE;
+                * Math.ulp(Math.max(Math.abs(from.yaw), Math.abs(t.yaw))));
+        double yaw = yawRounding < step / 8.0D ? dYaw : Double.NaN;
+        double pitch = pitchFine ? dPitch : Double.NaN;
+        int yawClass = classify(yaw, yawRounding);
+        int pitchClass = classify(pitch, MouseStep.PITCH_TOLERANCE);
         if (pitchClass == UNUSABLE && yawClass == UNUSABLE) {
             return;
         }
-        boolean off = pitchClass == OFF || yawClass == OFF;
-        boolean on = !off && pitchClass != AMBIGUOUS && yawClass != AMBIGUOUS;
-        CheckSettings s = cfg.get(CheckType.KILLAURA_D);
-
-        if (on) {
+        if (Math.max(pitchClass, yawClass) == ON) {
             mouseRotations++;
             if (runLength > 0 && ++confirmations >= CONFIRM_ROTATIONS) {
-                finishRun(player, s, sink, step);
+                finishRun(now, step);
             }
             if (combat && armed()) {
-                judgedRotations++;
-                if (s.enabled) {
-                    check.pass(s);
-                }
+                check.judged++;
+                check.pass();
             }
             return;
         }
         if (calm) {
-            // Calm and not a mouse step: the camera is not driven by the mouse alone right now. Start over.
+            // The camera is not driven by the mouse alone right now. Start over.
             mouseRotations = 0;
             dropRun();
             return;
         }
         // Not plainly mouse movement near a fight: a run waiting for confirmation is not over.
         confirmations = 0;
-        boolean large = (pitchUsable && Math.abs(dPitch) >= step) || (yawUsable && Math.abs(dYaw) >= step);
-        if (!combat || !off || !large) {
-            // A pause in the fight, a whole number of half or third steps, or a change smaller than one step on every
-            // axis. No mouse makes the last, but a smoothed camera makes it all the time while it speeds up or
-            // settles, and its direction is mostly rounding: it says nothing about an aura either way.
-            return;
+        // A smoothed camera makes changes under one step all the time while it speeds up or settles, and their
+        // direction is mostly rounding: they say nothing about an aura either way.
+        if (combat && Math.max(pitchClass, yawClass) == OFF && (Math.abs(pitch) >= step || Math.abs(yaw) >= step)) {
+            if (runLength > 0 && packets - runStart >= MAX_RUN_TICKS) {
+                // A fight that never pauses for plain mouse movement: judge what it holds so far.
+                finishRun(now, step);
+            }
+            hold(yaw, pitch, yawRounding, Math.max(yawClass == OFF ? mouse.residual(yaw, 1) / step : 0.0D,
+                    pitchClass == OFF ? mouse.residual(pitch, 1) / step : 0.0D));
         }
-        if (runLength > 0 && t - runStart >= MAX_RUN_TICKS) {
-            // A fight that never pauses for plain mouse movement: judge what it holds so far and go on with a new run.
-            finishRun(player, s, sink, step);
-        }
-        if (runLength == 0) {
-            runArmed = armed();
-            runStart = t;
-            runValues = 0;
-        }
-        if (runLength == runYaw.length) {
-            int size = Math.min(MAX_RUN_TICKS, 2 * runLength);
-            runYaw = Arrays.copyOf(runYaw, size);
-            runPitch = Arrays.copyOf(runPitch, size);
-            runYawRounding = Arrays.copyOf(runYawRounding, size);
-            runOff = Arrays.copyOf(runOff, size);
-        }
-        runYaw[runLength] = yawFine ? dYaw : Double.NaN;
-        runPitch[runLength] = pitchFine ? dPitch : Double.NaN;
-        runYawRounding[runLength] = yawRounding;
-        double offBy = 0.0D;
-        if (pitchClass == OFF) {
-            offBy = mouse.residual(dPitch, 1) / step;
-        }
-        if (yawClass == OFF) {
-            offBy = Math.max(offBy, mouse.residual(dYaw, 1) / step);
-        }
-        runOff[runLength] = offBy;
-        runValues += (stepValue(runPitch[runLength], MouseStep.PITCH_TOLERANCE) ? 1 : 0)
-                + (stepValue(runYaw[runLength], yawRounding) ? 1 : 0);
-        runLength++;
     }
 
-    private static final int UNUSABLE = 0;
-    private static final int ON = 1;
-    private static final int AMBIGUOUS = 2;
-    private static final int OFF = 3;
-
-    /**
-     * Whole steps, not whole steps, or ambiguous: a whole number of half or third steps, which a wrong estimate (twice
-     * or three times the real step) would also produce, so it never counts as failed.
-     */
     private int classify(double delta, double rounding) {
+        if (delta == 0.0D || delta != delta) {
+            return UNUSABLE;
+        }
         double tolerance = mouse.tolerance(delta, rounding);
         if (mouse.residual(delta, 1) <= tolerance) {
             return ON;
         }
-        if (mouse.residual(delta, 2) <= tolerance || mouse.residual(delta, 3) <= tolerance) {
-            return AMBIGUOUS;
-        }
-        return OFF;
+        return mouse.residual(delta, 2) <= tolerance || mouse.residual(delta, 3) <= tolerance ? AMBIGUOUS : OFF;
     }
 
     private boolean armed() {
@@ -282,9 +179,32 @@ final class RotationCheck {
         confirmations = 0;
     }
 
-    private void finishRun(PlayerContext player, CheckSettings s, ViolationSink sink, double step) {
+    /** Adds a rotation to the run. */
+    private void hold(double yaw, double pitch, double yawRounding, double off) {
+        if (runLength == 0) {
+            runArmed = armed();
+            runStart = packets;
+            runValues = 0;
+        }
+        if (runYaw == null) {
+            runYaw = new double[MAX_RUN_TICKS];
+            runPitch = new double[MAX_RUN_TICKS];
+            runYawRounding = new double[MAX_RUN_TICKS];
+            runOff = new double[MAX_RUN_TICKS];
+            stepValues = new double[2 * MAX_RUN_TICKS];
+            stepRounding = new double[2 * MAX_RUN_TICKS];
+        }
+        runYaw[runLength] = yaw;
+        runPitch[runLength] = pitch;
+        runYawRounding[runLength] = yawRounding;
+        runOff[runLength++] = off;
+        runValues += (stepValue(pitch, MouseStep.PITCH_TOLERANCE) ? 1 : 0) + (stepValue(yaw, yawRounding) ? 1 : 0);
+    }
+
+    private void finishRun(AimTick now, double step) {
         int n = runLength;
         dropRun();
+        CheckSettings s = check.settings();
         if (!runArmed || !s.enabled || runValues < MIN_RUN_VALUES) {
             return;
         }
@@ -295,65 +215,57 @@ final class RotationCheck {
         }
         int off = 0;
         double sum = 0.0D;
-        int example = -1;
+        int example = 0;
         for (int i = 0; i < n; i++) {
             if (runOff[i] > s.margin) {
                 off++;
                 sum += runOff[i];
-                if (example < 0 || runOff[i] > runOff[example]) {
-                    example = i;
-                }
+                example = runOff[i] > runOff[example] ? i : example;
             }
         }
-        judgedRotations += off;
+        check.judged += off;
         if (off == 0) {
             return;
         }
         double mean = sum / off;
-        check.fail(player, s, sink, mean, String.format(
+        check.fail(now.player, mean, String.format(
                 "%d combat rotations not whole mouse steps, %.2f of a step off on average (largest: pitch %s, yaw %s;"
                         + " step %.5f, sensitivity ~%d%%)",
                 off, mean, angle(runPitch[example]), angle(runYaw[example]), step, sensitivityPercent(step)));
     }
 
     /**
-     * A smoothed camera (cinematic or zoom) glides: every tick it turns by the filtered mouse movement times the part
-     * of the tick its frames covered, so the size of the change jumps with the frame timing but its direction keeps
-     * changing slowly. Aura snaps jump towards the target and back. True if at least half of the consecutive changes
-     * of the run keep their direction (in simulation smoothed runs keep it in at least 60 % of them, aura runs in at
-     * most 44 %).
+     * A smoothed camera glides: every tick it turns by the filtered mouse movement times the part of the tick its
+     * frames covered, so the size of the change jumps with the frame timing but its direction keeps changing slowly.
+     * Aura snaps jump towards the target and back. True if at least half of the consecutive changes of the run keep
+     * their direction (in simulation at least 60 % of a smoothed run's, at most 44 % of an aura's).
      */
     private boolean smooth(int n) {
-        if (n < SMOOTH_MIN_RUN) {
-            return false;
-        }
         int gliding = 0;
         for (int i = 1; i < n; i++) {
-            if (glides(runYaw[i - 1], runPitch[i - 1], runYaw[i], runPitch[i])) {
-                gliding++;
-            }
+            gliding += glides(i) ? 1 : 0;
         }
-        return gliding * 2 >= n - 1;
+        return n >= SMOOTH_MIN_RUN && gliding * 2 >= n - 1;
     }
 
-    private static boolean glides(double yaw0, double pitch0, double yaw1, double pitch1) {
-        double dot = 0.0D;
-        double norm0 = 0.0D;
-        double norm1 = 0.0D;
-        if (!Double.isNaN(yaw0) && !Double.isNaN(yaw1)) {
-            dot += yaw0 * yaw1;
-            norm0 += yaw0 * yaw0;
-            norm1 += yaw1 * yaw1;
+    /** True if change {@code i} of the run keeps the direction of the one before, on the axes both have. */
+    private boolean glides(int i) {
+        double yaw0 = runYaw[i - 1];
+        double yaw1 = runYaw[i];
+        double pitch0 = runPitch[i - 1];
+        double pitch1 = runPitch[i];
+        if (Double.isNaN(yaw0 * yaw1)) {
+            yaw0 = 0.0D;
+            yaw1 = 0.0D;
         }
-        if (!Double.isNaN(pitch0) && !Double.isNaN(pitch1)) {
-            dot += pitch0 * pitch1;
-            norm0 += pitch0 * pitch0;
-            norm1 += pitch1 * pitch1;
+        if (Double.isNaN(pitch0 * pitch1)) {
+            pitch0 = 0.0D;
+            pitch1 = 0.0D;
         }
-        if (norm0 == 0.0D || norm1 == 0.0D) {
-            return true;
-        }
-        return dot >= GLIDE_COS * Math.sqrt(norm0 * norm1);
+        double norm0 = yaw0 * yaw0 + pitch0 * pitch0;
+        double norm1 = yaw1 * yaw1 + pitch1 * pitch1;
+        return norm0 == 0.0D || norm1 == 0.0D
+                || yaw0 * yaw1 + pitch0 * pitch1 >= GLIDE_COS * Math.sqrt(norm0 * norm1);
     }
 
     /**
@@ -361,31 +273,23 @@ final class RotationCheck {
      * there and back within the tick leaves a residue of a few ulps).
      */
     private static boolean stepValue(double delta, double rounding) {
-        return !Double.isNaN(delta) && Math.abs(delta) > rounding;
+        return Math.abs(delta) > rounding;
     }
 
     /** True if every telling change of the run is a whole number of steps of one other sensitivity. */
     private boolean otherStep(int n) {
-        if (stepValues.length < runValues) {
-            stepValues = new double[Math.max(runValues, 2 * stepValues.length)];
-            stepRounding = new double[stepValues.length];
-            sortValues = new double[stepValues.length];
-            sortRounding = new double[stepValues.length];
-        }
-        double[] values = stepValues;
-        double[] rounding = stepRounding;
         int m = 0;
-        for (int i = 0; i < n && m < runValues; i++) {
+        for (int i = 0; i < n; i++) {
             if (stepValue(runPitch[i], MouseStep.PITCH_TOLERANCE)) {
-                values[m] = Math.abs(runPitch[i]);
-                rounding[m++] = MouseStep.PITCH_TOLERANCE;
+                stepValues[m] = Math.abs(runPitch[i]);
+                stepRounding[m++] = MouseStep.PITCH_TOLERANCE;
             }
-            if (stepValue(runYaw[i], runYawRounding[i]) && m < runValues) {
-                values[m] = Math.abs(runYaw[i]);
-                rounding[m++] = runYawRounding[i];
+            if (stepValue(runYaw[i], runYawRounding[i])) {
+                stepValues[m] = Math.abs(runYaw[i]);
+                stepRounding[m++] = runYawRounding[i];
             }
         }
-        return MouseStep.commonStep(values, rounding, m, sortValues, sortRounding);
+        return MouseStep.commonStep(stepValues, stepRounding, m);
     }
 
     private static String angle(double d) {
@@ -393,20 +297,11 @@ final class RotationCheck {
     }
 
     /** The options screen shows sensitivity as 0-200 %; the step is {@code 0.15 * 8 * (s * 0.6 + 0.2)^3}. */
-    static int sensitivityPercent(double step) {
-        double f = Math.cbrt(step / 1.2D);
-        return (int) Math.round((f - 0.2D) / 0.6D * 200.0D);
+    private static int sensitivityPercent(double step) {
+        return (int) Math.round((Math.cbrt(step / 1.2D) - 0.2D) / 0.6D * 200.0D);
     }
 
-    SubCheck check() {
-        return check;
-    }
-
-    /** Combat rotations judged: whole-step ones while armed, and the not-whole-step ones of judged runs. */
-    long judgedRotations() {
-        return judgedRotations;
-    }
-
+    /** The mouse step in degrees, or 0 while unknown. */
     double step() {
         return mouse.step();
     }

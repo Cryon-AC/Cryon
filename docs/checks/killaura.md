@@ -22,8 +22,11 @@ only separates 8% of the aura attacks (more than 45 degrees off at 2 blocks or m
 is HitboxA's job (`docs/checks/reach-hitbox.md`); on the Vape traces below it is what catches an aura that does not
 rotate.
 
-Code: `core/.../check/killaura/` (`KillAuraChecks` for A, E and J, `InteractVector` for J's hit point, `RotationCheck` and `MouseStep` for D, `SnapCheck`
-for F).
+Code: `core/.../check/killaura/`, one class per rule, run by `KillAuraChecks` when a tick ends: `OrderCheck` (A),
+`UseCheck` and `GhostMeals` (E, with `SureUse`, which PredictionA uses too), `RightClickCheck` and `InteractVector` (J);
+the rotation rules read one `AimTick` (the look, its turn and where the opponent stood, measured once per tick):
+`RotationCheck` and `MouseStep` (D), `SnapCheck` (F), `SilentAimCheck` (G), `TriggerCheck` and `CrystalRhythmCheck` (I),
+`MultiTargetCheck` (M).
 
 ## KillAuraA: packet order
 
