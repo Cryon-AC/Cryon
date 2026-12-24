@@ -88,15 +88,17 @@ public final class MovementPredictor {
         search.ranBefore = search.simulations;
         int inside = client.state.box.overlaps();
         run(world, t);
-        if (blocksUnsure) {
-            blocks.lost();
-        } else if (blocks.learning(verdict, t)) {
+        if (!blocks.follow(blocksUnsure, verdict, t)) {
+            blocksUnsure = false;
+        } else if (!blocksUnsure && !blocks.missed(verdict)) {
             unjudge();
         }
         // A miss in both worlds is one, unless the client may have a mix of them.
         boolean missed = dig.groups < 2 && verdict.judged && verdict.offset > verdict.tolerance;
         if (search.capped || blocksUnsure && !missed) {
+            double slack = search.capped ? Margins.MAX_SLACK : Math.max(client.motionSlack, blocks.wrongBy());
             giveUp(t);
+            client.motionSlack = slack;
         }
         if (client.known && (client.state.uncertain || blocks.learning())) {
             client.webUnsure |= blocks.mayEndInWeb(client.state);

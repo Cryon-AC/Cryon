@@ -12,11 +12,15 @@ final class EitherBlocks {
     private final PlayerPhysics one = new PlayerPhysics();
     private final PlayerPhysics other = new PlayerPhysics();
 
-    /** Ticks a client gets to land {@link #CLEAN} times in a row after {@link #lost}, before it is judged as it is. */
-    private static final int LEARN_TICKS = 8;
+    /** Ticks a client gets to land {@link #CLEAN} times in a row after an {@link #unsure} one, before it is judged as it is. */
+    private static final int LEARN_TICKS = 16;
     private static final int CLEAN = 2;
     private int learn;
     private int clean;
+    /** How far the motion followed may be off, if it is that of the wrong blocks. */
+    private double wrongBy;
+    /** The last time to learn ended before the client landed {@link #CLEAN} times. */
+    private boolean spent;
 
     EitherBlocks(DigView dig, InputSearch search) {
         this.dig = dig;
@@ -65,35 +69,53 @@ final class EitherBlocks {
         if (dig.touched == 0 || dig.groups < 2 && t.exact && !fuzzy) {
             return false;
         }
-        if (dig.groups > 1 && search.bestScore > Margins.LANDED) {
-            // An input that was not the closest may land in a mix.
+        double before = learn > 0 ? wrongBy : 0.0D;
+        wrongBy = Margins.MAX_SLACK;
+        if (dig.groups > 1 && search.bestScore > Margins.LANDED || dig.groups > 2) {
+            // An input that was not the closest may land in a mix, or there are too many mixes to play.
             return true;
         }
+        wrongBy = before;
         search.runChosen(dig, t, one);
-        boolean differs = one.uncertain || differs(t, true, false);
-        if (!differs && dig.groups == 2) {
-            differs = differs(t, false, true) || differs(t, true, true);
+        boolean differs = differs(t, true, false);
+        if (dig.groups == 2) {
+            differs |= differs(t, false, true);
+            differs |= differs(t, true, true);
         }
-        // More than two groups: too many mixes to play.
-        return differs || dig.groups > 2;
+        return differs;
     }
 
-    /** After a tick that was {@link #unsure}: the motion followed may be that of the wrong blocks. */
-    void lost() {
-        learn = LEARN_TICKS;
-        clean = 0;
-    }
-
-    /** Whether the followed motion may still be the wrong one, now also after this tick. */
-    boolean learning(Verdict verdict, ClientTick t) {
-        if (learn > 0 && t.exact) {
-            learn--;
-            clean = verdict.offset <= Margins.LANDED ? clean + 1 : 0;
-            if (clean == CLEAN) {
-                learn = 0;
-            }
+    /**
+     * After every tick. {@code unsure}: the motion followed after it may be that of the wrong blocks, and goes on being so
+     * until the client lands {@link #CLEAN} times in a row, for {@link #LEARN_TICKS} at most. A client that did not is
+     * judged as it is until it does: one that moves as it likes beside a block it digs is unsure in every tick.
+     * Returns whether the motion may be the wrong one now.
+     */
+    boolean follow(boolean unsure, Verdict verdict, ClientTick t) {
+        if (learn == 0 && unsure && !spent) {
+            learn = LEARN_TICKS;
+            clean = 0;
+            return true;
+        }
+        if (t.exact) {
+            clean = !unsure && verdict.offset <= Margins.LANDED ? clean + 1 : 0;
+        }
+        if (clean >= CLEAN) {
+            learn = 0;
+            spent = false;
+        } else if (learn > 0 && (t.exact || unsure) && --learn == 0) {
+            spent = true;
         }
         return learn > 0;
+    }
+
+    /** Whether the tick misses by more than the wrong blocks' motion explains. */
+    boolean missed(Verdict verdict) {
+        return verdict.judged && verdict.offset > verdict.tolerance + wrongBy;
+    }
+
+    double wrongBy() {
+        return wrongBy;
     }
 
     boolean learning() {
@@ -108,7 +130,15 @@ final class EitherBlocks {
         search.runChosen(dig, t, other);
         dig.split = false;
         dig.air = air;
-        return other.uncertain || InputSearch.divergence(one, other) > 0.0D
+        if (one.uncertain || other.uncertain) {
+            wrongBy = Margins.MAX_SLACK;
+            return true;
+        }
+        double x = Math.abs(one.x - other.x) + Math.abs(one.motionX - other.motionX);
+        double y = Math.abs(one.y - other.y) + Math.abs(one.motionY - other.motionY);
+        double z = Math.abs(one.z - other.z) + Math.abs(one.motionZ - other.motionZ);
+        wrongBy = Math.min(Margins.MAX_SLACK, Math.max(wrongBy, Math.sqrt(x * x + y * y + z * z)));
+        return InputSearch.divergence(one, other) > 0.0D
                 || !InputSearch.within(one.x - other.x, one.y - other.y, one.z - other.z, Margins.LANDED);
     }
 }

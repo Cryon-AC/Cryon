@@ -47,9 +47,7 @@ class EitherBlocksTest {
     private long judged;
     private long failed;
 
-    static String kinds(int[] a) { StringBuilder b = new StringBuilder(); for (int v : a) b.append(v >> 4).append(','); return b.toString(); }
     private void run(int seed) {
-        java.util.List<String> log = new java.util.ArrayList<>();
         Random random = new Random(seed * 1_000_000_007L);
         World client = new World();
         World seen = new World();
@@ -102,8 +100,6 @@ class EitherBlocksTest {
             t.walkSpeed = 0.1F;
             t.sprintSpeed = (float) (0.1D * 1.3D);
             predictor.tick(seen, t);
-            log.add("EB seed " + seed + " t" + i + " f " + forward + " j " + jump + " exact " + t.exact + " pos " + p.x + " " + p.y + " " + p.z + " mot " + p.motionY + " gr " + p.onGround + " | judged " + predictor.judged() + " off " + predictor.offset() + " tol " + predictor.tolerance() + " " + predictor.missKind(t) + " settle " + predictor.state().motionY + " | open " + seen.open + " client " + kinds(client.now) + " seen " + kinds(seen.now) + " before " + kinds(seen.before));
-            if (predictor.judged() && predictor.offset() > predictor.tolerance()) for (String l : log.subList(Math.max(0, log.size() - 6), log.size())) System.out.println(l);
             if (predictor.judged()) {
                 judged++;
                 failed += predictor.offset() > predictor.tolerance() ? 1 : 0;
@@ -118,5 +114,47 @@ class EitherBlocksTest {
         }
         assertEquals(0L, failed, "of " + judged);
         assertTrue(judged > 80_000L, "judged " + judged);
+    }
+
+    /** The same flight over a stone floor, with a block beside it that the client digs in every tick, or stone there. */
+    private static int hovering(boolean digs, boolean lands) {
+        PlayerPhysics p = new PlayerPhysics();
+        p.place(0.7D, 3.0D, 0.5D);
+        int stone = 1 << 4;
+        BlockStates client = (x, y, z) -> y < 0 || x == 1 && y == 3 && z == (int) Math.floor(p.z) ? stone : 0;
+        BlockStates seen = (x, y, z) -> {
+            int s = client.state(x, y, z);
+            return digs && y == 3 && s != 0 ? s | BlockStates.OR_AIR : s;
+        };
+        MovementPredictor predictor = new MovementPredictor();
+        ClientTick t = new ClientTick();
+        t.protocol = Protocols.V1_8;
+        t.exact = true;
+        t.walkSpeed = 0.1F;
+        t.sprintSpeed = (float) (0.1D * 1.3D);
+        int failed = 0;
+        for (int i = 0; i < 400; i++) {
+            if (lands && i % 11 > 7) {
+                // Its own physics for some ticks, so that the prediction is right again.
+                p.tick(client, 1, 0, false, false);
+            } else {
+                p.place(p.x, 3.0D, p.z + 0.2D);
+            }
+            t.x = p.x;
+            t.y = p.y;
+            t.z = p.z;
+            predictor.tick(seen, t);
+            failed += predictor.judged() && predictor.offset() > predictor.tolerance() ? 1 : 0;
+        }
+        return failed;
+    }
+
+    @Test
+    void aDugBlockBesideItHidesNoFlight() {
+        for (boolean lands : new boolean[]{false, true}) {
+            int plain = hovering(false, lands);
+            int dug = hovering(true, lands);
+            assertTrue(plain > 100 && dug > plain * 0.8D, "with a dug block " + dug + ", without " + plain);
+        }
     }
 }
