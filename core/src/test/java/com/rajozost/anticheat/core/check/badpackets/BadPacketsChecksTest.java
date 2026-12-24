@@ -756,9 +756,9 @@ class BadPacketsChecksTest {
         }
         assertEquals(0, checks.failures(CheckType.BADPACKETS_P));
         assertEquals(legit.length, checks.judged(CheckType.BADPACKETS_P));
-        assertTrue(BadPacketsChecks.validSteer(0.2F * 0.98F), "item slowdown is allowed");
-        assertFalse(BadPacketsChecks.validSteer(1.0F), "full input without the 0.98 factor");
-        assertFalse(BadPacketsChecks.validSteer(0.5F * 0.98F), "half input");
+        assertTrue(RidingRules.validSteer(0.2F * 0.98F), "item slowdown is allowed");
+        assertFalse(RidingRules.validSteer(1.0F), "full input without the 0.98 factor");
+        assertFalse(RidingRules.validSteer(0.5F * 0.98F), "half input");
     }
 
     @Test
