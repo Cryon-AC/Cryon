@@ -78,14 +78,6 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     }
 
     @Override
-    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-    }
-
-    @Override
-    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-    }
-
-    @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         overtaken.onAnswer(player, sequence, nanos);
         long floor = player.latency().floorNanos(nanos);
