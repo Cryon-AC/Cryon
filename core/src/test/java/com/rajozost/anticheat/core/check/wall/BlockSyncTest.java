@@ -550,6 +550,22 @@ class BlockSyncTest {
     }
 
     @Test
+    void whoeverChangedABlockTheLastChangeTheClientHandledIsWhatItHolds() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        assertFalse(sync.answered(3, 64, 5, STONE, 9, LATER, LATER));
+        // Placed, broken and placed again by others within a second.
+        sync.blockSent(3, 64, 5, STONE, 5, LATER, 2);
+        sync.blockSent(3, 64, 5, 0, 6, LATER + S / 4, 2);
+        sync.blockSent(3, 64, 5, STONE, 7, LATER + S / 2, 2);
+        assertFalse(sync.answered(3, 64, 5, STONE, 7, LATER + S, LATER + S));
+        assertTrue(sync.answered(3, 64, 5, STONE, 8, LATER + S, LATER + S));
+        assertFalse(sync.answered(3, 64, 5, 0, 8, LATER + S, LATER + S));
+        // The player clicks it with a slab.
+        sync.blockChanged(3, 64, 5, BlockSync.ACTIVATE_NONE, 8, LATER + S, 8);
+        assertFalse(sync.answered(3, 64, 5, STONE, 9, LATER + S, LATER + S));
+    }
+
+    @Test
     void aRefusedPlacementIsTheBlockOrAirFromTheClickUntilItsEchoIsHandled() {
         sync.chunkLoaded(0, 0, 1, 0);
         // Refused (protection): the client may stand on its own block until it handles the air echo.

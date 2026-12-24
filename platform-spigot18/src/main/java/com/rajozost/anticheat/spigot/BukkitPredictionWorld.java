@@ -599,6 +599,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             }
             // Next to a piston's move but not changed by it: the world's state.
         } else if (recent.changedByOther(world, x, y, z, now, self)) {
+            if (sync.answered(x, y, z, state, acked, now, tickNanos)) {
+                return state;
+            }
             // Another player placed or broke it once: the old state or the new one until the change is answered.
             int prior = recent.prior(world, x, y, z);
             if (prior < 0) {
