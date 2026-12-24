@@ -58,6 +58,34 @@ public final class RecentTimes {
         return Stamps.NEVER;
     }
 
+    /**
+     * The longest time without one from the last before {@code since} on, the time still open at {@code now} included;
+     * -1 if they are not remembered that far back. Those of {@code others} (or null) count too, as far as they go back.
+     */
+    public long longestGap(long since, long now, RecentTimes others) {
+        int remembered = others == null ? 0 : others.size();
+        long longest = 0L;
+        long next = now;
+        int other = 1;
+        for (int k = 1; k <= size(); k++) {
+            long t = get(k);
+            for (; other <= remembered && others.get(other) - t > 0L; other++) {
+                long o = others.get(other);
+                longest = Math.max(longest, next - o);
+                if (o - since < 0L) {
+                    return longest;
+                }
+                next = o;
+            }
+            longest = Math.max(longest, next - t);
+            if (k > 1 && t - since < 0L) {
+                return longest;
+            }
+            next = t;
+        }
+        return -1L;
+    }
+
     public void clear() {
         added = 0L;
     }

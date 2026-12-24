@@ -101,27 +101,7 @@ final class LagLine {
      * answers end before the next tick arrives.
      */
     long maxGapSince(long start, long now, boolean skips) {
-        int remembered = skips ? answers.size() : 0;
-        long max = 0;
-        long next = now;
-        int answer = 1;
-        for (int k = 1; k <= flyings.size(); k++) {
-            long t = flyings.get(k);
-            for (; answer <= remembered && answers.get(answer) - t > 0; answer++) {
-                long a = answers.get(answer);
-                max = Math.max(max, next - a);
-                if (a - start < 0) {
-                    return max;
-                }
-                next = a;
-            }
-            max = Math.max(max, next - t);
-            if (k > 1 && t - start < 0) {
-                return max;
-            }
-            next = t;
-        }
-        return -1;
+        return flyings.longestGap(start, now, skips ? answers : null);
     }
 
     /** Largest round trip among the recent answers that arrived at or after {@code since}, or 0. */
