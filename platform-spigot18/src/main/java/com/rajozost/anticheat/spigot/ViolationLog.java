@@ -39,11 +39,7 @@ final class ViolationLog {
     };
     private final AtomicLong droppedLines = new AtomicLong();
     private final ThreadPoolExecutor logWriter = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
-            new ArrayBlockingQueue<>(LOG_QUEUE_MAX), r -> {
-        Thread t = new Thread(r, "Cryon-violation-log");
-        t.setDaemon(true);
-        return t;
-    }, (r, executor) -> {
+            new ArrayBlockingQueue<>(LOG_QUEUE_MAX), Background.daemon("Cryon-violation-log"), (r, executor) -> {
         throw WRITER_FULL;
     });
     // Writer thread only.

@@ -61,11 +61,7 @@ final class TelemetryService {
             ids[i] = types[i].id();
         }
         day = load(LocalDate.now(zone));
-        ScheduledThreadPoolExecutor t = new ScheduledThreadPoolExecutor(1, r -> {
-            Thread th = new Thread(r, "Cryon-telemetry");
-            th.setDaemon(true);
-            return th;
-        });
+        ScheduledThreadPoolExecutor t = new ScheduledThreadPoolExecutor(1, Background.daemon("Cryon-telemetry"));
         t.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
         thread = t;
         sessions.onCreate(s -> {

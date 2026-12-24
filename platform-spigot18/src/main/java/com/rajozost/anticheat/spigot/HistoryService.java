@@ -6,7 +6,6 @@ import com.rajozost.anticheat.core.history.HistoryStore;
 import com.rajozost.anticheat.core.history.PlayerHistory;
 import com.rajozost.anticheat.core.profile.ProfileStore;
 import com.rajozost.anticheat.core.profile.ProfileTotals;
-import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
 import java.io.File;
@@ -15,9 +14,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -38,11 +34,7 @@ public final class HistoryService {
     private final HistoryStore store;
     /** Long-term combat profiles of every player ({@code profiles.dat}), owned by the history thread. */
     private final ProfileStore profiles;
-    private final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "Cryon-history");
-        t.setDaemon(true);
-        return t;
-    });
+    private final Background io;
     /** Violations waiting for the history thread; beyond this a flood is dropped instead of queued without bound. */
     static final int PENDING_MAX = 4096;
     private final AtomicInteger pending = new AtomicInteger();
@@ -52,12 +44,13 @@ public final class HistoryService {
 
     HistoryService(Plugin plugin) {
         this.plugin = plugin;
+        this.io = new Background(plugin, "Cryon-history", "History");
         this.store = new HistoryStore(new File(plugin.getDataFolder(), "history"));
         this.profiles = new ProfileStore(new File(plugin.getDataFolder(), "profiles.dat"));
     }
 
     void start() {
-        run(() -> {
+        io.run(() -> {
             List<String> problems = new ArrayList<>();
             int players = store.load(problems);
             for (String p : problems) {
@@ -103,7 +96,7 @@ public final class HistoryService {
     void record(Violation v, String note, int rating) {
         if (enabled && pending.incrementAndGet() <= PENDING_MAX) {
             long now = System.currentTimeMillis();
-            run(() -> {
+            io.run(() -> {
                 pending.decrementAndGet();
                 store.record(v, now, note, rating);
             });
@@ -116,7 +109,7 @@ public final class HistoryService {
     public void recordBan(UUID player, String name, String reason) {
         if (enabled) {
             long now = System.currentTimeMillis();
-            run(() -> store.recordBan(player, name, reason, now));
+            io.run(() -> store.recordBan(player, name, reason, now));
         }
     }
 
@@ -125,7 +118,7 @@ public final class HistoryService {
      * null if the player was never flagged (or the file is unreadable, which is logged).
      */
     public void find(String nameOrUuid, Consumer<PlayerHistory> done) {
-        run(() -> {
+        io.run(() -> {
             PlayerHistory h;
             try {
                 h = store.find(nameOrUuid);
@@ -134,7 +127,7 @@ public final class HistoryService {
                 h = null;
             }
             PlayerHistory result = h;
-            main(() -> done.accept(result));
+            io.main(() -> done.accept(result));
         });
     }
 
@@ -144,9 +137,9 @@ public final class HistoryService {
 
     /** Most recently flagged players; {@code done} runs on the main thread. */
     public void recent(int limit, Consumer<List<HistoryStore.Summary>> done) {
-        run(() -> {
+        io.run(() -> {
             List<HistoryStore.Summary> list = store.recent(limit);
-            main(() -> done.accept(list));
+            io.main(() -> done.accept(list));
         });
     }
 
@@ -157,12 +150,12 @@ public final class HistoryService {
             return;
         }
         long now = System.currentTimeMillis();
-        run(() -> profiles.add(player, name, now, session));
+        io.run(() -> profiles.add(player, name, now, session));
     }
 
     /** Any thread: a copy of the player's stored profile, or null; {@code done} runs on the history thread. */
     void profile(UUID player, java.util.function.Consumer<ProfileTotals> done) {
-        run(() -> {
+        io.run(() -> {
             ProfileTotals t = profiles.find(player.toString());
             done.accept(t == null ? null : t.copy());
         });
@@ -196,7 +189,7 @@ public final class HistoryService {
      * against every other stored player off the main thread; {@code done} runs on the main thread (null if unknown).
      */
     public void profile(String nameOrUuid, UUID onlineId, ProfileTotals live, Consumer<ProfileView> done) {
-        run(() -> {
+        io.run(() -> {
             UUID id = onlineId != null ? onlineId : profiles.id(nameOrUuid);
             ProfileTotals t = id == null ? null : profiles.find(id.toString());
             if (live != null) {
@@ -208,7 +201,7 @@ public final class HistoryService {
                 t.add(live);
             }
             ProfileView view = id == null || t == null ? null : new ProfileView(id, t, profiles);
-            main(() -> done.accept(view));
+            io.main(() -> done.accept(view));
         });
     }
 
@@ -230,32 +223,6 @@ public final class HistoryService {
     }
 
     void close() {
-        run(this::flush);
-        io.shutdown();
-        try {
-            io.awaitTermination(5, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    private void run(Runnable task) {
-        try {
-            io.execute(() -> {
-                try {
-                    task.run();
-                } catch (RuntimeException e) {
-                    plugin.getLogger().warning("History: " + e);
-                }
-            });
-        } catch (RejectedExecutionException ignored) {
-            // Shutting down.
-        }
-    }
-
-    private void main(Runnable task) {
-        if (plugin.isEnabled()) {
-            Bukkit.getScheduler().runTask(plugin, task);
-        }
+        io.close(this::flush, 5);
     }
 }

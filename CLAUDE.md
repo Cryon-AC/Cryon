@@ -141,7 +141,8 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 - Registrering:
   1. Konstant i `C/check/CheckType.java` med alt om reglen: `FAMILIE_X("Familie", "X", "alert-tekst", "menutekst",
      Rule.of(threshold, decay, margin))`.
-  2. Et nyt check kun alarmerer og logger; `.mitigates()`, `.bans().banWeight(...)`, `.validated()`/`.proof()`,
+  2. Et nyt check kun alarmerer og logger; `.mitigates()` (hvad det gør: `Mitigation`, `.setsBack()`,
+     `.cancelsItself()`), `.bans()`, `.exact()`/`.statistical()` (point mod ban), `.validated()`/`.proof()`,
      `.clearAt(...)`, `.lagSensitive()` giver det mere (`C/check/Rule.java`, også standarder flere regler deler).
   3. `session.register(new XChecks(...))` i `P/CheckRegistry` (`attach`: 1.8 og 1.7, `attachVia`: 1.9+, `attachModern`: moderne server); kobles på
      alle listener-lister, klassen implementerer, i kaldsrækkefølge.

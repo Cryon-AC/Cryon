@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rajozost.anticheat.core.check.Mitigation;
 import com.rajozost.anticheat.core.check.CheckType;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -82,10 +83,10 @@ class SetbackRulesTest {
         assertFalse(r.resyncBlocks);
         assertFalse(r.keepRotation);
         assertTrue(r.newerClients);
-        assertTrue(r.setsBackNewer(Punishments.Kind.SETBACK, true));
-        assertFalse(r.setsBackNewer(Punishments.Kind.HITS, true));
-        assertFalse(r.setsBackNewer(Punishments.Kind.SETBACK, false), "a modern server only flags");
-        assertFalse(SetbackRules.DEFAULT.setsBackNewer(Punishments.Kind.SETBACK, true));
+        assertTrue(r.setsBackNewer(Mitigation.SETBACK, true));
+        assertFalse(r.setsBackNewer(Mitigation.HITS, true));
+        assertFalse(r.setsBackNewer(Mitigation.SETBACK, false), "a modern server only flags");
+        assertFalse(SetbackRules.DEFAULT.setsBackNewer(Mitigation.SETBACK, true));
         file.set("mitigation.setback-loop.max-unanswered", 0);
         assertEquals(1, SetbackRules.read(file).maxUnanswered);
     }
@@ -200,7 +201,7 @@ class SetbackRulesTest {
         assertFalse(SetbackRules.liftsOutOfFall(false, 0.3F, 63.7, 64.0));
         assertFalse(SetbackRules.liftsOutOfFall(false, 5.0F, 65.0, 64.0));
         for (CheckType type : CheckType.values()) {
-            if (Punishments.kind(type) == Punishments.Kind.SETBACK) {
+            if (type.rule().mitigation == Mitigation.SETBACK) {
                 assertEquals(type == CheckType.TIMER_A || type == CheckType.INVENTORY_WALK_A, !SetbackRules.judgesPlace(type), type.name());
             }
         }
