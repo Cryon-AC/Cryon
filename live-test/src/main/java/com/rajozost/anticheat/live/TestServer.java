@@ -287,6 +287,10 @@ public final class TestServer implements Closeable {
         reader.setDaemon(true);
         reader.start();
         waitFor(Pattern.compile("Done \\(.*\\)! For help"), 180);
+        if (via != null) {
+            // ViaVersion reads the server's version in the first tick after that; until then it refuses newer clients.
+            waitFor(Pattern.compile("ViaVersion detected server version"), 60);
+        }
     }
 
     private void write(String file, String text) throws IOException {

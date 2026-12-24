@@ -1333,6 +1333,18 @@ final class RedTeam {
                         c.fights = new long[][]{{5_000, c.durationMs}};
                     })));
         }
+        // The same fight without a pause, opened for a moment now and then: some answer comes on time.
+        for (int ping : new int[]{20, 80}) {
+            list.add(lag(network("pulse-backtrack-continuous-" + ping + "ms", "Backtrack åbnet kort igen og igen, kamp"
+                            + " uden pause fra 5 s", "ms i snit", ping, new Param[]{new Param("holdMs", 0, 500, true),
+                            new Param("everyMs", 200, 6000, true)}, new double[]{0, 1000}, new double[]{5, 50},
+                    x -> x[0] * (1.0 - Math.min(1.0, (x[0] / 2.0 + 50.0) / x[1])), (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.PULSE_BACKTRACK;
+                        c.cheatMs = (long) x[0];
+                        c.pulseEveryMs = (long) x[1];
+                        c.fights = new long[][]{{5_000, c.durationMs}};
+                    })));
+        }
         // Red team 2026-12-22 (#336), with the transaction the plugin writes after every tick's moves: Backtrack that
         // lets everything through right before its own hit, that lets the answers before the moves through, and that
         // opens for a moment now and then.
