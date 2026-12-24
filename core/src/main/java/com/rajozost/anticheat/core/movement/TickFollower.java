@@ -393,9 +393,10 @@ final class TickFollower {
         }
         if (!verdict.strict && !pinned
                 && (chosen.end.movedInLiquid() || chosen.end.onLadder || blocks.endsOnLadder(chosen.end))
-                && (verdict.offset > Margins.LANDED || chosen.end.walls.touchedWall(w, search.start))) {
+                && (from.posSlack > 0.0D && verdict.offset > Margins.LANDED
+                        || chosen.end.walls.touchedWall(w, search.start))) {
             // The closest input was lifted at a wall, or was not: the client may have done the other, also at a wall
-            // that one stayed clear of if it did not end where the client did.
+            // that one stayed clear of from a start whose position was not sent.
             client.otherStart = ClientState.OTHER_LIFT;
             client.liftedY = chosen.end.otherMotionY;
         } else if (!verdict.strict && !pinned) {

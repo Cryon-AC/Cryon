@@ -91,14 +91,11 @@ final class ClientState {
         this.dig = dig;
     }
 
-    /**
-     * Whether the last tick ended, for all that is known, in a cobweb or a liquid or on slime, or by a
-     * block that is not known: the next one shows it.
-     */
+    /** Whether the last tick ended, for all that is known, in a cobweb or a liquid or on slime: the next one shows it. */
     boolean mayBeHeld() {
         for (int i = 0; i <= altStartCount; i++) {
             PlayerPhysics p = start(i);
-            if (p.uncertain || p.inWeb || p.bounced || p.inWater || p.inLava) {
+            if (p.inWeb || p.bounced || p.inWater || p.inLava) {
                 return true;
             }
         }
