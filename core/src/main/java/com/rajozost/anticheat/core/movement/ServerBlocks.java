@@ -48,7 +48,8 @@ public final class ServerBlocks implements BlockStates {
     /**
      * True if a block the server holds is in the way from one place to the other, on the straight line and on both ways
      * round (across, then up or down, and the other way about), or if they are too far apart to tell. Steps up to 0.6
-     * are not in the way.
+     * are not in the way. The player is taken as standing (1.8 high): one that crawls or swims under a block (1.13+) is
+     * always told that the way is blocked.
      */
     public boolean between(PredictionWorld world, double x0, double y0, double z0, double x1, double y1, double z1) {
         if (Math.abs(x1 - x0) > FARTHEST || Math.abs(y1 - y0) > FARTHEST || Math.abs(z1 - z0) > FARTHEST) {
