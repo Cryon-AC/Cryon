@@ -48,7 +48,7 @@ class SetbackTeleportTest {
     void aCancelledSetbackRecordsNothing() {
         Location[] stands = {new Location(null, 10.5, 4.0, 10.5)};
         Location landed = new Location(null, -1, -1, -1);
-        assertFalse(SetbackTeleport.send(player(stands, false, true), new Location(null, 3.5, 4.0, 3.5), landed));
+        assertFalse(SetbackTeleport.send(player(stands, false, true), new Location(null, 3.5, 4.0, 3.5), landed, null));
         assertEquals(-1.0, landed.getX());
         assertEquals(10.5, stands[0].getX());
     }
@@ -57,7 +57,7 @@ class SetbackTeleportTest {
     void aRedirectedSetbackRecordsWhereThePlayerLanded() {
         Location[] stands = {new Location(null, 10.5, 4.0, 10.5)};
         Location landed = new Location(null, -1, -1, -1);
-        assertTrue(SetbackTeleport.send(player(stands, true, false), new Location(null, 3.5, 4.0, 3.5), landed));
+        assertTrue(SetbackTeleport.send(player(stands, true, false), new Location(null, 3.5, 4.0, 3.5), landed, null));
         assertEquals(0.5, landed.getX());
         assertEquals(70.0, landed.getY());
     }
@@ -66,7 +66,7 @@ class SetbackTeleportTest {
     void aSetbackLandsOnItsTarget() {
         Location[] stands = {new Location(null, 10.5, 4.0, 10.5)};
         Location landed = new Location(null, -1, -1, -1);
-        assertTrue(SetbackTeleport.send(player(stands, false, false), new Location(null, 3.5, 4.0, 3.25), landed));
+        assertTrue(SetbackTeleport.send(player(stands, false, false), new Location(null, 3.5, 4.0, 3.25), landed, null));
         assertEquals(3.5, landed.getX());
         assertEquals(3.25, landed.getZ());
     }

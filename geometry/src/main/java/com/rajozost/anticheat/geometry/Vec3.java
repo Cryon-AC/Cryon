@@ -12,12 +12,6 @@ public final class Vec3 {
     public Vec3() {
     }
 
-    public Vec3(double x, double y, double z) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
-    }
-
     public Vec3 set(double x, double y, double z) {
         this.x = x;
         this.y = y;

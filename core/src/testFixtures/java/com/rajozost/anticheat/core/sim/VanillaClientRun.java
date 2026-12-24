@@ -687,10 +687,6 @@ public final class VanillaClientRun implements VanillaClient.Output {
             return true;
         }
 
-        private static boolean slippery(int id) {
-            return id == 79 || id == 165;
-        }
-
         @Override
         public boolean clear(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                 long ackedSequence) {

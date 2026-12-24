@@ -17,15 +17,8 @@ final class SetbackTeleport {
 
     /**
      * Teleports {@code player} to {@code to}; true if the server did, with where the player now stands written into
-     * {@code landed}. False (and {@code landed} untouched) if a listener cancelled it.
-     */
-    static boolean send(Player player, Location to, Location landed) {
-        return send(player, to, landed, null);
-    }
-
-    /**
-     * As {@link #send(Player, Location, Location)}; with {@code rotation} not null, the teleport's {@code S08} goes out
-     * with relative yaw/pitch of 0 (the client keeps its look).
+     * {@code landed}. False (and {@code landed} untouched) if a listener cancelled it. With {@code rotation} not null,
+     * the teleport's {@code S08} goes out with relative yaw/pitch of 0 (the client keeps its look).
      */
     static boolean send(Player player, Location to, Location landed, SetbackRotation rotation) {
         if (rotation != null) {

@@ -1695,11 +1695,6 @@ public final class KillAuraSimulation {
         return new float[]{tYaw, tPitch};
     }
 
-    /** The rotation that looks at the front player's body, as an aura computes it (with a little randomisation). */
-    private float[] aim() {
-        return aim(0);
-    }
-
     /** The rotation that looks at player {@code i}'s body (0 front, 1 the second one). */
     private float[] aim(int i) {
         double[] target = view[i];

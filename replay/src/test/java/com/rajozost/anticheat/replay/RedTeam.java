@@ -198,14 +198,6 @@ final class RedTeam {
         boolean passed() {
             return flags.isEmpty();
         }
-
-        int violations() {
-            int n = 0;
-            for (int v : flags.values()) {
-                n += v;
-            }
-            return n;
-        }
     }
 
     /** The search's result for one attack. */

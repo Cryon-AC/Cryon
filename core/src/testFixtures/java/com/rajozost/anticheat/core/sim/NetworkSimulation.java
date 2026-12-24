@@ -85,24 +85,6 @@ public final class NetworkSimulation {
             }
             return driftFrom + (driftTo - driftFrom) * (t - driftStart) / driftEveryMs;
         }
-
-        public Link copy() {
-            Link l = new Link();
-            l.baseMs = baseMs;
-            l.jitterMs = jitterMs;
-            l.loss = loss;
-            l.tcp = tcp;
-            l.oneSegment = oneSegment;
-            l.duplicatesOnly = duplicatesOnly;
-            l.burstsPerSecond = burstsPerSecond;
-            l.burstMinMs = burstMinMs;
-            l.burstMaxMs = burstMaxMs;
-            l.burstWindows = burstWindows;
-            l.burstQuantumMs = burstQuantumMs;
-            l.driftMs = driftMs;
-            l.driftEveryMs = driftEveryMs;
-            return l;
-        }
     }
 
     /** What the client does to its own connection. */

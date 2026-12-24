@@ -71,38 +71,6 @@ final class ModernTimerSimulation {
         double useSpam;
         boolean useSpamUses = true;
 
-        Config copy() {
-            Config c = new Config();
-            c.protocol = protocol;
-            c.tickEnd = tickEnd;
-            c.filler = filler;
-            c.seconds = seconds;
-            c.pingMs = pingMs;
-            c.jitterMs = jitterMs;
-            c.fps = fps;
-            c.fpsJitter = fpsJitter;
-            c.transactionsPerTick = transactionsPerTick;
-            c.freezePerSecond = freezePerSecond;
-            c.freezeMinMs = freezeMinMs;
-            c.freezeMaxMs = freezeMaxMs;
-            c.stallPerSecond = stallPerSecond;
-            c.stallMinMs = stallMinMs;
-            c.stallMaxMs = stallMaxMs;
-            c.serverStallPerSecond = serverStallPerSecond;
-            c.fillerLate = fillerLate;
-            c.teleportPerSecond = teleportPerSecond;
-            c.usesPerSecond = usesPerSecond;
-            c.modes = modes;
-            c.cheatFromMs = cheatFromMs;
-            c.timer = timer;
-            c.pattern = pattern;
-            c.burst = burst;
-            c.statusSpam = statusSpam;
-            c.useSpam = useSpam;
-            c.useSpamUses = useSpamUses;
-            return c;
-        }
-
         @Override
         public String toString() {
             return String.format("%d%s%s %.0f+-%.0f ms %.0f fps", protocol, tickEnd ? " tick end" : "",

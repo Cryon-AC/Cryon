@@ -141,10 +141,6 @@ public final class ModernClient {
         });
     }
 
-    public void swing() {
-        send(ctx::clientSwing);
-    }
-
     public void release() {
         send(at -> ctx.clientDigging(at, ConnectionEvents.DIG_RELEASE_USE_ITEM));
     }

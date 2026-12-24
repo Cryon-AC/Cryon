@@ -465,15 +465,6 @@ final class PacketFuzzer {
     private final Aabb box = new Aabb();
     private final Hit hit = new Hit();
 
-    PacketFuzzer(long seed, Mode mode, int ticks) {
-        this(seed, mode, ticks, Protocols.V1_8, false, false);
-    }
-
-    /** A 1.8.9 or translated client of a 1.8.8 server; {@code fills}: ViaVersion on the proxy fills its idle ticks. */
-    PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd, boolean fills) {
-        this(seed, mode, ticks, protocol, tickEnd, fills, 0L, Protocols.V1_8);
-    }
-
     PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd, boolean fills, long namedAfter,
                  int server) {
         if (tickEnd && !Protocols.sendsTickEnd(protocol)) {

@@ -454,10 +454,6 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.HITSELECT_A || type == CheckType.HITSELECT_B;
-    }
-
     /** HitSelectB: engagements judged (silent next to a player, hit, then a click). */
     public long engagements() {
         return engagements;
