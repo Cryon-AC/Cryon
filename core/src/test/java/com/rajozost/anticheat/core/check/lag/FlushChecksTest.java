@@ -213,7 +213,7 @@ class FlushChecksTest {
 
     /**
      * LagRange that holds its packets and one that puts the client to sleep, with a player's own clicks: confirmed, and
-     * a sleeping one (no other sign sees it) fails about once per 5-12 stalls.
+     * a sleeping one (no other sign sees it) fails about once per 5-15 stalls, the line's own short ones included.
      */
     @Test
     void aLagRangeFails() {
@@ -233,10 +233,30 @@ class FlushChecksTest {
                                 + d.failures() + " failures, " + d.reachStalls() + " stalls";
                         assertTrue(d.violations() > 0, what);
                         if (sleeps) {
-                            assertTrue(d.reachStalls() > 4 * d.failures() && d.reachStalls() < 13 * d.failures(), what);
+                            assertTrue(d.reachStalls() > 4 * d.failures() && d.reachStalls() < 16 * d.failures(), what);
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /** TickBase of a single tick and LagRange below 100 ms: too short for the other signs, but always at the approach. */
+    @Test
+    void shortStallsAtEveryApproachFail() {
+        for (NetworkSimulation.Cheat cheat : new NetworkSimulation.Cheat[]{NetworkSimulation.Cheat.TICKBASE_PAST,
+                NetworkSimulation.Cheat.TICKBASE_FUTURE, NetworkSimulation.Cheat.LAG_RANGE}) {
+            for (long seed : SEEDS) {
+                FlushChecks d = run(seed, 20, c -> {
+                    strafing(c);
+                    c.cheat = cheat;
+                    c.tickShift = 1;
+                    c.tickShiftCooldownMs = 1_000;
+                    c.cheatMs = c.cheatMinMs = 70;
+                    c.recoilMs = 500;
+                });
+                assertTrue(d.violations() > 0, cheat + ", seed " + seed + ": " + d.failures() + " failures, "
+                        + d.reachStalls() + " stalls");
             }
         }
     }

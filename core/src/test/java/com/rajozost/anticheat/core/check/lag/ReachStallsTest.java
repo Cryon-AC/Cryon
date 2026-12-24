@@ -45,7 +45,7 @@ class ReachStallsTest {
         assertEquals(n, stalls.odds.size());
     }
 
-    /** The share is of the ticks after which the target comes into reach within n more; a quarter on top. */
+    /** The share is of the ticks with an approach in the 4 before, the tick itself or the n after; a quarter on top. */
     @Test
     void theChanceIsTheFightsOwn() {
         for (int round = 0; round < 50; round++) {
@@ -53,23 +53,24 @@ class ReachStallsTest {
             ticks(10, OUT);
         }
         stallAtTheApproach(3);
-        // 2,551 ticks with 51 approaches of 10 ticks: 4 of each count for a stall of 4; the prior is 200 ticks at 4 x 5 %.
-        assertEquals(1.25D * (51 * 4 + 200 * 0.2D) / (2_551 + 200), stalls.odds.expected, 1e-9);
+        // 2,551 ticks with 51 approaches: 4 + 5 of the ticks around each for a stall of 4; the prior is 200 at 9 x 5 %.
+        assertEquals(1.25D * (51 * 9 + 200 * 0.45D) / (2_551 + 200), stalls.odds.expected, 1e-9);
         assertEquals(1, stalls.odds.hits);
     }
 
-    /** A target that is out of reach for a tick at a time comes into it after one tick, however long the stall. */
+    /** Approaches closer together than a stall's window share its ticks: each tick counts once. */
     @Test
-    void anAbsenceCountsForItsOwnTicksOnly() {
+    void approachesCloseTogetherShareTheirTicks() {
+        ticks(600, IN);
         for (int round = 0; round < 100; round++) {
-            ticks(9, IN);
+            ticks(3, IN);
             ticks(1, OUT);
         }
         stalls.stallBegins();
         ticks(5, IN);
         stalls.stallEnded(5);
-        // 100 approaches of one tick among 1,005 ticks.
-        assertEquals(1.25D * (100 + 200 * 0.25D) / (1_005 + 200), stalls.odds.expected, 1e-9);
+        // 100 approaches 4 ticks apart, the first with all 10 ticks of its window, among 1,005 ticks.
+        assertEquals(1.25D * (10 + 99 * 4 + 200 * 0.5D) / (1_005 + 200), stalls.odds.expected, 1e-9);
     }
 
     /** The share is halved every 3,000 ticks: a player who now fights in the open is not judged by an old duel. */
@@ -84,8 +85,8 @@ class ReachStallsTest {
             ticks(10, OUT);
         }
         stallAtTheApproach(3);
-        // 2 % of the ticks now and 20 % before; the prior holds it at 5 %, all ticks together would give 10 %.
-        assertTrue(stalls.odds.expected < 0.06D, "chance " + stalls.odds.expected);
+        // 4.5 % of the ticks now and 45 % before; the prior and the quarter hold it at 12 %, all ticks would give 22 %.
+        assertTrue(stalls.odds.expected < 0.13D, "chance " + stalls.odds.expected);
     }
 
     /** The limit is 2.9 blocks to the nearest point of the box. */
@@ -95,6 +96,7 @@ class ReachStallsTest {
         stalls.stallBegins();
         ticks(2, 2.95D);
         assertEquals(0.0D, stalls.stallEnded(2));
+        ticks(5, 2.95D);
         stalls.stallBegins();
         ticks(1, 2.95D);
         ticks(1, 2.85D);
@@ -109,7 +111,7 @@ class ReachStallsTest {
         for (int i = 0; i < 20_000; i++) {
             // A fight whose approaches come at random: 1 to 30 ticks in reach, 1 to 20 out of it.
             int n = 2 + random.nextInt(6);
-            int before = 5 + random.nextInt(40);
+            int before = ReachStalls.BEFORE + random.nextInt(40);
             for (int k = 0; k < before; k++) {
                 next(random);
             }
@@ -125,7 +127,7 @@ class ReachStallsTest {
             }
         }
         assertEquals(20_000, stalls.judged());
-        assertTrue(hits > 1_500, hits + " stalls held an approach");
+        assertTrue(hits > 3_000, hits + " stalls held an approach");
         assertEquals(0, failures);
     }
 
@@ -140,34 +142,54 @@ class ReachStallsTest {
         stalls.tick(in ? IN : OUT);
     }
 
-    /** In reach before the stall, never in reach during it, or in and out of it again: only the last holds the moment. */
+    /** The approach up to 5 ticks before the stall or in its burst; not an older one, and not none. */
     @Test
-    void onlyAnApproachDuringTheStallCounts() {
-        ticks(20, IN);
+    void onlyAnApproachAtTheStallCounts() {
+        ticks(20, OUT);
+        ticks(6, IN);
         stalls.stallBegins();
-        ticks(1, OUT);
-        ticks(2, IN);
-        assertEquals(0.0D, stalls.stallEnded(3), "began in reach");
+        ticks(3, IN);
+        assertEquals(0.0D, stalls.stallEnded(3), "in reach 6 ticks before");
         ticks(5, OUT);
         stalls.stallBegins();
         ticks(3, OUT);
         assertEquals(0.0D, stalls.stallEnded(3), "still out of reach");
+        ticks(5, OUT);
         stalls.stallBegins();
         ticks(1, OUT);
         ticks(1, IN);
         ticks(1, OUT);
-        assertTrue(stalls.stallEnded(3) < 0.0D, "came into reach");
-        assertEquals(3, stalls.judged());
+        assertTrue(stalls.stallEnded(3) < 0.0D, "came into reach in its burst");
+        ticks(5, OUT);
+        ticks(5, IN);
+        stalls.stallBegins();
+        ticks(1, IN);
+        assertTrue(stalls.stallEnded(1) < 0.0D, "came into reach 5 ticks before");
+        assertEquals(4, stalls.judged());
     }
 
-    /** One tick, more than a frame's ticks twice over, a target far away or unknown before the stall. */
+    /** One approach is not counted for two stalls: a line that stalls for a second would look like a cheat. */
+    @Test
+    void stallsThatShareAnApproachCountOnce() {
+        ticks(50, OUT);
+        stalls.tick(IN);
+        for (int i = 0; i < 4; i++) {
+            stalls.stallBegins();
+            stalls.tick(IN);
+            stalls.stallEnded(1);
+        }
+        assertEquals(1, stalls.judged());
+        ticks(5, IN);
+        stalls.stallBegins();
+        stalls.tick(IN);
+        stalls.stallEnded(1);
+        assertEquals(2, stalls.judged());
+    }
+
+    /** More than a frame's ticks twice over, a target far away or unknown before the stall. */
     @Test
     void someStallsAreNotJudged() {
         ticks(50, OUT);
-        stalls.stallBegins();
-        ticks(1, IN);
-        assertEquals(0.0D, stalls.stallEnded(1));
-        ticks(5, OUT);
         stalls.stallBegins();
         ticks(20, OUT);
         ticks(1, IN);
