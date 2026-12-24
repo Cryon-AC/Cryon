@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.TreeSet;
+import java.util.function.IntFunction;
 
 /**
  * Where the 1.8.9 mouse-over ray stops in a block that is not a full cube: the boxes of {@code Block.collisionRayTrace}
@@ -51,7 +52,10 @@ public final class RayShapes {
     private static final double[][] SHAPES;
     /** Shapes of closed and open doors by {@code facing | open << 2 | hingeBit << 3}. */
     private static final short[] DOORS = new short[16];
-    private static final boolean[] DOOR = new boolean[256];
+    private static final boolean[] DOOR = ids(64, 71, 193, 194, 195, 196, 197);
+    private static final int[] GATES = {107, 183, 184, 185, 186, 187};
+    private static final int[] STAIRS = {53, 67, 108, 109, 114, 128, 134, 135, 136, 156, 163, 164, 180};
+    private static final boolean[] STAIR = ids(STAIRS);
     /** Ids with a shape in some state (doors included), and ids whose shape depends on the data. */
     private static final boolean[] SHAPED = new boolean[256];
     private static final boolean[] DATA_MATTERS = new boolean[256];
@@ -82,7 +86,6 @@ public final class RayShapes {
     /** Cobblestone walls that certainly keep their post (not a straight piece), 1.9-1.12 and 1.13+. */
     private static final short[] POSTED_V1_9 = new short[16];
     private static final short[] POSTED_V1_13 = new short[16];
-    private static final boolean[] STAIRS = new boolean[256];
 
     /** A 1.13+ client's block states are not known to follow the neighbours: ViaVersion on a proxy, or its fix off. */
     public static final int LINKS_NONE = 0;
@@ -95,185 +98,97 @@ public final class RayShapes {
      * {@code isFullCube}, not a gourd; {@code isFullBlock} for panes). Glass, leaves, ice, glowstone, sea lanterns,
      * TNT, lamps, spawners, pumpkins and melons are left out: they are not, or not on every client.
      */
-    private static final boolean[] OPAQUE_FULL = new boolean[256];
+    private static final boolean[] OPAQUE_FULL = ids(1, 2, 3, 4, 5, 7, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23, 24, 25, 35,
+            41, 42, 43, 45, 47, 48, 49, 56, 57, 58, 61, 62, 73, 74, 80, 82, 84, 87, 97, 98, 99, 100, 110, 112, 121, 125,
+            129, 133, 152, 153, 155, 158, 159, 162, 168, 170, 172, 173, 179, 181);
     /**
      * Blocks that certainly connect to no fence, pane or wall: air and blocks far from a full cube (plants, slabs,
      * stairs, rails, redstone parts, signs, doors, trapdoors, carpets, snow layers). Fences, gates, panes and walls
      * themselves are decided by kind. Anything else is not known to a pane or a wall ({@link #connected}).
      */
-    private static final boolean[] NEVER_JOINS = new boolean[256];
+    private static final boolean[] NEVER_JOINS = ids(0, 6, 26, 27, 28, 31, 32, 37, 38, 39, 40, 44, 50, 53, 55, 59, 63, 64,
+            65, 66, 67, 68, 69, 70, 71, 72, 75, 76, 77, 78, 83, 93, 94, 96, 104, 105, 106, 108, 109, 111, 114, 115, 126,
+            128, 131, 132, 134, 135, 136, 140, 141, 142, 143, 144, 147, 148, 149, 150, 151, 156, 157, 163, 164, 167, 171,
+            175, 176, 177, 178, 180, 182, 193, 194, 195, 196, 197);
 
     private static final double[] FULL = {0, 0, 0, 1, 1, 1};
     private static final double[] NO_BOXES = {};
+    /** {@link #arms} joined on both sides along z, or along x. */
+    private static final int ALONG_Z = 1 | 2;
+    private static final int ALONG_X = 4 | 8;
 
     static {
         List<double[]> shapes = new ArrayList<>();
-        shapes.add(new double[0]);
+        shapes.add(NO_BOXES);
         Builder b = new Builder(shapes);
-        b.all(30, FULL); // cobweb
-        b.all(81, FULL); // cactus: its collision box is smaller, its bounds are not
-        b.all(88, FULL); // soul sand
-        b.all(137, FULL); // command block
-        b.all(175, FULL); // double plants, both halves
-        b.all(6, box(0.1, 0, 0.1, 0.9, 0.8, 0.9)); // saplings
-        b.all(31, box(0.1, 0, 0.1, 0.9, 0.8, 0.9)); // tall grass, ferns
-        b.all(32, box(0.1, 0, 0.1, 0.9, 0.8, 0.9)); // dead bush
-        b.all(37, box(0.3, 0, 0.3, 0.7, 0.6, 0.7)); // flowers
-        b.all(38, box(0.3, 0, 0.3, 0.7, 0.6, 0.7));
-        b.all(39, box(0.3, 0, 0.3, 0.7, 0.4, 0.7)); // mushrooms
-        b.all(40, box(0.3, 0, 0.3, 0.7, 0.4, 0.7));
-        b.all(83, box(0.125, 0, 0.125, 0.875, 1, 0.875)); // sugar cane
-        b.all(26, box(0, 0, 0, 1, 0.5625, 1)); // bed
-        b.all(55, box(0, 0, 0, 1, 0.0625, 1)); // redstone wire
-        for (int id : new int[]{59, 115, 141, 142}) {
-            b.all(id, box(0, 0, 0, 1, 0.25, 1)); // wheat, nether wart, carrots, potatoes
-        }
-        b.all(60, box(0, 0, 0, 1, 0.9375, 1)); // farmland
-        for (int id : new int[]{54, 130, 146}) {
-            // Chests and ender chests; a double chest reaches the neighbour's side.
-            b.all(id, box(0.0625, 0, 0.0625, 0.9375, 0.875, 0.9375));
-        }
-        b.all(63, box(0.25, 0, 0.25, 0.75, 1, 0.75)); // standing sign
-        b.all(176, box(0.25, 0, 0.25, 0.75, 1, 0.75)); // standing banner
-        b.facing(68, 0.28125, 0.78125, 0.125); // wall sign
-        b.facing(177, 0, 0.78125, 0.125); // wall banner
-        b.facing(65, 0, 1, 0.125); // ladder
+        // Cobweb, cactus (its collision box is smaller, its bounds are not), soul sand, command block, double plants.
+        b.all(FULL, 30, 81, 88, 137, 175);
+        b.all(box(0.1, 0, 0.1, 0.9, 0.8, 0.9), 6, 31, 32); // saplings, tall grass and ferns, dead bush
+        b.all(post(0.2, 0.6), 37, 38); // flowers
+        b.all(post(0.2, 0.4), 39, 40); // mushrooms
+        b.all(post(0.375, 1), 83); // sugar cane
+        b.all(layer(0.5625), 26); // bed
+        b.all(layer(0.0625), 55, 171); // redstone wire, carpet
+        b.all(layer(0.25), 59, 115, 141, 142); // wheat, nether wart, carrots, potatoes
+        b.all(layer(0.9375), 60); // farmland
+        b.all(post(0.4375, 0.875), 54, 130, 146); // chests; a double chest reaches the neighbour's side
+        b.all(post(0.25, 1), 63, 176); // standing sign and banner
+        b.facing(68, 0.28125, 0.78125); // wall sign
+        b.facing(177, 0, 0.78125); // wall banner
+        b.facing(65, 0, 1); // ladder
         // Without the neighbours: what every connection leaves (connected(): the real bounds).
-        for (int id : new int[]{85, 188, 189, 190, 191, 192}) {
-            b.all(id, box(0.375, 0, 0.375, 0.625, 1, 0.625)); // fence post
-            KIND[id] = KIND_WOOD_FENCE;
-        }
-        b.all(113, box(0.375, 0, 0.375, 0.625, 1, 0.625));
-        KIND[113] = KIND_NETHER_FENCE;
-        for (int id : new int[]{101, 102, 160}) {
-            b.all(id, box(0.4375, 0, 0.4375, 0.5625, 1, 0.5625)); // iron bars and panes: the middle
-            KIND[id] = KIND_PANE;
-        }
-        b.all(139, box(0.3125, 0, 0.3125, 0.6875, 0.8125, 0.6875)); // cobblestone wall: post and straight piece
-        KIND[139] = KIND_WALL;
-        for (int id : new int[]{1, 2, 3, 4, 5, 7, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23, 24, 25, 35, 41, 42, 43, 45,
-                47, 48, 49, 56, 57, 58, 61, 62, 73, 74, 80, 82, 84, 87, 97, 98, 99, 100, 110, 112, 121, 125, 129, 133,
-                152, 153, 155, 158, 159, 162, 168, 170, 172, 173, 179, 181}) {
-            OPAQUE_FULL[id] = true;
-        }
-        for (int id : new int[]{0, 6, 26, 27, 28, 31, 32, 37, 38, 39, 40, 44, 50, 53, 55, 59, 63, 64, 65, 66, 67, 68,
-                69, 70, 71, 72, 75, 76, 77, 78, 83, 93, 94, 96, 104, 105, 106, 108, 109, 111, 114, 115, 126, 128, 131,
-                132, 134, 135, 136, 140, 141, 142, 143, 144, 147, 148, 149, 150, 151, 156, 157, 163, 164, 167, 171, 175,
-                176, 177, 178, 180, 182, 193, 194, 195, 196, 197}) {
-            NEVER_JOINS[id] = true;
-        }
+        b.connecting(KIND_WOOD_FENCE, post(0.125, 1), 85, 188, 189, 190, 191, 192);
+        b.connecting(KIND_NETHER_FENCE, post(0.125, 1), 113);
+        b.connecting(KIND_PANE, post(0.0625, 1), 101, 102, 160); // iron bars and panes: the middle
+        b.connecting(KIND_WALL, post(0.1875, 0.8125), 139); // cobblestone wall: post and straight piece
         for (int c = 0; c < 16; c++) {
-            boolean n = (c & 1) != 0;
-            boolean so = (c & 2) != 0;
-            boolean w = (c & 4) != 0;
-            boolean e = (c & 8) != 0;
             // BlockFence: the post grows to each connected side.
-            double[] fence = box(w ? 0 : 0.375, 0, n ? 0 : 0.375, e ? 1 : 0.625, 1, so ? 1 : 0.625);
-            CONNECTED[KIND_WOOD_FENCE][c] = (short) b.intern(fence);
-            CONNECTED[KIND_NETHER_FENCE][c] = (short) b.intern(fence);
-            CONNECTED[KIND_PANE][c] = (short) b.intern(pane(n, so, w, e));
-            CONNECTED[KIND_WALL][c] = (short) b.intern(wall(n, so, w, e));
+            CONNECTED[KIND_WOOD_FENCE][c] = CONNECTED[KIND_NETHER_FENCE][c] = b.intern(arms(c, 0.125, 1));
+            // BlockPane: one box over the connected arms; the whole block with none.
+            CONNECTED[KIND_PANE][c] = b.intern(arms(c == 0 ? 15 : c, 0.0625, 1));
+            // BlockWall: a straight piece is lower and narrower than the post.
+            CONNECTED[KIND_WALL][c] = b.intern(c == ALONG_Z || c == ALONG_X ? arms(c, 0.1875, 0.8125) : arms(c, 0.25, 1));
         }
-        for (int id : new int[]{107, 183, 184, 185, 186, 187}) {
-            // Fence gates, open or closed: the bounds follow the axis only.
-            for (int data = 0; data < 16; data++) {
-                b.put(id, data, (data & 1) == 0 ? box(0, 0, 0.375, 1, 1, 0.625) : box(0.375, 0, 0, 0.625, 1, 1));
-            }
-        }
-        for (int id : new int[]{44, 126, 182}) {
-            for (int data = 0; data < 16; data++) {
-                b.put(id, data, (data & 8) == 0 ? box(0, 0, 0, 1, 0.5, 1) : box(0, 0.5, 0, 1, 1, 1)); // slabs
-            }
-        }
-        for (int id : new int[]{53, 67, 108, 109, 114, 128, 134, 135, 136, 156, 163, 164, 180}) {
-            STAIRS[id] = true;
-            for (int data = 0; data < 16; data++) {
-                b.put(id, data, stairs(data));
-            }
-        }
-        for (int id : new int[]{96, 167}) {
-            for (int data = 0; data < 16; data++) {
-                b.put(id, data, trapdoor(data));
-            }
-        }
-        for (int data = 0; data < 16; data++) {
-            b.put(78, data, box(0, 0, 0, 1, ((data & 7) + 1) * 0.125, 1)); // snow layers
-            b.put(104, data, box(0.375, 0, 0.375, 0.625, ((data & 7) + 1) * 0.125, 0.625)); // stems
-            b.put(105, data, box(0.375, 0, 0.375, 0.625, ((data & 7) + 1) * 0.125, 0.625));
-            b.put(145, data, (data & 1) == 0 ? box(0.125, 0, 0, 0.875, 1, 1) : box(0, 0, 0.125, 1, 1, 0.875)); // anvil
-            if (data < 7) {
-                // Cake: (1 + 2 * bites) / 16 eaten from the west.
-                b.put(92, data, box((1 + 2 * data) / 16.0, 0, 0.0625, 0.9375, 0.5, 0.9375));
-            }
-        }
-        for (int id : new int[]{93, 94, 149, 150}) {
-            b.all(id, box(0, 0, 0, 1, 0.125, 1)); // repeaters and comparators
-        }
-        for (int id : new int[]{70, 72}) {
-            b.put(id, 0, box(0.0625, 0, 0.0625, 0.9375, 0.0625, 0.9375)); // pressure plates
-            b.put(id, 1, box(0.0625, 0, 0.0625, 0.9375, 0.03125, 0.9375));
-        }
-        for (int id : new int[]{147, 148}) {
-            for (int data = 0; data < 16; data++) {
-                b.put(id, data, box(0.0625, 0, 0.0625, 0.9375, data == 0 ? 0.0625 : 0.03125, 0.9375));
-            }
-        }
-        b.all(111, box(0, 0, 0, 1, 0.015625, 1)); // lily pad
-        b.all(116, box(0, 0, 0, 1, 0.75, 1)); // enchanting table
-        b.all(122, box(0.0625, 0, 0.0625, 0.9375, 1, 0.9375)); // dragon egg
-        b.all(140, box(0.3125, 0, 0.3125, 0.6875, 0.375, 0.6875)); // flower pot
-        b.all(151, box(0, 0, 0, 1, 0.375, 1)); // daylight sensors
-        b.all(178, box(0, 0, 0, 1, 0.375, 1));
-        b.all(171, box(0, 0, 0, 1, 0.0625, 1)); // carpet
-        b.put(90, 1, box(0, 0, 0.375, 1, 1, 0.625)); // nether portal
-        b.put(90, 2, box(0.375, 0, 0, 0.625, 1, 1));
+        b.each(data -> bar(data, 1), GATES); // open or closed: the bounds follow the axis only
+        b.each(data -> half((data & 8) != 0), 44, 126, 182); // slabs
+        // BlockStairs.collisionRayTrace: six of eight octants, whatever the neighbours: the half at the bottom (or top)
+        // and the step's quarter on the side it faces (0 east, 1 west, 2 south, 3 north).
+        b.each(data -> join(half((data & 4) != 0), side(data & 3 ^ 2, 0, 1, (data & 4) != 0 ? 0 : 0.5,
+                (data & 4) != 0 ? 0.5 : 1, 0.5)), STAIRS);
+        // Trapdoors: closed on the bottom or top, open against the side of the facing.
+        b.each(data -> (data & 4) != 0 ? side(data & 3, 0, 1, 0, 1, 0.1875)
+                : (data & 8) == 0 ? layer(0.1875) : box(0, 0.8125, 0, 1, 1, 1), 96, 167);
+        b.each(data -> layer(((data & 7) + 1) * 0.125), 78); // snow layers
+        b.each(data -> post(0.125, ((data & 7) + 1) * 0.125), 104, 105); // stems
+        b.each(data -> (data & 1) == 0 ? box(0.125, 0, 0, 0.875, 1, 1) : box(0, 0, 0.125, 1, 1, 0.875), 145); // anvil
+        // Cake: (1 + 2 * bites) / 16 eaten from the west.
+        b.each(data -> data < 7 ? box((1 + 2 * data) / 16.0, 0, 0.0625, 0.9375, 0.5, 0.9375) : NO_BOXES, 92);
+        b.all(layer(0.125), 93, 94, 149, 150); // repeaters and comparators
+        b.each(data -> data < 2 ? post(0.4375, data == 0 ? 0.0625 : 0.03125) : NO_BOXES, 70, 72); // pressure plates
+        b.each(data -> post(0.4375, data == 0 ? 0.0625 : 0.03125), 147, 148); // weighted ones
+        b.all(layer(0.015625), 111); // lily pad
+        b.all(layer(0.75), 116); // enchanting table
+        b.all(post(0.4375, 1), 122); // dragon egg
+        b.all(post(0.1875, 0.375), 140); // flower pot
+        b.all(layer(0.375), 151, 178); // daylight sensors
+        b.each(data -> data == 1 || data == 2 ? bar(data + 1, 1) : NO_BOXES, 90); // nether portal
         // Vines: one plate per side; several sides span their bounding box.
-        b.put(106, 1, box(0, 0, 0.9375, 1, 1, 1));
-        b.put(106, 2, box(0, 0, 0, 0.0625, 1, 1));
-        b.put(106, 4, box(0, 0, 0, 1, 1, 0.0625));
-        b.put(106, 8, box(0.9375, 0, 0, 1, 1, 1));
-        for (int data : new int[]{3, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15}) {
-            b.put(106, data, FULL);
-        }
-        for (int data = 0; data < 16; data++) {
+        b.each(data -> Integer.bitCount(data) > 1 ? FULL : vines(data), 106);
+        // Buttons: hanging, on a wall (1 to 4), standing; pressed ones are thinner.
+        b.each(data -> {
+            double t = (data & 8) == 0 ? 0.125 : 0.0625;
             int facing = data & 7;
-            double t = (data & 8) == 0 ? 0.125 : 0.0625; // pressed buttons are thinner
-            double[] button;
-            switch (facing) {
-                case 0:
-                    button = box(0.3125, 1 - t, 0.375, 0.6875, 1, 0.625);
-                    break;
-                case 1:
-                    button = box(0, 0.375, 0.3125, t, 0.625, 0.6875);
-                    break;
-                case 2:
-                    button = box(1 - t, 0.375, 0.3125, 1, 0.625, 0.6875);
-                    break;
-                case 3:
-                    button = box(0.3125, 0.375, 0, 0.6875, 0.625, t);
-                    break;
-                case 4:
-                    button = box(0.3125, 0.375, 1 - t, 0.6875, 0.625, 1);
-                    break;
-                case 5:
-                    button = box(0.3125, 0, 0.375, 0.6875, t, 0.625);
-                    break;
-                default:
-                    button = null;
-            }
-            if (button != null) {
-                b.put(77, data, button);
-                b.put(143, data, button);
-            }
-        }
-        for (int data = 0; data < 16; data++) {
-            b.put(144, data, skull(data & 7));
-        }
-        for (int id : new int[]{64, 71, 193, 194, 195, 196, 197}) {
-            DOOR[id] = true;
-        }
+            return facing > 5 ? NO_BOXES : facing == 0 ? box(0.3125, 1 - t, 0.375, 0.6875, 1, 0.625)
+                    : facing == 5 ? box(0.3125, 0, 0.375, 0.6875, t, 0.625)
+                    : side(4 - facing, 0.3125, 0.6875, 0.375, 0.625, t);
+        }, 77, 143);
+        // Skulls: on the floor, or on a wall facing 2 north, 3 south, 4 west, 5 east.
+        b.each(data -> (data & 7) < 2 || (data & 7) > 5 ? post(0.25, 0.5)
+                : side((data & 7) - 2, 0.25, 0.75, 0.25, 0.75, 0.5), 144);
         for (int key = 0; key < 16; key++) {
-            DOORS[key] = (short) b.intern(door(key & 3, (key & 4) != 0, (key & 8) != 0));
+            // BlockDoor.setBounds: 0 east, 1 south, 2 west, 3 north; an open one stands a quarter turn on, by its hinge.
+            int facing = (key & 4) == 0 ? key : key + ((key & 8) == 0 ? 1 : 3);
+            DOORS[key] = b.intern(side(new int[]{3, 1, 2, 0}[facing & 3], 0, 1, 0, 1, 0.1875));
         }
         releases(b);
         SHAPES = shapes.toArray(new double[0][]);
@@ -335,101 +250,58 @@ public final class RayShapes {
         // 1.9-1.12: the client's own getActualState; shapes as 1.8.9's but these.
         System.arraycopy(BY_STATE, 0, BY_STATE_V1_9, 0, STATES);
         b.table = BY_STATE_V1_9;
-        for (int id : new int[]{53, 67, 108, 109, 114, 128, 134, 135, 136, 156, 163, 164, 180}) {
-            for (int data = 0; data < 16; data++) {
-                // Stairs trace their corner shapes (BlockStairs.collisionRayTrace over the actual state's boxes): the
-                // step may be an eighth, the half is always there (stairs(): the whole step).
-                b.put(id, data, (data & 4) == 0 ? box(0, 0, 0, 1, 0.5, 1) : box(0, 0.5, 0, 1, 1, 1));
-            }
-        }
-        for (int id : new int[]{107, 183, 184, 185, 186, 187}) {
-            for (int data = 0; data < 16; data++) {
-                // A gate between cobblestone walls is lower (IN_WALL: 13/16, 1.13+ too; gate(): the rest).
-                b.put(id, data, (data & 1) == 0 ? box(0, 0, 0.375, 1, 0.8125, 0.625)
-                        : box(0.375, 0, 0, 0.625, 0.8125, 1));
-            }
-        }
-        b.all(37, NO_BOXES); // flowers: moved by up to 4/16 with the position (getOffset)
-        b.all(38, NO_BOXES);
-        b.all(139, box(0.3125, 0, 0.3125, 0.6875, 0.875, 0.6875)); // cobblestone wall: a straight piece is 14/16 high
+        // Stairs trace their corner shapes (BlockStairs.collisionRayTrace over the actual state's boxes): the step may be
+        // an eighth, the half is always there (stairs(): the whole step).
+        b.each(data -> half((data & 4) != 0), STAIRS);
+        // A gate between cobblestone walls is lower (IN_WALL: 13/16, 1.13+ too; gate(): the rest).
+        b.each(data -> bar(data, 0.8125), GATES);
+        b.all(NO_BOXES, 37, 38); // flowers: moved by up to 4/16 with the position (getOffset)
+        b.all(post(0.1875, 0.875), 139); // cobblestone wall: a straight piece is 14/16 high
         for (int c = 0; c < 16; c++) {
-            boolean n = (c & 1) != 0;
-            boolean so = (c & 2) != 0;
-            boolean w = (c & 4) != 0;
-            boolean e = (c & 8) != 0;
             for (int kind = KIND_WOOD_FENCE; kind <= KIND_WALL; kind++) {
                 double half = kind == KIND_PANE ? 0.0625 : kind == KIND_WALL ? 0.1875 : 0.125;
                 double height = kind == KIND_WALL ? 0.875 : 1;
-                CONNECTED_V1_9[kind][c] = (short) b.intern(arms(n, so, w, e, half, height));
-                CONNECTED_V1_13[kind][c] = (short) b.intern(runs(n, so, w, e, half, height));
+                CONNECTED_V1_9[kind][c] = b.intern(arms(c, half, height));
+                CONNECTED_V1_13[kind][c] = b.intern(runs(c, half, height));
             }
-            POSTED_V1_9[c] = (short) b.intern(arms(n, so, w, e, 0.25, 1));
-            POSTED_V1_13[c] = (short) b.intern(join(runs(n, so, w, e, 0.1875, 0.875),
-                    box(0.25, 0, 0.25, 0.75, 1, 0.75)));
+            POSTED_V1_9[c] = b.intern(arms(c, 0.25, 1));
+            POSTED_V1_13[c] = b.intern(join(runs(c, 0.1875, 0.875), post(0.25, 1)));
         }
         // Clean bounds from 1.9 on (1.8.9's change while collision boxes are listed): the parts 1.13+ keep.
-        b.all(118, join(box(0, 0.1875, 0, 1, 1, 0.125), box(0, 0.1875, 0.875, 1, 1, 1), // cauldron: its four sides
-                box(0, 0.1875, 0, 0.125, 1, 1), box(0.875, 0.1875, 0, 1, 1, 1)));
-        b.all(154, join(box(0, 0.625, 0, 1, 1, 0.125), box(0, 0.625, 0.875, 1, 1, 1), // hopper: the bowl's sides
-                box(0, 0.625, 0, 0.125, 1, 1), box(0.875, 0.625, 0, 1, 1, 1), box(0, 0.625, 0, 1, 0.6875, 1)));
-        b.all(120, box(0, 0, 0, 1, 0.8125, 1)); // end portal frame
-        for (int id : new int[]{27, 28, 66, 157}) {
-            b.all(id, box(0, 0, 0, 1, 0.125, 1)); // rails, ascending ones from there up
-        }
-        b.all(55, box(0.1875, 0, 0.1875, 0.8125, 0.0625, 0.8125)); // redstone dust: the dot every connection keeps
-        b.all(111, box(0.0625, 0, 0.0625, 0.9375, 0.015625, 0.9375)); // lily pad: 1/16 in from each side
-        for (int data = 0; data < 16; data++) {
-            int age = data & 7;
-            // Crops grow from 2/16 (wheat by 2/16 an age, carrots and potatoes by 1/16): 1.8.9's 4/16 from age 1 or 2.
-            b.put(59, data, box(0, 0, 0, 1, age == 0 ? 0.125 : 0.25, 1));
-            double root = age == 0 ? 0.125 : age == 1 ? 0.1875 : 0.25;
-            b.put(141, data, box(0, 0, 0, 1, root, 1));
-            b.put(142, data, box(0, 0, 0, 1, root, 1));
-        }
+        b.all(rim(0.1875), 118); // cauldron: its four sides
+        b.all(join(rim(0.625), box(0, 0.625, 0, 1, 0.6875, 1)), 154); // hopper: the bowl's sides and floor
+        b.all(layer(0.8125), 120); // end portal frame
+        b.all(layer(0.125), 27, 28, 66, 157); // rails, ascending ones from there up
+        b.all(post(0.3125, 0.0625), 55); // redstone dust: the dot every connection keeps
+        b.all(post(0.4375, 0.015625), 111); // lily pad: 1/16 in from each side
+        // Crops grow from 2/16 (wheat by 2/16 an age, carrots and potatoes by 1/16): 1.8.9's 4/16 from age 1 or 2.
+        b.each(data -> layer((data & 7) == 0 ? 0.125 : 0.25), 59);
+        b.each(data -> layer(Math.min(0.25, 0.125 + (data & 7) * 0.0625)), 141, 142);
         // 1.13: shapes of the flattened states ViaVersion sends.
         System.arraycopy(BY_STATE_V1_9, 0, BY_STATE_V1_13, 0, STATES);
         b.table = BY_STATE_V1_13;
-        b.all(6, box(0.125, 0, 0.125, 0.875, 0.75, 0.875)); // saplings
-        b.all(31, box(0.125, 0, 0.125, 0.875, 0.8, 0.875)); // grass, ferns, shrubs
-        b.all(32, box(0.125, 0, 0.125, 0.875, 0.8, 0.875)); // dead bush
-        b.all(39, box(0.3125, 0, 0.3125, 0.6875, 0.375, 0.6875)); // mushrooms
-        b.all(40, box(0.3125, 0, 0.3125, 0.6875, 0.375, 0.6875));
-        b.all(81, box(0.0625, 0, 0.0625, 0.9375, 1, 0.9375)); // cactus: its outline is no longer the whole block
-        b.all(104, NO_BOXES); // stems: 2/16 wide, attached ones lean towards the fruit
-        b.all(105, NO_BOXES);
-        for (int data = 0; data < 16; data++) {
-            // Anvil: base, foot, neck and top.
-            double[] base = box(0.125, 0, 0.125, 0.875, 0.25, 0.875);
-            b.put(145, data, (data & 1) == 0
-                    ? join(base, box(0.25, 0.25, 0.1875, 0.75, 0.3125, 0.8125), box(0.375, 0.3125, 0.25, 0.625, 0.625, 0.75),
-                            box(0.1875, 0.625, 0, 0.8125, 1, 1))
-                    : join(base, box(0.1875, 0.25, 0.25, 0.8125, 0.3125, 0.75), box(0.25, 0.3125, 0.375, 0.75, 0.625, 0.625),
-                            box(0, 0.625, 0.1875, 1, 1, 0.8125)));
-            if (Integer.bitCount(data) > 1) {
-                // Vines on several sides: the plates, not their bounding box.
-                double[] plates = NO_BOXES;
-                for (int side = 1; side < 16; side <<= 1) {
-                    if ((data & side) != 0) {
-                        plates = join(plates, b.boxes(106, side));
-                    }
-                }
-                b.put(106, data, plates);
-            }
-            int facing = data & 7;
-            if (facing == 0 || facing == 5) {
-                // Ceiling and floor buttons: turned by the facing ViaVersion picks, only the middle is certain.
-                double t = (data & 8) == 0 ? 0.125 : 0.0625;
-                double[] button = facing == 0 ? box(0.375, 1 - t, 0.375, 0.625, 1, 0.625)
-                        : box(0.375, 0, 0.375, 0.625, t, 0.625);
-                b.put(77, data, button);
-                b.put(143, data, button);
-            }
+        b.all(post(0.375, 0.75), 6); // saplings
+        b.all(post(0.375, 0.8), 31, 32); // grass, ferns, shrubs, dead bush
+        b.all(post(0.1875, 0.375), 39, 40); // mushrooms
+        b.all(post(0.4375, 1), 81); // cactus: its outline is no longer the whole block
+        b.all(NO_BOXES, 104, 105); // stems: 2/16 wide, attached ones lean towards the fruit
+        b.each(data -> (data & 1) == 0 // anvil: base, foot, neck and top
+                ? join(post(0.375, 0.25), box(0.25, 0.25, 0.1875, 0.75, 0.3125, 0.8125),
+                        box(0.375, 0.3125, 0.25, 0.625, 0.625, 0.75), box(0.1875, 0.625, 0, 0.8125, 1, 1))
+                : join(post(0.375, 0.25), box(0.1875, 0.25, 0.25, 0.8125, 0.3125, 0.75),
+                        box(0.25, 0.3125, 0.375, 0.75, 0.625, 0.625), box(0, 0.625, 0.1875, 1, 1, 0.8125)), 145);
+        b.each(RayShapes::vines, 106); // on several sides: the plates, not their bounding box
+        for (int data : new int[]{0, 5, 8, 13}) {
+            // Ceiling and floor buttons: turned by the facing ViaVersion picks, only the middle is certain.
+            double t = (data & 8) == 0 ? 0.125 : 0.0625;
+            double[] button = (data & 7) == 0 ? box(0.375, 1 - t, 0.375, 0.625, 1, 0.625) : post(0.125, t);
+            b.put(77, data, button);
+            b.put(143, data, button);
         }
         // 1.14+: beds stand on legs (BedBlock: the base from 3/16 up).
         System.arraycopy(BY_STATE_V1_13, 0, BY_STATE_V1_14, 0, STATES);
         b.table = BY_STATE_V1_14;
-        b.all(26, box(0, 0.1875, 0, 1, 0.5625, 1));
-        b.table = BY_STATE;
+        b.all(box(0, 0.1875, 0, 1, 0.5625, 1), 26);
     }
 
     private RayShapes() {
@@ -528,7 +400,7 @@ public final class RayShapes {
 
     /** True if {@code id} is a stair: newer releases need the block ahead ({@link #stairs(int, int, int)}). */
     public static boolean stair(int id) {
-        return id >= 0 && id < 256 && STAIRS[id];
+        return id >= 0 && id < 256 && STAIR[id];
     }
 
     /** The x step (or z step, {@code alongZ}) towards a stair's high side, by its data. */
@@ -693,7 +565,7 @@ public final class RayShapes {
      *
      * <p>Only that face counts: vanilla ({@code Vec3.getIntermediateWith*Value}) ignores a face when the ray barely
      * moves along its axis, so a ray that grazes in through a side face may register the block only where it leaves
-     * it. Along {@code axis} the ray moves by more than that from the plane to the target ({@link WallGeometry#DEEP_GAP}).
+     * it. Along {@code axis} the ray moves by more than that from the plane to the target ({@link BlockWalls#DEEP_GAP}).
      */
     static boolean covers(int shape, int axis, boolean positive, double depth, double b0, double b1, double c0,
                           double c1, double slopeB, double slopeC) {
@@ -726,7 +598,7 @@ public final class RayShapes {
         }
         double[] boxes = SHAPES[shape];
         for (int i = 0; i < boxes.length; i += 6) {
-            if (WallGeometry.meets(ox, oy, oz, dx, dy, dz, boxes, i)) {
+            if (BlockWalls.meets(ox, oy, oz, dx, dy, dz, boxes, i)) {
                 return true;
             }
         }
@@ -741,146 +613,75 @@ public final class RayShapes {
         return shape <= NONE || shape >= SHAPES.length ? new double[0] : SHAPES[shape].clone();
     }
 
-    /**
-     * Stairs ({@code BlockStairs.collisionRayTrace}): six of eight octants, independent of neighbours. The half at
-     * the bottom (or top, data bit 4) and the step's quarter on the side it faces (data 0 east, 1 west, 2 south,
-     * 3 north).
-     */
-    private static double[] stairs(int data) {
-        boolean top = (data & 4) != 0;
-        double[] base = top ? box(0, 0.5, 0, 1, 1, 1) : box(0, 0, 0, 1, 0.5, 1);
-        double y0 = top ? 0 : 0.5;
-        double[] step;
-        switch (data & 3) {
-            case 0:
-                step = box(0.5, y0, 0, 1, y0 + 0.5, 1);
-                break;
-            case 1:
-                step = box(0, y0, 0, 0.5, y0 + 0.5, 1);
-                break;
-            case 2:
-                step = box(0, y0, 0.5, 1, y0 + 0.5, 1);
-                break;
-            default:
-                step = box(0, y0, 0, 1, y0 + 0.5, 0.5);
-                break;
+    /** The set of these block ids. */
+    private static boolean[] ids(int... ids) {
+        boolean[] set = new boolean[256];
+        for (int id : ids) {
+            set[id] = true;
         }
-        return join(base, step);
+        return set;
     }
 
-    /** Trapdoors: closed on the bottom or top (data bit 8), open against the side of its facing (bits 0-1). */
-    private static double[] trapdoor(int data) {
-        double t = 0.1875;
-        if ((data & 4) == 0) {
-            return (data & 8) == 0 ? box(0, 0, 0, 1, t, 1) : box(0, 1 - t, 0, 1, 1, 1);
-        }
-        switch (data & 3) {
-            case 0:
-                return box(0, 0, 1 - t, 1, 1, 1);
-            case 1:
-                return box(0, 0, 0, 1, 1, t);
-            case 2:
-                return box(1 - t, 0, 0, 1, 1, 1);
-            default:
-                return box(0, 0, 0, t, 1, 1);
-        }
+    /** The bottom of the block up to {@code height}. */
+    private static double[] layer(double height) {
+        return box(0, 0, 0, 1, height, 1);
     }
 
-    /** Doors ({@code BlockDoor.setBounds}): facing 0 east, 1 south, 2 west, 3 north; hinge bit of the upper half. */
-    private static double[] door(int facing, boolean open, boolean hinge) {
-        double t = 0.1875;
-        if (!open) {
-            switch (facing) {
-                case 0:
-                    return box(0, 0, 0, t, 1, 1);
-                case 1:
-                    return box(0, 0, 0, 1, 1, t);
-                case 2:
-                    return box(1 - t, 0, 0, 1, 1, 1);
-                default:
-                    return box(0, 0, 1 - t, 1, 1, 1);
-            }
-        }
-        switch (facing) {
-            case 0:
-                return hinge ? box(0, 0, 1 - t, 1, 1, 1) : box(0, 0, 0, 1, 1, t);
-            case 1:
-                return hinge ? box(0, 0, 0, t, 1, 1) : box(1 - t, 0, 0, 1, 1, 1);
-            case 2:
-                return hinge ? box(0, 0, 0, 1, 1, t) : box(0, 0, 1 - t, 1, 1, 1);
-            default:
-                return hinge ? box(1 - t, 0, 0, 1, 1, 1) : box(0, 0, 0, t, 1, 1);
-        }
+    /** The lower or upper half of the block. */
+    private static double[] half(boolean upper) {
+        return upper ? box(0, 0.5, 0, 1, 1, 1) : layer(0.5);
+    }
+
+    /** Around the block's middle, {@code half} wide each way, from the ground up. */
+    private static double[] post(double half, double height) {
+        return arms(0, half, height);
+    }
+
+    /** Across the middle, 4/16 thick: along x for even data, along z for odd. */
+    private static double[] bar(int data, double height) {
+        return arms((data & 1) == 0 ? ALONG_X : ALONG_Z, 0.125, height);
     }
 
     /**
-     * {@code BlockPane.setBlockBoundsBasedOnState}: one box spanning the connected arms; with no connection at all,
-     * or with arms on both sides of an axis, the whole length of that axis.
+     * A plate {@code t} thick against one side of the block: 0 south (+z), 1 north, 2 east (+x), 3 west; from {@code a0}
+     * to {@code a1} along that side and {@code y0} to {@code y1} up.
      */
-    private static double[] pane(boolean n, boolean s, boolean w, boolean e) {
-        boolean any = n || s || w || e;
-        double x0 = 0.4375;
-        double x1 = 0.5625;
-        double z0 = 0.4375;
-        double z1 = 0.5625;
-        if ((!w || !e) && any) {
-            if (w) {
-                x0 = 0;
-            } else if (e) {
-                x1 = 1;
-            }
-        } else {
-            x0 = 0;
-            x1 = 1;
-        }
-        if ((!n || !s) && any) {
-            if (n) {
-                z0 = 0;
-            } else if (s) {
-                z1 = 1;
-            }
-        } else {
-            z0 = 0;
-            z1 = 1;
-        }
-        return box(x0, 0, z0, x1, 1, z1);
+    private static double[] side(int side, double a0, double a1, double y0, double y1, double t) {
+        double near = (side & 1) == 0 ? 1 - t : 0;
+        return side < 2 ? box(a0, y0, near, a1, y1, near + t) : box(near, y0, a0, near + t, y1, a1);
     }
 
-    /** A post {@code half} wide each way, grown to each connected side: 1.9-1.12's box for fences, panes and walls. */
-    private static double[] arms(boolean n, boolean s, boolean w, boolean e, double half, double height) {
-        return box(w ? 0 : 0.5 - half, 0, n ? 0 : 0.5 - half, e ? 1 : 0.5 + half, height, s ? 1 : 0.5 + half);
+    /** The plates of a vine: south, west, north and east by its data's bits. */
+    private static double[] vines(int data) {
+        double[] plates = NO_BOXES;
+        for (int bit = 0; bit < 4; bit++) {
+            if ((data >> bit & 1) != 0) {
+                plates = join(plates, side(new int[]{0, 3, 1, 2}[bit], 0, 1, 0, 1, 0.0625));
+            }
+        }
+        return plates;
+    }
+
+    /** All four sides of a bowl 2/16 thick, from {@code y0} up. */
+    private static double[] rim(double y0) {
+        return join(side(0, 0, 1, y0, 1, 0.125), side(1, 0, 1, y0, 1, 0.125), side(2, 0, 1, y0, 1, 0.125),
+                side(3, 0, 1, y0, 1, 0.125));
+    }
+
+    /**
+     * A post {@code half} wide each way, grown to each connected side ({@code north | south << 1 | west << 2 |
+     * east << 3}): one box, as 1.8.9's fences and 1.9-1.12's fences, panes and walls.
+     */
+    private static double[] arms(int c, double half, double height) {
+        return box((c & 4) != 0 ? 0 : 0.5 - half, 0, (c & 1) != 0 ? 0 : 0.5 - half, (c & 8) != 0 ? 1 : 0.5 + half, height,
+                (c & 2) != 0 ? 1 : 0.5 + half);
     }
 
     /** 1.13+'s arms along x and along z, a box each. */
-    private static double[] runs(boolean n, boolean s, boolean w, boolean e, double half, double height) {
-        double[] x = arms(false, false, w, e, half, height);
-        double[] z = arms(n, s, false, false, half, height);
-        if (!n && !s) {
-            return x;
-        }
-        if (!w && !e) {
-            return z;
-        }
-        return join(x, z);
-    }
-
-    /** {@code BlockWall.setBlockBoundsBasedOnState}: the post grows to each side; a straight piece is lower. */
-    private static double[] wall(boolean n, boolean s, boolean w, boolean e) {
-        double x0 = w ? 0 : 0.25;
-        double x1 = e ? 1 : 0.75;
-        double z0 = n ? 0 : 0.25;
-        double z1 = s ? 1 : 0.75;
-        double y1 = 1;
-        if (n && s && !w && !e) {
-            y1 = 0.8125;
-            x0 = 0.3125;
-            x1 = 0.6875;
-        } else if (!n && !s && w && e) {
-            y1 = 0.8125;
-            z0 = 0.3125;
-            z1 = 0.6875;
-        }
-        return box(x0, 0, z0, x1, y1, z1);
+    private static double[] runs(int c, double half, double height) {
+        double[] x = arms(c & ALONG_X, half, height);
+        double[] z = arms(c & ALONG_Z, half, height);
+        return (c & ALONG_Z) == 0 ? x : (c & ALONG_X) == 0 ? z : join(x, z);
     }
 
     /** One shape of all these boxes. */
@@ -896,22 +697,6 @@ public final class RayShapes {
             n += shape.length;
         }
         return all;
-    }
-
-    /** Skulls: on the floor (data 1), or on a wall facing 2 north, 3 south, 4 west, 5 east. */
-    private static double[] skull(int facing) {
-        switch (facing) {
-            case 2:
-                return box(0.25, 0.25, 0.5, 0.75, 0.75, 1);
-            case 3:
-                return box(0.25, 0.25, 0, 0.75, 0.75, 0.5);
-            case 4:
-                return box(0.5, 0.25, 0.25, 1, 0.75, 0.75);
-            case 5:
-                return box(0, 0.25, 0.25, 0.5, 0.75, 0.75);
-            default:
-                return box(0.25, 0, 0.25, 0.75, 0.5, 0.75);
-        }
     }
 
     /**
@@ -938,36 +723,45 @@ public final class RayShapes {
             this.shapes = shapes;
         }
 
-        double[] boxes(int id, int data) {
-            return shapes.get(table[id << 4 | data]);
+        void all(double[] boxes, int... ids) {
+            each(data -> boxes, ids);
         }
 
-        void all(int id, double[] boxes) {
-            for (int data = 0; data < 16; data++) {
-                put(id, data, boxes);
+        void each(IntFunction<double[]> byData, int... ids) {
+            for (int id : ids) {
+                for (int data = 0; data < 16; data++) {
+                    put(id, data, byData.apply(data));
+                }
             }
         }
 
-        /** Wall-mounted plates: data 2 north wall side, 3 south, 4 west, 5 east, {@code t} thick. */
-        void facing(int id, double y0, double y1, double t) {
-            put(id, 2, box(0, y0, 1 - t, 1, y1, 1));
-            put(id, 3, box(0, y0, 0, 1, y1, t));
-            put(id, 4, box(1 - t, y0, 0, 1, y1, 1));
-            put(id, 5, box(0, y0, 0, t, y1, 1));
+        /** Blocks whose bounds reach towards their neighbours; {@code boxes}: without them. */
+        void connecting(int kind, double[] boxes, int... ids) {
+            all(boxes, ids);
+            for (int id : ids) {
+                KIND[id] = (byte) kind;
+            }
+        }
+
+        /** Wall-mounted plates 2/16 thick: data 2 north wall side, 3 south, 4 west, 5 east. */
+        void facing(int id, double y0, double y1) {
+            for (int data = 2; data < 6; data++) {
+                put(id, data, side(data - 2, 0, 1, y0, y1, 0.125));
+            }
         }
 
         void put(int id, int data, double[] boxes) {
-            table[id << 4 | data] = (short) (boxes.length == 0 ? NONE : intern(boxes));
+            table[id << 4 | data] = boxes.length == 0 ? NONE : intern(boxes);
         }
 
-        int intern(double[] boxes) {
+        short intern(double[] boxes) {
             for (int i = 1; i < shapes.size(); i++) {
                 if (Arrays.equals(shapes.get(i), boxes)) {
-                    return i;
+                    return (short) i;
                 }
             }
-            shapes.add(boxes.clone());
-            return shapes.size() - 1;
+            shapes.add(boxes);
+            return (short) (shapes.size() - 1);
         }
     }
 }

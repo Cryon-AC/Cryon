@@ -38,7 +38,7 @@ class ShapedGeometryTest {
     }
 
     private WallGeometry.Proof prove(double[] eye, double[] target, BlockView view) {
-        return WallGeometry.prove(eye, target, (e, part) -> WallGeometry.blockingPlane(e, part, view, 0L), true,
+        return WallGeometry.prove(eye, target, new BlockWalls(null, view, 0L), true,
                 new WallGeometry.Scratch());
     }
 
@@ -164,7 +164,7 @@ class ShapedGeometryTest {
             }
             proven++;
             for (int i = 0; i < proof.size; i++) {
-                if (WallGeometry.kind(proof.codes[i]) == WallGeometry.SHAPED) {
+                if (BlockWalls.kind(proof.codes[i]) == BlockWalls.SHAPED) {
                     byShapedPlane++;
                     break;
                 }
@@ -181,7 +181,7 @@ class ShapedGeometryTest {
                 }
                 assertTrue(stoppedBefore(e, p, target, boxes), "round " + round + " sample " + sample);
                 // The search's shortcut: a proven line is never clear.
-                assertFalse(WallGeometry.clear(e[0], e[1], e[2], p[0], p[1], p[2], shaped(), 0L),
+                assertFalse(new BlockWalls(null, shaped(), 0L).clear(e[0], e[1], e[2], p[0], p[1], p[2]),
                         "round " + round + " sample " + sample);
             }
         }
@@ -224,7 +224,7 @@ class ShapedGeometryTest {
             }
             BlockView view = shaped();
             WallGeometry.Proof proof = WallGeometry.prove(eye, target,
-                    (e, part) -> BeamGeometry.blockingPlane(e, part, dir, view, 0L), true, new WallGeometry.Scratch());
+                    new BlockWalls(dir, view, 0L), true, new WallGeometry.Scratch());
             if (proof == null) {
                 continue;
             }
@@ -243,8 +243,8 @@ class ShapedGeometryTest {
                     continue;
                 }
                 assertTrue(stoppedBefore(e, p, target, boxes), "round " + round + " sample " + sample);
-                assertFalse(WallGeometry.clear(e[0], e[1], e[2], e[0] + (p[0] - e[0]) * t, e[1] + (p[1] - e[1]) * t,
-                        e[2] + (p[2] - e[2]) * t, view, 0L), "round " + round + " sample " + sample);
+                assertFalse(new BlockWalls(null, view, 0L).clear(e[0], e[1], e[2], e[0] + (p[0] - e[0]) * t, e[1] + (p[1] - e[1]) * t,
+                        e[2] + (p[2] - e[2]) * t), "round " + round + " sample " + sample);
             }
         }
         System.out.println("shaped rubble along the look: proven " + proven);

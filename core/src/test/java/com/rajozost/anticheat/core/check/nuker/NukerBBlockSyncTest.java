@@ -101,7 +101,7 @@ class NukerBBlockSyncTest {
             if (state >= 0 && ScaffoldChecks.unpickable(state >>> 4)) {
                 sync.digTarget(x, 64, -1, finish, state, now, acked);
             }
-            sync.blockDug(x, 64, -1, finish, state, 3, now, acked);
+            sync.blockDug(x, 64, -1, finish, true, state, 3, now, acked);
         }
 
         void drain(int x, int state, boolean finish, int world, boolean changed, boolean expected) {

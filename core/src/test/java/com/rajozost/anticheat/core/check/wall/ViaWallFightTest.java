@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
@@ -41,7 +42,7 @@ class ViaWallFightTest {
         int attacks;
 
         long failures() {
-            return walls.failures() + walls.beamFailures() + walls.shapeFailures() + players.failures()
+            return walls.failures() + walls.failures(CheckType.WALL_C) + walls.failures(CheckType.WALL_D) + players.failures()
                     + players.aimedFailures();
         }
     }
@@ -153,8 +154,8 @@ class ViaWallFightTest {
                     for (long seed = 1; seed <= 2; seed++) {
                         for (boolean blocks : new boolean[]{true, false}) {
                             Run r = run(protocol, links, net, seed, false, blocks);
-                            judged += r.walls.judged();
-                            shaped += r.walls.shapeJudged();
+                            judged += r.walls.judged(CheckType.WALL_A);
+                            shaped += r.walls.judged(CheckType.WALL_D);
                             covers += r.players.judged() + r.players.aimedJudged();
                             assertEquals(0L, r.failures(), Protocols.name(protocol) + " at " + net[0] + "/" + net[1]
                                     + " ms, seed " + seed + ", links " + links + ": " + r.raised);
@@ -183,8 +184,8 @@ class ViaWallFightTest {
                 for (long seed = 1; seed <= 2; seed++) {
                     Run r = run(protocol, RayShapes.LINKS_ALL, net, seed, true, true);
                     attacks += r.attacks;
-                    walls += r.walls.failures() + r.walls.beamFailures();
-                    shapes += r.walls.shapeFailures();
+                    walls += r.walls.failures() + r.walls.failures(CheckType.WALL_C);
+                    shapes += r.walls.failures(CheckType.WALL_D);
                     caughtBlocks += confirmed(r) ? 1 : 0;
                     r = run(protocol, RayShapes.LINKS_ALL, net, seed, true, false);
                     players += r.players.failures() + r.players.aimedFailures();

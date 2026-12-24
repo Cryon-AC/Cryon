@@ -105,12 +105,10 @@ public final class BlockSync {
         ghosts.chunkSent(chunkX, chunkZ, GhostBlocks.ALL_SECTIONS);
     }
 
-    /** Chunk sections were written for a chunk the client may already have (many changes in one section). */
-    public synchronized void chunkUpdated(int chunkX, int chunkZ, long sequence, long nanos) {
-        chunkUpdated(chunkX, chunkZ, GhostBlocks.ALL_SECTIONS, sequence, nanos);
-    }
-
-    /** As {@link #chunkUpdated(int, int, long, long)}; {@code sections} is the packet's mask of 16-high sections. */
+    /**
+     * Chunk sections were written for a chunk the client may already have (many changes in one section); {@code sections}
+     * is the packet's mask of 16-high sections.
+     */
     public synchronized void chunkUpdated(int chunkX, int chunkZ, int sections, long sequence, long nanos) {
         ghosts.chunkSent(chunkX, chunkZ, sections);
         chunks.updated(chunkX, chunkZ, sequence, nanos);
@@ -197,34 +195,13 @@ public final class BlockSync {
      * The client dug at the block ({@code C07} start, cancel or finish): it may set the block to air itself before
      * the server answers, which may refuse (WorldGuard) and send the block back. As long as nothing else changed the
      * block since it was last settled, {@link #clientState} still knows the two states the client can hold.
-     */
-    public synchronized void blockDug(int x, int y, int z, long sequence, long nanos, long ackedNow) {
-        blockDug(x, y, z, true, sequence, nanos, ackedNow);
-    }
-
-    /**
-     * As {@link #blockDug(int, int, int, long, long, long)}; {@code finished} for a {@code C07} finish (the client
-     * broke the block), false for a start or cancel (it broke it only if it breaks at once, see {@link #clientState}).
-     */
-    public synchronized void blockDug(int x, int y, int z, boolean finished, long sequence, long nanos,
-            long ackedNow) {
-        blockDug(x, y, z, finished, -1, sequence, nanos, ackedNow);
-    }
-
-    /**
-     * As {@link #blockDug(int, int, int, boolean, long, long, long)}; {@code state} is the state the server's world
-     * held at the block as the dig arrived ({@code id << 4 | data}, read before the main thread handled it), -1 if not
-     * read: once the server has broken the block, {@link #clientState} knows what the client held before its break.
-     */
-    public synchronized void blockDug(int x, int y, int z, boolean finished, int state, long sequence, long nanos,
-            long ackedNow) {
-        blockDug(x, y, z, finished, true, state, sequence, nanos, ackedNow);
-    }
-
-    /**
-     * As {@link #blockDug(int, int, int, boolean, int, long, long, long)}; {@code mayBreak} false for a cancel, and for
-     * a start that cannot have broken the block at once on this client ({@code BreakSpeed.mayBreakAtOnce}): the client
-     * still holds it until a finish ({@link #held}).
+     *
+     * <p>{@code finished} for a {@code C07} finish (the client broke the block), false for a start or cancel (it broke it
+     * only if it breaks at once, see {@link #clientState}). {@code mayBreak} false for a cancel, and for a start that
+     * cannot have broken the block at once on this client ({@code BreakSpeed.mayBreakAtOnce}): the client still holds
+     * it until a finish ({@link #held}). {@code state} is the state the server's world held at the block as the dig
+     * arrived ({@code id << 4 | data}, read before the main thread handled it), -1 if not read: once the server has
+     * broken the block, {@link #clientState} knows what the client held before its break.
      */
     public synchronized void blockDug(int x, int y, int z, boolean finished, boolean mayBreak, int state,
             long sequence, long nanos, long ackedNow) {
@@ -268,24 +245,11 @@ public final class BlockSync {
      * ClickEffects#simplePlace}); called for the clicked block (it takes the placement if replaceable) and the block
      * next to the clicked face. The client may set the block itself from the click on; {@link #placeConfirmed} says
      * where the server placed it, and {@link #clientState} decides from that and the echo.
-     */
-    public synchronized void blockPlaced(int x, int y, int z, long sequence, long nanos, long ackedNow) {
-        blockPlaced(x, y, z, -1, sequence, nanos, ackedNow);
-    }
-
-    /**
-     * As {@link #blockPlaced(int, int, int, long, long, long)}; {@code state} is the block the click places
-     * ({@code id << 4 | data}, -1 if not known): where the server refuses it, {@link #clientState} knows the client
-     * held it or the world's state until it handled the echo.
-     */
-    public synchronized void blockPlaced(int x, int y, int z, int state, long sequence, long nanos, long ackedNow) {
-        blockPlaced(x, y, z, state, ACTIVATE_NONE, sequence, nanos, ackedNow);
-    }
-
-    /**
-     * As {@link #blockPlaced(int, int, int, int, long, long, long)} on the clicked block ({@code activation}
-     * {@link #ACTIVATE_HERE} if the click runs {@code onBlockActivated} there: a door takes the click and nothing is
-     * placed). The block next to the face ({@link #ACTIVATE_NONE}) may take the block.
+     *
+     * <p>{@code state} is the block the click places ({@code id << 4 | data}, -1 if not known): where the server refuses
+     * it, {@link #clientState} knows the client held it or the world's state until it handled the echo.
+     * {@code activation} is {@link #ACTIVATE_HERE} on the clicked block if the click runs {@code onBlockActivated} there
+     * (a door takes the click and nothing is placed), else {@link #ACTIVATE_NONE}.
      */
     public synchronized void blockPlaced(int x, int y, int z, int state, int activation, long sequence, long nanos,
             long ackedNow) {
@@ -295,15 +259,8 @@ public final class BlockSync {
 
     /**
      * Main thread: the server placed this player's block here ({@code BlockPlaceEvent}, not cancelled) over a block
-     * that was {@link ClickEffects#airLike} ({@code priorAir}) or not.
-     */
-    public synchronized void placeConfirmed(int x, int y, int z, boolean priorAir) {
-        placeConfirmed(x, y, z, priorAir, -1);
-    }
-
-    /**
-     * As {@link #placeConfirmed(int, int, int, boolean)}; {@code priorState} is the state the placement replaced
-     * ({@code id << 4 | data}, -1 if not known), for {@link #drainClickTargets}.
+     * that was {@link ClickEffects#airLike} ({@code priorAir}) or not. {@code priorState} is the state the placement
+     * replaced ({@code id << 4 | data}, -1 if not known), for {@link #drainClickTargets}.
      */
     public synchronized void placeConfirmed(int x, int y, int z, boolean priorAir, int priorState) {
         BlockRecord b = records.get(x, y, z);
@@ -326,17 +283,11 @@ public final class BlockSync {
      * clicked block, its upper and lower half and the block next to it the server echoes. The client keeps the world's
      * state there unless the block is {@link ClickEffects#activatable} ({@link #clientState} decides by the world's
      * state), so the server's echo does not make it unknown.
-     */
-    public synchronized void blockClicked(int x, int y, int z, long sequence, long nanos, long ackedNow) {
-        blockClicked(x, y, z, ACTIVATE_UNKNOWN, sequence, nanos, ackedNow);
-    }
-
-    /**
-     * As {@link #blockClicked(int, int, int, long, long, long)}, with whether the click runs {@code onBlockActivated}
-     * on this block or the one above ({@code activation}: {@link #ACTIVATE_HERE}, {@link #ACTIVATE_BELOW},
-     * {@link #ACTIVATE_NONE}, {@link #ACTIVATE_UNKNOWN}). {@code PlayerControllerMP.onPlayerRightClick} runs it unless
-     * the player sneaks with an item; a block it changes ({@link ClickEffects#activation}) is followed by
-     * {@link #clientState}.
+     *
+     * <p>{@code activation}: whether the click runs {@code onBlockActivated} on this block or the one above
+     * ({@link #ACTIVATE_HERE}, {@link #ACTIVATE_BELOW}, {@link #ACTIVATE_NONE}, {@link #ACTIVATE_UNKNOWN}).
+     * {@code PlayerControllerMP.onPlayerRightClick} runs it unless the player sneaks with an item; a block it changes
+     * ({@link ClickEffects#activation}) is followed by {@link #clientState}.
      */
     public synchronized void blockClicked(int x, int y, int z, int activation, long sequence, long nanos,
             long ackedNow) {
@@ -396,15 +347,10 @@ public final class BlockSync {
      * {@link #blockChanged} mark it: if its chunk and the block itself were settled at the click (as {@link #stable}
      * at the client's acknowledged sequence {@code ackedNow}), the client held the world's state there, and the click
      * waits for {@link #drainClickTargets} on the main thread (at most {@value ClickTargets#CLICK_TARGETS} per drain).
-     */
-    public synchronized void clickTarget(int x, int y, int z, long nanos, long ackedNow) {
-        target(x, y, z, TARGET_CLICK, -1, -1, nanos, ackedNow);
-    }
-
-    /**
-     * As {@link #clickTarget(int, int, int, long, long)}, with the click's face and cursor bytes ({@code info}:
-     * {@code face << 24 | cx << 16 | cy << 8 | cz}). Also keeps a click on a block only the client's own placements
-     * changed since it settled ({@link ClickTargets#ownPlacedState}), for {@link ClickJudge#ownClicked}.
+     *
+     * <p>{@code info} is the click's face and cursor bytes ({@code face << 24 | cx << 16 | cy << 8 | cz}, -1 if not
+     * known). Also keeps a click on a block only the client's own placements changed since it settled
+     * ({@link ClickTargets#ownPlacedState}), for {@link ClickJudge#ownClicked}.
      */
     public synchronized void clickTarget(int x, int y, int z, int info, long nanos, long ackedNow) {
         target(x, y, z, TARGET_CLICK, -1, info, nanos, ackedNow);
@@ -446,7 +392,7 @@ public final class BlockSync {
 
         /**
          * As {@link #clicked(int, int, int, int)}, with the click's face and cursor ({@code info}, -1 if not given; see
-         * {@link #clickTarget(int, int, int, int, long, long)}).
+         * {@link #clickTarget}).
          */
         default void clicked(int x, int y, int z, int state, int info) {
             clicked(x, y, z, state);
@@ -497,14 +443,7 @@ public final class BlockSync {
     /**
      * A block action for the piston at {@code x, y, z} ({@code S24}, extend or retract) was written after transaction
      * {@code sequence}: the client moves the blocks itself when it handles it (BlockPistonBase.onBlockEventReceived).
-     */
-    public synchronized void pistonSent(int x, int y, int z, long sequence) {
-        pistonSent(x, y, z, sequence, null, 0L);
-    }
-
-    /**
-     * As {@link #pistonSent(int, int, int, long)} with the move the {@code S24} carries ({@code null} if not known)
-     * and when it was written: PredictionA plays it ({@link #pistonList}).
+     * PredictionA plays the move the {@code S24} carries ({@code null} if not known, {@link #pistonList}).
      */
     public synchronized void pistonSent(int x, int y, int z, long sequence, PistonMove move, long nanos) {
         pistons.sent(x, y, z, sequence, move, nanos);
@@ -700,20 +639,8 @@ public final class BlockSync {
      * ({@code startBreaks} false: a cobweb never does in survival, so a NoWeb that keeps starting digs at it is still
      * judged in it).</li>
      * </ul>
-     */
-    public synchronized int clientState(int x, int y, int z, int world, long ackedSequence, long now, long tickNanos) {
-        return clientState(x, y, z, world, null, ackedSequence, now, tickNanos);
-    }
-
-    /** Whether a {@code C07} start may break a block at once on this client. */
-    public interface StartBreaks {
-        /** {@code state} as {@code id << 4 | data}, not air. */
-        boolean mayBreakAtStart(int state);
-    }
-
-    /**
-     * As {@link #clientState(int, int, int, int, long, long, long)}; {@code startBreaks} is asked only for a block
-     * dug but not finished (null: every block may break at the start).
+     *
+     * <p>{@code startBreaks} is asked only for a block dug but not finished (null: every block may break at the start).
      */
     public synchronized int clientState(int x, int y, int z, int world, StartBreaks startBreaks, long ackedSequence,
             long now, long tickNanos) {
@@ -729,6 +656,12 @@ public final class BlockSync {
         }
         timed = true;
         return unsettled.state(b, world, startBreaks, ackedSequence, now, tickNanos);
+    }
+
+    /** Whether a {@code C07} start may break a block at once on this client. */
+    public interface StartBreaks {
+        /** {@code state} as {@code id << 4 | data}, not air. */
+        boolean mayBreakAtStart(int state);
     }
 
     /** Whether the client is 1.7 ({@code PlayerContext.legacyClient}); may change once its version is known. */
@@ -759,16 +692,10 @@ public final class BlockSync {
      * {@code world}: 1 if the client has certainly handled the block change sent after it (it holds {@code world}), 0
      * if it may not have (it holds the old state or {@code world}), -1 if not known (any other change since the block
      * last settled, a different state sent, a ghost, a chunk not settled).
-     */
-    public synchronized int otherChange(int x, int y, int z, int world, long changeNanos, long ackedSequence,
-            long now) {
-        return otherChange(x, y, z, world, -1, changeNanos, ackedSequence, now);
-    }
-
-    /**
-     * As {@link #otherChange(int, int, int, int, long, long, long)}, with the state the block held before the change
-     * ({@code prior}, -1 if not known): clicks before it that ran {@code onBlockActivated} only leave the old state
-     * if they could not change {@code prior} on the client ({@link ClickEffects#activation}).
+     *
+     * <p>{@code prior} is the state the block held before the change (-1 if not known): clicks before it that ran
+     * {@code onBlockActivated} only leave the old state if they could not change {@code prior} on the client
+     * ({@link ClickEffects#activation}).
      */
     public synchronized int otherChange(int x, int y, int z, int world, int prior, long changeNanos,
             long ackedSequence, long now) {
@@ -783,5 +710,4 @@ public final class BlockSync {
     synchronized int trackedBlocks() {
         return records.size();
     }
-
 }
