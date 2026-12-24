@@ -21,8 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SwitchAuraTest {
 
-    private static final CheckType[] SWITCH_CHECKS = {CheckType.KILLAURA_F, CheckType.KILLAURA_G,
-            CheckType.KILLAURA_M};
+    private static final CheckType[] SWITCH_CHECKS = {CheckType.KILLAURA_G, CheckType.KILLAURA_M, CheckType.AIM_H};
 
     private static Map<CheckType, Integer> confirmed(Profile p, long seed) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");

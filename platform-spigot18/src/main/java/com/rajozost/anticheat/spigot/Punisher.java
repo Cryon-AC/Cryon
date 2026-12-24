@@ -92,10 +92,10 @@ public final class Punisher {
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
             "Timer", "Velocity", "Prediction", "Wall",
             "Backtrack", "FakeLag", "Blink", "TickBase", "PingSpoof", "KnockbackDelay", "KnockbackDisplace",
-            "GroundSpoof", "Jump", "Sprint", "Phase",
+            "GroundSpoof", "Jump", "Phase",
             "KillAura", "Aim", "AutoClicker", "AutoBlock", "Criticals",
             "WTap", "BlockHit", "HitSelect",
-            "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
+            "Scaffold", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",
             "AutoFish", "HorseJump", "AntiFireball",
             "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastBow",

@@ -4,7 +4,8 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
+import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import org.junit.jupiter.api.Test;
 
 import java.io.BufferedInputStream;
@@ -20,8 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Real legit traces with packet criticals added: before an attack made while the client last reported itself on the
  * ground, the extra position packets of a criticals cheat are inserted (at the last reported position, onGround=false),
- * at most once per {@code delay} like the "maximum delay" of the Slinky Packets mode. Prints the failed and confirmed
- * attacks per mode.
+ * at most once per {@code delay} like the "maximum delay" of the Slinky Packets mode. BadPacketsL (a second
+ * position in one tick) or TimerA (more ticks than time) must confirm every mode.
  */
 class CriticalsTraceTest {
 
@@ -33,39 +34,35 @@ class CriticalsTraceTest {
 
     @Test
     void packetCriticalsAreDetected() throws IOException {
-        StringBuilder out = new StringBuilder("Packet criticals added to legit traces: crits / CriticalsA failed+flags"
-                + " / CriticalsB failed+flags\n");
         for (String trace : TRACES) {
             for (int m = 0; m < MODES.length; m++) {
                 for (long delayMs : new long[]{50, 300}) {
                     long[] r = replay(trace, MODES[m], delayMs * 1_000_000L);
-                    out.append(String.format("  %-34s %-18s delay %3d ms: %4d crits, A %d/%d, B %d/%d%n", trace,
-                            MODE_NAMES[m], delayMs, r[0], r[1], r[2], r[3], r[4]));
-                    assertTrue(r[0] > 20, trace + " has too few ground attacks");
-                    assertTrue(r[2] + r[4] > 0, trace + " " + MODE_NAMES[m] + " not confirmed");
-                    // Every critical is one failure at most, in each check.
-                    assertTrue(r[1] <= r[0] && r[3] <= r[0]);
+                    String name = trace + " " + MODE_NAMES[m] + " delay " + delayMs;
+                    assertTrue(r[0] > 20, name + ": too few ground attacks");
+                    assertTrue(r[1] > 0, name + " not confirmed");
                 }
             }
         }
-        System.out.print(out);
     }
 
     @Test
     void untouchedTracesPass() throws IOException {
         for (String trace : TRACES) {
             long[] r = replay(trace, null, 0);
-            assertEquals(0, r[1] + r[3], trace);
+            assertEquals(0, r[1], trace);
         }
     }
 
-    /** Returns {crits added, A failed, A violations, B failed, B violations}. */
+    /** Returns {crits added, violations of BadPacketsL and TimerA}. */
     private static long[] replay(String trace, double[] offsets, long delayNanos) throws IOException {
         try (InputStream in = new BufferedInputStream(resource(trace))) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
-            CriticalsChecks checks = new CriticalsChecks(CheckConfig::defaults, v -> { });
-            ctx.addTickListener(checks);
+            BadPacketsChecks packets = new BadPacketsChecks(CheckConfig::defaults, v -> { });
+            TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
+            ctx.addListeners(packets);
+            ctx.addListeners(timer);
             long[] crits = {0};
             long[] last = {Long.MIN_VALUE / 2};
             ConnectionEvents sink = (ConnectionEvents) Proxy.newProxyInstance(ConnectionEvents.class.getClassLoader(),
@@ -90,9 +87,8 @@ class CriticalsTraceTest {
                         }
                     });
             reader.replay(sink);
-            return new long[]{crits[0], checks.failures(CheckType.CRITICALS_A),
-                    checks.violations(CheckType.CRITICALS_A), checks.failures(CheckType.CRITICALS_B),
-                    checks.violations(CheckType.CRITICALS_B)};
+            return new long[]{crits[0],
+                    packets.violations(CheckType.BADPACKETS_L) + timer.violations(CheckType.TIMER_A)};
         }
     }
 

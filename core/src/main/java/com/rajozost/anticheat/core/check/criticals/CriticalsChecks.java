@@ -25,12 +25,7 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         PlayerContext.TransactionListener, AttackListener {
 
     static final double TICK_MS = 50.0D;
-    /** The client sends its position at least every 20 ticks; one tick of slack for the counter's order. */
-    static final int FORCED_SEND_TICKS = 19;
     static final int ATTACK_WINDOW_TICKS = 8;
-    static final double GROUND_EPSILON = 1.0E-9D;
-    /** Horizontal distance (blocks) from the last ground position within which CriticalsB judges. */
-    static final double GROUND_RADIUS = 1.0D;
     /** CriticalsC: the last falls and ground stretches whose medians are compared. */
     static final int PHASES = 10;
     /** CriticalsC: falls the line's noise is read from, the oldest dropped. */
@@ -106,54 +101,25 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     static final double MOST_AIR_RATE = 0.45D;
     /** CriticalsD: fewest held ticks in the air: at a ground share near 0 the deviations say nothing of three or four. */
     static final int MIN_AIR_HELD_D = 6;
-    /**
-     * CriticalsA, a client that skips idle ticks: the most time from the last position to a step. Packet criticals send
-     * their steps in one burst. A vanilla reminder comes 20 ticks after the last position, about a second; a client that
-     * froze runs at most 10 of them at once ({@code Minecraft.runTick}), so never less than half a second.
-     */
-    static final long SKIP_STEP_NANOS = 450_000_000L;
-
-    private static final int A = 0;
-    private static final int B = 1;
-    private static final int C = 2;
-    private static final int D = 3;
-    private static final int[] EVIDENCE = {A, B, D};
-    private static final CheckType[] TYPES = {CheckType.CRITICALS_A, CheckType.CRITICALS_B, CheckType.CRITICALS_C,
-            CheckType.CRITICALS_D};
+    private static final int C = 0;
+    private static final int D = 1;
+    private static final CheckType[] TYPES = {CheckType.CRITICALS_C, CheckType.CRITICALS_D};
     private static final long MS = 1_000_000L;
 
     private long tick;
     private long lastAttackTick = Long.MIN_VALUE / 2;
 
-    // A and B.
+    /** The last position sent, for the way down. */
     private boolean sentValid;
-    private double sentX;
     private double sentY;
-    private double sentZ;
-    private int ticksSinceSent;
-    private long sentNanos;
-    /** Client clock (write time of the latest answered transaction) at the last position, or {@link #NO_CLOCK}. */
-    private long sentClock = NO_CLOCK;
-    private long useTicks;
-    private boolean groundValid;
-    private double groundX;
-    private double groundY;
-    private double groundZ;
-    /** The client reported the ground since the last sent position, without sending where it landed. */
-    private boolean landedUnsent;
     private long unansweredBefore;
     private long answersBefore;
 
-    // A, B and D have independent eight-tick windows. A burst is dated by its last report.
-    private static final class Evidence {
-        long tick;
-        String detail;
-        boolean counted;
-        long unattached;
-    }
-
-    private final Evidence[] evidence = {new Evidence(), new Evidence(), null, new Evidence()};
-    private int pending;
+    /** CriticalsD: the last held tick next to a fight, waiting for an attack within {@link #ATTACK_WINDOW_TICKS}. */
+    private long evidenceTick;
+    private String evidence;
+    private boolean counted;
+    private long unattached;
     private long lastJudgedAttack = Long.MIN_VALUE / 2;
 
     // D.
@@ -221,7 +187,7 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         tick++;
-        if (pending != 0) {
+        if (evidence != null) {
             expireEvidence(player);
         }
         boolean attacked = player.clicks().attacksThisTick() > 0;
@@ -237,7 +203,17 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
             gaps.onTick(true, player.protocol(), player.self(), player.clicks().attacksThisTick(), unsure);
             lag(player, nanos, unsure, gaps.adjacent(), gaps.adjacentInOpenAir() || player.spans().slidOn());
         }
-        packets(player, nanos, attacked, unsure, skips);
+        if (unsure) {
+            sentValid = false;
+        } else {
+            if (player.self().positionExact()) {
+                sentValid = true;
+                sentY = player.self().y();
+            }
+            if (attacked) {
+                judgeEvidence(player);
+            }
+        }
         if (!Protocols.newerThan18(player.protocol())) {
             timer(player, nanos, attacked);
         }
@@ -351,8 +327,9 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
                 detail = String.format("answered %.0f ms after its last tick, then sent no tick for %.0f ms",
                         (silentNanos - previous) / 1e6, (next - silentNanos) / 1e6);
             }
-            evidence(D, String.format("%s; held in %.0f%% of %d ticks in the air, %.0f%% on the ground", detail,
-                    airRate * 100.0D, airTicksD, groundRate * 100.0D));
+            evidenceTick = tick;
+            evidence = String.format("%s; held in %.0f%% of %d ticks in the air, %.0f%% on the ground", detail,
+                    airRate * 100.0D, airTicksD, groundRate * 100.0D);
         }
     }
 
@@ -365,128 +342,30 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         return Math.sqrt(line * (1.0D - line) * samples);
     }
 
-    // ---- A and B -----------------------------------------------------------------------------------------------
-
-    private void packets(PlayerContext player, long nanos, boolean attacked, boolean unsure, boolean skips) {
-        SelfState self = player.self();
-        if (unsure) {
-            // The client compares with the last position it sent, which a teleport answer or riding does not update
-            // the way this tracker sees it: start over from the next position. A teleport also zeroes the motion,
-            // so the first tick after it stays at the teleport height with onGround=false (found on a real setback).
-            sentValid = false;
-            groundValid = false;
+    /** Resolves an old report before this tick can refresh it or replace the preceding attack. */
+    private void expireEvidence(PlayerContext player) {
+        if (tick - evidenceTick <= ATTACK_WINDOW_TICKS) {
             return;
         }
-        // A client that skips idle ticks counts them too; a use rotation may have been a tick's only packet (1.21+).
-        long uses = player.uses().useTicks();
-        ticksSinceSent += 1 + (int) Math.min(FORCED_SEND_TICKS, uses - useTicks)
-                + (skips ? player.spans().skippedBeforeTick() : 0);
-        useTicks = uses;
-        if (ticksSinceSent > FORCED_SEND_TICKS + 1) {
-            ticksSinceSent = FORCED_SEND_TICKS + 1;
+        if (evidenceTick - lastJudgedAttack > ATTACK_WINDOW_TICKS) {
+            unattached++;
+        } else if (!counted) {
+            judge(player, D, 2.0D, 1.0D, evidence);
+            counted = true;
         }
-        if (self.positionExact()) {
-            double x = self.x();
-            double y = self.y();
-            double z = self.z();
-            if (sentValid) {
-                double dx = x - sentX;
-                double dy = y - sentY;
-                double dz = z - sentZ;
-                double sq = dx * dx + dy * dy + dz * dz;
-                double limitSq = Protocols.movementThresholdSquared(player.protocol());
-                if (sq <= limitSq && (skips ? tooSoon(nanos)
-                        : ticksSinceSent <= FORCED_SEND_TICKS)) {
-                    evidence(A, skips
-                            ? String.format("position sent after moving %.2g blocks, %.0f ms after the last",
-                                    Math.sqrt(sq), (nanos - sentNanos) / 1e6)
-                            : String.format("position sent after moving %.2g blocks, %d ticks after the last",
-                                    Math.sqrt(sq), ticksSinceSent));
-                }
-                if (!self.onGround() && groundValid && dy < 0.0D && Math.abs(y - groundY) <= GROUND_EPSILON
-                        && horizontal(x - groundX, z - groundZ) <= GROUND_RADIUS
-                        && !(landedUnsent && dy * dy <= limitSq)) {
-                    evidence(B, String.format("fell %.4f blocks back to the ground height in the air", -dy));
-                }
-            }
-            sentValid = true;
-            sentX = x;
-            sentY = y;
-            sentZ = z;
-            sentNanos = nanos;
-            LatencyTracker latency = player.latency();
-            sentClock = latency.ackedSequence() == 0 ? NO_CLOCK : latency.lastAckNanos() - latency.lastRttNanos();
-            ticksSinceSent = 0;
-            landedUnsent = false;
-            if (self.onGround()) {
-                groundValid = true;
-                groundX = x;
-                groundY = y;
-                groundZ = z;
-            }
-        } else if (self.onGround()) {
-            landedUnsent = true;
-        }
-        if (attacked) {
-            judgeEvidence(player);
-        }
+        evidence = null;
     }
 
-    /**
-     * A client that skips idle ticks cannot have run the 20 ticks to its position reminder since its last position. Two
-     * proofs, either is enough: it had answered a transaction the server wrote at {@link #sentClock} before it sent
-     * that position, so all of them ran after that (whatever the network delayed); or the position just before came
-     * within the limit and the skipped-tick bound leaves no room for them (any ping).
-     */
-    private boolean tooSoon(long nanos) {
-        return sentClock != NO_CLOCK && nanos - sentClock <= SKIP_STEP_NANOS
-                || nanos - sentNanos <= SKIP_STEP_NANOS && ticksSinceSent <= FORCED_SEND_TICKS;
-    }
-
-    private void evidence(int i, String detail) {
-        Evidence e = evidence[i];
-        if (e.detail == null) {
-            pending++;
-        }
-        e.tick = tick;
-        e.detail = detail;
-    }
-
-    /** Resolve old reports before this tick can refresh them or replace the preceding attack. */
-    private void expireEvidence(PlayerContext player) {
-        for (int i : EVIDENCE) {
-            Evidence e = evidence[i];
-            if (e.detail != null && tick - e.tick > ATTACK_WINDOW_TICKS) {
-                if (e.tick - lastJudgedAttack > ATTACK_WINDOW_TICKS) {
-                    e.unattached++;
-                } else if (!e.counted) {
-                    judge(player, i, 2.0D, 1.0D, e.detail);
-                    e.counted = true;
-                }
-                e.detail = null;
-                pending--;
-            }
-        }
-    }
-
-    /** Prefer the next attack. An attack can fail each check only once, including reports after it. */
+    /** Prefers the next attack. An attack can fail CriticalsD only once, including reports after it. */
     private void judgeEvidence(PlayerContext player) {
         lastJudgedAttack = tick;
-        for (int i : EVIDENCE) {
-            Evidence e = evidence[i];
-            e.counted = e.detail != null;
-            if (e.counted) {
-                judge(player, i, 2.0D, 1.0D, e.detail);
-                e.detail = null;
-            } else {
-                decay(i);
-            }
+        counted = evidence != null;
+        if (counted) {
+            judge(player, D, 2.0D, 1.0D, evidence);
+            evidence = null;
+        } else {
+            decay(D);
         }
-        pending = 0;
-    }
-
-    private static double horizontal(double dx, double dz) {
-        return Math.sqrt(dx * dx + dz * dz);
     }
 
     // ---- C -----------------------------------------------------------------------------------------------------
@@ -725,14 +604,9 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
     }
 
-    /** CriticalsA/B/D evidence with no attack near it (not judged). */
-    public long unattached(CheckType type) {
-        for (int i = 0; i < TYPES.length; i++) {
-            if (TYPES[i] == type && i != C) {
-                return evidence[i].unattached;
-            }
-        }
-        return 0;
+    /** CriticalsD evidence with no attack near it (not judged). */
+    public long unattached() {
+        return unattached;
     }
 
     /** Air phases with an attack measured by CriticalsC. */

@@ -69,7 +69,7 @@ class ViaKillAuraSimulationTest {
      * 1.21.1 each); {@link ViaTriggerTest} judges it.
      */
     private static final CheckType[] JUDGED = {CheckType.KILLAURA_A, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B,
-            CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
+            CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
             CheckType.AUTOCLICKER_I, CheckType.AUTOCLICKER_J};
 
     @Test

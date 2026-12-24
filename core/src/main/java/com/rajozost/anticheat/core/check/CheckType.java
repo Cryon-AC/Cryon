@@ -50,16 +50,6 @@ public enum CheckType {
     KILLAURA_E("KillAura", "E", "attacked while blocking or using an item",
             "Hit while the sword was blocking (AutoBlock) or in the same tick as a block.",
             Rule.standard().mitigates().statistical()),
-    /**
-     * A turn of 15+ degrees in one tick that ends within 0.15 degrees of a player's centre and stops dead in the next
-     * tick, with an attack in one of the two: an aura snapping onto its target.
-     *
-     * <p>KillAuraF: a failure weighs 2, so a second snap within 10 judged turns is confirmed; margin narrows the 0.15
-     * degree landing window.
-     */
-    KILLAURA_F("KillAura", "F", "snapped onto a player in one tick",
-            "Turned 15+ degrees in one tick exactly onto a player and stopped (aura snap).",
-            Rule.of(3.5D, 0.05D, 0.0D).statistical()),
     /** Every part of the target box is hidden behind a layer of full blocks from every possible eye point. */
     WALL_A("Wall", "A", "attack through a solid wall",
             "Attack through a solid wall.",
@@ -223,21 +213,6 @@ public enum CheckType {
             "Clicks spread by a program: long pauses never come in pairs.",
             Rule.of(2.5D, 0.5D, 0.10D).validated().mitigates().bans().statistical()),
     /**
-     * AutoClickerC judges every tick, failing at most every 5 ticks: margin is the highest click rate over the last
-     * half second that passes (34: 17 clicks; legit corpus at most 14, 16 with a light clicker), and decay is per
-     * passed tick.
-     */
-    AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second",
-            "Clicks far faster than a human for half a second.",
-            Rule.of(2.5D, 0.05D, 34.0D).validated().clearAt(5.0D)),
-    /**
-     * AutoClickerD judges every 10 click intervals, so decay is per judgement, and margin is the highest share of
-     * exactly 1-tick intervals among the last 100 that passes (legit corpus at most 0.80).
-     */
-    AUTOCLICKER_D("AutoClicker", "D", "clicks in every tick, too evenly for a hand",
-            "Clicks in almost every tick: too even for a hand.",
-            Rule.of(2.5D, 0.25D, 0.83D).bans()),
-    /**
      * 12.5+ clicks per second where every one of 100 click intervals is one of the two whole ticks around the mean,
      * for 5 judgements in a row (140 intervals): a hand that fast adds a double click or a longer gap.
      *
@@ -314,14 +289,6 @@ public enum CheckType {
     INVENTORY_WALK_C("InventoryWalk", "C", "walked or jumped while an inventory was open",
             "Walked or jumped with an inventory open: the movement needs keys, which a GUI releases (InvMove).",
             Rule.of(3.0D, 0.05D, 0.0D).mitigates().statistical()),
-    /** A position packet closer to the last one than a 1.8.9 client sends, next to an attack (packet criticals). */
-    CRITICALS_A("Criticals", "A", "position a 1.8.9 client would not send, next to an attack",
-            "Position packet a 1.8.9 client does not send, at a hit.",
-            Rule.standard().mitigates().bans().exact()),
-    /** Back at the height it stood at, in the air, next to an attack (packet criticals). */
-    CRITICALS_B("Criticals", "B", "returned to ground height without landing, next to an attack",
-            "Back at ground height in the air without landing, at a hit.",
-            Rule.standard().mitigates().bans().exact()),
     /**
      * Client ticks slower on the way down after a jump than on the ground while fighting (timer criticals).
      *
@@ -335,10 +302,6 @@ public enum CheckType {
     CRITICALS_D("Criticals", "D", "attack sent while its own movement was held back",
             "Hit sent while movement was held back in the air.",
             Rule.standard().lagSensitive()),
-    /** A critical hit after a hop the prediction proves no 1.8.9 input makes (mini jump, low hop, packet hop). */
-    CRITICALS_E("Criticals", "E", "critical hit after a hop no 1.8.9 input makes",
-            "Critical hit after a mini hop no 1.8.9 key gives (MiniJump, LowHop, packet hop).",
-            Rule.standard().noMitigation()),
     /**
      * Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay).
      *
@@ -720,17 +683,6 @@ public enum CheckType {
     CLIENT_D("Client", "D", "brand does not fit the client (spoofed or tampered)",
             "The brand does not match the client (fake, sent twice, missing).",
             Rule.standard().noMitigation()),
-    /**
-     * Moved sprinting in a tick 1.8.9 stops the sprint before the move: no forward key (OmniSprint, sprinting sideways
-     * or backwards), or food 6 or less (sprint while hungry).
-     *
-     * <p>SprintA: exact (a sprinting tick no forward input explains, or sprinting with food 6 or less): a failure adds
-     * 1, a passed sprinting tick takes 0.02 off; confirmed at 3. margin: blocks beyond the tolerance the closest
-     * forward input may end and still pass. See {@code docs/checks/sprint.md}.
-     */
-    SPRINT_A("Sprint", "A", "sprinted without the forward key or while hungry (OmniSprint)",
-            "Sprinted sideways/backwards (no forward input explains the movement) or with 6 or less food.",
-            Rule.of(3.0D, 0.02D, 0.0D).noMitigation()),
     /** Joined with another protocol than 1.8's through ViaVersion/ViaRewind; only Reach/Hitbox judge it. */
     CLIENT_E("Client", "E", "joined with a version only Reach/Hitbox judge (1.9+)",
             "Joined with a version other than 1.8 (Via): only Reach/Hitbox, Timer, Velocity, KillAura, "
@@ -804,15 +756,6 @@ public enum CheckType {
             "Clicked more than 15 different slots in one second (provisional, log only).",
             Rule.of(3.5D, 0.5D, 0.0D).logOnly().noMitigation()),
     /**
-     * Slot change or drop after an item use or attack in the same tick (silent switch: AutoPot, AutoSoup).
-     *
-     * <p>AutoPotA: a use and a slot change/drop in one tick is impossible for vanilla; a failure weighs 2, the second
-     * is confirmed.
-     */
-    AUTOPOT_A("AutoPot", "A", "switched slot or dropped after using an item in the same tick",
-            "Switched slot or dropped an item in the same tick as a hit or an item use.",
-            Rule.of(2.5D, 0.05D, 0.0D).noMitigation()),
-    /**
      * Rotation that jumps for the tick of an item use and returns to where it was (silent rotation).
      *
      * <p>AutoPotB: margin = degrees allowed between the return and the old rotation; a failure weighs 2, the second is
@@ -856,14 +799,6 @@ public enum CheckType {
     FASTBOW_B("FastBow", "B", "rotation jumped away for a bow release and straight back",
             "The aim jumped away when the bow was released and exactly back (silent bow aimbot), twice.",
             Rule.of(2.5D, 0.5D, 2.0D).noMitigation()),
-    /**
-     * Placed blocks under itself, one level higher each, faster than a jump can rise (Tower).
-     *
-     * <p>TowerA: exact tick count, a failure weighs 2; the second fast level is confirmed. margin = ticks forgiven.
-     */
-    TOWER_A("Tower", "A", "towered up faster than a jump rises",
-            "Placed blocks under itself, one layer higher each time, in fewer ticks than a jump takes.",
-            Rule.of(3.5D, 0.25D, 0.0D).noMitigation()),
     /**
      * Skipped ticks while frames kept running, then made them up faster than normal and hit (TickBase).
      *
@@ -942,7 +877,7 @@ public enum CheckType {
     /** Position sent without moving 0.03 before the 20-tick heartbeat (NoFall/GroundSpoof resends, packet offsets). */
     BADPACKETS_L("BadPackets", "L", "sent a position it had not moved far enough to send",
             "Sent a position without having moved 0.03 block (NoFall, GroundSpoof, packet Criticals).",
-            Rule.standard()),
+            Rule.standard().mitigates()),
     /** Teleport (S08) never answered although a later transaction was (AntiSetback/NoTeleport). */
     BADPACKETS_M("BadPackets", "M", "ignored a teleport (AntiSetback)",
             "Ignored a teleport from the server (AntiSetback/NoTeleport): never answered S08.",

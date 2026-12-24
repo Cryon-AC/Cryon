@@ -101,7 +101,6 @@ public final class StrictnessPolicy {
         java.util.Arrays.fill(t, Double.NaN);
         t[CheckType.TIMER_A.ordinal()] = 15.0D;
         t[CheckType.AUTOCLICKER_A.ordinal()] = 19.0D;
-        t[CheckType.AUTOCLICKER_D.ordinal()] = 0.81D;
         return t;
     }
 }

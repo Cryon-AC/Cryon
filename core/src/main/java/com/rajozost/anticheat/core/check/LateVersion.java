@@ -18,9 +18,9 @@ public final class LateVersion {
 
     private static final Set<String> FAMILIES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "Client", "Crasher", "Timer", "Velocity",
-            "Prediction", "GroundSpoof", "Jump", "Sprint", "Phase",
+            "Prediction", "GroundSpoof", "Jump", "Phase",
             "Wall", "Criticals", "AutoBlock", "BlockHit", "WTap", "HitSelect",
-            "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
+            "Scaffold", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",
             "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastBow",
             "Backtrack", "FakeLag", "Blink", "TickBase", "PingSpoof", "KnockbackDelay", "KnockbackDisplace",

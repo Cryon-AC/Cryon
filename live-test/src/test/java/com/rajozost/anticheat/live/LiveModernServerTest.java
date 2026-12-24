@@ -51,23 +51,22 @@ class LiveModernServerTest {
         // All but one of its targets are off its crosshair, some at the edge of its reach; three hits a click are more
         // clicks than a hand makes, and several in one tick: the shortest gap of every block is 0 (AutoClickerH).
         CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("KillAuraI", "KillAuraM", "HitboxA", "HitboxB",
-                "ReachA", "ReachB", "AutoClickerA", "AutoClickerC", "AutoClickerH", "AutoClickerJ"));
+                "ReachA", "ReachB", "AutoClickerA", "AutoClickerH", "AutoClickerJ"));
         // On its target in a single tick: its turns are fastest in the first one, a hand's build up (AimH).
-        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimH", "AimP"));
-        CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerD", "AutoClickerE", "AutoClickerI"));
+        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraI", "AimH", "AimP"));
+        CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerE", "AutoClickerI"));
         CHEATS.put(ModernClient.Cheat.PLACER, Arrays.asList("InteractF"));
     }
 
     private static final String SESSION = " closed: client protocol (\\d+), (\\d+) of (\\d+) pings answered, median"
             + " (\\d+) us, (\\d+) anomalies, (\\d+) teleports and rotations answered, (\\d+) not, (\\d+) unknown, (\\d+) hits judged";
     /**
-     * A single failure is a problem for a legit client too, except these three: a runner that stops the clients' process
-     * for 200 ms or more can let a client hit before it has read what came meanwhile, as a held view would; 150 clicks of
-     * {@link ModernHand} have no pause and no double click in 0.3 % of its fights; and in about 1 % of them (48 of 5,586
-     * in {@code LiveHumansTest}) one fast turn ends within 0.15 degrees of the other player's centre.
+     * A single failure is a problem for a legit client too, except these two: a runner that stops the clients' process
+     * for 200 ms or more can let a client hit before it has read what came meanwhile, as a held view would; and 150 clicks of
+     * {@link ModernHand} have no pause and no double click in 0.3 % of its fights.
      */
     private static final List<String> CHANCE = Arrays.asList("BacktrackE count=1 confirmed=false",
-            "AutoClickerH count=1 confirmed=false", "KillAuraF count=1 confirmed=false");
+            "AutoClickerH count=1 confirmed=false");
 
     /** {@code failure} holds a check's id, count and confirmation as {@code violations.log} has them. */
     static boolean byChance(String failure) {

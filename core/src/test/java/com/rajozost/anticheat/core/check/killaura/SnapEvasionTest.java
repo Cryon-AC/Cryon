@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Cheap ways around KillAuraF (SnapCheck) and KillAuraG (SilentAimCheck) found in review, and the hands they must not
+ * Cheap ways around KillAuraG (SilentAimCheck) found in review, and the hands they must not
  * catch. Same setup as SnapTest/SilentAimTest: the target stands 2 blocks east of the player at (0.5, 64, 0.5), so yaw
  * -90 faces its centre.
  */
@@ -58,57 +58,9 @@ class SnapEvasionTest {
     }
 
     private String report() {
-        return raised + " F judged " + checks.judged(CheckType.KILLAURA_F) + ", G judged "
+        return raised + " judged "
                 + checks.judged(CheckType.KILLAURA_G);
     }
-
-    // ---- KillAuraF -------------------------------------------------------------------------------------------------
-
-    /** The aura snaps exactly onto the centre, then moves only its pitch by 1.2 degrees (more than the settle). */
-    @Test
-    void snapThenPitchNudgeFailsF() {
-        for (int i = 0; i < 10; i++) {
-            attack(TARGET);
-            tick(ON_TARGET, 0.0F);     // 90 degrees in one tick, exactly onto the centre
-            tick(ON_TARGET, 1.2F);     // yaw stays dead on the centre; only pitch moves
-            tick(0.0F, 0.0F);
-            tick(0.0F, 0.0F);
-        }
-        assertEquals(10, checks.failures(CheckType.KILLAURA_F), report());
-    }
-
-    /** The aura keeps re-aiming at the centre while the player strafes 0.25 b/t (6-7 degrees a tick, no settle). */
-    @Test
-    void snapThatKeepsTrackingWhileStrafingFailsF() {
-        double z = 0.5;
-        for (int i = 0; i < 10; i++) {
-            attack(TARGET);
-            z += 0.25;
-            tickAt(z, aimFrom(z), 0.0F);   // snap onto the exact centre seen from the new eye
-            z += 0.25;
-            tickAt(z, aimFrom(z), 0.0F);   // re-aim at the exact centre: ~6-7 degrees of yaw, no "settle"
-            z -= 0.5;
-            tickAt(z, 0.0F, 0.0F);
-            tickAt(z, 0.0F, 0.0F);
-        }
-        assertEquals(10, checks.failures(CheckType.KILLAURA_F), report());
-    }
-
-    /** Snap exactly onto the centre and hold it, but attack two ticks later. */
-    @Test
-    void snapThenAttackTwoTicksLaterFailsF() {
-        for (int i = 0; i < 10; i++) {
-            tick(ON_TARGET, 0.0F);     // snap, no attack
-            tick(ON_TARGET, 0.0F);     // still on it, no attack yet
-            attack(TARGET);            // vanilla mouse delay: this attack aims with the yaw sent above, on the centre
-            tick(ON_TARGET, 0.0F);
-            tick(0.0F, 0.0F);
-            tick(0.0F, 0.0F);
-        }
-        assertEquals(10, checks.failures(CheckType.KILLAURA_F), report());
-    }
-
-    // ---- KillAuraG -------------------------------------------------------------------------------------------------
 
     /** Silent aim whose server-side rotation lingers one extra tick on the target, 0.3 degrees off its centre. */
     @Test

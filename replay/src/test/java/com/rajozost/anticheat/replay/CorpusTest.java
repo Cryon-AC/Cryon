@@ -27,7 +27,6 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
-import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
@@ -48,7 +47,6 @@ import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
-import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.strictness.StrictnessPolicy;
 import com.rajozost.anticheat.core.strictness.StrictnessSettings;
@@ -113,8 +111,7 @@ class CorpusTest {
      * Rules no corpus trace fails, whatever its label: exact client rules, and cheats nobody recorded (Nuker, Scaffold,
      * AutoBlock, crashers, ...). CriticalsC and D are not among them: lag cheats fail them too.
      */
-    private static final Set<CheckType> NEVER = EnumSet.of(CheckType.CRITICALS_A, CheckType.CRITICALS_B,
-            CheckType.PINGSPOOF_A, CheckType.PINGSPOOF_B, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F,
+    private static final Set<CheckType> NEVER = EnumSet.of(CheckType.PINGSPOOF_A, CheckType.PINGSPOOF_B, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F,
             CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.FASTPLACE_A, CheckType.FASTPLACE_B,
             CheckType.FASTPLACE_C, CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C,
             CheckType.INTERACT_D, CheckType.INTERACT_E, CheckType.BADPACKETS_A, CheckType.BADPACKETS_C,
@@ -127,8 +124,8 @@ class CorpusTest {
             CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B,
             CheckType.NUKER_A, CheckType.NUKER_C, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
             CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
-            CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B,
-            CheckType.AUTOPOT_C, CheckType.FASTBOW_B, CheckType.REFILL_A, CheckType.TOWER_A, CheckType.TICKBASE_A,
+            CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B, CheckType.AUTOPOT_B,
+            CheckType.AUTOPOT_C, CheckType.FASTBOW_B, CheckType.REFILL_A, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C, CheckType.CRASHER_D,
             CheckType.CRASHER_E, CheckType.CRASHER_F);
     /** A recorded cheat client did these by the way: one refills 50 ms after opening. */
@@ -279,14 +276,12 @@ class CorpusTest {
             case "Prediction":
             case "GroundSpoof":
             case "Jump":
-            case "Sprint":
             case "Phase":
             case "Aim":
             case "AutoClicker":
             case "AutoBlock":
             case "Criticals":
             case "Scaffold":
-            case "Tower":
             case "FastPlace":
             case "FastBreak":
             case "AutoTool":
@@ -411,7 +406,6 @@ class CorpusTest {
         AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
         RefillChecks refill = new RefillChecks(cfg, rate);
         FastBowChecks fastBow = new FastBowChecks(cfg, rate);
-        TowerChecks tower = new TowerChecks(cfg, rate);
         TickBaseChecks tickBase = new TickBaseChecks(cfg, rate);
         BacktrackWaitChecks backtrackWait = new BacktrackWaitChecks(cfg, rate);
         BacktrackStepChecks backtrackStep = new BacktrackStepChecks(cfg, rate);
@@ -420,12 +414,11 @@ class CorpusTest {
         WTapChecks wtap = new WTapChecks(cfg, rate);
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, rate);
         VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, rate);
-        // The 1.21.2+ branches of JumpA, InventoryWalkC, SprintA and RefillA/B (keys read before ViaVersion); a trace
+        // The 1.21.2+ branches of JumpA, InventoryWalkC and RefillA/B (keys read before ViaVersion); a trace
         // without keys gives them nothing.
         JumpChecks keyedJump = new JumpChecks(cfg, rate);
         InventoryWalkChecks keyedWalk = new InventoryWalkChecks(cfg, rate);
         ModernRefillChecks modernRefill = new ModernRefillChecks(cfg, rate);
-        SprintChecks keyedSprint = new SprintChecks(cfg, rate);
         InventoryChecks inventory = new InventoryChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
@@ -573,7 +566,6 @@ class CorpusTest {
             ctx.addListeners(autoPot);
             ctx.addListeners(refill);
             ctx.addListeners(fastBow);
-            ctx.addListeners(tower);
             ctx.addListeners(tickBase);
             ctx.addListeners(backtrackWait);
             ctx.addListeners(backtrackStep);
@@ -585,8 +577,6 @@ class CorpusTest {
             ctx.addListeners(keyedJump);
             ctx.addListeners(keyedWalk);
             ctx.addListeners(modernRefill);
-            ctx.addListeners(keyedSprint);
-            ctx.addTickListener((p, nanos) -> keyedSprint.drain(sprintView));
             ctx.addListeners(inventory);
             ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
                 @Override
@@ -659,9 +649,9 @@ class CorpusTest {
                 checks, timer, killAura, lag, velocity, clicker, criticals, knockbackDelay,
                 knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, interact, pingSpoof,
                 knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, packetOrder,
-                autoBlock, stealer, autoPot, refill, fastBow, tower, tickBase, backtrackWait,
+                autoBlock, stealer, autoPot, refill, fastBow, tickBase, backtrackWait,
                 backtrackStep, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,
-                modernRefill, keyedSprint, inventory, blockHit, entityWalls, walls}) {
+                modernRefill, inventory, blockHit, entityWalls, walls}) {
             check.rules(rule -> {
                 failed[rule.type.ordinal()] += rule.failures();
                 raised[rule.type.ordinal()] += rule.violations();
@@ -694,8 +684,7 @@ class CorpusTest {
         assertTrue(killAura.longestFrozenPitchRun() <= 6, "frozen pitch run of " + killAura.longestFrozenPitchRun());
         for (CheckType t : CheckType.values()) {
             boolean never = NEVER.contains(t) || !label.equals("cheat") && NEVER_WITHOUT_CHEAT.contains(t)
-                    || label.equals("legit") && NEVER_LEGIT.contains(t)
-                    || t == CheckType.KILLAURA_F && !expected.contains("KillAuraF");
+                    || label.equals("legit") && NEVER_LEGIT.contains(t);
             if (never) {
                 assertEquals(0, failed[t.ordinal()], t.id() + " failed a trace");
             }

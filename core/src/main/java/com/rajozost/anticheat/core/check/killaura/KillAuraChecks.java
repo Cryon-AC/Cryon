@@ -25,8 +25,7 @@ import java.util.function.Supplier;
 
 /**
  * KillAuraA (packet order), KillAuraD (combat rotations not made by a mouse, see {@link RotationCheck}), KillAuraE
- * (attacks while blocking), KillAuraF (snaps onto a player, see {@link SnapCheck})
- * and KillAuraG (silent aim, see {@link SilentAimCheck}), KillAuraM (several targets within half a second, see
+ * (attacks while blocking), KillAuraG (silent aim, see {@link SilentAimCheck}), KillAuraM (several targets within half a second, see
  * {@link MultiTargetCheck}) for one player. Runs on the player's network thread as both an {@link AttackListener},
  * which collects the attacks of a tick, and a {@link PlayerContext.TickListener}, which judges them once the tick has
  * ended.
@@ -36,7 +35,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
         PlayerContext.InteractListener, PlayerContext.DigListener {
 
     private static final CheckType[] TYPES = {CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E,
-            CheckType.KILLAURA_F, CheckType.KILLAURA_G, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_H,
+            CheckType.KILLAURA_G, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_H,
             CheckType.AIM_M, CheckType.AIM_P};
     private static final int MAX_TICK_ATTACKS = 16;
     private static final int NO_SWING = 1;
@@ -72,7 +71,6 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
     private final SubCheck blocking = new SubCheck(CheckType.KILLAURA_E);
     private final SubCheck interact = new SubCheck(CheckType.KILLAURA_J);
     private final RotationCheck rotation = new RotationCheck();
-    private final SnapCheck snap = new SnapCheck();
     private final TriggerCheck trigger = new TriggerCheck();
     /** KillAuraI on end crystals: created for the first 1.9+ tick. */
     private CrystalRhythmCheck crystals;
@@ -556,7 +554,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
     }
 
     /**
-     * The aim checks (KillAuraD, F, G, M and Aim) for one tick. {@code gap}: the most ticks beyond one since the
+     * The aim checks (KillAuraD, G, M and Aim) for one tick. {@code gap}: the most ticks beyond one since the
      * previous call ({@link TickSpans#tickGap}, 0 for a client that ends every tick with a flying packet). A tick
      * without a flying packet did not turn, so each call's turn is one tick's; the checks count ticks with it, judge
      * what lies within a number of ticks only where it surely does, and join turns into runs of consecutive ticks only
@@ -565,8 +563,6 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
     private void aimTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator, boolean forced,
                          int gap, boolean triggerUnknown, long nanos) {
         rotation.onTick(player, cfg, sink, knownAttack, unknown, forced, gap);
-        // SnapCheck only counts an attack on the player it snapped onto (a tracked one).
-        snap.onTick(player, cfg, targets, count, unknown, forced, gap, sink);
         trigger.onTick(player, cfg, triggerUnknown, forced, digStarted, sink);
         digStarted = false;
         multiTick.onTick(player, cfg, unknown, forced, gap, sink);
@@ -774,8 +770,6 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
                 return blocking;
             case KILLAURA_J:
                 return interact;
-            case KILLAURA_F:
-                return snap.check();
             case KILLAURA_G:
                 return silent.check();
             case KILLAURA_I:
@@ -827,7 +821,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
         return failures;
     }
 
-    /** Events judged: attacks for A, combat rotations for D, turns of 15+ degrees for F. */
+    /** Events judged: attacks for A, combat rotations for D. */
     public long judged(CheckType type) {
         switch (type) {
             case KILLAURA_A:
@@ -838,8 +832,6 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
                 return judgedUseAttacks;
             case KILLAURA_J:
                 return judgedInteracts;
-            case KILLAURA_F:
-                return snap.judged();
             case KILLAURA_G:
                 return silent.judged();
             case KILLAURA_I:

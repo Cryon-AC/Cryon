@@ -43,7 +43,6 @@ import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
@@ -53,7 +52,6 @@ import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
-import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
 
 import org.junit.jupiter.api.Test;
@@ -274,7 +272,6 @@ class ServerLoadTest {
         TraceBlockView wallView;
         MotionView view;
         PhaseChecks phase;
-        SprintChecks sprint;
         PredictionChecks prediction;
         WallChecks walls;
         InteractChecks interact;
@@ -507,9 +504,6 @@ class ServerLoadTest {
         }
         p.wallView.at(now);
         long t0 = System.nanoTime();
-        if (p.sprint != null) {
-            p.sprint.drain(p.view);
-        }
         if (p.phase != null) {
             p.phase.drain(p.wallView, false);
         }
@@ -604,7 +598,6 @@ class ServerLoadTest {
         ctx.addListeners(new AutoPotChecks(CFG, sink));
         ctx.addListeners(new RefillChecks(CFG, sink));
         ctx.addListeners(new FastBowChecks(CFG, sink));
-        ctx.addListeners(new TowerChecks(CFG, sink));
         ctx.addListeners(new HorseJumpChecks(CFG, sink));
         ctx.addListeners(new AntiFireballChecks(CFG, sink));
         ctx.addListeners(new WTapChecks(CFG, sink));
@@ -641,7 +634,6 @@ class ServerLoadTest {
         ctx.addListeners(new ScaffoldChecks(CFG, sink));
         p.interact = new InteractChecks(CFG, sink, EntityWallChecks.Occluders.PACKETS_ONLY);
         ctx.addListeners(p.interact);
-        ctx.addListeners(new TowerChecks(CFG, sink));
         ctx.addListeners(new NukerChecks(CFG, sink));
         ctx.addListeners(new BadPacketsChecks(CFG, sink));
         ctx.addListeners(new PacketOrderChecks(CFG, sink));
@@ -653,8 +645,6 @@ class ServerLoadTest {
         // 1.21.2+ keys; the older releases' traces carry none, so these only cost their listener calls there.
         ctx.addListeners(new JumpChecks(CFG, sink));
         ctx.addListeners(new InventoryWalkChecks(CFG, sink));
-        p.sprint = new SprintChecks(CFG, sink);
-        ctx.addListeners(p.sprint);
     }
 
     /** The platform's half: the world the drains read, and the packets' way in. */

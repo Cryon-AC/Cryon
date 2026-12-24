@@ -95,8 +95,8 @@ final class ConfigMigrations {
             {CheckType.AIM_H, "mitigate", true},
             {"AimI", "mitigate", true},
             {"AimJ", "mitigate", true},
-            {CheckType.KILLAURA_F, "mitigate", true},
-            {CheckType.AUTOCLICKER_D, "mitigate", true},
+            {"KillAuraF", "mitigate", true},
+            {"AutoClickerD", "mitigate", true},
             {CheckType.BACKTRACK_E, "mitigate", true},
             {CheckType.REACH_C, "mitigate", true},
             {"KillAuraK", "mitigate", true},
@@ -119,7 +119,7 @@ final class ConfigMigrations {
             {CheckType.BADPACKETS_K, "decay", 0.05D},
             {CheckType.BADPACKETS_V, "decay", 0.05D},
             // Margin audit 2026-12-22 (docs/research/margin-audit-2026-12-22.md), human model included.
-            {CheckType.AUTOCLICKER_C, "margin", 40.0D},
+            {"AutoClickerC", "margin", 40.0D},
             // TickBase 2026-12-22: a skipped tick is proven with the line's own allowance, a failure is remembered longer.
             {CheckType.TICKBASE_A, "decay", 0.002D},
             {CheckType.TICKBASE_B, "decay", 0.002D},
@@ -137,7 +137,7 @@ final class ConfigMigrations {
             {CheckType.BADPACKETS_B, "mitigate", true},
             {CheckType.BLINK_G, "mitigate", true},
             {CheckType.PINGSPOOF_C, "mitigate", true},
-            {CheckType.AUTOCLICKER_C, "mitigate", true},
+            {"AutoClickerC", "mitigate", true},
             {CheckType.AUTOCLICKER_G, "mitigate", true},
             {CheckType.KILLAURA_D, "ban-vl", 20},
             {CheckType.KILLAURA_D, "ban-weight", 15.0D},
@@ -149,8 +149,8 @@ final class ConfigMigrations {
             {CheckType.CRITICALS_D, "ban-weight", 15.0D},
             {CheckType.BADPACKETS_B, "ban-vl", 20},
             {CheckType.BADPACKETS_B, "ban-weight", 15.0D},
-            {CheckType.AUTOCLICKER_C, "ban-vl", 20},
-            {CheckType.AUTOCLICKER_C, "ban-weight", 15.0D},
+            {"AutoClickerC", "ban-vl", 20},
+            {"AutoClickerC", "ban-weight", 15.0D},
     };
 
     private ConfigMigrations() {

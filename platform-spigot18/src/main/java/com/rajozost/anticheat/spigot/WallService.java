@@ -7,7 +7,6 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.RayShapes;
@@ -323,16 +322,6 @@ final class WallService implements Listener {
     /** The checks that only ask what is around the player: water, a low ceiling. */
     private void drainMotion(Lane lane, Session session, Player online, long now,
                              ConcurrentHashMap<Class<?>, LongAdder[]> perf) {
-        SprintChecks sprint = session.check(SprintChecks.class);
-        if (sprint != null && sprint.hasQueued()) {
-            // SprintA's 1.21.2+ branch (keys): water in the moved box may explain a sprint without forward.
-            long p0 = perf == null ? 0L : System.nanoTime();
-            lane.motionView.use(online, session.blockSync(), now, session.flightNanos());
-            sprint.drain(lane.motionView);
-            if (perf != null) {
-                Perf.detail(perf, SprintChecks.class, System.nanoTime() - p0);
-            }
-        }
         CombatChecks modernCombat = session.modernCombat();
         if (modernCombat != null && modernCombat.hasQueued()) {
             // 1.13+ hits only a swimming client's eye explains: was there water?
