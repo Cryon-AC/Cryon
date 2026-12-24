@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class BeamGeometryTest {
+class BeamWallsTest {
 
     private final Set<Long> solid = new HashSet<>();
     private final BlockView view = (x, y, z, acked) -> solid.contains(key(x, y, z));
@@ -49,12 +49,12 @@ class BeamGeometryTest {
     }
 
     private WallGeometry.Proof prove(double[] eye, double[] target, double[] dir) {
-        return WallGeometry.prove(eye, target, (e, part) -> BeamGeometry.blockingPlane(e, part, dir, view, 0L), true,
+        return WallGeometry.prove(eye, target, new BlockWalls(dir, view, 0L), true,
                 new WallGeometry.Scratch());
     }
 
     private WallGeometry.Proof proveAll(double[] eye, double[] target) {
-        return WallGeometry.prove(eye, target, (e, part) -> WallGeometry.blockingPlane(e, part, view, 0L), true,
+        return WallGeometry.prove(eye, target, new BlockWalls(null, view, 0L), true,
                 new WallGeometry.Scratch());
     }
 
@@ -74,10 +74,10 @@ class BeamGeometryTest {
             double[] eye = {far, 65.6, 0.0, far + 0.002, 65.62, 0.002};
             double[] dir = {far > 0 ? -1.0D : 1.0D, 0.0D, 0.0D};
             org.junit.jupiter.api.Assertions.assertEquals(WallGeometry.NONE,
-                    BeamGeometry.blockingPlane(eye, target, dir, (x, y, z, acked) -> {
+                    new BlockWalls(dir, (x, y, z, acked) -> {
                         calls[0]++;
                         return false;
-                    }, 0L));
+                    }, 0L).block(eye, target));
             org.junit.jupiter.api.Assertions.assertTrue(calls[0] < 100_000, far + ": " + calls[0] + " lookups");
         }
     }
@@ -92,7 +92,7 @@ class BeamGeometryTest {
         assertNull(proveAll(eye, target));
         WallGeometry.Proof proof = prove(eye, target, aim(eye, -24.3125, 61, -1.3125));
         assertNotNull(proof);
-        assertTrue(BeamGeometry.holds(eye, proof, aim(eye, -24.3125, 61, -1.3125), view, 0L));
+        assertTrue(new BlockWalls(aim(eye, -24.3125, 61, -1.3125), view, 0L).holds(eye, proof));
     }
 
     @Test
@@ -126,7 +126,7 @@ class BeamGeometryTest {
         WallGeometry.Proof proof = prove(eye, target, dir);
         assertNotNull(proof);
         solid.remove(key(2, 65, 0));
-        assertTrue(!BeamGeometry.holds(eye, proof, dir, view, 0L));
+        assertTrue(!new BlockWalls(dir, view, 0L).holds(eye, proof));
     }
 
     /**

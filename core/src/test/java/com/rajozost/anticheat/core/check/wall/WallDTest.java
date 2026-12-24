@@ -89,11 +89,11 @@ class WallDTest {
         attack(TARGET);
         attack(TARGET);
         drain();
-        assertEquals(2, checks.judged());
+        assertEquals(2, checks.judged(CheckType.WALL_A));
         assertEquals(0, checks.failures());
-        assertEquals(0, checks.beamFailures());
-        assertEquals(2, checks.shapeJudged());
-        assertEquals(2, checks.shapeFailures());
+        assertEquals(0, checks.failures(CheckType.WALL_C));
+        assertEquals(2, checks.judged(CheckType.WALL_D));
+        assertEquals(2, checks.failures(CheckType.WALL_D));
         assertEquals(CheckType.WALL_D, raised.get(0).check);
         // The fence posts' near face.
         assertTrue(raised.get(0).detail.contains("x=2 (+) at 0.375"), raised.get(0).detail);
@@ -109,7 +109,7 @@ class WallDTest {
         row(-3, 4, 30 << 4);
         attack(TARGET);
         drain();
-        assertEquals(2, checks.shapeFailures());
+        assertEquals(2, checks.failures(CheckType.WALL_D));
     }
 
     @Test
@@ -118,7 +118,7 @@ class WallDTest {
         world.set(2, 65, 0, 64 << 4 | 8);
         attack(TARGET);
         drain();
-        assertEquals(1, checks.shapeFailures());
+        assertEquals(1, checks.failures(CheckType.WALL_D));
     }
 
     @Test
@@ -131,7 +131,7 @@ class WallDTest {
         }
         attack(TARGET);
         drain();
-        assertEquals(2, checks.shapeJudged());
+        assertEquals(2, checks.judged(CheckType.WALL_D));
         assertTrue(raised.isEmpty(), raised.toString());
     }
 
@@ -141,7 +141,7 @@ class WallDTest {
         attack(TARGET);
         drain();
         assertEquals(1, checks.failures());
-        assertEquals(0, checks.shapeJudged());
+        assertEquals(0, checks.judged(CheckType.WALL_D));
         assertEquals(1, raised.size());
         assertEquals(CheckType.WALL_A, raised.get(0).check);
     }
@@ -153,7 +153,7 @@ class WallDTest {
         lookAt(3.5, 0.6);
         attack(PEEKING_TARGET);
         drain();
-        assertEquals(1, checks.shapeFailures(), raised.toString());
+        assertEquals(1, checks.failures(CheckType.WALL_D), raised.toString());
         assertTrue(raised.get(0).detail.contains("along the look"), raised.get(0).detail);
     }
 
@@ -163,7 +163,7 @@ class WallDTest {
         lookAt(3.5, 1.1);
         attack(PEEKING_TARGET);
         drain();
-        assertEquals(1, checks.shapeJudged());
+        assertEquals(1, checks.judged(CheckType.WALL_D));
         assertTrue(raised.isEmpty(), raised.toString());
     }
 
@@ -185,7 +185,7 @@ class WallDTest {
         world.set(2, 64, 0, 0);
         world.set(2, 65, 0, 0);
         checks.drain(world, at + 50 * MS, WallChecks.NEVER, ++mark, mark);
-        assertEquals(1, checks.shapeJudged());
+        assertEquals(1, checks.judged(CheckType.WALL_D));
         assertTrue(raised.isEmpty());
     }
 
@@ -195,7 +195,7 @@ class WallDTest {
         row(-3, 4, 85 << 4);
         attack(TARGET);
         drain();
-        assertEquals(0, checks.shapeJudged());
+        assertEquals(0, checks.judged(CheckType.WALL_D));
         assertTrue(raised.isEmpty());
     }
 

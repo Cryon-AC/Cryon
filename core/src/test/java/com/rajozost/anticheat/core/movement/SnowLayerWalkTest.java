@@ -32,7 +32,7 @@ class SnowLayerWalkTest {
         long[] acked = {0};
         BlockSync.WorldStates world = (x, y, z) -> x == 0 ? STONE : z < 4 ? y < Y ? STONE : 0
                 : y < Y ? below : y == Y ? at : 0;
-        BlockStates seen = (x, y, z) -> sync.clientState(x, y, z, world.state(x, y, z), acked[0], now[0], now[0]);
+        BlockStates seen = (x, y, z) -> sync.clientState(x, y, z, world.state(x, y, z), null, acked[0], now[0], now[0]);
         BlockStates cheat = (x, y, z) -> x == 0 || y == Y - 1 ? STONE : 0;
         PlayerPhysics p = new PlayerPhysics();
         p.x = 2.5D;

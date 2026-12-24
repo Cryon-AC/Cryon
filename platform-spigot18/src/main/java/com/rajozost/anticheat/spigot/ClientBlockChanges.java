@@ -80,7 +80,7 @@ final class ClientBlockChanges {
                 sync.blockClicked(x, y + 1, z, BlockSync.ACTIVATE_NONE, sent, now, acked);
                 // Data 0: a simple block's box does not depend on its data.
                 sync.blockPlaced(x, y, z, held << 4, here, sent, now, acked);
-                sync.blockPlaced(ex, ey, ez, held << 4, sent, now, acked);
+                sync.blockPlaced(ex, ey, ez, held << 4, BlockSync.ACTIVATE_NONE, sent, now, acked);
                 return;
             }
             if (held == SNOW_LAYER) {
