@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.MouseStep;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.util.Angles;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Intersections;
 
@@ -288,7 +289,7 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
         // the first one further back that is not near the yaw of the hit.
         int hold = 1;
         while (hold < historyCount && usable[slot(hold + 1)]
-                && Math.abs(wrap(yaws[slot(hold + 1)] - attackYaw)) <= HOLD_TOLERANCE) {
+                && Math.abs(Angles.wrap(yaws[slot(hold + 1)] - attackYaw)) <= HOLD_TOLERANCE) {
             hold++;
         }
         // In ticks: a client that skips idle ticks may have held the turned yaw in ticks it did not send.
@@ -311,18 +312,18 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
             return;
         }
         float beforeYaw = yaws[slot(hold + 1)];
-        double out = wrap(attackYaw - beforeYaw);
-        double back = wrap(yaw - attackYaw);
+        double out = Angles.wrap(attackYaw - beforeYaw);
+        double back = Angles.wrap(yaw - attackYaw);
         // Away and back again: a small net turn (180 deg each way wraps to the same sign).
         double flick = Math.min(Math.abs(out), Math.abs(back));
-        double net = Math.abs(wrap(yaw - beforeYaw));
+        double net = Math.abs(Angles.wrap(yaw - beforeYaw));
         boolean returned = net <= RETURN_SHARE * flick;
         judged++;
         // KnockbackDisplaceC: the same flick over its own (longer) hold, made of an angle no mouse turned.
         float beforeC = yaws[slot(holdC + 1)];
-        double outC = wrap(attackYaw - beforeC);
+        double outC = Angles.wrap(attackYaw - beforeC);
         double flickC = Math.min(Math.abs(outC), Math.abs(back));
-        boolean returnedC = Math.abs(wrap(yaw - beforeC)) <= RETURN_SHARE * flickC;
+        boolean returnedC = Math.abs(Angles.wrap(yaw - beforeC)) <= RETURN_SHARE * flickC;
         // Armed: no small turn off the steps in the ARM_TICKS ticks before the jump away (no smoothed camera, zoom or
         // aim assist). Bit j of offMask is the turn that ended j + 1 ticks ago; the jump away ended holdC ticks ago.
         boolean armed = ((offMask >>> holdC) & ARM_MASK) == 0L;
@@ -353,20 +354,9 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
             double weight = 1.0D + Math.min(1.0D, (f - s.margin) / FULL_WEIGHT_DEGREES);
             check.failWeighted(player, s, sink, weight, f, String.format("hit %d with the yaw turned %.1f deg "
                             + "away%s and %.1f deg back (net %.1f), only for the hit%s", target, o,
-                    h == 1 ? "" : " for " + h + " ticks", back, Math.abs(wrap(yaw - yaws[slot(h + 1)])),
+                    h == 1 ? "" : " for " + h + " ticks", back, Math.abs(Angles.wrap(yaw - yaws[slot(h + 1)])),
                     c ? String.format(", not whole mouse steps of %.5f deg", step()) : ""));
         }
-    }
-
-    /** Wraps an angle difference into [-180, 180). */
-    static double wrap(double degrees) {
-        double d = degrees % 360.0D;
-        if (d >= 180.0D) {
-            d -= 360.0D;
-        } else if (d < -180.0D) {
-            d += 360.0D;
-        }
-        return d;
     }
 
     /** Ticks with a hit whose flick could be judged. */

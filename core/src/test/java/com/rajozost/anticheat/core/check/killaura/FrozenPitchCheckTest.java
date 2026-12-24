@@ -153,7 +153,7 @@ class FrozenPitchCheckTest {
             });
         }
         assertEquals(0.0D, checks.mouseStep(), "no calm step");
-        assertEquals(0.15D, checks.frozenPitchFallbackStep(), 1e-6D);
+        assertEquals(0.15D, checks.frozenPitch().fallbackStep(), 1e-6D);
         strafe(25, () -> yaw = bearing(1.0D));
         assertEquals(1, failures(), "24 tracking ticks with the fight's own step");
     }
@@ -309,7 +309,7 @@ class FrozenPitchCheckTest {
                 assertEquals(0, r.checks.failures(CheckType.AIM_P), p + " seed " + seed + ": longest "
                         + r.checks.longestFrozenPitchRun());
                 longest = Math.max(longest, r.checks.longestFrozenPitchRun());
-                judged += r.checks.judgedFrozenPitchRuns();
+                judged += r.checks.frozenPitch().judged();
             }
             out.append(String.format("  %-34s %4d  %d%n", p, judged, longest));
         }

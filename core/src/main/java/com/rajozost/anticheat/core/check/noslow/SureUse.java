@@ -8,14 +8,14 @@ import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 
 /**
- * The item the client surely uses in a tick (PredictionA; KillAuraE and KillAuraJ of 1.9+ clients): a use it
- * sent ({@code C08}) that no packet of either side may have ended. Network thread, fed by the check's own
- * {@link PlayerContext.ItemUseListener} calls.
+ * The item the client surely uses in a tick (PredictionA, KillAuraE and KillAuraJ): a use it sent ({@code C08}) that
+ * no packet of either side may have ended. Network thread, fed by the check's own {@link PlayerContext.ItemUseListener}
+ * calls.
  *
- * <p>1.9+: ViaVersion turns bit 0x10 of the player's own flag byte into the hand state
- * ({@code EntityPacketRewriter1_9.handleEntityData}), and the client starts or stops its item use by it
- * ({@code LocalPlayer.onSyncedDataUpdated}). The flag byte of a release reaches a client that already draws again, ends
- * that draw, and the one for the new draw starts it again: only the latter makes the use sure. A sword block of a client
+ * <p>1.9+: ViaVersion turns bit 0x10 of the player's own flag byte into the hand state ({@code
+ * EntityPacketRewriter1_9.handleEntityData}), and the client starts or stops its item use by it ({@code
+ * LocalPlayer.onSyncedDataUpdated}). The flag byte of a release reaches a client that already draws again, ends that
+ * draw, and the one for the new draw starts it again: only the latter makes the use sure. A sword block of a client
  * whose sword does not block (1.9-1.21.3: ViaVersion's shield in the off hand, if any) is sure from that byte on too: a
  * client that uses nothing then starts to use the sword itself, with the same slowdown.
  *
@@ -31,7 +31,7 @@ public final class SureUse {
      * still uses it: the server handles the packet in the tick that wrote that transaction at the earliest, finishes
      * 32 ticks later and only then writes {@code S19}, after the 31st transaction (one per tick, often more).
      */
-    static final int CONSUME_TRANSACTIONS = 30;
+    public static final int CONSUME_TRANSACTIONS = 30;
     /** A pick block click (middle button) right after the use click of its tick is taken once in this many ticks. */
     static final int PICK_TICKS = 40;
 
@@ -229,7 +229,8 @@ public final class SureUse {
         return judged(kind) ? kind : endingKind;
     }
 
-    static boolean judged(int kind) {
+    /** An item whose use lasts: a sword block, a bow, food or a potion. */
+    public static boolean judged(int kind) {
         return kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW
                 || kind == ConnectionEvents.USE_CONSUME;
     }

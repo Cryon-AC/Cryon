@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.util.Angles;
 
 import java.util.Random;
 
@@ -1644,7 +1645,7 @@ public final class MovementSimulation {
         double best = Double.MAX_VALUE;
         for (int keys = 0; keys < 9; keys++) {
             double off = keys == 4 ? Double.MAX_VALUE
-                    : Math.abs(MoveFixTracker.wrap(MoveFixTracker.keyAngle(keys / 3 - 1, keys % 3 - 1) - angle));
+                    : Math.abs(Angles.wrap(MoveFixTracker.keyAngle(keys / 3 - 1, keys % 3 - 1) - angle));
             if (off < best) {
                 best = off;
                 nearest = keys;

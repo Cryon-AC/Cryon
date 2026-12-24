@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.Violation;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +29,9 @@ class TurnSpeedTest {
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
-    private final TurnSpeedCheck check = new TurnSpeedCheck();
+    private final SubCheck rule = new SubCheck(CheckType.AIM_H, CheckConfig::defaults, raised::add);
+    private final TurnSpeedCheck check = new TurnSpeedCheck(rule);
+    private AimTick aim = AimTick.first();
     private final Random random = new Random(5);
     private int attacked = -1;
     private long now = TICK;
@@ -37,7 +40,8 @@ class TurnSpeedTest {
 
     TurnSpeedTest() {
         ctx.addTickListener((player, nanos) -> {
-            check.onTick(player, CheckConfig.defaults().get(CheckType.AIM_H), attacked, false, false, 0, raised::add);
+            aim = aim.next(player, nanos, 0, false, attacked >= 0, attacked, -1);
+            check.onTick(aim);
             attacked = -1;
         });
         ctx.serverJoinGame(0, 1);
@@ -76,7 +80,7 @@ class TurnSpeedTest {
     @Test
     void handThatFlicksPasses() {
         fight(200, left -> left * (0.1D + 0.15D * random.nextDouble()));
-        assertTrue(check.judged() > 20, "judged: " + check.judged());
+        assertTrue(rule.judged > 20, "judged: " + rule.judged);
         assertEquals(0, raised.size(), raised.toString());
     }
 
@@ -111,6 +115,6 @@ class TurnSpeedTest {
             yaw += 3.0F + random.nextFloat();
             tick();
         }
-        assertEquals(0, check.judged());
+        assertEquals(0, rule.judged);
     }
 }

@@ -3,12 +3,13 @@ package com.rajozost.anticheat.core.check;
 import com.rajozost.anticheat.core.PlayerContext;
 
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Buffer and counters of one check for one player, with the rules of {@link CheckSettings}: a failure adds its weight
- * ({@code 1 + min(1, magnitude / 0.25)} unless the check gives its own), the buffer is capped at
- * {@code 2 * threshold}, a pass removes {@code decay}, every failure is reported (unless it fails quietly) and it is
- * confirmed once the buffer reaches the threshold. Every check keeps its buffers here, so the rules live in one place. Not thread-safe; each
+ * ({@code 1 + min(1, magnitude / 0.25)} unless the check gives its own), the buffer is capped at {@code 2 * threshold},
+ * a pass removes {@code decay}, every failure is reported (unless it fails quietly) and it is confirmed once the buffer
+ * reaches the threshold. Every check keeps its buffers here, so the rules live in one place. Not thread-safe; each
  * instance is used by one thread.
  */
 public final class SubCheck {
@@ -17,29 +18,78 @@ public final class SubCheck {
     public static final double FULL_WEIGHT_AT = 0.25D;
 
     public final CheckType type;
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
+    /** Events the rule judged, whatever came of it (tests and trace statistics); the rule counts them itself. */
+    public long judged;
     private double buffer;
     private int violations;
     private long failures;
     private int quietConfirmations;
 
+    /** A rule whose family passes the settings and the sink with every call. */
     public SubCheck(CheckType type) {
+        this(type, null, null);
+    }
+
+    /** A rule that knows its settings and where its violations go. */
+    public SubCheck(CheckType type, Supplier<CheckConfig> config, ViolationSink sink) {
         this.type = type;
+        this.config = config;
+        this.sink = sink;
     }
 
     /** One sub-check per type, in order. */
     public static SubCheck[] of(CheckType... types) {
+        return of(null, null, types);
+    }
+
+    static SubCheck[] of(Supplier<CheckConfig> config, ViolationSink sink, CheckType... types) {
         SubCheck[] checks = new SubCheck[types.length];
         for (int i = 0; i < types.length; i++) {
-            checks[i] = new SubCheck(types[i]);
+            checks[i] = new SubCheck(types[i], config, sink);
         }
         return checks;
     }
 
+    public CheckSettings settings() {
+        return config.get().get(type);
+    }
+
+    public void pass() {
+        pass(settings());
+    }
+
+    /** A failure of a rule that knows its settings; nothing while it is off. */
+    public void fail(PlayerContext player, double magnitude, String detail) {
+        CheckSettings s = settings();
+        if (s.enabled) {
+            fail(player, s, sink, magnitude, detail);
+        }
+    }
+
+    /** As {@link #fail(PlayerContext, double, String)}, with the rule's own weight. */
+    public void failWeighted(PlayerContext player, double weight, double magnitude, String detail) {
+        CheckSettings s = settings();
+        if (s.enabled) {
+            failWeighted(player, s, sink, weight, magnitude, detail);
+        }
+    }
+
+    /** A failure whose report waits, for {@link #report(Violation)} or {@link #drop}. */
+    public Violation failDeferred(PlayerContext player, double weight, double magnitude, String detail) {
+        return failDeferred(player, settings(), weight, magnitude, detail);
+    }
+
+    public void report(Violation v) {
+        report(sink, v);
+    }
+
     /**
      * Adds a failure's weight, capped at twice the threshold. A NaN weight (a NaN magnitude, or 0/0 in a check's own
-     * math) counts as a full failure (2, the most {@link #fail} gives): added as is it would make the buffer NaN for the
-     * rest of the session, and a NaN buffer never reaches the threshold. A negative weight counts as 0: a failure never
-     * lowers the buffer (minus infinity would leave it there for the rest of the session).
+     * math) counts as a full failure (2, the most {@link #fail} gives): added as is it would make the buffer NaN for
+     * the rest of the session, and a NaN buffer never reaches the threshold. A negative weight counts as 0: a failure
+     * never lowers the buffer (minus infinity would leave it there for the rest of the session).
      */
     private void add(CheckSettings s, double weight) {
         buffer = Math.min(2.0D * s.threshold, buffer + (weight == weight ? Math.max(0.0D, weight) : 2.0D));

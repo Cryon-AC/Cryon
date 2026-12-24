@@ -224,8 +224,7 @@ class ModernUseAttackTest {
             assertTrue(InteractVector.madeUp(protocol, Float.NaN, 1F, 0F, true), "no number");
         }
         assertFalse(InteractVector.madeUp(Protocols.V1_21_11, 0.1F, 1.6F, 0.1F, false), "a crouching player's top, grown");
-        assertEquals(InteractVector.madeUp(0.3F, 1.2F, 0.1F, false),
-                InteractVector.madeUp(Protocols.V1_8, 0.3F, 1.2F, 0.1F, false), "1.8's box is 0.1 larger");
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, 0.3F, 1.2F, 0.1F, false), "1.8's box is 0.1 larger");
     }
 
     /** A modern server tells pose and scale: the point lies on the surface of exactly that box. */
