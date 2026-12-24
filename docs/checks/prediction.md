@@ -139,6 +139,11 @@ The client changes blocks before the server answers, and the server may refuse (
 send the old block back. From 2026-11-19 every such block is unsettled (not judged, see `BlockSync`) from the moment
 the packet arrives until the server's answer has been processed, whatever checks are on:
 
+From 2026-12-24 the answer ends that (#557): once the client has handled a block change that was sent after its last click
+or dig on the block, it holds what that change carried, whatever it had done before (`BlockRecord.answered`). Before, a
+block clicked with an item whose placement is not followed (a ladder, slab or fence), or changed by a command, stayed
+unknown for 3 seconds. Not for 1.19+ clients (below), and only while the world still holds that state.
+
 - Digging (`C07` start, cancel, finish): the client sets the block to air at the instant break or at the finish. A
   cobweb broken while standing in it is air on the client at once; if WorldGuard cancels, the server sends the web
   back and the client is caught again when it processes that. **From 2026-11-19 (second PR) these ticks are judged

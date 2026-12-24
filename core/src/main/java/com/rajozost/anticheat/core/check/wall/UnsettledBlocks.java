@@ -57,6 +57,10 @@ final class UnsettledBlocks {
         if (world < 0) {
             return -1;
         }
+        // A 1.19+ client keeps its own change past the block packets, until the answer to its action.
+        if (held == 0 && b.answered(world, ackedSequence, tickNanos)) {
+            return world;
+        }
         if ((flags & SNOW_LAYER) != 0 && ((flags & CLICK_ONLY) != 0 || b.elapsed(ackedSequence, now))) {
             return DoorClicks.wetOrVine(world) && tickNanos - b.firstDig >= 0
                     ? BlockStates.either(DoorClicks.SNOW << 4, world) : world;
