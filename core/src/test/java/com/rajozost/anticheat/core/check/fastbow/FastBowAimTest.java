@@ -27,9 +27,7 @@ class FastBowAimTest {
     private float pitch = 5F;
 
     FastBowAimTest() {
-        ctx.addItemUseListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addFlagListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverGameMode(0, 0);
         // The client has processed the join (its new player's rotation) once it answers a transaction after it.

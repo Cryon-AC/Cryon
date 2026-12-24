@@ -100,11 +100,9 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
         this.key = key;
         this.dir = dir;
         // One thread, a short queue: reports beyond it are refused rather than held in memory.
-        this.worker = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(4), r -> {
-            Thread t = new Thread(r, "Cryon-reports");
-            t.setDaemon(true);
-            return t;
-        }, (r, e) -> plugin.getLogger().warning("Report: too many reports at once; one was dropped."));
+        this.worker = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(4),
+                Background.daemon("Cryon-reports"),
+                (r, e) -> plugin.getLogger().warning("Report: too many reports at once; one was dropped."));
         worker.allowCoreThreadTimeOut(true);
         sessions.onRemove(this::detach);
     }

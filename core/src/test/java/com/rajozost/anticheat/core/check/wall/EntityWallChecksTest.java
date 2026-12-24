@@ -52,8 +52,7 @@ class EntityWallChecksTest {
     private float pitch;
 
     EntityWallChecksTest() {
-        ctx.addAttackListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(now, 1);
         ctx.serverPlayerPosLook(now, 0.5, 64, 0.5, -90F, 0F, 0);
         ctx.clientFlying(now += MS, true, 0.5, 64, 0.5, true, -90F, 0F, false);

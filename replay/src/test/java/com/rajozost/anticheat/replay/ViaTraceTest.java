@@ -110,10 +110,8 @@ class ViaTraceTest {
                     v -> failed.merge(v.check, 1, Integer::sum));
             VelocityHitChecks hits = new VelocityHitChecks(CheckConfig::defaults,
                     v -> failed.merge(v.check, 1, Integer::sum));
-            ctx.addTickListener(timer);
-            ctx.addTeleportAnswerListener(timer);
-            ctx.addTickListener(velocity);
-            ctx.addMotionListener(velocity);
+            ctx.addListeners(timer);
+            ctx.addListeners(velocity);
             ctx.addTickListener((p, nanos) -> {
                 info[0]++;
                 info[1] = p.protocol();
@@ -261,12 +259,7 @@ class ViaTraceTest {
                     world.position(p.self().x(), p.self().y(), p.self().z(), p.self().onGround());
                 }
             });
-            ctx.addTickListener(prediction);
-            ctx.addMotionListener(prediction);
-            ctx.addItemUseListener(prediction);
-            ctx.addAttackListener(prediction);
-            ctx.addFlagListener(prediction);
-            ctx.addHealthListener(prediction);
+            ctx.addListeners(prediction);
             ctx.addTickListener((p, nanos) -> prediction.drain(world));
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
                 @Override

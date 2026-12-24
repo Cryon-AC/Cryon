@@ -101,10 +101,7 @@ class TeleportMotionTest {
     private int setbacks;
 
     TeleportMotionTest() {
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addHealthListener(checks);
+        ctx.addListeners(checks);
         ctx.addTickListener(new TimerChecks(() -> config, v -> timerFailures++));
         ctx.addTickListener((pc, n) -> checks.drain(world));
         ctx.serverJoinGame(0L, 1);

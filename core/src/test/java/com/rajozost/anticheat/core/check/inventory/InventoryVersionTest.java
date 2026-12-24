@@ -21,8 +21,7 @@ class InventoryVersionTest {
     private double x;
 
     private void join(int protocol) {
-        ctx.addTickListener(checks);
-        ctx.addWindowListener(checks);
+        ctx.addListeners(checks);
         ctx.clientVersion(0, protocol);
     }
 

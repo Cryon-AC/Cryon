@@ -33,10 +33,7 @@ class SprintHungerTest {
     private short id = -1;
 
     SprintHungerTest() {
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addHealthListener(checks);
+        ctx.addListeners(checks);
         ctx.addTickListener((p, n) -> checks.drain(world));
         ctx.serverJoinGame(0L, 1);
     }

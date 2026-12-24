@@ -28,10 +28,7 @@ class ChestStealerVersionTest {
     private double x = 0.5;
 
     private void join(int protocol) {
-        ctx.addWindowListener(checks);
-        ctx.addTransactionListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addPlaceListener(checks);
+        ctx.addListeners(checks);
         ctx.clientVersion(0, protocol);
         ctx.serverJoinGame(0, 1);
         ctx.serverGameMode(0, 0);

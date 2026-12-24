@@ -251,7 +251,8 @@ class TeleportHandlingTest {
     @Test
     void legacyClientAnswerOnGroundWithRawRotationAndRoundedYIsMatched() {
         List<float[]> answers = new ArrayList<>();
-        ctx.addTeleportAnswerListener((p, nanos, judged, matched, yaw, pitch, expectedYaw, expectedPitch, flags) ->
+        ctx.addListeners((PlayerContext.TeleportAnswerListener)
+                (p, nanos, judged, matched, yaw, pitch, expectedYaw, expectedPitch, flags) ->
                 answers.add(new float[]{matched ? 1 : 0, yaw}));
         ctx.clientVersion(0, 5);
         double y = 63.04433091461737;

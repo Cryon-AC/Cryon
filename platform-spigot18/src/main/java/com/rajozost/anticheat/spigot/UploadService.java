@@ -164,11 +164,7 @@ final class UploadService {
         this.replays = replays;
         this.telemetry = telemetry;
         this.indexFile = new File(dataDir, INDEX);
-        this.thread = new ScheduledThreadPoolExecutor(1, r -> {
-            Thread t = new Thread(r, "Cryon-upload");
-            t.setDaemon(true);
-            return t;
-        });
+        this.thread = new ScheduledThreadPoolExecutor(1, Background.daemon("Cryon-upload"));
         thread.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }
 

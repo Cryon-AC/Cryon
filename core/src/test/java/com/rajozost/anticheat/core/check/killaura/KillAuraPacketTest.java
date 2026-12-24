@@ -33,11 +33,7 @@ class KillAuraPacketTest {
     private short nextTransaction = -3;
 
     KillAuraPacketTest() {
-        ctx.addAttackListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addDigListener(checks);
-        ctx.addPlaceListener(checks);
-        ctx.addItemUseListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverPlayerPosLook(0, 0.5, 64, 0.5, -90F, 0F, 0);
         ctx.clientFlying(1, true, 0.5, 64, 0.5, true, -90F, 0F, false);

@@ -25,11 +25,7 @@ class PacketOrderChecksTest {
     private long t = 10 * MS;
 
     PacketOrderChecksTest() {
-        ctx.addDigListener(checks);
-        ctx.addPlaceListener(checks);
-        ctx.addInteractListener(checks);
-        ctx.addFlagListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverTransaction(1, 0, (short) -1, false);
         ctx.clientTransaction(2, 0, (short) -1, true); // it has processed the join

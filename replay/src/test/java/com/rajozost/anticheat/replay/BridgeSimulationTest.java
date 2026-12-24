@@ -81,21 +81,11 @@ class BridgeSimulationTest {
         TraceWorld world = new TraceWorld();
         world.depthStrider = 0;
         PlayerContext ctx = new PlayerContext(new UUID(0, seed), "sim");
-        ctx.addTickListener(prediction);
-        ctx.addMotionListener(prediction);
-        ctx.addItemUseListener(prediction);
-        ctx.addAttackListener(prediction);
-        ctx.addFlagListener(prediction);
-        ctx.addHealthListener(prediction);
+        ctx.addListeners(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
-        ctx.addPlaceListener(scaffold);
-        ctx.addTickListener(scaffold);
-        ctx.addPlaceListener(tower);
-        ctx.addTickListener(tower);
-        ctx.addMotionListener(tower);
-        ctx.addPlaceListener(fastPlace);
-        ctx.addTickListener(fastPlace);
-        ctx.addItemUseListener(fastPlace);
+        ctx.addListeners(scaffold);
+        ctx.addListeners(tower);
+        ctx.addListeners(fastPlace);
         BridgeSimulation replay = new BridgeSimulation(seed, TICKS, technique,
                 new ConnectionEventsTee(ctx,
                         RedTeam.ownPlacements(world)));

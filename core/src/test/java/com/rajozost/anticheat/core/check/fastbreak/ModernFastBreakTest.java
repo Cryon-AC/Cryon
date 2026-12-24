@@ -36,9 +36,7 @@ class ModernFastBreakTest {
     private int nextX;
 
     ModernFastBreakTest() {
-        ctx.addDigListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0L, 1);
     }
 

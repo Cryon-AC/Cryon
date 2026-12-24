@@ -52,8 +52,7 @@ class ModernScaffoldAttackTest {
 
     private void join(int protocol) {
         ctx.serverJoinGame(0L, 1);
-        ctx.addPlaceListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.clientVersion(0L, protocol);
         nanos = time + DELAY;
         ctx.clientFlying(nanos, true, px, 64.0D, 0.5D, true, 0, 0, true);

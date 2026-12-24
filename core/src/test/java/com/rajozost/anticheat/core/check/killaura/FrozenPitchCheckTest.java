@@ -41,8 +41,7 @@ class FrozenPitchCheckTest {
     private static final float F1 = 0.5F * 0.5F * 0.5F * 8.0F;
 
     FrozenPitchCheckTest() {
-        ctx.addAttackListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
         ctx.serverTransaction(2, 0, (short) -1, false);
@@ -241,8 +240,7 @@ class FrozenPitchCheckTest {
                     firstConfirm = now[0] / 1e9;
                 }
             });
-            ctx.addAttackListener(checks);
-            ctx.addTickListener(checks);
+            ctx.addListeners(checks);
             new KillAuraSimulation(p, seed).run(ctx);
         }
     }

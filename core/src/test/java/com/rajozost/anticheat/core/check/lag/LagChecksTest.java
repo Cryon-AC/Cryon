@@ -146,10 +146,7 @@ class LagChecksTest {
                     reportedBlinkF++;
                 }
             });
-            ctx.addAttackListener(checks);
-            ctx.addTickListener(checks);
-            ctx.addTransactionListener(checks);
-            ctx.addKeepAliveListener(checks);
+            ctx.addListeners(checks);
             // The player fights another player the client was sent (an attack on an unknown id is not a fight).
             ctx.serverSpawnPlayer(0L, 7, 0, 64 * 32, 64);
             for (long[] e : events) {
@@ -609,10 +606,7 @@ class LagChecksTest {
         events.sort(Comparator.<long[]>comparingLong(e -> e[0]).thenComparingLong(e -> e[1]));
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         LagChecks checks = new LagChecks(CheckConfig::defaults, v -> { });
-        ctx.addAttackListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addTransactionListener(checks);
-        ctx.addKeepAliveListener(checks);
+        ctx.addListeners(checks);
         for (long[] e : events) {
             long nanos = e[0] * MS;
             if (e[1] == 0) {

@@ -48,14 +48,9 @@ class ScaffoldFaceSpoofTest {
     private long t;
 
     ScaffoldFaceSpoofTest() {
-        player.addPlaceListener(scaffold);
-        player.addTickListener(scaffold);
-        player.addPlaceListener(fastPlace);
-        player.addTickListener(fastPlace);
-        player.addItemUseListener(fastPlace);
-        player.addPlaceListener(tower);
-        player.addTickListener(tower);
-        player.addMotionListener(tower);
+        player.addListeners(scaffold);
+        player.addListeners(fastPlace);
+        player.addListeners(tower);
     }
 
     private void flying(double x, float yaw, float pitch) {

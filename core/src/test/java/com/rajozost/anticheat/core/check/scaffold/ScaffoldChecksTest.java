@@ -34,8 +34,7 @@ class ScaffoldChecksTest {
     private double pz = 0.5;
 
     ScaffoldChecksTest() {
-        player.addPlaceListener(checks);
-        player.addTickListener(checks);
+        player.addListeners(checks);
     }
 
     private void flying(float yaw, float pitch) {

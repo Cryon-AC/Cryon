@@ -288,8 +288,7 @@ class HumanModelTest {
                     @Override
                     public void attach(PlayerContext ctx) {
                         Meter m = new Meter(rec);
-                        ctx.addAttackListener(m);
-                        ctx.addTickListener(m);
+                        ctx.addListeners(m);
                     }
 
                     @Override

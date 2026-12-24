@@ -521,8 +521,7 @@ class CorpusTest {
             // ScaffoldF/H and NukerB on traces that name their scan boxes (from 2026-12-22): the clicked or dug block's
             // state the client certainly had, as the plugin's BlockSync passes it on the main thread.
             WorldClicks clicks = new WorldClicks();
-            ctx.addPlaceListener(clicks);
-            ctx.addDigListener(clicks);
+            ctx.addListeners(clicks);
             ctx.addTickListener((p, nanos) -> {
                 if (wallView.scans()) {
                     clicks.judge(p, wallView, scaffold, nuker);
@@ -712,11 +711,7 @@ class CorpusTest {
         BacktrackStepChecks warmStep = new BacktrackStepChecks(cfg, v -> { });
         try {
             LagWarmup.replay(() -> new BufferedInputStream(resource(file)), 40, ctx -> {
-                ctx.addAttackListener(warm);
-                ctx.addTickListener(warm);
-                ctx.addTransactionListener(warm);
-                ctx.addKeepAliveListener(warm);
-                ctx.addMotionListener(warm);
+                ctx.addListeners(warm);
                 ctx.addListeners(warmStep);
             });
         } catch (Exception e) {

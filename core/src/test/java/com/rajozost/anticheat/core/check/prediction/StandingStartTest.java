@@ -26,8 +26,8 @@ class StandingStartTest {
     private static final int EVERY = 30;
     private static final int TICKS = 900;
     /** {protocol, 1: the translator ends every tick}. */
-    private static final int[][] CLIENTS = {{Protocols.V1_8, 0}, {Protocols.V1_9, 0}, {340, 0}, {757, 0},
-            {Protocols.V1_18_2, 0}, {Protocols.V1_21, 0}, {774, 0}, {774, 1}, {778, 1}};
+    private static final int[][] CLIENTS = {{Protocols.V1_7_6, 0}, {Protocols.V1_8, 0}, {Protocols.V1_9, 0}, {340, 0},
+            {757, 0}, {Protocols.V1_18_2, 0}, {Protocols.V1_21, 0}, {774, 0}, {774, 1}, {778, 1}};
     private static final double[][] HOPS = {
             {0.0625D, 0.0D}, {0.11D, 0.1100013579D, 0.0000013579D}, {0.031D, 0.0005D}, {0.2D, 0.1D},
             {0.02D, 0.01D}, {0.0005D, 0.0002D}, {-0.031D}};
@@ -80,8 +80,7 @@ class StandingStartTest {
             ViolationSink sink = v -> { };
             this.look = look;
             prediction = new PredictionChecks(CheckConfig::defaults, sink);
-            ctx.addTickListener(prediction);
-            ctx.addMotionListener(prediction);
+            ctx.addListeners(prediction);
             ctx.addTickListener((p, n) -> prediction.drain(world));
             ctx.clientVersion(nanos, protocol);
             if (tickEnd) {

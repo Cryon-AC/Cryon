@@ -10,9 +10,9 @@ import com.rajozost.anticheat.core.rating.CheckProfile.Tier;
 public final class Rule {
 
     /** {@link #banWeight}: a confirmed violation is close to proof, four make a ban at the default score. */
-    static final double EXACT = 25.0D;
+    private static final double EXACT = 25.0D;
     /** {@link #banWeight}: statistical or environment-dependent, seven confirmed violations make a ban. */
-    static final double STATISTICAL = 15.0D;
+    private static final double STATISTICAL = 15.0D;
 
     // ---- settings several rules share; the others have theirs in their entry -----------------------------------
 
@@ -88,24 +88,27 @@ public final class Rule {
     public final boolean lagSensitive;
     /** Sets back, cancels hits or drops the packet. */
     public final boolean mitigates;
+    /** What {@link #mitigates} does; {@link Mitigation#HITS} unless the rule says another. */
+    public final Mitigation mitigation;
     /** Counts towards an auto-ban. */
     public final boolean bans;
     /** Points per confirmed violation in the advanced ban mode; 0 also leaves it out of the simple mode. */
     public final double banWeight;
 
     private Rule(CheckSettings settings, Tier tier, double clearAt, boolean lagSensitive, boolean mitigates,
-                 boolean bans, double banWeight) {
+                 Mitigation mitigation, boolean bans, double banWeight) {
         this.settings = settings;
         this.tier = tier;
         this.clearAt = clearAt;
         this.lagSensitive = lagSensitive;
         this.mitigates = mitigates;
+        this.mitigation = mitigation;
         this.bans = bans;
         this.banWeight = banWeight;
     }
 
     static Rule of(CheckSettings settings) {
-        return new Rule(settings, Tier.TEST, 0.0D, false, false, false, 0.0D);
+        return new Rule(settings, Tier.TEST, 0.0D, false, false, Mitigation.HITS, false, 0.0D);
     }
 
     /** See {@link CheckSettings} for the three values. */
@@ -128,21 +131,21 @@ public final class Rule {
     }
 
     private Rule with(CheckSettings value) {
-        return new Rule(value, tier, clearAt, lagSensitive, mitigates, bans, banWeight);
+        return new Rule(value, tier, clearAt, lagSensitive, mitigates, mitigation, bans, banWeight);
     }
 
     /** {@link Tier#PROOF}. */
     Rule proof() {
-        return new Rule(settings, Tier.PROOF, clearAt, lagSensitive, mitigates, bans, banWeight);
+        return new Rule(settings, Tier.PROOF, clearAt, lagSensitive, mitigates, mitigation, bans, banWeight);
     }
 
     /** {@link Tier#VALIDATED}. */
     Rule validated() {
-        return new Rule(settings, Tier.VALIDATED, clearAt, lagSensitive, mitigates, bans, banWeight);
+        return new Rule(settings, Tier.VALIDATED, clearAt, lagSensitive, mitigates, mitigation, bans, banWeight);
     }
 
     Rule clearAt(double magnitude) {
-        return new Rule(settings, tier, magnitude, lagSensitive, mitigates, bans, banWeight);
+        return new Rule(settings, tier, magnitude, lagSensitive, mitigates, mitigation, bans, banWeight);
     }
 
     /**
@@ -150,18 +153,48 @@ public final class Rule {
      * timing or prove the connection worked while the packets were held (BlinkB/D, FakeLagC).
      */
     Rule lagSensitive() {
-        return new Rule(settings, tier, clearAt, true, mitigates, bans, banWeight);
+        return new Rule(settings, tier, clearAt, true, mitigates, mitigation, bans, banWeight);
     }
 
     Rule mitigates() {
-        return new Rule(settings, tier, clearAt, lagSensitive, true, bans, banWeight);
+        return new Rule(settings, tier, clearAt, lagSensitive, true, mitigation, bans, banWeight);
+    }
+
+    /** {@link Mitigation#SETBACK}. */
+    Rule setsBack() {
+        return with(Mitigation.SETBACK);
+    }
+
+    /** {@link Mitigation#FALL_DAMAGE}. */
+    Rule dealsFallDamage() {
+        return with(Mitigation.FALL_DAMAGE);
+    }
+
+    /** {@link Mitigation#NONE}. */
+    Rule noMitigation() {
+        return with(Mitigation.NONE);
+    }
+
+    /** Drops the packet or takes the advantage away as it happens, so a violation has nothing more to do. */
+    Rule cancelsItself() {
+        return mitigates().noMitigation();
+    }
+
+    private Rule with(Mitigation value) {
+        return new Rule(settings, tier, clearAt, lagSensitive, mitigates, value, bans, banWeight);
     }
 
     Rule bans() {
-        return new Rule(settings, tier, clearAt, lagSensitive, mitigates, true, banWeight);
+        return new Rule(settings, tier, clearAt, lagSensitive, mitigates, mitigation, true, banWeight);
     }
 
-    Rule banWeight(double points) {
-        return new Rule(settings, tier, clearAt, lagSensitive, mitigates, bans, points);
+    /** A {@link #banWeight} of {@link #EXACT}. */
+    Rule exact() {
+        return new Rule(settings, tier, clearAt, lagSensitive, mitigates, mitigation, bans, EXACT);
+    }
+
+    /** A {@link #banWeight} of {@link #STATISTICAL}. */
+    Rule statistical() {
+        return new Rule(settings, tier, clearAt, lagSensitive, mitigates, mitigation, bans, STATISTICAL);
     }
 }

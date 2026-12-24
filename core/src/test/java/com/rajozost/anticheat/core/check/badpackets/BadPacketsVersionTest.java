@@ -27,14 +27,7 @@ class BadPacketsVersionTest {
     private final BadPacketsChecks checks = new BadPacketsChecks(CheckConfig::defaults, violations::add);
 
     BadPacketsVersionTest() {
-        player.addTransactionListener(checks);
-        player.addTickListener(checks);
-        player.addFlagListener(checks);
-        player.addItemUseListener(checks);
-        player.addTeleportAnswerListener(checks);
-        player.addVehicleListener(checks);
-        player.addWindowListener(checks);
-        player.addPacketFieldListener(checks);
+        player.addListeners(checks);
     }
 
     private void version(int protocol) {

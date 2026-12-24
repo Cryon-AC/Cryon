@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.Mitigation;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
 import org.bukkit.configuration.ConfigurationSection;
@@ -50,8 +51,8 @@ final class SetbackRules {
      * Whether a check that only flags 1.9+ clients sets one back anyway ({@link #newerClients}). Never on a modern
      * server (one without {@code fullPlatform}), where no check acts yet.
      */
-    boolean setsBackNewer(Punishments.Kind kind, boolean fullPlatform) {
-        return newerClients && fullPlatform && kind == Punishments.Kind.SETBACK;
+    boolean setsBackNewer(Mitigation kind, boolean fullPlatform) {
+        return newerClients && fullPlatform && kind == Mitigation.SETBACK;
     }
 
     /**

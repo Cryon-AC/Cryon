@@ -54,8 +54,7 @@ class KnockbackDisplaceChecksTest {
         }
 
         Client(int protocol) {
-            ctx.addAttackListener(checks);
-            ctx.addTickListener(checks);
+            ctx.addListeners(checks);
             ctx.serverJoinGame(0, 7);
             if (protocol != Protocols.V1_8) {
                 ctx.clientVersion(0L, protocol);

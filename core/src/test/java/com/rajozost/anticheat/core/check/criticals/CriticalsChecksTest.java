@@ -559,9 +559,7 @@ class CriticalsChecksTest {
         events.sort((a, b) -> Long.compare(a[0], b[0]));
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "lag");
         CriticalsChecks checks = new CriticalsChecks(CheckConfig::defaults, v -> { });
-        ctx.addTickListener(checks);
-        ctx.addAttackListener(checks);
-        ctx.addTransactionListener(checks);
+        ctx.addListeners(checks);
         double px = 0;
         for (long[] e : events) {
             if (e[1] == 0) {

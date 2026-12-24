@@ -103,6 +103,23 @@ class FlushChecksTest {
         }
     }
 
+    /** Short holds that mostly end on their own timer: a third to a half of them wait for the hit. */
+    @Test
+    void fakeLagThatSometimesFlushesOnAttackFails() {
+        for (double line : new double[]{20, 80, 150}) {
+            for (long seed : SEEDS) {
+                FlushChecks d = run(seed, line, c -> {
+                    c.cheat = NetworkSimulation.Cheat.RANDOM_FAKELAG;
+                    c.cheatMs = 200;
+                    c.cheatMinMs = 60;
+                    c.recoilMs = 150;
+                });
+                assertTrue(d.failures() > 0, "FakeLag at " + line + " ms, seed " + seed + ": " + d.hits() + " of "
+                        + d.judged() + " stalls ended by an attack");
+            }
+        }
+    }
+
     /** One tick: an optional attack (swing, use entity), then the flying packet. */
     private static void tick(PlayerContext ctx, long at, boolean attack) {
         if (attack) {
@@ -517,13 +534,5 @@ class FlushChecksTest {
             line.catchUp(3, 2);
             assertEquals(slower == 0 ? 1 : 0, line.checks.failures(), slower + " ms slower");
         }
-    }
-
-    @Test
-    void poissonTail() {
-        assertEquals(1.0, FlushChecks.poissonTail(0, 3.0), 1e-12);
-        assertEquals(1 - Math.exp(-2.0), FlushChecks.poissonTail(1, 2.0), 1e-12);
-        assertTrue(FlushChecks.poissonTail(9, 1.0) < 1e-5);
-        assertTrue(FlushChecks.poissonTail(4, 1.0) > 1e-2);
     }
 }

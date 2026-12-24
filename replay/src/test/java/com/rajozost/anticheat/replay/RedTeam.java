@@ -558,12 +558,7 @@ final class RedTeam {
             rec.start = -1;
             ctx.addTickListener((p, nanos) -> rec.tick(nanos));
         }
-        ctx.addTickListener(prediction);
-        ctx.addMotionListener(prediction);
-        ctx.addItemUseListener(prediction);
-        ctx.addAttackListener(prediction);
-        ctx.addFlagListener(prediction);
-        ctx.addHealthListener(prediction);
+        ctx.addListeners(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
         // PhaseA/B on the same blocks, through the view WallA reads in the corpus (only settled full cubes).
         com.rajozost.anticheat.core.check.phase.PhaseChecks phase =

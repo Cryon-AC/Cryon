@@ -46,6 +46,7 @@ final class Choice {
     /** {@link DigView#pack} of the chest and anvil bounds the best input used. */
     int shared;
 
+    /** Keeps the keys, the item, the hits and the knockback of {@code in}, the closest input so far. */
     void input(Input in, ClientTick t) {
         usedVelocity = in.velocity;
         idleTook = false;

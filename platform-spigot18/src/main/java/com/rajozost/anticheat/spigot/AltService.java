@@ -35,9 +35,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -71,11 +68,7 @@ public final class AltService {
     private final Plugin plugin;
     private final CheckService checks;
     private final AltStore store;
-    private final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "Cryon-alts");
-        t.setDaemon(true);
-        return t;
-    });
+    private final Background io;
     /** Io thread only. */
     private AddressHasher hasher;
     /** Io thread only: per online player, the score band already reported per banned account (1 alert, 2 strong). */
@@ -96,6 +89,7 @@ public final class AltService {
 
     AltService(Plugin plugin, CheckService checks) {
         this.plugin = plugin;
+        this.io = new Background(plugin, "Cryon-alts", "Alts");
         this.checks = checks;
         this.store = new AltStore(new File(plugin.getDataFolder(), "alts.dat"));
     }
@@ -126,10 +120,10 @@ public final class AltService {
             UUID id = s.context().uuid();
             if (id != null) {
                 joined.remove(id);
-                run(() -> reported.remove(id));
+                io.run(() -> reported.remove(id));
             }
         });
-        run(() -> {
+        io.run(() -> {
             try {
                 hasher = new AddressHasher(key());
             } catch (IOException e) {
@@ -204,7 +198,7 @@ public final class AltService {
                 continue;
             }
             sent.put(id, signature);
-            run(() -> judge(r, address));
+            io.run(() -> judge(r, address));
         }
         if (sent.size() > 2 * sessions.all().size() + 64) {
             sent.keySet().retainAll(joined.keySet());
@@ -275,7 +269,7 @@ public final class AltService {
         Map<UUID, Integer> done = reported.computeIfAbsent(r.id, k -> new HashMap<>());
         if (store.ipBanned(r) && done.put(r.id, 2) == null) {
             String text = r.name + " plays from an IP-banned address";
-            main(() -> alert(text, r.name + " " + r.id + " ALT ip-banned-address"));
+            io.main(() -> alert(text, r.name + " " + r.id + " ALT ip-banned-address"));
         }
         for (AltStore.Match m : store.matches(r, true, false, alertScore, 3)) {
             int band = m.score >= strongScore ? 2 : 1;
@@ -291,7 +285,7 @@ public final class AltService {
                     + m.other.name + " banned " + date(m.other.bannedMillis) + " for " + m.other.banReason + ")";
             String log = r.name + " " + r.id + " ALT of=" + m.other.name + " " + m.other.id + " score=" + m.score
                     + " traits=" + traits;
-            main(() -> alert(chat, log));
+            io.main(() -> alert(chat, log));
         }
     }
 
@@ -301,7 +295,7 @@ public final class AltService {
             return;
         }
         long now = System.currentTimeMillis();
-        run(() -> {
+        io.run(() -> {
             if (!store.markBanned(id, name, reason, now)) {
                 return;
             }
@@ -323,7 +317,7 @@ public final class AltService {
                 }
             }
             String text = list.toString();
-            main(() -> alert(ChatColor.AQUA + r.name + ChatColor.GOLD + " banned; possible alts: " + ChatColor.WHITE
+            io.main(() -> alert(ChatColor.AQUA + r.name + ChatColor.GOLD + " banned; possible alts: " + ChatColor.WHITE
                             + text, r.name + " " + id + " ALT-SCAN " + text));
         });
     }
@@ -345,7 +339,7 @@ public final class AltService {
             }
         }
         Set<String> ips = new HashSet<>(Bukkit.getIPBans());
-        run(() -> {
+        io.run(() -> {
             if (hasher == null) {
                 return;
             }
@@ -396,7 +390,7 @@ public final class AltService {
     /** {@code /ac alts <player>}: the accounts most like it, banned ones marked. */
     void lookup(CommandSender sender, String nameOrUuid) {
         int min = LOOKUP_MIN_SCORE;
-        run(() -> {
+        io.run(() -> {
             AltRecord r = store.find(nameOrUuid);
             List<String> lines = new ArrayList<>();
             if (r == null) {
@@ -423,7 +417,7 @@ public final class AltService {
                 lines.add(ChatColor.GRAY + " Alert from " + alertScore + " points, certain from " + strongScore
                         + ". Only a trace: confirm yourself before a ban.");
             }
-            main(() -> {
+            io.main(() -> {
                 for (String l : lines) {
                     sender.sendMessage(l);
                 }
@@ -468,26 +462,6 @@ public final class AltService {
         }
     }
 
-    private void run(Runnable task) {
-        try {
-            io.execute(() -> {
-                try {
-                    task.run();
-                } catch (RuntimeException e) {
-                    plugin.getLogger().warning("Alts: " + e);
-                }
-            });
-        } catch (RejectedExecutionException ignored) {
-            // Shutting down.
-        }
-    }
-
-    private void main(Runnable task) {
-        if (plugin.isEnabled()) {
-            Bukkit.getScheduler().runTask(plugin, task);
-        }
-    }
-
     /** Main thread, on disable: stops sampling and writes the file. */
     void close() {
         if (sampler != null) {
@@ -496,12 +470,6 @@ public final class AltService {
         if (banSync != null) {
             banSync.cancel();
         }
-        run(this::save);
-        io.shutdown();
-        try {
-            io.awaitTermination(3, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        io.close(this::save, 3);
     }
 }

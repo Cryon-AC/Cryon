@@ -57,8 +57,7 @@ class DugUnderSneakTest {
 
     private static PlayerContext player(int protocol, PredictionChecks checks, World seen) {
         PlayerContext player = new PlayerContext(new UUID(0, 1), "t");
-        player.addTickListener(checks);
-        player.addMotionListener(checks);
+        player.addListeners(checks);
         player.addTickListener((p, n) -> checks.drain(seen));
         player.clientVersion(0L, protocol);
         player.serverJoinGame(0L, 1);

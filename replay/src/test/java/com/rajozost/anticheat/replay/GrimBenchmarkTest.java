@@ -201,7 +201,7 @@ class GrimBenchmarkTest {
             skipped += keep(r, runs);
         }
         for (String[] f : manifest("/archive/archive.tsv")) {
-            Run r = replay("archive/" + f[0], f[1], "-", null, false, cfg,
+            Run r = replay("archive/" + f[0], f[1], f.length > 4 ? f[4] : "-", null, false, cfg,
                     () -> CorpusTest.class.getResourceAsStream("/archive/" + f[0]));
             skipped += keep(r, runs);
         }

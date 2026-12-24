@@ -27,9 +27,7 @@ class FastBowVersionTest {
     private float pitch = 5F;
 
     FastBowVersionTest() {
-        ctx.addItemUseListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addFlagListener(checks);
+        ctx.addListeners(checks);
         ctx.clientVersion(0, 340);
         ctx.serverJoinGame(0, 1);
         ctx.serverGameMode(0, 0);

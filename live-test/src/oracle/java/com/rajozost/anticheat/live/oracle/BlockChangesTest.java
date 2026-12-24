@@ -323,11 +323,7 @@ class BlockChangesTest {
             this.prediction = new PredictionChecks(() -> cfg, sink);
             this.ctx = new PlayerContext(new UUID(1L, seed), "oracle");
             ctx.addTickListener(new TimerChecks(() -> cfg, sink));
-            ctx.addTickListener(prediction);
-            ctx.addMotionListener(prediction);
-            ctx.addItemUseListener(prediction);
-            ctx.addFlagListener(prediction);
-            ctx.addHealthListener(prediction);
+            ctx.addListeners(prediction);
         }
 
         void play() {

@@ -135,11 +135,7 @@ public final class VanillaClientRun implements VanillaClient.Output {
             player.addListeners(sprint);
         }
         player.addTickListener(phase);
-        player.addTickListener(prediction);
-        player.addMotionListener(prediction);
-        player.addItemUseListener(prediction);
-        player.addFlagListener(prediction);
-        player.addHealthListener(prediction);
+        player.addListeners(prediction);
         BlockView walls = (x, y, z, sequence) -> {
             int state = arena.state(x, y, z);
             return state < PredictionWorld.OR_AIR && BlockShapes.fullCube(state >>> 4);

@@ -76,8 +76,7 @@ final class FightTracks {
 
                         @Override
                         public void attach(PlayerContext ctx) {
-                            ctx.addAttackListener(m);
-                            ctx.addTickListener(m);
+                            ctx.addListeners(m);
                         }
 
                         @Override

@@ -29,8 +29,7 @@ class HorseJumpChecksTest {
     private long now;
 
     HorseJumpChecksTest() {
-        player.addVehicleListener(checks);
-        player.addTickListener(checks);
+        player.addListeners(checks);
     }
 
     /** One riding tick with the jump key {@code jump}; {@code cheatBoost} replaces the power sent (-1: vanilla). */

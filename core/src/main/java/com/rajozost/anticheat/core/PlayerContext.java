@@ -143,57 +143,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         this.name = name;
     }
 
-    public void addTransactionListener(TransactionListener listener) {
-        listeners.transaction.add(listener);
-    }
-
-    public void addKeepAliveListener(KeepAliveListener listener) {
-        listeners.keepAlive.add(listener);
-    }
-
-    public void addFlagListener(FlagListener listener) {
-        listeners.flag.add(listener);
-    }
-
     /** Valid during {@link FlagListener} callbacks: when the packet arrived. */
     public long flagNanos() {
         return listeners.flagNanos();
-    }
-
-    public void addItemUseListener(ItemUseListener listener) {
-        listeners.itemUse.add(listener);
-    }
-
-    public void addDigListener(DigListener listener) {
-        listeners.dig.add(listener);
-    }
-
-    public void addPlaceListener(PlaceListener listener) {
-        listeners.place.add(listener);
-    }
-
-    public void addFishListener(FishListener listener) {
-        listeners.fish.add(listener);
-    }
-
-    public void addUseRotationListener(UseRotationListener listener) {
-        listeners.useRotation.add(listener);
-    }
-
-    public void addWindowListener(WindowListener listener) {
-        listeners.window.add(listener);
-    }
-
-    public void addHealthListener(HealthListener listener) {
-        listeners.health.add(listener);
-    }
-
-    public void addTeleportAnswerListener(TeleportAnswerListener listener) {
-        listeners.teleportAnswer.add(listener);
-    }
-
-    public void addInteractListener(InteractListener listener) {
-        listeners.interact.add(listener);
     }
 
     @Override
@@ -210,10 +162,6 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverTotemPop(long nanos) {
         listeners.onTotemPop(nanos);
-    }
-
-    public void addPacketFieldListener(PacketFieldListener listener) {
-        listeners.packetField.add(listener);
     }
 
     @Override
@@ -251,10 +199,6 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         return clientPackets;
     }
 
-    public void addVehicleListener(VehicleListener listener) {
-        listeners.vehicle.add(listener);
-    }
-
     @Override
     public void clientRidingJump(long nanos, int boost) {
         clientPackets++;
@@ -271,10 +215,6 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void serverHealth(long nanos, float health, int food) {
         hand.serverFood(food);
         listeners.onHealth(health, food, nanos);
-    }
-
-    public void addMotionListener(MotionListener listener) {
-        listeners.motion.add(listener);
     }
 
     public void addAttackListener(AttackListener listener) {
