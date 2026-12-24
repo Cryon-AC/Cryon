@@ -99,7 +99,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `abilities`, `camera`, `fireballHits` | `C/Abilities`, `CameraView`, `FireballHits` | Må flyve; ser gennem anden entity; tickets slag på ildkugler. |
 | `world` | `C/EntityUpdates` | Serverens pakker om andre entities → trackerne `entities`, `mobs`, `fireballs`, `riding`. |
 | `respawns` | `C/RespawnState` | S07 undervejs, og om klienten stadig indlæser verdenen. |
-| `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. |
+| `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. Angriberens øje, look og rækkevidde: `Attacker`; tilbageholdte svar: `HeldAnswers`; højreklik med trefpunkt: `HitPointQueue`; grænser ved ankomst: `PickBounds`. |
 | `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |
 | `answers` | `C/TransactionAnswers` | Transaction-svar set i strømmen. |
 | (pr. angreb) | `C/combat/AttackResult` | Dommen til `AttackListener`: geometri, swung, afterEntityAction, pakkeorden. |
@@ -120,7 +120,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 
 ## Et check
 - Placering: `C/check/<familie>/<Familie>Checks.java`, tests i `core/src/test/java/.../check/<familie>/`.
-  Reach/Hitbox/Misplace: `C/check/CombatChecks.java` + `HitValidator` (block-hit-trefpunkter: `AttackQueue.enqueueHitPoint` → `InteractListener.onHitPoint`); ét snyd flagger i én familie (`C/check/CombatAttribution`, de andre buffer stille). Dokument: `docs/checks/<familie>.md`.
+  Reach/Hitbox/Misplace: `C/check/CombatChecks.java` + `HitValidator` (block-hit-trefpunkter: `HitPointQueue` → `InteractListener.onHitPoint` → `C/check/HitPointRules`; BacktrackE: `HeldViewRule`; hvem der melder: `CombatReports`); ét snyd flagger i én familie (`C/check/CombatAttribution`, de andre buffer stille). Dokument: `docs/checks/<familie>.md`.
 - Ejeren ser 22 checks (`C/check/Check.java`, `docs/CHECKS.md`): menu, alerts, `violations.log`, config, kommandoer. Hvert
   består af regler = `CheckType`, som dømmer hver for sig og beholder deres ID i traces, telemetri, historik og docs.
   Navn i alerts: `Check.label(type)` = `Reach (A)` / `Reach (MisplaceA)`; i `violations.log`: `Reach(A)`.

@@ -509,7 +509,7 @@ does not move it). After a small setback the two differ; both now use the base.
 its arrival put the fresh cutoff (`arrival - floor - window`) past positions the client had seen when it really sent
 the hit: legit hits read as held. Two changes:
 
-- *Uplink bursts are dated by the client's tick clock* (`C/latency/UplinkClock`, used by `AttackQueue`). After 100 ms+
+- *Uplink bursts are dated by the client's tick clock* (`C/latency/UplinkClock`, used by `HeldAnswers`). After 100 ms+
   of silence, packets less than 10 ms apart are a burst; a tick in it is dated 50 ms after the previous tick's date,
   bounded below by every burst answer's write time + floor (it cannot have been sent before the transaction reached
   the client) and by the last arrival before the silence, and never later than its arrival. Calm packets and a frame

@@ -375,7 +375,7 @@ creative, `extendedReach`). `C02 INTERACT_AT` carries that hit point relative to
 (`PlayerControllerMP.isPlayerRightClickingOnEntity`). So the eye-to-hit-point distance is the ray's entry distance,
 exact and independent of the rotation.
 
-**Rule** (judged when the packet arrives, `AttackQueue.interactExcessNow`, the same state as the arrival-time cancel):
+**Rule** (judged when the packet arrives, `PickBounds.interactExcess`, the same state as the arrival-time cancel):
 for every client view of the target (branch), the distance from the eye of the last sent position (both eye heights,
 +0.03 if the position was omitted) to branch position + hit point, less the branch radius, `REACH_SLACK` and
 1e-5 for the float hit point. The click fails when the smallest is beyond 3.0 (6.0 if the client may be in creative).
