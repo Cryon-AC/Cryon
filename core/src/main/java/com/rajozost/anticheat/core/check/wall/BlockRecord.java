@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.movement.BlockShapes;
+
 /** What happened to one block since it was last settled: the client's own clicks and digs, and what it was sent. */
 final class BlockRecord {
     /** Every change since the block was last settled is the client's own digging or the server's answer to it. */
@@ -275,6 +277,17 @@ final class BlockRecord {
             actAbove++;
         }
         lastAct = nanos;
+    }
+
+    /**
+     * The last touch was a block change carrying {@code world}, and the client had handled it by the tick that arrived
+     * at {@code tickNanos}: it holds that, whatever it did before. Its own clicks and digs after it would have arrived
+     * as later touches. {@code world} carries the data only where the movement reads it ({@link
+     * BlockShapes#dataMatters}).
+     */
+    boolean answered(int world, long acked, long tickNanos) {
+        return sentLast && acked > seq && tickNanos - nanos >= 0 && lastState >>> 4 == world >>> 4 && world >>> 4 != 36
+                && (lastState == world || !BlockShapes.dataMatters(world >>> 4));
     }
 
     boolean settled(long acked, long now) {

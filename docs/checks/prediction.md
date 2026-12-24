@@ -139,6 +139,13 @@ The client changes blocks before the server answers, and the server may refuse (
 send the old block back. From 2026-11-19 every such block is unsettled (not judged, see `BlockSync`) from the moment
 the packet arrives until the server's answer has been processed, whatever checks are on:
 
+From 2026-12-24 the answer ends that (#557): once the client has handled a block change that was sent after its last click
+or dig on the block, it holds what that change carried, whatever it had done before (`BlockRecord.answered`). Before, a
+block clicked with an item whose placement is not followed (a ladder, slab or fence), or changed by a command, stayed
+unknown for 3 seconds. The block above a placed one is only marked for items two blocks high (doors, tall plants): the
+server does not echo it, and other items leave it alone. The answer does not decide for 1.19+ clients (below), and only
+while the world still holds that state.
+
 - Digging (`C07` start, cancel, finish): the client sets the block to air at the instant break or at the finish. A
   cobweb broken while standing in it is air on the client at once; if WorldGuard cancels, the server sends the web
   back and the client is caught again when it processes that. **From 2026-11-19 (second PR) these ticks are judged
@@ -210,7 +217,8 @@ the packet arrives until the server's answer has been processed, whatever checks
   for every player near it, so a BedWars or bridge fight was hardly judged. The event keeps the other state the
   client may still hold (air under the placed block, the block before the break); `BlockSync.otherChange` gives the
   block `OR_AIR` (whichever is not air) until the client has answered a transaction after the block change sent to it,
-  then the world's state. Unknown as before: a second change in the window, a change between two non-air states
+  then the world's state. From 2026-12-24 the answer also ends it for blocks changed several times (#557). Unknown
+  as before, until that answer: a second change in the window, a change between two non-air states
   (ice to water), a different state sent, a ghost, any own click, dig or placement on the block, explosions, pistons
   and other block events.
   From 2026-12-20 also the blocks a click changes on the client itself (`BlockSync` activation, issue #89).

@@ -428,7 +428,9 @@ class BlockSyncTest {
         sync.blockSent(7, 64, 5, STONE, 7, LATER + 1, 2);
         sync.blockSent(7, 64, 5, 0, 7, LATER + 2, 2);
         assertEquals(-1, sync.clientState(7, 64, 5, STONE, null, 8, LATER + S, LATER + 3));
-        assertEquals(-1, sync.clientState(7, 64, 5, 0, null, 8, LATER + S, LATER + 3));
+        assertEquals(-1, sync.clientState(7, 64, 5, 0, null, 7, LATER + S, LATER + 3));
+        // Both handled: the last one it is.
+        assertEquals(0, sync.clientState(7, 64, 5, 0, null, 8, LATER + S, LATER + 3));
     }
 
     @Test
@@ -450,6 +452,11 @@ class BlockSyncTest {
         assertFalse(ClickEffects.inert(326));
         assertFalse(ClickEffects.inert(351));
         assertFalse(ClickEffects.inert(290));
+        assertTrue(ClickEffects.twoHigh(324));
+        assertTrue(ClickEffects.twoHigh(175));
+        assertTrue(ClickEffects.twoHigh(-1));
+        assertFalse(ClickEffects.twoHigh(65));
+        assertFalse(ClickEffects.twoHigh(44));
         assertTrue(ClickEffects.activatable(64));
         assertTrue(ClickEffects.activatable(92));
         assertFalse(ClickEffects.activatable(1));
@@ -501,6 +508,61 @@ class BlockSyncTest {
         sync.placeConfirmed(8, 64, 5, true, -1);
         sync.blockSent(8, 64, 5, STONE, 8, LATER + S / 20, 2);
         assertEquals(-1, sync.clientState(8, 64, 5, STONE, null, 8, LATER + S / 10, LATER + 2));
+    }
+
+    @Test
+    void aBlockChangeTheClientHandledEndsWhatItsClickLeftUnknown() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // A ladder on a floor: refused, and what the client made of the click is not followed.
+        sync.blockChanged(3, 64, 5, BlockSync.ACTIVATE_NONE, 7, LATER, 2);
+        assertEquals(-1, sync.clientState(3, 64, 5, 0, null, 8, LATER + 1, LATER + 1));
+        sync.blockSent(3, 64, 5, 0, 8, LATER + S / 20, 2);
+        assertEquals(-1, sync.clientState(3, 64, 5, 0, null, 8, LATER + S / 10, LATER + S / 10));
+        assertEquals(0, sync.clientState(3, 64, 5, 0, null, 9, LATER + S / 10, LATER + S / 10));
+        // The world changed since, and that is not sent yet.
+        assertEquals(-1, sync.clientState(3, 64, 5, STONE, null, 9, LATER + S / 10, LATER + S / 10));
+        // A tick from before the change was written, judged late.
+        assertEquals(-1, sync.clientState(3, 64, 5, 0, null, 9, LATER + S / 10, LATER + 1));
+        // Clicked again: unknown until the next block change is handled.
+        sync.blockChanged(3, 64, 5, BlockSync.ACTIVATE_NONE, 9, LATER + S / 5, 9);
+        assertEquals(-1, sync.clientState(3, 64, 5, 0, null, 10, LATER + S / 4, LATER + S / 4));
+        sync.blockSent(3, 64, 5, 0, 10, LATER + S / 4, 9);
+        assertEquals(0, sync.clientState(3, 64, 5, 0, null, 11, LATER + S / 3, LATER + S / 3));
+        // Set by a command, without a click: the wool's colour does not matter, a stair's side does.
+        sync.blockSent(4, 64, 5, 35 << 4 | 3, 8, LATER, 2);
+        assertEquals(-1, sync.clientState(4, 64, 5, 35 << 4, null, 8, LATER + 1, LATER + 1));
+        assertEquals(35 << 4, sync.clientState(4, 64, 5, 35 << 4, null, 9, LATER + 1, LATER + 1));
+        sync.blockSent(5, 64, 5, 53 << 4 | 3, 8, LATER, 2);
+        assertEquals(-1, sync.clientState(5, 64, 5, 53 << 4 | 2, null, 9, LATER + 1, LATER + 1));
+        // A moving piston's block is placed by the client itself.
+        sync.blockSent(6, 64, 5, 36 << 4, 8, LATER, 2);
+        assertEquals(-1, sync.clientState(6, 64, 5, 36 << 4, null, 9, LATER + 1, LATER + 1));
+        // Chunk data after it may have brought another block, which a change not sent yet took back.
+        sync.chunkLoaded(1, 0, 1, 0);
+        sync.blockChanged(20, 64, 5, BlockSync.ACTIVATE_NONE, 7, LATER, 2);
+        sync.blockSent(20, 64, 5, 0, 8, LATER + 1, 2);
+        assertEquals(0, sync.clientState(20, 64, 5, 0, null, 10, LATER + 2, LATER + 2));
+        sync.chunkLoaded(1, 0, 9, LATER + 2);
+        assertEquals(-1, sync.clientState(20, 64, 5, 0, null, 10, LATER + 3, LATER + 3));
+        // 1.19+ keeps its own block until the answer to its action.
+        sync.predicts(true, false);
+        assertEquals(-1, sync.clientState(3, 64, 5, 0, null, 11, LATER + S / 3, LATER + S / 3));
+    }
+
+    @Test
+    void whoeverChangedABlockTheLastChangeTheClientHandledIsWhatItHolds() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        assertFalse(sync.answered(3, 64, 5, STONE, 9, LATER, LATER));
+        // Placed, broken and placed again by others within a second.
+        sync.blockSent(3, 64, 5, STONE, 5, LATER, 2);
+        sync.blockSent(3, 64, 5, 0, 6, LATER + S / 4, 2);
+        sync.blockSent(3, 64, 5, STONE, 7, LATER + S / 2, 2);
+        assertFalse(sync.answered(3, 64, 5, STONE, 7, LATER + S, LATER + S));
+        assertTrue(sync.answered(3, 64, 5, STONE, 8, LATER + S, LATER + S));
+        assertFalse(sync.answered(3, 64, 5, 0, 8, LATER + S, LATER + S));
+        // The player clicks it with a slab.
+        sync.blockChanged(3, 64, 5, BlockSync.ACTIVATE_NONE, 8, LATER + S, 8);
+        assertFalse(sync.answered(3, 64, 5, STONE, 9, LATER + S, LATER + S));
     }
 
     @Test
@@ -1107,7 +1169,8 @@ class BlockSyncTest {
         sync.blockDug(5, 64, 5, true, true, -1, 7, LATER, 2);
         sync.resent(5, 64, 5, STONE, LATER);
         sync.blockSent(5, 64, 5, STONE, 7, LATER + 1, 2);
-        assertEquals(STONE | BlockSync.OR_AIR, sync.clientState(5, 64, 5, STONE, null, 8, LATER + 2, LATER + 2));
+        assertEquals(STONE | BlockSync.OR_AIR, sync.clientState(5, 64, 5, STONE, null, 7, LATER + 2, LATER + 2));
+        assertEquals(STONE, sync.clientState(5, 64, 5, STONE, null, 8, LATER + 2, LATER + 2));
         // A chunk the client has not handled yet.
         sync.chunkLoaded(1, 0, 9, LATER);
         int tracked = sync.trackedBlocks();
