@@ -626,9 +626,8 @@ public final class AttackGeometry {
     }
 
     /**
-     * Fills {@code out} for an attack on {@code target}
-     * {@code reachLimit}: the client's entity reach (3.0, 6.0 while it may
-     * be in creative).
+     * Fills {@code out} for an attack on {@code target}; {@code reachLimit}: the client's entity reach (3.0, or 6.0
+     * while it may be in creative).
      */
     public void evaluate(PickView view, TrackedPlayer target, double reachLimit, AttackResult out) {
         evaluate(view, target, border, reachLimit, out);
