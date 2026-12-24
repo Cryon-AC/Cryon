@@ -59,6 +59,7 @@ import com.rajozost.anticheat.core.version.SwordBlocking;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.LowPose;
+import com.rajozost.anticheat.core.check.wall.HitGate;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -499,9 +500,9 @@ class CorpusTest {
                 for (int i = 0; i < gateCount[0]; i++) {
                     int v = walls.refuseHit(gateTargets[i], wallView, nanos, WallChecks.NEVER);
                     wallGate[0]++;
-                    if (v == WallChecks.GATE_WALL) {
+                    if (v == HitGate.WALL) {
                         wallGate[1]++;
-                    } else if (v == WallChecks.GATE_AIM) {
+                    } else if (v == HitGate.AIM) {
                         wallGate[2]++;
                     }
                 }

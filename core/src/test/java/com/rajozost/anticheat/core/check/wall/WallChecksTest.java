@@ -144,11 +144,11 @@ class WallChecksTest {
     @Test
     void withinReachIsFalseForFarOrNonFiniteCandidates() {
         double[] eye = {0.0, 65.0, 0.0, 0.1, 65.2, 0.1};
-        assertTrue(WallChecks.withinReach(eye, new double[][]{{3.0, 64.0, -0.3, 3.6, 65.8, 0.3}}));
-        assertFalse(WallChecks.withinReach(eye, new double[][]{{3.0, 64.0, -0.3, 3.6, 65.8, 0.3},
+        assertTrue(AttackBoxes.withinReach(eye, new double[][]{{3.0, 64.0, -0.3, 3.6, 65.8, 0.3}}));
+        assertFalse(AttackBoxes.withinReach(eye, new double[][]{{3.0, 64.0, -0.3, 3.6, 65.8, 0.3},
                 {30.0, 64.0, -0.3, 30.6, 65.8, 0.3}}));
-        assertFalse(WallChecks.withinReach(eye, new double[][]{{Double.NaN, 64.0, -0.3, 3.6, 65.8, 0.3}}));
-        assertFalse(WallChecks.withinReach(new double[]{1E300, 65, 0, 1E300, 65.2, 0.1},
+        assertFalse(AttackBoxes.withinReach(eye, new double[][]{{Double.NaN, 64.0, -0.3, 3.6, 65.8, 0.3}}));
+        assertFalse(AttackBoxes.withinReach(new double[]{1E300, 65, 0, 1E300, 65.2, 0.1},
                 new double[][]{{3.0, 64.0, -0.3, 3.6, 65.8, 0.3}}));
     }
 
@@ -249,7 +249,7 @@ class WallChecksTest {
         drain(now + WallChecks.SETTLE_NANOS);
         assertEquals(3, checks.judged(CheckType.WALL_A));
         assertEquals(3, checks.failures());
-        assertEquals(WallChecks.GATE_WALL, gate(TARGET));
+        assertEquals(HitGate.WALL, gate(TARGET));
     }
 
     @Test
@@ -417,14 +417,14 @@ class WallChecksTest {
     @Test
     void gateRefusesAHitThroughAWall() {
         attack();
-        assertEquals(WallChecks.GATE_WALL, gate(TARGET));
+        assertEquals(HitGate.WALL, gate(TARGET));
     }
 
     @Test
     void gateLetsAHitWithAnOpenLineOfSightLand() {
         wall = false;
         attack();
-        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+        assertEquals(HitGate.ALLOW, gate(TARGET));
     }
 
     @Test
@@ -432,7 +432,7 @@ class WallChecksTest {
         wallMaxZ = 0;
         lookAt(3.5, 1.2);
         attack(PEEKING_TARGET);
-        assertEquals(WallChecks.GATE_AIM, gate(PEEKING_TARGET));
+        assertEquals(HitGate.AIM, gate(PEEKING_TARGET));
     }
 
     @Test
@@ -440,7 +440,7 @@ class WallChecksTest {
         wallMaxZ = 0;
         lookAt(3.5, 1.6);
         attack(PEEKING_TARGET);
-        assertEquals(WallChecks.GATE_ALLOW, gate(PEEKING_TARGET));
+        assertEquals(HitGate.ALLOW, gate(PEEKING_TARGET));
     }
 
     @Test
@@ -451,26 +451,26 @@ class WallChecksTest {
         attack(PEEKING_TARGET);
         lookAt(3.5, 1.2);
         attack(PEEKING_TARGET);
-        assertEquals(WallChecks.GATE_ALLOW, gate(PEEKING_TARGET));
+        assertEquals(HitGate.ALLOW, gate(PEEKING_TARGET));
     }
 
     @Test
     void gateIgnoresAttacksOnOtherTargets() {
         attack(PEEKING_TARGET);
-        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+        assertEquals(HitGate.ALLOW, gate(TARGET));
     }
 
     @Test
     void gateForgetsAttacksOlderThanItsWindow() {
         attack();
-        assertEquals(WallChecks.GATE_ALLOW,
-                checks.refuseHit(TARGET, blocks, now + WallChecks.GATE_WINDOW_NANOS, WallChecks.NEVER));
+        assertEquals(HitGate.ALLOW,
+                checks.refuseHit(TARGET, blocks, now + HitGate.WINDOW_NANOS, WallChecks.NEVER));
     }
 
     @Test
     void gateLetsHitsNearANewWorldLand() {
         attack();
-        assertEquals(WallChecks.GATE_ALLOW, checks.refuseHit(TARGET, blocks, now, now - WallChecks.GRACE_NANOS / 2));
+        assertEquals(HitGate.ALLOW, checks.refuseHit(TARGET, blocks, now, now - WallChecks.GRACE_NANOS / 2));
     }
 
     /** {@code count} attacks on {@code target} in one client tick (16 at most: the most one tick keeps). */
@@ -491,26 +491,26 @@ class WallChecksTest {
         attack();
         config = CheckConfig.defaults();
         attack();
-        int others = WallChecks.GATE_SIZE - 1;
+        int others = HitGate.SIZE - 1;
         for (; others >= 16; others -= 16) {
             burst(PEEKING_TARGET, 16);
         }
         burst(PEEKING_TARGET, others);
-        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+        assertEquals(HitGate.ALLOW, gate(TARGET));
         while (now < WallChecks.GRACE_NANOS * 2) {
             tick();
         }
         attack();
-        assertEquals(WallChecks.GATE_WALL, gate(TARGET));
+        assertEquals(HitGate.WALL, gate(TARGET));
     }
 
     @Test
     void gateStaysShutWhenTheRingOnlyOverwroteOldAttacks() {
-        for (int i = 0; i < WallChecks.GATE_SIZE + 8; i++) {
+        for (int i = 0; i < HitGate.SIZE + 8; i++) {
             attack(PEEKING_TARGET);
         }
         attack();
-        assertEquals(WallChecks.GATE_WALL, gate(TARGET));
+        assertEquals(HitGate.WALL, gate(TARGET));
     }
 
     @Test
@@ -521,7 +521,7 @@ class WallChecksTest {
         attack();
         config = CheckConfig.defaults();
         attack();
-        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+        assertEquals(HitGate.ALLOW, gate(TARGET));
     }
 
     @Test
@@ -529,20 +529,20 @@ class WallChecksTest {
         attack();
         config = config.with(CheckType.WALL_A, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D))
                 .with(CheckType.WALL_C, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
-        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+        assertEquals(HitGate.ALLOW, gate(TARGET));
     }
 
     @Test
     void gateUsesWallCAloneWhenWallAIsOff() {
         config = config.with(CheckType.WALL_A, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
         attack();
-        assertEquals(WallChecks.GATE_AIM, gate(TARGET));
+        assertEquals(HitGate.AIM, gate(TARGET));
     }
 
     @Test
     void gateRefusesNothingForABlockTheClientMayNotHaveHad() {
         wallSentAfter = Long.MAX_VALUE;
         attack();
-        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+        assertEquals(HitGate.ALLOW, gate(TARGET));
     }
 }
