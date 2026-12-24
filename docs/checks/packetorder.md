@@ -1,8 +1,8 @@
 # PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE
 
 What one 1.8.9 client tick can hold. Exact rules from `Minecraft.runTick`, judged at each tick-ending flying packet.
-Code: `core/.../check/packetorder/PacketOrderChecks.java`; unit tests `PacketOrderChecksTest`. Alerts and
-`violations.log` only (ban-vl 0, no mitigation). Ideas from Grim's `MultiActionsF` and `NoSwingBreak` (see
+Code: `core/.../check/packetorder/`: `PacketOrderChecks` gets the packets and judges B, `CrosshairRule` A, `SlotRule` C,
+`ScreenRules` D and E. Alerts and `violations.log` only (ban-vl 0, no mitigation). Ideas from Grim's `MultiActionsF` and `NoSwingBreak` (see
 `CREDITS.md`).
 
 | Check | Fails when | Targets |

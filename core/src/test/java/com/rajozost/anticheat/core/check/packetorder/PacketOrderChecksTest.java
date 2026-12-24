@@ -154,9 +154,10 @@ class PacketOrderChecksTest {
         tick();
         assertEquals(3, count(CheckType.PACKETORDER_B));
         assertTrue(raised.get(1).confirmed);
-        // ABORT and release are not judged.
+        // ABORT, release and an action no 1.8.9 client has are not judged.
         dig(ConnectionEvents.DIG_ABORT, 2, 63, 1);
         dig(ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0, 0);
+        dig(ConnectionEvents.DIG_RELEASE_USE_ITEM + 1, 0, 0, 0);
         tick();
         assertEquals(3, checks.judgedDigTicks());
     }
