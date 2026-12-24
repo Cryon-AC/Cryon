@@ -6,6 +6,9 @@ package com.rajozost.anticheat.core;
  */
 final class LifeState {
 
+    /** ViaVersion's 20 movement packets of a dead player last this long at least. */
+    private static final long DEAD_MOVES_NANOS = 500_000_000L;
+
     /** Sequence written before this player's death, or -1 while alive. */
     private long deathSeq = -1;
     /** Sequence written before the respawn that follows {@link #deathSeq}, or -1 before it was sent. */
@@ -19,6 +22,7 @@ final class LifeState {
     private long newEntitySeq = -1;
     /** The server wrote that the player has no health left, and no respawn since. */
     private boolean noHealth;
+    private long noHealthNanos;
     private boolean movesDropped;
 
     /** A death packet written after transaction {@code seq}; the first one of a death counts. */
@@ -30,7 +34,10 @@ final class LifeState {
     }
 
     /** {@code S06}: ViaVersion takes the player for dead as soon as the server writes it, until {@code S07}. */
-    void health(float health) {
+    void health(float health, long nanos) {
+        if (health <= 0.0F && !noHealth) {
+            noHealthNanos = nanos;
+        }
         noHealth = health <= 0.0F;
         movesDropped |= noHealth;
     }
@@ -46,6 +53,11 @@ final class LifeState {
      */
     boolean movesDropped() {
         return movesDropped;
+    }
+
+    /** The death was long enough ago for ViaVersion to drop every movement packet until the respawn. */
+    boolean movesEnded(long nanos) {
+        return noHealth && nanos - noHealthNanos > DEAD_MOVES_NANOS;
     }
 
     /** {@code S07} written after transaction {@code seq}. */

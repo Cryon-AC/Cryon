@@ -309,6 +309,13 @@ longer count (`LifeState.movesDropped`); a dead player's movement does nothing o
 translator between and are judged as before. Reproduced with ten bots at 150 ms that were killed while chunks loaded:
 up to 147 failures per bot before, 0 after.
 
+The same drop hits a player that fights on because a stalled line has not told it of its death: its hits, swings and
+sprint packets still come, with no movement packet between them, and failed `KillAuraA`, `HitboxA`, `ReachA`,
+`BadPacketsF` and `BadPacketsK`. From half a second after the death (ViaVersion's 20 packets last longer) until the
+respawn, a 1.9+ client's sprint packets are not counted per tick, and until it has heard of its death its hits and swings
+are not judged (`PlayerContext.ticksMissing`); the server ignores a dead player's packets. A hit after it answered the
+death still fails.
+
 1.7.10 clients (ViaRewind) answer with the `S08`'s raw rotation and onGround and a rounded y (`docs/CLIENT-1.7.md`);
 they are now matched exactly too.
 

@@ -214,7 +214,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverHealth(long nanos, float health, int food) {
         hand.serverFood(food);
-        life.health(health);
+        life.health(health, nanos);
         listeners.onHealth(health, food, nanos);
     }
 
@@ -399,9 +399,25 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
     }
 
+    /**
+     * The client's packets may come without the movement packets that end their ticks (a 1.9+ player that the server
+     * killed a while ago), so nothing that counts per tick can judge them. They do nothing on the server.
+     */
+    private boolean ticksMissing(long nanos) {
+        return Protocols.translatorDropsDeadMoves(protocol, serverProtocol) && life.movesEnded(nanos);
+    }
+
+    /** {@link #ticksMissing}, and the client may not know that it is dead: it fights on. */
+    private boolean fightsOnDead(long nanos) {
+        return ticksMissing(nanos) && !certainlyDead();
+    }
+
     @Override
     public void clientAttack(long nanos, int entityId) {
         clientPackets++;
+        if (fightsOnDead(nanos)) {
+            return;
+        }
         attacks.onArrival(nanos);
         world.removedTarget(entityId, true, nanos);
         TrackedPlayer mob = mobs().size() > 0 ? mobs().get(entityId) : null;
@@ -435,6 +451,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientSwing(long nanos) {
         clientPackets++;
+        if (fightsOnDead(nanos)) {
+            return;
+        }
         boolean ofAttack = clicks.swing();
         charge.onSwing();
         order.action(ActionOrder.ORDER_SWING);
@@ -549,14 +568,17 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientEntityAction(long nanos, int action) {
         clientPackets++;
+        self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
+                ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
+        if (ticksMissing(nanos)) {
+            return;
+        }
         order.action(ActionOrder.ORDER_ENTITY_ACTION);
         if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING
                 || action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING) {
             order.entityAction();
             clicks.disarm();
         }
-        self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
-                ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
         if (action == ACTION_START_GLIDING && modernSelf != null) {
             modernSelf.onGlide(latency.sentSequence());
         }
