@@ -11,7 +11,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.noslow.SureUse;
-import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.HitPoints;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.HitCrystals;
@@ -341,7 +341,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
         boolean pairs = !player.legacyClient() && player.protocol() < Protocols.V26_1;
         int flags = at || !pairs ? 0 : J_NO_AT;
         if (at && playerTarget && InteractVector.madeUp(player.protocol(), target, x, y, z, !player.self().hasPosition()
-                || AttackGeometry.eyeMayBeInMovedBox(player.self().baseX(), player.self().baseZ(), target))) {
+                || HitPoints.eyeMayBeInMovedBox(player.self().baseX(), player.self().baseZ(), target))) {
             flags |= J_POINT;
         }
         if (releaseThisTick) {

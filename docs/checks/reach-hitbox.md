@@ -86,7 +86,7 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
 
 - **Lunar's trig.** Lunar ships the newer Fast Math table (`geometry/ModernFastMath`: no half-step offset, no
   right-angle patch), which PredictionA already used but the look vectors did not. It differs from the other three by
-  more than 1e-4 rad (`LookVectorTest`), so it is now a fourth exact variant (`AttackGeometry.TRIG_MODERN`, also in
+  more than 1e-4 rad (`LookVectorTest`), so it is now a fourth exact variant (`PickLooks.TRIG_MODERN`, also in
   walls, scaffold and interact). Legit max ray with it alone 2.9972; all traces 0 legit failures.
 - **Only real rotations.** The look set was every yaw candidate times every pitch candidate, so `(current yaw,
   previous pitch)`, which no client holds, could connect an aura's hit. Now: each yaw candidate (previous, current,

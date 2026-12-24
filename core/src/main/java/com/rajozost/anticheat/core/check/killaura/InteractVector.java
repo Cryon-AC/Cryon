@@ -1,6 +1,6 @@
 package com.rajozost.anticheat.core.check.killaura;
 
-import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.HitPoints;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -28,17 +28,17 @@ final class InteractVector {
 
     /**
      * True if no ray-traced box gives {@code (x, y, z)}: inside the box off its surface, far outside it, or not a number
-     * ({@link AttackGeometry#hitPointMadeUp}). A point outside the box that a grown or moved box gives is a Hitboxes or a
+     * ({@link HitPoints#madeUp}). A point outside the box that a grown or moved box gives is a Hitboxes or a
      * box-moving Reach module, judged with the geometry by HitboxD and ReachD.
      */
     static boolean madeUp(float x, float y, float z) {
-        return AttackGeometry.hitPointMadeUp(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HALF_WIDTH,
+        return HitPoints.madeUp(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HALF_WIDTH,
                 Aabb.PLAYER_HEIGHT);
     }
 
     /**
      * As {@link #madeUp}, but a point inside the box counts only when the attacker stands too far away for its eye to be
-     * inside the box moved towards it ({@code near} false, {@link AttackGeometry#eyeMayBeInMovedBox}): a box-moving reach
+     * inside the box moved towards it ({@code near} false, {@link HitPoints#eyeMayBeInMovedBox}): a box-moving reach
      * then leaves the box through its far face, inside the vanilla box.
      */
     static boolean madeUp(float x, float y, float z, boolean near) {
@@ -46,7 +46,7 @@ final class InteractVector {
             return false;
         }
         return !near || !(Float.isFinite(x) && Float.isFinite(y) && Float.isFinite(z))
-                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HALF_WIDTH,
+                || HitPoints.outside(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HALF_WIDTH,
                 Aabb.PLAYER_HEIGHT) > 0.0D;
     }
 
@@ -61,11 +61,11 @@ final class InteractVector {
             return madeUp(x, y, z, near);
         }
         double border = Protocols.pickBorder(protocol);
-        if (!AttackGeometry.hitPointMadeUp(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)) {
+        if (!HitPoints.madeUp(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)) {
             return false;
         }
         if (!(Float.isFinite(x) && Float.isFinite(y) && Float.isFinite(z))
-                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT) > 0.0D) {
+                || HitPoints.outside(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT) > 0.0D) {
             return true;
         }
         if (near) {
@@ -86,7 +86,7 @@ final class InteractVector {
      * scaled target (it is not attached for them, {@code CheckRegistry.attachModern}).
      */
     static boolean madeUp(int protocol, TrackedPlayer target, float x, float y, float z, boolean near) {
-        return target.sized() ? AttackGeometry.hitPointMadeUp(x, y, z, target, near) : madeUp(protocol, x, y, z, near);
+        return target.sized() ? HitPoints.madeUp(x, y, z, target, near) : madeUp(protocol, x, y, z, near);
     }
 
     /** Heights of another 1.9+ player's box when it does not stand. */

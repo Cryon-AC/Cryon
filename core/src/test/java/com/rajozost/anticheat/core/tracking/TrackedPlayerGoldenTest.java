@@ -107,7 +107,7 @@ class TrackedPlayerGoldenTest {
                     for (int e = 0; e < entities; e++) {
                         boolean coarse = r.nextInt(6) == 0;
                         if (useShared) {
-                            players[e].tick(acked, coarse, shared);
+                            players[e].tick(acked, coarse, shared, false);
                         } else {
                             players[e].tick(acked, coarse);
                         }
