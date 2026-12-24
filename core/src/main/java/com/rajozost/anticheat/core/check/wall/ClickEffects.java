@@ -82,6 +82,14 @@ public final class ClickEffects {
     }
 
     /**
+     * True if a block click holding item {@code itemId} may also set the block above the one it places, which the
+     * server does not echo: a door or a tall plant, or an item not known (-1).
+     */
+    public static boolean twoHigh(int itemId) {
+        return itemId < 0 || itemId == 175 || itemId == 324 || itemId == 330 || itemId >= 427 && itemId <= 431;
+    }
+
+    /**
      * True if a block holding {@code blockId} before a placement left the client's movement as air would: air, tall
      * grass, dead bush, fire (no box, not climbable, no liquid).
      */

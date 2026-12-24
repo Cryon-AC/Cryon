@@ -452,6 +452,11 @@ class BlockSyncTest {
         assertFalse(ClickEffects.inert(326));
         assertFalse(ClickEffects.inert(351));
         assertFalse(ClickEffects.inert(290));
+        assertTrue(ClickEffects.twoHigh(324));
+        assertTrue(ClickEffects.twoHigh(175));
+        assertTrue(ClickEffects.twoHigh(-1));
+        assertFalse(ClickEffects.twoHigh(65));
+        assertFalse(ClickEffects.twoHigh(44));
         assertTrue(ClickEffects.activatable(64));
         assertTrue(ClickEffects.activatable(92));
         assertFalse(ClickEffects.activatable(1));
@@ -532,6 +537,13 @@ class BlockSyncTest {
         // A moving piston's block is placed by the client itself.
         sync.blockSent(6, 64, 5, 36 << 4, 8, LATER, 2);
         assertEquals(-1, sync.clientState(6, 64, 5, 36 << 4, null, 9, LATER + 1, LATER + 1));
+        // Chunk data after it may have brought another block, which a change not sent yet took back.
+        sync.chunkLoaded(1, 0, 1, 0);
+        sync.blockChanged(20, 64, 5, BlockSync.ACTIVATE_NONE, 7, LATER, 2);
+        sync.blockSent(20, 64, 5, 0, 8, LATER + 1, 2);
+        assertEquals(0, sync.clientState(20, 64, 5, 0, null, 10, LATER + 2, LATER + 2));
+        sync.chunkLoaded(1, 0, 9, LATER + 2);
+        assertEquals(-1, sync.clientState(20, 64, 5, 0, null, 10, LATER + 3, LATER + 3));
         // 1.19+ keeps its own block until the answer to its action.
         sync.predicts(true, false);
         assertEquals(-1, sync.clientState(3, 64, 5, 0, null, 11, LATER + S / 3, LATER + S / 3));

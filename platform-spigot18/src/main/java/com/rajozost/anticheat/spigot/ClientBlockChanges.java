@@ -96,7 +96,9 @@ final class ClientBlockChanges {
             int pz = z + (face == 2 ? -1 : face == 3 ? 1 : 0);
             // The placed block (or a replaceable clicked block, marked above), and a door's or tall plant's top.
             sync.blockChanged(px, py, pz, sent, now, acked);
-            sync.blockChanged(px, py + 1, pz, sent, now, acked);
+            if (ClickEffects.twoHigh(held) || ClickEffects.twoHigh(packetItem)) {
+                sync.blockChanged(px, py + 1, pz, sent, now, acked);
+            }
             if (held == BED || held < 0) {
                 // The head goes one block in the player's facing.
                 sync.blockChanged(px + 1, py, pz, sent, now, acked);
