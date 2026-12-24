@@ -104,7 +104,7 @@ final class ContextListeners {
         }
     }
 
-    /** For the rare events; the ones of every tick, move or answer have a loop of their own, which allocates nothing. */
+    /** For the rare events; those of every tick, move or answer have a loop of their own, which allocates nothing. */
     private static <T> void each(CopyOnWriteArrayList<T> listeners, Consumer<T> event) {
         for (T listener : listeners) {
             try {

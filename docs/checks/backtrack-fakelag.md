@@ -13,7 +13,7 @@ attack. Only native 1.8.x clients are checked.
 | BacktrackF | Smart Backtrack; Backtrack or an ack-only hold that delays only what comes after the other players' moves | the answers wait for the target's next move: later when it goes away than when it comes closer (t 3.5, 12 ms+); or the answer to the transaction written right after a tick's moves comes 28 ms+ later than the one written right before them, on more than two thirds of the ticks of a fight |
 | BacktrackG | Backtrack with a constant delay that is only on while fighting, from 10 ms up | a fight's fast answers stand 9 ms+ above the calm level before it, block of 24 answers against block of 24, in 3 fights (and half of all judged fights) within 5 min, and by more than the line's own spread and slower frames explain; or 60 ms+ in 2 fights within 5 min (BacktrackD's rule, retired into G 2026-12-20) |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, beyond what 2.5x the player's calm hold rate gives by chance |
-| FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink); LagRange, holding packets or putting the client to sleep; an aura in a client that froze | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (Poisson tail ≤ 1e-5 over the last 16 stalls); or the target comes into reach during the stalls, far more often than during as many ticks of the fight at any other time (chance ≤ 1e-4 over the last 64); or an attack is proven to be behind the first tick of its frame |
+| FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink); LagRange, holding packets or putting the client to sleep; an aura in a client that froze | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (binomial tail ≤ 1e-5 over the last 16 or 32 stalls); or the target comes into reach during the stalls, far more often than during as many ticks of the fight at any other time (chance ≤ 1e-4 over the last 64); or an attack is proven to be behind the first tick of its frame |
 
 ## Model
 
@@ -678,8 +678,9 @@ player).
 
 **Fails when** a stall of 100 ms or more ends in a burst (flying packets at most 20 ms apart) of 3+ ticks whose last
 tick is a fighting tick and which brought at least 4 client packets before that tick, and its only attack is in its
-last tick (a *hit*); the hit and `q(N)` go into a ring of the last 16 such stalls, and the ring holds 4+ hits
-(+ `margin`) with a Poisson tail of at most 1e-5 for its expected count `sum q`. Weight `1 + min(1, gap / 500 ms)`,
+last tick (a *hit*); the hit and `q(N)` go into a ring of the last 32 such stalls, and those or the last 16 hold 4+
+hits (+ `margin`) with a binomial tail of at most 1e-5 at their average `q(N)` (since 2026-12-24; before a Poisson tail
+over the last 16, which asks for about three hits more). Weight `1 + min(1, gap / 500 ms)`,
 threshold 2.5. Pure order and counting, so it works at any floor, also above 80 ms.
 
 - The 4 packets rule out TCP's own release: a lost segment is resent after three duplicate ACKs or when a later
@@ -699,7 +700,7 @@ threshold 2.5. Pure order and counting, so it works at any floor, also above 80 
 | `FlushChecksTest`: FakeLag 300-600 ms released by the hit, 20/80/150 ms lines, 4 seeds | | | fails every run |
 
 Known false-positive risks: none measured. In
-theory a client that writes its attack only after a stall (no known 1.8.9 client). State: two rings of 16, 21 counts;
+theory a client that writes its attack only after a stall (no known 1.8.9 client). State: two rings of 32, 21 counts;
 O(1) per tick, O(20) per attack, no allocation. New: alerts only, no ban or mitigation.
 
 ### LagRange: the target comes into reach during the stall (2026-12-22, #241)

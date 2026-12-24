@@ -41,7 +41,8 @@ final class LagWarmup {
         long[] first = {-1};
         long[] minRtt = {Long.MAX_VALUE};
         PlayerContext probe = new PlayerContext(UUID.randomUUID(), "probe");
-        probe.addListeners((PlayerContext.TransactionListener) (p, seq, rtt, nanos) -> minRtt[0] = Math.min(minRtt[0], rtt));
+        probe.addListeners((PlayerContext.TransactionListener)
+                (p, seq, rtt, nanos) -> minRtt[0] = Math.min(minRtt[0], rtt));
         ConnectionEvents clock = (ConnectionEvents) Proxy.newProxyInstance(ConnectionEvents.class.getClassLoader(),
                 new Class<?>[]{ConnectionEvents.class}, (proxy, m, args) -> {
                     if (first[0] < 0 && args != null && args.length > 0 && args[0] instanceof Long) {
