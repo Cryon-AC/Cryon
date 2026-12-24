@@ -252,7 +252,7 @@ final class CheckRegistry {
         CombatChecks checks = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink)));
         if (session.protocol() == Protocols.UNKNOWN) {
             // No release's rules to follow: the version branches below would take it for 1.8.
-            session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
+            session.context().addTickListener(checks); // releases held reports (CombatReports)
             session.context().addAttackListener(checks);
             return;
         }
@@ -387,7 +387,7 @@ final class CheckRegistry {
             // (/reload) never saw the reach and scale the server had told the client: not until the next join.
             CombatChecks combat = session.keep(new CombatChecks(cfg, sink));
             session.context().addAttackListener(combat);
-            session.context().addTickListener(combat); // releases held reports (CombatChecks.hold)
+            session.context().addTickListener(combat); // releases held reports (CombatReports)
             // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
         }

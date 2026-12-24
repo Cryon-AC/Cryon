@@ -68,7 +68,7 @@ class ReachCTest {
         setUp(-1, 4.5);
         rightClick(0.3F);
         rightClick(0.3F);
-        assertEquals(2, checks.failedAttacks(CheckType.REACH_C));
+        assertEquals(2, checks.failures(CheckType.REACH_C));
         assertEquals(1, checks.violations(CheckType.REACH_C));
         assertEquals(4.5 - 0.4 - 3.0, raised.get(0).magnitude, 1e-4);
         assertTrue(raised.get(0).detail.contains("hit point"), raised.get(0).detail);
@@ -78,14 +78,14 @@ class ReachCTest {
     void hitPointJustBeyondReachFails() {
         setUp(-1, 3.4375); // 110/32: near face 3.0375 away
         rightClick(0.3F);
-        assertEquals(1, checks.failedAttacks(CheckType.REACH_C));
+        assertEquals(1, checks.failures(CheckType.REACH_C));
     }
 
     @Test
     void interactAloneIsJudgedOnTheBox() {
         setUp(-1, 4.5);
         ctx.clientInteractEntity(t++, 7, false, 0F, 0F, 0F);
-        assertEquals(1, checks.failedAttacks(CheckType.REACH_C));
+        assertEquals(1, checks.failures(CheckType.REACH_C));
         assertTrue(raised.get(0).detail.contains("without hit point"), raised.get(0).detail);
     }
 
@@ -105,7 +105,7 @@ class ReachCTest {
         assertTrue(raised.isEmpty(), raised.toString());
         setUp(54, 4.5); // zombie
         rightClick(0.3F);
-        assertEquals(1, checks.failedAttacks(CheckType.REACH_C));
+        assertEquals(1, checks.failures(CheckType.REACH_C));
         assertTrue(raised.get(0).detail.contains("Zombie"), raised.get(0).detail);
     }
 

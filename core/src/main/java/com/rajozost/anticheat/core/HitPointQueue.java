@@ -1,0 +1,106 @@
+package com.rajozost.anticheat.core;
+
+import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.AttackResult.Status;
+import com.rajozost.anticheat.core.combat.HitPointResult;
+import com.rajozost.anticheat.core.combat.HitPoints;
+import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+
+/**
+ * Right clicks on players with their hit point ({@code C02 INTERACT_AT}) waiting for the flying packet that ends their
+ * tick, when the rotation they were aimed with is known.
+ */
+final class HitPointQueue {
+
+    /** Right clicks one client tick may hold; more are not judged. */
+    static final int MAX = 4;
+
+    private final PlayerContext owner;
+    private final Attacker attacker;
+    private final SelfState self;
+    private final EntityTracker entities;
+    private final GameModeTracker gameMode;
+    private final ContextListeners listeners;
+    private final HitPointResult[] waiting = new HitPointResult[MAX];
+    private int count;
+
+    HitPointQueue(PlayerContext owner, Attacker attacker, SelfState self, EntityTracker entities,
+                  GameModeTracker gameMode, ContextListeners listeners) {
+        this.owner = owner;
+        this.attacker = attacker;
+        this.self = self;
+        this.entities = entities;
+        this.gameMode = gameMode;
+        this.listeners = listeners;
+    }
+
+    boolean isEmpty() {
+        return count == 0;
+    }
+
+    /**
+     * Clicks on anything but a tracked player are ignored. {@code arrivalExcess}: ReachC's distance beyond reach at
+     * arrival ({@link PickBounds#interactExcess}), judged with the hit point. Returns whether it was queued.
+     */
+    boolean add(int entityId, float x, float y, float z, double arrivalExcess) {
+        if (count == MAX || entities.get(entityId) == null) {
+            return false;
+        }
+        HitPointResult r = waiting[count];
+        if (r == null) {
+            waiting[count] = r = new HitPointResult();
+        }
+        count++;
+        r.reset();
+        r.targetId = entityId;
+        r.hitX = x;
+        r.hitY = y;
+        r.hitZ = z;
+        r.arrivalReachExcess = arrivalExcess;
+        return true;
+    }
+
+    /**
+     * Judges them against the client's view of the target before this tick (entities move after it) and the rotations of
+     * the tick, as an attack ({@link AttackQueue#resolve}, which has set the pose and the span).
+     */
+    void resolve() {
+        int n = count;
+        count = 0;
+        for (int i = 0; i < n; i++) {
+            HitPointResult r = waiting[i];
+            TrackedPlayer target = entities.get(r.targetId);
+            r.spectatorPossible = gameMode.possibly(GameModeTracker.SPECTATOR);
+            r.status = status(target, r.targetId);
+            if (r.status == Status.OK) {
+                judge(r, target);
+            }
+            listeners.onHitPoint(r);
+        }
+    }
+
+    private Status status(TrackedPlayer target, int id) {
+        return target == null ? Status.UNKNOWN_TARGET
+                : !target.spawnedOnClient(owner.latency().ackedSequence()) ? Status.NOT_ON_CLIENT
+                : !attacker.placed() || owner.pendingTeleports() > 0 ? Status.NO_ATTACKER_STATE
+                : target.degraded() ? Status.DEGRADED
+                : owner.anyRiding(id) ? Status.VEHICLE
+                : owner.camera().cameraAwayThisTick() ? Status.CAMERA : Status.OK;
+    }
+
+    private void judge(HitPointResult r, TrackedPlayer target) {
+        AttackGeometry geometry = attacker.geometry;
+        r.attackerPositionApproximate = !geometry.exact(self.positionExact());
+        r.border = geometry.border();
+        r.halfWidth = target.halfWidth();
+        r.height = target.height();
+        r.outsideBox = HitPoints.outside(r.hitX, r.hitY, r.hitZ, r.border, r.halfWidth, r.height);
+        if (r.outsideBox > 0.0D) {
+            r.movedBox = geometry.hitPointMovedBox(attacker.eye(), target, r.hitX, r.hitY, r.hitZ);
+        }
+        r.rayResidual = geometry.hitPointRayResidual(attacker.look(attacker.eye()), target, r.hitX, r.hitY, r.hitZ);
+    }
+}

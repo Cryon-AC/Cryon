@@ -18,7 +18,7 @@ final class FreshView {
     /**
      * Writes where this entity could be on a client that had processed every update written before own transaction
      * {@code freshSeq} (but none after it): a client whose downlink is not held. Points are x, y, z, radius in
-     * {@code out} from {@code offset}; returns how many points were written, or 0 when that client would see nothing
+     * {@code out}; returns how many points were written, or 0 when that client would see nothing
      * the current branches do not (no update before {@code freshSeq} is still queued).
      *
      * <p>The entity interpolates towards each new target over 3 ticks, so a fresh client may show it anywhere between
@@ -33,7 +33,7 @@ final class FreshView {
      * a view that is too large is still judged (until 2026-12-20 it was not judged at all, review). O(queue), no
      * allocation.
      */
-    static int points(TrackedPlayer p, long freshSeq, long oldSeq, boolean withBranches, double[] out, int offset,
+    static int points(TrackedPlayer p, long freshSeq, long oldSeq, boolean withBranches, double[] out,
                       int max) {
         UpdateQueue queue = p.queue;
         QueueRows steps = p.steps;
@@ -98,19 +98,19 @@ final class FreshView {
         int branchPoints = branches ? (ballBranches ? 1 : branchCount) : 0;
         int samples = branchPoints + updates + 2 * moves <= max ? 2 : 1;
         if (branchPoints + updates + samples * moves > max) {
-            return ball(queue, start, end, branches, cx, cy, cz, spread, out, offset);
+            return ball(queue, start, end, branches, cx, cy, cz, spread, out);
         }
         int n = 0;
         if (branches) {
             if (ballBranches) {
-                int o = offset + 4 * n++;
+                int o = 4 * n++;
                 out[o] = cx;
                 out[o + 1] = cy;
                 out[o + 2] = cz;
                 out[o + 3] = spread;
             } else {
                 for (int b = 0; b < branchCount; b++) {
-                    int o = offset + 4 * n++;
+                    int o = 4 * n++;
                     int so = b * STRIDE;
                     out[o] = state[so + X];
                     out[o + 1] = state[so + Y];
@@ -148,7 +148,7 @@ final class FreshView {
                         // way. One: the middle, covering half of it either way. Together every point from one end to
                         // the other.
                         double t = samples == 2 ? (2 * k - 1) / 4.0D : 0.5D;
-                        int o = offset + 4 * n++;
+                        int o = 4 * n++;
                         out[o] = lx + (x - lx) * t;
                         out[o + 1] = ly + (y - ly) * t;
                         out[o + 2] = lz + (z - lz) * t;
@@ -156,7 +156,7 @@ final class FreshView {
                     }
                 }
             }
-            int o = offset + 4 * n++;
+            int o = 4 * n++;
             out[o] = x;
             out[o + 1] = y;
             out[o + 2] = z;
@@ -172,7 +172,7 @@ final class FreshView {
 
     /** {@link #points}'s last resort: one ball around the branches and every target of the path. */
     private static int ball(UpdateQueue queue, long start, long end, boolean branches, double cx, double cy, double cz, double spread,
-                     double[] out, int offset) {
+                     double[] out) {
         double minX = Double.POSITIVE_INFINITY;
         double minY = Double.POSITIVE_INFINITY;
         double minZ = Double.POSITIVE_INFINITY;
@@ -203,10 +203,10 @@ final class FreshView {
         double dx = maxX - minX;
         double dy = maxY - minY;
         double dz = maxZ - minZ;
-        out[offset] = (minX + maxX) / 2.0D;
-        out[offset + 1] = (minY + maxY) / 2.0D;
-        out[offset + 2] = (minZ + maxZ) / 2.0D;
-        out[offset + 3] = Math.sqrt(dx * dx + dy * dy + dz * dz) / 2.0D;
+        out[0] = (minX + maxX) / 2.0D;
+        out[1] = (minY + maxY) / 2.0D;
+        out[2] = (minZ + maxZ) / 2.0D;
+        out[3] = Math.sqrt(dx * dx + dy * dy + dz * dz) / 2.0D;
         return 1;
     }
 }

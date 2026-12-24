@@ -97,7 +97,7 @@ class HeldViewTest {
             assertEquals(HitValidator.BACKTRACK, HitValidator.verdict(CheckConfig.defaults(), a), "still refused");
             assertTrue(a.answersHeld);
         }
-        assertEquals(1, checks.failedAttacks(CheckType.BACKTRACK_E));
+        assertEquals(1, checks.failures(CheckType.BACKTRACK_E));
         assertTrue(checks.buffer(CheckType.BACKTRACK_E) > 0);
         assertEquals(new ArrayList<>(), violations);
     }
@@ -127,7 +127,7 @@ class HeldViewTest {
                 ticks(8, 0, false);
             }
         }
-        assertEquals(60, checks.failedAttacks(CheckType.BACKTRACK_E));
+        assertEquals(60, checks.failures(CheckType.BACKTRACK_E));
         assertEquals(new ArrayList<>(), violations);
     }
 
@@ -151,7 +151,7 @@ class HeldViewTest {
             }
         }
         assertTrue(holds >= 12 && holds <= 20, holds + " holds");
-        assertEquals(holds / 5, checks.failedAttacks(CheckType.BACKTRACK_E));
+        assertEquals(holds / 5, checks.failures(CheckType.BACKTRACK_E));
         assertEquals(1, checks.violations(CheckType.BACKTRACK_E));
     }
 
@@ -194,7 +194,7 @@ class HeldViewTest {
             assertFalse(a.answersHeld, "answered before the hit");
             assertEquals(a.heldOften ? HitValidator.BACKTRACK : HitValidator.ALLOW,
                     HitValidator.verdict(CheckConfig.defaults(), a));
-            assertEquals(i, checks.failedAttacks(CheckType.BACKTRACK_E));
+            assertEquals(i, checks.failures(CheckType.BACKTRACK_E));
             if (i <= 5) {
                 assertFalse(a.heldOften, "after " + i + " hits");
                 assertEquals(new ArrayList<>(), violations, "after " + i + " hits");

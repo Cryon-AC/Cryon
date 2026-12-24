@@ -360,9 +360,9 @@ class ViaTraceTest {
             assertEquals(protocol, ctx.protocol(), resource + " carries its own client version");
             assertEquals(!tickEnd, ctx.skipsTicks(), resource);
             return new long[]{checks.evaluatedAttacks(),
-                    checks.failedAttacks(CheckType.REACH_A), checks.violations(CheckType.REACH_A),
-                    checks.failedAttacks(CheckType.REACH_B), checks.violations(CheckType.REACH_B),
-                    checks.failedAttacks(CheckType.HITBOX_A)};
+                    checks.failures(CheckType.REACH_A), checks.violations(CheckType.REACH_A),
+                    checks.failures(CheckType.REACH_B), checks.violations(CheckType.REACH_B),
+                    checks.failures(CheckType.HITBOX_A)};
         }
     }
 

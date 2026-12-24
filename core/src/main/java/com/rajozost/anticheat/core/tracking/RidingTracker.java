@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.util.IntObjectMap;
 /**
  * Which entities ride which vehicle, as one viewer's client sees it ({@code S1B AttachEntity}, leashes excluded). A
  * rider's position on the client comes from its vehicle ({@code Entity.updateRidden}), so the combat model bounds it by
- * the vehicle's tracked position (see {@code AttackQueue}). A change is uncertain until a transaction written after it
+ * the vehicle's tracked position (see {@code RidingReach}). A change is uncertain until a transaction written after it
  * is acknowledged; both the state before it and the new one count as possible until then. The server re-sends the
  * attach of a rider every 60 ticks; one that names the same vehicle changes nothing on the client and is ignored.
  *

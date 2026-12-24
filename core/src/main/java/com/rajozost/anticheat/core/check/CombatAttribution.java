@@ -6,7 +6,7 @@ package com.rajozost.anticheat.core.check;
  * edge hit), so without this one cheat raised alerts in all three families. One player, one network thread.
  *
  * <h2>Owner</h2>
- * A right click's hit point says it exactly ({@code CombatChecks.onHitPoint}): on the vanilla box and on a look ray
+ * A right click's hit point says it exactly ({@link HitPointRules}): on the vanilla box and on a look ray
  * (longer ray, or a clean click: box and position vanilla), outside the box (a box moved towards the attacker or a grown
  * one, {@link #outsidePoint}), or on the box but off every ray (Misplace). That verdict owns the player's failures for
  * {@link #HIT_POINT_EVIDENCE_EVENTS} events. Without one, attacks decide as ReachA/HitboxB always did: Reach while a hit
@@ -22,7 +22,7 @@ package com.rajozost.anticheat.core.check;
  * <h2>Quiet</h2>
  * A failure of another family than the owner is buffered quietly ({@link SubCheck#failQuietly}) while the owner is
  * catching the cheat (a reported confirmed failure within {@link #CATCHING_EVENTS} events). While it is not, the report
- * waits a little ({@code CombatChecks.hold}): reported if the owner still catches nothing by then, so no detection is
+ * waits a little ({@link CombatReports}): reported if the owner still catches nothing by then, so no detection is
  * lost (a check confirms at once when it has to report on its own). Exception: a ray that misses the box (HitboxA) is
  * always reported for a longer-ray owner, which cannot explain it.
  */
@@ -46,9 +46,26 @@ final class CombatAttribution {
     /** Outside points without evidence either way after which they count as moved. */
     static final int UNTOLD_OUTSIDE_POINTS = 4;
 
-    private static final long LONG_AGO = Long.MIN_VALUE / 2;
+    /**
+     * How many evaluated attacks a hit that only longer reach explains keeps ambiguous hits with Reach. Reach cheats in the
+     * corpus make such hits about as often as ambiguous ones; a Hitboxes cheat never makes them.
+     */
+    static final int EVIDENCE_ATTACKS = 20;
+    /** Smoothing of {@link #reachOnlyShare}: about the last 16 long hits. */
+    private static final double SHARE_RATE = 1.0D / 16.0D;
+    /** Share of reach-only hits among the long ones from which Reach keeps the ambiguous ones while catching. */
+    static final double REACH_ONLY_SHARE = 0.15D;
+
+    static final long LONG_AGO = Long.MIN_VALUE / 2;
 
     private long events;
+    /** Evaluated attacks. */
+    long attacks;
+    /** {@link #attacks} at the latest hit only longer reach explains, and at the latest miss. */
+    private long lastReachOnly = LONG_AGO;
+    private long lastMiss = LONG_AGO;
+    /** Moving share of the hits only longer reach explains among those beyond reach (reach-only or ambiguous). */
+    private double reachOnlyShare;
     private final long[] lastConfirmed = {LONG_AGO, LONG_AGO, LONG_AGO};
     private int hitPointFamily = NONE;
     /** The latest Reach hit point was a box moved closer, which also explains small misses at the box's edges. */
@@ -63,9 +80,45 @@ final class CombatAttribution {
     private int lastAxis = -1;
     private boolean lastMovable;
 
-    /** One evaluated attack or judged hit point. */
+    /** A judged hit point; an evaluated attack counts itself. */
     void event() {
         events++;
+    }
+
+    /**
+     * An evaluated attack.
+     *
+     * @param reachOnly its nearest point was beyond reach: a box grown around the target is never nearer
+     * @param ambiguous its ray enters the box only beyond reach, the nearest point is within: a longer ray or a grown box
+     * @param missed    its ray misses the box and the nearest point is within reach: no longer ray explains it
+     */
+    void attack(boolean reachOnly, boolean ambiguous, boolean missed) {
+        events++;
+        attacks++;
+        if (reachOnly) {
+            lastReachOnly = attacks;
+            reachOnlyShare += (1.0D - reachOnlyShare) * SHARE_RATE;
+        } else if (ambiguous) {
+            reachOnlyShare -= reachOnlyShare * SHARE_RATE;
+        }
+        if (missed) {
+            lastMiss = attacks;
+        }
+    }
+
+    boolean missShown() {
+        return attacks - lastMiss <= EVIDENCE_ATTACKS;
+    }
+
+    /**
+     * Reach keeps the ambiguous hits while a hit only it explains is recent, or while it is catching the cheat, makes
+     * such hits often ({@link #REACH_ONLY_SHARE} of its long ones) and no miss says otherwise. A reach cheat's
+     * reach-only hits come in bursts at the edge of its range (Vape 3.25: more than its ambiguous ones); a grown box
+     * makes them only on its corners, a few of its long hits.
+     */
+    boolean reachShown() {
+        return attacks - lastReachOnly <= EVIDENCE_ATTACKS
+                || catching(REACH) && reachOnlyShare >= REACH_ONLY_SHARE && !missShown();
     }
 
     /** The family of a check, or {@link #NONE} for one outside the three (BacktrackE). */

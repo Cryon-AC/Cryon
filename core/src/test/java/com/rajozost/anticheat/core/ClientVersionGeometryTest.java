@@ -404,7 +404,7 @@ class ClientVersionGeometryTest {
         }
         assertEquals(4, ctx.unaimedAttacks());
         assertEquals(0, ctx.droppedAttacks());
-        assertEquals(4, checks.failedAttacks(CheckType.REACH_B));
+        assertEquals(4, checks.failures(CheckType.REACH_B));
         tick();
         assertEquals(20, results.size());
         assertEquals(AttackResult.Status.OK, results.get(19).status);
@@ -422,8 +422,27 @@ class ClientVersionGeometryTest {
         tick();
         assertEquals(20, results.size());
         assertEquals(4, ctx.unaimedAttacks());
-        assertEquals(0, checks.failedAttacks(CheckType.REACH_A) + checks.failedAttacks(CheckType.REACH_B)
-                + checks.failedAttacks(CheckType.HITBOX_A));
+        assertEquals(0, checks.failures(CheckType.REACH_A) + checks.failures(CheckType.REACH_B)
+                + checks.failures(CheckType.HITBOX_A));
+    }
+
+    /** A rider's eye is where its vehicle puts it: an attack judged on arrival has no distance, not an endless one. */
+    @Test
+    void attacksOfARiderBeyondASpanAreNotJudgedOnReach() {
+        start(767, false, 96, 0);
+        CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { });
+        ctx.addAttackListener(checks);
+        ctx.serverAttachEntity(now++, ctx.selfEntityId(), 4242);
+        for (int i = 0; i < 20; i++) {
+            ctx.clientSwing(now++);
+            ctx.clientAttack(now++, TARGET);
+        }
+        assertEquals(4, results.size());
+        for (AttackResult r : results) {
+            assertEquals(AttackResult.Status.VEHICLE, r.status);
+            assertTrue(Double.isNaN(r.minPointDistance));
+        }
+        assertEquals(0, checks.failures(CheckType.REACH_B));
     }
 
     /** A client that ends every tick with a flying packet holds sixteen attacks a tick; the rest are dropped. */

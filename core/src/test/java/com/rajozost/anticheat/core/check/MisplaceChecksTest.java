@@ -89,7 +89,7 @@ class MisplaceChecksTest {
         ctx.addListeners(checks);
         new VanillaCombatSimulation(cfg).run(ctx);
         for (int i = 0; i < JUDGED.length; i++) {
-            r.failures[i] = checks.failedAttacks(JUDGED[i]);
+            r.failures[i] = checks.failures(JUDGED[i]);
             r.quiet[i] = checks.quietConfirmations(JUDGED[i]);
         }
         r.hitPoints = checks.judgedHitPoints();

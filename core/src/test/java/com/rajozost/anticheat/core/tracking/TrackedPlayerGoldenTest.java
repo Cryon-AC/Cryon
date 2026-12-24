@@ -143,7 +143,7 @@ class TrackedPlayerGoldenTest {
         long freshSeq = sent - r.nextInt(6);
         long oldSeq = freshSeq - r.nextInt(8);
         boolean withBranches = r.nextBoolean();
-        int n = p.freshView(freshSeq, oldSeq, withBranches, FRESH, 0, 3 + r.nextInt(60));
+        int n = p.freshView(freshSeq, oldSeq, withBranches, FRESH, 3 + r.nextInt(60));
         f = f * 31L + n;
         for (int i = 0; i < 4 * n; i++) {
             f = f * 31L + Double.doubleToRawLongBits(FRESH[i]);

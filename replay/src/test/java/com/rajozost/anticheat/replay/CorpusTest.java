@@ -693,7 +693,7 @@ class CorpusTest {
             assertEquals(0, failed[CheckType.TIMER_A.ordinal()], "TimerA failed a tick without timer");
             assertEquals(0, failed[CheckType.TIMER_B.ordinal()], "TimerB failed a tick without timer");
         }
-        assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
+        assertTrue(cancelled[0] <= checks.failures(CheckType.REACH_B),
                 "an attack cancelled at arrival must also fail ReachB");
         // The lag checks once more, after 40 s of walking alone first, as in a live session (see LagWarmup).
         LagChecks warm = new LagChecks(cfg, v -> { });
@@ -742,7 +742,7 @@ class CorpusTest {
                     // A Reach/Hitbox check the cheat must not be mistaken for (another explanation of the same hits).
                     CheckType t = CheckType.byId(id.substring(1));
                     assertNotNull(t, id);
-                    assertEquals(0, checks.failedAttacks(t), t.id() + " failed, but the cheat is another one");
+                    assertEquals(0, checks.failures(t), t.id() + " failed, but the cheat is another one");
                     continue;
                 }
                 if (id.startsWith("-")) {
