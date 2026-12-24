@@ -53,7 +53,7 @@ final class BlinkStall {
     }
 
     boolean handledOnTime() {
-        return answers > 0 && onTime >= BlinkStalls.BLINK_ON_TIME * answers;
+        return answers > 0 && onTime >= BlinkStalls.ON_TIME * answers;
     }
 
     String pausedNote() {

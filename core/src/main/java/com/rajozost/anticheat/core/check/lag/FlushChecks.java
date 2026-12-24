@@ -1,13 +1,16 @@
 package com.rajozost.anticheat.core.check.lag;
 
+import static com.rajozost.anticheat.core.check.lag.LagLine.BURST_NANOS;
+import static com.rajozost.anticheat.core.check.lag.LagLine.MS;
+import static com.rajozost.anticheat.core.check.lag.LagLine.TICK_NANOS;
+import static com.rajozost.anticheat.core.util.Stamps.NEVER;
+
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
-import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
@@ -20,7 +23,9 @@ import com.rajozost.anticheat.geometry.Intersections;
 import java.util.function.Supplier;
 
 /**
- * FakeLagD: own ticks held back until the hit, then sent at once with it. See {@code docs/checks/backtrack-fakelag.md}.
+ * FakeLagD: own ticks held back for a hit and then sent at once. Three signs: the only attack is in the burst's last tick
+ * ({@link AttackStalls}), the target came into reach meanwhile ({@link ReachStalls}), or an attack is proven to be behind
+ * the first tick of its frame. See {@code docs/checks/backtrack-fakelag.md}.
  */
 public final class FlushChecks extends CheckFamily
         implements PlayerContext.TickListener, PlayerContext.TransactionListener,
@@ -28,9 +33,6 @@ public final class FlushChecks extends CheckFamily
 
     /** A stall: no flying packet for this long. */
     static final int MIN_GAP_MS = 100;
-    /** The burst that ends a stall: flying packets at most this far apart. */
-    static final int BURST_MS = 20;
-    static final int MIN_TICKS = 3;
     /**
      * Client packets the burst brought before its attack's tick (the lost segment and three after it): a lost segment
      * is resent after three duplicate ACKs or when a later segment is SACKed, so with this many sent behind it, the
@@ -39,16 +41,8 @@ public final class FlushChecks extends CheckFamily
     static final int MIN_PACKETS_BEFORE = 4;
     /** A fighting tick: an own attack in it or in the ticks before it, up to this many. */
     static final int COMBAT_TICKS = 60;
-    /** Longest pattern counted (ticks); longer bursts use it. */
-    static final int MAX_TICKS = 20;
-    static final int WINDOW = 32;
-    static final int MIN_HITS = 4;
     /** Chance (log10, negated) of so many hits among those stalls at which the first sign fails. */
     static final double HIT_LOG = 5.0D;
-    /** Prior weight (fighting ticks) at the bound {@code 1 / N}: a new player's clicking is not known yet. */
-    static final double PRIOR_TICKS = 200.0D;
-    /** The counts are halved when the fighting ticks pass this (~20 minutes of fighting), so they follow the player. */
-    static final double HALVE_AT_TICKS = 24_000.0D;
     /** Chance (log10, negated) of so many stalls with the target coming into reach at which that sign fails. */
     static final double REACH_LOG = 4.0D;
     static final int ALLOWANCE_MS = 5;
@@ -56,29 +50,25 @@ public final class FlushChecks extends CheckFamily
     static final int MIN_ANSWERS = 200;
     /** The most ticks one vanilla frame runs. */
     static final int FRAME_TICKS = 10;
+    /** After a silence this long the vanilla timer can run slow for a while. */
     static final int FREEZE_MS = 500;
     static final int SLOW_TIMER_MS = 10_000;
     private static final double FULL_WEIGHT_MS = 500.0D;
-    private static final long MS = 1_000_000L;
-    private static final long TICK_NANOS = 50L * MS;
 
     private final SubCheck check = sub(CheckType.FAKELAG_D);
 
     private boolean attackInTick;
-    private long lastFlying = Long.MIN_VALUE;
+    private long lastFlying = NEVER;
     private long tick;
     private long lastAttackTick = Long.MIN_VALUE / 2;
 
-    /** Fighting ticks, and per N the fighting ticks with an attack and none in the N - 1 ticks before. */
-    private double combatTicks;
-    private final double[] patternTicks = new double[MAX_TICKS + 1];
-
-    // The burst being read.
+    // The burst being read: the gap before it, its ticks, whether its last one attacked, or one before that.
     private boolean burst;
     private long burstGap;
     private int burstTicks;
     private boolean burstLastAttacked;
     private boolean burstEarlierAttack;
+    private boolean burstLateAttack;
     private long burstFloor;
     /** Whether the burst's last tick so far is a fighting tick. */
     private boolean burstCombat;
@@ -87,14 +77,9 @@ public final class FlushChecks extends CheckFamily
     private long burstPacketsBeforeLast;
     private long lastTickPackets;
 
-    // The last stalls judged: hit or not, and q(N).
-    private final boolean[] ringHit = new boolean[WINDOW];
-    private final double[] ringQ = new double[WINDOW];
-    private int ringNext;
-    private int ringCount;
-
-    private long judged;
+    private final AttackStalls attackStalls = new AttackStalls();
     private long hits;
+    private long lateAttacks;
 
     /** The player attacked last, in which tick, and whether it came into reach during the stalls. */
     private int target = -1;
@@ -106,13 +91,11 @@ public final class FlushChecks extends CheckFamily
     // answer and the flying packets since.
     private long answered;
     private long answerSent;
-    private long flyingBeforeAnswer = Long.MIN_VALUE;
+    private long flyingBeforeAnswer = NEVER;
     private int ticksSinceAnswer;
     /** Arrival of the last flying packet or answer: a frozen game sends neither. */
-    private long lastHeard = Long.MIN_VALUE;
+    private long lastHeard = NEVER;
     private long timerSlowUntil;
-    private boolean burstLateAttack;
-    private long lateAttacks;
 
     public FlushChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.FAKELAG_D);
@@ -141,7 +124,7 @@ public final class FlushChecks extends CheckFamily
     }
 
     private void heard(long nanos) {
-        if (lastHeard == Long.MIN_VALUE || nanos - lastHeard > FREEZE_MS * MS) {
+        if (lastHeard == NEVER || nanos - lastHeard > FREEZE_MS * MS) {
             timerSlowUntil = nanos + SLOW_TIMER_MS * MS;
         }
         lastHeard = nanos;
@@ -149,27 +132,41 @@ public final class FlushChecks extends CheckFamily
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (player.skipsTicks() && player.tickStatusOnly()) {
-            // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
-            return;
-        }
         boolean attacked = attackInTick;
         attackInTick = false;
-        long gap = lastFlying == Long.MIN_VALUE ? 0L : nanos - lastFlying;
+        long gap = lastFlying == NEVER ? 0L : nanos - lastFlying;
         lastFlying = nanos;
         tick++;
         heard(nanos);
         boolean combat = attacked || tick - lastAttackTick <= COMBAT_TICKS;
-        if (burst) {
-            if (gap <= BURST_MS * MS) {
-                burstTicks++;
-                burstPacketsBeforeLast = lastTickPackets;
-                burstEarlierAttack |= burstLastAttacked;
-                burstLastAttacked = attacked;
-                burstCombat = combat;
-            } else {
-                finishBurst(player);
-            }
+        readBurst(player, nanos, gap, attacked, combat);
+        if (attacked && burst && burstTicks > 1 && !burstLateAttack) {
+            judgeLateAttack(player, nanos);
+        }
+        ticksSinceAnswer++;
+        if (combat) {
+            attackStalls.tick();
+        }
+        if (attacked) {
+            attackStalls.attack(tick - lastAttackTick);
+            lastAttackTick = tick;
+        }
+        attackStalls.halve();
+        boolean fighting = tick - targetTick <= ReachStalls.FIGHT_TICKS && !player.skipsTicks();
+        reach.tick(fighting ? targetDistance(player) : Double.NaN);
+    }
+
+    private void readBurst(PlayerContext player, long nanos, long gap, boolean attacked, boolean combat) {
+        if (burst && gap <= BURST_NANOS) {
+            burstTicks++;
+            burstPacketsBeforeLast = lastTickPackets;
+            burstEarlierAttack |= burstLastAttacked;
+            burstLastAttacked = attacked;
+            burstCombat = combat;
+        } else if (burst) {
+            burst = false;
+            judgeReach(player);
+            judgeAttack(player);
         }
         if (!burst && gap >= MIN_GAP_MS * MS) {
             burst = true;
@@ -185,30 +182,6 @@ public final class FlushChecks extends CheckFamily
             burstPacketsBeforeLast = burstFirstPackets - 1;
         }
         lastTickPackets = player.clientPackets();
-        if (attacked && burst && burstTicks > 1 && !burstLateAttack) {
-            judgeLateAttack(player, nanos);
-        }
-        ticksSinceAnswer++;
-        // The player's own clicking, every tick (stall or not: under the null hypothesis a stall changes nothing).
-        if (combat) {
-            combatTicks++;
-        }
-        if (attacked) {
-            long interval = tick - lastAttackTick;
-            int upTo = (int) Math.min(MAX_TICKS, interval);
-            for (int n = 1; n <= upTo; n++) {
-                patternTicks[n]++;
-            }
-            lastAttackTick = tick;
-        }
-        if (combatTicks > HALVE_AT_TICKS) {
-            combatTicks *= 0.5D;
-            for (int n = 1; n <= MAX_TICKS; n++) {
-                patternTicks[n] *= 0.5D;
-            }
-        }
-        boolean fighting = tick - targetTick <= ReachStalls.FIGHT_TICKS && !player.skipsTicks();
-        reach.tick(fighting ? targetDistance(player) : Double.NaN);
     }
 
     /** Eye to the nearest point of the target's box as the client shows it (grown by the pick border), NaN if unknown. */
@@ -227,93 +200,70 @@ public final class FlushChecks extends CheckFamily
         return nearest;
     }
 
-    /** Third sign: the tick that just ended with an attack was certainly not the first of its frame. */
+    /** First sign. */
+    private void judgeAttack(PlayerContext player) {
+        if (burstTicks < AttackStalls.MIN_TICKS || !burstCombat
+                || burstPacketsBeforeLast - burstFirstPackets + 1 < MIN_PACKETS_BEFORE) {
+            return;
+        }
+        boolean hit = burstLastAttacked && !burstEarlierAttack;
+        attackStalls.stallEnded(burstTicks, hit);
+        check.judged++;
+        if (!hit) {
+            check.pass();
+            return;
+        }
+        hits++;
+        int of = attackStalls.beyondChance(AttackStalls.MIN_HITS + Math.round(check.settings().margin), HIT_LOG);
+        if (of > 0) {
+            fail(player, String.format("%.0fms without ticks (floor %s), then %d ticks at once, the only attack in the"
+                    + " last; %d of the last %d stalls ended so, %.1f expected from the player's clicking", burstGap / 1e6,
+                    burstFloor < 0 ? "-" : String.format("%.0fms", burstFloor / 1e6), burstTicks,
+                    attackStalls.odds.hits, of, attackStalls.odds.expected));
+        }
+    }
+
+    /** Second sign. */
+    private void judgeReach(PlayerContext player) {
+        double log = reach.stallEnded(burstTicks);
+        if (log > -REACH_LOG - check.settings().margin || !check.settings().enabled) {
+            return;
+        }
+        fail(player, String.format("%.0fms without ticks, and the target came into reach meanwhile, as in %d of the last"
+                + " %d stalls; %.1f expected (chance 10^%.1f)", burstGap / 1e6, reach.odds.hits, reach.odds.size(),
+                reach.odds.expected, log));
+        reach.odds.clear();
+    }
+
+    /**
+     * Third sign: the tick that just ended with an attack was not the first of its frame. The answer came from a frame
+     * that began a floor after it was written at the earliest, which proves how many ticks were due.
+     */
     private void judgeLateAttack(PlayerContext player, long nanos) {
         if (ticksSinceAnswer < 1 || ticksSinceAnswer >= FRAME_TICKS || answered < MIN_ANSWERS
-                || flyingBeforeAnswer == Long.MIN_VALUE || nanos - timerSlowUntil < 0L
+                || flyingBeforeAnswer == NEVER || nanos - timerSlowUntil < 0L
                 || player.legacyClient() || Protocols.newerThan18(player.protocol())) {
             return;
         }
         LatencyTracker latency = player.latency();
         long floor = latency.floorNanos(nanos);
         long proven = answerSent + floor - flyingBeforeAnswer;
-        if (proven < (ticksSinceAnswer + 1) * TICK_NANOS + ALLOWANCE_MS * MS
+        if (proven >= (ticksSinceAnswer + 1) * TICK_NANOS + ALLOWANCE_MS * MS
                 + latency.floorSpreadNanos(nanos, floor)) {
-            return;
-        }
-        burstLateAttack = true;
-        lateAttacks++;
-        CheckSettings s = settings(CheckType.FAKELAG_D);
-        if (s.enabled) {
-            fail(player, s, String.format("attack in tick %d of a frame that began %.0fms after the last tick; a click is"
+            burstLateAttack = true;
+            lateAttacks++;
+            fail(player, String.format("attack in tick %d of a frame that began %.0fms after the last tick; a click is"
                     + " always in the first", ticksSinceAnswer + 1, proven / 1e6));
         }
     }
 
-    private void fail(PlayerContext player, CheckSettings s, String detail) {
-        check.failWeighted(player, s, sink, 1.0D + Math.min(1.0D, burstGap / 1e6 / FULL_WEIGHT_MS), burstGap / 1e6,
-                detail);
+    private void fail(PlayerContext player, String detail) {
+        check.failWeighted(player, 1.0D + Math.min(1.0D, burstGap / 1e6 / FULL_WEIGHT_MS), burstGap / 1e6, detail);
     }
 
-    /** Second sign: the target came into reach during this stall, as during too many of the last ones. */
-    private void judgeReach(PlayerContext player) {
-        double log = reach.stallEnded(burstTicks);
-        CheckSettings s = settings(CheckType.FAKELAG_D);
-        if (log > -REACH_LOG - s.margin || !s.enabled) {
-            return;
-        }
-        fail(player, s, String.format("%.0fms without ticks, and the target came into reach meanwhile, as in %d of the last"
-                + " %d stalls; %.1f expected (chance 10^%.1f)", burstGap / 1e6, reach.hits(), reach.stalls(),
-                reach.expected(), log));
-        reach.forget();
-    }
-
-    private void finishBurst(PlayerContext player) {
-        burst = false;
-        judgeReach(player);
-        if (burstTicks < MIN_TICKS || !burstCombat
-                || burstPacketsBeforeLast - burstFirstPackets + 1 < MIN_PACKETS_BEFORE) {
-            return;
-        }
-        int n = Math.min(MAX_TICKS, burstTicks);
-        double bound = 1.0D / n;
-        double q = Math.min(bound, (patternTicks[n] + PRIOR_TICKS * bound) / (combatTicks + PRIOR_TICKS));
-        boolean hit = burstLastAttacked && !burstEarlierAttack;
-        ringHit[ringNext] = hit;
-        ringQ[ringNext] = q;
-        ringNext = (ringNext + 1) % WINDOW;
-        ringCount = Math.min(WINDOW, ringCount + 1);
-        judged++;
-        CheckSettings s = settings(CheckType.FAKELAG_D);
-        if (!hit) {
-            check.pass(s);
-            return;
-        }
-        hits++;
-        judgeHits(player, s);
-    }
-
-    /** First sign: the last {@value #WINDOW} stalls, or half of them (a cheat turned on just now). */
-    private void judgeHits(PlayerContext player, CheckSettings s) {
-        int h = 0;
-        double expected = 0.0D;
-        for (int n = 1; n <= ringCount; n++) {
-            int i = (ringNext - n + WINDOW) % WINDOW;
-            h += ringHit[i] ? 1 : 0;
-            expected += ringQ[i];
-            if (n != ringCount && n != WINDOW / 2 || h < MIN_HITS + Math.round(s.margin)
-                    || VelocityHitChecks.log10Tail(n, h, expected / n) > -HIT_LOG || !s.enabled) {
-                continue;
-            }
-            fail(player, s, String.format("%.0fms without ticks (floor %s), then %d ticks at once, the only attack in the"
-                    + " last; %d of the last %d stalls ended so, %.1f expected from the player's clicking", burstGap / 1e6,
-                    burstFloor < 0 ? "-" : String.format("%.0fms", burstFloor / 1e6), burstTicks, h, n, expected));
-            return;
-        }
-    }
-
+    /** Stalls judged by whether they ended with an attack, and those that did. */
     public long judged() {
-        return judged;
+        return check.judged;
     }
 
     public long hits() {

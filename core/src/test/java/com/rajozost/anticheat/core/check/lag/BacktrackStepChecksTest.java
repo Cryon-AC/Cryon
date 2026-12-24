@@ -144,7 +144,7 @@ class BacktrackStepChecksTest {
                     });
                     assertTrue(g.failures() > 0, client + ", Backtrack " + ms + " ms, seed " + seed + ": "
                             + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
-                    assertTrue(g.lastStepNanos() >= (ms - 10) * 1_000_000L, "step " + g.lastStepNanos() / 1e6 + " ms");
+                    assertTrue(g.lastStepMs() >= ms - 10, "step " + g.lastStepMs() + " ms");
                 }
             }
         }

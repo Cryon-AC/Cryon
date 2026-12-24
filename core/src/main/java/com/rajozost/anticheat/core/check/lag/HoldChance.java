@@ -1,19 +1,20 @@
 package com.rajozost.anticheat.core.check.lag;
 
+import static com.rajozost.anticheat.core.check.lag.LagLine.SECOND;
+
+import com.rajozost.anticheat.core.util.Chance;
+import com.rajozost.anticheat.core.util.RecentTimes;
+
 /**
  * BacktrackB's measurement: how much the server's packets were held back in the last {@value #WINDOW_SECONDS} s of a
  * fight, and how likely this player's own line is to do that by itself. It counts the holds of {@value #MIN_HOLD_MS}
- * ms or more (excess above the floor, smooth ticks, as BacktrackA). Slinky Blink In, Backtrack and Knockback Delay hold
- * for their delay again and again, but only when a target is near; a bad line holds as much while the player walks
- * alone (a bad wifi: 1.9 s in 10 s).
+ * ms or more.
  *
  * <p>What the line does by itself comes from the time out of combat: how much it held, and how unevenly. Its holds are
  * taken to come at random. For a sum of random holds {@code u = sum(x^2) / sum(x)} is the hold that gives the sum's
  * mean and variance, so held time divided by {@code u} counts like equal holds; the fight's own holds count in it too,
  * for a line's longest ones are rare. How often they come is only known from a few of them, so the count in a fight is
- * negative binomial (Poisson with a gamma rate): a short calm proves less than a long one.
- *
- * <p>Network thread. O({@value #CAPACITY}) per hold, no allocation.
+ * negative binomial (Poisson with a gamma rate): a short calm proves less than a long one. O(holds), no allocation.
  */
 final class HoldChance {
 
@@ -30,13 +31,10 @@ final class HoldChance {
     static final double PRIOR_HOLD_SECONDS = 0.2D;
     static final int PRIOR_SECONDS = 10;
     private static final int CAPACITY = 64;
-    private static final long WINDOW_NANOS = WINDOW_SECONDS * 1_000_000_000L;
 
-    // Start and excess of the last holds in combat, newest at next - 1.
-    private final long[] starts = new long[CAPACITY];
-    private final long[] excesses = new long[CAPACITY];
-    private int next;
-    private int count;
+    /** The last holds in combat: their start, and their excess in seconds. */
+    private final RecentTimes starts = new RecentTimes(CAPACITY);
+    private final double[] lengths = new double[CAPACITY];
     /** Out of combat, decayed: the time, the held time in it, and the sum of the holds' squares. */
     private double calmSeconds;
     private double calmHeld;
@@ -64,20 +62,14 @@ final class HoldChance {
 
     /** A hold in combat; true if this line hardly ever holds as much by itself as in the window that ends with it. */
     boolean fightHold(long start, long excess, double marginMs) {
-        starts[next] = start;
-        excesses[next] = excess;
-        next = (next + 1) % CAPACITY;
-        count = Math.min(CAPACITY, count + 1);
+        lengths[starts.add(start)] = excess / 1e9;
+        holds = starts.within(start, WINDOW_SECONDS * SECOND);
         held = 0.0D;
         squares = 0.0D;
-        holds = 0;
-        for (int k = 0; k < count; k++) {
-            if (start - starts[k] <= WINDOW_NANOS) {
-                double seconds = excesses[k] / 1e9;
-                held += seconds;
-                squares += seconds * seconds;
-                holds++;
-            }
+        for (int k = holds; k >= 1; k--) {
+            double seconds = lengths[starts.slot(k)];
+            held += seconds;
+            squares += seconds * seconds;
         }
         return holds >= MIN_HOLDS && held * 1000.0D >= MIN_HELD_MS + marginMs && calmSeconds >= MIN_CALM_SECONDS
                 && chance() < CHANCE;
@@ -88,18 +80,7 @@ final class HoldChance {
         double usual = calmHeld + PRIOR_HOLD_SECONDS;
         double hold = (calmSquares + PRIOR_HOLD_SECONDS * PRIOR_HOLD_SECONDS + squares) / (usual + held);
         double known = calmSeconds + PRIOR_SECONDS;
-        return chanceOf((int) (held / hold), usual / hold, known / (known + WINDOW_SECONDS));
-    }
-
-    /** P(X >= n) for X negative binomial: failures before the {@code r}th success, each with chance {@code p}. */
-    static double chanceOf(int n, double r, double p) {
-        double term = Math.pow(p, r);
-        double fewer = 0.0D;
-        for (int k = 0; k < n; k++) {
-            fewer += term;
-            term *= (k + r) / (k + 1) * (1.0D - p);
-        }
-        return Math.max(0.0D, 1.0D - fewer);
+        return Chance.negativeBinomial((int) (held / hold), usual / hold, known / (known + WINDOW_SECONDS));
     }
 
     double heldMs() {

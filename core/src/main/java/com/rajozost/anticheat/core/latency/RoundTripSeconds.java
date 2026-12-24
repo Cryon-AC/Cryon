@@ -4,8 +4,8 @@ import java.util.Arrays;
 
 /**
  * The fastest and the slowest transaction round trip of each of the last {@value #SECONDS} s: what the connection can do
- * when nothing holds packets back, and whether that changed all at once. O(1) per answer, O({@value #SECONDS}) per ask, no
- * allocation.
+ * when nothing holds packets back, and whether that changed all at once. O(1) per answer, O({@value #SECONDS}) per ask (the
+ * floor: once a second), no allocation.
  */
 final class RoundTripSeconds {
 
@@ -24,6 +24,9 @@ final class RoundTripSeconds {
     private final long[] seconds = new long[SECONDS];
     private final long[] fastest = new long[SECONDS];
     private final long[] slowest = new long[SECONDS];
+    /** The floor of the second it was last asked for. */
+    private long floorSecond = Long.MIN_VALUE;
+    private long floor;
 
     RoundTripSeconds() {
         Arrays.fill(seconds, Long.MIN_VALUE);
@@ -40,6 +43,9 @@ final class RoundTripSeconds {
             fastest[slot] = Math.min(fastest[slot], rtt);
             slowest[slot] = Math.max(slowest[slot], rtt);
         }
+        if (second == floorSecond) {
+            floor = floor < 0 ? rtt : Math.min(floor, rtt);
+        }
     }
 
     private static int slot(long second) {
@@ -54,13 +60,16 @@ final class RoundTripSeconds {
     /** See {@link LatencyTracker#floorNanos}. */
     long floorNanos(long now) {
         long second = Math.floorDiv(now, SECOND);
-        long min = -1;
-        for (int i = 0; i < SECONDS; i++) {
-            if (recent(i, second) && (min < 0 || fastest[i] < min)) {
-                min = fastest[i];
+        if (second != floorSecond) {
+            floorSecond = second;
+            floor = -1;
+            for (int i = 0; i < SECONDS; i++) {
+                if (recent(i, second) && (floor < 0 || fastest[i] < floor)) {
+                    floor = fastest[i];
+                }
             }
         }
-        return min;
+        return floor;
     }
 
     /** See {@link LatencyTracker#floorSpreadNanos}. */

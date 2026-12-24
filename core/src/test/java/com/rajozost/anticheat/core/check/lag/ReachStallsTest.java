@@ -41,8 +41,8 @@ class ReachStallsTest {
             n++;
         }
         assertTrue(n >= 4 && n <= 10, n + " stalls");
-        assertEquals(n, stalls.hits());
-        assertEquals(n, stalls.stalls());
+        assertEquals(n, stalls.odds.hits);
+        assertEquals(n, stalls.odds.size());
     }
 
     /** The share is of the ticks after which the target comes into reach within n more; a quarter on top. */
@@ -54,8 +54,8 @@ class ReachStallsTest {
         }
         stallAtTheApproach(3);
         // 2,551 ticks with 51 approaches of 10 ticks: 4 of each count for a stall of 4; the prior is 200 ticks at 4 x 5 %.
-        assertEquals(1.25D * (51 * 4 + 200 * 0.2D) / (2_551 + 200), stalls.expected(), 1e-9);
-        assertEquals(1, stalls.hits());
+        assertEquals(1.25D * (51 * 4 + 200 * 0.2D) / (2_551 + 200), stalls.odds.expected, 1e-9);
+        assertEquals(1, stalls.odds.hits);
     }
 
     /** A target that is out of reach for a tick at a time comes into it after one tick, however long the stall. */
@@ -69,7 +69,7 @@ class ReachStallsTest {
         ticks(5, IN);
         stalls.stallEnded(5);
         // 100 approaches of one tick among 1,005 ticks.
-        assertEquals(1.25D * (100 + 200 * 0.25D) / (1_005 + 200), stalls.expected(), 1e-9);
+        assertEquals(1.25D * (100 + 200 * 0.25D) / (1_005 + 200), stalls.odds.expected, 1e-9);
     }
 
     /** The share is halved every 3,000 ticks: a player who now fights in the open is not judged by an old duel. */
@@ -85,7 +85,7 @@ class ReachStallsTest {
         }
         stallAtTheApproach(3);
         // 2 % of the ticks now and 20 % before; the prior holds it at 5 %, all ticks together would give 10 %.
-        assertTrue(stalls.expected() < 0.06D, "chance " + stalls.expected());
+        assertTrue(stalls.odds.expected < 0.06D, "chance " + stalls.odds.expected);
     }
 
     /** The limit is 2.9 blocks to the nearest point of the box. */
@@ -121,7 +121,7 @@ class ReachStallsTest {
             hits += log < 0.0D ? 1 : 0;
             if (log <= -FlushChecks.REACH_LOG) {
                 failures++;
-                stalls.forget();
+                stalls.odds.clear();
             }
         }
         assertEquals(20_000, stalls.judged());
@@ -214,8 +214,8 @@ class ReachStallsTest {
                 n++;
             }
             assertTrue(n >= 4 && n <= 10, "failure " + failure + " after " + n + " stalls");
-            assertEquals(n, stalls.stalls());
-            stalls.forget();
+            assertEquals(n, stalls.odds.size());
+            stalls.odds.clear();
         }
     }
 
@@ -225,7 +225,7 @@ class ReachStallsTest {
         for (int i = 0; i < 200; i++) {
             stallAtTheApproach(3);
         }
-        assertEquals(ReachStalls.WINDOW, stalls.stalls());
+        assertEquals(ReachStalls.WINDOW, stalls.odds.size());
         for (int i = 0; i < ReachStalls.WINDOW; i++) {
             ticks(20, OUT);
             stalls.stallBegins();
@@ -233,6 +233,6 @@ class ReachStallsTest {
             assertEquals(0.0D, stalls.stallEnded(3));
         }
         stallAtTheApproach(3);
-        assertEquals(1, stalls.hits());
+        assertEquals(1, stalls.odds.hits);
     }
 }

@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.util.Chance;
 import com.rajozost.anticheat.core.version.TickGaps;
 
 import java.util.function.Supplier;
@@ -257,7 +258,7 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
                 // At or below the expected count: the tail is about one half or more, far from any margin.
                 continue;
             }
-            double l = log10Tail(len, hitsIn[i], p);
+            double l = Chance.log10Binomial(len, hitsIn[i], p);
             if (w < 0 || l < log) {
                 log = l;
                 n = len;
@@ -291,46 +292,6 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
         double ticks = (double) knockbacks * BASE_TICKS + 2.0D;
         double p = (baseHits + 1.0D) / ticks;
         return Math.min(1.0D, p + 2.0D * Math.sqrt(p * (1.0D - p) / (ticks * 0.5D)));
-    }
-
-    /** log10 of P(X >= k) for X ~ Binomial(n, p). 0 when certain. O(n), no allocation. */
-    public static double log10Tail(int n, int k, double p) {
-        if (k <= 0 || p >= 1.0D) {
-            return 0.0D;
-        }
-        if (p <= 0.0D) {
-            return Double.NEGATIVE_INFINITY;
-        }
-        // Terms from i = k upwards, scaled by the first: t(i+1) = t(i) * (n - i) / (i + 1) * p / (1 - p).
-        double lnFirst = lnChoose(n, k) + k * Math.log(p) + (n - k) * Math.log1p(-p);
-        double sum = 1.0D;
-        double term = 1.0D;
-        double ratio = p / (1.0D - p);
-        for (int i = k; i < n; i++) {
-            term *= (double) (n - i) / (i + 1) * ratio;
-            sum += term;
-        }
-        return Math.min(0.0D, (lnFirst + Math.log(sum)) / Math.log(10.0D));
-    }
-
-    /** ln(i!) for i up to {@value #LONGEST}: the windows' binomial coefficients in O(1) (#248). */
-    private static final double[] LN_FACTORIAL = new double[LONGEST + 1];
-
-    static {
-        for (int i = 2; i <= LONGEST; i++) {
-            LN_FACTORIAL[i] = LN_FACTORIAL[i - 1] + Math.log(i);
-        }
-    }
-
-    private static double lnChoose(int n, int k) {
-        if (n <= LONGEST) {
-            return LN_FACTORIAL[n] - LN_FACTORIAL[k] - LN_FACTORIAL[n - k];
-        }
-        double r = 0.0D;
-        for (int i = 1; i <= k; i++) {
-            r += Math.log((double) (n - k + i) / i);
-        }
-        return r;
     }
 
     private void remove(int i) {

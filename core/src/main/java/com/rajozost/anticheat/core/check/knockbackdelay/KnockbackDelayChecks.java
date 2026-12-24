@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
+import com.rajozost.anticheat.core.util.Chance;
 import com.rajozost.anticheat.core.version.TickGaps;
 
 import java.util.function.Supplier;
@@ -360,7 +360,7 @@ public final class KnockbackDelayChecks implements RuleSource, PlayerContext.Mot
             return;
         }
         double baseline = (lateRefs + LATE_PRIOR) / (refs + LATE_PRIOR_REFS);
-        double log = VelocityHitChecks.log10Tail(lateCount, lateHeld, baseline);
+        double log = Chance.log10Binomial(lateCount, lateHeld, baseline);
         lowestLateLog = Math.min(lowestLateLog, log);
         if (log >= -s.margin) {
             d.pass(s);
@@ -440,7 +440,7 @@ public final class KnockbackDelayChecks implements RuleSource, PlayerContext.Mot
         double baseline = (slows + PRIOR_HOLDS) / (pairs + PRIOR_PAIRS);
         double share = recentSlowed / (double) RECENT;
         if (recentSlowed < MIN_SLOWED || share < SMALL_RATIO * baseline
-                || VelocityHitChecks.log10Tail(RECENT, recentSlowed, baseline) > MOST_CHANCE) {
+                || Chance.log10Binomial(RECENT, recentSlowed, baseline) > MOST_CHANCE) {
             return;
         }
         double weight = 1.0D + Math.min(1.0D, onset / 1e6 / FULL_WEIGHT_AT_MS);
@@ -463,7 +463,7 @@ public final class KnockbackDelayChecks implements RuleSource, PlayerContext.Mot
             return;
         }
         double baseline = (longHolds + PRIOR_HOLDS) / (pairs + PRIOR_PAIRS);
-        double log = VelocityHitChecks.log10Tail(longCount, longHeld, baseline);
+        double log = Chance.log10Binomial(longCount, longHeld, baseline);
         lowestLongLog = Math.min(lowestLongLog, log);
         if (log >= -s.margin) {
             c.pass(s);
@@ -489,7 +489,7 @@ public final class KnockbackDelayChecks implements RuleSource, PlayerContext.Mot
             return;
         }
         double baseline = (frozenHolds + PRIOR_HOLDS) / (pairs + PRIOR_PAIRS);
-        double log = VelocityHitChecks.log10Tail(frozenCount, frozenHeld, baseline);
+        double log = Chance.log10Binomial(frozenCount, frozenHeld, baseline);
         lowestFrozenLog = Math.min(lowestFrozenLog, log);
         if (log >= -s.margin) {
             e.pass(s);

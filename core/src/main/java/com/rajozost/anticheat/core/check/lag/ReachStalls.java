@@ -1,24 +1,17 @@
 package com.rajozost.anticheat.core.check.lag;
 
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
-
 /**
  * FakeLagD, second sign: how often the player's target came into reach during one of the player's stalls, against how
  * often it does in as many ticks of the fight at any other time.
  *
- * <p>LagRange holds its own packets, or puts the whole client to sleep, while a target walks up, and lets go when the
- * target is in reach: stall after stall holds that very moment. Loss, Wi-Fi and frame hitches come at any moment of the
- * fight. So the null hypothesis needs no model of the connection or of clicking, only the fight itself: a stall whose
- * burst brought {@code N} ticks holds the moment with the chance {@code q(N)}, the share of the fight's ticks after which
- * the target, out of reach, came into it within {@code N} more. Each stall adds whether it did and its {@code q(N)} to
- * the last {@value #WINDOW}.
+ * <p>LagRange holds its own packets while a target walks up, and lets go when the target is in reach: stall after stall
+ * holds that very moment. Loss, Wi-Fi and frame hitches come at any moment of the fight. So the null hypothesis needs no
+ * model of the line or of clicking: a stall whose burst brought {@code N} ticks holds the moment with the chance
+ * {@code q(N)}, the share of the fight's ticks after which the target, out of reach, came into it within {@code N} more.
  *
- * <p>The target is the player attacked last, followed for {@value #FIGHT_TICKS} ticks after an attack while it is within
- * {@value #NEAR} blocks. It is in reach at {@value #REACH} blocks from the eye to the nearest point of its box, as the
- * client shows it: looked at in the middle, its box begins a little farther away than that. {@code q(N)} follows the
- * fight (counts halved every {@value #HALVE_AT_TICKS} ticks) from a prior, and is raised by a quarter for what the
- * average hides (a fight with more running in and out just while the line is bad). O(1) per tick, O(20) when a target
- * comes into reach, O(64) per stall that held it, no allocation.
+ * <p>The target is the player attacked last, for {@value #FIGHT_TICKS} ticks after an attack while it is within
+ * {@value #NEAR} blocks, in reach at {@value #REACH} blocks from the eye to the nearest point of its box as the client
+ * shows it. O(1) per tick, O({@value #MAX_TICKS}) when it comes into reach, O({@value #WINDOW}) per stall that held it.
  */
 final class ReachStalls {
 
@@ -31,6 +24,7 @@ final class ReachStalls {
     static final double PRIOR_TICKS = 200.0D;
     static final double PRIOR_PER_TICK = 0.05D;
     static final double HALVE_AT_TICKS = 3_000.0D;
+    /** For what the average hides: a fight with more running in and out just while the line is bad. */
     static final double ALLOWANCE = 1.25D;
 
     /** After the last tick: the target is followed, and for how many ticks in a row it has been out of reach. */
@@ -45,12 +39,7 @@ final class ReachStalls {
     private boolean stallApart;
     private boolean stallReached;
 
-    private final boolean[] reached = new boolean[WINDOW];
-    private final double[] chance = new double[WINDOW];
-    private int next;
-    private int count;
-    private int hits;
-    private double expected;
+    final StallOdds odds = new StallOdds(WINDOW);
     private long judged;
 
     /** Another target: its approach starts anew. */
@@ -101,40 +90,9 @@ final class ReachStalls {
         }
         judged++;
         boolean hit = stallApart && stallReached;
-        reached[next] = hit;
-        chance[next] = Math.min(1.0D, ALLOWANCE * (coming[n] + PRIOR_TICKS * Math.min(1.0D, PRIOR_PER_TICK * n))
-                / (ticks + PRIOR_TICKS));
-        next = (next + 1) % WINDOW;
-        count = Math.min(WINDOW, count + 1);
-        if (!hit) {
-            return 0.0D;
-        }
-        hits = 0;
-        expected = 0.0D;
-        for (int i = 0; i < count; i++) {
-            hits += reached[i] ? 1 : 0;
-            expected += chance[i];
-        }
-        return VelocityHitChecks.log10Tail(count, hits, expected / count);
-    }
-
-    /** The stalls so far have failed: the next failure needs new ones. */
-    void forget() {
-        next = 0;
-        count = 0;
-    }
-
-    /** Stalls in the window, those that brought the target into reach, and how many chance would have (last hit). */
-    int stalls() {
-        return count;
-    }
-
-    int hits() {
-        return hits;
-    }
-
-    double expected() {
-        return expected;
+        odds.add(hit, Math.min(1.0D, ALLOWANCE * (coming[n] + PRIOR_TICKS * Math.min(1.0D, PRIOR_PER_TICK * n))
+                / (ticks + PRIOR_TICKS)));
+        return hit ? odds.log10(odds.size()) : 0.0D;
     }
 
     long judged() {

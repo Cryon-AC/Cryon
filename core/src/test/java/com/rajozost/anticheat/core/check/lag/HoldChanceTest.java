@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.lag;
 
+import com.rajozost.anticheat.core.util.Chance;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -29,9 +31,9 @@ class HoldChanceTest {
     @Test
     void theChanceIsNegativeBinomial() {
         // One success to wait for: geometric. Many: close to Poisson with the same mean (r * (1 - p) / p = 2).
-        assertEquals(0.125D, HoldChance.chanceOf(3, 1.0D, 0.5D), 1.0E-12D);
-        assertEquals(1.0D, HoldChance.chanceOf(0, 1.0D, 0.5D), 0.0D);
-        assertEquals(HoldRate.chanceOf(5, 2.0D), HoldChance.chanceOf(5, 20_000.0D, 20_000.0D / 20_002.0D), 1.0E-4D);
+        assertEquals(0.125D, Chance.negativeBinomial(3, 1.0D, 0.5D), 1.0E-12D);
+        assertEquals(1.0D, Chance.negativeBinomial(0, 1.0D, 0.5D), 0.0D);
+        assertEquals(Chance.poisson(5, 2.0D), Chance.negativeBinomial(5, 20_000.0D, 20_000.0D / 20_002.0D), 1.0E-4D);
     }
 
     @Test

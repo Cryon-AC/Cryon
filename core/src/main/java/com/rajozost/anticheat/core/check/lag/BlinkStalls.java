@@ -5,64 +5,49 @@ import static com.rajozost.anticheat.core.check.lag.LagLine.MS;
 import static com.rajozost.anticheat.core.check.lag.LagLine.TICK_NANOS;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.SubCheck;
 
 /**
  * Blink: the client's own packets held back at any time. Reads each long stall and its burst ({@link BlinkStall}) and
  * judges it: EqualStalls (BlinkD), then BlinkB, BlinkE and {@link BlinkSeries} (BlinkF) until one fails.
+ *
+ * <p>A frozen client brings at most 10 ticks per frame and answers what waited before the frame's first one; a lost
+ * segment holds the answers behind it with the ticks. So a burst of the whole stall with answers on time between its
+ * ticks was held back by the client (BlinkB, once an answer in the silence proves the line; BlinkE, when it lasts longer
+ * than any loss leaves the downlink running).
  */
 final class BlinkStalls {
 
-    /** BlinkE needs this many answers to transactions sent during the stall, ... */
-    static final int BLINK_MIN_ANSWERS = 8;
-    /** ... and this share of them processed on time, between the client ticks they belong to. */
-    static final double BLINK_ON_TIME = 0.9D;
+    /** A full burst brings this share of the ticks the stall lasted. */
+    static final double FULL_BURST_SHARE = 0.9D;
+    /** The share of the answers that must be handled on time, between the ticks they belong to. */
+    static final double ON_TIME = 0.9D;
     /** How far from its tick an answer may sit in the burst, beyond the floor round trip. */
-    static final long BLINK_SLACK_NANOS = 100_000_000L;
+    static final long SLACK_NANOS = 100_000_000L;
     /**
-     * BlinkB: an answer the server sent at least this long after the last flying packet arrived, received while no
-     * flying packet has come since, proves the connection works and the client wrote no tick in that time. TCP keeps
-     * the client's packets in order: a tick written before the answer arrives before it, lost or not. Keep-alives are
-     * answered on the client's network thread, so they also pass a frozen game.
+     * BlinkB: an answer the server sent at least this long after the last flying packet arrived, received while none has
+     * come since, proves that the line works and the client wrote no tick in that time (TCP order).
      */
     static final int PROOF_LEAD_MS = 100;
-    /** BlinkB: shortest stall judged. */
-    static final int BLINKB_MIN_STALL_MS = 150;
+    static final int PROVEN_MIN_STALL_MS = 150;
+    static final double PROVEN_BURST_SHARE = 0.8D;
+    /** How far into the stall the proof must be sent. */
+    static final int MIN_PROOF_MS = 150;
+    /** Answers on time to transactions sent before the proof: they reached the client before it did. */
+    static final int MIN_PROVEN_ANSWERS = 2;
     /**
-     * BlinkB: the burst must bring at least this share of the ticks the stall lasted (a freeze over 0.55 s brings 10).
+     * The most ticks a client can write after the proof: two frames of 10 in progress and two rounding ticks, and 25 per
+     * second (vanilla: 20) from then on.
      */
-    static final double BLINKB_BURST_SHARE = 0.8D;
-    /**
-     * BlinkB: answers to transactions sent before the proof that sit between the burst's ticks, on time. They reached
-     * the client before the proof did (TCP order), so a client that only hitched answered them before its catch-up
-     * ticks.
-     */
-    static final int BLINKB_MIN_PROVEN_ANSWERS = 2;
-    /** A frame can run at most 10 catch-up ticks. Allow two frames already in progress around the proof,
-     * two rounding ticks, and 25 ticks/s (more than vanilla's 20) for all server time since the proof was sent. */
-    static final int BLINKB_FRAME_ALLOWANCE = 22;
-    static final long BLINKB_PROOF_TICK_NANOS = 40_000_000L;
-    /**
-     * BlinkB: the proof must come at least this long into the stall (was 1 s from 2026-11-09 to 2026-11-16). A client
-     * that only hitched cannot pass at any length: it handles the transactions queued during the freeze at the start of
-     * its next frame, before all of that frame's catch-up ticks, so none of them sit between the burst's ticks on time.
-     * A lost uplink segment cannot give a proof at all: the answer queues behind it with the ticks (TCP order). The 1 s
-     * minimum only cost every blink under a second (the probes give a proof ~100-200 ms into each one).
-     */
-    static final int BLINKB_MIN_PROOF_MS = 150;
-    static final double FULL_BURST_SHARE = 0.9D;
-    /**
-     * BlinkE: one long silence the client did not lose. The burst brings {@value #FULL_BURST_SHARE} of its ticks
-     * (a frozen client catches up 10 per frame) and {@value #BLINK_ON_TIME} of the answers sit one round trip after
-     * their transaction, between the ticks they belong to. A real uplink outage cannot give that for long: the server
-     * gets no ACKs, its retransmission timer collapses the window and the downlink stops within a few hundred ms, so
-     * the transactions of the rest of the outage reach the client late. A cheat keeps the kernel's ACKs flowing.
-     */
-    static final int BLINKE_MIN_STALL_MS = 2000;
+    static final int FRAME_ALLOWANCE = 22;
+    static final long PROOF_TICK_NANOS = 40_000_000L;
+    static final int LONG_SILENCE_MS = 2000;
+    static final int LONG_SILENCE_ANSWERS = 8;
     /** Attacks arriving after this much proven silence, or in the burst after it, were held back (hit cancelling). */
     static final int HELD_HIT_LEAD_MS = 150;
 
-    private final LagRule proven;
-    private final LagRule longSilence;
+    private final SubCheck proven;
+    private final SubCheck longSilence;
     private final LagLine line;
     private final EqualStalls equal;
     private final BlinkSeries series;
@@ -70,11 +55,11 @@ final class BlinkStalls {
     private final BlinkStall stall = new BlinkStall();
     /** The burst of {@link #stall} is being read. */
     private boolean reading;
-    // Proof that the connection works during the current silence (since lastFlying); reset by every tick.
+    /** When the newest packet that proves the current silence was sent, or -1. */
     private long proofSent = -1;
 
     /** {@code proven}: BlinkB. {@code longSilence}: BlinkE. */
-    BlinkStalls(LagRule proven, LagRule longSilence, LagLine line, EqualStalls equal, BlinkSeries series) {
+    BlinkStalls(SubCheck proven, SubCheck longSilence, LagLine line, EqualStalls equal, BlinkSeries series) {
         this.proven = proven;
         this.longSilence = longSilence;
         this.line = line;
@@ -83,9 +68,8 @@ final class BlinkStalls {
     }
 
     /**
-     * An answer to a packet sent at {@code sent}: it proves the connection if the server sent it well into the silence.
-     * It does not prove the game: some clients (not vanilla) answer transactions off the game thread, so answers that
-     * keep coming while ticks do not can be a client that hitches while it loads chunks.
+     * An answer to a packet sent at {@code sent}. It proves the line, not the game: keep-alives are answered on the
+     * client's network thread, and some clients (not vanilla) answer transactions there too.
      */
     void onProof(long sent) {
         if (line.lastFlying >= 0 && sent - line.lastFlying >= PROOF_LEAD_MS * MS) {
@@ -96,17 +80,15 @@ final class BlinkStalls {
     /** Before {@link LagLine#onTick}. */
     void onTick(PlayerContext player, long nanos, long floor) {
         long gap = nanos - line.lastFlying;
-        if (reading) {
-            if (gap <= BURST_NANOS) {
-                stall.ticks++;
-            } else {
-                reading = false;
-                stall.paused = player.latency().serverPausedNanos(stall.start, stall.end);
-                judge(player);
-            }
+        if (reading && gap <= BURST_NANOS) {
+            stall.ticks++;
+        } else if (reading) {
+            reading = false;
+            stall.paused = player.latency().serverPausedNanos(stall.start, stall.end);
+            judge(player);
         }
-        if (line.lastFlying >= 0 && (gap >= EqualStalls.BLINKD_MIN_STALL_MS * MS
-                || gap >= BLINKB_MIN_STALL_MS * MS && proofSent >= 0)) {
+        if (line.lastFlying >= 0 && (gap >= EqualStalls.MIN_STALL_MS * MS
+                || gap >= PROVEN_MIN_STALL_MS * MS && proofSent >= 0)) {
             reading = true;
             stall.begin(line.lastFlying, nanos, floor, proofSent);
         }
@@ -114,11 +96,9 @@ final class BlinkStalls {
     }
 
     /**
-     * An answer that arrived in the burst ending a long stall. The client answers a transaction while it processes
-     * packets at the start of a frame, before that frame's ticks, so its place in the burst says when the client
-     * handled it: after the last tick of the burst so far. If that matches when the transaction was sent, the
-     * client received and processed everything on time and only its own packets were held (Blink). A frozen client
-     * answers everything in its first frame after the freeze; an outage both ways delivers the transactions late.
+     * An answer in the burst. The client answers a transaction at the start of a frame, before the frame's ticks, so its
+     * place in the burst says when the client handled it: after the last tick of the burst so far. Without the hold that
+     * tick would have arrived one round trip after the transaction was sent, less up to one tick.
      */
     void onAnswer(long nanos, long rttNanos) {
         long sent = nanos - rttNanos;
@@ -126,30 +106,20 @@ final class BlinkStalls {
             return;
         }
         stall.answers++;
-        long tick = stall.start + stall.ticks * TICK_NANOS;
-        long lag = tick - sent;
-        // Without the hold, the tick before the answer would have arrived one round trip after the transaction was
-        // sent, less up to one tick.
-        if (lag >= -BLINK_SLACK_NANOS && lag <= stall.floor + BLINK_SLACK_NANOS) {
+        long lag = stall.start + stall.ticks * TICK_NANOS - sent;
+        if (lag >= -SLACK_NANOS && lag <= stall.floor + SLACK_NANOS) {
             stall.onTime++;
-            if (stall.proofSent >= 0 && sent - stall.proofSent <= 0) {
-                stall.proven++;
-            }
+            stall.proven += stall.proofSent >= 0 && sent - stall.proofSent <= 0 ? 1 : 0;
         }
     }
 
-    /**
-     * True if an attack arriving now was held back by the client: no tick for {@value #HELD_HIT_LEAD_MS} ms or more
-     * while the connection was proven to work, or the burst that ends such a silence.
-     */
+    /** See {@link LagChecks#heldHit}. */
     boolean heldHit(long nanos) {
         if (line.lastFlying < 0) {
             return false;
         }
-        if (proofSent >= 0 && proofSent - line.lastFlying >= HELD_HIT_LEAD_MS * MS) {
-            return true;
-        }
-        return reading && stall.proofSent - stall.start >= HELD_HIT_LEAD_MS * MS
+        return proofSent >= 0 && proofSent - line.lastFlying >= HELD_HIT_LEAD_MS * MS
+                || reading && stall.proofSent - stall.start >= HELD_HIT_LEAD_MS * MS
                 && nanos - line.lastFlying <= BURST_NANOS;
     }
 
@@ -166,24 +136,15 @@ final class BlinkStalls {
         }
     }
 
-    /**
-     * BlinkB: the stall was proven not to be the network (an answer came through while ticks did not), the burst
-     * brought the ticks of the whole stall (a frozen or dead client, or one in an unloaded chunk, brings few or none)
-     * and the client handled the server's packets between them on time (a client that only hitched answers them before
-     * its catch-up ticks), or more ticks came than any catch-up runs.
-     */
+    /** BlinkB: the line was proven to work, and the burst has the answers on time or more ticks than any catch-up. */
     private boolean provenHold(PlayerContext player) {
         long stalled = stall.length();
-        if (stalled < BLINKB_MIN_STALL_MS * MS || !stall.brought(BLINKB_BURST_SHARE) || stall.proofSent < 0
-                || stall.proofSent - stall.start < BLINKB_MIN_PROOF_MS * MS) {
+        if (stalled < PROVEN_MIN_STALL_MS * MS || !stall.brought(PROVEN_BURST_SHARE) || stall.proofSent < 0
+                || stall.proofSent - stall.start < MIN_PROOF_MS * MS) {
             return false;
         }
-        // An answer in the silence proves the player's uplink was not blocked up to that response. The
-        // response was written before every flying packet in the burst (TCP order), and no earlier than the
-        // server sent its request. Even if the game froze, two in-progress/catch-up frames and all time
-        // from that send until the final burst packet arrived cannot produce more than this many vanilla ticks.
         long sinceProof = Math.max(0L, line.lastFlying - stall.proofSent);
-        long possibleTicks = BLINKB_FRAME_ALLOWANCE + sinceProof / BLINKB_PROOF_TICK_NANOS;
+        long possibleTicks = FRAME_ALLOWANCE + sinceProof / PROOF_TICK_NANOS;
         if (stall.paused < TICK_NANOS && stall.ticks > possibleTicks) {
             series.fail(player, proven, stalled, String.format(
                     "%.0fms without ticks with an answer in the silence; %d burst ticks exceed conservative"
@@ -191,7 +152,7 @@ final class BlinkStalls {
                     stalled / 1e6, stall.ticks, possibleTicks));
             return true;
         }
-        if (!stall.handledOnTime() || stall.proven < BLINKB_MIN_PROVEN_ANSWERS) {
+        if (!stall.handledOnTime() || stall.proven < MIN_PROVEN_ANSWERS) {
             return false;
         }
         series.fail(player, proven, stalled, String.format("%.0fms without ticks while answers still came through"
@@ -200,10 +161,10 @@ final class BlinkStalls {
         return true;
     }
 
-    /** BlinkE: see {@link #BLINKE_MIN_STALL_MS}. */
+    /** BlinkE. */
     private boolean longSilence(PlayerContext player) {
-        if (stall.own() < BLINKE_MIN_STALL_MS * MS || !stall.brought(FULL_BURST_SHARE)
-                || stall.answers < BLINK_MIN_ANSWERS || !stall.handledOnTime()) {
+        if (stall.own() < LONG_SILENCE_MS * MS || !stall.brought(FULL_BURST_SHARE)
+                || stall.answers < LONG_SILENCE_ANSWERS || !stall.handledOnTime()) {
             return false;
         }
         long stalled = stall.length();

@@ -5,6 +5,9 @@ final class StepFight {
 
     /** A fight's last blocks and tick runs that count. */
     static final int BLOCKS = 16;
+    /** Of a fight's ticks this share (percent) ends a burst when own packets are flushed every few ticks. */
+    static final int FLUSHED_PERCENT = 14;
+    static final int MIN_FLUSHED = 8;
 
     long end = Long.MIN_VALUE;
     final float[] lift = new float[BLOCKS];
@@ -31,6 +34,11 @@ final class StepFight {
         runs = 0;
         ticks = 0;
         bursts = 0;
+    }
+
+    /** Own packets are flushed every few ticks: if the calm line does not do that, no slow frames and no slow line. */
+    boolean flushed() {
+        return bursts >= MIN_FLUSHED && 100 * bursts >= FLUSHED_PERCENT * ticks;
     }
 
     void addBlock(float level, float answerSpread) {
@@ -64,6 +72,12 @@ final class StepFight {
             sum += (lift[i] - mean) * (lift[i] - mean);
         }
         return sum;
+    }
+
+    /** Copies the first {@code size} to {@code to} from {@code at} on; returns the index after them. */
+    static int copy(float[] values, int size, float[] to, int at) {
+        System.arraycopy(values, 0, to, at, size);
+        return at + size;
     }
 
     int size() {

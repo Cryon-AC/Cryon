@@ -196,6 +196,12 @@ public final class SubCheck {
         }
     }
 
+    /** True if the rule is on and its buffer is at the threshold; for a rule that knows its settings. */
+    public boolean confirmed() {
+        CheckSettings s = settings();
+        return s.enabled && buffer >= s.threshold;
+    }
+
     public double buffer() {
         return buffer;
     }
