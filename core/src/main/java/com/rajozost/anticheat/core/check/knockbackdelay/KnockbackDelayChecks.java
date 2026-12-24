@@ -102,14 +102,6 @@ public final class KnockbackDelayChecks extends CheckFamily implements PlayerCon
     }
 
     @Override
-    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-    }
-
-    @Override
-    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-    }
-
-    @Override
     public void onClientTick(PlayerContext player, long nanos) {
         ticks.add(nanos);
         lateTicks.onTick(player, nanos);

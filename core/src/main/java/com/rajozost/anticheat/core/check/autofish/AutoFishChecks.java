@@ -177,10 +177,6 @@ public final class AutoFishChecks extends CheckFamily implements PlayerContext.F
     }
 
     @Override
-    public void onTransactionAnomaly(PlayerContext player, int skipped, short actionId, long nanos) {
-    }
-
-    @Override
     public void onItemUse(PlayerContext player, int kind, long nanos) {
         if (!Protocols.newerThan18(player.protocol())) {
             onItemUse(player, kind);
@@ -218,10 +214,6 @@ public final class AutoFishChecks extends CheckFamily implements PlayerContext.F
         biteSeq = -1;
         ticksSinceHeard = -1;
         endBait();
-    }
-
-    @Override
-    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
     }
 
     @Override

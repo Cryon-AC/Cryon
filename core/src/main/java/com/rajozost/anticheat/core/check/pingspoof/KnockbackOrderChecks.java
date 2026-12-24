@@ -83,14 +83,6 @@ public final class KnockbackOrderChecks extends CheckFamily implements PlayerCon
     }
 
     @Override
-    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-    }
-
-    @Override
-    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-    }
-
-    @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         for (int k = 0; k < size; k++) {
             int i = (head + k) % CAPACITY;

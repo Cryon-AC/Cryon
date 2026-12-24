@@ -141,14 +141,6 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
     }
 
     @Override
-    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-    }
-
-    @Override
-    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-    }
-
-    @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (player.skipsTicks() && player.tickStatusOnly()) {
             // A translator's packet for a tick the client skipped: its hits go with the next packet.

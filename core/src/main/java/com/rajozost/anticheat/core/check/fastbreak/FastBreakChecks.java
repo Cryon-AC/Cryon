@@ -34,7 +34,6 @@ public final class FastBreakChecks extends CheckFamily
     /** Speed beyond vanilla (x1) at which a failure weighs the full 2. */
     private static final double FULL_WEIGHT_AT = 1.0D;
 
-
     private final Effect haste = new Effect();
     private final Effect fatigue = new Effect();
     private boolean ground = true;
@@ -360,14 +359,6 @@ public final class FastBreakChecks extends CheckFamily
                 delayTicks++;
             }
         }
-    }
-
-    @Override
-    public void onServerVelocity(PlayerContext player, double x, double y, double z) {
-    }
-
-    @Override
-    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
     }
 
     @Override

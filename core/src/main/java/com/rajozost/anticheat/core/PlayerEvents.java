@@ -90,13 +90,16 @@ public interface PlayerEvents {
      */
     interface MotionListener {
         /** {@code S12} for this player: the client replaces its motion with {@code x, y, z} (blocks per tick). */
-        void onServerVelocity(PlayerContext player, double x, double y, double z);
+        default void onServerVelocity(PlayerContext player, double x, double y, double z) {
+        }
 
         /** {@code S27}: the client adds {@code x, y, z} to its motion. */
-        void onServerExplosion(PlayerContext player, double x, double y, double z);
+        default void onServerExplosion(PlayerContext player, double x, double y, double z) {
+        }
 
         /** {@code S1D}/{@code S1E} for this player; {@code amplifier} is -1 when the effect is removed. */
-        void onServerEffect(PlayerContext player, int effectId, int amplifier);
+        default void onServerEffect(PlayerContext player, int effectId, int amplifier) {
+        }
 
         /**
          * {@code S20} for this player's movement speed: the client replaces the attribute's base and all its
@@ -168,7 +171,8 @@ public interface PlayerEvents {
          * processes later ({@code latency().sentSequence()} is the transaction written before it), so an item use that
          * arrives before the client answered the next transaction may still be ended by it.
          */
-        void onItemUseEnd(PlayerContext player, boolean fromServer);
+        default void onItemUseEnd(PlayerContext player, boolean fromServer) {
+        }
 
         /**
          * A server packet changed a stack that may be the one in hand: a slot of another window (which holds the hotbar
@@ -219,7 +223,8 @@ public interface PlayerEvents {
         void onDig(PlayerContext player, int action, long nanos);
 
         /** See {@link ConnectionEvents#digTarget}; follows the START or FINISH it describes. */
-        void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency);
+        default void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
+        }
     }
 
     /**
@@ -232,7 +237,8 @@ public interface PlayerEvents {
         void onBlockPlace(PlayerContext player, int face, long nanos);
 
         /** See {@link ConnectionEvents#placeTarget}; follows the {@code C08} it describes. */
-        void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ);
+        default void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+        }
     }
 
     /**
@@ -270,13 +276,15 @@ public interface PlayerEvents {
      */
     interface WindowListener {
         /** {@code S2D OpenWindow}. */
-        void onServerOpenWindow(PlayerContext player, int windowId, long nanos);
+        default void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
+        }
 
         /** {@code C0E ClickWindow}, raw 1.8 values. */
         void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos);
 
         /** {@code C0D} from the client or {@code S2E} from the server: the window is gone. */
-        void onWindowClose(PlayerContext player, boolean fromServer);
+        default void onWindowClose(PlayerContext player, boolean fromServer) {
+        }
 
         /** {@code C16} open inventory: the client opens its own inventory (window 0) in this tick. */
         default void onOpenInventory(PlayerContext player, long nanos) {
@@ -332,7 +340,8 @@ public interface PlayerEvents {
         void onAttackClick(PlayerContext player, int entityId, long nanos);
 
         /** A swing no placed block, used item or dig explains: of an attack before it, or a click on nothing. */
-        void onSwingClick(PlayerContext player, long nanos);
+        default void onSwingClick(PlayerContext player, long nanos) {
+        }
     }
 
     /**
@@ -342,7 +351,8 @@ public interface PlayerEvents {
     interface CrystalListener {
         void onCrystalSpawn(PlayerContext player, int entityId, int fixedX, int fixedY, int fixedZ);
 
-        void onCrystalDestroy(PlayerContext player, int entityId);
+        default void onCrystalDestroy(PlayerContext player, int entityId) {
+        }
     }
 
     /** Receives the exact right clicks on blocks and the numbers of the block predictions, on a modern server. */
@@ -372,7 +382,8 @@ public interface PlayerEvents {
         void onRawFields(PlayerContext player, int kind, int a, int b, int c, int d, int e, long nanos);
 
         /** An attack ({@code attack}) or right click on a player whose destroy ({@code S13}) the client processed. */
-        void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos);
+        default void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
+        }
 
         /**
          * A 1.9+ client clicked an entity it had not been sent: the spawn is written only now ({@code spawnWritten}

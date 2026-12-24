@@ -374,14 +374,6 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     }
 
     @Override
-    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-    }
-
-    @Override
-    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-    }
-
-    @Override
     public void onItemUse(PlayerContext player, int kind) {
         usingItem = true;
     }

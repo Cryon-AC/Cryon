@@ -108,10 +108,6 @@ public final class ChestStealerChecks extends CheckFamily
     }
 
     @Override
-    public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
-    }
-
-    @Override
     public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
         boolean fromBlock = lastBlockClickNanos != Long.MIN_VALUE
                 && nanos - lastBlockClickNanos <= OPEN_AFTER_CLICK_MS * MS;
@@ -415,7 +411,6 @@ public final class ChestStealerChecks extends CheckFamily
     public long rightFirstClicks() {
         return rightFirst;
     }
-
 
     public long windowsJudged() {
         return windowsJudged;

@@ -112,16 +112,8 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
     }
 
     @Override
-    public void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
-    }
-
-    @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
         action();
-    }
-
-    @Override
-    public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
     }
 
     @Override
