@@ -662,6 +662,26 @@ public final class BlockSync {
     }
 
     /**
+     * True if {@link #clientState} certainly answers the world's own state, untimed, for every block from
+     * {@code x0, y0, z0} to {@code x1, y1, z1}, and {@link #column} {@link #COLUMN_LOADED}: one question (and one lock)
+     * instead of one per block.
+     */
+    public synchronized boolean untouched(int x0, int y0, int z0, int x1, int y1, int z1, long ackedSequence,
+            long now) {
+        if (!ghosts.none() || records.lost(ackedSequence, now)) {
+            return false;
+        }
+        for (int cx = x0 >> 4; cx <= x1 >> 4; cx++) {
+            for (int cz = z0 >> 4; cz <= z1 >> 4; cz++) {
+                if (!chunks.has(cx << 4, cz << 4, ackedSequence)) {
+                    return false;
+                }
+            }
+        }
+        return records.settledIn(x0, y0, z0, x1, y1, z1, ackedSequence, now);
+    }
+
+    /**
      * True if a tick that had answered {@code ackedSequence} and arrived at {@code tickNanos} had handled the block's
      * last change, a write of {@code world}: whoever changed it, and however often, the client held that.
      */

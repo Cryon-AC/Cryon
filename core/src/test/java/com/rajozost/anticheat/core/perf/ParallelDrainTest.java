@@ -19,7 +19,12 @@ class ParallelDrainTest {
             for (int run = 0; run < 2000; run++) {
                 int count = run % 300;
                 AtomicIntegerArray seen = new AtomicIntegerArray(Math.max(1, count));
+                // Every third run is long enough for one worker or both.
+                long nanos = run % 3 == 0 ? 5_000L + run % 7 * 2_000L : 0L;
                 pool.run((lane, i) -> {
+                    if (nanos != 0L) {
+                        spin(nanos);
+                    }
                     assertTrue(lane >= 0 && lane < 4);
                     seen.incrementAndGet(i);
                 }, count);
@@ -67,6 +72,46 @@ class ParallelDrainTest {
             assertEquals(90, done.get());
         } finally {
             pool.stop();
+        }
+    }
+
+    @Test
+    void aShortRunStaysOnTheCallerAndALongOneGetsHelp() {
+        ParallelDrain pool = new ParallelDrain(2, "test-drain", t -> {
+            throw new AssertionError(t);
+        });
+        try {
+            AtomicInteger helped = new AtomicInteger();
+            // 40 items of a microsecond: waking a worker would take longer than the run.
+            for (int run = 0; run < 200; run++) {
+                pool.run((lane, i) -> {
+                    spin(1_000L);
+                    if (lane != 0) {
+                        helped.incrementAndGet();
+                    }
+                }, 40);
+            }
+            // A stall of the machine may look like work: a few runs, not the rule.
+            assertTrue(helped.get() < 40 * 20, "short runs woke the workers: " + helped.get());
+            helped.set(0);
+            for (int run = 0; run < 20; run++) {
+                pool.run((lane, i) -> {
+                    spin(200_000L);
+                    if (lane != 0) {
+                        helped.incrementAndGet();
+                    }
+                }, 40);
+            }
+            assertTrue(helped.get() > 20, "long runs got no help: " + helped.get());
+        } finally {
+            pool.stop();
+        }
+    }
+
+    private static void spin(long nanos) {
+        long until = System.nanoTime() + nanos;
+        while (System.nanoTime() < until) {
+            Thread.yield();
         }
     }
 

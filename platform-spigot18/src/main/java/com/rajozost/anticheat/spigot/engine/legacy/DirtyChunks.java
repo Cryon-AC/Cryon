@@ -66,7 +66,10 @@ final class DirtyChunks {
 
     private void find(World world) throws ReflectiveOperationException {
         Method getHandle = world.getClass().getMethod("getHandle");
+        // Public, but opened: no check of the caller on every call.
+        getHandle.setAccessible(true);
         chunkMap = getHandle.getReturnType().getMethod("getPlayerChunkMap");
+        chunkMap.setAccessible(true);
         Class<?> map = chunkMap.getReturnType();
         dirty = open(map, "e");
         Class<?> chunk = Class.forName(map.getName() + "$PlayerChunk", false, map.getClassLoader());

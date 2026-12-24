@@ -18,6 +18,9 @@ final class BlockRecords {
     private long overflowSequence;
     private long overflowNanos;
 
+    /** Table slots {@link #settledIn} looks through; a larger table is asked block by block. */
+    private static final int MAX_SCAN = 256;
+
     int size() {
         return blocks.size();
     }
@@ -39,6 +42,29 @@ final class BlockRecords {
     boolean settled(int x, int y, int z, long ackedNow, long now) {
         BlockRecord b = get(x, y, z);
         return b == null || b.settled(ackedNow, now);
+    }
+
+    /** True if every block from {@code x0, y0, z0} to {@code x1, y1, z1} is certainly {@link #settled}. */
+    boolean settledIn(int x0, int y0, int z0, int x1, int y1, int z1, long ackedNow, long now) {
+        if (blocks.size() == 0) {
+            return true;
+        }
+        if (blocks.capacity() > MAX_SCAN || blocks.zeroValue() != null) {
+            return false;
+        }
+        for (int i = 0, cap = blocks.capacity(); i < cap; i++) {
+            BlockRecord b = blocks.valueAt(i);
+            if (b != null && !b.settled(ackedNow, now)) {
+                long key = blocks.keyAt(i);
+                int x = BlockKeys.x(key);
+                int y = BlockKeys.y(key);
+                int z = BlockKeys.z(key);
+                if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** The block's record, started anew if the last one had settled; never null (an overflow leaves a loose one). */
