@@ -71,7 +71,7 @@ public final class Punisher {
             }
             session.penalties.addConfirmed(v.check);
         }
-        if (!settings.autoBan() || flagOnly) {
+        if (!settings.autoBan() || flagOnly || session.missed.holdsBans(now)) {
             return;
         }
         BanRules ban = rules.banRules();
