@@ -59,7 +59,8 @@ config.yml that still holds the old defaults for them is updated once at start. 
 - **Advanced:** one score per player. Confirmed violation: `+ban-weight`; unconfirmed flag: `+ban-weight * flag-factor`.
   The score halves every `half-life-minutes`, so scattered flags never become a ban, while an outburst does. A flag
   from a family other than those already in the score (≥ 1 point) counts `1 + combo-bonus` per other family (at most
-  3): cheating rarely hits only one family. Default: 4 confirmed Reach within seconds = ban; 7 statistical ones (e.g.
+  3): cheating rarely hits only one family. Reach, Hitbox and Misplace count as one family here: they fail together when
+  the target's position is wrong ([rating.md](rating.md)). Default: 4 confirmed Reach within seconds = ban; 7 statistical ones (e.g.
   Velocity) = ban, but only 5 if they come from three families.
 - Both: counters/score are kept per UUID across rejoins (`memory-minutes`) and reset after a ban. Only while auto-ban is
   on. O(1) per flag in simple, O(number of checks) in advanced, no allocation before a ban; trackers for players without

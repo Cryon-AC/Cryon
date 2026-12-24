@@ -110,6 +110,17 @@ class BanTrackerTest {
     }
 
     @Test
+    void checksOfTheTargetsPositionGiveEachOtherNoComboBonus() {
+        BanRules rules = BanRules.DEFAULT.withMode(BanRules.Mode.ADVANCED);
+        BanTracker t = new BanTracker();
+        t.record(CheckType.REACH_A, true, MS, rules);
+        t.record(CheckType.HITBOX_A, true, 2 * MS, rules);
+        assertEquals(50.0D, t.score(2 * MS, rules), 0.01D);
+        t.record(CheckType.TIMER_A, true, 3 * MS, rules);
+        assertEquals(81.25D, t.score(3 * MS, rules), 0.01D, "one other family: 25 * 1.25");
+    }
+
+    @Test
     void advancedUnconfirmedFlagsCountOnlyTheirFactor() {
         BanRules none = BanRules.DEFAULT.withMode(BanRules.Mode.ADVANCED);
         BanTracker t = new BanTracker();

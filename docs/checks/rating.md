@@ -54,6 +54,13 @@ checks and test checks. The family's share = `family cap × (1 − e^(−evidenc
 independent evidence `1 − ∏(1 − share)`; test families together give at most 50 %. Above 85 % needs at least two
 validated families at 40 %+ each. All evidence halves every `rating.half-life-minutes` (default 5).
 
+**One cause, one proof** (from 2026-12-24): Reach, Hitbox and Misplace all judge where the client showed the target, so
+one wrong target position fails all three. Together they give the largest of their shares, not one each. Measured by
+losing packets on purpose in the legit traces (`FaultInjectionTest`): with the target's moves lost for 5 s now and then
+a legit player was rated up to 94 %, now 76 %; no other measured check fails from it, and the test names one that
+starts to. Of the other packets, one lost now and then rates nobody above 25 %. Adaptive strictness still counts the
+three apart: it only tightens within what legit play measured.
+
 **Connection**: lag-sensitive checks (TimerB, Blink A, FakeLagA/B, Backtrack, KnockbackDelay, Velocity, KeepSprint,
 BadPacketsB, CriticalsC/D) always count only 0.8, and 0.25 on a connection with 3+ earlier spikes, 0.5 at 1-2 spikes
 or jitter > 40 ms, 0.75 if it only lags right at the flag. Other checks 0.85 on a very unstable connection. Backtrack is
@@ -63,7 +70,7 @@ lag-sensitive because bad Wi-Fi holds the server's packets in the same way (legi
 
 - 24 legit traces (incl. 200 ms for 25 min, lag 75-340 ms, drop, alfa/Charli bad download 2026-11-17): **0 %**, and
   CorpusTest fails if a legit trace goes over 20 %.
-- Two validated families agree: KillAura 360/2 targets 96-97 %, Hitbox 2x 94 %.
+- Two validated families agree: KillAura 360/2 targets 85-93 %. Hitbox 2x 75 % (94 % while Reach counted beside it).
 - One family alone: Reach 4.0 / Timer 2.0-10x / Hitbox 75 %, FakeLag/KeepSprint/FastBreak/KnockbackDelay 50-78 %,
   Backtrack 34-66 %, Blink 10-75 %. Test checks alone (KnockbackDisplace, AutoClickerD, Wall) at most 35-42 %.
 - Most certain single flags: Reach/Hitbox/Timer 95 %, Blink 68 %, Backtrack 16-58 %.

@@ -37,6 +37,16 @@ class CheatRatingTest {
     }
 
     @Test
+    void checksOfTheTargetsPositionAreOneProof() {
+        CheatRating r = new CheatRating();
+        flags(r, CheckType.REACH_A, 200, Severity.HIGH, 1.0D, 0);
+        flags(r, CheckType.HITBOX_A, 200, Severity.HIGH, 1.0D, 0);
+        assertEquals(75, flags(r, CheckType.MISPLACE_B, 200, Severity.HIGH, 1.0D, 0));
+        // Another measured family is still independent of them.
+        assertTrue(flags(r, CheckType.TIMER_A, 20, Severity.HIGH, 1.0D, 200 * S) >= 90);
+    }
+
+    @Test
     void testChecksStayBelowHalf() {
         CheatRating r = new CheatRating();
         flags(r, CheckType.KILLAURA_E, 300, Severity.HIGH, 1.0D, 0);
