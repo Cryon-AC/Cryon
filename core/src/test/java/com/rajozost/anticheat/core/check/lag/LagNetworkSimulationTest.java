@@ -390,6 +390,66 @@ class LagNetworkSimulationTest {
         }
     }
 
+    /**
+     * A stream on the same line holds the answers for the same time, chunk after chunk, but in calm play as often as in
+     * fights.
+     */
+    @Test
+    void aLineSharedWithAStreamIsNoBacktrack() {
+        for (int ping : new int[]{20, 100}) {
+            for (int depth : new int[]{80, 150}) {
+                for (double saw : new double[]{0, 0.3}) {
+                    for (int ramp : new int[]{25, 60}) {
+                        for (int every : new int[]{2_000, 5_000}) {
+                            for (long seed = 1; seed <= 4; seed++) {
+                                Config c = longFight(seed, ping);
+                                c.durationMs = 240_000;
+                                c.fights = new long[][]{{40_000, 90_000}, {120_000, 180_000}, {200_000, 235_000}};
+                                c.down.shareDepthMs = depth;
+                                c.down.shareSaw = saw;
+                                c.down.shareRampMs = ramp;
+                                c.down.shareEveryMs = every;
+                                c.down.shareOnMs = every == 2_000 ? 700 : 1_200;
+                                Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
+                                run(c, confirmed);
+                                assertEquals(null, confirmed.get(CheckType.BACKTRACK_A), depth + " ms every " + every
+                                        + " ms at " + ping + " ms, saw " + saw + ", ramp " + ramp + ", seed " + seed);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Holds that are longer than 16 attacks belong to the fight they began in. */
+    @Test
+    void aBacktrackThatOpensAgainAndAgainInLongFightsIsCaught() {
+        for (int hold : new int[]{70, 100, 150, 230}) {
+            for (long seed = 1; seed <= 4; seed++) {
+                Config c = longFight(seed, 20);
+                c.durationMs = 600_000;
+                c.fights = new long[][]{{5_000, 185_000}, {215_000, 395_000}, {425_000, 595_000}};
+                c.cheat = NetworkSimulation.Cheat.PULSE_BACKTRACK;
+                c.cheatMs = hold;
+                c.pulseEveryMs = 3_000;
+                Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
+                run(c, confirmed);
+                assertTrue(confirmed.getOrDefault(CheckType.BACKTRACK_A, 0) > 0, hold + " ms, seed " + seed);
+            }
+        }
+    }
+
+    private static Config longFight(long seed, int ping) {
+        Config c = new Config();
+        c.seed = seed;
+        c.clicker = NetworkSimulation.Clicker.HUMAN;
+        c.down.baseMs = c.up.baseMs = ping / 2.0;
+        c.down.jitterMs = c.up.jitterMs = 4;
+        c.down.loss = 0.002;
+        return c;
+    }
+
     @Test
     void chanceOfHoldsIsThePoissonTail() {
         assertEquals(1.0D, Chance.poisson(0, 0.6D), 1e-12);

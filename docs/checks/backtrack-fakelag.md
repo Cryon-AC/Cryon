@@ -64,22 +64,16 @@ a player who fights from the first second with a fixed delay is judged at the 6t
 with vanilla-like KB (alfa, 59 s) is now confirmed after 12 s instead of 30 s (27 / 26 failures instead of 7 / 6);
 Drip LagRange 302 also fails BacktrackA (40 / 39, a cheat trace). Every legit trace: still 0.
 
-**Level holds (BacktrackA, 2026-12-24).** `LevelHolds` needs no calm play and no fast line, so it also judges a fight
-without a pause and a line above the 80 ms floor. A delay that is switched on and off starts at its full length, stays
-there answer after answer, and lets go in one step. A lost segment drains (each answer is less late than the one
-before), a full queue climbs, and a route whose delay drifts crosses the limit bit by bit. A combat hold is level when
-its answers from the first differ by at most 50 ms for 200 ms or more, and the answers right before and after it lie at
-least 30 ms, and more than its own spread, below its lowest. Six level holds in a row whose middles differ by at most
-30 ms, with at most 20 s between two, fail, and each like them after that. O(1) per answer, no allocation.
+**Long holds and shared lines (BacktrackA, 2026-12-24).** The line remembers 128 attacks (before 16): a hold longer
+than 16 attacks could not find the attack it began with, counted as calm and raised the player's calm rate. And with 10 s
+or more of calm time a row of equal holds is now also judged by chance, against 1.5 times the calm rate, as other holds
+are against 3 times theirs. A video stream or an upload on the same router fills the queue to the same depth chunk after
+chunk, so its holds are equal, but it comes in calm play as often as in fights.
 
-A hold that starts in a fight counts as a fight's also when it lasts longer than 16 attacks (before 2026-12-24 it was
-counted as calm, which raised the calm rate).
-
-| Level holds | Result |
-|---|---|
-| Corpus and archive, legit | 0 failures; at most 2 in a row |
-| Simulated legit lines (5-300 ms, jitter 0-80 ms, loss 0-6 %, bursts, drift 0-60 ms, 10-200 fps), 5 minutes each, two in three one long fight | 0 failures in 6,000 (500 h) |
-| Backtrack of 100-300 ms that opens every 0.6-6 s, in a fight without a pause, 20 and 80 ms | caught on every seed |
+| Simulated, 4 seeds a setting | Before | Now |
+|---|---|---|
+| Legit, a stream on the same line, 20 and 100 ms, fights with calm play between: settings with a flag | 1 of 32 | 0 |
+| Backtrack that opens for 70-230 ms every 3 s, fights of 3 minutes, 20 ms: runs with a BacktrackA flag | 0 of 16 | 16 |
 
 Every judged combat hold fails. Each failure adds `1 + min(1, excess / 200 ms)` to the buffer, each client tick
 removes `decay` (0.002, so 0.04 per second), and a failure that leaves the buffer at or above `threshold` (2.5) is
@@ -1282,7 +1276,7 @@ every lag cheat caught before is caught again.
   Static) is indistinguishable from a player who really has that ping: the server cannot measure one-way delay.
   PingSpoofC (`pingspoof.md`) compares it with the kernel's TCP round trip on a direct connection. Reach
   still judges every hit against what the client had been sent, so the gain is limited to what real ping gives.
-- **Slow connections are not judged by BacktrackA/B and FakeLagA/B** (BacktrackA's level holds excepted). Above an 80 ms floor, real jitter (and Clumsy)
+- **Slow connections are not judged by BacktrackA/B and FakeLagA/B.** Above an 80 ms floor, real jitter (and Clumsy)
   produces holds of hundreds of milliseconds in every fight, so a hold cannot be told apart from it. BacktrackE-H,
   FakeLagD and BlinkB-F judge at any floor (BlinkD and BlinkF since 2026-12-22).
 - **Low-ping packet loss.** One real bad-wifi trace (delta002) is covered by the baseline. A Clumsy trace with Drop only

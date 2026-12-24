@@ -76,6 +76,27 @@ public final class NetworkSimulation {
         private double driftTo;
         private long driftStart;
 
+        /**
+         * A stream on the same line comes in chunks: every {@code shareEveryMs} one of about {@code shareOnMs} fills the
+         * router's queue to this depth (ms) within {@code shareRampMs}, and it empties when the chunk ends.
+         */
+        public double shareDepthMs;
+        public long shareEveryMs = 4_000;
+        public double shareOnMs = 1_000;
+        public double shareRampMs = 60;
+        /** The part of the depth that the stream's own window lets go and fills again every 0.7 s. */
+        public double shareSaw;
+
+        private double share(long t) {
+            long chunk = t / shareEveryMs;
+            double on = shareOnMs * (0.8D + 0.4D * new Random(chunk * 7919L + (long) (shareDepthMs * 31)).nextDouble());
+            double since = t - chunk * shareEveryMs;
+            double at = Math.min(since, on);
+            double level = Math.min(1.0D, at / shareRampMs) * shareDepthMs
+                    * (1.0D - shareSaw + shareSaw * (at % 700.0D) / 700.0D);
+            return since <= on ? level : Math.max(0.0D, level - (since - on));
+        }
+
         /** What the drift adds at {@code t}, which never goes back. */
         private double drift(long t, Random random) {
             while (t - driftStart >= driftEveryMs) {
@@ -713,6 +734,9 @@ public final class NetworkSimulation {
 
     private long delay(Link link, boolean downlink, long t) {
         long d = Math.round(link.baseMs + random.nextDouble() * link.jitterMs);
+        if (link.shareDepthMs > 0) {
+            d += Math.round(link.share(t));
+        }
         if (link.driftMs > 0) {
             d += Math.round(link.drift(t, random));
         }
