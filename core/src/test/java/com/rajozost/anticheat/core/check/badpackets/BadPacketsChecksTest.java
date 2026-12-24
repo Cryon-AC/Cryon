@@ -60,7 +60,7 @@ class BadPacketsChecksTest {
         for (int id = -1; id >= -500; id--) {
             answer(id);
         }
-        assertEquals(500, checks.judged());
+        assertEquals(500, checks.judged(CheckType.BADPACKETS_A));
         assertTrue(violations.isEmpty());
     }
 
@@ -311,7 +311,7 @@ class BadPacketsChecksTest {
             tick(i % 20 == 0, i % 3 != 0, i * 0.15F, (i % 50) - 25.0F);
         }
         assertTrue(violations.isEmpty(), violations.toString());
-        assertEquals(400, checks.judgedTicks());
+        assertEquals(400, checks.judged(CheckType.BADPACKETS_C));
     }
 
     @Test
@@ -344,7 +344,7 @@ class BadPacketsChecksTest {
         at(1, 64.00001, 1.0301, false); // packet Criticals offset
         assertEquals(2, checks.failures(CheckType.BADPACKETS_L));
         assertTrue(violations.get(1).confirmed);
-        assertEquals(3, checks.judgedPositions());
+        assertEquals(3, checks.judged(CheckType.BADPACKETS_L));
     }
 
     @Test
@@ -402,7 +402,7 @@ class BadPacketsChecksTest {
         tick(false, false, 0, 0);
         tick(false, true, 602.0F, 5.0F);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_V));
-        assertEquals(4, checks.judgedTurns());
+        assertEquals(4, checks.judged(CheckType.BADPACKETS_V));
     }
 
     @Test
@@ -541,7 +541,7 @@ class BadPacketsChecksTest {
         tick(true, false, 0F, 0F);
         tick(true, false, 0F, 0F);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_G));
-        assertEquals(2, checks.judgedBlockTicks());
+        assertEquals(2, checks.judged(CheckType.BADPACKETS_G));
     }
 
     @Test
@@ -642,21 +642,21 @@ class BadPacketsChecksTest {
         player.clientBlockPlace(3, ConnectionEvents.PLACE_FACE_USE_ITEM);
         player.clientDigging(4, ConnectionEvents.DIG_RELEASE_USE_ITEM);
         assertEquals(1, checks.failures(CheckType.BADPACKETS_I));
-        assertEquals(3, checks.judgedReleases());
+        assertEquals(3, checks.judged(CheckType.BADPACKETS_I));
     }
 
     @Test
     void firstReleaseOfAMidSessionTraceIsNotJudged() {
         player.clientDigging(1, ConnectionEvents.DIG_RELEASE_USE_ITEM);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_I));
-        assertEquals(0, checks.judgedReleases());
+        assertEquals(0, checks.judged(CheckType.BADPACKETS_I));
     }
 
     @Test
     void teleportAnsweredWithTheServerRotationPasses() {
         teleport(-1, 5, 400.0F, -30.0F, 0);
         teleportAnswer(-1, 5, 40.0F, -30.0F); // setPositionAndRotation stores yaw % 360
-        assertEquals(1, checks.judgedTeleports());
+        assertEquals(1, checks.judged(CheckType.BADPACKETS_J));
         assertEquals(0, checks.failures(CheckType.BADPACKETS_J));
     }
 
@@ -755,7 +755,7 @@ class BadPacketsChecksTest {
             player.clientSteerVehicle(t++ * MS, v[0], v[1], false, false);
         }
         assertEquals(0, checks.failures(CheckType.BADPACKETS_P));
-        assertEquals(legit.length, checks.judgedSteers());
+        assertEquals(legit.length, checks.judged(CheckType.BADPACKETS_P));
         assertTrue(BadPacketsChecks.validSteer(0.2F * 0.98F), "item slowdown is allowed");
         assertFalse(BadPacketsChecks.validSteer(1.0F), "full input without the 0.98 factor");
         assertFalse(BadPacketsChecks.validSteer(0.5F * 0.98F), "half input");
@@ -894,7 +894,7 @@ class BadPacketsChecksTest {
         player.clientFlying(-54 * MS, true, 5, 70, 5, true, 152.12F, 15.73F, false);
         player.serverTransaction(-50 * MS, 0, (short) -3, false);
         answer(-3);
-        assertEquals(2, checks.judgedTeleports());
+        assertEquals(2, checks.judged(CheckType.BADPACKETS_J));
         assertEquals(0, checks.failures(CheckType.BADPACKETS_J));
         assertEquals(0, player.unansweredTeleports());
     }
@@ -917,10 +917,10 @@ class BadPacketsChecksTest {
     void relativeAxesAreNotJudged() {
         teleport(-1, 5, 0.0F, 0.0F, PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH);
         teleportAnswer(-1, 5, 33.0F, 12.0F);
-        assertEquals(0, checks.judgedTeleports());
+        assertEquals(0, checks.judged(CheckType.BADPACKETS_J));
         teleport(-2, 6, 0.0F, 20.0F, PlayerContext.RELATIVE_YAW);
         teleportAnswer(-2, 6, 33.0F, 20.0F); // yaw relative, pitch absolute and right
-        assertEquals(1, checks.judgedTeleports());
+        assertEquals(1, checks.judged(CheckType.BADPACKETS_J));
         assertEquals(0, checks.failures(CheckType.BADPACKETS_J));
     }
 
@@ -934,7 +934,7 @@ class BadPacketsChecksTest {
         answer(-1);
         player.clientFlying(100L * MS, true, 5, 70, 5, true, 7.5F, 3.0F, false);
         player.clientFlying(101L * MS, true, 5, 70, 5, true, 9.25F, 3.0F, false);
-        assertEquals(2, checks.judgedTeleports());
+        assertEquals(2, checks.judged(CheckType.BADPACKETS_J));
         assertEquals(0, checks.failures(CheckType.BADPACKETS_J));
     }
 
@@ -1067,7 +1067,7 @@ class BadPacketsChecksTest {
         player.clientSteerVehicle(-550 * MS, 0, 0, false, false); // sent before the dismount was read
         answer(-3);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_R));
-        assertEquals(5, checks.judgedRidingPackets());
+        assertEquals(5, checks.judged(CheckType.BADPACKETS_R));
         player.clientSteerVehicle(-540 * MS, 0, 0, false, false);
         assertEquals(1, checks.failures(CheckType.BADPACKETS_R));
     }
@@ -1075,7 +1075,7 @@ class BadPacketsChecksTest {
     @Test
     void ridingPacketsWithoutVehicleFailR() {
         player.clientSteerVehicle(-600 * MS, 0, 0, false, false); // own entity unknown: not judged
-        assertEquals(0, checks.judgedRidingPackets());
+        assertEquals(0, checks.judged(CheckType.BADPACKETS_R));
         player.serverJoinGame(-590 * MS, 42);
         player.clientSteerVehicle(-580 * MS, 0, 0, false, true);
         player.clientRidingJump(-579 * MS, 100);
@@ -1122,7 +1122,7 @@ class BadPacketsChecksTest {
         click(-820, 0, 1); // new player entity, new container
         click(-819, 0, 2);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_S));
-        assertEquals(9, checks.judgedClicks());
+        assertEquals(9, checks.judged(CheckType.BADPACKETS_S));
     }
 
     /** The first click ever, on the way with a respawn: number 1 in the old container or in the new one. */
@@ -1138,7 +1138,7 @@ class BadPacketsChecksTest {
         click(-870, 0, 1);
         click(-869, 0, 2);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_S));
-        assertEquals(1, checks.judgedClicks());
+        assertEquals(1, checks.judged(CheckType.BADPACKETS_S));
         // Two respawns with clicks between them.
         player.serverRespawn(-860 * MS);
         send(-3, -3);
@@ -1198,7 +1198,7 @@ class BadPacketsChecksTest {
         click(-890, 0, Short.MAX_VALUE);
         click(-889, 0, Short.MIN_VALUE);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_S));
-        assertEquals(1, checks.judgedClicks());
+        assertEquals(1, checks.judged(CheckType.BADPACKETS_S));
     }
 
     @Test
@@ -1210,7 +1210,7 @@ class BadPacketsChecksTest {
         click(-870, 0, 80); // the client counted 79
         click(-869, 0, 81);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_S));
-        assertEquals(2, checks.judgedClicks());
+        assertEquals(2, checks.judged(CheckType.BADPACKETS_S));
     }
 
     @Test
@@ -1233,7 +1233,7 @@ class BadPacketsChecksTest {
         player.clientRawFields(-885 * MS, ConnectionEvents.RAW_ENTITY_ACTION, 3, 42, 0, 0, 0); // sprint
         player.clientRawFields(-884 * MS, ConnectionEvents.RAW_ENTITY_ACTION, 5, 42, 87, 0, 0); // horse jump
         assertEquals(0, checks.failures(CheckType.BADPACKETS_T));
-        assertEquals(7, checks.judgedFields());
+        assertEquals(7, checks.judged(CheckType.BADPACKETS_T));
     }
 
     @Test
@@ -1336,7 +1336,7 @@ class BadPacketsChecksTest {
     void spectateOnlyAsSpectatorW() {
         player.serverJoinGame(-900 * MS, 42);
         spectate(-899); // game mode not known yet
-        assertEquals(0, checks.judgedSpectates());
+        assertEquals(0, checks.judged(CheckType.BADPACKETS_W));
         player.serverGameMode(-898 * MS, 0);
         spectate(-897);
         assertEquals(1, checks.failures(CheckType.BADPACKETS_W));
@@ -1354,7 +1354,7 @@ class BadPacketsChecksTest {
         answer(-2);
         spectate(-891);
         assertEquals(2, checks.failures(CheckType.BADPACKETS_W));
-        assertEquals(5, checks.judgedSpectates());
+        assertEquals(5, checks.judged(CheckType.BADPACKETS_W));
         assertEquals(0, checks.failures(CheckType.BADPACKETS_T));
     }
 

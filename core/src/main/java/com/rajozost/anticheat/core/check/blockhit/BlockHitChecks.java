@@ -149,14 +149,6 @@ public final class BlockHitChecks extends CheckFamily implements PlayerContext.I
     }
 
     @Override
-    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-    }
-
-    @Override
-    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-    }
-
-    @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         if (player.skipsTicks()) {
             packet(nanos);
@@ -193,10 +185,6 @@ public final class BlockHitChecks extends CheckFamily implements PlayerContext.I
         lastPacket = nanos;
         hitsSincePacket = 0;
         blockingAtLastPacket = blocking;
-    }
-
-    @Override
-    public void onTransactionAnomaly(PlayerContext player, int skipped, short actionId, long nanos) {
     }
 
     @Override

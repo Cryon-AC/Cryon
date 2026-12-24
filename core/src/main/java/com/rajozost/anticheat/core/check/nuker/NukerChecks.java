@@ -192,10 +192,6 @@ public final class NukerChecks extends CheckFamily implements PlayerContext.DigL
                 ? "FINISH" : "ABORT", b, c, d));
     }
 
-    @Override
-    public void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
-    }
-
     private boolean contains(long pos, int action, boolean native18) {
         // onPlayerDestroyBlock sets currentBlock's y to -1 (1.7.10: currentBlockY = -1, 255 as the packet's byte),
         // keeping its x and z: an ABORT after a break may name that.

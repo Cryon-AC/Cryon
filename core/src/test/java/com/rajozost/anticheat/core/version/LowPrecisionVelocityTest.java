@@ -24,14 +24,6 @@ class LowPrecisionVelocityTest {
                 taken[1] = vy;
                 taken[2] = vz;
             }
-
-            @Override
-            public void onServerExplosion(PlayerContext player, double vx, double vy, double vz) {
-            }
-
-            @Override
-            public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-            }
         });
         ctx.serverEntityVelocity(1L, 5, x, y, z);
         return taken;

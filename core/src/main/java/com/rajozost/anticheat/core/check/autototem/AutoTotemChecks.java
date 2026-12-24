@@ -126,20 +126,12 @@ public final class AutoTotemChecks extends CheckFamily
         exploded = mob != null && mob.mobType() == MobSizes.ENDER_CRYSTAL ? nanos : exploded;
     }
 
-    @Override
-    public void onSwingClick(PlayerContext player, long nanos) {
-    }
-
     /** An anchor goes off with any item but glowstone; which block was clicked is not known here. */
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
         int item = player.hand().usedItemId();
         exploded = item == ConnectionEvents.ITEM_GLOWSTONE || item == ConnectionEvents.ITEM_END_CRYSTAL
                 || item == ConnectionEvents.ITEM_OBSIDIAN ? exploded : nanos;
-    }
-
-    @Override
-    public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
     }
 
     @Override
@@ -158,14 +150,6 @@ public final class AutoTotemChecks extends CheckFamily
                 || mode == MODE_PICKUP && windowId == 0 && slot == OFFHAND_SLOT) {
             action(player, off, nanos);
         }
-    }
-
-    @Override
-    public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
-    }
-
-    @Override
-    public void onWindowClose(PlayerContext player, boolean fromServer) {
     }
 
     private void action(PlayerContext player, Hand hand, long nanos) {

@@ -224,14 +224,6 @@ public final class KnockbackDelayChecks implements RuleSource, PlayerContext.Mot
     }
 
     @Override
-    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-    }
-
-    @Override
-    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-    }
-
-    @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (player.skipsTicks() && player.tickStatusOnly()) {
             // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
