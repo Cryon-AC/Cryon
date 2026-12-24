@@ -355,14 +355,14 @@ class ClientChecksTest {
 
     @Test
     void languageCodes() {
-        assertTrue(ClientChecks.languageCode("en_US"));
-        assertTrue(ClientChecks.languageCode("tlh_AA"));
-        assertFalse(ClientChecks.languageCode("en"));
-        assertFalse(ClientChecks.languageCode("e_US"));
-        assertFalse(ClientChecks.languageCode("en_U"));
-        assertFalse(ClientChecks.languageCode("en_US1"));
-        assertFalse(ClientChecks.languageCode("en-US"));
-        assertFalse(ClientChecks.languageCode(null));
+        assertTrue(PayloadText.languageCode("en_US"));
+        assertTrue(PayloadText.languageCode("tlh_AA"));
+        assertFalse(PayloadText.languageCode("en"));
+        assertFalse(PayloadText.languageCode("e_US"));
+        assertFalse(PayloadText.languageCode("en_U"));
+        assertFalse(PayloadText.languageCode("en_US1"));
+        assertFalse(PayloadText.languageCode("en-US"));
+        assertFalse(PayloadText.languageCode(null));
     }
 
     // ---- ClientE/F: version ------------------------------------------------------------------------------------
@@ -494,15 +494,15 @@ class ClientChecksTest {
 
     @Test
     void forgeFamilies() {
-        assertEquals(ClientChecks.FAMILY_1_7, ClientChecks.forgeFamily("10.12.2.1161"));
-        assertEquals(ClientChecks.FAMILY_1_8, ClientChecks.forgeFamily("11.15"));
-        assertEquals(ClientChecks.FAMILY_NEWER, ClientChecks.forgeFamily("12.18.3.2511"));
-        assertEquals(0, ClientChecks.forgeFamily("9.11.1.965"));
-        assertEquals(0, ClientChecks.forgeFamily("x"));
-        assertEquals(ClientChecks.FAMILY_1_7, ClientChecks.protocolFamily(4));
-        assertEquals(ClientChecks.FAMILY_1_8, ClientChecks.protocolFamily(47));
-        assertEquals(ClientChecks.FAMILY_NEWER, ClientChecks.protocolFamily(763));
-        assertEquals(0, ClientChecks.protocolFamily(3));
+        assertEquals(VersionFamily.V1_7, VersionFamily.ofForge("10.12.2.1161"));
+        assertEquals(VersionFamily.V1_8, VersionFamily.ofForge("11.15"));
+        assertEquals(VersionFamily.NEWER, VersionFamily.ofForge("12.18.3.2511"));
+        assertEquals(0, VersionFamily.ofForge("9.11.1.965"));
+        assertEquals(0, VersionFamily.ofForge("x"));
+        assertEquals(VersionFamily.V1_7, VersionFamily.ofProtocol(4));
+        assertEquals(VersionFamily.V1_8, VersionFamily.ofProtocol(47));
+        assertEquals(VersionFamily.NEWER, VersionFamily.ofProtocol(763));
+        assertEquals(0, VersionFamily.ofProtocol(3));
     }
 
     // ---- edge cases of the wire format and bookkeeping ----------------------------------------------------------
@@ -528,7 +528,7 @@ class ClientChecksTest {
     @Test
     void channelListIsBounded() {
         StringBuilder b = new StringBuilder();
-        for (int i = 0; i < ClientChecks.MAX_CHANNELS + 10; i++) {
+        for (int i = 0; i < ClientIdentity.MAX_CHANNELS + 10; i++) {
             b.append("ch").append(i).append('\0');
         }
         register(b.toString());
@@ -569,7 +569,7 @@ class ClientChecksTest {
         }
         brand(b.toString());
         assertEquals(2, count(CheckType.CLIENT_D));
-        assertTrue(checks.brand().endsWith("..."), "cut to " + ClientChecks.MAX_NAME);
+        assertTrue(checks.brand().endsWith("..."), "cut to " + PayloadText.MAX_NAME);
         checks = new ClientChecks(CheckConfig::defaults, () -> ClientRules.DEFAULTS, raised::add, true);
         brand("vani\u007Flla");
         assertEquals(3, count(CheckType.CLIENT_D));
@@ -642,7 +642,7 @@ class ClientChecksTest {
         brand("Vape v4");
         assertEquals(1, count(CheckType.CLIENT_A));
         assertEquals(0, count(CheckType.CLIENT_I));
-        assertEquals(ClientChecks.POINTS_FORBIDDEN, checks.score());
+        assertEquals(ClientScore.FORBIDDEN, checks.score());
     }
 
     @Test
@@ -657,25 +657,25 @@ class ClientChecksTest {
             }
         }
         assertFalse(ClientChecks.judges(CheckType.REACH_A));
-        assertEquals(0, ClientChecks.points(CheckType.CLIENT_E));
-        assertEquals(ClientChecks.POINTS_TAMPERED, ClientChecks.points(CheckType.CLIENT_G));
+        assertEquals(0, ClientScore.points(CheckType.CLIENT_E));
+        assertEquals(ClientScore.TAMPERED, ClientScore.points(CheckType.CLIENT_G));
     }
 
     @Test
     void wireFormatHelpers() {
-        assertEquals(-1, ClientChecks.readVarInt(new byte[]{(byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80,
+        assertEquals(-1, PayloadText.readVarInt(new byte[]{(byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80,
                 (byte) 0x80, 1}, new int[]{0}));
-        assertEquals(-1, ClientChecks.readVarInt(new byte[]{(byte) 0x80}, new int[]{0}));
-        assertEquals(300, ClientChecks.readVarInt(new byte[]{(byte) 0xAC, 0x02}, new int[]{0}));
-        assertEquals(null, ClientChecks.readString(null, new int[]{0}, 10));
-        assertEquals(null, ClientChecks.readString(string("toolong"), new int[]{0}, 3));
-        assertEquals("ok", ClientChecks.readString(string("ok"), new int[]{0}, 3));
-        assertEquals(0, ClientChecks.forgeFamily("11"));
-        assertEquals(0, ClientChecks.forgeFamily(".5"));
-        assertEquals(0, ClientChecks.forgeFamily("11.x.1"));
-        assertEquals(0, ClientChecks.forgeFamily("10.11"));
-        assertEquals(0, ClientChecks.forgeFamily("11.13"));
-        assertEquals(0, ClientChecks.forgeFamily("15.0"));
-        assertEquals(ClientChecks.FAMILY_1_7, ClientChecks.protocolFamily(5));
+        assertEquals(-1, PayloadText.readVarInt(new byte[]{(byte) 0x80}, new int[]{0}));
+        assertEquals(300, PayloadText.readVarInt(new byte[]{(byte) 0xAC, 0x02}, new int[]{0}));
+        assertEquals(null, PayloadText.readString(null, new int[]{0}, 10));
+        assertEquals(null, PayloadText.readString(string("toolong"), new int[]{0}, 3));
+        assertEquals("ok", PayloadText.readString(string("ok"), new int[]{0}, 3));
+        assertEquals(0, VersionFamily.ofForge("11"));
+        assertEquals(0, VersionFamily.ofForge(".5"));
+        assertEquals(0, VersionFamily.ofForge("11.x.1"));
+        assertEquals(0, VersionFamily.ofForge("10.11"));
+        assertEquals(0, VersionFamily.ofForge("11.13"));
+        assertEquals(0, VersionFamily.ofForge("15.0"));
+        assertEquals(VersionFamily.V1_7, VersionFamily.ofProtocol(5));
     }
 }
