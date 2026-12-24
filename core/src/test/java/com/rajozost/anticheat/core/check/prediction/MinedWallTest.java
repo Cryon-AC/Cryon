@@ -39,8 +39,8 @@ class MinedWallTest {
         sync.chunkLoaded(0, 0, 1, 0);
         long acked = 2;
         // The client's digs as they arrived (each before its tick's flying), and the server's air after the FINISH.
-        sync.blockDug(2, 0, 4, false, STONE, 7, START * TICK - MS, acked);
-        sync.blockDug(2, 0, 4, true, STONE, 7, FINISH * TICK - MS, acked);
+        sync.blockDug(2, 0, 4, false, true, STONE, 7, START * TICK - MS, acked);
+        sync.blockDug(2, 0, 4, true, true, STONE, 7, FINISH * TICK - MS, acked);
         sync.blockSent(2, 0, 4, 0, 8, FINISH * TICK + 10 * MS, acked);
         long now = TICKS * TICK;
         long[] tickNanos = new long[1];

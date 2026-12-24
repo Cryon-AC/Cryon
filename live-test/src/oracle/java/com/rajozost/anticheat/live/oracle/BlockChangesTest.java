@@ -546,7 +546,7 @@ class BlockChangesTest {
                 digging = null;
                 out.add(n -> {
                     ctx.clientDigging(n, 1);
-                    sync.blockDug(p.getX(), p.getY(), p.getZ(), false, -1, ctx.latency().sentSequence(), n,
+                    sync.blockDug(p.getX(), p.getY(), p.getZ(), false, true, -1, ctx.latency().sentSequence(), n,
                             ctx.latency().ackedSequence());
                 });
                 recent.append(" ABORT");
@@ -566,7 +566,8 @@ class BlockChangesTest {
             boolean breaks = finish || world.getType(p).getBlock().getDamage(v, world, p) >= 1.0F;
             out.add(n -> {
                 ctx.clientDigging(n, finish ? 2 : 0);
-                sync.blockDug(p.getX(), p.getY(), p.getZ(), finish, state(server, p), ctx.latency().sentSequence(), n,
+                sync.blockDug(p.getX(), p.getY(), p.getZ(), finish, true, state(server, p),
+                        ctx.latency().sentSequence(), n,
                         ctx.latency().ackedSequence());
                 main.add(m -> {
                     if (!breaks) {
@@ -676,7 +677,7 @@ class BlockChangesTest {
                 sync.blockClicked(x, y - 1, z, below, sent, now, acked);
                 sync.blockClicked(x, y + 1, z, BlockSync.ACTIVATE_NONE, sent, now, acked);
                 sync.blockPlaced(x, y, z, held << 4, here, sent, now, acked);
-                sync.blockPlaced(ex, ey, ez, held << 4, sent, now, acked);
+                sync.blockPlaced(ex, ey, ez, held << 4, BlockSync.ACTIVATE_NONE, sent, now, acked);
             } else {
                 if (held == 78) {
                     sync.snowClicked(x, y, z, face, sent, now, acked);
