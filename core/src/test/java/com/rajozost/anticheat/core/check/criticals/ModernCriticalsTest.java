@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * CriticalsA, B and D for 1.9+ clients through ViaVersion: the release's send rule ({@code LocalPlayer.sendPosition}:
+ * CriticalsD for 1.9+ clients through ViaVersion: the release's send rule ({@code LocalPlayer.sendPosition}:
  * a position past the release's move threshold or every 20 ticks, a status-only packet when onGround changes, nothing
  * in an idle tick unless the translator ends every tick), with and without the translator's idle packets.
  */

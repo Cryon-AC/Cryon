@@ -399,7 +399,7 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
 | NO_SWING | attacks without a swing | KillAuraA |
 | MULTI | hits everyone near in one tick | HitboxA, KillAuraM |
 | SNAP | looks at its target only for the tick of a hit | KillAuraG |
-| CLICKER | a click in every tick | AutoClickerD |
+| CLICKER | a click in every tick | AutoClickerE |
 | PLACER | clicks the middle of a block without looking at it | InteractF |
 
 - `/cryon trace` records both clients. One of them first places obsidian, puts an end crystal on it with the off hand,

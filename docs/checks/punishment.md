@@ -14,7 +14,7 @@ command is the check (`Reach`), the ban reason names the rule (`Reach (A) 10 VL`
 | `mitigate` | per rule | Combat checks: the player's hits are dropped for `mitigation.cancel-hits-ms`. Movement checks: setback. |
 | `setback-vl` | `1` | Setback checks: set back from this confirmed violation of the check (this session) on. |
 | `ban-vl` | `20` | Simple mode: confirmed violations (or all flags with `punishment.simple.count-flags`) of the check before a ban. 0 = never. |
-| `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA, CriticalsA/B, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, FastPlaceA, Scaffold), otherwise 15. |
+| `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, FastPlaceA, Scaffold), otherwise 15. |
 
 Setback: TimerA, PredictionA, PhaseA-D, BlinkB/D/E/F. No mitigation: FastBreakA (the break has
 happened). All others (Reach, Hitbox, KillAura, Wall, Backtrack, FakeLag, TimerB, Velocity, AutoClicker, Criticals,
@@ -22,7 +22,7 @@ KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 
 **Only alert and log until real traces have proven them** (from 2026-12-23): rules that judge a pattern, a rate or timing
 and still say "Requires more testing" in `STATUS.md`: KillAuraD, KillAuraG, KillAuraI, KillAuraM, InventoryWalkA,
-CriticalsC, CriticalsD, BadPacketsB, BlinkG, PingSpoofC, AutoClickerC and AutoClickerG. By default they cancel no hits,
+CriticalsC, CriticalsD, BadPacketsB, BlinkG, PingSpoofC and AutoClickerG. By default they cancel no hits,
 set nobody back and count towards no ban. Rules that prove something a client cannot do (PredictionA, Reach, Phase,
 packet order) still act. `mitigate: true` lets one act (InventoryWalkA: setback, the others: cancelled hits). An older
 config.yml that still holds the old defaults for them is updated once at start. A rule that proves itself gets

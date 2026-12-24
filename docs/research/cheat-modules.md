@@ -33,7 +33,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | FakeLag (LagRange) | LBn FDP RV VS | `sim-fakelag-300`, `sim-bypass-random-fakelag`, `sim-bypass-lagrange-*`, `fakelag-*`, `lagrange-*` | FakeLagA-D, BlinkD | ✅ |
 | TickBase | LBn FDP | `sim-bypass-tickbase-*`, `tickbase-*`, `tickbank-*` (#264) | TickBaseA/B, TimerA | ✅ |
 | TimerRange | LBn FDP | `sim-bypass-timerrange` | TimerB | ✅ |
-| Criticals (Packet, NoGround, Jump, LowJump, Hop, Visual) | all | unit (`CriticalsHopTest`) | CriticalsA-E, GroundSpoofB | ⏳ #82 |
+| Criticals (Packet, NoGround, Jump, LowJump, Hop, Visual) | all | `CriticalsTraceTest`, unit | BadPacketsL, TimerA, PredictionA, CriticalsC, D, GroundSpoofB | ⏳ #82 |
 | Velocity, AntiKnockback (Simple, Cancel, Reverse, Jump reset, Delay, transaction modes) | all | `velocity-*` (+ #258) | VelocityA-J, KnockbackDelayB-E, PredictionA | ✅ #248 |
 | KeepSprint | LBn FDP RV | corpus `keepsprint-*` (Vape, Slinky; retain 0.6-1.0) | KeepSprintA/B | ✅ |
 | SuperKnockback, WTap, MoreKB (Packet, WTap, SprintTap) | LB LBn FDP RV | `sim-wtap-module-*`, `wtap-*` | WTapA-E | ✅ |
@@ -42,12 +42,12 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | BlockHit, AutoBlock (legit) | RV VS | `sim-legit-blockhit-*`, `wtap-blockhit` | AutoBlockA/B; a plain block after the hit is what a hand does | ✅ |
 | AutoBlock that holds packets (blink, lag) so the block stays up | not in the lists read | `sim-autoblock-*`, `autoblock-*` | BlockHitA, FakeLagD | ✅ red team #426 |
 | AntiBot, Teams (target filters) | all | none: a target filter sends nothing | - | - |
-| AutoPot, AutoHeal, AutoGapple, AutoPotion | LB FDP RV VS AU WU MT | `sim-autopot`, `sim-autopot-spread` | AutoPotA-C, PacketOrderC, BadPacketsK | ✅ |
-| AutoSoup, AutoHead | LB FDP WU | `sim-autosoup` | AutoPotA, PacketOrderC | ✅ |
+| AutoPot, AutoHeal, AutoGapple, AutoPotion | LB FDP RV VS AU WU MT | `sim-autopot`, `sim-autopot-spread` | AutoPotB, C, PacketOrderC, BadPacketsK | ✅ |
+| AutoSoup, AutoHead | LB FDP WU | `sim-autosoup` | PacketOrderC, D | ✅ |
 | BowAimbot (silent), ProjectileAimbot, Quiver, Trueshot | LB LBn FDP MT WU | `sim-bowaimbot-silent` | FastBowB | ✅ |
 | FastBow, BowSpam | LB FDP MT | `sim-fastbow` | FastBowA, TimerA, BadPacketsD/E/I | ✅ |
 | AutoBow (release at full draw), AutoRod | LB LBn FDP | none | nothing to see beyond a hand's timing | — |
-| AutoWeapon (spoof), MultiActions | LB LBn FDP MT | unit | AutoPotA, PacketOrderC, KillAuraE | ⏳ #243 |
+| AutoWeapon (spoof), MultiActions | LB LBn FDP MT | unit | PacketOrderC, KillAuraE | ⏳ #243 |
 | Ignite, AutoTrap, AutoWeb, BlockTrap | LBn MT | unit | Interact, FastPlace | ⏳ #225 |
 | TpAura, InfiniteAura | LBn WU | none | PredictionA, ReachA | ⏳ #224, #231 |
 | AntiFireball (ProjectilePuncher) | LBn FDP | `sim-antifireball`, `-no-rotate`, `-small` | AntiFireballA/B | 🔒 |
@@ -72,7 +72,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | NoWeb | LB LBn FDP MT WU | `web-speed` | PredictionA | ✅ |
 | NoSlow (items, soul sand, slime, sneak) | all | `noslow-motion`, `soulsand-speed`, `slime-speed`, `sneak-speed` | NoSlowA/B, PredictionA | ✅ |
 | IceSpeed, Slippy | LB MT | `ice-speed` | PredictionA | ✅ |
-| Sprint (Omni, AllDirections, Hungry) | all | `sneak-sprint` | PredictionA, SprintA | ⏳ OmniSprint: #41 |
+| Sprint (Omni, AllDirections, Hungry) | all | `sneak-sprint` | PredictionA | ⏳ OmniSprint: #41 |
 | NoJumpDelay | LB LBn | `nojumpdelay`, `nojumpdelay-random` | JumpA | ✅ #224 |
 | Phase, NoClip, Clip, HClip, VClip | LB LBn FDP MT | `phase-*` | PhaseA-D | ✅ |
 | Blink | LB LBn FDP RV VS MT | `sim-blink-*`, `blink`, `blink-slinky` | BlinkA-G | ✅ |
@@ -106,7 +106,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | FastPlace | all | unit | FastPlaceA-C | ⏳ #82, #225 |
 | GhostHand, block Reach, NoBlockInteract, LiquidInteract | LB LBn MT | unit | InteractA-D | ⏳ #82, #225 |
 | Nuker, Fucker (BedNuker, BedBreaker), CivBreak, SpeedNuker, Excavator | all | unit | NukerA-C, InteractA-D, FastBreakA | ⏳ #225 |
-| Scaffold (Telly, Keep-Y, Expand, Godbridge, Snap), Tower | all | `sim-scaffold-*`, `sim-tower-motion`, `scaffold-*`, `tower-*` | ScaffoldA-I, TowerA | ✅ #126, #225 |
+| Scaffold (Telly, Keep-Y, Expand, Godbridge, Snap), Tower | all | `sim-scaffold-*`, `scaffold-*`, `tower-*` | ScaffoldA-I, PredictionA | ✅ #126, #225 |
 | AirPlace, LiquidPlace, BlockIn, AutoBuild, HoleFiller, ChestAura | LB LBn MT WU | unit | FastPlace, Interact, Scaffold | ⏳ #225 |
 
 ## Exploit and misc

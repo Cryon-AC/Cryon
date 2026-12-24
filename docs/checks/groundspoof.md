@@ -25,8 +25,8 @@ on-ground comes within the tolerance (+ `margin`) of the sent position (`Movemen
 search tries every input when the closest one's on-ground differs, so this is the whole answer, not the first hit.
 
 Why not PredictionA alone: NoFall does not change the position (the fall is real, only the flag lies), so PredictionA
-passes every NoFall tick. Packet criticals that move the player (0.0625 hops, 1E-5 offsets) are PredictionA, CriticalsA
-and CriticalsB failures; GroundSpoof takes the ones that only change the flag.
+passes every NoFall tick. Packet criticals that move the player (0.0625 hops, 1E-5 offsets) are PredictionA, BadPacketsL
+and TimerA failures; GroundSpoof takes the ones that only change the flag.
 
 A position the client stands on that the server does not have (ghost block, a block not yet confirmed) makes the
 position itself miss (PredictionA) or the tick uncertain; GroundSpoof needs the position to be exactly right, so a

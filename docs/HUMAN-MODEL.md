@@ -52,8 +52,7 @@ The first fit (per-tick distributions only) matched every distribution and still
 the last turn on (momentum 0.23-0.69, share 0.03-0.27). A per-tick distribution does not show timing; AimM's fit does.
 Overlapping submovements, the arm's inertia and that fit as a target fixed it: a model has to match the statistic each
 check judges, not only the marginals. Motor noise is held at 5 % of a movement or more: the fight ticks hold too few
-large turns to fit it, and without it a glance's 45-degree return landed within 0.04 degrees of the target's centre
-(KillAuraF).
+large turns to fit it, and without it a glance's 45-degree return landed within 0.04 degrees of the target's centre.
 
 ## Validation (`HumanModelTest`, in every CI run)
 

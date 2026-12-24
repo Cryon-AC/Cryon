@@ -24,7 +24,7 @@ the rule's name. Until 2026-12-23 these were checks of their own (table), each w
 The first six are decided by where the tick ends, the others by the packets or a run of ticks. A failure weighs 1, for the
 first six up to 2 by how far the closest allowed input ends from the position (2 at 0.1 blocks). NoSlow and InventoryWalk
 set the player back like any other PredictionA failure; the rest only flag, since the position itself is one vanilla
-reaches. JumpA, SprintA and InventoryWalkC live on for 1.21.2+ clients whose keys are reported (`jump.md`, `sprint.md`,
+reaches. JumpA and InventoryWalkC live on for 1.21.2+ clients whose keys are reported (`jump.md`,
 `inventory.md`): there the keys are judged, not guessed.
 
 ## When a tick is held to a rule

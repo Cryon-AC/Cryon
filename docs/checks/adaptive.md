@@ -25,7 +25,7 @@ At level L (step / 4):
 |---|---|---|
 | threshold | `2.01 + (threshold - 2.01) x (1 - L x threshold-share)` | 2.01: two failures confirm, one never does (a failure weighs 1-2) |
 | decay | `decay x (1 - L x decay-share)` | half: a failure is remembered twice as long |
-| margin | only TimerA (50 -> 15 ms, never under the client's own frame + 10 ms), AutoClickerA (22 -> 19 /s), AutoClickerD (0.83 -> 0.81) | the most extreme legit values measured on the corpus |
+| margin | only TimerA (50 -> 15 ms, never under the client's own frame + 10 ms) and AutoClickerA (22 -> 19 /s) | the most extreme legit values measured on the corpus |
 
 Other margins mean different things (a cap, a share, a floor, a count) and stay as configured. Everything below
 `start` (a rating under 25 %) is exactly the configured settings: every legit corpus trace stays there, and

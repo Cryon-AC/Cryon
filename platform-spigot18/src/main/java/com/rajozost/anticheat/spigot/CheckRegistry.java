@@ -232,7 +232,7 @@ final class CheckRegistry {
         // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps), only flags (punish).
         // So does PredictionA (also for knockback): the release's movement code tick by tick.
         // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
-        // pick; the aim checks D, F, G, M, N and Aim with the release's eye heights, hitbox and tick gaps),
+        // pick; the aim checks D, G, M and Aim with the release's eye heights, hitbox and tick gaps),
         // AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval across it),
         // AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick), Scaffold,
         // FastPlace, Interact, FastBreak, AutoTool and Nuker (BlockPick: the release's eye heights, look and
@@ -241,7 +241,7 @@ final class CheckRegistry {
         // TickSpans; docs/CLIENT-1.9.md). So do the inventory families (InventoryWalk A/B, ChestStealer, Refill,
         // AutoPot, FastBow): tick counts and same-tick rules on spans proven one tick, the C16 only
         // up to 1.11.2. So do KeepSprint (only hits the attack charge surely let slow the sprint) and Criticals (the
-        // release's position send rule; D on ticks proven adjacent; E through PredictionA; C stays 1.8). So do WTap
+        // D on ticks proven adjacent; C stays 1.8). So do WTap
         // (the release's double tap and sneak rules, charged hits), HitSelect and BlockHit. So does AntiFireball
         // (Fireballs: the release's flight and packet rules). MisplaceB and the hit-point checks with the
         // release's pick (CombatChecks, "1.9+ clients").
@@ -283,7 +283,7 @@ final class CheckRegistry {
         modernPrediction.setVia(viaBlocks);
         modernPrediction.setMoveOwner(modernPhase);
         session.register(modernPrediction);
-        // CriticalsA, B, D: the release's move threshold, the ticks it may skip (CriticalsChecks).
+        // CriticalsD: the ticks the release may skip (CriticalsChecks).
         session.register(new CriticalsChecks(cfg, sink));
         // WTapA, B, D, E by the release's sprint rules (a stop without a reason is PredictionA's); BlockHitA: a hold is a
         // silence of every packet for a client that skips idle ticks; HitSelectA/B on exact ages.

@@ -1,6 +1,6 @@
-# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ
+# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ
 
-Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
+Some checks named in the measurements below are gone: [removed.md](removed.md).
 
 Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `Clicks.leftClicksThisTick()`
 (`LeftClicks`).
@@ -46,7 +46,7 @@ change the rate. Teleport answers are not ticks.
 
 1.9+ clients (ViaVersion, from 2026-12-21): the swing after an attack is the click, and the swing after a successful
 item use (`C08` face 255) is not one. 1.9-1.21.1 send no flying packet in an idle tick, so a span may hold skipped
-ticks: its clicks are spread over them for A and C, and B, D, E/G, H, I and J judge only intervals of known length
+ticks: its clicks are spread over them for A, and B, E/G, H, I and J judge only intervals of known length
 (`docs/CLIENT-1.9.md`, "KillAura and AutoClicker"). Their held button swings once in each skipped tick, so a span of
 theirs counts no click while a dig runs or in the 6 spans after one.
 
@@ -76,71 +76,9 @@ Clicking almost only 1-tick gaps (~19-20 clicks/s) gives too few 2-tick gaps to 
 like a human (Vape Extra/Extra+, most Drip modes) passes. Other anticheats mostly use a CPS cap plus a "too even"
 standard deviation, which flags jitter and butterfly clickers; this check uses only the order of gaps.
 
-## AutoClickerC (short bursts)
-
-Players often switch a clicker or KillAura on for only a second or two (a last hit). Every tick, the clicks of the
-last 10 ticks are counted; an attack packet without a swing counts too (the larger of swings and attacks per tick).
-Above `margin` (34 clicks/s, i.e. more than 17 clicks in 10 ticks) the tick fails at once, at most every 5 ticks, with
-weight 1-2 (2 at twice the margin), threshold 2.5. At 100 clicks/s the first alert comes after 3 ticks (0.15 s) and
-the confirmed flag after 8 ticks (0.4 s); at 50 clicks/s after 7 and 12 ticks, at 36 after 10 and 20.
-
-Counting per client tick keeps a client freeze from bunching clicks: clicks buffered during a freeze land in one tick,
-but the 10-tick window still covers the same half second of client time.
-
-| Traces | Most clicks in 10 ticks |
-|--------|-------------------------|
-| Human references (hotel, delta002, Charli) | 12 |
-| Legit corpus (alfa, incl. light autoclicker) | 16 |
-| Vape KillAura, two targets | 16 |
-| Human model, 30+ hours of seven fitted clickers (`docs/HUMAN-MODEL.md`) | 11 (14 sped up to 60 ms) |
-
-The margin was 40 until 2026-12-22 (`docs/research/margin-audit-2026-12-22.md`). Hand drag clicking can pass 34
-clicks/s for half a second: like AutoClickerA's cap this is a server policy, raise `margin` if drag clicking is allowed.
-
-## AutoClickerD (even, fast clicking; 2026-11-16)
-
-Of the last 100 click intervals (within series, as for B), the share that is exactly one tick is judged every 10 new
-intervals. Above `margin` (0.83) the step fails: weight 1-2 (2 at a click in every tick), threshold 2.5, a passed
-step removes 0.25. New check: log and alert only (`ban-vl` 0).
-
-Why it separates: clicks are only seen per client tick, so a clicker running at 18-20 clicks/s puts one click in
-nearly every tick. A hand that fast is not that even: jitter clicking tops out around 14-16 clicks/s (60-80 % one-tick
-gaps), and a butterfly or drag click lands several clicks in one tick (0-tick gaps). AutoClickerA (22/s over 5 s)
-misses these clickers because they stay at 16-19/s, and B needs enough 2-tick gaps to judge.
-
-| Traces (all offline traces, 2026-11-16) | Most 1-tick gaps of 100 | AutoClickerD |
-|--------|---------------------|--------------|
-| Legit corpus (14 traces, alfa's incl. light autoclicker) | 80 (`legit-pvp-a-01`) | 0 |
-| Human references (`velocity/(LEGITCPS)*`, `autoclicker-human/019`, `vel-legit*`) | 59 | 0 |
-| Slinky jitter / butterfly 14 | 37-66 | 0 |
-| Drip autoclicker (11 traces) | 79-99 | 9 fail, 7 confirmed (first confirmed after 6-8 s) |
-| Vape autoclicker (7 traces) | 18-98 | Normal 001 and Extra 002 confirmed after 6-7 s; slower Extra settings pass |
-| Vape KillAura 360 / angle 25 + AimAssist / AimAssist lag75 / through a player | 91-100 | confirmed after 9-18 s |
-| alfa's other cheat traces (reach, backtrack, fakelag; same light clicker as the legit traces) | 80-82 | 0 |
-
-**Stale intervals (2026-11-17).** B and D count click intervals, not time, so an autoclicker turned off kept its
-intervals in the window until enough new clicks pushed them out: alfa turned a clicker off, clicked by hand and still
-flagged. Now a pause of 3 s (60 ticks) clears both windows, and D only fails when the newest 10 intervals are as even
-as the margin on their own (9 or 10 of 10 one tick). Cheat traces still fail (Drip 9/11, Vape Normal/Extra 002, Vape
-KillAura traces; a few failures fewer each), legit 0. Trace: `legit-alfa-after-autoclicker-off`.
-
-**Pauses and attacks (2026-12-06, external review).** The 3 s clear let a clicker that is only on in fights of fewer
-than 100 clicks (D) or 300 (B) with 3 s+ breaks never be judged. Now a 3 s pause only clears E (its run of tight
-judgements stays a run of continuous clicking) and makes D wait for 10 new intervals before it judges again (the newest
-10 are then all after the pause); B and D keep their windows until a pause of 30 s (600 ticks; since 2026-12-22 also over
-that, see "Short fights with long breaks"). Every tick also counts
-at least as many clicks as attacks (a 1.8.9 attack is always a click): a dig that is never finished or a `C08` before
-every swing no longer hides the clicks from A-F. AutoClickerF judges every 50 fast windows of all sessions together, so
-sessions shorter than 50 windows are judged too. Corpus 0 legit failures; tests `shortFightsWithPausesAreJudgedTogether`,
-`attacksCountWhileADigNeverEnds`, `longTermJudgesSessionsShorterThanTheStep`.
-
-Vape KillAura angle 25 with AimAssist hits inside the hitbox, so before AutoClickerD only 4 of 517 hits failed
-(HitboxA, confirmed at 34 s); AutoClickerD confirms it at 10 s.
-
-Simulated hand clicks (Gaussian intervals, 20,000 clicks): the most one-tick gaps in 100 reach 79-82 at 16
-clicks/s and 86-89 at 17 clicks/s with 5-20 ms jitter. So in practice the check fails steady clicking at about 17
-clicks/s or more without double clicks, for 100 clicks in a row (~6 s). **Known false-positive risk:** a human who
-jitter-clicks at 17+ clicks/s for 6 s. No such legit trace exists yet; raise `margin` (0.90 = ~18/s) if one shows up.
+Every tick counts at least as many clicks as attacks (a 1.8.9 attack is always a click), so a dig that is never finished
+or a `C08` before every swing hides nothing. B keeps its window until a pause of 30 s, a 3 s pause clears E's (its run of
+tight judgements stays); see "Short fights with long breaks".
 
 ## AutoClickerE (fast clicks without outlier gaps; 2026-11-22)
 
@@ -190,7 +128,7 @@ Read before AutoClickerG and H (licences checked; see `CREDITS.md`): Karhu (MIT,
 
 | Their idea | Checks | Here |
 |---|---|---|
-| CPS cap | Karhu A, Medusa A, Nemesis A | AutoClickerA/C |
+| CPS cap | Karhu A, Medusa A, Nemesis A | AutoClickerA |
 | Low standard deviation of tick delays at any rate | Karhu L/I, Nemesis B/C | **AutoClickerG** (below 10.5 CPS; above it E) |
 | Max minus min of 50 delays too stable | Karhu P | **AutoClickerH** |
 | Only two adjacent delays in 27 | Karhu G | AutoClickerE (12.5+ CPS) |
@@ -285,8 +223,8 @@ other hole unchanged. Simulator: `killaura-vape-2targets` loses its one H flag (
 
 ## AutoClickerI (clicker held down for moments; 2026-12-16)
 
-A clicker that is only held for half a second at a time (a last hit, a combo) never reaches AutoClickerD's 100
-intervals quickly: D confirmed alfa's 2026-11-18 trace after 15.6 s. I counts a run of more than `margin` (9) single
+A clicker that is only held for half a second at a time (a last hit, a combo) never fills the 100 or more
+intervals the other rules need. I counts a run of more than `margin` (9) single
 clicks in consecutive ticks, i.e. 11+ clicks in 11 ticks at exactly 20 clicks/s; a run that keeps going counts again
 every 20 ticks. A second counted run within 20 s (400 ticks) fails with weight 2.5, so it is confirmed at once; a
 counted run with no other one in the window passes and removes 0.5. A double click (two clicks in a tick) or a skipped
@@ -403,5 +341,5 @@ On a modern server (only flags; every client, no position needed) clicks are cou
 - `ResumedDig` (a held button that goes back to its block) looks from the eye at the player's current `scale`. Before, a
   legit player the server had resized gave AutoClickerI in the packet fuzzer.
 
-Measured: 2,000 fuzzed connections 0 flags; on a real Paper 1.21.11 a click in every tick gives AutoClickerD, E and I,
+Measured: 2,000 fuzzed connections 0 flags; on a real Paper 1.21.11 a click in every tick gives AutoClickerE and I,
 hands at 9 clicks a second none.

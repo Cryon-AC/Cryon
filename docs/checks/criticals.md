@@ -1,7 +1,6 @@
-# Criticals: CriticalsA, CriticalsB, CriticalsC, CriticalsD, CriticalsE
+# Criticals: CriticalsC, CriticalsD
 
-Code: `core/.../check/criticals/CriticalsChecks` (tick, attack and transaction listener); CriticalsE in
-`core/.../check/criticals/CriticalsHop`, fed by PredictionA's engine (`PredictionChecks.drain`, main thread).
+Code: `core/.../check/criticals/CriticalsChecks` (tick, attack and transaction listener).
 [1.7 clients via ViaRewind](../CLIENT-1.7.md) use the same position send rule as 1.8.9.
 New checks only send alerts and write to `violations.log`.
 
@@ -10,38 +9,19 @@ from the attacker's own movement packets. Criticals cheats fake that state.
 
 | Check | Fails | Targets |
 |---|---|---|
-| CriticalsA | a position packet within 0.03 blocks of the previous one, fewer than 20 ticks after it, next to an attack | Packets mode with tiny offsets (1.1E-5, 1.0E-6, NCP 0.11/0.1100013579/0.0000013579) |
-| CriticalsB | a packet with `onGround=false` exactly at the height the player last stood at, coming down, next to an attack | Packets mode that returns to the ground height (0.0625/0, 0.0625/0/1.1E-5/0) |
 | CriticalsC | while fighting, the median of the last 10 falls (way down after a jump) runs `margin` slower than real time and than the ground | Timer mode (Slinky slows the game on the way down after a jump, optional boost on the ground) |
-| CriticalsE | an attack while the server sees a falling hop, when a packet in the hop's first 12 ticks misses every 1.8.9 input in height (strict prediction) | MiniJump/LowHop/Hop modes (motionY 0.1, 0.2, a jump cut short) and packet hops (0.0625/0.01, NCP 0.11/0.1100013579/0.0000013579) |
 | CriticalsD | while falling, next to an attack: an attack and its tick's movement arrive apart, or the client answered without ticking, in at least 20 % of the last 40 such ticks, 1.5x as often as in the rest and 3 deviations above it | Packets mode as Slinky documents it: "entirely lag based", holds the packets while falling so hits count as criticals |
 
-## CriticalsA: positions the client would not send
-
-`onUpdateWalkingPlayer` sends the position only when the squared distance from the last sent position exceeds
-`9.0E-4`, or 20 ticks after the last one (client reference M2). The comparison runs on the same doubles the packet
-carries, so the rule is exact on the server. A teleport answer does not update the client's last sent position, so the
-tracker starts over after a teleport, while one is unanswered, and while possibly riding.
-
-## CriticalsB: back at ground height without landing
-
-A client moving down onto a surface is stopped by it, and `onGround = isCollidedVertically && motionY < 0` is then
-true. Coming down to exactly (1E-9) the height the player last stood at, within 1 block of that spot, with
-`onGround=false`, needs the surface to be gone and the fall to end on that height by chance.
-
-Exception found on a real trace (Drip, a server setback): a teleport sets the motion to 0, so the first tick after it
-stays at the teleport height with `onGround=false`. The tick after a teleport answer is not judged.
-
-A landing that moved less than the send threshold is reported without its position. A player who then sneaks at the foot
-of a ladder is held there in the air, and the next position sent is the ground height, below the last one. That step is
-the reported landing's, so it is no evidence.
+Packet criticals (0.0625, NCP 0.11, 1E-5 offsets) send a second position in one tick, or one a client keeps to itself:
+BadPacketsL (which drops the hit) and TimerA. A mini jump, LowHop or packet hop is PredictionA's, and a changed ground
+flag GroundSpoofB's. CriticalsA, B and E judged them again next to a hit until 2026-12-24 ([removed.md](removed.md)).
 
 ## Attack window
 
-A, B and D each keep their own evidence for up to 8 ticks, inclusive. A burst is dated by its last report. The next
+D keeps its evidence for up to 8 ticks, inclusive. A burst is dated by its last report. The next
 attack in that window takes priority. If none follows, the report may still count for the preceding attack within
-8 ticks. A check can fail only once per attack tick, even with multiple clicks or reports on both sides of the attack.
-Each failure adds 2, so the second critical confirms (threshold 2.5). An attack without evidence for that check removes
+8 ticks. D can fail only once per attack tick, even with multiple clicks or reports on both sides of the attack.
+Each failure adds 2, so the second critical confirms (threshold 2.5). An attack without evidence removes
 `decay` (0.05). Evidence outside combat is not judged.
 
 ## CriticalsC: slower ticks on the way down while fighting
@@ -212,75 +192,31 @@ Measured (2026-10-28):
 
 Idea: the frame-order argument is the same one BlinkA uses (an answer's place between flying packets dates it).
 
-## CriticalsE: the hop before the critical is no 1.8.9 move
-
-A 1.8.9 client leaves the ground only by a jump (0.42, Jump Boost), a step, knockback or a slime bounce, all of which
-PredictionA's engine tries. Mini-jump criticals set a small `motionY` on the ground (0.1, 0.2), cut a jump down after a
-tick or two (LowHop), or insert small hops as extra packets; all of them buy a fall for the next hit. Rule, per drained
-tick:
-
-- A hop starts at the first in-the-air packet after an on-ground one the engine followed (not after a teleport, while
-  unknown or while the player may fly). Its fall distance is the server's: the sum of the downward moves since the
-  take-off, cleared in water, lava, cobweb and on ladders.
-- The hop is illegal when a packet in its first 12 ticks (a full jump lasts 12) misses the prediction strictly (state
-  known, tolerance 1E-5, + `margin`) and in height (`|y - predicted y|` above the same limit). Horizontal misses
-  (Speed) do not count.
-- An attack of a tick whose server state is that hop, in the air with a fall above 0, fails CriticalsE once per hop.
-  Weight 2, threshold 2.5: the second confirms. A critical hit after a legit hop removes `decay` (0.05).
-
-Not the same as PredictionA: PredictionA fails the hop itself with or without a hit (its alert says "Fly", "HighJump"
-or "LowHop"); CriticalsE names the hit it bought and only fails when a critical followed. Flag-only criticals
-(NoGround) are GroundSpoofB; tiny offsets are CriticalsA; back at ground height in the air is CriticalsB.
-
-Measured (2026-12-10):
-- **Simulated** (`CriticalsHopTest`, 60 s walking with a hit on every falling tick): legit full jumps, jumps under a
-  2-block ceiling and walking: 0 illegal hops, 0 failures (420 and 235 critical hits). Mini jump 0.1: 196 of 196 hops
-  fail, 0.2: 147/147, packet hop 0.0625/0.01: 117/117, NCP 0.11: 117/117, LowHop (jump cut to 0 after 2 ticks):
-  131/131.
-- **Real traces** (`PredictionTraceTest`, the 119 corpus traces plus the 174 collected traces under `traces/`, with
-  and without recorded blocks): 0 failures, thousands of critical hits judged (up to 709 in one trace). Only 4 hops in
-  all traces had a strict height miss (Blink and KnockbackDelay cheats, a Velocity test), none followed by a hit.
-
-Needs traces: a client's Criticals in MiniJump/LowHop/Jump mode (Vape, Drip, Slinky), and legit fights with jumping on
-slabs, stairs and in water with blocks recorded.
-
 ## 1.9+ clients (from 2026-12-22)
 
 The critical is still the 1.8 server's: in the air with a fall above 0, both from the client's movement packets. The
 1.9+ client's own rule (charge above 0.9, not sprinting) only draws particles, so the attack charge plays no part. What
 changes is what a vanilla client of the release sends (`docs/CLIENT-1.9.md`). Only flags (`Punisher.viaFlagOnly`).
 
-- **A**: the release's move threshold (0.03, from 1.18.2 0.0002). A client that skips idle ticks (1.9-1.21.1; 1.21.2+
-  before ViaVersion 5.13) still repeats its position after 20 ticks, but the ticks it ran without a packet are not seen.
-  A step is therefore judged by time: within 450 ms of the last sent position on the client's clock (the write time of
-  the latest transaction it had answered), or 450 ms by arrival with at most 20 packets between. A client that froze
-  runs at most 10 ticks at once, so 20 ticks take at least half a second; packet criticals send their steps in one
-  burst. With the threshold of 0.0002 an offset of 0.0625 or 0.11 is a real move there, which E judges.
-- **B**: unchanged; a landing is the same collision and `onGround` on every release.
 - **C**: not judged. A fall of a client that skips ticks has no exact length, and its timer is TimerA-C's.
 - **D**: the same frame order (answers at the start of a frame, clicks before the tick's movement). An attack's
   movement packet may belong to a later tick after a skipped one, and an answer may be followed by skipped ticks: a tick
   on the way down is judged only where it is proven adjacent to the one before (`TickGaps`, a fall), and ViaVersion's idle
   filler is no tick. The ticks it is compared with need no proof: the way up, and the ground while the player slides on
   from its last sent move (`TickSpans.slidOn`). One that was skipped after all only raises their share.
-- **E**: PredictionA's movement code of the release (jump, step, cutoffs, climbing) predicts the hop.
 
 Measured: `ModernCriticalsTest` (1.9, 1.12.2, 1.18.1, 1.18.2, 1.20.4, 1.21.1 and 1.21.4, with and without ViaVersion's
 idle packets, 1.21.4 also with the tick end): legit fights with idle spells at 0 and 3 % loss, 10 seeds: 0 failures of
-A, B and D; standing still between hits: 0 failures of A; packet criticals fail A or B, movement held for 100-300 ms
-while falling is confirmed by D, on every release. `ModernCriticalsHopTest`: 13 releases walking, jumping and hitting
-over uneven ground, 8 seeds each: 0 failures of E on 173-225 criticals a release; a 0.2 mini jump is confirmed on each.
-Real trace (`ViaTraceTest`, a 1.21.9+ reach client): 0 failures of A, B, D and E.
+D; movement held for 100-300 ms while falling is confirmed by it on every release. Real trace (`ViaTraceTest`, a 1.21.9+
+reach client): 0 failures.
 
 ## TimerA / TimerB overlap
 
 - **Timer mode:** TimerB only sees the net balance, which the boost brings back towards 0, and TimerA allows up to
   550 ms of catch-up after a client fell behind, which is what the boost looks like. So Timer mode criticals mostly
   pass TimerA/TimerB and are judged by CriticalsC. Without boost TimerB also fails (correctly: the client is slow).
-- **Packets mode:** if the cheat inserts extra flying packets (instead of changing the tick's own packet), each one is
-  also an extra tick for TimerA, which then fails as well. That is correct (more packets than ticks), and CriticalsA/B
-  name the cause. Real Slinky traces will show which way Slinky sends them; if TimerA alerts get noisy, they can be
-  attributed to Criticals later.
+- **Packets mode:** each extra flying packet is an extra tick for TimerA and a second position in the tick for
+  BadPacketsL.
 
 ## Measured (2026-10-24)
 
@@ -288,9 +224,8 @@ Real trace (`ViaTraceTest`, a 1.21.9+ reach client): 0 failures of A, B, D and E
   25 min at ~200 ms), then 0.017 (Clumsy Lag 150). Other cheat traces without criticals: Vape KeepSprint 0.032 (no
   failure); the lag cheats Vape FakeLag Dynamic 300, Drip LagRange 302 and Drip FakeLag Static 200 with Flush also
   stretch falls and fail CriticalsC a few times (8, 7 and 2 flags; 7, 3 and 0 since the line's noise counts).
-- **All traces:** 0 failures for CriticalsA and CriticalsB (exact rules, no margin).
-- **Packet criticals added to real legit traces** (`CriticalsTraceTest`, before every ground attack, at most every
-  50 or 300 ms): every critical fails A and/or B (0.0625/0/1.1E-5/0: A+B, 0.0625/0: B, NCP 0.11: A, 1.0E-6/0: A+B).
+- **Packet criticals added to real legit traces** (`CriticalsTraceTest`, before a ground attack, at most every 50 or
+  300 ms): BadPacketsL or TimerA confirms every mode on every trace (2026-12-24, 14 traces, 13 modes: 364 of 364).
 - **Simulated timer criticals** (`CriticalsChecksTest`, slow only on the way down): 0.95x and slower are caught with
   and without boost. A vanilla timer with jitter never fails (largest fall median 1.011).
 

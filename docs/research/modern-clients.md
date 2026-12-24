@@ -42,7 +42,7 @@ Nothing was copied; Grim and ViaVersion are named in `CREDITS.md` already.
 |---|---|---|---|---|---|
 | 1.9 | No flying packet in an idle tick | Via's 50 ms filler or nothing (`simulate-pt`, `nms-player-ticking`) | Grim: `canSkipTicks()` for every 1.9+ client unless the *server* is 1.21.2+, so on a 1.8 server all 1.9+ clients are "skipping": +move threshold on the box, 3 look vectors, target interpolation at any step | `SkippedTicks`, `IdleSkips`, `TickGaps`: every attack judged with only the ticks that can have been skipped; Timer, Velocity on proven ticks | - |
 | 1.9 | Attack, then swing | `C02` then `C0A` | `PacketOrderB` | KillAuraA 1.9+ branch | - |
-| 1.9 | Attack cooldown | Via sets attack speed 20: no cooldown | - | Cooldown auras hit every tick: AutoClickerD/E/I | - |
+| 1.9 | Attack cooldown | Via sets attack speed 20: no cooldown | - | Cooldown auras hit every tick: AutoClickerE/I | - |
 | 1.9 | Pick border 0, sneak eye `1.62F - 0.08F`, box 1.65 sneaking | Unchanged; `change-1_9-hitbox` (off) makes the *server's* box 1.6 | `getPossibleEyeHeights` 1.62/1.54/0.4 | `Protocols.pickBorder`, `sneakEyeHeight` | G6 |
 | 1.9 | Off hand, shield | Off-hand use/interact cancelled, off-hand swing arrives as `C0A`; sword right click becomes a shield in the off hand up to 1.21.3 (`shield-blocking`, on) | `PacketOrderD`, `MultiActionsA/E` | AutoBlock, BlockHit, NoSlow off for 1.9+ | G8 |
 | 1.9 | Teleport confirm | Dropped; the following `C06` is the answer. Via 5.13.1: a mounted 1.21.2+ client's answer is written by Via as a `C04` at the target, its own reply dropped | `BadPacketsN` | 1.9+ teleport rules not yet (#261 part 7) | G9 |
@@ -155,7 +155,7 @@ from a screen.
 | CrystalAura: hits and places when it sees the crystal come or go, random delay or not | None; a hand cannot answer within 2 ticks | CrystalAuraA | Needs a modern server (#335) |
 | CrystalAura: aims at the exact middle of every crystal, whatever its delays | None; a hand's look spreads by degrees | CrystalAuraA | Needs a modern server (#335) |
 | CrystalAura, AnchorAura, Surround, AutoTrap, packet mining: block clicks with a made-up point, hand or number | The point is on the look's ray to a float's last digit, the off hand follows the main hand, predictions count up by one | InteractF | Needs a modern server (#335) |
-| CrystalAura: turns onto the crystal's centre in one tick | None; a hand's flick takes several ticks | KillAuraF | Crystals in the End (2026-12-22) |
+| CrystalAura: turns onto the crystal's centre in one tick | None; a hand's flick takes several ticks | KillAuraG | Crystals in the End (2026-12-22) |
 | AnchorAura, BedAura: place, charge and set off in one tick | One block picked per tick, no slot change between two clicks | FastPlaceB, PacketOrderC | Yes (#304, 2026-12-22); beds explode in the Nether and End |
 | AnchorAura, BedAura: one click per tick | Look, reach and line of sight to each block | ScaffoldB/C, InteractA, FastPlaceA | Yes (#303, #304) |
 | AnchorAura: place, charge and set off within 2 ticks, or always the same ticks apart | None; two hands need 3 ticks and are not that regular | AnchorAuraA | Needs a modern server (#335) |
@@ -219,8 +219,8 @@ Owners: "1.9+ thread" = the `team-1` thread of #261 (every family on 1.9+), "tea
 - **G7. 1.21.2+ key state.** ViaVersion drops `PLAYER_INPUT` on a 1.8 backend. Read before ViaVersion's decoder, it
   gives PredictionA, Sprint, NoSlow and InventoryWalk the exact keys of 1.21.2+ clients, more than Grim has on a 1.8
   server. Done 2026-12-22 as data (`ViaInputTap` in front of `via-decoder`, `clientInput`, trace record 73,
-  `KeyInput.inputKeys()`, `docs/CLIENT-1.9.md`). The 1.21.2+ branches of JumpA, InventoryWalkC and SprintA use
-  them (2026-12-22, `checks/jump.md`, `checks/inventory.md`, `checks/sprint.md`). Open: PredictionA (team-4), NoSlow
+  `KeyInput.inputKeys()`, `docs/CLIENT-1.9.md`). The 1.21.2+ branches of JumpA and InventoryWalkC use
+  them (2026-12-22, `checks/jump.md`, `checks/inventory.md`). Open: PredictionA (team-4), NoSlow
   and KeepSprint (need the 1.9+ movement engine).
 - **G8. Facts for the families still off**, per #261 part: AutoBlock/BlockHit/NoSlow (shield in the off hand up to
   1.21.3, sword consumable on 1.21.4, `blocks_attacks` from 1.21.5, `no-delay-shield-blocking`), inventory families

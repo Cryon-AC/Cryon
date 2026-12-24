@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Cheap ways around KillAuraG (SilentAimCheck) found in review, and the hands they must not
- * catch. Same setup as SnapTest/SilentAimTest: the target stands 2 blocks east of the player at (0.5, 64, 0.5), so yaw
+ * catch. Same setup as SilentAimTest: the target stands 2 blocks east of the player at (0.5, 64, 0.5), so yaw
  * -90 faces its centre.
  */
 class SnapEvasionTest {

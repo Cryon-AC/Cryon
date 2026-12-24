@@ -9,12 +9,12 @@ config or a violation history that still names one is read without an error. How
 |---|---|---|
 | AimA, AimB, AimC, AimE, AimF | rotation heuristics (easing, tracking, pitch height, crossings) | AimH, M, P, KillAuraD |
 | AimD | the same turn 6 times in 20 | AimH, M, P, KillAuraD |
-| AimI | hits on one spot of a moving target | AimM, KillAuraD, F, G |
+| AimI | hits on one spot of a moving target | AimM, KillAuraD, G |
 | AimK, AimL | whole mouse steps added once per tick (GCD fix, smoothing) | AimH, M |
 | AimG, AimN | a mouse step of its own in fights; even acceleration | AimH, M, P, KillAuraD (requires more testing) |
-| AutoClickerF | tight click windows over all sessions | AutoClickerA-E, G-J |
+| AutoClickerF | tight click windows over all sessions | AutoClickerA, B, E, G-J |
 | BlinkA, BlinkC | long uplink stalls (log only); holds of one length over 1 s | BlinkB, D, E, F |
-| FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerD, I) and the late answers to knockbacks (KnockbackDelayE) |
+| FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerI) and the late answers to knockbacks (KnockbackDelayE) |
 | LagScoreA | the lag checks added up | the lag checks themselves |
 | KnockbackDisplaceA | yaw flick in the hit's packet | KnockbackDisplaceB, C |
 | HitboxC | edge hits over time | HitboxA, B, MisplaceB (keeps its aim readings) |
@@ -34,6 +34,13 @@ config or a violation history that still names one is read without an error. How
 | KillAuraK, KillAuraL (2026-12-23) | hits on a fake player behind the view, on a copy behind a guard; both off by default | the other KillAura checks on hits on real players |
 | KillAuraB (2026-12-23) | two players hit in one tick | HitboxA (the look meets only one of them), KillAuraM, WallB |
 | KillAuraN (2026-12-23) | a smoothed turn onto a new target | AimH (also the first tick of a turn) |
+| TowerA (2026-12-24) | a tower faster than a jump | PredictionA, which now moves on blocks the client has just placed (24 of 24 red team towers, at most 0.2 s later) |
+| SprintA (2026-12-24) | 1.21.2+: sprint without the forward key, or hungry | PredictionA (OmniSprint, HungrySprint in `input-rules.md`) |
+| KillAuraF (2026-12-24) | a turn in one tick that ends on the centre and stays | AimH, KillAuraD, G, I, KnockbackDisplaceB |
+| CriticalsA, B (2026-12-24) | a position too close to the last, or back at ground height, next to a hit | BadPacketsL (it drops the hit now), TimerA |
+| CriticalsE (2026-12-24) | a hit after a hop no key makes | PredictionA, on the hop itself |
+| AutoClickerC, D (2026-12-24) | 34 clicks/s for half a second; a click in nearly every tick | AutoClickerA, E, I (at most 1.3 s later) |
+| AutoPotA (2026-12-24) | a slot switch or drop after a use in one tick | PacketOrderC |
 | ShiftA | a cheat switched on mid-session | the checks on that cheat |
 
 FlyA, FlyB, SpeedA and AutoRespawnA followed on 2026-12-23, when the movement prediction had taken over: of 82 replays
@@ -55,6 +62,11 @@ them. The 13 recordings only they caught hold no blocks, which PredictionA needs
 
 TimerC and KnockbackDelayA followed on the same measurement: no replay is lost. FakeLagC was tried too and stays: no
 replay is lost without it, but Vape's dynamic FakeLag is confirmed much later.
+
+The nine of 2026-12-24 were measured on 5,135 replays: every one they confirmed is confirmed without them, except
+`sim-tower-motion`, a scenario without blocks, which PredictionA cannot judge (`BridgeSimulationTest.motionTowerIsPredictionA`
+runs the same tower with them). BadPacketsL has one trace of a legit player it confirms: about 30 identical setbacks
+in a row while stuck in a block, where BadPacketsD already dropped hits.
 
 Seven more were on the list and stay, because each is the only one that catches an attack. The measurement could not
 see them: BacktrackB and FakeLagA need calm time before the fight, which most recordings lack (`CorpusTest` adds it), and
