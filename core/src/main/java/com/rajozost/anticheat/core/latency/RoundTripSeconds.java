@@ -20,10 +20,12 @@ final class RoundTripSeconds {
     /** Lost segments spread the answers of a second more than this, a constant delay does not. */
     static final long STEADY_NANOS = 60_000_000L;
     private static final long SECOND = 1_000_000_000L;
+    /** The second in progress, too: {@value #SECONDS} s back is in the one before the others. */
+    private static final int SLOTS = SECONDS + 1;
 
-    private final long[] seconds = new long[SECONDS];
-    private final long[] fastest = new long[SECONDS];
-    private final long[] slowest = new long[SECONDS];
+    private final long[] seconds = new long[SLOTS];
+    private final long[] fastest = new long[SLOTS];
+    private final long[] slowest = new long[SLOTS];
     /** The floor of the second it was last asked for. */
     private long floorSecond = Long.MIN_VALUE;
     private long floor;
@@ -49,12 +51,12 @@ final class RoundTripSeconds {
     }
 
     private static int slot(long second) {
-        return (int) Math.floorMod(second, (long) SECONDS);
+        return (int) Math.floorMod(second, (long) SLOTS);
     }
 
-    private boolean recent(int slot, long second) {
+    private boolean recent(int slot, long second, int most) {
         long s = seconds[slot];
-        return s != Long.MIN_VALUE && second - s < SECONDS && second >= s;
+        return s != Long.MIN_VALUE && second - s < most && second >= s;
     }
 
     /** See {@link LatencyTracker#floorNanos}. */
@@ -63,8 +65,8 @@ final class RoundTripSeconds {
         if (second != floorSecond) {
             floorSecond = second;
             floor = -1;
-            for (int i = 0; i < SECONDS; i++) {
-                if (recent(i, second) && (floor < 0 || fastest[i] < floor)) {
+            for (int i = 0; i < SLOTS; i++) {
+                if (recent(i, second, SLOTS) && (floor < 0 || fastest[i] < floor)) {
                     floor = fastest[i];
                 }
             }
@@ -77,8 +79,8 @@ final class RoundTripSeconds {
         long second = Math.floorDiv(now, SECOND);
         long sum = 0;
         int count = 0;
-        for (int i = 0; i < SECONDS; i++) {
-            if (recent(i, second)) {
+        for (int i = 0; i < SLOTS; i++) {
+            if (recent(i, second, SECONDS)) {
                 sum += fastest[i] - floorNanos;
                 count++;
             }
