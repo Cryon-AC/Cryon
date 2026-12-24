@@ -84,11 +84,13 @@ final class OutboundBridge implements PacketListener {
     private final SessionRegistry sessions;
     private final EspShield shield;
     private final PistonMoveLog pistonMoves;
+    private final FailureLog failures;
 
-    OutboundBridge(SessionRegistry sessions, EspShield shield, PistonMoveLog pistonMoves) {
+    OutboundBridge(SessionRegistry sessions, EspShield shield, PistonMoveLog pistonMoves, FailureLog failures) {
         this.sessions = sessions;
         this.shield = shield;
         this.pistonMoves = pistonMoves;
+        this.failures = failures;
     }
 
     @Override
@@ -96,6 +98,13 @@ final class OutboundBridge implements PacketListener {
         long t0 = System.nanoTime();
         try {
             handleSend(event);
+        } catch (RuntimeException e) {
+            // The packet goes on to the client all the same (PacketEvents only logs what a listener throws).
+            failures.failed("Reading the server's " + event.getPacketType().getName(), e);
+            Session session = sessions.get(event.getUser());
+            if (session != null) {
+                session.missed.missed(t0);
+            }
         } finally {
             Perf.record(Perf.Section.OUTBOUND, System.nanoTime() - t0);
         }

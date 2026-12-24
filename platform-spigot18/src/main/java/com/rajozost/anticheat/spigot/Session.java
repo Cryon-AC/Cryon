@@ -83,6 +83,8 @@ public final class Session {
     final DrainedChecks drained = new DrainedChecks();
     private final BlockSync blockSync = new BlockSync();
     private final CameraWatch camera = new CameraWatch();
+    /** The server's packets to this client that Cryon failed to read. */
+    final MissedPackets missed = new MissedPackets();
     private volatile long serverTeleportNanos = WallChecks.NEVER;
     private volatile long serverNewWorldNanos = WallChecks.NEVER;
     private final AtomicLong marks = new AtomicLong();

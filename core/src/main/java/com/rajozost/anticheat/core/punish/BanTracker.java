@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.punish;
 
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.rating.CheckProfile;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -30,16 +31,20 @@ public final class BanTracker {
 
     private static final CheckType[] TYPES = CheckType.values();
     private static final int CHECKS = TYPES.length;
-    /** Family index per check ordinal, for the combo bonus (fewer than 64 families). */
+    /**
+     * Family index per check ordinal, for the combo bonus (fewer than 64 families). Those that judge the target's
+     * position share one: a wrong position fails them all ({@link CheckProfile#judgesTargetPosition}).
+     */
     private static final int[] FAMILY = new int[CHECKS];
 
     static {
         Map<String, Integer> index = new HashMap<>();
         for (CheckType t : TYPES) {
-            Integer f = index.get(t.family());
+            String family = CheckProfile.judgesTargetPosition(t) ? "Reach" : t.family();
+            Integer f = index.get(family);
             if (f == null) {
                 f = index.size();
-                index.put(t.family(), f);
+                index.put(family, f);
             }
             FAMILY[t.ordinal()] = f;
         }
