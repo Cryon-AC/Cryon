@@ -1,6 +1,7 @@
 # KnockbackDelay: KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE
 
-Code: `core/.../check/knockbackdelay/KnockbackDelayChecks`; judged on the network thread from
+Code: `core/.../check/knockbackdelay/KnockbackDelayChecks` (`KnockbackShare`: the knockbacks against the line's own
+rate, `LateTicks`: D); judged on the network thread from
 `PlayerContext.MotionListener` (own `S12`), `TransactionListener` and `TickListener`.
 
 ## Idea

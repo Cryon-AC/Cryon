@@ -114,7 +114,9 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
   hvilken klasse der gør hvad, og hvor en ændring hører til: `docs/ENGINE.md`; `InputRule`: de input, klienten selv aldrig laver (NoSlow, inventar, sprint, spring, KeepSprint), også
   PredictionA, `docs/checks/input-rules.md`), `C/rating/` (CheatRating, Severity), `C/profile/` (CombatProfile, MarginBoard), `C/punish/`
   (BanRules, Escalation, BanWave), `C/shield/` (Anti-ESP: Pseudonyms, Equipment/MetadataSpoof), `C/history/`,
-  `C/alt/`, `C/perf/` (`ParallelDrain`, `Perf`), `C/util/IntObjectMap`, `C/util/LongIntMap`.
+  `C/alt/`, `C/perf/` (`ParallelDrain`, `Perf`), `C/util/` (`IntObjectMap`, `LongIntMap`,
+  ringe af de sidste hændelser `RecentTimes`/`RecentFlags`, haler af fordelinger `Chance`, `Angles`, `Stamps`: brug dem
+  i stedet for egne).
 
 ## Et check
 - Placering: `C/check/<familie>/<Familie>Checks.java`, tests i `core/src/test/java/.../check/<familie>/`.
