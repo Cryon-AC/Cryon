@@ -47,8 +47,6 @@ class CheckTest {
         assertSame(Check.HITTIMING, Check.of(CheckType.WTAP_A));
         assertSame(Check.BACKTRACK, Check.of(CheckType.BLINK_G));
         assertSame(Check.PINGSPOOF, Check.of(CheckType.BADPACKETS_B));
-        assertSame(Check.BADPACKETS, Check.of(CheckType.VEHICLE_C));
-        assertSame(Check.MOVEMENT, Check.of(CheckType.VEHICLE_A));
     }
 
     /** Rules that judge a pattern or timing and are not proven on real traces: no cancelled hit, setback or ban. */

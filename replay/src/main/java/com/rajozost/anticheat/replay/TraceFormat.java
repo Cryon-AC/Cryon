@@ -285,20 +285,7 @@ public final class TraceFormat {
      */
     public static final byte SERVER_ENTITY_STEP = 97;
 
-    /**
-     * {@code int entityId, byte kind, float width, float height, float speed, double gravity}: the vehicle this client
-     * moves itself (modern servers, from 2026-12-22). See {@code ConnectionEvents.serverVehicle}.
-     */
-    public static final byte SERVER_VEHICLE = 100;
-
-    /** {@code double x, y, z, float yaw, pitch}: where the client moved its vehicle (from 2026-12-22). */
-    public static final byte CLIENT_VEHICLE_MOVE = 101;
-
-    /** {@code double x, y, z, float yaw, pitch}: the server put the vehicle back (from 2026-12-22). */
-    public static final byte SERVER_VEHICLE_MOVE = 102;
-
-    /** {@code int entityId, double x, y, z}: the server set the steered vehicle's motion (from 2026-12-22). */
-    public static final byte SERVER_VEHICLE_MOTION = 103;
+    // 100-103 are taken: vehicle records of 2026-12-22 that no server ever wrote.
 
     private TraceFormat() {
     }

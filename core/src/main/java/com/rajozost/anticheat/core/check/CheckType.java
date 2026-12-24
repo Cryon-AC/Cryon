@@ -1156,23 +1156,6 @@ public enum CheckType {
             "Picked up and shift-clicked items in the same tick (vanilla: all clicks of a tick see the "
                     + "same shift key). AutoArmor, InventoryCleaner, Refill.",
             Rule.standard().noMitigation()),
-    /** Modern servers: the client moves its vehicle itself; one that climbs, hovers or drops as no vehicle does. */
-    VEHICLE_A("Vehicle", "A", "flew a boat or mount (BoatFly)",
-            "Boat or mount hung in the air, rose or fell as vanilla physics does not (BoatFly).",
-            Rule.of(Rule.VEHICLE).noMitigation()),
-    /** Modern servers: more speed than the last tick's motion, the ground and the keys give. */
-    VEHICLE_B("Vehicle", "B", "moved a boat or mount faster than it can go",
-            "Boat or mount went faster than its last move, the ground and its keys allow.",
-            Rule.of(Rule.VEHICLE).noMitigation()),
-    /**
-     * Modern servers: vehicle moves no client tick sends, or a move the server took back and the client ignored.
-     *
-     * <p>VehicleC: exact packet rules; a failure weighs 2, the second is confirmed.
-     */
-    VEHICLE_C("Vehicle", "C", "sent vehicle moves no client sends",
-            "Vehicle moves no client sends: two in one tick, without a vehicle, or ignoring the server's "
-                    + "correction.",
-            Rule.of(2.5D, 0.01D, 0.0D).noMitigation()),
     /** Hits and places end crystals sooner than a hand can answer to them, or aims at their exact middle. */
     CRYSTALAURA_A("CrystalAura", "A", "placed, hit or aimed at end crystals as no hand can",
             "Places and hits end crystals the moment the last one is gone or the new one is there, before "

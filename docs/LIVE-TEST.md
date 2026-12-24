@@ -2,8 +2,8 @@
 
 A real PaperSpigot 1.8.8 server (build 445, Java 8) with the plugin (PacketEvents 2.14.0 shaded in), played by scripted 1.8.9
 bots over protocol 47. Module `live-test/`. The 1.8.9 scenarios and the 1.8.8 and 1.7.10
-oracles run on every push and PR (`build.yml`, job `Live-test (rigtig server)`); `via`, `vialag`, `viapvp`, `modern` and
-the vehicle oracle run once a day on `main` (`daily.yml`), and by hand on a branch that touches 1.9+ clients or modern
+oracles run on every push and PR (`build.yml`, job `Live-test (rigtig server)`); `via`, `vialag`, `viapvp` and `modern`
+run once a day on `main` (`daily.yml`), and by hand on a branch that touches 1.9+ clients or modern
 servers.
 
 ```

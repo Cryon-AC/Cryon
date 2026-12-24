@@ -17,7 +17,6 @@ a day ([AGENTS.md](../AGENTS.md), "Daily checks"). JUnit 5; coverage: `./gradlew
 | `PerfGuardTest`, `ServerLoadTest` | `SERVER_LOAD=1 ./gradlew :replay:test --tests '*ServerLoadTest*'` | 200 players: CPU per tick, allocation, heap | [PERFORMANCE.md](PERFORMANCE.md) |
 | Live test (1.9+ and modern: daily) | `LIVE_TEST=1 ./gradlew :live-test:test [-Dlive.scenario=...]` | A real server with scripted bots: legit 0 flags, every cheat caught. Known false flags: `LiveServerTest.KNOWN` | [LIVE-TEST.md](LIVE-TEST.md) |
 | Physics oracle | `:live-test:oracleTest`, `oracle17Test` | `PlayerPhysics` equals vanilla 1.8.8 and 1.7.10 tick for tick (1E-9). New finding: a scenario in `Scenario.java` | [PHYSICS-ORACLE.md](PHYSICS-ORACLE.md) |
-| Vehicle oracle (daily) | `:live-test:oracle20Test` | VehicleA-C against vanilla 1.20.1 | [checks/vehicle.md](checks/vehicle.md) |
 | `VanillaRecordingsTest` | `:core:test --tests '*VanillaRecordingsTest*'` | Recorded packets of 11 real clients (1.12.2-1.21.11) flag nothing, changed ones are caught | [CLIENT-1.9.md](CLIENT-1.9.md) |
 | `ServerApiGuardTest` | `:platform-spigot18:test --tests '*ServerApiGuardTest*'` | 1.8-only Bukkit API stays in the classes of `server-api/legacy-only.tsv`, which may only shrink. Update: `-Dserverapi.update=true` | [design](design/multi-server-version.md) |
 | `RegistrationConsistencyTest`, `CheckFileValuesTest` | `:platform-spigot18:test` | No check values in `config.yml`, every check has a menu tile, old configs migrate | [CONFIG.md](CONFIG.md) |

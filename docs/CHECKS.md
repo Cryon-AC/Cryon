@@ -23,7 +23,7 @@ an alert names it in brackets: `Reach (A)`, `Backtrack (BlinkG)`. `violations.lo
 | Velocity | Takes less knockback than the server sent, or takes it late. | VelocityE, VelocityG, VelocityI; KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
 | HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA; HitSelectA, HitSelectB; WTapA, WTapB, WTapD, WTapE |
 | Criticals | Critical hits without a real fall. | CriticalsC, CriticalsD |
-| Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, NoSlow, KeepSprint, less knockback, ladders and mounts. | GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA; PredictionA; VehicleA, VehicleB |
+| Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, NoSlow, KeepSprint, less knockback, ladders and mounts. | GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA; PredictionA |
 | Phase | Moves into or through blocks (Phase, NoClip, VClip). | PhaseA, PhaseB, PhaseC, PhaseD |
 | InventoryWalk | Walks, turns or sprints with an inventory open. | InventoryWalkA, InventoryWalkB, InventoryWalkC, InventoryWalkD |
 | Timer | The client runs faster or slower than 20 ticks per second, or saves ticks up (TickBase). | TimerA, TimerB; TickBaseA, TickBaseB |
@@ -33,6 +33,6 @@ an alert names it in brackets: `Reach (A)`, `Backtrack (BlinkG)`. `violations.lo
 | Scaffold | Places blocks it cannot see, reach or place that fast (Scaffold, Tower, FastPlace). | ScaffoldA, ScaffoldB, ScaffoldC, ScaffoldD, ScaffoldE, ScaffoldF, ScaffoldH, ScaffoldI; FastPlaceA, FastPlaceB, FastPlaceC |
 | BlockBreak | Digs or uses blocks too fast, too many at once or through walls (FastBreak, Nuker, AutoTool). | AutoToolA; FastBreakA; InteractA, InteractB, InteractC, InteractD, InteractE, InteractF; NukerA, NukerB, NukerC |
 | AutoItem | Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill, AutoFish). | AutoFishA, AutoFishB; AutoPotB, AutoPotC; AutoTotemA; ChestStealerA, ChestStealerB, ChestStealerC; FastBowB; RefillA, RefillB |
-| BadPackets | Sends packets, or an order of packets, a vanilla client never sends. | BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, BadPacketsR, BadPacketsS, BadPacketsT, BadPacketsU, BadPacketsV, BadPacketsW, BadPacketsX; PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE; VehicleC |
+| BadPackets | Sends packets, or an order of packets, a vanilla client never sends. | BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, BadPacketsR, BadPacketsS, BadPacketsT, BadPacketsU, BadPacketsV, BadPacketsW, BadPacketsX; PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE |
 | Crasher | Sends packets that only exist to lag or crash the server. | CrasherA, CrasherB, CrasherC, CrasherD, CrasherE, CrasherF |
 | Client | Joined with a forbidden or disguised client. | ClientA, ClientB, ClientC, ClientD, ClientE, ClientF, ClientG, ClientH, ClientI |
