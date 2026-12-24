@@ -134,7 +134,7 @@ class ListenerIsolationTest {
     @Test
     void withoutAHandlerTheFailureIsThrownOn() {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
-        ctx.addFlagListener((p, cause, target) -> {
+        ctx.addListeners((PlayerContext.FlagListener) (p, cause, target) -> {
             throw new IllegalStateException("flag");
         });
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> ctx.clientEntityAction(1, 3));

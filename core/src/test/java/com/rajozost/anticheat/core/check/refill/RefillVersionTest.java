@@ -25,8 +25,7 @@ class RefillVersionTest {
     private long t = 10 * MS;
 
     private void join(int protocol) {
-        ctx.addWindowListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.clientVersion(0, protocol);
         ctx.serverJoinGame(0, 1);
         ctx.serverGameMode(0, 0);

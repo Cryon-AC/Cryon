@@ -71,8 +71,7 @@ class AimSensitivityTest {
                         h[1]++;
                     }
                 });
-                ctx.addAttackListener(checks);
-                ctx.addTickListener(checks);
+                ctx.addListeners(checks);
                 new KillAuraSimulation(p, seed).run(ctx);
             }
             StringBuilder line = new StringBuilder();
@@ -105,8 +104,7 @@ class AimSensitivityTest {
                             n[0]++;
                         }
                     });
-                    ctx.addAttackListener(checks);
-                    ctx.addTickListener(checks);
+                    ctx.addListeners(checks);
                     new KillAuraSimulation(p, 1L).run(ctx);
                     return n[0] == 0 ? "" : "hand " + o[0] + " at " + o[1] + ": " + n[0];
                 }).filter(s -> !s.isEmpty()).collect(Collectors.toList());

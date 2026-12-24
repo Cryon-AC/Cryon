@@ -44,9 +44,7 @@ class ModernInteractTest {
     private short nextTransaction = -1;
 
     private void start(int protocol) {
-        ctx.addPlaceListener(checks);
-        ctx.addDigListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.clientVersion(now, protocol);
         ctx.serverJoinGame(now, 1);
         ctx.serverPlayerPosLook(now, 0.5, 64, 0.5, -90F, 0F, 0);

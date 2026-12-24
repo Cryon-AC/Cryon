@@ -20,8 +20,7 @@ class InventorySprintTest {
     private double x;
 
     InventorySprintTest() {
-        ctx.addTickListener(checks);
-        ctx.addWindowListener(checks);
+        ctx.addListeners(checks);
     }
 
     private void tick() {

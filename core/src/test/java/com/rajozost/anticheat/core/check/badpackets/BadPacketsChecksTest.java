@@ -25,15 +25,7 @@ class BadPacketsChecksTest {
     private final BadPacketsChecks checks = new BadPacketsChecks(CheckConfig::defaults, violations::add);
 
     BadPacketsChecksTest() {
-        player.addTransactionListener(checks);
-        player.addTickListener(checks);
-        player.addFlagListener(checks);
-        player.addItemUseListener(checks);
-        player.addTeleportAnswerListener(checks);
-        player.addVehicleListener(checks);
-        player.addWindowListener(checks);
-        player.addPacketFieldListener(checks);
-        player.addInteractListener(checks);
+        player.addListeners(checks);
     }
 
     private void click(long ms, int window, int action) {

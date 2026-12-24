@@ -32,9 +32,7 @@ class FastBreakChecksTest {
     private int nextX;
 
     FastBreakChecksTest() {
-        ctx.addDigListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0L, 1);
     }
 

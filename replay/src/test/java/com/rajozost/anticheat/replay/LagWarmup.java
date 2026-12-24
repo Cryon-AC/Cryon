@@ -30,11 +30,7 @@ final class LagWarmup {
         LagChecks[] lag = new LagChecks[1];
         replay(trace, seconds, ctx -> {
             lag[0] = new LagChecks(cfg, sink);
-            ctx.addAttackListener(lag[0]);
-            ctx.addTickListener(lag[0]);
-            ctx.addTransactionListener(lag[0]);
-            ctx.addKeepAliveListener(lag[0]);
-            ctx.addMotionListener(lag[0]);
+            ctx.addListeners(lag[0]);
         });
         return lag[0];
     }
@@ -45,7 +41,7 @@ final class LagWarmup {
         long[] first = {-1};
         long[] minRtt = {Long.MAX_VALUE};
         PlayerContext probe = new PlayerContext(UUID.randomUUID(), "probe");
-        probe.addTransactionListener((p, seq, rtt, nanos) -> minRtt[0] = Math.min(minRtt[0], rtt));
+        probe.addListeners((PlayerContext.TransactionListener) (p, seq, rtt, nanos) -> minRtt[0] = Math.min(minRtt[0], rtt));
         ConnectionEvents clock = (ConnectionEvents) Proxy.newProxyInstance(ConnectionEvents.class.getClassLoader(),
                 new Class<?>[]{ConnectionEvents.class}, (proxy, m, args) -> {
                     if (first[0] < 0 && args != null && args.length > 0 && args[0] instanceof Long) {

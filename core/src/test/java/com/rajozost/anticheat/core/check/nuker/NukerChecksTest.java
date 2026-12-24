@@ -25,9 +25,7 @@ class NukerChecksTest {
     private long t = 10 * MS;
 
     NukerChecksTest() {
-        ctx.addDigListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addPacketFieldListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         tick();
     }

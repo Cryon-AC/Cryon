@@ -55,8 +55,7 @@ class KillAuraChecksTest {
                 r.firstConfirm.putIfAbsent(v.check, at);
             }
         });
-        ctx.addAttackListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         KillAuraSimulation sim = new KillAuraSimulation(profile, seed);
         sim.run(ctx);
         for (CheckType t : CHECKS) {

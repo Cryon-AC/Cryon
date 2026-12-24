@@ -205,12 +205,7 @@ class VanillaClientTest {
             prediction = new PredictionChecks(() -> cfg, sink);
             ctx = new PlayerContext(new UUID(1L, seed), "oracle");
             ctx.addTickListener(new TimerChecks(() -> cfg, sink));
-            ctx.addTickListener(prediction);
-            ctx.addMotionListener(prediction);
-            ctx.addItemUseListener(prediction);
-            ctx.addAttackListener(prediction);
-            ctx.addFlagListener(prediction);
-            ctx.addHealthListener(prediction);
+            ctx.addListeners(prediction);
             PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
             ctx.addTickListener(phase);
             ctx.addTickListener((p, n) -> {

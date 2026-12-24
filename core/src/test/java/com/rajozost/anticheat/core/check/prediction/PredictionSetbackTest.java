@@ -140,10 +140,7 @@ class PredictionSetbackTest {
     private double lastPathX = Double.NaN;
 
     PredictionSetbackTest() {
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addHealthListener(checks);
+        ctx.addListeners(checks);
         ctx.addTickListener((pc, n) -> {
             long a0 = ALLOC.getThreadAllocatedBytes(Thread.currentThread().getId());
             long t0 = ALLOC.getCurrentThreadCpuTime();

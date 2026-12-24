@@ -102,12 +102,7 @@ class SprintEchoLagTest {
             this.delay = delay;
             this.jitter = jitter;
             this.net = new Random(seed * 31 + 7);
-            ctx.addTickListener(prediction);
-            ctx.addMotionListener(prediction);
-            ctx.addItemUseListener(prediction);
-            ctx.addAttackListener(prediction);
-            ctx.addHealthListener(prediction);
-            ctx.addFlagListener(prediction);
+            ctx.addListeners(prediction);
             ctx.addTickListener((pc, n) -> {
                 prediction.drain(world);
             });

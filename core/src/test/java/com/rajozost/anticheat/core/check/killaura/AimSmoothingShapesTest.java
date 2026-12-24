@@ -59,8 +59,7 @@ class AimSmoothingShapesTest {
                     any[0] = true;
                 }
             });
-            ctx.addAttackListener(checks);
-            ctx.addTickListener(checks);
+            ctx.addListeners(checks);
             new KillAuraSimulation(p, 1000 + seed).run(ctx);
             if (any[0]) {
                 sessions++;

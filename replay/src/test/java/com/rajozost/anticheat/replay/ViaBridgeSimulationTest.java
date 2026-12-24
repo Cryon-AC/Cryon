@@ -120,16 +120,11 @@ class ViaBridgeSimulationTest {
         TowerChecks tower = new TowerChecks(() -> cfg, sink);
         FastPlaceChecks fastPlace = new FastPlaceChecks(() -> cfg, sink);
         PlayerContext ctx = new PlayerContext(new UUID(0, seed), "sim");
-        ctx.addPlaceListener(scaffold);
-        ctx.addTickListener(scaffold);
+        ctx.addListeners(scaffold);
         // The main thread's drain, between two client ticks (WallService): nobody swims here.
         ctx.addTickListener((p, nanos) -> scaffold.drain(ModernClientReplay.DRY));
-        ctx.addPlaceListener(tower);
-        ctx.addTickListener(tower);
-        ctx.addMotionListener(tower);
-        ctx.addPlaceListener(fastPlace);
-        ctx.addTickListener(fastPlace);
-        ctx.addItemUseListener(fastPlace);
+        ctx.addListeners(tower);
+        ctx.addListeners(fastPlace);
         ConnectionEvents target = versioned ? ctx : withoutVersion(ctx);
         BridgeSimulation sim = new BridgeSimulation(seed, TICKS, technique, target).version(protocol, tickEnd);
         tweak.accept(sim);

@@ -73,11 +73,7 @@ class SprintStopTest {
     /** Wires the checks; {@code reported}: the stream reports the server's flag echoes (live since 2026-12-19). */
     private void start(boolean reported) {
         started = true;
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addHealthListener(checks);
-        ctx.addFlagListener(checks);
+        ctx.addListeners(checks);
         ctx.addTickListener((pl, n) -> checks.drain(world));
         if (reported) {
             ctx.serverSelfFlags(0L, -1);

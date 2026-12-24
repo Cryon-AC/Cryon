@@ -37,8 +37,7 @@ class CorrectionTest {
                     firstConfirm = now[0] / 1e9;
                 }
             });
-            ctx.addAttackListener(checks);
-            ctx.addTickListener(checks);
+            ctx.addListeners(checks);
             new KillAuraSimulation(p, seed).run(ctx);
         }
     }

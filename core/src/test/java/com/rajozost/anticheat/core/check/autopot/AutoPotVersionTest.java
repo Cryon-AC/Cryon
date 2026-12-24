@@ -39,12 +39,7 @@ class AutoPotVersionTest {
     private float health = 20.0F;
 
     private void join(int protocol) {
-        ctx.addFlagListener(checks);
-        ctx.addPlaceListener(checks);
-        ctx.addDigListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addHealthListener(checks);
-        ctx.addUseRotationListener(checks);
+        ctx.addListeners(checks);
         ctx.clientVersion(0, protocol);
         ctx.serverJoinGame(0, 1);
         ctx.serverHealth(0, 20.0F, 20);

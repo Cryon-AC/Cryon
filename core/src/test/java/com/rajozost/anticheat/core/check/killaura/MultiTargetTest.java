@@ -34,11 +34,7 @@ class MultiTargetTest {
     private long t = 10;
 
     MultiTargetTest() {
-        ctx.addAttackListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addFlagListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addPlaceListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverSpawnPlayer(2, EAST, 80, 64 * 32, 16);
         ctx.serverSpawnPlayer(2, WEST, -48, 64 * 32, 16);

@@ -71,10 +71,7 @@ class EatDropRunTest {
             }
         });
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "eat");
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addHealthListener(checks);
+        ctx.addListeners(checks);
         ctx.addTickListener((p, n) -> checks.drain(world));
 
         long nanos = 1_000_000_000L;

@@ -68,11 +68,7 @@ class SprintSneakTest {
     private boolean modSprint;
 
     SprintSneakTest() {
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addHealthListener(checks);
-        ctx.addFlagListener(checks);
+        ctx.addListeners(checks);
         ctx.addTickListener((pl, n) -> checks.drain(world));
         ctx.serverSelfFlags(0L, -1);
         ctx.serverJoinGame(0L, 1);

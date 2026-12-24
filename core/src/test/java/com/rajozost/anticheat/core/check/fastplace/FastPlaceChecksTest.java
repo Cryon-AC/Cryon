@@ -26,9 +26,7 @@ class FastPlaceChecksTest {
     private int y = 64;
 
     FastPlaceChecksTest() {
-        player.addPlaceListener(checks);
-        player.addTickListener(checks);
-        player.addItemUseListener(checks);
+        player.addListeners(checks);
     }
 
     /** One rightClickMouse() on air (or a block click that did nothing) with an item of {@code kind} in hand. */

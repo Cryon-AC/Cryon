@@ -28,12 +28,7 @@ class InteractAutoBlockTest {
     private short nextTransaction = -1;
 
     InteractAutoBlockTest() {
-        ctx.addAttackListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addFlagListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addPlaceListener(checks);
-        ctx.addInteractListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverTransaction(2, 0, nextTransaction, false);
         ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);

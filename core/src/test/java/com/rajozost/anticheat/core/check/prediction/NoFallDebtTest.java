@@ -44,7 +44,6 @@ class NoFallDebtTest {
         public void at(long ackedSequence) {
         }
 
-
         @Override
         public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
             return true;
@@ -74,9 +73,7 @@ class NoFallDebtTest {
             r.fallen = fallen;
         });
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
+        ctx.addListeners(checks);
         ctx.addTickListener((p, nanos) -> checks.drain(w));
         ctx.serverJoinGame(0L, 1);
         PlayerPhysics client = new PlayerPhysics();

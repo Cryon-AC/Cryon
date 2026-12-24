@@ -28,11 +28,7 @@ class AutoPotChecksTest {
     private float pitch = 10F;
 
     AutoPotChecksTest() {
-        ctx.addFlagListener(checks);
-        ctx.addPlaceListener(checks);
-        ctx.addDigListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addHealthListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverHealth(0, 20.0F, 20);
         ctx.serverGameMode(0, 0);

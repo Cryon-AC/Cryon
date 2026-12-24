@@ -36,11 +36,7 @@ class LagTraceTest {
         try (InputStream in = new BufferedInputStream(resource)) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
-            ctx.addAttackListener(lag);
-            ctx.addTickListener(lag);
-            ctx.addTransactionListener(lag);
-            ctx.addKeepAliveListener(lag);
-            ctx.addMotionListener(lag);
+            ctx.addListeners(lag);
             reader.replay(ctx);
         }
         return lag;

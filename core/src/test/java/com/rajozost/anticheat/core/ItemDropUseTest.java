@@ -19,7 +19,7 @@ class ItemDropUseTest {
     void dropEndsUseOnlyWithTheServersSetSlot() {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
         List<String> events = new ArrayList<>();
-        ctx.addItemUseListener(new PlayerContext.ItemUseListener() {
+        ctx.addListeners(new PlayerContext.ItemUseListener() {
             @Override
             public void onItemUse(PlayerContext player, int kind) {
                 events.add("use");

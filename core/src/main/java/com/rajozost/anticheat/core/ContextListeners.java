@@ -28,9 +28,12 @@ import com.rajozost.anticheat.core.PlayerEvents.FlagCause;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.perf.Perf;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Consumer;
 
 /**
  * The listener lists of one {@link PlayerContext}, one per listener interface, each in registration order, and a method
@@ -40,135 +43,85 @@ final class ContextListeners {
 
     private final PlayerContext player;
     private long flagNanos;
+    /** Every list below; before them, since each adds itself. */
+    private final List<Listeners<?>> all = new ArrayList<>(32);
 
-    final CopyOnWriteArrayList<AttackListener> attack = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<TickListener> tick = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<TransactionListener> transaction = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<KeepAliveListener> keepAlive = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<FlagListener> flag = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<MotionListener> motion = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<ItemUseListener> itemUse = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<DigListener> dig = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<PlaceListener> place = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<FishListener> fish = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<UseRotationListener> useRotation = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<IdlePacketListener> idlePacket = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<WindowListener> window = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<HealthListener> health = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<DeathListener> death = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<TeleportAnswerListener> teleportAnswer = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<VehicleListener> vehicle = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<StatusListener> status = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<InteractListener> interact = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<PacketFieldListener> packetField = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<EntityMoveListener> entityMove = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<CrystalListener> crystal = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<OffhandListener> offhand = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<LeftClickListener> leftClick = new CopyOnWriteArrayList<>();
-    final CopyOnWriteArrayList<BlockClickListener> blockClick = new CopyOnWriteArrayList<>();
+    final CopyOnWriteArrayList<AttackListener> attack = list(AttackListener.class);
+    final CopyOnWriteArrayList<TickListener> tick = list(TickListener.class);
+    final CopyOnWriteArrayList<TransactionListener> transaction = list(TransactionListener.class);
+    final CopyOnWriteArrayList<KeepAliveListener> keepAlive = list(KeepAliveListener.class);
+    final CopyOnWriteArrayList<FlagListener> flag = list(FlagListener.class);
+    final CopyOnWriteArrayList<MotionListener> motion = list(MotionListener.class);
+    final CopyOnWriteArrayList<ItemUseListener> itemUse = list(ItemUseListener.class);
+    final CopyOnWriteArrayList<DigListener> dig = list(DigListener.class);
+    final CopyOnWriteArrayList<PlaceListener> place = list(PlaceListener.class);
+    final CopyOnWriteArrayList<FishListener> fish = list(FishListener.class);
+    final CopyOnWriteArrayList<UseRotationListener> useRotation = list(UseRotationListener.class);
+    final CopyOnWriteArrayList<IdlePacketListener> idlePacket = list(IdlePacketListener.class);
+    final CopyOnWriteArrayList<WindowListener> window = list(WindowListener.class);
+    final CopyOnWriteArrayList<HealthListener> health = list(HealthListener.class);
+    final CopyOnWriteArrayList<DeathListener> death = list(DeathListener.class);
+    final CopyOnWriteArrayList<TeleportAnswerListener> teleportAnswer = list(TeleportAnswerListener.class);
+    final CopyOnWriteArrayList<VehicleListener> vehicle = list(VehicleListener.class);
+    final CopyOnWriteArrayList<StatusListener> status = list(StatusListener.class);
+    final CopyOnWriteArrayList<InteractListener> interact = list(InteractListener.class);
+    final CopyOnWriteArrayList<PacketFieldListener> packetField = list(PacketFieldListener.class);
+    final CopyOnWriteArrayList<EntityMoveListener> entityMove = list(EntityMoveListener.class);
+    final CopyOnWriteArrayList<CrystalListener> crystal = list(CrystalListener.class);
+    final CopyOnWriteArrayList<OffhandListener> offhand = list(OffhandListener.class);
+    final CopyOnWriteArrayList<LeftClickListener> leftClick = list(LeftClickListener.class);
+    final CopyOnWriteArrayList<BlockClickListener> blockClick = list(BlockClickListener.class);
 
     ContextListeners(PlayerContext player) {
         this.player = player;
     }
 
+    private static final class Listeners<T> extends CopyOnWriteArrayList<T> {
+        private static final long serialVersionUID = 1L;
+        private final transient Class<T> type;
+
+        Listeners(Class<T> type) {
+            this.type = type;
+        }
+
+        void addIfOne(Object listener) {
+            if (type.isInstance(listener)) {
+                add(type.cast(listener));
+            }
+        }
+    }
+
+    private <T> Listeners<T> list(Class<T> type) {
+        Listeners<T> list = new Listeners<>(type);
+        all.add(list);
+        return list;
+    }
+
     /** Adds {@code listener} to the list of every listener interface it implements. */
     void addAll(Object listener) {
-        if (listener instanceof AttackListener) {
-            attack.add((AttackListener) listener);
+        for (Listeners<?> list : all) {
+            list.addIfOne(listener);
         }
-        if (listener instanceof TickListener) {
-            tick.add((TickListener) listener);
-        }
-        if (listener instanceof TransactionListener) {
-            transaction.add((TransactionListener) listener);
-        }
-        if (listener instanceof KeepAliveListener) {
-            keepAlive.add((KeepAliveListener) listener);
-        }
-        if (listener instanceof MotionListener) {
-            motion.add((MotionListener) listener);
-        }
-        if (listener instanceof FlagListener) {
-            flag.add((FlagListener) listener);
-        }
-        if (listener instanceof ItemUseListener) {
-            itemUse.add((ItemUseListener) listener);
-        }
-        if (listener instanceof DigListener) {
-            dig.add((DigListener) listener);
-        }
-        if (listener instanceof PlaceListener) {
-            place.add((PlaceListener) listener);
-        }
-        if (listener instanceof FishListener) {
-            fish.add((FishListener) listener);
-        }
-        if (listener instanceof UseRotationListener) {
-            useRotation.add((UseRotationListener) listener);
-        }
-        if (listener instanceof IdlePacketListener) {
-            idlePacket.add((IdlePacketListener) listener);
-        }
-        if (listener instanceof WindowListener) {
-            window.add((WindowListener) listener);
-        }
-        if (listener instanceof HealthListener) {
-            health.add((HealthListener) listener);
-        }
-        if (listener instanceof DeathListener) {
-            death.add((DeathListener) listener);
-        }
-        if (listener instanceof TeleportAnswerListener) {
-            teleportAnswer.add((TeleportAnswerListener) listener);
-        }
-        if (listener instanceof StatusListener) {
-            status.add((StatusListener) listener);
-        }
-        if (listener instanceof InteractListener) {
-            interact.add((InteractListener) listener);
-        }
-        if (listener instanceof PacketFieldListener) {
-            packetField.add((PacketFieldListener) listener);
-        }
-        if (listener instanceof EntityMoveListener) {
-            entityMove.add((EntityMoveListener) listener);
-        }
-        if (listener instanceof OffhandListener) {
-            offhand.add((OffhandListener) listener);
-        }
-        if (listener instanceof CrystalListener) {
-            crystal.add((CrystalListener) listener);
-        }
-        if (listener instanceof LeftClickListener) {
-            leftClick.add((LeftClickListener) listener);
-        }
-        if (listener instanceof BlockClickListener) {
-            blockClick.add((BlockClickListener) listener);
-        }
-        if (listener instanceof VehicleListener) {
-            vehicle.add((VehicleListener) listener);
+    }
+
+    /** For the rare events; the ones of every tick, move or answer have a loop of their own, which allocates nothing. */
+    private static <T> void each(CopyOnWriteArrayList<T> listeners, Consumer<T> event) {
+        for (T listener : listeners) {
+            try {
+                event.accept(listener);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
     void onFlagPacket(long nanos, FlagCause cause, int target) {
         flagNanos = nanos;
-        for (FlagListener listener : flag) {
-            try {
-                listener.onFlagPacket(player, cause, target);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(flag, l -> l.onFlagPacket(player, cause, target));
     }
 
     void onItemUseEnd(boolean fromServer) {
-        for (ItemUseListener listener : itemUse) {
-            try {
-                listener.onItemUseEnd(player, fromServer);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(itemUse, l -> l.onItemUseEnd(player, fromServer));
     }
 
     void onItemUseMayGoOn() {
@@ -223,23 +176,11 @@ final class ContextListeners {
     }
 
     void onTotemPop(long nanos) {
-        for (OffhandListener listener : offhand) {
-            try {
-                listener.onTotemPop(player, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(offhand, l -> l.onTotemPop(player, nanos));
     }
 
     void onCrystalDestroy(int entityId) {
-        for (CrystalListener listener : crystal) {
-            try {
-                listener.onCrystalDestroy(player, entityId);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(crystal, l -> l.onCrystalDestroy(player, entityId));
     }
 
     void onRawFields(int kind, int a, int b, int c, int d, int e, long nanos) {
@@ -253,23 +194,11 @@ final class ContextListeners {
     }
 
     void onUnspawnedTarget(int entityId, boolean spawnWritten, long nanos) {
-        for (PacketFieldListener listener : packetField) {
-            try {
-                listener.onUnspawnedTarget(player, entityId, spawnWritten, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(packetField, l -> l.onUnspawnedTarget(player, entityId, spawnWritten, nanos));
     }
 
     void onRemovedTarget(int entityId, boolean attack, long nanos) {
-        for (PacketFieldListener listener : packetField) {
-            try {
-                listener.onRemovedTarget(player, entityId, attack, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(packetField, l -> l.onRemovedTarget(player, entityId, attack, nanos));
     }
 
     void onInteract(long nanos, int entityId, boolean at, float x, float y, float z) {
@@ -283,23 +212,11 @@ final class ContextListeners {
     }
 
     void onRidingJump(long nanos, int boost) {
-        for (VehicleListener listener : vehicle) {
-            try {
-                listener.onRidingJump(player, nanos, boost);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(vehicle, l -> l.onRidingJump(player, nanos, boost));
     }
 
     void onServerVehicle(int entityId, int kind, float width, float height, float speed, double gravity) {
-        for (VehicleListener listener : vehicle) {
-            try {
-                listener.onServerVehicle(player, entityId, kind, width, height, speed, gravity);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(vehicle, l -> l.onServerVehicle(player, entityId, kind, width, height, speed, gravity));
     }
 
     void onVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
@@ -323,13 +240,7 @@ final class ContextListeners {
     }
 
     void onServerVehicleMotion(int entityId, double x, double y, double z) {
-        for (VehicleListener listener : vehicle) {
-            try {
-                listener.onServerVehicleMotion(player, entityId, x, y, z);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(vehicle, l -> l.onServerVehicleMotion(player, entityId, x, y, z));
     }
 
     void onSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
@@ -393,13 +304,7 @@ final class ContextListeners {
     }
 
     void onOffhandSwap(long nanos) {
-        for (OffhandListener listener : offhand) {
-            try {
-                listener.onOffhandSwap(player, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(offhand, l -> l.onOffhandSwap(player, nanos));
     }
 
     void onItemUse(int kind) {
@@ -433,23 +338,11 @@ final class ContextListeners {
     }
 
     void onHorseInventory(long nanos) {
-        for (VehicleListener listener : vehicle) {
-            try {
-                listener.onHorseInventory(player, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(vehicle, l -> l.onHorseInventory(player, nanos));
     }
 
     void onTransactionAnomaly(int skipped, short actionId, long nanos) {
-        for (TransactionListener listener : transaction) {
-            try {
-                listener.onTransactionAnomaly(player, skipped, actionId, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(transaction, l -> l.onTransactionAnomaly(player, skipped, actionId, nanos));
     }
 
     void onTransactionAck(long sequence, long rttNanos, long nanos) {
@@ -463,23 +356,11 @@ final class ContextListeners {
     }
 
     void onIgnoredKeepAlive(long later, long nanos) {
-        for (KeepAliveListener listener : keepAlive) {
-            try {
-                listener.onIgnoredKeepAlive(player, later, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(keepAlive, l -> l.onIgnoredKeepAlive(player, later, nanos));
     }
 
     void onImpossibleAnswer(int kind, int windowId, short actionId, long nanos) {
-        for (TransactionListener listener : transaction) {
-            try {
-                listener.onImpossibleAnswer(player, kind, windowId, actionId, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(transaction, l -> l.onImpossibleAnswer(player, kind, windowId, actionId, nanos));
     }
 
     void onKeepAliveAck(long rttNanos, long nanos) {
@@ -493,13 +374,7 @@ final class ContextListeners {
     }
 
     void onUnknownKeepAlive(long id, long nanos) {
-        for (KeepAliveListener listener : keepAlive) {
-            try {
-                listener.onUnknownKeepAlive(player, id, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(keepAlive, l -> l.onUnknownKeepAlive(player, id, nanos));
     }
 
     void onUseRotation(long nanos, float yaw, float pitch) {
@@ -523,143 +398,59 @@ final class ContextListeners {
     }
 
     void onSelfDeath(long nanos) {
-        for (DeathListener listener : death) {
-            try {
-                listener.onSelfDeath(player, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(death, l -> l.onSelfDeath(player, nanos));
     }
 
     void onServerSelfFlags(int flags) {
-        for (MotionListener listener : motion) {
-            try {
-                listener.onServerSelfFlags(player, flags);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(motion, l -> l.onServerSelfFlags(player, flags));
     }
 
     void onServerUseFlag(boolean using) {
-        for (ItemUseListener listener : itemUse) {
-            try {
-                listener.onServerUseFlag(player, using);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(itemUse, l -> l.onServerUseFlag(player, using));
     }
 
     void onFishBite(long nanos) {
-        for (FishListener listener : fish) {
-            try {
-                listener.onFishBite(player, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(fish, l -> l.onFishBite(player, nanos));
     }
 
     void onServerVelocity(double x, double y, double z) {
-        for (MotionListener listener : motion) {
-            try {
-                listener.onServerVelocity(player, x, y, z);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(motion, l -> l.onServerVelocity(player, x, y, z));
     }
 
     void onServerExplosion(double x, double y, double z) {
-        for (MotionListener listener : motion) {
-            try {
-                listener.onServerExplosion(player, x, y, z);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(motion, l -> l.onServerExplosion(player, x, y, z));
     }
 
     void onServerEffect(int effectId, int amplifier) {
-        for (MotionListener listener : motion) {
-            try {
-                listener.onServerEffect(player, effectId, amplifier);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(motion, l -> l.onServerEffect(player, effectId, amplifier));
     }
 
     void onServerMovementSpeed(double base, long[] uuidMost, long[] uuidLeast, double[] amounts, int[] operations) {
-        for (MotionListener listener : motion) {
-            try {
-                listener.onServerMovementSpeed(player, base, uuidMost, uuidLeast, amounts, operations);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(motion, l -> l.onServerMovementSpeed(player, base, uuidMost, uuidLeast, amounts, operations));
     }
 
     void onTotemHeld(long nanos) {
-        for (OffhandListener listener : offhand) {
-            try {
-                listener.onTotemHeld(player, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(offhand, l -> l.onTotemHeld(player, nanos));
     }
 
     void onWindowClick(int windowId, int slot, int button, int mode, long nanos) {
-        for (WindowListener listener : window) {
-            try {
-                listener.onWindowClick(player, windowId, slot, button, mode, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(window, l -> l.onWindowClick(player, windowId, slot, button, mode, nanos));
     }
 
     void onWindowClose(boolean fromServer) {
-        for (WindowListener listener : window) {
-            try {
-                listener.onWindowClose(player, fromServer);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(window, l -> l.onWindowClose(player, fromServer));
     }
 
     void onOpenInventory(long nanos) {
-        for (WindowListener listener : window) {
-            try {
-                listener.onOpenInventory(player, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(window, l -> l.onOpenInventory(player, nanos));
     }
 
     void onClientStatus(long nanos, int action) {
-        for (StatusListener listener : status) {
-            try {
-                listener.onClientStatus(player, nanos, action);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(status, l -> l.onClientStatus(player, nanos, action));
     }
 
     void onServerOpenWindow(int windowId, long nanos) {
-        for (WindowListener listener : window) {
-            try {
-                listener.onServerOpenWindow(player, windowId, nanos);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(window, l -> l.onServerOpenWindow(player, windowId, nanos));
     }
 
     void onServerSlot() {
@@ -673,23 +464,11 @@ final class ContextListeners {
     }
 
     void onClientAbilities(int flags) {
-        for (MotionListener listener : motion) {
-            try {
-                listener.onClientAbilities(player, flags);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(motion, l -> l.onClientAbilities(player, flags));
     }
 
     void onServerAbilities(int flags, float flySpeed) {
-        for (MotionListener listener : motion) {
-            try {
-                listener.onServerAbilities(player, flags, flySpeed);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(motion, l -> l.onServerAbilities(player, flags, flySpeed));
     }
 
     /** A client tick ended; with {@code /ac perf detail} each check's share of it is measured. */

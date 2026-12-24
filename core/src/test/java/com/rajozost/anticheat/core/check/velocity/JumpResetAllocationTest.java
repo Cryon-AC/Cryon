@@ -45,8 +45,7 @@ class JumpResetAllocationTest {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         JumpResetChecks checks = new JumpResetChecks(() -> CONFIG, v -> { });
         if (withChecks) {
-            ctx.addTickListener(checks);
-            ctx.addMotionListener(checks);
+            ctx.addListeners(checks);
         } else {
             // The listener lists dispatched every tick, so that only the checks' own allocation is measured.
             ctx.addTickListener((p, n) -> { });

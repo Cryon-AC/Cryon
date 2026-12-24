@@ -27,7 +27,7 @@ class OffhandTest {
         ctx.serverVersion(0, 774);
         ctx.clientVersion(0, 774);
         ctx.addTickListener((p, nanos) -> clicks.add(p.clicks().clicksThisTick()));
-        ctx.addItemUseListener(new PlayerContext.ItemUseListener() {
+        ctx.addListeners(new PlayerContext.ItemUseListener() {
             @Override
             public void onItemUse(PlayerContext player, int kind) {
                 uses.add("use " + kind + " of " + player.hand().usedItemId());

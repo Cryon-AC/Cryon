@@ -33,7 +33,7 @@ class TimerTickEndTest {
         TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
         ctx.addTickListener(timer);
         if (credit) {
-            ctx.addTeleportAnswerListener(timer);
+            ctx.addListeners(timer);
         }
         ctx.serverJoinGame(1, 1);
         short tx = -1;

@@ -114,7 +114,6 @@ class VanillaMovementTest {
         public void at(long ackedSequence) {
         }
 
-
         @Override
         public int depthStrider() {
             return 0;
@@ -205,15 +204,9 @@ class VanillaMovementTest {
         PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
         PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
         TimerChecks timer = new TimerChecks(() -> cfg, sink);
-        ctx.addTickListener(velocity);
-        ctx.addMotionListener(velocity);
+        ctx.addListeners(velocity);
         ctx.addTickListener(phase);
-        ctx.addTickListener(prediction);
-        ctx.addMotionListener(prediction);
-        ctx.addItemUseListener(prediction);
-        ctx.addAttackListener(prediction);
-        ctx.addFlagListener(prediction);
-        ctx.addHealthListener(prediction);
+        ctx.addListeners(prediction);
         ctx.addTickListener(timer);
         ctx.addTickListener((p, n) -> {
             phase.drain(world, false);

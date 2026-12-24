@@ -22,7 +22,7 @@ class ReachCTest {
     private long t = 10;
 
     ReachCTest() {
-        ctx.addInteractListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
     }
 

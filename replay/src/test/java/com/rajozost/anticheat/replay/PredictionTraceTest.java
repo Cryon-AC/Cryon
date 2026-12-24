@@ -154,12 +154,7 @@ class PredictionTraceTest {
                 world.position(p.self().x(), p.self().y(), p.self().z(), p.self().onGround());
             }
         });
-        ctx.addTickListener(prediction);
-        ctx.addMotionListener(prediction);
-        ctx.addItemUseListener(prediction);
-        ctx.addAttackListener(prediction);
-        ctx.addFlagListener(prediction);
-        ctx.addHealthListener(prediction);
+        ctx.addListeners(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
         reader.replay(new ConnectionEventsTee(ctx, world.new Records(() -> ctx.latency().sentSequence())));
     }

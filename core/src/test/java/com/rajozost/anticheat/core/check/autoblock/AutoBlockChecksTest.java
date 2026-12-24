@@ -25,10 +25,7 @@ class AutoBlockChecksTest {
     private long t = 10 * MS;
 
     AutoBlockChecksTest() {
-        ctx.addFlagListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addPlaceListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         tick();
     }

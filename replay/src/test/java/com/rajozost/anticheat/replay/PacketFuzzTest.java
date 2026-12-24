@@ -540,8 +540,7 @@ class PacketFuzzTest {
         ctx.addListeners(new TimerChecks(cfg, sink));
         new BadPacketsChecks(cfg, sink).addAnswerListeners(ctx);
         CombatChecks combat = new CombatChecks(cfg, sink);
-        ctx.addAttackListener(combat);
-        ctx.addTickListener(combat);
+        ctx.addListeners(combat);
         ctx.addListeners(new KillAuraChecks(cfg, sink));
         ctx.addListeners(new AutoClickerChecks(cfg, sink));
         ctx.addListeners(new PacketOrderChecks(cfg, sink));

@@ -30,10 +30,7 @@ class AutoToolChecksTest {
     private int x;
 
     AutoToolChecksTest() {
-        ctx.addFlagListener(checks);
-        ctx.addDigListener(checks);
-        ctx.addPlaceListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         ctx.clientHeldItemChange(t, 0);
         tick(30);

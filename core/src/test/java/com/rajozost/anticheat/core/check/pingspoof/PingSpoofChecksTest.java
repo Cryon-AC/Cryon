@@ -25,8 +25,7 @@ class PingSpoofChecksTest {
     private short nextAck = -1;
 
     PingSpoofChecksTest() {
-        player.addKeepAliveListener(checks);
-        player.addTransactionListener(checks);
+        player.addListeners(checks);
     }
 
     private void transaction(long nanos) {
@@ -85,9 +84,7 @@ class PingSpoofChecksTest {
         for (boolean drops : new boolean[]{false, true}) {
             PlayerContext client = new PlayerContext(UUID.randomUUID(), "modern");
             PingSpoofChecks a = new PingSpoofChecks(CheckConfig::defaults, violations::add);
-            client.addKeepAliveListener(a);
-            client.addTransactionListener(a);
-            client.addTickListener(a);
+            client.addListeners(a);
             client.clientVersion(0L, 762);
             short sent = -1;
             short answered = -1;

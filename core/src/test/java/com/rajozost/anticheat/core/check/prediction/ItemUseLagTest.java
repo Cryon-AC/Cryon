@@ -110,10 +110,7 @@ class ItemUseLagTest {
             this.r = new Random(seed);
             this.delay = delay;
             this.jitter = jitter;
-            ctx.addTickListener(checks);
-            ctx.addMotionListener(checks);
-            ctx.addItemUseListener(checks);
-            ctx.addFlagListener(checks);
+            ctx.addListeners(checks);
             ctx.addTickListener((c, n) -> checks.drain(FLAT));
             ctx.serverSelfFlags(0L, -1);
             ctx.serverJoinGame(0L, SELF);
