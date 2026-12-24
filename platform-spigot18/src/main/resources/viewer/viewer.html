@@ -152,7 +152,8 @@ const REC = {
   SERVER_ENTITY_ROTATION: 75, SERVER_VERSION: 76, TRACE_SCAN: 77, SERVER_VIA_ATTACK_SPEED: 78, SERVER_SLOT_ITEM: 79,
   SERVER_TELEPORT: 80, CLIENT_TELEPORT_CONFIRM: 81, SERVER_TICK_RATE: 82, SERVER_TICK_STEPS: 83, SERVER_SPAWN_OBJECT: 84,
   SERVER_ENTITY_SPAWN: 85, SERVER_ENTITY_DELTA: 86, SERVER_ENTITY_POSITION: 87, SERVER_ENTITY_POSE: 88,
-  SERVER_ENTITY_ATTRIBUTE: 89, CLIENT_OFFHAND: 90, SERVER_ROTATION: 91
+  SERVER_ENTITY_ATTRIBUTE: 89, CLIENT_OFFHAND: 90, SERVER_ROTATION: 91, SERVER_SELF_VELOCITY: 93,
+  SERVER_EXPLOSION_KNOCKBACK: 94
 };
 const MAGIC = 0x41435452;
 
@@ -425,6 +426,12 @@ function parseTrace(buf, fileName) {
           break;
         }
         case REC.SERVER_EXPLOSION: { const a = r.f32(), b = r.f32(), c = r.f32(); ev(t, "kb", "explosion push " + [a, b, c].map(v => v.toFixed(2)).join(" ")); break; }
+        case REC.SERVER_SELF_VELOCITY: {
+          const vx = r.f64(), vy = r.f64(), vz = r.f64();
+          ev(t, "kb", "knockback " + Math.hypot(vx, vz).toFixed(3) + " / " + vy.toFixed(3) + " up", { v: [vx, vy, vz] });
+          break;
+        }
+        case REC.SERVER_EXPLOSION_KNOCKBACK: { const a = r.f64(), b = r.f64(), c = r.f64(); ev(t, "kb", "explosion push " + [a, b, c].map(v => v.toFixed(2)).join(" ")); break; }
         case REC.SERVER_ENTITY_EFFECT: { const id = r.i32(), eff = r.u8(), amp = r.i8(); if (id === m.selfId) ev(t, "effect", "effect " + eff + " level " + (amp + 1)); break; }
         case REC.SERVER_REMOVE_ENTITY_EFFECT: { const id = r.i32(), eff = r.u8(); if (id === m.selfId) ev(t, "effect", "effect " + eff + " removed"); break; }
         case REC.SERVER_OPEN_WINDOW: ev(t, "inv", "server opened window " + r.u8()); break;

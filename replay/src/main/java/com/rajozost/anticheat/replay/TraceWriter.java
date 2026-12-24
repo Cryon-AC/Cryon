@@ -807,6 +807,27 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverSelfVelocity(long nanos, double x, double y, double z) {
+        motion(TraceFormat.SERVER_SELF_VELOCITY, nanos, x, y, z);
+    }
+
+    @Override
+    public void serverExplosionKnockback(long nanos, double x, double y, double z) {
+        motion(TraceFormat.SERVER_EXPLOSION_KNOCKBACK, nanos, x, y, z);
+    }
+
+    private void motion(byte type, long nanos, double x, double y, double z) {
+        try {
+            head(type, nanos);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
         try {
             head(TraceFormat.SERVER_ENTITY_EFFECT, nanos);

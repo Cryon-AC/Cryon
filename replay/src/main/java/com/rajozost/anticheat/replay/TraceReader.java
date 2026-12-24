@@ -339,6 +339,12 @@ public final class TraceReader {
             case TraceFormat.SERVER_EXPLOSION:
                 sink.serverExplosion(nanos, in.readFloat(), in.readFloat(), in.readFloat());
                 break;
+            case TraceFormat.SERVER_SELF_VELOCITY:
+                sink.serverSelfVelocity(nanos, in.readDouble(), in.readDouble(), in.readDouble());
+                break;
+            case TraceFormat.SERVER_EXPLOSION_KNOCKBACK:
+                sink.serverExplosionKnockback(nanos, in.readDouble(), in.readDouble(), in.readDouble());
+                break;
             case TraceFormat.SERVER_ENTITY_EFFECT:
                 sink.serverEntityEffect(nanos, in.readInt(), in.readUnsignedByte(), in.readByte());
                 break;

@@ -264,6 +264,18 @@ public final class TraceFormat {
      */
     public static final byte SERVER_ROTATION = 91;
 
+    /**
+     * {@code double x, y, z}: the player's own velocity on a modern server, as the client decodes it (from 2026-12-22).
+     * See {@code ConnectionEvents.serverSelfVelocity}. (92 is reserved for the modern world, #307.)
+     */
+    public static final byte SERVER_SELF_VELOCITY = 93;
+
+    /**
+     * {@code double x, y, z}: an explosion's knockback for the player on a modern server (from 2026-12-22). See
+     * {@code ConnectionEvents.serverExplosionKnockback}.
+     */
+    public static final byte SERVER_EXPLOSION_KNOCKBACK = 94;
+
     private TraceFormat() {
     }
 }

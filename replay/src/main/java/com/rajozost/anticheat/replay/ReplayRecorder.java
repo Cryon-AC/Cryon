@@ -896,6 +896,24 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverSelfVelocity(long nanos, double x, double y, double z) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSelfVelocity(nanos, x, y, z);
+        end(nanos);
+    }
+
+    @Override
+    public void serverExplosionKnockback(long nanos, double x, double y, double z) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverExplosionKnockback(nanos, x, y, z);
+        end(nanos);
+    }
+
+    @Override
     public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
         if (!begin(nanos)) {
             return;

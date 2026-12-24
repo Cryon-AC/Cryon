@@ -412,6 +412,29 @@ class TraceRoundTripTest {
                 "clientTeleportConfirm[2, 7]", "serverRotation[3, -45.5, 12.25, 24]"), seen);
     }
 
+    @Test
+    void modernServerPushesRoundTripExactly() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        // An LpVec3 decodes to values no 1/8000 short holds, and 1.21.2+ explosion knockback is in doubles.
+        double vx = 0.36883544921875D;
+        double vy = 0.4000244140625D;
+        double vz = -0.1234567890123D;
+        try (TraceWriter writer = new TraceWriter(bytes, "modern", uuid, "")) {
+            writer.serverSelfVelocity(1L, vx, vy, vz);
+            writer.serverExplosionKnockback(2L, -1.0E-7D, 0.7071067811865476D, 2.5D);
+        }
+        List<String> seen = new ArrayList<>();
+        ConnectionEvents sink = (ConnectionEvents) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{ConnectionEvents.class}, (proxy, method, args) -> {
+                    seen.add(method.getName() + Arrays.toString(args));
+                    return null;
+                });
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(sink);
+        assertEquals(Arrays.asList("serverSelfVelocity[1, " + vx + ", " + vy + ", " + vz + "]",
+                "serverExplosionKnockback[2, -1.0E-7, 0.7071067811865476, 2.5]"), seen);
+    }
+
     /** The contract's events are default methods: one left out of the tee or a recorder would be lost without a word. */
     @Test
     void everyEventReachesTracesAndReplays() {

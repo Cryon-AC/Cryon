@@ -306,6 +306,22 @@ public interface ConnectionEvents {
     /** {@code S27 Explosion}: only the player motion fields, which the client adds to its own motion. */
     void serverExplosion(long nanos, float motionX, float motionY, float motionZ);
 
+    /**
+     * The player's own {@link #serverEntityVelocity} on a modern server (from 2026-12-22), in blocks per tick, exactly as
+     * the client decodes it ({@code ClientboundSetEntityMotionPacket}): the shorts / 8000 before 1.21.9, the {@code
+     * LpVec3} the server wrote from 1.21.9. The client sets its motion to it.
+     */
+    default void serverSelfVelocity(long nanos, double x, double y, double z) {
+    }
+
+    /**
+     * {@link #serverExplosion} on a modern server (from 2026-12-22): the knockback the explosion gives this player, which
+     * the client adds to its motion ({@code ClientboundExplodePacket}). From 1.21.2 only a player the blast hit gets one
+     * (an {@code Optional<Vec3>} in doubles); before, every player in range, in floats.
+     */
+    default void serverExplosionKnockback(long nanos, double x, double y, double z) {
+    }
+
     /** {@code S1D EntityEffect}; {@code effectId} is the potion id, {@code amplifier} 0 for level I. */
     void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier);
 

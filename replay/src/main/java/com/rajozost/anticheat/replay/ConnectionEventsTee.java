@@ -393,6 +393,18 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSelfVelocity(long nanos, double x, double y, double z) {
+        first.serverSelfVelocity(nanos, x, y, z);
+        second.serverSelfVelocity(nanos, x, y, z);
+    }
+
+    @Override
+    public void serverExplosionKnockback(long nanos, double x, double y, double z) {
+        first.serverExplosionKnockback(nanos, x, y, z);
+        second.serverExplosionKnockback(nanos, x, y, z);
+    }
+
+    @Override
     public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
         first.serverEntityEffect(nanos, entityId, effectId, amplifier);
         second.serverEntityEffect(nanos, entityId, effectId, amplifier);

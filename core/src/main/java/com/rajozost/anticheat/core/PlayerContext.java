@@ -2487,9 +2487,8 @@ public final class PlayerContext implements ConnectionEvents {
             fireballs.onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
             return;
         }
-        serverMotionSeq = latency.sentSequence();
-        serverMotionNanos = nanos;
-        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D); 1.21.9+ gets it rounded.
+        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D); 1.21.9+ gets it rounded (ViaVersion
+        // writes the 1.8 server's shorts as an LpVec3).
         double x = velX / 8000.0D;
         double y = velY / 8000.0D;
         double z = velZ / 8000.0D;
@@ -2499,6 +2498,18 @@ public final class PlayerContext implements ConnectionEvents {
             y = LowPrecisionVelocity.component(y, scale);
             z = LowPrecisionVelocity.component(z, scale);
         }
+        selfVelocity(nanos, x, y, z);
+    }
+
+    @Override
+    public void serverSelfVelocity(long nanos, double x, double y, double z) {
+        // A modern server: already the value the client decodes, LpVec3 included.
+        selfVelocity(nanos, x, y, z);
+    }
+
+    private void selfVelocity(long nanos, double x, double y, double z) {
+        serverMotionSeq = latency.sentSequence();
+        serverMotionNanos = nanos;
         for (MotionListener listener : listeners.motion) {
             try {
                 listener.onServerVelocity(this, x, y, z);
@@ -2510,11 +2521,20 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+        explosion(nanos, motionX, motionY, motionZ);
+    }
+
+    @Override
+    public void serverExplosionKnockback(long nanos, double x, double y, double z) {
+        explosion(nanos, x, y, z);
+    }
+
+    private void explosion(long nanos, double x, double y, double z) {
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
         for (MotionListener listener : listeners.motion) {
             try {
-                listener.onServerExplosion(this, motionX, motionY, motionZ);
+                listener.onServerExplosion(this, x, y, z);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
