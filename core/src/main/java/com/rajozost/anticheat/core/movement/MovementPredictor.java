@@ -107,9 +107,7 @@ public final class MovementPredictor {
         dig.either = true;
         heightAlone(world, t, inside | client.state.box.overlaps());
         // The move out of a cobweb leaves no motion, whatever its height was.
-        height.next(dig, t, client.state.onGround, client.known
-                && (client.state.inWeb || chosen.startWeb || client.state.bounced || client.state.inWater
-                || client.state.inLava), ladder);
+        height.next(dig, t, client.state.onGround, client.known && (chosen.startWeb || client.mayBeHeld()), ladder);
         dig.either = false;
     }
 

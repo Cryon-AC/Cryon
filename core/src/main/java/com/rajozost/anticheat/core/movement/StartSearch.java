@@ -155,8 +155,9 @@ final class StartSearch {
             // An idle tick between two teleport answers: the last one cleared its move, not the sprint or the pose.
             landed = idle.afterHiddenTick(w, t, from.options);
         }
-        if (!landed && (from.webUnsure || from.fuzzy && (client.resetUnsure
-                || client.posSlack > 0.0D && search.start.inside.webNear(w, client.posSlack + Margins.LANDED)))) {
+        boolean eitherWeb = !landed && (from.webUnsure || from.fuzzy && (client.resetUnsure
+                || client.posSlack > 0.0D && search.start.inside.webNear(w, client.posSlack + Margins.LANDED)));
+        if (eitherWeb) {
             // The start is only known to within the slack and a cobweb is that near: the client's own position may
             // have been in it or out of it (Entity.isInWeb comes from where the last move ended). A teleport keeps
             // the cobweb of the move before it, wherever that ended. The last move may also have ended in a cobweb
@@ -174,6 +175,11 @@ final class StartSearch {
         }
         if (from.wallMotions != 0 && search.curStart == 0 && search.bestScore > search.looseSlack) {
             wallMotions(w, t);
+            if (eitherWeb && !landed) {
+                search.start.inWeb = !search.start.inWeb;
+                wallMotions(w, t);
+                search.start.inWeb = !search.start.inWeb;
+            }
         }
         if (search.bestScore > Margins.LANDED) {
             pastFaces(w, t);
