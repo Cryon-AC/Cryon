@@ -83,10 +83,10 @@ final class TickJudge {
             return false;
         }
         // After a teleport the first of them may have sent its position, taken for the answer: it is the start's.
-        return search.reach(chosen.end, client.sentX, client.sentY, client.sentZ, WallProbe.ALL_FACES)
+        return search.reach.leastFrom(chosen.end, client.sentX, client.sentY, client.sentZ, WallProbe.ALL_FACES)
                 <= client.omit
                 || t.reset
-                        && search.reach(chosen.end, search.start.x, search.start.y, search.start.z,
+                        && search.reach.leastFrom(chosen.end, search.start.x, search.start.y, search.start.z,
                         WallProbe.ALL_FACES) <= client.omit;
     }
 
@@ -165,7 +165,7 @@ final class TickJudge {
         double hz = t.z - search.start.z;
         double beyond = Math.sqrt(hx * hx + hz * hz) - search.maxFreeH - from.posSlack - from.motionSlack;
         if (beyond > Margins.EPSILON + Margins.LOOSE
-                && !(search.cutAny && search.meetsUnknown(w, t, Double.MAX_VALUE, from.options))) {
+                && !(search.cutAny && search.reach.meetsUnknown(w, t, Double.MAX_VALUE, from.options))) {
             verdict.judged = true;
             verdict.tolerance = Margins.EPSILON + Margins.LOOSE;
             verdict.offset = beyond;
@@ -187,7 +187,7 @@ final class TickJudge {
             return true;
         }
         if (t.exact && search.anyUncertain
-                && search.meetsUnknown(w, t, verdict.tolerance + Margins.LANDED, from.options)) {
+                && search.reach.meetsUnknown(w, t, verdict.tolerance + Margins.LANDED, from.options)) {
             // An input that ends no nearer met a block that is not known, which may be what stopped the client there or
             // what it stepped up from.
             return true;

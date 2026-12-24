@@ -14,6 +14,8 @@ final class InputSearch {
     private final PistonHypotheses pistons;
     private final Choice chosen;
     private final ClientState client;
+    /** How far the inputs get from {@link #start}, and what that rules out. */
+    final MoveReach reach;
 
     /**
      * Hits in one tick that may each have cut the motion: every hit with knockback (sprint or a Knockback sword) runs
@@ -61,7 +63,7 @@ final class InputSearch {
     int startsKept;
     /** Of flying and walking, the one the client more likely did: tried first. */
     boolean flyFirst;
-    /** Tests: tries every input on the floor too ({@link #floorDecides} never stops the search). */
+    /** Tests: tries every input on the floor too ({@link MoveReach#floorDecides} never stops the search). */
     boolean everyInput;
     /**
      * The start being searched (0 {@link ClientState#state}, k {@code altStarts[k - 1]}) and the one the chosen tick
@@ -100,7 +102,7 @@ final class InputSearch {
      * With a two-state block as its other one the tick ends here too, with a motion not known ({@link #otherBlock}).
      */
     boolean otherUncertain;
-    /** The closest such an input may have ended to the sent position ({@link #reach}). */
+    /** The closest such an input may have ended to the sent position ({@link MoveReach#leastFrom}). */
     double uncertainScore;
     /** An input's motion depends on a block not known ({@link PlayerPhysics#unsureMotion}). */
     boolean unsureInput;
@@ -116,6 +118,14 @@ final class InputSearch {
     double scaleH = 1.0D;
     double scaleV = 1.0D;
     boolean scaleStart;
+    /** The input being played. */
+    private final Input now = new Input();
+    // The most a move may end off to matter (see searchAll).
+    private boolean cuts;
+    private double told;
+    private double left;
+    /** {@link #searchAll} ended at the tick's cap. */
+    private boolean gaveUp;
     // Closest any input that did not hit a wall ended this tick (InputRule.WALL's "certainly").
     double minFreeScore;
 
@@ -124,6 +134,7 @@ final class InputSearch {
         this.pistons = pistons;
         this.chosen = chosen;
         this.client = client;
+        reach = new MoveReach(dig, client, this);
     }
 
     /** Nothing tried yet, for a tick that starts as {@code from} tells. */
@@ -160,13 +171,6 @@ final class InputSearch {
         anyUncertain = false;
         unsureInput = false;
         cutAny = false;
-    }
-
-    /** {@link #reach} of the nearest position the client may have reported last. */
-    double reachSent(PlayerPhysics p, int faces) {
-        double d = reach(p, client.sentX, client.sentY, client.sentZ, faces);
-        return client.answerGap > 0.0D ? Math.min(d, reach(p, client.answerX, client.answerY, client.answerZ, faces))
-                : d;
     }
 
     /**
@@ -372,224 +376,220 @@ final class InputSearch {
         start.start = null;
         // An input that ends farther off than the closest one, than any tolerance the tick may get (looseSlack, and
         // the caller's margin) and than two sine tables differ changes nothing below but how far a move could go.
-        boolean cuts = cutsMoves && !start.flying && !trackFlight;
-        double told = Math.max(looseSlack, Margins.TRIG_GAP) + CUT_MARGIN;
-        double left = t.exact ? 0.0D : client.omit + client.answerGap;
-        trial.limit.aimX = t.exact ? t.x : client.sentX;
-        trial.limit.aimY = t.exact ? t.y : client.sentY;
-        trial.limit.aimZ = t.exact ? t.z : client.sentZ;
-        for (int ds = open.striderFrom; ds <= open.striderTo; ds++) {
-        if (otherStrider(t, ds)) {
-            continue;
-        }
-        start.depthStrider = ds;
-        for (int g = 0; g <= (open.eitherGround ? 1 : 0); g++) {
-        start.onGround = open.ground == (g == 0);
-        for (int v = 0; v <= 1 + t.velAlts; v++) {
-            boolean vel = v >= 1;
-            if (vel ? t.velocity == 0 : t.velocity == 2) {
+        cuts = cutsMoves && !start.flying && !trackFlight;
+        told = Math.max(looseSlack, Margins.TRIG_GAP) + CUT_MARGIN;
+        left = t.exact ? 0.0D : client.omit + client.answerGap;
+        aim(trial, t, Double.MAX_VALUE);
+        boolean over = false;
+        for (int ds = open.striderFrom; ds <= open.striderTo && !over; ds++) {
+            if (otherStrider(t, ds)) {
                 continue;
             }
-            velCand = vel ? v - 1 : 0;
-            for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
-                for (int m = trigFrom; m <= trigTo; m++) {
-                    int trig = m == 0 ? client.preferTrig : (m <= client.preferTrig ? m - 1 : m);
-                    for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
-                        boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
-                        for (int e = 0; e < effects(t); e++) {
-                        effCombo = e;
-                        for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
-                            // Either: as in the last tick first.
-                            boolean item = t.itemUse == 2 ? u == 0 == client.lastItem : t.itemUse == 1;
-                            for (int j = 0; j <= open.jumpKeys(); j++) {
-                                boolean jump = j == JUMP;
-                                if (!jump && e != 0 && jumpOnly(t, e)) {
-                                    continue;
-                                }
-                                for (int n = 0; n < 9; n++) {
-                                    int keys = n == 0 ? client.lastKeys : (n <= client.lastKeys ? n - 1 : n);
-                                    if (spent()) {
-                                        velCand = 0;
-                                        return false;
-                                    }
-                                    trial.limit.aimReach = cuts ? Math.max(bestScore + 2.0D * Margins.LANDED, told)
-                                            + left
-                                            : Double.MAX_VALUE;
-                                    run(w, t, trial, vel, k, trig, sprintSpeed, item, j, keys);
-                                    trial.limit.aimReach = Double.MAX_VALUE;
-                                    if (trial.limit.cut) {
-                                        cutAny = true;
-                                        maxFreeH = Math.max(maxFreeH, trial.freeH);
-                                        continue;
-                                    }
-                                    if (trial.flying && !trial.onGround && (t.fly & ClientFlight.FLYING) == 0) {
-                                        // A C13 stop: a flying move must have landed (the stop is sent after it).
-                                        continue;
-                                    }
-                                    double score = score(t, trial);
-                                    if (curVariant >= 0) {
-                                        pistons.score(curVariant, score);
-                                    }
-                                    if (score < velScores[v]) {
-                                        velScores[v] = score;
-                                    }
-                                    if (score < searchScore) {
-                                        searchScore = score;
-                                    }
-                                    anyUncertain |= trial.uncertain;
-                                    if (trial.freeH > maxFreeH) {
-                                        maxFreeH = trial.freeH;
-                                    }
-                                    if (trackFlight) {
-                                        if (trial.flying ? score < flyScore : score < walkScore) {
-                                            (trial.flying ? flyBest : walkBest).copyFrom(trial);
-                                            if (trial.flying) {
-                                                flyScore = score;
-                                            } else {
-                                                walkScore = score;
-                                            }
-                                        }
-                                    }
-                                    if (trial.uncertain && (faces != 0 || trial.unsureMotion || trial.edged)) {
-                                        unsureInput |= trial.unsureMotion;
-                                        // It may have ended there, free of walls or with the other on-ground (a jump
-                                        // under a ceiling steps back down).
-                                        double may = t.exact ? reach(trial, t.x, t.y, t.z, faces)
-                                                : Math.max(0.0D, reachSent(trial, faces) - client.omit);
-                                        uncertainScore = Math.min(uncertainScore, may);
-                                        searchScore = Math.min(searchScore, may);
-                                        minFreeScore = Math.min(minFreeScore, may);
-                                        groundOffset = Math.min(groundOffset, may);
-                                    } else if (!trial.collidedHorizontally && score < minFreeScore) {
-                                        minFreeScore = score;
-                                    }
-                                    if (t.exact && trial.onGround == t.onGround && score < groundOffset) {
-                                        groundOffset = score;
-                                    }
-                                    if (trial.uncertain && score <= bestScore + Margins.LANDED) {
-                                        tieUncertain = true;
-                                    } else if (score < bestScore - Margins.LANDED) {
-                                        tieUncertain = false;
-                                    }
-                                    // With its own dig still there the player would stand inside the block; without
-                                    // it nothing is in doubt.
-                                    boolean surer = found && dig.air && !chosen.air && chosen.end.uncertain
-                                            && !trial.uncertain
-                                            && score <= bestScore + Margins.LANDED;
-                                    if (found && t.exact && Math.abs(score - bestScore) <= Margins.LANDED) {
-                                        // Same place, maybe not the same state (keys against a wall decide a
-                                        // climb out of water; a jump and a step can end alike).
-                                        double d = divergence(chosen.end, trial);
-                                        spread = Math.max(spread, d);
-                                        if (d > 0.0D) {
-                                            // Kept as a start for the next tick (the one that is not chosen).
-                                            keepTie(score < bestScore || surer ? chosen.end : trial);
-                                        }
-                                        if (score >= bestScore) {
-                                            otherBlock(w, t, trial, vel, k, trig, sprintSpeed, item, j, keys);
-                                        }
-                                        // With a knockback and without it (or with another) alike (walls took its
-                                        // push, a jump its lift): the client may have taken either in this tick.
-                                        chosen.tieMask |= 1 << v;
-                                    } else if (found && !t.exact && score == bestScore) {
-                                        chosen.tieMask |= 1 << v;
-                                    } else if (score < bestScore) {
-                                        spread = 0.0D;
-                                        chosen.tieMask = 0;
-                                        tieEndCount = 0;
-                                        tieOverflow = false;
-                                    }
-                                    if (score < bestScore || surer) {
-                                        bestScore = score;
-                                        chosen.end.copyFrom(trial);
-                                        found = true;
-                                        chose = true;
-                                        chosen.usedVelocity = vel;
-                                        chosen.idleTook = false;
-                                        chosen.usedCand = velCand;
-                                        chosen.tieMask |= 1 << v;
-                                        chosen.startIndex = curStart;
-                                        chosen.variant = curVariant;
-                                        chosen.keys = keys;
-                                        chosen.jump = jump;
-                                        chosen.jumpKey = j;
-                                        // Without keys an item changes nothing: it may have been in use.
-                                        chosen.item = item || t.itemUse == 2 && keys == 0;
-                                        chosen.playedItem = chosen.item;
-                                        chosen.slowdowns = k;
-                                        chosen.sprintSpeed = sprintSpeed;
-                                        chosen.effects = effCombo;
-                                        chosen.startGround = start.onGround;
-                                        chosen.startWeb = start.inWeb;
-                                        chosen.startBody = start.body;
-                                        chosen.startSprint = start.airSprinting;
-                                        chosen.startCrouched = start.crouched;
-                                        chosen.startMotionX = start.motionX;
-                                        chosen.startMotionY = start.motionY;
-                                        chosen.startMotionZ = start.motionZ;
-                                        chosen.startPastX = start.box.pastX;
-                                        chosen.startPastZ = start.box.pastZ;
-                                        chosen.strider = start.depthStrider;
-                                        chosen.air = dig.air;
-                                        chosen.shared = dig.pack();
-                                        // In a liquid or on a ladder (at the start, or where the move ends: the
-                                        // lift tests it after the move), keys against a wall lift the player only
-                                        // after the move: the rest of the inputs are tried for a tie. Sneaking where
-                                        // the edge holds a move back, another input may be held back to this very
-                                        // place with another motion (one that never reached the edge stops alike).
-                                        // Nor in a corner that keeps the x motion of keys that press into it.
-                                        // As well while a knockback may have come in it that ends there too.
-                                        if ((t.exact ? score <= Margins.LANDED
-                                                && (!trial.bumped || !open.eitherGround && floorDecides(w, t))
-                                                && !trial.inWater
-                                                && !trial.inLava && !trial.onLadder && !trial.around.endsOnLadder(w)
-                                                && !edgeMayHold(w, t)
-                                                && !cornerMayKeep(w, t)
-                                                : score == 0.0D)
-                                                && !knockbackMayTie(w, t, v, k, trig, sprintSpeed, item, j, keys)) {
-                                            // The rest is not tried: ties kept so far may not be all of them.
-                                            tieOverflow |= tieEndCount > 0;
-                                            if (t.exact) {
-                                                otherBlock(w, t, chosen.end, vel, k, trig, sprintSpeed, item, j, keys);
-                                            }
-                                            velCand = 0;
-                                            return true;
-                                        }
-                                        if (t.exact) {
-                                            otherBlock(w, t, chosen.end, vel, k, trig, sprintSpeed, item, j, keys);
-                                        }
-                                    } else if (item && score == bestScore && keys == chosen.keys && j == chosen.jumpKey
-                                            && divergence(chosen.end, trial) == 0.0D) {
-                                        // The same with the item in use (a wall took the difference): maybe it was.
-                                        chosen.item = true;
-                                    }
+            start.depthStrider = ds;
+            for (int g = 0; g <= (open.eitherGround ? 1 : 0) && !over; g++) {
+                start.onGround = open.ground == (g == 0);
+                for (int v = 0; v <= 1 + t.velAlts && !over; v++) {
+                    now.choice = v;
+                    now.velocity = v >= 1;
+                    if (now.velocity ? t.velocity == 0 : t.velocity == 2) {
+                        continue;
+                    }
+                    velCand = now.velocity ? v - 1 : 0;
+                    for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS) && !over; k++) {
+                        now.slowdowns = k;
+                        over = searchKeys(w, t, open);
+                    }
+                }
+            }
+        }
+        velCand = 0;
+        return over && !gaveUp;
+    }
+
+    /** {@link #searchAll} for one start, velocity and number of hits. True if nothing more is to be tried. */
+    private boolean searchKeys(BlockStates w, ClientTick t, StartOptions open) {
+        for (int m = trigFrom; m <= trigTo; m++) {
+            now.trig = m == 0 ? client.preferTrig : (m <= client.preferTrig ? m - 1 : m);
+            for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
+                now.sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
+                for (int e = 0; e < effects(t); e++) {
+                    effCombo = e;
+                    for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
+                        // Either: as in the last tick first.
+                        now.item = t.itemUse == 2 ? u == 0 == client.lastItem : t.itemUse == 1;
+                        for (int j = 0; j <= open.jumpKeys(); j++) {
+                            now.jump = j;
+                            if (j != JUMP && e != 0 && jumpOnly(t, e)) {
+                                continue;
+                            }
+                            for (int n = 0; n < 9; n++) {
+                                now.keys = n == 0 ? client.lastKeys : (n <= client.lastKeys ? n - 1 : n);
+                                gaveUp = spent();
+                                if (gaveUp || play(w, t, open)) {
+                                    return true;
                                 }
                             }
-                        }
                         }
                     }
                 }
             }
         }
-        }
-        }
-        velCand = 0;
         return false;
     }
 
-    /** 1.14-1.18.1: whether {@link #start} stands against a wall, where a corner may keep the x motion of the keys. */
-    private boolean cornerMayKeep(BlockStates w, ClientTick t) {
-        return Protocols.cornerKeepsX(t.protocol) && !start.walls.sweepFree(w, start.x, start.y, start.z, 1.0E-6D);
+    /** Plays {@link #now} and keeps it if it is the closest. True if no other input can matter any more. */
+    private boolean play(BlockStates w, ClientTick t, StartOptions open) {
+        trial.limit.aimReach = cuts ? Math.max(bestScore + 2.0D * Margins.LANDED, told) + left : Double.MAX_VALUE;
+        run(w, t, trial, now.velocity, now.slowdowns, now.trig, now.sprintSpeed, now.item, now.jump, now.keys, 0.0D, 0.0D,
+                0.0D);
+        trial.limit.aimReach = Double.MAX_VALUE;
+        if (trial.limit.cut) {
+            cutAny = true;
+            maxFreeH = Math.max(maxFreeH, trial.freeH);
+            return false;
+        }
+        if (trial.flying && !trial.onGround && (t.fly & ClientFlight.FLYING) == 0) {
+            // A C13 stop: a flying move must have landed (the stop is sent after it).
+            return false;
+        }
+        double score = score(t, trial);
+        note(t, score);
+        // With its own dig still there the player would stand inside the block; without it nothing is in doubt.
+        boolean surer = found && dig.air && !chosen.air && chosen.end.uncertain && !trial.uncertain
+                && score <= bestScore + Margins.LANDED;
+        ties(w, t, score, surer);
+        if (score < bestScore || surer) {
+            bestScore = score;
+            choose(t);
+            boolean last = decides(w, t, open, score);
+            // The rest is not tried: ties kept so far may not be all of them.
+            tieOverflow |= last && tieEndCount > 0;
+            if (t.exact) {
+                otherBlock(w, t, chosen.end);
+            }
+            return last;
+        }
+        if (now.item && score == bestScore && now.keys == chosen.keys && now.jump == chosen.jumpKey
+                && divergence(chosen.end, trial) == 0.0D) {
+            // The same with the item in use (a wall took the difference): maybe it was.
+            chosen.item = true;
+        }
+        return false;
+    }
+
+    /** What {@link #trial} tells about the tick, whether it is the closest or not. */
+    private void note(ClientTick t, double score) {
+        if (curVariant >= 0) {
+            pistons.score(curVariant, score);
+        }
+        if (score < velScores[now.choice]) {
+            velScores[now.choice] = score;
+        }
+        if (score < searchScore) {
+            searchScore = score;
+        }
+        anyUncertain |= trial.uncertain;
+        if (trial.freeH > maxFreeH) {
+            maxFreeH = trial.freeH;
+        }
+        if (trackFlight) {
+            if (trial.flying ? score < flyScore : score < walkScore) {
+                (trial.flying ? flyBest : walkBest).copyFrom(trial);
+                if (trial.flying) {
+                    flyScore = score;
+                } else {
+                    walkScore = score;
+                }
+            }
+        }
+        if (trial.uncertain && (faces != 0 || trial.unsureMotion || trial.edged)) {
+            unsureInput |= trial.unsureMotion;
+            // It may have ended there, free of walls or with the other on-ground (a jump under a ceiling steps back
+            // down).
+            double may = t.exact ? reach.leastFrom(trial, t.x, t.y, t.z, faces)
+                    : Math.max(0.0D, reach.leastFromSent(trial, faces) - client.omit);
+            uncertainScore = Math.min(uncertainScore, may);
+            searchScore = Math.min(searchScore, may);
+            minFreeScore = Math.min(minFreeScore, may);
+            groundOffset = Math.min(groundOffset, may);
+        } else if (!trial.collidedHorizontally && score < minFreeScore) {
+            minFreeScore = score;
+        }
+        if (t.exact && trial.onGround == t.onGround && score < groundOffset) {
+            groundOffset = score;
+        }
+    }
+
+    /** {@link #trial} against the closest input so far: the same place, maybe not the same state. */
+    private void ties(BlockStates w, ClientTick t, double score, boolean surer) {
+        if (trial.uncertain && score <= bestScore + Margins.LANDED) {
+            tieUncertain = true;
+        } else if (score < bestScore - Margins.LANDED) {
+            tieUncertain = false;
+        }
+        if (found && t.exact && Math.abs(score - bestScore) <= Margins.LANDED) {
+            // Keys against a wall decide a climb out of water; a jump and a step can end alike.
+            double d = divergence(chosen.end, trial);
+            spread = Math.max(spread, d);
+            if (d > 0.0D) {
+                // Kept as a start for the next tick (the one that is not chosen).
+                keepTie(score < bestScore || surer ? chosen.end : trial);
+            }
+            if (score >= bestScore) {
+                otherBlock(w, t, trial);
+            }
+            // With a knockback and without it (or with another) alike (walls took its push, a jump its lift): the
+            // client may have taken either in this tick.
+            chosen.tieMask |= 1 << now.choice;
+        } else if (found && !t.exact && score == bestScore) {
+            chosen.tieMask |= 1 << now.choice;
+        } else if (score < bestScore) {
+            spread = 0.0D;
+            chosen.tieMask = 0;
+            tieEndCount = 0;
+            tieOverflow = false;
+        }
+    }
+
+    /** {@link #trial} is the closest input. */
+    private void choose(ClientTick t) {
+        found = true;
+        chose = true;
+        chosen.end.copyFrom(trial);
+        chosen.input(now, t);
+        chosen.usedCand = velCand;
+        chosen.effects = effCombo;
+        chosen.startIndex = curStart;
+        chosen.variant = curVariant;
+        chosen.keepStart(start);
+        chosen.air = dig.air;
+        chosen.shared = dig.pack();
     }
 
     /**
-     * Whether a tick with one of the velocity choices after {@code v} may end where {@link #trial} (the choice {@code
-     * v}) did: a wall or a jump took its push, or it is no larger than two inputs apart. The rest of the inputs is then
+     * Whether no other input can end where {@link #trial} did with another state, nor closer. In a liquid or on a
+     * ladder (at the start, or where the move ends: the lift tests it after the move), keys against a wall lift the
+     * player only after the move: the rest of the inputs are tried for a tie. Sneaking where the edge holds a move
+     * back, another input may be held back to this very place with another motion (one that never reached the edge
+     * stops alike). Nor in a corner that keeps the x motion of keys that press into it. As well while a knockback may
+     * have come in it that ends there too.
+     */
+    private boolean decides(BlockStates w, ClientTick t, StartOptions open, double score) {
+        return (t.exact ? score <= Margins.LANDED
+                && (!trial.bumped || !open.eitherGround && reach.floorDecides(w, t))
+                && !trial.inWater && !trial.inLava && !trial.onLadder && !trial.around.endsOnLadder(w)
+                && !reach.edgeMayHold(w, t) && !reach.cornerMayKeep(w, t)
+                : score == 0.0D)
+                && !knockbackMayTie(w, t);
+    }
+
+    /**
+     * Whether a tick with one of the velocity choices after {@link #now}'s may end where {@link #trial} (that choice)
+     * did: a wall or a jump took its push, or it is no larger than two inputs apart. The rest of the inputs is then
      * tried for it ({@link MovementPredictor#velocityTies}: the client may have had the knockback in this tick
      * already).
      */
-    private boolean knockbackMayTie(BlockStates w, ClientTick t, int v, int slowdowns, int trig, boolean sprintSpeed,
-            boolean item, int jump, int keys) {
+    private boolean knockbackMayTie(BlockStates w, ClientTick t) {
         if (t.velocity == 0) {
             return false;
         }
@@ -597,14 +597,14 @@ final class InputSearch {
         double input = 2.0D * (fast ? Math.max(0.13D, Math.max(t.sprintSpeed, t.altSprintSpeed)) : 0.026D)
                 + (start.onGround && t.sprinting ? 0.2D : 0.0D) + looseSlack + (t.exact ? 0.0D : 2.0D * client.omit);
         boolean may = false;
-        for (int c = v; c <= t.velAlts && !may; c++) {
+        for (int c = now.choice; c <= t.velAlts && !may; c++) {
             velCand = c;
-            run(w, t, phase, true, slowdowns, trig, sprintSpeed, item, jump, keys);
+            run(w, t, phase, true, now.slowdowns, now.trig, now.sprintSpeed, now.item, now.jump, now.keys);
             double dx = phase.x - trial.x;
             double dz = phase.z - trial.z;
             may = phase.bumped || phase.collidedHorizontally || dx * dx + dz * dz <= input * input;
         }
-        velCand = v == 0 ? 0 : v - 1;
+        velCand = now.velocity ? now.choice - 1 : 0;
         return may;
     }
 
@@ -614,19 +614,18 @@ final class InputSearch {
      * may not hold the move back and still leave another state, so the client's may be either
      * ({@link ClientTick#exact} only: a start known to within a slack tries the cobweb both ways).
      */
-    private void otherBlock(BlockStates w, ClientTick t, PlayerPhysics landed, boolean vel, int slowdowns, int trig,
-            boolean sprintSpeed, boolean item, int jump, int keys) {
+    private void otherBlock(BlockStates w, ClientTick t, PlayerPhysics landed) {
         if (dig.touched == 0 || dig.air || score(t, landed) > Margins.LANDED) {
             return;
         }
         dig.air = true;
-        run(w, t, phase, vel, slowdowns, trig, sprintSpeed, item, jump, keys);
+        run(w, t, phase, now);
         // Which block under the box held it up is not known, and the one it dug may have left another friction: both.
         int picks = phase.uncertain ? 2 : 0;
         for (int pick = Math.min(picks, 1); pick <= picks; pick++) {
             if (pick > 0) {
                 start.footing.frictionPick = pick;
-                run(w, t, phase, vel, slowdowns, trig, sprintSpeed, item, jump, keys);
+                run(w, t, phase, now);
                 phase.footing.frictionPick = 0;
             }
             if (Math.abs(score(t, phase) - bestScore) <= Margins.LANDED) {
@@ -643,172 +642,6 @@ final class InputSearch {
     }
 
     /**
-     * Whether the client sneaks over a block it may have broken: with it gone the edge holds any key back to where it
-     * stood, with it there no key ends there too, and each leaves its own motion.
-     */
-    boolean heldWithoutIt(BlockStates w, ClientTick t) {
-        if (!t.exact || !start.sneaking) {
-            return false;
-        }
-        dig.air = true;
-        boolean held = edgeMayHold(w, t);
-        dig.air = false;
-        return held;
-    }
-
-    /**
-     * Whether sneaking may hold a move of this tick back at an edge from {@link #start} ({@code Entity.moveEntity}: on
-     * the ground and sneaking; 1.16.2+ also in the air above ground, {@code Player.isAboveGround}). Not if every cell
-     * the box stands over, grown by the farthest any input moves it, has a full cube where the edge test looks: each
-     * moved box then meets one. In the air, not if nothing is under the box within the step height.
-     */
-    boolean edgeMayHold(BlockStates w, ClientTick t) {
-        if (!start.sneaking || !(start.onGround || Protocols.sneakEdgeInAir(t.protocol))) {
-            return false;
-        }
-        double drop = start.onGround && !Protocols.sneakEdgeInAir(t.protocol) ? Protocols.sneakEdgeDrop(t.protocol)
-                : (double) 0.6F;
-        int x0 = PlayerPhysics.floor(start.x - PlayerPhysics.HALF_WIDTH);
-        int x1 = PlayerPhysics.floor(start.x + PlayerPhysics.HALF_WIDTH);
-        int z0 = PlayerPhysics.floor(start.z - PlayerPhysics.HALF_WIDTH);
-        int z1 = PlayerPhysics.floor(start.z + PlayerPhysics.HALF_WIDTH);
-        int y = PlayerPhysics.floor(start.y - drop);
-        if (!start.onGround) {
-            // Player.isAboveGround: no ground within the step height under the box, no edge.
-            boolean any = false;
-            for (int x = x0; x <= x1 && !any; x++) {
-                for (int z = z0; z <= z1 && !any; z++) {
-                    for (int k = y; k < PlayerPhysics.floor(start.y) + 1 && !any; k++) {
-                        any = w.state(x, k, z) != 0;
-                    }
-                }
-            }
-            if (!any) {
-                return false;
-            }
-        }
-        // The farthest any input moves the box: the motion (or a velocity, or both), the input, a sprint jump's push.
-        double base = Math.sqrt(start.motionX * start.motionX + start.motionZ * start.motionZ);
-        double reach = base;
-        if (t.velocity != 0) {
-            for (int c = 0; c <= t.velAlts; c++) {
-                double vx = c == 0 ? t.velX : t.altX[c - 1];
-                double vz = c == 0 ? t.velZ : t.altZ[c - 1];
-                double v = Math.sqrt(vx * vx + vz * vz) + ((c == 0 ? t.velocityAdds : t.altAdds[c - 1]) ? base : 0.0D);
-                reach = Math.max(reach, v);
-            }
-        }
-        reach += inputReach(t) + Margins.LANDED;
-        x0 = PlayerPhysics.floor(start.x - PlayerPhysics.HALF_WIDTH - reach);
-        x1 = PlayerPhysics.floor(start.x + PlayerPhysics.HALF_WIDTH + reach);
-        z0 = PlayerPhysics.floor(start.z - PlayerPhysics.HALF_WIDTH - reach);
-        z1 = PlayerPhysics.floor(start.z + PlayerPhysics.HALF_WIDTH + reach);
-        if ((x1 - x0 + 1) * (z1 - z0 + 1) > 16) {
-            return true;
-        }
-        for (int x = x0; x <= x1; x++) {
-            for (int z = z0; z <= z1; z++) {
-                int s = w.state(x, y, z);
-                if (s < 0 || !BlockShapes.fullCube(s >>> 4, w.protocol())) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /**
-     * How far {@code p}, run from {@link #start}, ends at least from a position, for a proof that no such input ends
-     * there. One that touched a block not known (taken as air) may have been stopped by it anywhere on its way, or have
-     * stepped onto it: the distance to the box around the whole move and a step (none if it was held at a sneak edge,
-     * where such a block may have let it go on, or such a block decides its motion). Along an axis on which no block
-     * could have stopped it on that position ({@code faces}) it is the end of the move.
-     */
-    double reach(PlayerPhysics p, double x, double y, double z, int faces) {
-        double dx = Math.abs(x - p.x);
-        double dy = Math.abs(y - p.y);
-        double dz = Math.abs(z - p.z);
-        if (p.uncertain) {
-            if (p.edged || p.unsureMotion) {
-                return 0.0D;
-            }
-            double toX = start.x + p.wantedX;
-            double toY = start.y + p.wantedY;
-            double toZ = start.z + p.wantedZ;
-            dx = (faces & WallProbe.FACE_X) != 0 ? outside(x, start.x, p.x, toX) : Math.min(dx, Math.abs(x - toX));
-            dz = (faces & WallProbe.FACE_Z) != 0 ? outside(z, start.z, p.z, toZ) : Math.min(dz, Math.abs(z - toZ));
-            if ((faces & (WallProbe.FACE_FEET | WallProbe.FACE_HEAD)) == 0) {
-                dy = Math.min(dy, Math.abs(y - toY));
-            } else {
-                dy = outside(y, start.y, p.y, toY);
-                if ((faces & WallProbe.FACE_FEET) != 0) {
-                    dy = Math.min(dy, outside(y, start.y, p.y, start.y + PlayerPhysics.STEP_HEIGHT));
-                }
-            }
-        }
-        return Math.sqrt(dx * dx + dy * dy + dz * dz);
-    }
-
-    /** How far {@code v} is outside the span of {@code a}, {@code b} and {@code c}. */
-    private static double outside(double v, double a, double b, double c) {
-        double low = Math.min(a, Math.min(b, c));
-        double high = Math.max(a, Math.max(b, c));
-        return v < low ? low - v : v > high ? v - high : 0.0D;
-    }
-
-    /**
-     * Whether an input touches something not known on its way, the ones {@link #search} cut before their move included:
-     * what they would have met is only looked up when a verdict hangs on it. Only those whose move, cut short or up a
-     * step, may end within {@code reach} of the client's position.
-     */
-    boolean meetsUnknown(BlockStates w, ClientTick t, double reach, StartOptions open) {
-        boolean ground = start.onGround;
-        int strider = start.depthStrider;
-        int eff = effCombo;
-        boolean uncertain = false;
-        for (int ds = open.striderFrom; ds <= open.striderTo && !uncertain; ds++) {
-            start.depthStrider = ds;
-            for (int g = 0; g <= (open.eitherGround ? 1 : 0) && !uncertain; g++) {
-                start.onGround = open.ground == (g == 0);
-                uncertain = anyMeetsUnknown(w, t, reach, open);
-            }
-        }
-        start.onGround = ground;
-        start.depthStrider = strider;
-        effCombo = eff;
-        velCand = 0;
-        return uncertain;
-    }
-
-    private boolean anyMeetsUnknown(BlockStates w, ClientTick t, double reach, StartOptions open) {
-        for (int v = t.velocity == 2 ? 1 : 0; v <= (t.velocity == 0 ? 0 : 1 + t.velAlts); v++) {
-            velCand = Math.max(0, v - 1);
-            for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
-                for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
-                    for (int e = 0; e < effects(t); e++) {
-                        effCombo = e;
-                        for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
-                            boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                            for (int j = 0; j <= open.jumpKeys(); j++) {
-                                for (int keys = 0; keys < 9; keys++) {
-                                    aim(trial, t, reach);
-                                    run(w, t, trial, v > 0, k, client.preferTrig, (s == 0) == t.sprinting, item, j,
-                                            keys);
-                                    trial.limit.aimReach = Double.MAX_VALUE;
-                                    if (trial.uncertain && !trial.limit.cut) {
-                                        return true;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    /**
      * 1.14+ on the ground beside or on a ladder or vine: the jump key held within 10 ticks of the last jump (a low
      * ceiling) does not jump, but climbs. In the air the jump key never jumps, so there it is the same as {@link
      * #JUMP}.
@@ -816,41 +649,6 @@ final class InputSearch {
     private boolean heldClimbs(BlockStates w) {
         return w.protocol() >= Protocols.V1_14 && (start.onGround || client.lastReportedGround)
                 && Surroundings.climbNear(w, start.x, start.y, start.z);
-    }
-
-    /**
-     * True if no other input can end where {@link #trial} just landed and leave another state: a known start on open
-     * flat ground ({@link Surroundings#PLAIN_FLOOR}), its floor under every cell any input reaches and nothing at body
-     * height there. The floor then only takes the fall, the same for every input without a jump; a jump leaves the
-     * floor by 0.2 at least; and no wall, step or edge hides a difference between two horizontal moves. Not with a
-     * velocity that may have been taken (whether it was is asked for too), a dug block or a piston.
-     */
-    private boolean floorDecides(BlockStates w, ClientTick t) {
-        if (everyInput || !trial.floorOnly || trial.flying || !start.onGround || start.inWeb || start.y != trial.y
-                || t.velocity != 0 || t.setbackGround != 0 || curVariant >= 0 || curStart < 0
-                || client.settle < Margins.SETTLED && startsKept == 0 || client.posSlack != 0.0D) {
-            return false;
-        }
-        int floorY = PlayerPhysics.floor(start.y) - 1;
-        if (start.y != floorY + 1) {
-            return false;
-        }
-        double reach = Math.sqrt(start.motionX * start.motionX + start.motionZ * start.motionZ)
-                + inputReach(t) + Margins.LANDED;
-        int x0 = PlayerPhysics.floor(start.x - PlayerPhysics.HALF_WIDTH - reach);
-        int x1 = PlayerPhysics.floor(start.x + PlayerPhysics.HALF_WIDTH + reach);
-        int z0 = PlayerPhysics.floor(start.z - PlayerPhysics.HALF_WIDTH - reach);
-        int z1 = PlayerPhysics.floor(start.z + PlayerPhysics.HALF_WIDTH + reach);
-        return (x1 - x0 + 1) * (z1 - z0 + 1) <= 16
-                && Surroundings.openGround(w, floorY, x0, x1, z0, z1, floorY + 2) && dig.touched == 0
-                        && dig.shared == 0;
-    }
-
-    /** The farthest an input moves the player beyond its motion: the acceleration and a sprint jump's push. */
-    private static double inputReach(ClientTick t) {
-        float speed = Math.max(Math.max(t.walkSpeed, t.sprintSpeed), Math.max(t.altWalkSpeed, t.altSprintSpeed));
-        // Ground acceleration is at most 1.0000001 x the speed (slipperiness 0.6 is the lowest); a flight's is 2 x its.
-        return Math.max(speed * 1.0001D, 2.0D * t.flySpeed) + 0.2D;
     }
 
     /**
@@ -912,6 +710,10 @@ final class InputSearch {
         p.motionX = adds ? p.motionX + vx : vx;
         p.motionY = adds ? p.motionY + vy : vy;
         p.motionZ = adds ? p.motionZ + vz : vz;
+    }
+
+    private void run(BlockStates w, ClientTick t, PlayerPhysics p, Input in) {
+        run(w, t, p, in.velocity, in.slowdowns, in.trig, in.sprintSpeed, in.item, in.jump, in.keys);
     }
 
     void run(BlockStates w, ClientTick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,

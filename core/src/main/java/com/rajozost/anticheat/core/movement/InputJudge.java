@@ -215,7 +215,7 @@ final class InputJudge {
                                                 search.run(w, t, search.trial, vel, k, m, sprintSpeed, item, j, keys);
                                                 // Where a block not known may have stopped it, it is no proof.
                                                 double score = search.trial.uncertain ? 0.0D
-                                                        : search.reach(search.trial, t.x, t.y, t.z, search.faces);
+                                                        : search.reach.leastFrom(search.trial, t.x, t.y, t.z, search.faces);
                                                 if (score < min) {
                                                     min = score;
                                                     allowed.copyFrom(search.trial);

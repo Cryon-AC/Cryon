@@ -2,24 +2,17 @@ package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.check.RuleSource;
 import java.util.function.Consumer;
-import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.UsableItems;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
-import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
-import com.rajozost.anticheat.core.check.noslow.SureUse;
 import com.rajozost.anticheat.core.movement.ClientFlight;
-import com.rajozost.anticheat.core.movement.ClientJumpBoost;
-import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
@@ -41,11 +34,11 @@ import java.util.function.Supplier;
  * docs/checks/prediction.md}.
  *
  * <h2>Threads</h2>
- * The network thread writes each tick's facts (position, look, keys it sent, hits, item use, effects,
- * the movement speed attribute, teleports) into a fixed ring, and velocities into a second one. {@link #drain} runs
- * them on the main thread against the server's blocks, {@link TickQueue#LOOKAHEAD} ticks behind the newest, so an effect that
- * the client may have let run out a tick before the server's {@code S1E} arrived is seen in time. No allocation per
- * tick.
+ * The network thread writes each tick's facts (position, look, keys it sent, teleports; hits and sprint: {@link
+ * SprintFacts}; item use: {@link HeldUse}; effects, food and the movement speed attribute: {@link GivenState}) into a
+ * fixed ring, and velocities into a second one. {@link #drain} runs them on the main thread against the server's
+ * blocks, {@link TickQueue#LOOKAHEAD} ticks behind the newest, so an effect that the client may have let run out a
+ * tick before the server's {@code S1E} arrived is seen in time. No allocation per tick.
  *
  * <h2>Velocity</h2>
  * {@code S12} and {@code S27} are tied to the transaction written before them: the client may have
@@ -67,16 +60,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     /** {@link #groundSpoof}: in the air reported, the position landed (GroundSpoofB). */
     public static final int AIR_CLAIMED = 2;
 
-    private static final int JUMP_BOOST = 8;
-    private static final int HASTE = 3;
-    private static final int BLINDNESS = 15;
-    private static final int WEAKNESS = 18;
-    /**
-     * 1.8.9 {@code EntityPlayerSP.sprintingTicksLeft}: {@code setSprinting(true)} sets 600 and the sprint stops 600
-     * ticks later (a player not holding the sprint key then sends the stop). {@link #sinceStart} reads 599 in that
-     * tick.
-     */
-    static final int SPRINT_TICKS = 599;
     /**
      * KillAuraH judges key changes only this many ticks after an attack: a silent aura's rotations differ from the
      * camera only while it has a target, and outside fights a legit client's W+strafe to W while turning toward the
@@ -84,34 +67,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      */
     static final int FIGHT_TICKS = 40;
     private int ticksSinceAttack = Integer.MAX_VALUE;
-    /** 1.8.9 {@code EntityPlayerSP.onLivingUpdate}: sprinting needs food above 6 (or being allowed to fly). */
-    static final int SPRINT_FOOD = 6;
-
-    // Food (network thread): the food the client certainly has, and S06 sent it may not have processed yet.
-    // The client only lowers its food itself (exhaustion), never raises it, so it has at most the confirmed level.
-    private int foodConfirmed = 20;
-    private int foodPending;
-    private int foodPendingMax;
-    private long foodSeq = -1;
-    // Blindness (network thread): certainly blind, and a change sent the client may not have processed yet.
-    private boolean blindConfirmed;
-    private boolean blindPending;
-    private long blindSeq = -1;
-    /**
-     * After the client stopped sprinting, the server may still echo its earlier sprint state back in the player's own
-     * metadata ({@code S1C}), which sets the client's flag again without the start rules. Where the trace has no such
-     * flags ({@link PlayerContext#selfFlagsReported}): judged once the client answered a transaction written after the
-     * server processed the stop.
-     */
-    private long sprintStopSeq = -1;
-    /** The shift key of the tick before (1.14+: this tick's crouching pose). */
-    private boolean lastSneak;
-    // Sprint stops (network thread).
-    private final SprintEchoes echoes = new SprintEchoes();
-    /** Client ticks since the last {@code START_SPRINTING}; {@link Integer#MAX_VALUE} before the first. */
-    private int sinceStart = Integer.MAX_VALUE;
-    private long prevTickAcked = -1;
-    private int foodPendingMin;
 
     private final Supplier<CheckConfig> config;
     final ViolationSink sink;
@@ -123,34 +78,11 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     /** The client's version changed since the last tick given to the predictor. */
     private boolean renamed;
     private long lastLostTeleports;
-    /** The client's movement speed attribute (S20 snapshots, new entities, its own sprint modifier). */
-    private final ClientSpeed speed = new ClientSpeed();
-    /** The client's {@code isFlying} and fly speed (S39, C13, new entities). */
-    private final ClientFlight flight = new ClientFlight();
-    /** The client's Jump Boost (S1D, S1E, new entities). */
-    private final ClientJumpBoost jump = new ClientJumpBoost();
-    /** Weakness, whose levels reach the client as those of Jump Boost do. */
-    private final ClientJumpBoost weakness = new ClientJumpBoost();
-    // This tick's attacks: on a player entity of the client, the first one (1.9+: at full charge), any not surely one.
-    private int playerHits;
-    private boolean attacked;
-    private boolean firstCharged;
-    private boolean unclearHit;
-    private boolean lastSprint;
-    private boolean itemPossible;
-    /** Network thread, {@link TickQueue#WINDOW_SURE}: a window was open at the end of the last tick, and is proven. */
-    private boolean windowOpenLast;
-    private boolean windowArmed;
-    /** Network thread: the use the client surely holds. */
-    private final SureUse use;
-    /** Slot held when the last tick was queued: a C09 to another one before the next tick ended the use before it. */
-    private int sureSlot = -2;
-    // Haste (network thread): the level the client certainly has, and one sent it may not have processed yet.
-    private int hasteLevel;
-    private int hastePending;
-    private long hasteSeq = -1;
 
     // ---- parts ------------------------------------------------------------------------------------------------------
+    private final GivenState given = new GivenState();
+    private final SprintFacts sprints = new SprintFacts(given);
+    private final HeldUse use;
     private final TickQueue ring = new TickQueue();
     private final VelocityQueue velocities = new VelocityQueue(this, ring);
     private final Target target = new Target();
@@ -206,13 +138,8 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      */
     boolean mayFly;
 
-    private boolean itemEnded;
-    private long itemEndSeq = -1;
     /** No tick of the client may be missing between the last one and this one. */
     private boolean oneTick;
-    /** The other attribute the client may hold in this tick (else its own). */
-    private float altWalk;
-    private float altSprint;
     /** The position last reported in a tick. */
     private double reportedX = Double.NaN;
     private double reportedY = Double.NaN;
@@ -241,7 +168,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink, int swords) {
         this.config = config;
         this.sink = sink;
-        use = new SureUse(swords);
+        use = new HeldUse(given, swords);
         tick.depthStrider = -1;
     }
 
@@ -288,174 +215,59 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
 
     @Override
     public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-        checkRespawn(player);
-        if (effectId == BLINDNESS) {
-            settleBlind(player.latency().ackedSequence());
-            if (blindSeq >= 0) {
-                // A change still in flight: the client may hold either, so only a run of the same keeps "certain".
-                blindConfirmed = blindConfirmed && blindPending;
-            }
-            blindPending = amplifier >= 0;
-            blindSeq = player.latency().sentSequence();
-            return;
-        }
-        if (effectId == HASTE) {
-            long acked = player.latency().ackedSequence();
-            if (hasteSeq >= 0) {
-                // Processed: the new level. Not yet: the client holds either, so the bound keeps the higher.
-                hasteLevel = acked > hasteSeq ? hastePending : Math.max(hasteLevel, hastePending);
-            }
-            hastePending = Math.max(0, amplifier + 1);
-            hasteSeq = player.latency().sentSequence();
-            return;
-        }
-        // Speed and Slowness reach the client's movement only through the S20 that follows ({@link ClientSpeed}).
-        if (effectId == JUMP_BOOST) {
-            // -1 is also the removal (S1E): level 0 either way.
-            jump.server(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
-        } else if (effectId == WEAKNESS) {
-            weakness.server(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
-        }
+        given.effect(player, effectId, amplifier);
     }
 
     @Override
     public void onAttack(PlayerContext player, AttackResult attack) {
-        boolean onPlayer = attack.status == AttackResult.Status.OK || attack.status == AttackResult.Status.DEGRADED
-                || attack.status == AttackResult.Status.UNAIMED;
-        if (onPlayer) {
-            playerHits++;
-        } else if (attack.status != AttackResult.Status.UNKNOWN_TARGET) {
-            unclearHit = true;
-        }
-        // Sprint reported before the hit is not the order a vanilla client sends (KillAuraA): its sprint is not known.
-        unclearHit |= attack.afterEntityAction;
-        if (!attacked) {
-            attacked = true;
-            firstCharged = onPlayer && attack.charge == AttackCharge.FULL;
-        }
-    }
-
-    /**
-     * Whether a hit of this tick certainly slowed the client: {@code EntityPlayer.attackTargetEntityWithCurrentItem}
-     * counts sprinting as one knockback level, and with one the attacker loses 40 % of its sideways motion when the hit
-     * lands, which it always does on another player's entity ({@code EntityOtherPlayerMP.attackEntityFrom}) and never
-     * on a mob's. The hit is made before the move and before the tick's own sprint report, so with the sprint of the
-     * tick before, unless the server's echo of the flags may have stopped that unseen ({@link SprintEchoes}). 1.9+:
-     * only with a charge above 0.9, which an attack earlier in the tick resets.
-     */
-    private boolean surelySlowed(PlayerContext player, long acked, int ghosts) {
-        boolean modern = Protocols.newerThan18(protocol);
-        boolean slowed = playerHits > 0 && !unclearHit && lastSprint && (!modern || firstCharged && ghosts == 0)
-                && weakness.level() == 0 && weakness.levels() == 1
-                && !echoes.possible(player.selfFlagsReported(), acked, prevTickAcked);
-        playerHits = 0;
-        attacked = false;
-        firstCharged = false;
-        unclearHit = false;
-        return slowed;
+        sprints.attack(attack);
     }
 
     @Override
     public void onServerAbilities(PlayerContext player, int flags, float flySpeed) {
-        checkRespawn(player);
-        flight.server(player.latency().sentSequence(), flags, flySpeed);
+        given.abilities(player, flags, flySpeed);
     }
 
     @Override
     public void onClientAbilities(PlayerContext player, int flags) {
-        flight.client(flags, player.latency().ackedSequence());
+        given.clientAbilities(player, flags);
     }
 
     @Override
     public void onServerMovementSpeed(PlayerContext player, double base, long[] uuidMost, long[] uuidLeast,
                                       double[] amounts, int[] operations) {
-        checkRespawn(player);
-        speed.attributes(player.latency().sentSequence(), base, uuidMost, uuidLeast, amounts, operations);
+        given.movementSpeed(player, base, uuidMost, uuidLeast, amounts, operations);
     }
 
     @Override
     public void onHealth(PlayerContext player, float health, int food, long nanos) {
-        checkRespawn(player);
-        settleFood(player.latency().ackedSequence());
-        foodPendingMax = foodSeq >= 0 ? Math.max(foodPendingMax, food) : food;
-        foodPendingMin = foodSeq >= 0 ? Math.min(foodPendingMin, food) : food;
-        foodPending = food;
-        foodSeq = player.latency().sentSequence();
-    }
-
-    /**
-     * A new player entity starts with 20 food and no effects; the server's S06/S1D for it follow (checked as soon as
-     * the next of them or a tick comes, so an S06/S1D sent right after the respawn counts for the new entity).
-     */
-    private void checkRespawn(PlayerContext player) {
-        if (speed.respawns(player.respawns(), player.respawnsOnly(), player.lastRespawnSeq(),
-                player.latency().sentSequence())) {
-            // The new entity has no effects: Jump Boost comes back only with a new S1D.
-            jump.server(player.latency().ackedSequence(), 0, speed.newEntitySeq());
-            weakness.server(player.latency().ackedSequence(), 0, speed.newEntitySeq());
-            flight.newEntity(speed.newEntitySeq());
-            foodConfirmed = 20;
-            foodSeq = -1;
-            blindConfirmed = false;
-            blindPending = false;
-            blindSeq = -1;
-        }
-    }
-
-    private void settleBlind(long acked) {
-        if (blindSeq >= 0 && acked > blindSeq) {
-            blindConfirmed = blindPending;
-            blindSeq = -1;
-        }
-    }
-
-    private void settleFood(long acked) {
-        if (foodSeq >= 0 && acked > foodSeq) {
-            foodConfirmed = foodPending;
-            foodSeq = -1;
-        }
+        given.food(player, food);
     }
 
     @Override
     public void onItemUse(PlayerContext player, int kind) {
-        if (!use.start(player, kind)) {
-            // Sent before the client processed a server end (the durability S2F after a hit): it may stop at once.
-            kind = ConnectionEvents.USE_UNCLEAR;
-        }
-        onItemUsePossible(player, kind);
+        use.start(player, kind);
     }
 
     @Override
     public void onServerUseFlag(PlayerContext player, boolean using) {
-        // Only the sure use: whether a 1.9+ client uses anything is always open (both are tried).
-        use.flag(player, using);
+        use.serverFlag(player, using);
     }
 
     @Override
     public void onOwnStackChange(PlayerContext player) {
-        use.end(player, false);
-    }
-
-    /** The client surely uses its item in the tick that just ended. */
-    private boolean surelyUsing(PlayerContext player, long acked) {
-        return use.surely(player, acked) && player.window().openWindow() == -1;
+        use.ownStackChanged(player);
     }
 
     @Override
     public void onServerSelfFlags(PlayerContext player, int flags) {
-        echoes.onSelfFlags(flags, player.latency().sentSequence());
+        sprints.selfFlags(player, flags);
     }
 
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
-        echoes.onFlagPacket(cause, target, player.latency().sentSequence());
-        if (cause != PlayerContext.FlagCause.HELD_ITEM || player.hand().reportedSlot() == sureSlot) {
-            return;
-        }
-        // A number key or the wheel stopped the use before the last tick's move; its C09 follows that flying packet.
-        boolean before = use.switchedBeforeMove(player);
-        use.end(player, false);
-        if (!before) {
+        sprints.flagPacket(player, cause, target);
+        if (cause != PlayerContext.FlagCause.HELD_ITEM || !use.switched(player)) {
             return;
         }
         synchronized (ring.lock) {
@@ -465,67 +277,19 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         }
     }
 
-    /**
-     * Network thread: this tick's {@code STOP_SPRINTING} has none of the client's reasons the packets show (see {@link
-     * TickQueue#STOP_FREE}); the move decides the rest (forward key, sneaking, item, wall). A 1.9+ client stops for the
-     * same ones ({@code LocalPlayer.aiStep}), 1.21.4 also for the crouching pose (the shift key of the tick before) or
-     * an item in use, 1.21.9+ also for blindness; and not after a tick it may have run without a packet, whose move may
-     * have hit a wall.
-     */
-    private boolean stopUnexplained(PlayerContext player, long acked, boolean idleBefore) {
-        if (Protocols.newerThan18(protocol) && (idleBefore || itemPossible || lastSneak
-                || Protocols.blindnessStopsSprint(protocol) && (blindConfirmed || blindPending || blindSeq >= 0))) {
-            return false;
-        }
-        if (player.legacyClient() || acked <= player.newEntitySeq() || player.clicks().movementAttacksThisTick() > 0
-                || sinceStart >= SPRINT_TICKS) {
-            return false;
-        }
-        if (foodConfirmed <= SPRINT_FOOD || foodSeq >= 0 && foodPendingMin <= SPRINT_FOOD) {
-            return false;
-        }
-        return !echoes.possible(player.selfFlagsReported(), acked, prevTickAcked);
-    }
-
-    private void onItemUsePossible(PlayerContext player, int kind) {
-        settleFood(player.latency().ackedSequence());
-        // NONE can be food the server just filled to 20: after a Q-drop the server eats its first use on (the drop
-        // split the same stack) and finishes it while the client already eats again. Until the client has processed
-        // that finish (S19 + S2F, a server end in flight) or the S06 (sent from the next flying packet), it eats at
-        // its old food level. Or the server's hand is another item, or empty, and the client does not know it yet.
-        if (kind != ConnectionEvents.USE_NONE || foodSeq >= 0 || player.hand().handMayDiffer()
-                || UsableItems.dependsOnClient(player.hand().usedItemId())) {
-            // A use after an end starts again; a server end still in flight may or may not cancel it (the client
-            // may have processed it before the click): kept possible either way.
-            itemPossible = true;
-            itemEnded = false;
-            itemEndSeq = -1;
-        }
-    }
-
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
         use.end(player, fromServer);
-        if (fromServer) {
-            // The client stops when it processes the packet: possible until it answered the next transaction.
-            itemEndSeq = Math.max(itemEndSeq, player.latency().sentSequence());
-        } else {
-            // The client stopped before it sent this: possible for the tick of the end, then cleared.
-            itemEnded = true;
-        }
     }
 
     @Override
     public void onItemUseMayEnd(PlayerContext player) {
-        // Not sure any more, but still possible: with the item's slowdown or without, both are tried.
-        use.end(player, true);
+        use.mayEnd(player);
     }
 
     @Override
     public void onItemUseMayGoOn(PlayerContext player) {
-        itemPossible = true;
-        itemEnded = false;
-        itemEndSeq = -1;
+        use.mayGoOn();
     }
 
     @Override
@@ -571,35 +335,15 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         // No crowding test: the 1.8.9 client never pushes its own player away from other players or mobs
         // (EntityLivingBase.collideWithNearbyEntities runs only on the server, which sends no velocity for it), so a
         // fight at close range moves the client exactly as alone. Ticks there are judged.
-        checkRespawn(player);
-        jump.tick(acked);
-        weakness.tick(acked);
-        if (surelySlowed(player, acked, ghosts)) {
+        given.checkRespawn(player);
+        given.tickEffects(acked);
+        if (sprints.surelySlowed(player, protocol, acked, ghosts)) {
             flags |= TickQueue.HIT_SURE;
         }
-        boolean sprint = self.sprinting();
-        // A stop may be the server's sprint-off echo, which leaves the sprint modifier on, and a start its sprint-on
-        // echo, which leaves it off (ClientSpeed, SprintEchoes).
-        boolean startEcho = !lastSprint && sprint
-                && echoes.possibleStart(player.selfFlagsReported(), acked, prevTickAcked);
-        speed.tick(acked, sprint, lastSprint && !sprint
-                && echoes.possible(player.selfFlagsReported(), acked, prevTickAcked), startEcho);
-        flags |= speedFlags(self, acked) | sprintFlags(player, acked, startEcho, ghosts) | windowFlags(player);
+        flags |= sprints.tick(player, protocol, acked, ghosts, use.possible()) | use.windowFlags(player);
         // 1.9+: an item may be in use the server does not see (the off hand, a shield the translator shows): both.
-        boolean modern = Protocols.newerThan18(protocol);
-        int item = itemPossible || modern ? 2 : 0;
-        if ((itemPossible && !modern || modern && oneTick) && surelyUsing(player, acked)) {
-            flags |= TickQueue.ITEM_SURE;
-        }
-        sureSlot = player.hand().reportedSlot();
-        if (itemEndSeq >= 0 && acked > itemEndSeq) {
-            itemEndSeq = -1;
-            itemEnded = true;
-        }
-        if (itemEnded && itemEndSeq < 0) {
-            itemPossible = false;
-            itemEnded = false;
-        }
+        int item = use.possible() || Protocols.newerThan18(protocol) ? 2 : 0;
+        flags |= use.tick(player, protocol, acked, oneTick);
         queue(player, nanos, flags, item, ghosts, teleported, back);
         reportedX = self.baseX();
         reportedY = self.baseY();
@@ -687,92 +431,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         return flags;
     }
 
-    /** The flight, movement speed and Jump Boost the client may hold in the tick. */
-    private int speedFlags(SelfState self, long acked) {
-        int flags = 0;
-        flight.tick(acked);
-        if (flight.speedUnsure() && (flight.mask() & ClientFlight.FLYING) != 0) {
-            flags |= TickQueue.FLY_SPEED_UNSURE;
-        }
-        boolean effectUnsure = jump.levels() > 1;
-        boolean speedUnsure = speed.unsure();
-        altWalk = speed.walk();
-        altSprint = speed.sprint();
-        if (speedUnsure) {
-            altWalk = speed.unsureValue(false);
-            altSprint = speed.unsureValue(true);
-        }
-        if (jump.levels() > 2 || speedUnsure && (Float.isNaN(altWalk) || Float.isNaN(altSprint))) {
-            // Several attribute snapshots or Jump Boosts may each be the last handled: followed, not judged.
-            flags |= TickQueue.EFFECT_UNSURE;
-        } else if (effectUnsure && speedUnsure) {
-            // An S20 and an S1D both maybe handled (in either order, so each alone too): every combination.
-            flags |= TickQueue.EFFECT_ALT | TickQueue.EFFECT_MIX;
-        } else if (effectUnsure || speedUnsure) {
-            flags |= TickQueue.EFFECT_ALT;
-        }
-        if (self.keysUnsure()) {
-            flags |= TickQueue.EFFECT_UNSURE;
-        }
-        // After an S20 or a new entity the client holds that sprint modifier until it sets its own sprint state.
-        if (speed.sprintEither(self.sprinting())) {
-            flags |= TickQueue.SPEED_EITHER;
-        }
-        return flags;
-    }
-
-    /** What its own code does to the sprint: food, Blindness, and a stop nothing outside the move explains. */
-    private int sprintFlags(PlayerContext player, long acked, boolean startEcho, int ghosts) {
-        SelfState self = player.self();
-        boolean sprint = self.sprinting();
-        int flags = 0;
-        if (lastSprint && !sprint) {
-            sprintStopSeq = player.latency().sentSequence();
-        }
-        settleBlind(acked);
-        if (sprint && !lastSprint && blindConfirmed && (blindSeq < 0 || blindPending) && !startEcho
-                && (player.selfFlagsReported() || sprintStopSeq < 0 || acked > sprintStopSeq)) {
-            flags |= TickQueue.BLIND_START;
-        }
-        settleFood(acked);
-        if (lastSprint && !sprint && stopUnexplained(player, acked, ghosts != 0)) {
-            flags |= TickQueue.STOP_FREE;
-        }
-        echoes.tickEnd(sprint, acked);
-        prevTickAcked = acked;
-        if (sprint && !lastSprint) {
-            sinceStart = 0;
-        } else if (sinceStart < Integer.MAX_VALUE) {
-            sinceStart++;
-        }
-        lastSprint = sprint;
-        lastSneak = self.sneaking();
-        if (foodConfirmed <= SPRINT_FOOD && (foodSeq < 0 || foodPendingMax <= SPRINT_FOOD) && !flight.mayAllow()) {
-            // EntityPlayerSP.onLivingUpdate: food > 6 || capabilities.allowFlying (the client's, from S39).
-            flags |= TickQueue.HUNGRY;
-        }
-        return flags;
-    }
-
-    private int windowFlags(PlayerContext player) {
-        int flags = 0;
-        // Open at the end of the last tick and of this one, proven (C16 or a click) since it opened; or
-        // proven in this tick and not closed: runTick opens and clicks screens before the move, with the keys released.
-        boolean windowOpen = player.window().certainlyOpen();
-        boolean windowProof = player.window().proofsThisTick() > 0;
-        if (windowProof) {
-            windowArmed = true;
-        }
-        if (windowOpen && (windowOpenLast && windowArmed || windowProof)) {
-            flags |= TickQueue.WINDOW_SURE;
-        }
-        if (!windowOpen) {
-            windowArmed = false;
-        }
-        windowOpenLast = windowOpen;
-        return flags;
-    }
-
     /** Hands the tick to the main thread. */
     private void queue(PlayerContext player, long nanos, int flags, int item, int ghosts, boolean teleported,
                        PutBacks back) {
@@ -824,20 +482,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             ring.nanos[i] = nanos;
             ring.item[i] = item;
             ring.attacks[i] = player.clicks().movementAttacksThisTick();
-            ring.walk[i] = speed.walk();
-            ring.sprint[i] = speed.sprint();
-            ring.jump[i] = jump.level();
-            ring.altWalk[i] = altWalk;
-            ring.altSprint[i] = altSprint;
-            ring.altJump[i] = jump.alt();
-            ring.fly[i] = flight.mask();
-            ring.flySpeed[i] = flight.speed();
-            ring.flyToggle[i] = flight.toggle();
-            if (hasteSeq >= 0 && acked > hasteSeq) {
-                hasteLevel = hastePending;
-                hasteSeq = -1;
-            }
-            ring.haste[i] = hasteSeq >= 0 ? Math.max(hasteLevel, hastePending) : hasteLevel;
+            given.write(ring, i, acked);
             ring.ghosts[i] = ghosts;
             ring.written++;
         }
@@ -1112,8 +757,8 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     /**
      * Main thread: the held target, not sent yet, comes from a tick the client sent while a teleport was on its way to
      * it. The server takes no move until the client stands at that teleport, so the target is a place the player never
-     * reached there: on a line slower than {@value SetbackTarget#SETBACK_HOLD_TICKS} ticks, the far side of the wall that {@code
-     * moved wrongly} keeps it out of (#486). The setback goes to the safe position instead.
+     * reached there: on a line slower than {@value SetbackTarget#SETBACK_HOLD_TICKS} ticks, the far side of the wall
+     * that {@code moved wrongly} keeps it out of (#486). The setback goes to the safe position instead.
      */
     public boolean setbackBeyond() {
         return setback.held && !setback.taken && setback.beyond;
@@ -1127,11 +772,12 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     }
 
     /**
-     * Main thread: the held target, not sent yet, comes from a tick before the last teleport the client processed. The
-     * ticks are judged {@value #LOOKAHEAD} late, so the answer that lets the target go is drained up to that much after
-     * the client stands at the teleport: a target sent in between would put it back where it cheated, on the ground as
-     * far as it knows ({@code onGround} survives an {@code S08}), and it jumps from there (#340). Once every tick from
-     * before the teleport is drained, a target no answer let go (the client skipped it) is let go here.
+     * Main thread: the held target, not sent yet, comes from a tick before the last teleport the client processed.
+     * The ticks are judged {@value TickQueue#LOOKAHEAD} late, so the answer that lets the target go is drained up to
+     * that much after the client stands at the teleport: a target sent in between would put it back where it cheated,
+     * on the ground as far as it knows ({@code onGround} survives an {@code S08}), and it jumps from there (#340).
+     * Once every tick from before the teleport is drained, a target no answer let go (the client skipped it) is let
+     * go here.
      */
     public boolean setbackStale() {
         return setback.stale();
@@ -1206,7 +852,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         return maxPassed;
     }
 
-    /** Average one-tick simulations per predicted tick (cost). */
     /** One-tick simulations run so far (cost; deterministic for a given trace). */
     public long simulations() {
         return predictor.simulations();
@@ -1217,6 +862,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         return maxSimulations;
     }
 
+    /** Average one-tick simulations per predicted tick (cost). */
     public double simulationsPerTick() {
         long n = ring.read;
         return n == 0 ? 0.0D : (double) predictor.simulations() / (double) n;

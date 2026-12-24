@@ -13,10 +13,10 @@ position the client sent. `PredictionChecks` (`core/.../check/prediction/`) fill
 |---|---|---|
 | 1 | `TeleportStart` | Where the tick starts after the server moved the client: the answer of a teleport, one that may have been, a setback. |
 | 2 | `StartSearch` | Goes through everything the tick may start from: each state the last tick may have left (`ClientState`), each place of a moving piston (`PistonHypotheses`), after idle ticks no packet told of (`IdleTicks`), and a start inside the slack left by a position the client did not send (`ShiftedStart`). |
-| 3 | `InputSearch` | From one start, plays every input the client may have made (keys, jump, item, sprint hit, knockback, sine table) with `PlayerPhysics` and keeps the closest (`Choice`). |
+| 3 | `InputSearch` | From one start, plays every input the client may have made (`Input`: keys, jump, item, sprint hit, knockback, sine table) with `PlayerPhysics` and keeps the closest (`Choice`). `MoveReach`: how far the inputs get, and so whether the rest can matter. |
 | 4 | `TickJudge` | Whether the distance of the closest one proves anything, and how large a legit one may be. The result is the `Verdict`. |
 | 5 | `InputJudge` | The position was reached, but only by an input the client's code never makes (`InputRule`). |
-| 6 | `TickFollower` | The chosen tick becomes the client's state for the next one, with what is not certain of its motion. |
+| 6 | `TickFollower` | The chosen tick becomes the client's state for the next one, with what is not certain of its motion. `VerticalRetry`: the same tick once more where a floor, a step or a ceiling took part of its motion. `LeftOutFollower`: a tick whose position the client left out. |
 | 7 | `KnockbackShare` | A tick nothing explains beside a knockback: how much of it was taken (VelocityD). |
 
 What is known for certain is judged to `Margins.EPSILON`; what is not is a list of starts or a slack, never a wider limit
@@ -50,6 +50,9 @@ hands it to the main thread, where `drain` judges it:
 | Class | What it does |
 |---|---|
 | `TickQueue` | The ring between the two threads, and what the flags of a tick mean. |
+| `GivenState` | What the server gave the client to move with: food, effects, the speed attribute, flight. |
+| `SprintFacts` | Whether a hit slowed the client, and whether a sprint start or stop can be its own. |
+| `HeldUse` | Whether an item is in use, and whether a window is surely open. |
 | `VelocityQueue` | The server's velocities: in which ticks each may have arrived, and when it must have. |
 | `TickReader` | Fills the `ClientTick` from the ring and the server's world (boots, vehicles, a Knockback item). |
 | `RuleJudge`, `JumpRun` | Which `InputRule` a tick broke, and its failure. |

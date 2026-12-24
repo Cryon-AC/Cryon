@@ -138,7 +138,7 @@ final class StartSearch {
                 search.trigFrom = 0;
             }
         }
-        if (dig.touched > 0 && (!landed || search.heldWithoutIt(w, t))) {
+        if (dig.touched > 0 && (!landed || search.reach.heldWithoutIt(w, t))) {
             // A block the client may have broken itself (its own dig, maybe refused): the same inputs with it gone.
             dig.air = true;
             searchFlights(w, t);

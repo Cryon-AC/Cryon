@@ -129,9 +129,9 @@ final class SetbackTarget {
         }
         run.ghostTick = target.tick;
         // The ghost is the failed tick's end. Velocities still queued are not in its motion, but those at the head the
-        // client may have taken in an earlier tick (velOptional: the target's motion has them). The ghost applies the
-        // others when the client got them; the S12 after the S08 carries the rest (takeSetbackTarget). A target that
-        // is not run on folds every queued one into that S12, as before #172.
+        // client may have taken in an earlier tick (VelocityQueue.optional: the target's motion has them). The ghost
+        // applies the others when the client got them; the S12 after the S08 carries the rest (take). A target that is
+        // not run on folds every queued one into that S12, as before #172.
         run.ghostNext = velocities.optional < velocities.size ? velocities.serial[velocities.optional] : queued;
     }
 
