@@ -80,7 +80,7 @@ class DoorClickTest {
             return x == 0 && z == DOOR_Z && y == 2 ? upper : 0;
         };
         BlockStates server = (x, y, z) ->
-                sync.clientState(x, y, z, world.state(x, y, z), acked[0], tickNanos[0], tickNanos[0]);
+                sync.clientState(x, y, z, world.state(x, y, z), null, acked[0], tickNanos[0], tickNanos[0]);
         PlayerPhysics p = new PlayerPhysics();
         p.x = 0.5;
         p.y = 1.0;

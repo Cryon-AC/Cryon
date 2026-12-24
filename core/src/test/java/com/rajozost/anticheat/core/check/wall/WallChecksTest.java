@@ -111,7 +111,7 @@ class WallChecksTest {
         attack();
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(2, checks.judged());
+        assertEquals(2, checks.judged(CheckType.WALL_A));
         assertEquals(2, checks.failures());
         assertTrue(raised.get(0).detail.contains("x=2 (+)"), raised.get(0).detail);
         assertTrue(raised.get(1).confirmed);
@@ -132,7 +132,7 @@ class WallChecksTest {
             org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),
                     () -> drain(now + WallChecks.SETTLE_NANOS));
         }
-        assertEquals(0, checks.judged());
+        assertEquals(0, checks.judged(CheckType.WALL_A));
         assertTrue(raised.isEmpty());
         // Back in reach, the wall is judged as before.
         ctx.clientFlying(now += 50 * MS, true, 0.5, 64, 0.5, true, yaw, 0F, true);
@@ -157,7 +157,7 @@ class WallChecksTest {
         wall = false;
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(1, checks.judged());
+        assertEquals(1, checks.judged(CheckType.WALL_A));
         assertTrue(raised.isEmpty());
     }
 
@@ -168,9 +168,9 @@ class WallChecksTest {
         for (int i = 0; i < 3; i++) {
             checks.drain(blocks, arrival + WallChecks.SETTLE_NANOS - 1, WallChecks.NEVER, ++mark, mark);
         }
-        assertEquals(0, checks.judged());
+        assertEquals(0, checks.judged(CheckType.WALL_A));
         drain(arrival + WallChecks.SETTLE_NANOS);
-        assertEquals(1, checks.judged());
+        assertEquals(1, checks.judged(CheckType.WALL_A));
     }
 
     @Test
@@ -181,9 +181,9 @@ class WallChecksTest {
         // The mark queued on this drain has not run on the network thread yet.
         checks.drain(blocks, at + 50 * MS, WallChecks.NEVER, 2, 1);
         assertTrue(checks.hasQueued());
-        assertEquals(0, checks.judged());
+        assertEquals(0, checks.judged(CheckType.WALL_A));
         checks.drain(blocks, at + 100 * MS, WallChecks.NEVER, 3, 2);
-        assertEquals(1, checks.judged());
+        assertEquals(1, checks.judged(CheckType.WALL_A));
         assertEquals(1, checks.failures());
         assertFalse(checks.hasQueued());
     }
@@ -196,7 +196,7 @@ class WallChecksTest {
         checks.drain(blocks, at, WallChecks.NEVER, 1, 1);
         wallChanged = true;
         checks.drain(blocks, at + 50 * MS, WallChecks.NEVER, 2, 2);
-        assertEquals(1, checks.judged());
+        assertEquals(1, checks.judged(CheckType.WALL_A));
         assertEquals(0, checks.failures());
     }
 
@@ -208,7 +208,7 @@ class WallChecksTest {
         // The first wall is gone and another one stands now; its packets may not be recorded yet.
         wallX = 3;
         checks.drain(blocks, at + 50 * MS, WallChecks.NEVER, 2, 2);
-        assertEquals(1, checks.judged());
+        assertEquals(1, checks.judged(CheckType.WALL_A));
         assertEquals(0, checks.failures());
     }
 
@@ -218,7 +218,7 @@ class WallChecksTest {
         drain(now + WallChecks.SETTLE_NANOS, now - WallChecks.GRACE_NANOS / 2);
         attack();
         drain(now + WallChecks.SETTLE_NANOS, now + 10 * MS);
-        assertEquals(0, checks.judged());
+        assertEquals(0, checks.judged(CheckType.WALL_A));
         assertTrue(raised.isEmpty());
     }
 
@@ -228,7 +228,7 @@ class WallChecksTest {
         long at = now + WallChecks.SETTLE_NANOS;
         checks.drain(blocks, at, WallChecks.NEVER, 1, 1);
         checks.drain(blocks, at + 50 * MS, at, 2, 2);
-        assertEquals(0, checks.judged());
+        assertEquals(0, checks.judged(CheckType.WALL_A));
         assertFalse(checks.hasQueued());
     }
 
@@ -241,13 +241,13 @@ class WallChecksTest {
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
         // Not answered yet, so not handled yet (the C06 would come first): judged from where the client reported itself.
-        assertEquals(1, checks.judged());
+        assertEquals(1, checks.judged(CheckType.WALL_A));
         ctx.clientFlying(now += MS, true, 0.5, 64, 0.5, true, -90F, 0F, false);
         ctx.clientTransaction(now += MS, 0, id, true);
         attack();
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(3, checks.judged());
+        assertEquals(3, checks.judged(CheckType.WALL_A));
         assertEquals(3, checks.failures());
         assertEquals(WallChecks.GATE_WALL, gate(TARGET));
     }
@@ -257,7 +257,7 @@ class WallChecksTest {
         creative();
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(1, checks.judged());
+        assertEquals(1, checks.judged(CheckType.WALL_A));
         assertEquals(1, checks.failures());
     }
 
@@ -266,7 +266,7 @@ class WallChecksTest {
         creative();
         attack(FAR_TARGET);
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(1, checks.judged());
+        assertEquals(1, checks.judged(CheckType.WALL_A));
         assertTrue(raised.isEmpty());
     }
 
@@ -284,7 +284,7 @@ class WallChecksTest {
         wallSentAfter = ctx.latency().ackedSequence();
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(1, checks.judged());
+        assertEquals(1, checks.judged(CheckType.WALL_A));
         assertEquals(0, checks.failures());
         short id = nextTransaction--;
         ctx.serverTransaction(now, 0, id, false);
@@ -299,7 +299,7 @@ class WallChecksTest {
         config = config.with(CheckType.WALL_A, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(0, checks.judged());
+        assertEquals(0, checks.judged(CheckType.WALL_A));
     }
 
     @Test
@@ -315,7 +315,7 @@ class WallChecksTest {
         ctx.clientTransaction(now, 0, after, true);
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(0, checks.judged());
+        assertEquals(0, checks.judged(CheckType.WALL_A));
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
         assertEquals(1, checks.failures(), "judged again from the next span on");
@@ -339,7 +339,7 @@ class WallChecksTest {
         ctx.clientTransaction(now, 0, after, true);
         tick();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(0, checks.judged());
+        assertEquals(0, checks.judged(CheckType.WALL_A));
     }
 
     @Test
@@ -347,7 +347,7 @@ class WallChecksTest {
         attack();
         checks.clear();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(0, checks.judged());
+        assertEquals(0, checks.judged(CheckType.WALL_A));
         attack();
         checks.drain(blocks, now + WallChecks.SETTLE_NANOS, WallChecks.NEVER, ++mark, mark);
         assertTrue(checks.hasQueued());
@@ -362,10 +362,10 @@ class WallChecksTest {
         lookAt(3.5, 1.2);
         attack(PEEKING_TARGET);
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(1, checks.judged());
+        assertEquals(1, checks.judged(CheckType.WALL_A));
         assertEquals(0, checks.failures());
-        assertEquals(1, checks.beamJudged());
-        assertEquals(1, checks.beamFailures());
+        assertEquals(1, checks.judged(CheckType.WALL_C));
+        assertEquals(1, checks.failures(CheckType.WALL_C));
         assertEquals(CheckType.WALL_C, raised.get(0).check);
         assertTrue(raised.get(0).detail.contains("x=2 (+)"), raised.get(0).detail);
     }
@@ -376,7 +376,7 @@ class WallChecksTest {
         lookAt(3.5, 1.6);
         attack(PEEKING_TARGET);
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(1, checks.beamJudged());
+        assertEquals(1, checks.judged(CheckType.WALL_C));
         assertTrue(raised.isEmpty());
     }
 
@@ -385,7 +385,7 @@ class WallChecksTest {
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
         assertEquals(1, checks.failures());
-        assertEquals(0, checks.beamJudged());
+        assertEquals(0, checks.judged(CheckType.WALL_C));
         assertEquals(1, raised.size());
     }
 
@@ -394,8 +394,8 @@ class WallChecksTest {
         config = config.with(CheckType.WALL_A, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(0, checks.judged());
-        assertEquals(1, checks.beamFailures());
+        assertEquals(0, checks.judged(CheckType.WALL_A));
+        assertEquals(1, checks.failures(CheckType.WALL_C));
     }
 
     @Test
@@ -404,7 +404,7 @@ class WallChecksTest {
         lookAt(3.5, -3.0);
         attack(PEEKING_TARGET);
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(0, checks.beamJudged());
+        assertEquals(0, checks.judged(CheckType.WALL_C));
         assertTrue(raised.isEmpty());
     }
 

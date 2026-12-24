@@ -7,7 +7,6 @@ import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
-import com.rajozost.anticheat.geometry.Intersections;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -182,7 +181,7 @@ public final class PlayerCovers {
             for (int i = 0; i < dirCount; i++) {
                 beamDir = dirs[i];
                 for (double[] t : targets) {
-                    if (!reaches(eye, t, beamDir, reach)) {
+                    if (!WallGeometry.reaches(eye, t, beamDir, reach, reachBox)) {
                         continue;
                     }
                     long code = WallGeometry.firstCode(eye, t, beamBlocker, false, scratch);
@@ -196,18 +195,6 @@ public final class PlayerCovers {
             beamDir = null;
         }
         return coverIndex < 0 ? NOT_AIMED : coverPlayers.get(coverIndex).entityId();
-    }
-
-    /** True if some ray along {@code dir} from {@code eye} enters {@code target} within {@code reach}. */
-    private boolean reaches(double[] eye, double[] target, double[] dir, double reach) {
-        // From the eye box's centre into the target grown by the eye box's half size (their Minkowski sum).
-        double hx = (eye[3] - eye[0]) * 0.5D;
-        double hy = (eye[4] - eye[1]) * 0.5D;
-        double hz = (eye[5] - eye[2]) * 0.5D;
-        reachBox.set(target[0] - hx, target[1] - hy, target[2] - hz, target[3] + hx, target[4] + hy,
-                target[5] + hz);
-        return Intersections.rayEntryDistance(eye[0] + hx, eye[1] + hy, eye[2] + hz, dir[0], dir[1], dir[2],
-                reachBox) <= reach;
     }
 
     /**
@@ -237,14 +224,8 @@ public final class PlayerCovers {
                 } else {
                     continue;
                 }
-                if (!BeamGeometry.crossing(eye, part, dir, axis, k, rect)) {
-                    // No ray along dir reaches this part at all.
-                    return i;
-                }
-                int b = (axis + 1) % 3;
-                int c = (axis + 2) % 3;
-                if (rect[0] - WallGeometry.EPSILON >= o[b] && rect[1] + WallGeometry.EPSILON <= o[b + 3]
-                        && rect[2] - WallGeometry.EPSILON >= o[c] && rect[3] + WallGeometry.EPSILON <= o[c + 3]) {
+                // Empty: no ray along dir reaches this part at all.
+                if (!WallGeometry.beam(eye, part, dir, axis, k, rect) || WallGeometry.inside(rect, o, axis)) {
                     return i;
                 }
             }
@@ -379,6 +360,12 @@ public final class PlayerCovers {
         coverPlayers.add(p);
     }
 
+    /** True if every line from the eye to {@code part} crosses plane {@code k} of {@code axis} inside {@code cover}. */
+    private boolean crosses(double[] eye, double[] part, int axis, double k, double[] cover) {
+        WallGeometry.lines(eye, part, axis, k, k, rect);
+        return WallGeometry.inside(rect, cover, axis);
+    }
+
     private static boolean overlaps(double[] eye, Aabb b) {
         return eye[0] <= b.maxX && eye[3] >= b.minX && eye[1] <= b.maxY && eye[4] >= b.minY
                 && eye[2] <= b.maxZ && eye[5] >= b.minZ;
@@ -393,15 +380,15 @@ public final class PlayerCovers {
                 // Eye before the plane, part after it: the plane anywhere in the cover between them.
                 double low = Math.max(eye[axis + 3], o[axis]);
                 double high = Math.min(part[axis] - gap, o[axis + 3]);
-                if (low <= high && (WallGeometry.crossesInside(eye, part, axis, low, o)
-                        || WallGeometry.crossesInside(eye, part, axis, high, o))) {
+                if (low <= high && (crosses(eye, part, axis, low, o)
+                        || crosses(eye, part, axis, high, o))) {
                     return i;
                 }
                 // Part before the plane, eye after it.
                 low = Math.max(part[axis + 3] + gap, o[axis]);
                 high = Math.min(eye[axis], o[axis + 3]);
-                if (low <= high && (WallGeometry.crossesInside(eye, part, axis, high, o)
-                        || WallGeometry.crossesInside(eye, part, axis, low, o))) {
+                if (low <= high && (crosses(eye, part, axis, high, o)
+                        || crosses(eye, part, axis, low, o))) {
                     return i;
                 }
             }

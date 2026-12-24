@@ -673,7 +673,7 @@ class CorpusTest {
             }
         }
         summary.append(String.format("; blocks recorded: %d judged WallA, %d WallD; wall gate %d hits, refused wall %d, aim %d",
-                walls.judged(), walls.shapeJudged(), wallGate[0], wallGate[1], wallGate[2]));
+                walls.judged(CheckType.WALL_A), walls.judged(CheckType.WALL_D), wallGate[0], wallGate[1], wallGate[2]));
         summary.append("; cancelled at arrival ").append(cancelled[0]).append(", lagged hits ").append(laggedHits[0])
                 .append(", stalled hits ").append(stalledHits[0]);
         summary.append(", validated hits refused reach ").append(validator.refusedReach()).append(" hitbox ")
