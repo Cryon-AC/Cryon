@@ -226,6 +226,11 @@ final class GhostBlocks {
                 || lostCount > 0 && lostGhosts.get(BlockKeys.block(x >> 4, y >> 4, z >> 4), 0) != 0;
     }
 
+    /** True if no block is a {@link #ghost}. */
+    boolean none() {
+        return !ghostsLost && ghosts.isEmpty() && lostCount <= 0;
+    }
+
     int count() {
         return ghosts.size();
     }

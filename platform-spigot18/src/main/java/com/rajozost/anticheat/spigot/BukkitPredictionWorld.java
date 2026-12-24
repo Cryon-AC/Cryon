@@ -59,6 +59,10 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private final int[] cache = new int[SIDE * SIDE * HEIGHT];
     private final int[] stamp = new int[SIDE * SIDE * HEIGHT];
     private int generation;
+    /** The generation {@link #untouched} was asked for. */
+    private int askedGeneration;
+    /** {@link BlockSync#untouched} for the whole window. */
+    private boolean untouched;
     private final BorderCells border = new BorderCells();
     /** Fallback ({@link ClientBorder#NOT_KNOWN}): blocks outside the server's border are stone ({@link BorderCells#walled}). */
     private boolean walled;
@@ -483,11 +487,15 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         int cy = y - oy;
         int cz = z - oz;
         if (cx < 0 || cy < 0 || cz < 0 || cx >= SIDE || cy >= HEIGHT || cz >= SIDE) {
-            return read(x, y, z);
+            return read(x, y, z, false);
         }
         int i = (cy * SIDE + cz) * SIDE + cx;
         if (stamp[i] != generation) {
-            cache[i] = read(x, y, z);
+            if (askedGeneration != generation) {
+                askedGeneration = generation;
+                untouched = sync.untouched(ox, oy, oz, ox + SIDE - 1, oy + HEIGHT - 1, oz + SIDE - 1, acked, now);
+            }
+            cache[i] = read(x, y, z, untouched);
             stamp[i] = generation;
         }
         return cache[i];
@@ -579,12 +587,12 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     }
 
     @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
-    private int read(int x, int y, int z) {
+    private int read(int x, int y, int z, boolean untouched) {
         if (y < 0 || y > 255) {
             // World.getBlockState: air outside World.isValid, on the client as on the server.
             return 0;
         }
-        if (!columnLoaded(x, z)) {
+        if (!untouched && !columnLoaded(x, z)) {
             return 0;
         }
         if (!world.isChunkLoaded(x >> 4, z >> 4)) {
@@ -609,6 +617,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             }
             int sent = sync.otherChange(x, y, z, state, prior, recent.changedAt(world, x, y, z), acked, now);
             return sent < 0 ? UNKNOWN : sent > 0 ? state : BlockStates.either(state, prior);
+        }
+        if (untouched) {
+            return recent.unsent(x, y, z) ? UNKNOWN : state;
         }
         // The world's state, or what only this player's own digs, placements and clicks left on its client
         // (BlockSync.clientState: before, during and after each, maybe two states).

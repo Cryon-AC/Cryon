@@ -11,6 +11,9 @@ import java.util.function.Consumer;
  * it as they would on the main thread alone, and each player's drain still runs on one thread at a time. What may be
  * shared between items must only be read during {@link #run}, or be thread-safe.
  *
+ * <p>Waking a parked worker takes 0.1-0.3 ms until it has taken its first item and the caller is awake again, as long
+ * as 10-20 players' drains. So the caller starts alone and wakes workers only once the items left are worth it.
+ *
  * <p>Each participant has a lane (0 the caller, 1.. the workers), so a drain can keep its scratch per lane instead of
  * allocating. No allocation per run; the workers park between runs.
  */
@@ -21,8 +24,13 @@ public final class ParallelDrain {
         void run(int lane, int index);
     }
 
-    /** Fewer items than this run on the caller alone (waking the workers costs more than it saves). */
-    private static final int MIN_PARALLEL = 4;
+    /** Items the caller has done before it judges the rest by what they took; no more than these never get help. */
+    private static final int MIN_MEASURED = 8;
+    /** Work left per participant (the caller included) that makes waking one more worker worth it. */
+    private static final long WORTH_NANOS = 300_000L;
+    /** {@link #signal}: the low bits hold how many workers the run woke, the others count the runs that woke any. */
+    private static final int HELPER_BITS = 8;
+    private static final int HELPER_MASK = (1 << HELPER_BITS) - 1;
 
     private final Thread[] workers;
     private final Consumer<Throwable> errors;
@@ -32,7 +40,7 @@ public final class ParallelDrain {
     private Job job;
     private int count;
     private volatile Thread caller;
-    private volatile int epoch;
+    private volatile int signal;
     private volatile boolean stopped;
 
     /**
@@ -41,7 +49,7 @@ public final class ParallelDrain {
      */
     public ParallelDrain(int threads, String name, Consumer<Throwable> errors) {
         this.errors = errors;
-        workers = new Thread[Math.max(0, threads)];
+        workers = new Thread[Math.min(HELPER_MASK, Math.max(0, threads))];
         for (int i = 0; i < workers.length; i++) {
             final int lane = i + 1;
             Thread t = new Thread(() -> loop(lane), name + "-" + lane);
@@ -63,20 +71,37 @@ public final class ParallelDrain {
 
     /** Runs {@code job} for items {@code 0 .. count - 1} and returns when all are done. Not reentrant. */
     public void run(Job job, int count) {
-        if (workers.length == 0 || count < MIN_PARALLEL || stopped) {
-            for (int i = 0; i < count; i++) {
-                runOne(job, 0, i);
+        boolean alone = workers.length == 0 || count <= MIN_MEASURED || stopped;
+        long start = alone ? 0L : System.nanoTime();
+        for (int i = 0; i < count; ) {
+            runOne(job, 0, i++);
+            if (!alone && i >= MIN_MEASURED && i < count) {
+                int helpers = helpers(System.nanoTime() - start, i, count - i);
+                if (helpers > 0) {
+                    share(job, i, count, helpers);
+                    return;
+                }
             }
-            return;
         }
+    }
+
+    /** Workers worth waking for {@code left} items when {@code done} took {@code nanos}. */
+    private int helpers(long nanos, int done, int left) {
+        long work = nanos / done * left;
+        return (int) Math.min(Math.min(workers.length, left), work / WORTH_NANOS - 1L);
+    }
+
+    /** The items from {@code from} on, by the caller and the first {@code helpers} workers. */
+    private void share(Job job, int from, int count, int helpers) {
         this.job = job;
         this.count = count;
         this.caller = Thread.currentThread();
-        next.set(0);
-        busy.set(workers.length);
-        epoch++; // publishes job, count, next and busy to the workers
-        for (Thread w : workers) {
-            LockSupport.unpark(w);
+        next.set(from);
+        busy.set(helpers);
+        // Publishes job, count, next and busy to the workers.
+        signal = ((signal >>> HELPER_BITS) + 1) << HELPER_BITS | helpers;
+        for (int i = 0; i < helpers; i++) {
+            LockSupport.unpark(workers[i]);
         }
         work(0, job, count);
         while (busy.get() != 0) {
@@ -101,14 +126,17 @@ public final class ParallelDrain {
     private void loop(int lane) {
         int seen = 0;
         while (true) {
-            int e;
-            while ((e = epoch) == seen && !stopped) {
+            int s;
+            while ((s = signal) == seen && !stopped) {
                 LockSupport.park(this);
             }
             if (stopped) {
                 return;
             }
-            seen = e;
+            seen = s;
+            if (lane > (s & HELPER_MASK)) {
+                continue; // not one of the run's: woken by chance
+            }
             long a0 = Perf.threadAllocatedBytes();
             work(lane, job, count);
             if (a0 >= 0L) {

@@ -3,7 +3,6 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 import java.util.Arrays;
@@ -43,7 +42,7 @@ final class Pinger implements Runnable {
         for (Session session : sessions.all()) {
             PacketWrapper<?> transaction = session.packets.transactionPacket();
             PacketWrapper<?> canaryPacket = canary ? session.packets.canaryPacket() : null;
-            PacketWrapper<?> probe = (silent || steady) && session.check(LagChecks.class) != null
+            PacketWrapper<?> probe = (silent || steady) && session.drained.lag != null
                     ? session.packets.probePacket(now, silent, steady) : null;
             if (transaction == null && canaryPacket == null && probe == null) {
                 continue;

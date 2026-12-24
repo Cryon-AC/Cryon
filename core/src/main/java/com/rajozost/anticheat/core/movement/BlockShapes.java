@@ -165,7 +165,7 @@ public final class BlockShapes {
             }
             return;
         }
-        Adder a = ADDER.get();
+        Adder a = out.adder;
         a.set(x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
         switch (KIND[id]) {
             case NONE:
@@ -192,7 +192,7 @@ public final class BlockShapes {
             out.markUncertain();
             return;
         }
-        Adder a = ADDER.get();
+        Adder a = out.adder;
         a.set(x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
         double[] b = table.boxes(state);
         for (int i = 0; i < b.length; i += 6) {
@@ -1251,10 +1251,8 @@ public final class BlockShapes {
         a.box(0, 0, 1 - f, 1, 1, 1);
     }
 
-    /** Offsets local boxes to the block and keeps those intersecting the query. One per thread, reused. */
-    private static final ThreadLocal<Adder> ADDER = ThreadLocal.withInitial(Adder::new);
-
-    private static final class Adder {
+    /** Offsets local boxes to the block and keeps those intersecting the query. One per {@link BoxList}, reused. */
+    static final class Adder {
         int x;
         int y;
         int z;

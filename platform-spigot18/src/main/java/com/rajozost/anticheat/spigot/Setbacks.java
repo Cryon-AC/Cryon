@@ -101,7 +101,7 @@ final class Setbacks {
             session.setback.exempt++;
             return;
         }
-        PredictionChecks prediction = session.check(PredictionChecks.class);
+        PredictionChecks prediction = session.drained.prediction;
         boolean target = prediction != null && prediction.holdsSetback();
         if (target && (session.setback.onItsWayAtDrain || prediction.setbackStale())) {
             // While one of our other setbacks is on its way, the target is from the ticks before the client gets
@@ -166,7 +166,7 @@ final class Setbacks {
             place.drop();
             return;
         }
-        PredictionChecks prediction = session.check(PredictionChecks.class);
+        PredictionChecks prediction = session.drained.prediction;
         place.judged(prediction.ticksJudged());
         if (!player.isOnGround() || player.isFlying() || player.isInsideVehicle() || player.isDead()) {
             return;
@@ -290,7 +290,7 @@ final class Setbacks {
         if (!teleport(session, player, to)) {
             // PredictionA lets the target go after SETBACK_HOLD_TICKS without an answer.
             session.setback.cancelled++;
-            PredictionChecks prediction = session.check(PredictionChecks.class);
+            PredictionChecks prediction = session.drained.prediction;
             if (prediction != null) {
                 prediction.setbackNotSent();
             }

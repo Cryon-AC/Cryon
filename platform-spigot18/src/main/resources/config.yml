@@ -293,7 +293,8 @@ kernel-tcp: auto
 # PredictionA, the motion checks (Velocity, KeepSprint, NoSlow), Phase, WallA and InteractA read the
 # server's blocks once per server tick. The main thread waits while that many worker threads share the players with it,
 # so the world does not change meanwhile and the result is the same as on the main thread alone; the tick only takes
-# less time. auto: half the CPU cores, at most 3. 0: everything on the main thread. Read at startup.
+# less time. The workers are only woken for a tick with enough to do. auto: half the CPU cores, at most 3.
+# 0: everything on the main thread. Read at startup.
 drain-threads: auto
 
 # Test servers only (e.g. one person on a local/WSL server): true judges every connection as the player's own, so

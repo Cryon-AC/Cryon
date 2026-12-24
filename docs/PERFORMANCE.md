@@ -209,6 +209,31 @@ above):
 | 20 visible each | 12.5-14.4 ms | 13.7 ms (p99 24.8) | 4.7 ms (p99 12.8) |
 | 199 visible each | 10.4-13.1 ms | 11.5 ms (p99 20.7) | 3.9 ms (p99 9.5) |
 
+### Main thread with 40 bots (2026-12-24)
+
+Wall-clock profile (async-profiler) of the main thread and the lanes in `LivePerfTest`, 40 bots, 4 cores. Of 0.53 ms per
+tick in the drains the main thread was parked for 0.22 ms, waiting for workers, and spent 0.04 ms waking them; with 0, 1
+and 2 workers the drains took 0.79, 0.77 and 0.86 ms. Reading blocks was the next largest: `BlockSync`'s lock once per
+block, although the client held the world's own state in the whole box around the player.
+
+- `ParallelDrain` starts alone. After 8 items it judges the rest by what they took and wakes one worker per 0.3 ms
+  left beyond its own share, so a small server's tick stays on the main thread and a long one still gets every worker.
+- `BlockSync.untouched` answers for PredictionA's whole box at once (no change, ghost or missing chunk in it); only
+  a box with a change in it is asked block by block.
+- `Session.drained` holds the checks the main thread asks for on every tick as fields; box shapes use a scratch per
+  `BoxList` instead of a `ThreadLocal`.
+
+| 40 bots, `/ac perf`, ms per tick | Before (3 runs) | After (8 runs) |
+|---|---|---|
+| Checks against the world | 0.92-1.23 | 0.63-0.76 |
+| Transactions | 0.08-0.10 | 0.05-0.08 |
+| All of the main thread | 1.17-1.48 | 0.73-0.99 |
+
+The main thread's own CPU time is about the same: it does the work it used to wait for, and the workers do less. In
+`ServerLoadTest`, which has nothing else running, the wait is the same within the noise: 200 players 3.1 → 2.9-3.1 ms,
+40 players 0.9 → 1.1 ms. Flags are unchanged: the load test's fingerprints are the same (`846f806ca9d0b041` with 200
+players, `982fbad365a821d7` with 40), and 1.8 million blocks read both ways in the live test gave no difference.
+
 ## Corpus bench (opt-in)
 
 Measured with `CorpusBench` (opt-in test): the whole corpus is replayed through all checks, as the plugin wires them.
