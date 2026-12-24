@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.Violation;
-import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
+import com.rajozost.anticheat.core.check.scaffold.ClickedBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import org.junit.jupiter.api.Test;
 
@@ -98,7 +98,7 @@ class NukerBBlockSyncTest {
 
         void dig(int x, int state, boolean finish, long now, long acked) {
             // Same gate/order as InboundBridge, without a Bukkit world or packet library.
-            if (state >= 0 && ScaffoldChecks.unpickable(state >>> 4)) {
+            if (state >= 0 && ClickedBlocks.unpickable(state >>> 4)) {
                 sync.digTarget(x, 64, -1, finish, state, now, acked);
             }
             sync.blockDug(x, 64, -1, finish, true, state, 3, now, acked);

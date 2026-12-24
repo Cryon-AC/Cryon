@@ -206,13 +206,9 @@ final class FishBaitService implements Listener {
 
     /**
      * Main thread: {@code /ac probe <player> autofish}. Baits the player's hook now (as soon as it rests in water), or
-     * after the next cast within {@value #ARM_SECONDS} s. Returns what happens, for the staff member.
+     * after the next cast within {@value #ARM_SECONDS} s, with a pulse held for {@code ticks} server ticks (1 to
+     * {@value #MAX_PULSE_TICKS}). Returns what happens, for the staff member.
      */
-    String force(Player target, Session session, CommandSender staff, Variant variant, double pulse) {
-        return force(target, session, staff, variant, pulse, 1);
-    }
-
-    /** As {@link #force}, a pulse held for {@code ticks} server ticks (1 to {@value #MAX_PULSE_TICKS}). */
     String force(Player target, Session session, CommandSender staff, Variant variant, double pulse, int ticks) {
         levels.remove(target.getUniqueId());
         if (ticks > 1) {

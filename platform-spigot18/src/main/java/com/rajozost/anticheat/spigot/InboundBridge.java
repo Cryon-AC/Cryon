@@ -43,7 +43,7 @@ import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
-import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
+import com.rajozost.anticheat.core.check.scaffold.ClickedBlocks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 import java.util.ArrayList;
@@ -620,7 +620,7 @@ final class InboundBridge implements PacketListener {
                             || engine.mayBreakAtOnce((org.bukkit.entity.Player) player,
                                     session.context().hand().heldSlot(), state, hasteLevel(session),
                                     session.context().protocol());
-                    if (state >= 0 && ScaffoldChecks.unpickable(state >>> 4)
+                    if (state >= 0 && ClickedBlocks.unpickable(state >>> 4)
                             && session.check(NukerChecks.class) != null) {
                         // NukerB: the server has no block there; before blockDug marks it, whether the client had one.
                         Vector3i p = dig.getBlockPosition();

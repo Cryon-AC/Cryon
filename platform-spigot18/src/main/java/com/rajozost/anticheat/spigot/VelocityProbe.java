@@ -26,7 +26,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Velocity probe ({@code velocity-probe.enabled}, default off): now and then a player standing in open air, out of
@@ -51,7 +50,6 @@ final class VelocityProbe implements Listener {
     private final CheckService checks;
     private final Map<UUID, Long> lastCombat = new ConcurrentHashMap<>();
     private final Map<UUID, Long> nextProbe = new ConcurrentHashMap<>();
-    private final AtomicLong sent = new AtomicLong();
     private BukkitTask task;
 
     VelocityProbe(JavaPlugin plugin, SessionRegistry sessions, CheckService checks) {
@@ -69,11 +67,6 @@ final class VelocityProbe implements Listener {
         if (task != null) {
             task.cancel();
         }
-    }
-
-    /** Probes sent since start. */
-    long sent() {
-        return sent.get();
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -113,7 +106,6 @@ final class VelocityProbe implements Listener {
             }
             nextProbe.put(id, now + randomised(interval));
             player.setVelocity(new Vector(0.0D, vertical, 0.0D));
-            sent.incrementAndGet();
         }
     }
 
@@ -138,7 +130,6 @@ final class VelocityProbe implements Listener {
         long takenBefore = prediction.knockbacksTaken();
         double vertical = checks.settings().velocityProbeVertical();
         player.setVelocity(new Vector(0.0D, vertical, 0.0D));
-        sent.incrementAndGet();
         String name = player.getName();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             long failed = prediction.failures() - failuresBefore;

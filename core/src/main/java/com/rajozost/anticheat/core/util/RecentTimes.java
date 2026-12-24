@@ -85,8 +85,4 @@ public final class RecentTimes {
         }
         return -1L;
     }
-
-    public void clear() {
-        added = 0L;
-    }
 }

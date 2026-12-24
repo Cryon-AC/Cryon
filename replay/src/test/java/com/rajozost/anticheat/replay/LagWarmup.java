@@ -2,9 +2,6 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 
 import java.io.IOException;
@@ -12,7 +9,6 @@ import java.io.InputStream;
 import java.lang.reflect.Proxy;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.function.Supplier;
 
 /**
  * Replays a trace into the lag checks alone after {@code seconds} of the player walking around alone on a clean line
@@ -25,17 +21,7 @@ final class LagWarmup {
     private LagWarmup() {
     }
 
-    static LagChecks replay(Callable<InputStream> trace, Supplier<CheckConfig> cfg, ViolationSink sink, long seconds)
-            throws Exception {
-        LagChecks[] lag = new LagChecks[1];
-        replay(trace, seconds, ctx -> {
-            lag[0] = new LagChecks(cfg, sink);
-            ctx.addListeners(lag[0]);
-        });
-        return lag[0];
-    }
-
-    /** As above, with whatever {@code attach} adds to the player's context before the warm-up starts. */
+    /** Replays {@code trace} with whatever {@code attach} adds to the player's context before the warm-up starts. */
     static void replay(Callable<InputStream> trace, long seconds, java.util.function.Consumer<PlayerContext> attach)
             throws Exception {
         long[] first = {-1};

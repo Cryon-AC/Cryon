@@ -80,10 +80,6 @@ public final class TraceWriter extends TraceRecords implements Closeable {
         return scrub.length == 0 ? detail : scrub(detail, scrub);
     }
 
-    public void flush() throws IOException {
-        out.flush();
-    }
-
     @Override
     public void close() throws IOException {
         out.writeByte(TraceFormat.TYPE_END);

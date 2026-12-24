@@ -178,10 +178,6 @@ public final class HumanHand {
         this.rnd = rnd;
     }
 
-    public Skill skill() {
-        return s;
-    }
-
     /** Forgets the target's past directions and any movement under way (a new fight, a teleport). */
     public void reset() {
         histSize = 0;

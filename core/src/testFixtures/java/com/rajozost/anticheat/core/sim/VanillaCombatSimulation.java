@@ -802,11 +802,9 @@ public final class VanillaCombatSimulation {
     private double bankedEyeX;
     private double bankedEyeY;
     private double bankedEyeZ;
-    private long bankedAttacks;
     /** The player neither moves nor turns before this client tick (idle stretch). */
     private long idleUntilTick;
     private long idleSkips;
-    private long skippedOnPurpose;
     private long spearHits;
     private double farthestSpearHit;
     private double cVx;
@@ -827,16 +825,6 @@ public final class VanillaCombatSimulation {
     /** The farthest hit point of those from the eye. */
     public double farthestSpearHit() {
         return farthestSpearHit;
-    }
-
-    /** Attacks a {@link Config#flyingHoldBank} cheat sent at the end of a hold. */
-    public long bankedAttacks() {
-        return bankedAttacks;
-    }
-
-    /** Ticks the {@link Config#skipEvery} cheat left out. */
-    public long skippedOnPurpose() {
-        return skippedOnPurpose;
     }
 
     private void aim() {
@@ -1130,7 +1118,6 @@ public final class VanillaCombatSimulation {
         if (cfg.skipEvery > 0 && clientTick % cfg.skipEvery == 0 && Protocols.skipsTicks(cfg.protocol, cfg.tickEnd)) {
             // The cheat leaves this tick's packet out; the next one carries its movement and rotation.
             positionTicks++;
-            skippedOnPurpose++;
             return;
         }
         if (sendPos || sendLook || !Protocols.skipsTicks(cfg.protocol, cfg.tickEnd)) {
@@ -1173,7 +1160,6 @@ public final class VanillaCombatSimulation {
             attacks.add(new TrueAttack(bankedTick,
                     Intersections.pointDistance(bankedEyeX, bankedEyeY, bankedEyeZ, now), bankedEyeX,
                     bankedEyeY - eyeHeight(), bankedEyeZ, view.x, view.y, view.z));
-            bankedAttacks++;
             toServerAt(frameTime, (s, n) -> s.clientSwing(n));
             toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
         }

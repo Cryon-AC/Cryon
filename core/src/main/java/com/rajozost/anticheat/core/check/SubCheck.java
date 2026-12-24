@@ -39,11 +39,6 @@ public final class SubCheck {
         this.sink = sink;
     }
 
-    /** One sub-check per type, in order. */
-    public static SubCheck[] of(CheckType... types) {
-        return of(null, null, types);
-    }
-
     static SubCheck[] of(Supplier<CheckConfig> config, ViolationSink sink, CheckType... types) {
         SubCheck[] checks = new SubCheck[types.length];
         for (int i = 0; i < types.length; i++) {

@@ -38,12 +38,6 @@ public final class SkipClock {
     /** The earliest time (server nanos) the last counted tick can have run. */
     private double time = Double.NEGATIVE_INFINITY;
 
-    /** Nothing taken: the window's anchors alone count. */
-    public void clear() {
-        clock = Double.NEGATIVE_INFINITY;
-        time = Double.NEGATIVE_INFINITY;
-    }
-
     /** In a tick listener: the most skipped ticks still left for the span the flying packet at {@code nanos} closed. */
     public int most(PlayerContext player, long nanos) {
         SkippedTicks ticks = player.spans().skippedTicks();

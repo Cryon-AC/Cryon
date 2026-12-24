@@ -119,7 +119,6 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     private long evidenceTick;
     private String evidence;
     private boolean counted;
-    private long unattached;
     private long lastJudgedAttack = Long.MIN_VALUE / 2;
 
     // D.
@@ -347,9 +346,7 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         if (tick - evidenceTick <= ATTACK_WINDOW_TICKS) {
             return;
         }
-        if (evidenceTick - lastJudgedAttack > ATTACK_WINDOW_TICKS) {
-            unattached++;
-        } else if (!counted) {
+        if (evidenceTick - lastJudgedAttack <= ATTACK_WINDOW_TICKS && !counted) {
             judge(player, D, 2.0D, 1.0D, evidence);
             counted = true;
         }
@@ -602,11 +599,6 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
             return;
         }
         checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
-    }
-
-    /** CriticalsD evidence with no attack near it (not judged). */
-    public long unattached() {
-        return unattached;
     }
 
     /** Air phases with an attack measured by CriticalsC. */

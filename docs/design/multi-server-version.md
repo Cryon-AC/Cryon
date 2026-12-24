@@ -107,7 +107,7 @@ engine owns an index table per release.
 ### 2.3 Blocks, items, entities in the core
 
 - **Blocks.** Every block in the core is the 1.8 state `id << 4 | data` (`BlockStates`, `BlockShapes`, `RayShapes`,
-  `BlockHardness`, `LegacyBlocks`, `ModernBlocks`, `ScaffoldChecks.unpickable`, `ClickEffects`, the trace records).
+  `BlockHardness`, `LegacyBlocks`, `ModernBlocks`, `ClickedBlocks.unpickable`, `ClickEffects`, the trace records).
   `BlockStates.either` packs a second state in bits 16-27, so states are 12 bits.
 - **Items.** Item ids are 1.8 ids (`clientClickedItem`, `traceUsedItem`, `DigTargets`, `ItemUseKinds`;
   `getId(ClientVersion.V_1_8)` in the bridges).

@@ -87,19 +87,6 @@ class IntersectionsTest {
         assertEquals(0.0, Intersections.requiredExpansion(0, 1, -3, 0, 0, 1, box, 3.0, 1e-6, scratch));
     }
 
-    @Test
-    void requiredExpansionWithinFindsSmallestBoxEnteredInReach() {
-        Aabb scratch = new Aabb();
-        double entry = Intersections.rayEntryDistance(0, 1, -3.5, 0, 0, 1, box);
-        // Head-on: growing the box by e moves the entry e closer.
-        double e = Intersections.requiredExpansionWithin(0, 1, -3.5, 0, 0, 1, box, entry - 0.07, 3.0, 1e-6, scratch);
-        assertEquals(0.07, e, 1e-5);
-        assertEquals(0.0, Intersections.requiredExpansionWithin(0, 1, -3.5, 0, 0, 1, box, entry, 3.0, 1e-6, scratch));
-        // A ray that misses needs at least what it takes to hit at all.
-        double hit = Intersections.requiredExpansion(0.65, 1, -3, 0, 0, 1, box, 3.0, 1e-6, scratch);
-        assertTrue(Intersections.requiredExpansionWithin(0.65, 1, -3, 0, 0, 1, box, 3.0, 3.0, 1e-6, scratch) >= hit);
-    }
-
     private boolean isOnSurface(double x, double y, double z) {
         double eps = 1e-6;
         return x >= box.minX - eps && x <= box.maxX + eps && y >= box.minY - eps && y <= box.maxY + eps

@@ -2,8 +2,9 @@
 
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
-Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `Clicks.leftClicksThisTick()`
-(`LeftClicks`).
+Code: `core/.../check/autoclicker/`; clicks are counted in `Clicks.leftClicksThisTick()` (`LeftClicks`).
+`AutoClickerChecks` turns them into rates (A, C: `ClickRate`) and gaps in ticks (`ClickInterval`), which every other rule
+gets: B `RhythmRule`, D, E and G `EvenRules` (one window of 100 gaps), H `BoundRule`, I `HeldRule`, J `ShelfRule`.
 
 ## What counts as a click
 

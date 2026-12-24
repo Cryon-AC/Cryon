@@ -256,15 +256,6 @@ public final class GrimReference extends NoOpConnectionEvents {
         }
     }
 
-    /** Number of alerts raised (first alert per group). */
-    public int alerts() {
-        int n = 0;
-        for (Flag f : flags) {
-            n += f.alert ? 1 : 0;
-        }
-        return n;
-    }
-
     /** Checks whose group alerted, as "Check" names of the alerting flags. */
     public TreeMap<String, Integer> alertingChecks() {
         TreeMap<String, Integer> out = new TreeMap<>();
@@ -274,11 +265,6 @@ public final class GrimReference extends NoOpConnectionEvents {
             }
         }
         return out;
-    }
-
-    /** The largest reach measured on any hit (NaN without a measured hit). */
-    public double maxReach() {
-        return reach.maxMeasured;
     }
 
     private boolean active(long nanos) {

@@ -127,35 +127,6 @@ public final class Intersections {
     }
 
     /**
-     * Smallest uniform expansion of {@code box} for which the ray enters it within {@code maxDistance}, found by
-     * bisection to {@code precision}. Returns 0 when it already does, and {@code maxExpansion} when even that expansion
-     * does not. Growing a box only moves the entry point closer, so the predicate is monotone. {@code scratch} is
-     * overwritten.
-     */
-    public static double requiredExpansionWithin(double ox, double oy, double oz,
-                                                 double dx, double dy, double dz,
-                                                 Aabb box, double maxDistance, double maxExpansion, double precision,
-                                                 Aabb scratch) {
-        if (rayEntryDistance(ox, oy, oz, dx, dy, dz, box) <= maxDistance) {
-            return 0.0D;
-        }
-        if (rayEntryDistance(ox, oy, oz, dx, dy, dz, scratch.copyFrom(box).expand(maxExpansion)) > maxDistance) {
-            return maxExpansion;
-        }
-        double lo = 0.0D;
-        double hi = maxExpansion;
-        while (hi - lo > precision) {
-            double mid = (lo + hi) * 0.5D;
-            if (rayEntryDistance(ox, oy, oz, dx, dy, dz, scratch.copyFrom(box).expand(mid)) > maxDistance) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        return hi;
-    }
-
-    /**
      * Distance along a ray from {@code (ox, oy, oz)} with direction {@code (dx, dy, dz)} (as {@link #rayEntryDistance})
      * to where it enters {@code box} grown by a ball of radius {@code r}: every point within {@code r} of the box. This
      * is the exact union, over every origin within {@code r} of the given one, of the ray's entry into {@code box}
