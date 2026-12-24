@@ -217,7 +217,8 @@ while the world still holds that state.
   for every player near it, so a BedWars or bridge fight was hardly judged. The event keeps the other state the
   client may still hold (air under the placed block, the block before the break); `BlockSync.otherChange` gives the
   block `OR_AIR` (whichever is not air) until the client has answered a transaction after the block change sent to it,
-  then the world's state. Unknown as before: a second change in the window, a change between two non-air states
+  then the world's state. From 2026-12-24 the answer also ends it for blocks changed several times (#557). Unknown
+  as before, until that answer: a second change in the window, a change between two non-air states
   (ice to water), a different state sent, a ghost, any own click, dig or placement on the block, explosions, pistons
   and other block events.
   From 2026-12-20 also the blocks a click changes on the client itself (`BlockSync` activation, issue #89).

@@ -655,12 +655,29 @@ public final class BlockSync {
             return world;
         }
         timed = true;
-        // Chunk data sent after it may have carried another state.
-        if (!unsettled.predicts() && b.answered(world, ackedSequence, tickNanos)
-                && chunks.sentBefore(x, z, b.seq, false)) {
+        if (answered(b, x, z, world, ackedSequence, tickNanos)) {
             return world;
         }
         return unsettled.state(b, world, startBreaks, ackedSequence, now, tickNanos);
+    }
+
+    /**
+     * True if a tick that had answered {@code ackedSequence} and arrived at {@code tickNanos} had handled the block's
+     * last change, a write of {@code world}: whoever changed it, and however often, the client held that.
+     */
+    public synchronized boolean answered(int x, int y, int z, int world, long ackedSequence, long now,
+            long tickNanos) {
+        if (!chunks.has(x, z, ackedSequence) || records.lost(ackedSequence, now) || ghost(x, y, z)) {
+            return false;
+        }
+        BlockRecord b = records.get(x, y, z);
+        return b != null && answered(b, x, z, world, ackedSequence, tickNanos);
+    }
+
+    /** Chunk data sent after the write may have carried another state. */
+    private boolean answered(BlockRecord b, int x, int z, int world, long ackedSequence, long tickNanos) {
+        return !unsettled.predicts() && b.answered(world, ackedSequence, tickNanos)
+                && chunks.sentBefore(x, z, b.seq, false);
     }
 
     /** Whether a {@code C07} start may break a block at once on this client. */
