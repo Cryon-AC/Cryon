@@ -254,9 +254,9 @@ final class CheckRegistry {
         // taken for stalls, bursts or slowed ticks; 1.19.4+ keep-alive answers held behind a frozen window are not
         // taken for PingSpoof. In the same order as for a 1.8 client below. Only flags (punish).
         CombatChecks checks = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink)));
-        session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
         if (session.protocol() == Protocols.UNKNOWN) {
             // No release's rules to follow: the version branches below would take it for 1.8.
+            session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
             session.context().addAttackListener(checks);
             return;
         }

@@ -86,7 +86,7 @@ final class ContextListeners {
 
         void addIfOne(Object listener) {
             if (type.isInstance(listener)) {
-                add(type.cast(listener));
+                addIfAbsent(type.cast(listener));
             }
         }
     }
@@ -97,7 +97,7 @@ final class ContextListeners {
         return list;
     }
 
-    /** Adds {@code listener} to the list of every listener interface it implements. */
+    /** Adds {@code listener} to the list of every listener interface it implements, once. */
     void addAll(Object listener) {
         for (Listeners<?> list : all) {
             list.addIfOne(listener);
