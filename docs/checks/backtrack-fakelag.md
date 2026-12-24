@@ -64,6 +64,17 @@ a player who fights from the first second with a fixed delay is judged at the 6t
 with vanilla-like KB (alfa, 59 s) is now confirmed after 12 s instead of 30 s (27 / 26 failures instead of 7 / 6);
 Drip LagRange 302 also fails BacktrackA (40 / 39, a cheat trace). Every legit trace: still 0.
 
+**Long holds and shared lines (BacktrackA, 2026-12-24).** The line remembers 128 attacks (before 16): a hold longer
+than 16 attacks could not find the attack it began with, counted as calm and raised the player's calm rate. And with 10 s
+or more of calm time a row of equal holds is now also judged by chance, against 1.5 times the calm rate, as other holds
+are against 3 times theirs. A video stream or an upload on the same router fills the queue to the same depth chunk after
+chunk, so its holds are equal, but it comes in calm play as often as in fights.
+
+| Simulated, 4 seeds a setting | Before | Now |
+|---|---|---|
+| Legit, a stream on the same line, 20 and 100 ms, fights with calm play between: settings with a flag | 1 of 32 | 0 |
+| Backtrack that opens for 70-230 ms every 3 s, fights of 3 minutes, 20 ms: runs with a BacktrackA flag | 0 of 16 | 16 |
+
 Every judged combat hold fails. Each failure adds `1 + min(1, excess / 200 ms)` to the buffer, each client tick
 removes `decay` (0.002, so 0.04 per second), and a failure that leaves the buffer at or above `threshold` (2.5) is
 confirmed. Every failure is reported.

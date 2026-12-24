@@ -88,8 +88,9 @@ final class FightHolds {
 
     /**
      * True after {@code recent} combat holds if this player holds packets clearly more often while fighting than out of
-     * combat: more than chance would give a line that held {@link #ratio} times as often as in calm play. {@code steady}
-     * holds need no calm time of their own, the prior alone stands in for a player who fights from the first second.
+     * combat: more than chance would give a line that held {@link #ratio} times as often as in calm play, or
+     * {@value InboundHolds#STEADY_RATIO} times for {@code steady} holds. Those need no calm time of their own: without it
+     * the prior alone stands in for a player who fights from the first second.
      */
     boolean tooOften(int recent, boolean steady) {
         if (recent < HOLDS_TO_FAIL || !steady && calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
@@ -98,7 +99,9 @@ final class FightHolds {
         double calmRate = (calmHolds + CALM_PRIOR_HOLDS)
                 / (calmSeconds + (steady ? InboundHolds.STEADY_PRIOR_SECONDS : CALM_PRIOR_SECONDS));
         double usual = calmRate * combatSeconds;
-        return steady ? combatHolds >= InboundHolds.STEADY_RATIO * usual
-                : Chance.poisson(Math.round(combatHolds), ratio * usual) < CHANCE;
+        if (steady && calmSeconds < MIN_CALM_SECONDS) {
+            return combatHolds >= InboundHolds.STEADY_RATIO * usual;
+        }
+        return Chance.poisson(Math.round(combatHolds), (steady ? InboundHolds.STEADY_RATIO : ratio) * usual) < CHANCE;
     }
 }
