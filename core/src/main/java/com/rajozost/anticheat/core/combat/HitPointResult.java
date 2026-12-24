@@ -26,7 +26,7 @@ public final class HitPointResult {
      */
     public double movedBox;
     /**
-     * ReachC's distance beyond reach, judged when the click arrived ({@code AttackQueue.interactExcessNow}); NaN when it
+     * ReachC's distance beyond reach, judged when the click arrived ({@code PickBounds.interactExcess}); NaN when it
      * could not be judged then.
      */
     public double arrivalReachExcess = Double.NaN;

@@ -201,7 +201,7 @@ class TrackedPlayerTest {
         assertEquals(2, p.branchCount());
         p.onRelativeMove(96, 0, 0, 3);
         double[] out = new double[64];
-        int n = p.freshView(4, 2, true, out, 0, 16);
+        int n = p.freshView(4, 2, true, out, 16);
         assertTrue(n > 0);
         // Any point between the branches and the first fresh target (4.0) lies within some point's radius.
         for (double x = 0.0D; x <= 4.0D; x += 0.05D) {
@@ -227,7 +227,7 @@ class TrackedPlayerTest {
                 p.onRelativeMove(16, 0, 0, 2 + i);
             }
             double[] out = new double[4 * max];
-            int n = p.freshView(40, 2, true, out, 0, max);
+            int n = p.freshView(40, 2, true, out, max);
             assertTrue(n > 0 && n <= max, "max " + max + " n " + n);
             for (double x = 0.0D; x <= 16.0D; x += 0.05D) {
                 boolean covered = false;

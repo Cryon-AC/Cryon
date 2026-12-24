@@ -64,7 +64,7 @@ final class RidingReach {
 
     /**
      * Lower bound on the distance from the attacker's eye to {@code target} ({@code targetId}) for the tick being
-     * resolved (before the entities move), or NaN when it cannot be bounded. Call after {@code AttackQueue.pose()}.
+     * resolved (before the entities move), or NaN when it cannot be bounded. Call after {@link Attacker#pose}.
      */
     double distance(int targetId, TrackedPlayer target) {
         if (owner.protocol() != PROTOCOL_1_8 || !self.hasPosition()) {

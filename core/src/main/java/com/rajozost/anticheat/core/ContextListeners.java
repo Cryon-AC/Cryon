@@ -26,6 +26,8 @@ import com.rajozost.anticheat.core.PlayerEvents.VehicleListener;
 import com.rajozost.anticheat.core.PlayerEvents.WindowListener;
 import com.rajozost.anticheat.core.PlayerEvents.FlagCause;
 import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.combat.HitPointResult;
 import com.rajozost.anticheat.core.perf.Perf;
 
 import java.util.ArrayList;
@@ -202,13 +204,7 @@ final class ContextListeners {
     }
 
     void onInteract(long nanos, int entityId, boolean at, float x, float y, float z) {
-        for (InteractListener listener : interact) {
-            try {
-                listener.onInteract(player, nanos, entityId, at, x, y, z);
-            } catch (Throwable failure) {
-                ListenerFailures.failed(listener, failure);
-            }
-        }
+        each(interact, l -> l.onInteract(player, nanos, entityId, at, x, y, z));
     }
 
     void onRidingJump(long nanos, int boost) {
@@ -448,17 +444,38 @@ final class ContextListeners {
         ConcurrentHashMap<Class<?>, LongAdder[]> perf = Perf.detail();
         for (TickListener listener : tick) {
             try {
-                if (perf == null) {
-                    listener.onClientTick(player, nanos);
-                } else {
-                    long start = System.nanoTime();
-                    listener.onClientTick(player, nanos);
+                long start = perf == null ? 0L : System.nanoTime();
+                listener.onClientTick(player, nanos);
+                if (perf != null) {
                     Perf.detail(perf, listener.getClass(), System.nanoTime() - start);
                 }
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
         }
+    }
+
+    /** A resolved attack, measured as a tick; a mob's is UNKNOWN_TARGET to every listener that does not judge mobs. */
+    void onAttack(AttackResult r) {
+        ConcurrentHashMap<Class<?>, LongAdder[]> perf = Perf.detail();
+        AttackResult.Status status = r.status;
+        for (AttackListener listener : attack) {
+            try {
+                r.status = !r.mob || listener.acceptsMobs() ? status : AttackResult.Status.UNKNOWN_TARGET;
+                long start = perf == null ? 0L : System.nanoTime();
+                listener.onAttack(player, r);
+                if (perf != null) {
+                    Perf.detail(perf, listener.getClass(), System.nanoTime() - start);
+                }
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    /** A right click's hit point, at the end of its tick. */
+    void onHitPoint(HitPointResult r) {
+        each(interact, l -> l.onHitPoint(player, r));
     }
 
     /** A tracked player moved. Indexed: the most frequent event, so it takes no iterator. */

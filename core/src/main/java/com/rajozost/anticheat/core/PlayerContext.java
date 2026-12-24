@@ -179,13 +179,13 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         order.deadAction(WORLD_INTERACT);
         if (skipsTicks()) {
             // The click's pick came after the ticks the client may have run since its last flying packet: the entities
-            // take them first, as for an attack judged at arrival (AttackQueue.judgeUnaimed); not an anchor, the next
+            // take them first, as for an attack judged at arrival (AttackQueue.enqueue); not an anchor, the next
             // flying packet counts this span again.
             spans.coverSkippedTicksUntil(nanos);
         }
-        lastInteractExcess = attacks.interactExcessNow(entityId, at, x, y, z);
+        lastInteractExcess = attacks.bounds.interactExcess(entityId, at, x, y, z);
         lastInteractQueued = at && !legacyClient()
-                && attacks.enqueueHitPoint(entityId, x, y, z, lastInteractExcess);
+                && attacks.hitPoints.add(entityId, x, y, z, lastInteractExcess);
         listeners.onInteract(nanos, entityId, at, x, y, z);
         world.removedTarget(entityId, false, nanos);
     }
@@ -331,8 +331,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         spans.onMove(hasPos, x, z);
         // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
         clickPickedProbe = pickProbe >= 0 && clicks.clicksThisTick() > 0 && digs.ticksSinceDig() > 0
-                && attacks.certainlyPicked(pickProbe, tickYaw, tickPitch, spans.oneTick());
-        attacks.onTick(nanos);
+                && attacks.bounds.certainlyPicked(pickProbe, tickYaw, tickPitch, spans.oneTick());
+        attacks.held.onTick(nanos);
         // The fireballs as the frame's packets left them (before its ticks), for this tick's mouse-over.
         fireballs().beforePick(latency.ackedSequence(), spans.covered(), skipAllowance);
         attacks.resolve(tickYaw, tickPitch, spans.oneTick());
@@ -343,7 +343,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         } else if (skipsTicks()) {
             world.tick();
         } else {
-            world.tick(attacks.freshSeqAtTick(nanos));
+            world.tick(attacks.held.freshSeqAtTick(nanos));
         }
         riding().onTick(latency.ackedSequence());
         spans.entitiesTicked();
@@ -406,7 +406,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         if (mob != null) {
             mob.onAttacked();
         }
-        lastAttackPointExcess = attacks.pointExcessNow(entityId);
+        lastAttackPointExcess = attacks.bounds.attackExcess(entityId);
         order.worldAction(WORLD_ATTACK);
         boolean swingsAfter = Protocols.swingsAfterAttack(protocol);
         boolean swung = clicks.attack(swingsAfter);
@@ -419,7 +419,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             clicks.unswungAttack();
         }
         if (skipsTicks() && attacks.full()) {
-            // Judged now, beyond what the span holds (AttackQueue.judgeUnaimed): the entities first take the ticks the
+            // Judged now, beyond what the span holds (AttackQueue.enqueue): the entities first take the ticks the
             // client may have run since its last flying packet, as at a use; the next one counts this span again.
             spans.coverSkippedTicksUntil(nanos);
         }
@@ -592,7 +592,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             listeners.onTransactionAnomaly(anomaly, actionId, nanos);
         }
         if (latency.ackedSequence() != ackedBefore) {
-            attacks.onAnswer(latency.lastRttNanos(), nanos);
+            attacks.held.onAnswer(latency.lastRttNanos(), nanos);
             listeners.onTransactionAck(latency.ackedSequence(), latency.lastRttNanos(), nanos);
         }
         long later = latency.ignoredKeepAlive();
@@ -629,7 +629,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void clientKeepAlive(long nanos, long id) {
-        attacks.onUplinkPacket(nanos);
+        attacks.held.onUplinkPacket(nanos);
         long rtt = latency.onKeepAliveAck(id, nanos);
         if (rtt >= 0) {
             listeners.onKeepAliveAck(rtt, nanos);
@@ -766,7 +766,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             spans.versionChanged();
         }
         self.setLegacyEye(legacyClient());
-        attacks.setVersion(protocol, tickEnd, serverProtocol);
+        attacks.attacker.setVersion(protocol, tickEnd, serverProtocol);
         charge.teleportAborts(Protocols.teleportAbortsDig(protocol));
         world.setVersion(protocol, serverProtocol);
     }
@@ -774,7 +774,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientTickEnd(long nanos) {
         tickEnd = true;
-        attacks.setVersion(protocol, true, serverProtocol);
+        attacks.attacker.setVersion(protocol, true, serverProtocol);
     }
 
     @Override
@@ -1164,7 +1164,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
-        world.attach(entityId, vehicleId, attacks);
+        world.attach(entityId, vehicleId, attacks.riding);
         if (modernSelf != null && entityId == selfEntityId && vehicleId != -1) {
             // Boarding a boat turns the player to its bow (ClientPacketListener.handleSetEntityPassengersPacket).
             recordServerRotation();
@@ -1383,7 +1383,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void traceUsedItem(long nanos, int itemId, int data) {
         hand.nextItem(itemId, data);
         if (itemId == ITEM_SPEAR && Protocols.picksWithItemRange(protocol)) {
-            attacks.spear();
+            attacks.attacker.spear();
         }
     }
 
@@ -1620,7 +1620,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
      * -1 while fewer than 10 of the last 60 seconds were calm. Network thread.
      */
     public long calmAllowanceNanos(long nanos, long floor) {
-        return attacks.calmAllowanceNanos(nanos, floor);
+        return attacks.held.calmAllowanceNanos(nanos, floor);
     }
 
     /**
@@ -1836,7 +1836,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
      * release's pick border and every candidate of the target; the target must not be degraded.
      */
     public double maxPointDistance(TrackedPlayer target) {
-        return attacks.maxPointDistance(target);
+        return attacks.bounds.maxPointDistance(target);
     }
 
     /** Teleports the client processed without the exact vanilla answer (a protocol anomaly). */

@@ -950,8 +950,8 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     /** Where a client with every update before {@code freshSeq} could show this entity ({@link FreshView#points}). */
-    public int freshView(long freshSeq, long oldSeq, boolean withBranches, double[] out, int offset, int max) {
-        return FreshView.points(this, freshSeq, oldSeq, withBranches, out, offset, max);
+    public int freshView(long freshSeq, long oldSeq, boolean withBranches, double[] out, int max) {
+        return FreshView.points(this, freshSeq, oldSeq, withBranches, out, max);
     }
 
     /** Half width of the box ({@code Entity.setPosition}): 0.3 for a player, the mob's own otherwise. */

@@ -910,8 +910,8 @@ public final class AttackGeometry {
     }
 
     /** As above, for a target whose box has this half width and height (a mob's, {@code MobSizes}). */
-    public double rayDistanceToPoints(PickView view, double[] points, int offset, int count,
-                                      double halfWidth, double height) {
+    public double rayDistanceToPoints(PickView view, double[] points, int count, double halfWidth,
+                                      double height) {
         double slack = omissionSlack(view.exact);
         double expansion = border + slack + REACH_SLACK;
         int lookCount = looks.of(view, idleTicks);
@@ -921,7 +921,7 @@ public final class AttackGeometry {
             double ey = view.y + eyeHeights[e];
             for (int l = 0; l < lookCount; l++) {
                 for (int i = 0; i < count; i++) {
-                    int o = offset + 4 * i;
+                    int o = 4 * i;
                     double d;
                     if (looks.item[l]) {
                         tight.set(points[o] - halfWidth, points[o + 1], points[o + 2] - halfWidth,
@@ -946,12 +946,12 @@ public final class AttackGeometry {
     }
 
     /** As above, for a target whose box has this half width and height. */
-    public double pointDistanceToPoints(PickView view, double[] points, int offset, int count,
-                                        double halfWidth, double height) {
+    public double pointDistanceToPoints(PickView view, double[] points, int count, double halfWidth,
+                                        double height) {
         int eyeCount = eyes(view);
         double best = Double.POSITIVE_INFINITY;
         for (int i = 0; i < count; i++) {
-            int o = offset + 4 * i;
+            int o = 4 * i;
             tight.set(points[o] - halfWidth, points[o + 1], points[o + 2] - halfWidth, points[o] + halfWidth,
                     points[o + 1] + height, points[o + 2] + halfWidth).expand(points[o + 3] + border);
             best = Math.min(best, nearestEye(view, eyeCount));

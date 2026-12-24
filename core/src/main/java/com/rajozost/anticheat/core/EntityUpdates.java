@@ -285,7 +285,7 @@ final class EntityUpdates {
     }
 
     /** {@code S1B}; {@code vehicleId} -1 when it only gets off. */
-    void attach(int entityId, int vehicleId, AttackQueue attacks) {
+    void attach(int entityId, int vehicleId, RidingReach seats) {
         int from = riding.vehicle(entityId);
         riding.onAttach(entityId, vehicleId, latency.sentSequence(), player.pickAcked());
         if (vehicleId != -1 || from == -1) {
@@ -295,7 +295,7 @@ final class EntityUpdates {
         // of the rider's own updates (none came while it rode): the rider is judged on that box and its old place
         // until its next updates are interpolated.
         TrackedPlayer rider = trackedEntity(entityId);
-        if (rider != null && attacks.dismountBox(from, dismountScratch)) {
+        if (rider != null && seats.dismountBox(from, dismountScratch)) {
             rider.seatWithin(dismountScratch);
         } else if (rider != null) {
             // A boat, a minecart, a seat of armor stands: no model of where it is.
@@ -336,7 +336,7 @@ final class EntityUpdates {
         return self.hasPosition() ? self.z() : Double.NaN;
     }
 
-    /** The client's tick, with {@code fresh} ({@link AttackQueue#freshSeqAtTick}) the oldest update it must show. */
+    /** The client's tick, with {@code fresh} ({@link HeldAnswers#freshSeqAtTick}) the oldest update it must show. */
     void tick(long fresh) {
         entities.tick(latency.ackedSequence(), viewerX(), viewerZ(), fresh);
         mobs.tick(latency.ackedSequence(), viewerX(), viewerZ(), fresh);

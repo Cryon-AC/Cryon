@@ -1,0 +1,177 @@
+package com.rajozost.anticheat.core;
+
+import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.combat.PickView;
+import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.ModernSelf;
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.MobHulls;
+import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.version.Protocols;
+
+/** The client as the one who aims: its eye, look, pose, reach and item, for the {@link AttackGeometry} of its picks. */
+final class Attacker {
+
+    /** A modern server refuses an attack on a box farther than the reach plus this ({@code handleInteract}). */
+    private static final double SERVER_REACH_BUFFER = 3.0D;
+
+    final AttackGeometry geometry = new AttackGeometry();
+    private final PlayerContext owner;
+    private final SelfState self;
+    private final GameModeTracker gameMode;
+    private final PickView view = new PickView();
+    /** The rotation of the flying packet that ends the tick being judged. */
+    private float yaw;
+    private float pitch;
+    private boolean spear;
+    /**
+     * A 1.9+ client: its eye at an attack is the one of the sneak state it last sent. It sends every change in the tick
+     * that made it, after that tick's attacks (the pose follows in the same tick, docs/CLIENT-1.9.md), and picks the next
+     * tick's target with it. So the state when the attack arrived is certain, and a client that toggles sneaking between
+     * its hits does not get both heights (0.35 apart from 1.14).
+     */
+    private boolean sneakAtArrival;
+    private final double[] hullBox = new double[6];
+    private final double[] eyeHeights = new double[2];
+    private final double[] eyeBox = new double[6];
+
+    Attacker(PlayerContext owner, SelfState self, GameModeTracker gameMode) {
+        this.owner = owner;
+        this.self = self;
+        this.gameMode = gameMode;
+    }
+
+    /** The client's release and whether each of its ticks ends with a flying packet ({@link AttackGeometry#setVersion}). */
+    void setVersion(int protocol, boolean tickEnd, int serverProtocol) {
+        geometry.setVersion(protocol, tickEnd);
+        sneakAtArrival = Protocols.newerThan18(protocol);
+        if (serverProtocol != Protocols.V1_8) {
+            geometry.nativeItems();
+        }
+    }
+
+    /**
+     * A tick to judge ends with the rotation {@code yaw}, {@code pitch}. {@code oneTick}: the span since the previous
+     * flying packet was certainly one tick ({@link AttackGeometry#setSpan}). {@link #endSpan} afterwards.
+     */
+    void startSpan(float yaw, float pitch, boolean oneTick) {
+        this.yaw = yaw;
+        this.pitch = pitch;
+        geometry.setSpan(oneTick);
+        if (!oneTick && owner.answersHideTicks()) {
+            geometry.setHiddenTick();
+        }
+    }
+
+    void endSpan() {
+        geometry.setSpan(false);
+    }
+
+    /**
+     * The pose facts for the geometry: it may sprint (so swim) when sprinting, unknown, or stopped since the last tick
+     * began (the pose follows a tick later), and it may fly with the abilities.
+     */
+    void pose() {
+        boolean low = self.sprinting() || !self.sprintKnown() || self.sprintChangedWithin(1);
+        ModernSelf modern = owner.modernSelf();
+        if (modern != null) {
+            low |= modern.lowPosePossible(owner.latency().sentSequence());
+            geometry.setScale(modern.scale());
+        }
+        geometry.setPose(low, owner.abilities().possiblyMayFly());
+        // A modern server's blocks are not looked up (CombatChecks.onAttack).
+        geometry.setWorldKnown(modern == null);
+    }
+
+    /** As {@link #pose}, without the swimming pose. */
+    void upright() {
+        geometry.setPose(false, owner.abilities().possiblyMayFly());
+    }
+
+    /** Where the client stood for a pick of this tick, with its own sneak state. */
+    PickView eye() {
+        return eye(self.sneaking(), self.eyeHeightUncertain());
+    }
+
+    /** {@link #eye()} at {@code a}, with the sneak state it arrived with if that is certain. */
+    PickView eye(PendingAttack a) {
+        return sneakAtArrival ? eye(a.sneaking, false) : eye();
+    }
+
+    private PickView eye(boolean sneaking, boolean uncertain) {
+        return view.at(self.baseX(), self.baseY(), self.baseZ(), self.positionExact()).sneaking(sneaking, uncertain);
+    }
+
+    /** {@code eye} with the rotations around the flying packet that ends the tick ({@link #startSpan}). */
+    PickView look(PickView eye) {
+        return eye.looking(self.yaw(), self.pitch(), yaw, pitch, self.tickYaw(), self.tickPitch());
+    }
+
+    /** False while no eye or look is known. */
+    boolean placed() {
+        return self.hasPosition() && self.hasLook();
+    }
+
+    /** The client may be in {@code mode} for a pick with everything before {@code processedSeq} processed (-1: acked). */
+    boolean mayBe(int mode, long processedSeq) {
+        return gameMode.possiblyAtPick(mode, owner.legacyClient(), processedSeq);
+    }
+
+    /**
+     * How far the client may hit an entity, for a pick with everything written before transaction {@code processedSeq}
+     * processed (-1: what it answered). 1.8 clients: 6.0 in creative ({@code PlayerControllerMP.extendedReach}), else
+     * 3.0, and ViaVersion gives newer ones the same; a modern server tells the client its reach. A client that holds
+     * its answers keeps no older reach for that (review 2026-12-21).
+     */
+    double reach(long processedSeq) {
+        ModernSelf modern = owner.modernSelf();
+        return modern != null ? modern.entityRange(processedSeq)
+                : mayBe(GameModeTracker.CREATIVE, processedSeq) ? AttackResult.CREATIVE_REACH
+                : AttackResult.SURVIVAL_REACH;
+    }
+
+    /** A spear was in the hand in this tick: its attacks may hit what the spear aimed at ({@code setSpear}). */
+    void spear() {
+        spear = true;
+    }
+
+    void noSpear() {
+        spear = false;
+        geometry.setSpear(0.0D);
+    }
+
+    /**
+     * How far beyond the reach a spear's ray goes, 0 without one in this tick: 4.5 blocks (6.5 in creative) and the
+     * client's motion along it, at most what the last tick moved it and gravity adds. A knockback or teleport that the
+     * position may not show yet can add any motion, up to what the server accepts. Above 0 with a longer reach too.
+     */
+    double spearExtra(double reach, long processedSeq) {
+        if (!spear) {
+            return 0.0D;
+        }
+        double range = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, false, processedSeq) ? 6.5D : 4.5D;
+        return owner.pushMayBeUnseen() ? SERVER_REACH_BUFFER : Math.max(1.0E-9D,
+                Math.min(SERVER_REACH_BUFFER, range - reach + Math.sqrt(self.movedSq()) + 0.08D));
+    }
+
+    /**
+     * ReachB's bound on a mob kept as a box ({@link MobHulls}): from the eye (its sneak state's heights, the omission
+     * slack) to the box of every hitbox the client can show it with, grown by the border.
+     */
+    double hullDistance(MobHulls.Hull hull) {
+        hull.positionBox(hullBox);
+        geometry.eyeRange(self.sneaking(), self.eyeHeightUncertain(), eyeHeights);
+        int protocol = owner.protocol();
+        double w = MobSizes.halfWidth(hull.type, protocol);
+        eyeBox[0] = self.baseX();
+        eyeBox[1] = self.baseY() + eyeHeights[0];
+        eyeBox[2] = self.baseZ();
+        eyeBox[3] = self.baseX();
+        eyeBox[4] = self.baseY() + eyeHeights[1];
+        eyeBox[5] = self.baseZ();
+        return geometry.boxPointDistance(eyeBox, geometry.omissionSlack(self.positionExact()), hullBox[0] - w,
+                hullBox[1], hullBox[2] - w, hullBox[3] + w, hullBox[4] + MobSizes.height(hull.type, protocol),
+                hullBox[5] + w);
+    }
+}
