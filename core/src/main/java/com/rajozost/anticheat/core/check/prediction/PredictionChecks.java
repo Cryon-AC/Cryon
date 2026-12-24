@@ -544,27 +544,13 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             // velocities off the queue (a burst): the ghost applies each one when the client got it.
             run.project(world);
         }
-        while (true) {
-            synchronized (ring.lock) {
-                if (ring.written - ring.read <= TickQueue.LOOKAHEAD) {
-                    break;
-                }
-                reader.load(world);
-                ring.read++;
-            }
+        while (next(world)) {
             setback.tick();
             if (!s.enabled && !ground && !fix.enabled && !critE.enabled) {
                 predictor.forget();
                 continue;
             }
-            long sims = predictor.simulations();
-            predictor.tick(world, tick);
-            sims = predictor.simulations() - sims;
-            if (sims > maxSimulations) {
-                maxSimulations = sims;
-            }
-            velocities.consume();
-            run.recordState();
+            play(world);
             InputRule rule = rules.brokenRule();
             if (fix.enabled) {
                 moveFixTick(fix);
@@ -577,37 +563,64 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             } else if (critE.enabled) {
                 hop.tick(predictor, tick, critE, sink, uuid, name, pingNanos);
             }
-            if (!s.enabled) {
-                continue;
+            if (s.enabled) {
+                judge(s, rule);
             }
-            // Flight is predicted (ClientFlight): PredictionA judges while the player may fly.
-            double excess = predictor.offset() - predictor.tolerance();
-            if (rule != null && !(predictor.judged() && excess > 0.0D)) {
-                judged += predictor.judged() ? 1 : 0;
-                rules.fail(s, rule);
-                continue;
-            }
-            if (!predictor.judged()) {
-                continue;
-            }
-            judged++;
-            if (excess <= 0.0D) {
-                maxPassed = Math.max(maxPassed, predictor.offset());
-                predictionA.pass(s);
-                if (velocities.takenAt == ring.read - 1) {
-                    knockbacksTaken++;
-                    knockbacks.pass(s, KNOCKBACK_PASSES);
-                }
-                continue;
-            }
-            if (excess <= s.margin) {
-                continue;
-            }
-            fail(s, excess);
         }
         if (setback.held && !setback.taken) {
             run.project(world);
             setback.checkWay(serverWorld);
+        }
+    }
+
+    /** Loads the next queued tick into {@link #tick}. False if none is ready ({@link TickQueue#LOOKAHEAD}). */
+    private boolean next(PredictionWorld world) {
+        synchronized (ring.lock) {
+            if (ring.written - ring.read <= TickQueue.LOOKAHEAD) {
+                return false;
+            }
+            reader.load(world);
+            ring.read++;
+            return true;
+        }
+    }
+
+    /** Predicts the loaded tick, and takes the velocity it used off the queue. */
+    private void play(PredictionWorld world) {
+        long sims = predictor.simulations();
+        predictor.tick(world, tick);
+        sims = predictor.simulations() - sims;
+        if (sims > maxSimulations) {
+            maxSimulations = sims;
+        }
+        velocities.consume();
+        run.recordState();
+    }
+
+    /**
+     * PredictionA on the tick just played; {@code rule}: the input rule it broke, or null. Flight is predicted
+     * ({@code ClientFlight}), so it judges while the player may fly.
+     */
+    private void judge(CheckSettings s, InputRule rule) {
+        double excess = predictor.offset() - predictor.tolerance();
+        if (rule != null && !(predictor.judged() && excess > 0.0D)) {
+            judged += predictor.judged() ? 1 : 0;
+            rules.fail(s, rule);
+            return;
+        }
+        if (!predictor.judged()) {
+            return;
+        }
+        judged++;
+        if (excess <= 0.0D) {
+            maxPassed = Math.max(maxPassed, predictor.offset());
+            predictionA.pass(s);
+            if (velocities.takenAt == ring.read - 1) {
+                knockbacksTaken++;
+                knockbacks.pass(s, KNOCKBACK_PASSES);
+            }
+        } else if (excess > s.margin) {
+            fail(s, excess);
         }
     }
 

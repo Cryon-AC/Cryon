@@ -155,6 +155,8 @@ final class SetbackTarget {
      * side of a wall. The server refused the move through it, but had not written its teleport back when the client's
      * next moves were received, so {@code beyond} did not tell: a server freeze, whose moves of seconds are drained at
      * once. The first target is let go within them, and the way back through the wall sets one over there.
+     * Asked here and not where the setback is sent, since the world is this player's only during its drain; it takes a
+     * few dozen block reads when the straight way is free, and only while a target is held.
      */
     void checkWay(PredictionWorld world) {
         if (held && !taken && !beyond && world.serverAt(serverAt)) {

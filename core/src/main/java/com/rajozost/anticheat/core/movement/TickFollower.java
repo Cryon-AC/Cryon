@@ -87,19 +87,8 @@ final class TickFollower {
         // correction aims at the held position), 1.16.2+ also in the air: the motion behind it is not known either.
         boolean maybeEdged = search.trial.edged || t.sneaking && verdict.offset > Margins.LANDED
                 && (search.start.onGround || search.reach.edgeMayHold(w, t));
-        if (landed && (search.trial.ceilingHeld || search.trial.flying
-                && (search.trial.walls.touchesCeiling(w) || search.start.walls.touchesCeiling(w)))) {
-            // Flying against a ceiling (at the start: the vertical move comes first; or at the end): the vertical
-            // motion goes on behind a position that does not show it.
-            client.state.copyFrom(search.trial);
-            client.settle = 0;
-            client.motionSlack =
-                    Math.max(client.motionSlack * Margins.SLACK_DECAY, Math.max(Margins.EDGE_SLACK, 6.0D * t.flySpeed));
-        } else if (landed && maybeEdged) {
-            heldAtEdge(w, t);
-        } else if (landed) {
-            plainLanded = true;
-            landed(w, t);
+        if (landed) {
+            goOn(w, t, maybeEdged);
         } else {
             missed(w, t);
         }
@@ -120,6 +109,33 @@ final class TickFollower {
         client.state.x = t.x;
         client.state.y = t.y;
         client.state.z = t.z;
+        endIn(w, t, landed);
+        client.posSlack = 0.0D;
+        client.sentX = t.x;
+        client.sentY = t.y;
+        client.sentZ = t.z;
+    }
+
+    /** The corrected tick ends where the client did. {@code maybeEdged}: it may have been held at an edge. */
+    private void goOn(BlockStates w, ClientTick t, boolean maybeEdged) {
+        if (search.trial.ceilingHeld || search.trial.flying
+                && (search.trial.walls.touchesCeiling(w) || search.start.walls.touchesCeiling(w))) {
+            // Flying against a ceiling (at the start: the vertical move comes first; or at the end): the vertical
+            // motion goes on behind a position that does not show it.
+            client.state.copyFrom(search.trial);
+            client.settle = 0;
+            client.motionSlack =
+                    Math.max(client.motionSlack * Margins.SLACK_DECAY, Math.max(Margins.EDGE_SLACK, 6.0D * t.flySpeed));
+        } else if (maybeEdged) {
+            heldAtEdge(w, t);
+        } else {
+            plainLanded = true;
+            landed(w, t);
+        }
+    }
+
+    /** The cobweb and the block under the feet where the client ended, which its next tick starts with. */
+    private void endIn(BlockStates w, ClientTick t, boolean landed) {
         if (!landed) {
             // The client's own move ended at the sent position, which decides its cobweb for the next tick.
             int web = client.state.inside.webAt(w);
@@ -145,10 +161,6 @@ final class TickFollower {
             client.webUnsure |= client.state.inside.webAt(w) != 0;
             client.state.flying = chosen.end.flying;
         }
-        client.posSlack = 0.0D;
-        client.sentX = t.x;
-        client.sentY = t.y;
-        client.sentZ = t.z;
     }
 
     /** How far the closest tick ended from the client, and whether it jumped. */
@@ -257,25 +269,9 @@ final class TickFollower {
     private void landed(BlockStates w, ClientTick t) {
         boolean pinned = from.pinned;
         boolean mayFly = t.mayFly();
-        boolean mayJump = from.options.mayJump;
         double dy = t.y - chosen.end.y;
-        if (client.settle < Margins.SETTLED && !pinned && search.trial.onGround != t.onGround
-                && !chosen.end.flying) {
-            // Still learning, and the followed tick ends with the other on-ground than the client's: its
-            // vertical motion may be the wrong one of two that end alike (on slime the client is on the
-            // ground every other tick, after a bounce of 0.0784 or after none).
-            retry.standing(w, t);
-            if (t.onGround && !search.trial.onGround) {
-                if (t.y < search.start.y) {
-                    retry.landing(w, t);
-                } else if (t.y > search.start.y) {
-                    retry.stepUp(w, t);
-                }
-            }
-        }
-        if (client.settle < Margins.SETTLED && !pinned && search.trial.corrY > 0.0D && t.y > search.start.y
-                && !chosen.end.flying) {
-            retry.underCeiling(w, t);
+        if (client.settle < Margins.SETTLED && !pinned && !chosen.end.flying) {
+            retry(w, t);
         }
         // Slime turns a fall around with its whole speed, of which the sent position hides what the floor took
         // (and slows the walk by the speed): not known unless the tick before was followed as well.
@@ -293,36 +289,7 @@ final class TickFollower {
             // Where it started is known to within the slack, so the move is, and the friction takes some of that.
             client.motionSlack = client.posSlack;
         } else {
-            // The start's on-ground (friction, a jump) may still be wrong: the post-move motion is the move
-            // times 0.546 or 0.91, and a ground flip changes the vertical motion by up to 0.08.
-            double mx = t.x - search.start.x;
-            double mz = t.z - search.start.z;
-            // A jump the slack hid (a jump onto a slab ends where the step does) leaves up to 0.42 more. A client
-            // that stands where it last sent (a reminder) hid none: a jump that ends there hit a ceiling at once,
-            // which cleared it (not in flight). The jump key of a flight only adds to the motion followed.
-            boolean leaps = !mayFly || client.lastReportedGround || search.start.onGround || search.start.inWater
-                    || search.start.inLava
-                    || Surroundings.climbJump(w, search.start, t);
-            double vertical = mayJump && jumpHidden(t, search.trial, mayFly)
-                    && (client.posSlack > 0.0D && (mayFly || Math.abs(t.x - client.sentX) > Margins.LANDED
-                    || Math.abs(t.y - client.sentY) > Margins.LANDED
-                            || Math.abs(t.z - client.sentZ) > Margins.LANDED)
-                    || !verdict.strict && leaps && Math.abs(dy) > Margins.LANDED
-                            && verdict.offset <= verdict.tolerance) ? Margins.MAX_SLACK : 0.08D;
-            if (verdict.offset > Margins.LANDED && Protocols.newerThan18(w.protocol())
-                    && (search.trial.onLadder || search.trial.around.endsOnLadder(w))) {
-                // 1.9+ on a ladder or vine (idle ticks before made the start loose): the lift after the move
-                // replaced the corrected vertical motion, so it is still not known.
-                vertical = Math.max(vertical, Margins.CLIMB_SLACK);
-            }
-            if (verdict.offset > Margins.LANDED && Protocols.modernCollision(t.protocol)
-                    && (search.start.inWater || search.start.inLava)) {
-                // The same in a liquid, where the closest input against a wall climbs out (0.3 up after the
-                // move) and the client's own may have stayed clear, or the other way round.
-                vertical = Math.max(vertical, 0.30000001192092896D + 0.08D);
-            }
-            client.motionSlack =
-                    Math.max(client.posSlack, GROUND_FRICTION_GAP * Math.sqrt(mx * mx + mz * mz) + vertical);
+            client.motionSlack = loose(w, t, dy);
             if (bounce) {
                 client.motionSlack = Math.min(Margins.MAX_SLACK, client.motionSlack + from.motionSlack);
             }
@@ -336,6 +303,64 @@ final class TickFollower {
             client.otherStart |= ClientState.OTHER_LIFT;
             client.liftedY = search.trial.otherMotionY;
         }
+    }
+
+    /**
+     * Still learning: the corrected tick ends with the other on-ground than the client's, or under a ceiling, so its
+     * vertical motion may be the wrong one of two that end alike (on slime the client is on the ground every other
+     * tick, after a bounce of 0.0784 or after none).
+     */
+    private void retry(BlockStates w, ClientTick t) {
+        if (search.trial.onGround != t.onGround) {
+            retry.standing(w, t);
+            if (t.onGround && !search.trial.onGround) {
+                if (t.y < search.start.y) {
+                    retry.landing(w, t);
+                } else if (t.y > search.start.y) {
+                    retry.stepUp(w, t);
+                }
+            }
+        }
+        if (search.trial.corrY > 0.0D && t.y > search.start.y) {
+            retry.underCeiling(w, t);
+        }
+    }
+
+    /**
+     * How far the corrected tick's motion may be from the client's, from a start not exactly known. {@code dy}: how
+     * much higher the client ended than the closest tick.
+     */
+    private double loose(BlockStates w, ClientTick t, double dy) {
+        boolean mayFly = t.mayFly();
+        // The start's on-ground (friction, a jump) may still be wrong: the post-move motion is the move
+        // times 0.546 or 0.91, and a ground flip changes the vertical motion by up to 0.08.
+        double mx = t.x - search.start.x;
+        double mz = t.z - search.start.z;
+        // A jump the slack hid (a jump onto a slab ends where the step does) leaves up to 0.42 more. A client
+        // that stands where it last sent (a reminder) hid none: a jump that ends there hit a ceiling at once,
+        // which cleared it (not in flight). The jump key of a flight only adds to the motion followed.
+        boolean leaps = !mayFly || client.lastReportedGround || search.start.onGround || search.start.inWater
+                || search.start.inLava
+                || Surroundings.climbJump(w, search.start, t);
+        double vertical = from.options.mayJump && jumpHidden(t, search.trial, mayFly)
+                && (client.posSlack > 0.0D && (mayFly || Math.abs(t.x - client.sentX) > Margins.LANDED
+                || Math.abs(t.y - client.sentY) > Margins.LANDED
+                        || Math.abs(t.z - client.sentZ) > Margins.LANDED)
+                || !verdict.strict && leaps && Math.abs(dy) > Margins.LANDED
+                        && verdict.offset <= verdict.tolerance) ? Margins.MAX_SLACK : 0.08D;
+        if (verdict.offset > Margins.LANDED && Protocols.newerThan18(w.protocol())
+                && (search.trial.onLadder || search.trial.around.endsOnLadder(w))) {
+            // 1.9+ on a ladder or vine (idle ticks before made the start loose): the lift after the move
+            // replaced the corrected vertical motion, so it is still not known.
+            vertical = Math.max(vertical, Margins.CLIMB_SLACK);
+        }
+        if (verdict.offset > Margins.LANDED && Protocols.modernCollision(t.protocol)
+                && (search.start.inWater || search.start.inLava)) {
+            // The same in a liquid, where the closest input against a wall climbs out (0.3 up after the
+            // move) and the client's own may have stayed clear, or the other way round.
+            vertical = Math.max(vertical, 0.30000001192092896D + 0.08D);
+        }
+        return Math.max(client.posSlack, GROUND_FRICTION_GAP * Math.sqrt(mx * mx + mz * mz) + vertical);
     }
 
     /** The corrected tick ends elsewhere: the client goes on with the closest input's motion. */
