@@ -85,10 +85,6 @@ public final class CrystalAuraChecks extends CheckFamily implements PlayerContex
     }
 
     @Override
-    public void onItemUseEnd(PlayerContext player, boolean released) {
-    }
-
-    @Override
     public void onInteract(PlayerContext player, long nanos, int entityId, boolean at, float x, float y, float z) {
         rightClick(player, nanos);
         TrackedPlayer crystal = crystal(player, entityId);
@@ -113,10 +109,6 @@ public final class CrystalAuraChecks extends CheckFamily implements PlayerContex
             grid.arrive(player, nanos);
             left.click();
         }
-    }
-
-    @Override
-    public void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
     }
 
     @Override

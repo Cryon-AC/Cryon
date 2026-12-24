@@ -25,31 +25,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     /** BadPacketsE: {@code positionUpdateTicks >= 20} sends a position, so at most 20 ticks in a row omit it. */
     static final int MAX_NO_POSITION_TICKS = 21;
-    private static final int A = 0;
-    private static final int B = 1;
-    private static final int C = 2;
-    private static final int D = 3;
-    private static final int E = 4;
-    private static final int F = 5;
-    private static final int G = 6;
-    private static final int H = 7;
-    private static final int I = 8;
-    private static final int J = 9;
-    private static final int K = 10;
-    private static final int L = 11;
-    private static final int M = 12;
-    private static final int N = 13;
-    private static final int O = 14;
-    private static final int P = 15;
-    private static final int Q = 16;
-    private static final int R = 17;
-    private static final int S = 18;
-    private static final int T = 19;
-    private static final int U = 20;
-    private static final int V = 21;
-    private static final int W = 22;
-    private static final int X = 23;
-    private static final int Y = 24;
     /**
      * BadPacketsY: proven time without a flying packet that fails, and again for each such stretch after it. One frame
      * without a tick gives at most {@link #SILENCE_GAP_MS}; legit traces at most 282 ms.
@@ -65,8 +40,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     static final double WRAP_RESIDUE = 30.0D;
     /** BadPacketsV: a wrapped yaw lies within one turn of 0. */
     static final double WRAP_MAX_YAW = 360.0D;
-    /** BadPacketsS: a counter not known yet (first click after a join or trace start, or in a window opened unseen). */
-    private static final int UNKNOWN = Integer.MIN_VALUE;
     /** BadPacketsP: every steering value a 1.8.9 keyboard produces while riding, in the client's float math. */
     private static final float[] STEER_VALUES = steerValues();
     private static final String[] DEAD_NAMES = {"", "attacked", "swung its arm", "started digging",
@@ -88,6 +61,15 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q,
         CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U,
         CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.BADPACKETS_Y};
+    /** Where each of {@link #TYPES} stands in {@link #checks}, by its ordinal. */
+    private static final int[] INDEX = new int[CheckType.values().length];
+
+    static {
+        for (int i = 0; i < TYPES.length; i++) {
+            INDEX[TYPES[i].ordinal()] = i;
+        }
+    }
+
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -104,8 +86,8 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     private static final long MS = 1_000_000L;
     private static final double B_FULL_WEIGHT_MS = 2000.0D;
 
-    private long judged;
-    private long judgedTicks;
+    /** {@link #judged(CheckType)}. */
+    private final long[] judged = new long[TYPES.length];
 
     // C/D/E state from tick-ending flying packets.
     private boolean rotationKnown;
@@ -121,7 +103,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     /** V: the yaw turn of the previous tick-ending flying packet (0 for a tick without a look), if known. */
     private boolean turnKnown;
     private double lastTurn;
-    private long judgedTurns;
     // L: the last position a tick-ending flying packet sent, and the ticks since (the client's positionUpdateTicks).
     private boolean sentKnown;
     /**
@@ -133,7 +114,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     private double sentY;
     private double sentZ;
     private int ticksSinceSent;
-    private long judgedPositions;
     /** M: {@link PlayerContext#unansweredTeleports()} already judged. */
     private long seenUnansweredTeleports;
     /** Own attacks of this tick, judged once the tick shows where the camera was. */
@@ -166,29 +146,14 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     private long blockEndSeq = Long.MAX_VALUE;
     private boolean sprintBlockPending;
     private boolean heldItemThisTick;
-    private long judgedBlockTicks;
     // H: a failure needs a new proof of the open window before the next.
     private boolean windowArmed = true;
     // I: whether a C08 item use came since the last C07 release (unknown until the first of either).
     private int useState = USE_UNKNOWN;
     /** 1.9+: transaction written before the last flag byte that may start a use on the client, or -1 (none left). */
     private long useFlagSeq = -1;
-    private long judgedReleases;
-    private long judgedTeleports;
-    private long judgedSteers;
-    private long judgedRidingPackets;
-    // S: the client's container counters. Window 0 (the player's own container) lives as long as the player entity;
-    // another window gets a new container at every S2D. A reset (respawn, S2D) is certain once a transaction written
-    // after it is answered; until then the old container may still be clicked.
-    private final ClickCounter inventoryCounter = new ClickCounter();
-    private final ClickCounter windowCounter = new ClickCounter();
-    private int winId = -1;
-    private int seenRespawns;
-    private int seenRespawnsOnly;
-    private long judgedClicks;
-    private long judgedFields;
-    /** W: {@code C18} spectate packets judged (game mode known). */
-    private long judgedSpectates;
+    /** S. */
+    private final ClickCounters clickCounters = new ClickCounters();
 
     /** Whether a flying packet's span is one client tick (1.9+ clients skip idle ticks). */
     private final TickSpans spans = new TickSpans();
@@ -221,9 +186,8 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
-        judged++;
-        CheckSettings s = settings(CheckType.BADPACKETS_A);
-        checks[0].pass(s);
+        count(CheckType.BADPACKETS_A);
+        pass(CheckType.BADPACKETS_A);
         judgeSilence(player, nanos - rttNanos, nanos);
     }
 
@@ -260,12 +224,12 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             return;
         }
         silenceFailed++;
-        judge(player, Y, String.format("answered transactions for %.1f s without a movement packet", proven / 1e9));
+        judge(player, CheckType.BADPACKETS_Y, String.format("answered transactions for %.1f s without a movement packet", proven / 1e9));
     }
 
     /** Y: a flying packet of the client's own tick (ViaVersion's filler never gets here). */
     private void endSilence(PlayerContext player) {
-        pass(Y);
+        pass(CheckType.BADPACKETS_Y);
         silentFrom = Long.MIN_VALUE;
         tickRespawns = player.respawns();
         // 1.14+ clients stop ticking in a chunk they do not have: not judged right after entering one.
@@ -288,7 +252,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
                 : "answered transaction " + actionId + " and skipped " + skipped + " older pending";
         // Seen on a legit player stuck in a block: logged, no evidence.
         double weight = skipped != LatencyTracker.UNKNOWN_ANSWER && player.setbackBurstLost() ? 0.0D : 2.0D;
-        fail(player, 0, s, weight, skipped == LatencyTracker.UNKNOWN_ANSWER ? 0 : skipped, detail);
+        fail(player, CheckType.BADPACKETS_A, s, weight, skipped == LatencyTracker.UNKNOWN_ANSWER ? 0 : skipped, detail);
     }
 
     @Override
@@ -320,13 +284,13 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             }
             if (useState == USE_RELEASED) {
                 if (!byFlag) {
-                    judge(player, I, "released an item use without using an item since its last release");
+                    judge(player, CheckType.BADPACKETS_I, "released an item use without using an item since its last release");
                 }
             } else if (useState == USE_SENT) {
-                pass(I);
+                pass(CheckType.BADPACKETS_I);
             }
             if (useState != USE_UNKNOWN) {
-                judgedReleases++;
+                count(CheckType.BADPACKETS_I);
             }
             useState = USE_RELEASED;
             return;
@@ -337,11 +301,11 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         heldItemThisTick = true;
         int slot = player.hand().slotPacket();
         if (slot < 0 || slot > 8) {
-            judge(player, C, "held item slot " + slot + " (the hotbar is 0-8)");
+            judge(player, CheckType.BADPACKETS_C, "held item slot " + slot + " (the hotbar is 0-8)");
         } else if (player.hand().slotRepeated()) {
-            judge(player, D, "held item change to slot " + slot + ", the slot it already sent");
+            judge(player, CheckType.BADPACKETS_D, "held item change to slot " + slot + ", the slot it already sent");
         } else {
-            pass(D);
+            pass(CheckType.BADPACKETS_D);
         }
     }
 
@@ -368,17 +332,17 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         endSilence(player);
         int dead = player.order().deadActionThisTick();
         if (dead > 0) {
-            judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
+            judge(player, CheckType.BADPACKETS_N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
         }
         int strayDig = player.digs().strayDigThisTick();
         if (strayDig >= 0) {
-            judge(player, X, strayDig == ConnectionEvents.DIG_ABORT
+            judge(player, CheckType.BADPACKETS_X, strayDig == ConnectionEvents.DIG_ABORT
                     ? "aborted digging (C07 ABORT) with no dig started since its last ABORT or FINISH"
                     : "finished digging (C07 FINISH) twice with no dig started in between");
         }
         int abilities = player.abilities().illegalAbilitiesThisTick();
         if (abilities >= 0) {
-            judge(player, O, String.format("sent abilities (flying %b, may fly %b) without being allowed to fly",
+            judge(player, CheckType.BADPACKETS_O, String.format("sent abilities (flying %b, may fly %b) without being allowed to fly",
                     (abilities & 2) != 0, (abilities & 4) != 0));
         }
         judgeAnswers(player, nanos);
@@ -408,13 +372,13 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         if (ignored > 0) {
             seenUnansweredTeleports += ignored;
             for (long i = 0; i < ignored; i++) {
-                judge(player, M, player.modernSelf() == null
+                judge(player, CheckType.BADPACKETS_M, player.modernSelf() == null
                         ? "ignored a teleport (answered a later transaction without answering the S08)"
                         : "ignored a teleport or a rotation (answered a later ping without answering it)");
             }
         }
         CheckSettings s = settings(CheckType.BADPACKETS_B);
-        checks[1].pass(s);
+        pass(CheckType.BADPACKETS_B);
         LatencyTracker latency = player.latency();
         if (s.enabled) {
             judgeOvertaken(player, s, latency);
@@ -434,7 +398,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             return;
         }
         failedAtAcked = latency.ackedSequence();
-        fail(player, 1, s, 1.0D + Math.min(1.0D, excess / (B_FULL_WEIGHT_MS * MS)), excess / 1e6,
+        fail(player, CheckType.BADPACKETS_B, s, 1.0D + Math.min(1.0D, excess / (B_FULL_WEIGHT_MS * MS)), excess / 1e6,
                 String.format("transaction unanswered %.0fms above the %.0fms round trip while ticking every %dms",
                         excess / 1e6, floor / 1e6, SMOOTH_GAP_MS));
     }
@@ -457,7 +421,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         }
         int over = ++overtakenTicks - OVERTAKEN_TICKS;
         if (over >= 0 && over % OVERTAKEN_REPEAT_TICKS == 0) {
-            fail(player, 1, s, 2.0D, overtakenTicks, "transaction unanswered " + overtakenTicks
+            fail(player, CheckType.BADPACKETS_B, s, 2.0D, overtakenTicks, "transaction unanswered " + overtakenTicks
                     + " ticks after the answer to a keep-alive written later");
         }
     }
@@ -502,7 +466,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             sprintBlockPending = false;
             if (!silentEnd && !blockFailed) {
                 blockFailed = true;
-                judge(player, G, "kept sprinting while blocking with a sword (" + (tickIndex - blockTick)
+                judge(player, CheckType.BADPACKETS_G, "kept sprinting while blocking with a sword (" + (tickIndex - blockTick)
                         + " ticks after the block started)");
             }
         }
@@ -515,11 +479,11 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         // when ViaVersion's shield-blocking put a shield in its off hand, which the server does not see.
         if (blocking && !player.selfPossiblyRiding() && player.self().sprintKnown()
                 && !Protocols.newerThan18(player.protocol())) {
-            judgedBlockTicks++;
+            count(CheckType.BADPACKETS_G);
             if (player.self().sprinting()) {
                 sprintBlockPending = true;
             } else {
-                pass(G);
+                pass(CheckType.BADPACKETS_G);
             }
         }
         tickIndex++;
@@ -542,24 +506,24 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         int kind = player.window().worldAction();
         String what = kind == PlayerContext.WORLD_ATTACK ? "attacked" : kind == PlayerContext.WORLD_SWING
                 ? "swung its arm" : kind == PlayerContext.WORLD_DIG ? "started digging" : "clicked a block or item";
-        judge(player, H, what + " with window " + player.window().openWindow() + " open"
+        judge(player, CheckType.BADPACKETS_H, what + " with window " + player.window().openWindow() + " open"
                 + (actions > 1 ? " (" + actions + " actions this tick)" : ""));
     }
 
     private void judgePackets(PlayerContext player, boolean oneTick, boolean maybeUse) {
-        judgedTicks++;
+        count(CheckType.BADPACKETS_C);
         judgeSprintBlock(player);
         judgeWindowActions(player);
-        pass(C);
-        pass(E);
+        pass(CheckType.BADPACKETS_C);
+        pass(CheckType.BADPACKETS_E);
         // BadPacketsF: onUpdateWalkingPlayer compares isSprinting()/isSneaking() with the last state it sent once a
         // tick and sends at most one action for each.
         // Several ticks may lie in a span of a client that skips idle ticks: each may send one of each.
         if (oneTick && (sprintActions > 1 || sneakActions > 1)) {
-            judge(player, F, sprintActions > 1 ? sprintActions + " sprint actions in one tick (sprint reset without"
+            judge(player, CheckType.BADPACKETS_F, sprintActions > 1 ? sprintActions + " sprint actions in one tick (sprint reset without"
                     + " stopping)" : sneakActions + " sneak actions in one tick");
         } else if (oneTick) {
-            pass(F);
+            pass(CheckType.BADPACKETS_F);
         }
         sprintActions = 0;
         sneakActions = 0;
@@ -572,19 +536,19 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         // flying packet, so an answer after it proves nothing unless the span is one tick.
         int post = player.order().postActionThisTick();
         if (oneTick && post >= 0 && !forced && !player.camera().cameraAwayThisTick()) {
-            judge(player, K, ORDER_NAMES[post] + " sent after its tick's movement packet");
+            judge(player, CheckType.BADPACKETS_K, ORDER_NAMES[post] + " sent after its tick's movement packet");
         } else if (oneTick) {
-            pass(K);
+            pass(CheckType.BADPACKETS_K);
         }
         if (selfAttacks > 0) {
             if (!player.camera().cameraAwayThisTick() && !spectator) {
-                judge(player, C, "attacked itself (#" + player.selfEntityId() + ")");
+                judge(player, CheckType.BADPACKETS_C, "attacked itself (#" + player.selfEntityId() + ")");
             }
             selfAttacks = 0;
         }
         if (selfInteracts > 0) {
             if (!player.camera().cameraAwayThisTick() && !spectator) {
-                judge(player, C, "right-clicked itself (#" + player.selfEntityId() + ")");
+                judge(player, CheckType.BADPACKETS_C, "right-clicked itself (#" + player.selfEntityId() + ")");
             }
             selfInteracts = 0;
         }
@@ -593,7 +557,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             noPositionRun = 0;
         } else if (++noPositionRun >= MAX_NO_POSITION_TICKS) {
             noPositionRun = 0;
-            judge(player, E, MAX_NO_POSITION_TICKS + " movement packets in a row without a position");
+            judge(player, CheckType.BADPACKETS_E, MAX_NO_POSITION_TICKS + " movement packets in a row without a position");
         }
         // BadPacketsL: a position sent without moving 0.03 (1.18.2+: 2.0E-4) before positionUpdateTicks reached 20.
         if (riding || forced) {
@@ -612,19 +576,19 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
                 double y = player.self().y();
                 double z = player.self().z();
                 if (sentKnown && sentExact) {
-                    judgedPositions++;
+                    count(CheckType.BADPACKETS_L);
                     double dx = x - sentX;
                     double dy = y - sentY;
                     double dz = z - sentZ;
                     double moved = dx * dx + dy * dy + dz * dz;
                     double threshold = Protocols.movementThresholdSquared(player.protocol());
                     if (!(moved > threshold) && ticksSinceSent < FORCED_POSITION_TICKS) {
-                        judge(player, L, String.format("sent a position %.6f from the last one after %d ticks (the"
+                        judge(player, CheckType.BADPACKETS_L, String.format("sent a position %.6f from the last one after %d ticks (the"
                                 + " client leaves out moves within %s for %d ticks)", Math.sqrt(moved),
                                 ticksSinceSent, Protocols.movementThreshold(player.protocol()),
                                 FORCED_POSITION_TICKS));
                     } else {
-                        pass(L);
+                        pass(CheckType.BADPACKETS_L);
                     }
                 }
                 sentKnown = true;
@@ -650,14 +614,14 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             // Entity.setAngles clamps the pitch in every frame with focus; only a teleport sets one beyond +-90, which
             // the client then reports unchanged until the next frame with focus clamps it.
             if (Math.abs(pitch) > 90.0F && pitch != teleportPitch) {
-                judge(player, C, String.format("pitch %.3f (the mouse clamps it to +-90)", pitch));
+                judge(player, CheckType.BADPACKETS_C, String.format("pitch %.3f (the mouse clamps it to +-90)", pitch));
             }
             if (yaw == lastYaw && pitch == lastPitch) {
                 if (!lastMaybeUse) {
-                    judge(player, D, String.format("rotation %.3f/%.3f sent again unchanged", yaw, pitch));
+                    judge(player, CheckType.BADPACKETS_D, String.format("rotation %.3f/%.3f sent again unchanged", yaw, pitch));
                 }
             } else {
-                pass(D);
+                pass(CheckType.BADPACKETS_D);
             }
         }
         // BadPacketsV: the mouse adds to rotationYaw without bound and nothing in 1.8.9 wraps it outside a teleport,
@@ -666,15 +630,15 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         double turn = (double) yaw - lastYaw;
         if (rotationKnown && !forced && !riding && !player.camera().cameraAwayThisTick()) {
             if (turnKnown && !afterGap) {
-                judgedTurns++;
+                count(CheckType.BADPACKETS_V);
                 double turns = Math.rint(turn / 360.0D);
                 double residue = turn - turns * 360.0D;
                 if (Math.abs(turn) > WRAP_MIN_TURN && Math.abs(residue) < WRAP_RESIDUE
                         && Math.abs(lastTurn) < WRAP_RESIDUE && Math.abs(yaw) < WRAP_MAX_YAW) {
-                    judge(player, V, String.format("yaw jumped %.3f to %.3f (%.0f whole turns, %.3f left), the"
+                    judge(player, CheckType.BADPACKETS_V, String.format("yaw jumped %.3f to %.3f (%.0f whole turns, %.3f left), the"
                             + " client never wraps its yaw", turn, yaw, turns, residue));
                 } else {
-                    pass(V);
+                    pass(CheckType.BADPACKETS_V);
                 }
             }
             turnKnown = true;
@@ -688,58 +652,48 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         lastMaybeUse = maybeUse;
     }
 
-    private void pass(int i) {
-        CheckSettings s = settings(TYPES[i]);
-        checks[i].pass(s);
+    private void pass(CheckType type) {
+        checks[INDEX[type.ordinal()]].pass(settings(type));
     }
 
-    private void judge(PlayerContext player, int i, String detail) {
-        CheckSettings s = settings(TYPES[i]);
+    private void judge(PlayerContext player, CheckType type, String detail) {
+        CheckSettings s = settings(type);
         if (s.enabled) {
-            fail(player, i, s, 2.0D, 1.0D, detail);
+            fail(player, type, s, 2.0D, 1.0D, detail);
         }
     }
 
-    private void fail(PlayerContext player, int i, CheckSettings s, double weight, double magnitude, String detail) {
-        checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
+    private void fail(PlayerContext player, CheckType type, CheckSettings s, double weight, double magnitude,
+                      String detail) {
+        checks[INDEX[type.ordinal()]].failWeighted(player, s, sink, weight, magnitude, detail);
     }
 
-    // ---- results ---------------------------------------------------------------------------------------------------
-
-    /** Tick-ending flying packets judged by C, D and E. */
-    public long judgedTicks() {
-        return judgedTicks;
+    private void count(CheckType type) {
+        judged[INDEX[type.ordinal()]]++;
     }
 
-    /** G: client ticks judged while blocking with a sword and the sprint state known. */
-    public long judgedBlockTicks() {
-        return judgedBlockTicks;
-    }
-
-    /** I: item releases judged (a release or use seen before them). */
-    /** BadPacketsV: yaw turns judged (tick-ending flying packets after a known turn). */
-    public long judgedTurns() {
-        return judgedTurns;
-    }
-
-    public long judgedReleases() {
-        return judgedReleases;
+    /**
+     * Packets or ticks {@code type} had what it needs to judge: C the ticks of C, D and E, G those spent blocking with a
+     * known sprint state, T the C07, C08 and C0B packets with their raw fields.
+     */
+    public long judged(CheckType type) {
+        return judged[INDEX[type.ordinal()]];
     }
 
     @Override
     public void onTeleportAnswer(PlayerContext player, long nanos, boolean judged, boolean matched, float yaw,
                                  float pitch, float expectedYaw, float expectedPitch, int relativeFlags) {
-        pass(M);
+        pass(CheckType.BADPACKETS_M);
         silenceArmed = false; // the chunk at the new place may not be there yet
         teleportPitch = pitch;
         if (!judged) {
             return;
         }
-        judgedTeleports++;
+        count(CheckType.BADPACKETS_J);
         if (matched) {
-            pass(J);
+            pass(CheckType.BADPACKETS_J);
         } else {
-            judge(player, J, String.format("answered a teleport to yaw %.2f pitch %.2f with yaw %.2f pitch %.2f",
+            judge(player, CheckType.BADPACKETS_J, String.format("answered a teleport to yaw %.2f pitch %.2f with yaw %.2f pitch %.2f",
                     expectedYaw, expectedPitch, yaw, pitch));
         }
     }
@@ -757,162 +711,37 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             what = "answered transaction " + actionId + " in window " + windowId
                     + ", which the server never asked it to answer (accepted or never written)";
         }
-        judge(player, Q, what);
+        judge(player, CheckType.BADPACKETS_Q, what);
     }
 
     private void judgeRiding(PlayerContext player, String what) {
         if (player.selfEntityId() == -1) {
             return;
         }
-        judgedRidingPackets++;
+        count(CheckType.BADPACKETS_R);
         if (player.selfCertainlyNotRiding()) {
-            judge(player, R, what + " while certainly riding nothing");
+            judge(player, CheckType.BADPACKETS_R, what + " while certainly riding nothing");
         } else {
-            pass(R);
-        }
-    }
-
-    /** One client container's action counter, and the one it replaces until the client has read the reset. */
-    private static final class ClickCounter {
-        int last = UNKNOWN;
-        int old = UNKNOWN;
-        long resetSeq = Long.MIN_VALUE;
-        /** The replaced container has the same window id, so a click until the reset is read may be on it. */
-        boolean sameId;
-
-        void forget() {
-            last = UNKNOWN;
-            old = UNKNOWN;
-            resetSeq = Long.MIN_VALUE;
-        }
-
-        /** A new container from 0, written after own transaction {@code seq}. */
-        void reset(long seq, boolean sameId) {
-            this.sameId = sameId;
-            old = resetSeq == Long.MIN_VALUE ? last : UNKNOWN;
-            last = 0;
-            resetSeq = seq;
+            pass(CheckType.BADPACKETS_R);
         }
     }
 
     @Override
     public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
-        syncRespawns(player);
-        boolean sameId = windowId == winId;
-        if (!sameId) {
-            windowCounter.forget();
-            winId = windowId;
-        }
-        windowCounter.reset(player.latency().sentSequence(), sameId);
-    }
-
-    @Override
-    public void onWindowClose(PlayerContext player, boolean fromServer) {
+        clickCounters.opened(player, windowId);
     }
 
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
-        int action = player.window().clickAction();
-        if (action == PlayerContext.NO_ACTION || !Protocols.clickCarriesCounter(player.protocol())) {
-            // 1.17+: the click carries a state id; ViaVersion writes 0 as its number.
+        String wrong = clickCounters.clicked(player, windowId, slot, button, mode);
+        if (wrong == null) {
             return;
         }
-        syncRespawns(player);
-        if (player.gameMode().possibly(GameModeTracker.CREATIVE)) {
-            // GuiContainerCreative clicks window 0 with the counter of its own ContainerCreative.
-            inventoryCounter.forget();
-            windowCounter.forget();
-            return;
-        }
-        if (player.window().clickDropped()) {
-            // A click dropped by CrasherB moved the counter of a window not known here: this click learns it again.
-            inventoryCounter.forget();
-            windowCounter.forget();
-        }
-        if (windowId != 0 && slot == -999 && button == 2 && mode == 5
-                && Protocols.translatorClicksForTrades(player.protocol())) {
-            // A drag end, or ViaVersion's trade resync with a random number in its shape: the next click learns the
-            // window's counter again.
-            windowCounter.forget();
-            return;
-        }
-        ClickCounter c;
-        if (windowId == 0) {
-            c = inventoryCounter;
+        count(CheckType.BADPACKETS_S);
+        if (wrong.isEmpty()) {
+            pass(CheckType.BADPACKETS_S);
         } else {
-            if (windowId != winId) {
-                // A window whose S2D was not seen (trace start), or the previous one before the client read the new
-                // S2D: learn its counter.
-                winId = windowId;
-                windowCounter.forget();
-            }
-            c = windowCounter;
-        }
-        if (c.resetSeq != Long.MIN_VALUE && player.latency().ackedSequence() > c.resetSeq) {
-            c.resetSeq = Long.MIN_VALUE;
-            c.old = UNKNOWN;
-        }
-        if (c.last == UNKNOWN) {
-            if (c.resetSeq == Long.MIN_VALUE) {
-                c.last = action;
-            } // else the click may be on the container that is on its way out
-            return;
-        }
-        int expected = (short) (c.last + 1);
-        if (action == expected) {
-            if (c.resetSeq != Long.MIN_VALUE && c.sameId && (c.old == UNKNOWN || action == (short) (c.old + 1))) {
-                // The first click on the new container or the first on the old one.
-                c.last = UNKNOWN;
-                return;
-            }
-            c.last = action;
-            c.resetSeq = Long.MIN_VALUE;
-            c.old = UNKNOWN;
-            judgedClicks++;
-            pass(S);
-            return;
-        }
-        if (c.resetSeq != Long.MIN_VALUE) {
-            // The client may not have read the reset yet: a click on the container it replaces.
-            if (c.old == UNKNOWN) {
-                c.old = action;
-                return;
-            }
-            if (action == (short) (c.old + 1)) {
-                c.old = action;
-                judgedClicks++;
-                pass(S);
-                return;
-            }
-        }
-        judgedClicks++;
-        String detail = "clicked window " + windowId + " with action number " + action
-                + ", but the client's counter gives " + expected
-                + (c.resetSeq != Long.MIN_VALUE ? " or " + (short) (c.old + 1) : "");
-        c.last = action;
-        c.resetSeq = Long.MIN_VALUE;
-        c.old = UNKNOWN;
-        judge(player, S, detail);
-    }
-
-    /** A respawn gives the client a new player entity with a new window-0 container; a join, an unknown one. */
-    private void syncRespawns(PlayerContext player) {
-        if (player.respawns() == seenRespawns) {
-            return;
-        }
-        int respawnsOnly = player.respawnsOnly() - seenRespawnsOnly;
-        int joins = player.respawns() - seenRespawns - respawnsOnly;
-        seenRespawns = player.respawns();
-        seenRespawnsOnly = player.respawnsOnly();
-        winId = -1;
-        windowCounter.forget();
-        if (joins > 0 || respawnsOnly > 1) {
-            inventoryCounter.forget();
-            if (respawnsOnly > 0) {
-                inventoryCounter.resetSeq = player.lastRespawnSeq();
-            }
-        } else {
-            inventoryCounter.reset(player.lastRespawnSeq(), true);
+            judge(player, CheckType.BADPACKETS_S, wrong);
         }
     }
 
@@ -930,8 +759,8 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         if (kind == ConnectionEvents.RAW_DIG) {
             bad = abortOrder(player, a, e);
             if (bad != null) {
-                judgedFields++;
-                judge(player, T, bad);
+                count(CheckType.BADPACKETS_T);
+                judge(player, CheckType.BADPACKETS_T, bad);
                 bad = null;
             }
             if (a >= 3 && a <= 5) {
@@ -973,11 +802,11 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         } else {
             return;
         }
-        judgedFields++;
+        count(CheckType.BADPACKETS_T);
         if (bad == null) {
-            pass(T);
+            pass(CheckType.BADPACKETS_T);
         } else {
-            judge(player, T, bad);
+            judge(player, CheckType.BADPACKETS_T, bad);
         }
     }
 
@@ -991,11 +820,11 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         if (!mode.known()) {
             return;
         }
-        judgedSpectates++;
+        count(CheckType.BADPACKETS_W);
         if (mode.possibly(GameModeTracker.SPECTATOR)) {
-            pass(W);
+            pass(CheckType.BADPACKETS_W);
         } else {
-            judge(player, W, "spectated (C18) in game mode " + mode.latest()
+            judge(player, CheckType.BADPACKETS_W, "spectated (C18) in game mode " + mode.latest()
                     + " (1.8.9 sends it only from the spectator menu)");
         }
     }
@@ -1027,8 +856,8 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     /** T: an ABORT with a face still waiting for its START when the tick ends (the START never came). */
     private void abortUnfollowed(PlayerContext player) {
         if (abortFace >= 0) {
-            judgedFields++;
-            judge(player, T, "aborted digging with face " + abortFace + " and sent no START on that face after it "
+            count(CheckType.BADPACKETS_T);
+            judge(player, CheckType.BADPACKETS_T, "aborted digging with face " + abortFace + " and sent no START on that face after it "
                     + "(1.8.9 aborts with DOWN or right before that START)");
             abortFace = -1;
         }
@@ -1036,13 +865,13 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     @Override
     public void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
-        judge(player, U, (attack ? "attacked" : "right-clicked") + " player " + entityId
+        judge(player, CheckType.BADPACKETS_U, (attack ? "attacked" : "right-clicked") + " player " + entityId
                 + ", which its client had already removed from the world (S13 processed)");
     }
 
     @Override
     public void onUnspawnedTarget(PlayerContext player, int entityId, boolean spawnWritten, long nanos) {
-        judge(player, C, "clicked entity " + entityId + (spawnWritten ? " before its client processed the spawn"
+        judge(player, CheckType.BADPACKETS_C, "clicked entity " + entityId + (spawnWritten ? " before its client processed the spawn"
                 : " before it was spawned to its client"));
     }
 
@@ -1086,12 +915,12 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     public void onSteerVehicle(PlayerContext player, long nanos, float strafe, float forward, boolean jump,
                                boolean unmount) {
         judgeRiding(player, "steered a vehicle (C0C)");
-        judgedSteers++;
+        count(CheckType.BADPACKETS_P);
         boolean strafeOk = validSteer(strafe);
         if (strafeOk && validSteer(forward)) {
-            pass(P);
+            pass(CheckType.BADPACKETS_P);
         } else {
-            judge(player, P, String.format("steered a vehicle with %s %s, which no key gives",
+            judge(player, CheckType.BADPACKETS_P, String.format("steered a vehicle with %s %s, which no key gives",
                     strafeOk ? "forward" : "strafe", Float.toString(strafeOk ? forward : strafe)));
         }
     }
@@ -1099,45 +928,5 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     @Override
     public void onRidingJump(PlayerContext player, long nanos, int boost) {
         judgeRiding(player, "jumped a horse (C0B)");
-    }
-
-    /** T: C07/C08/C0B packets whose raw fields were judged. */
-    public long judgedFields() {
-        return judgedFields;
-    }
-
-    /** BadPacketsW: {@code C18} spectate packets judged. */
-    public long judgedSpectates() {
-        return judgedSpectates;
-    }
-
-    /** S: window clicks judged (the container's counter was known). */
-    public long judgedClicks() {
-        return judgedClicks;
-    }
-
-    /** R: riding packets ({@code C0C}, horse jump, horse inventory) judged with the own entity known. */
-    public long judgedRidingPackets() {
-        return judgedRidingPackets;
-    }
-
-    /** P: {@code C0C} steering packets judged. */
-    public long judgedSteers() {
-        return judgedSteers;
-    }
-
-    /** L: tick-ending positions judged (the last sent position was known). */
-    public long judgedPositions() {
-        return judgedPositions;
-    }
-
-    /** J: teleport answers judged (the teleport set yaw or pitch absolutely). */
-    public long judgedTeleports() {
-        return judgedTeleports;
-    }
-
-    /** Transaction answers in order. */
-    public long judged() {
-        return judged;
     }
 }

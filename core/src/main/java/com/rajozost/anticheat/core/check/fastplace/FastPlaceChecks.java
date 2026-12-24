@@ -135,10 +135,6 @@ public final class FastPlaceChecks extends CheckFamily implements PlayerContext.
         blockClickLast = false;
     }
 
-    @Override
-    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
-    }
-
     private void recordClick() {
         judged++;
         clicksBefore = clickCount;

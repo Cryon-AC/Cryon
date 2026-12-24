@@ -222,10 +222,6 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
     }
 
     @Override
-    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
-    }
-
-    @Override
     public void onClientTick(PlayerContext player, long nanos) {
         int gap = player.spans().tickGap();
         gaps += player.spans().likelyGap();
@@ -278,18 +274,6 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
     @Override
     public void onServerSelfFlags(PlayerContext player, int flags) {
         ((flags & 8) != 0 ? startEchoes : stopEchoes).add(player.latency().sentSequence());
-    }
-
-    @Override
-    public void onServerVelocity(PlayerContext player, double x, double y, double z) {
-    }
-
-    @Override
-    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-    }
-
-    @Override
-    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
     }
 
     /** The last echoes of the player's own flag byte, by the last transaction written before each. */

@@ -170,14 +170,6 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
     }
 
     @Override
-    public void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
-    }
-
-    @Override
-    public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
-    }
-
-    @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
         int sword = SwordBlocking.of(player.protocol(), via);
         if (sword != SwordBlocking.VANILLA) {
@@ -188,10 +180,6 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
             }
             useKind = ConnectionEvents.USE_NONE;
         }
-    }
-
-    @Override
-    public void onWindowClose(PlayerContext player, boolean fromServer) {
     }
 
     @Override
@@ -210,10 +198,6 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
         click(player);
-    }
-
-    @Override
-    public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
     }
 
     private void click(PlayerContext player) {

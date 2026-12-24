@@ -268,10 +268,6 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
     // ---- D ---------------------------------------------------------------------------------------------------------
 
     @Override
-    public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
-    }
-
-    @Override
     public void onOpenInventory(PlayerContext player, long nanos) {
         orderSeen = true;
         String before = (tickSent & D_CLICK) != 0 ? clickName : player.clicks().swungThisTick() ? "an arm swing"
