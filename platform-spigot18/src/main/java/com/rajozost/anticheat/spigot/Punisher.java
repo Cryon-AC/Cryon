@@ -28,10 +28,10 @@ public final class Punisher {
 
     /**
      * Any thread, for every failed check: a failed movement check that may set back stops the safe position from
-     * moving on; a confirmed one requests a setback ({@link Mitigation#SETBACK}), a confirmed combat check drops the player's
-     * attacks for {@code mitigation.cancel-hits-ms} ({@link Mitigation#HITS}). With auto-ban on, the flag goes to the
-     * player's {@link BanTracker} (simple: ban-vl per check; advanced: weighted, decaying, combined score), which
-     * decides the ban. O(1) without auto-ban, O(checks) with it; no allocation until a ban (and one tracker per
+     * moving on; a confirmed one requests a setback ({@link Mitigation#SETBACK}), a confirmed combat check drops the
+     * player's attacks for {@code mitigation.cancel-hits-ms} ({@link Mitigation#HITS}). With auto-ban on, the flag goes
+     * to the player's {@link BanTracker} (simple: ban-vl per check; advanced: weighted, decaying, combined score),
+     * which decides the ban. O(1) without auto-ban, O(checks) with it; no allocation until a ban (and one tracker per
      * player).
      */
     void punish(Session session, Violation v) {

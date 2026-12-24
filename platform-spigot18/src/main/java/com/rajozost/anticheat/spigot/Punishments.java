@@ -44,18 +44,18 @@ public final class Punishments {
     }
 
     /**
-     * {@code checks.<check>.setback-vl}: the confirmed violation of a {@link Mitigation#SETBACK} check (counted this session)
-     * from which each one sets back; 1 = every one. PredictionA with {@code mitigation.setback-first-fail} sets back on
-     * every failure while its own value is 1; a higher one replaces first-fail for it.
+     * {@code checks.<check>.setback-vl}: the confirmed violation of a {@link Mitigation#SETBACK} check (counted this
+     * session) from which each one sets back; 1 = every one. PredictionA with {@code mitigation.setback-first-fail}
+     * sets back on every failure while its own value is 1; a higher one replaces first-fail for it.
      */
     public int setbackVl(CheckType type) {
         return setbackVl[type.ordinal()];
     }
 
     /**
-     * Whether a violation of a {@link Mitigation#SETBACK} check asks for the usual setback (mitigation on for the check): from
-     * its {@code setback-vl}-th confirmed violation this session ({@code confirmedBefore} counts the ones before this
-     * one), or, for PredictionA with {@code firstFail} while its own value is 1, on every failure.
+     * Whether a violation of a {@link Mitigation#SETBACK} check asks for the usual setback (mitigation on for the
+     * check): from its {@code setback-vl}-th confirmed violation this session ({@code confirmedBefore} counts the ones
+     * before this one), or, for PredictionA with {@code firstFail} while its own value is 1, on every failure.
      */
     public boolean setsBack(CheckType type, boolean confirmed, int confirmedBefore, boolean firstFail) {
         if (!mitigate(type)) {
