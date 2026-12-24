@@ -26,9 +26,9 @@ final class JudgedRun {
         longest = Math.max(longest, length);
     }
 
+    /** A pause ended the window: the run starts over, but not the count of regular windows within the fight. */
     void restart() {
         length = 0;
-        oneFight = 0;
     }
 
     /** Whether the run fails with {@code needed} judgements; a shorter one is a pass, taken here. */
