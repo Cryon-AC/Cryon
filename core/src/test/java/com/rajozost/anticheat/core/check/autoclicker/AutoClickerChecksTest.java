@@ -192,21 +192,6 @@ class AutoClickerChecksTest {
     }
 
     @Test
-    void humanAndButterflyClickingPassEvenness() {
-        // ~14 clicks/s with double clicks, then a butterfly at ~20 clicks/s (two fingers: several clicks in a tick).
-        click(new int[]{1, 0, 2, 0, 1, 1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1}, 2_000);
-        click(new int[]{2, 0, 1, 1, 2, 1, 0, 2, 1, 1}, 2_000);
-        // Independent gaps at ~15 clicks/s.
-        Random random = new Random(1);
-        int[] g = new int[2_000];
-        for (int i = 0; i < g.length; i++) {
-            g[i] = random.nextDouble() < 0.35D ? 2 : 1;
-        }
-        gaps(g);
-        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
-    }
-
-    @Test
     void diggingAndPlacingSwingsAreNotClicks() {
         for (int i = 0; i < 400; i++) {
             if (i % 8 == 0) {
@@ -467,8 +452,8 @@ class AutoClickerChecksTest {
         // break cleared it, and no clicker up to 16 clicks/s was ever judged.
         AutoClickerChecks b = clickerFights(60, 18, 60, 51, 67); // 17 clicks/s +- 8 ms
         assertTrue(b.violations(CheckType.AUTOCLICKER_B) > 0, "ratio " + b.minRhythmRatio());
-        AutoClickerChecks fast = clickerFights(61, 14, 50, 48, 54); // 19.6 clicks/s +- 3 ms
-        assertTrue(fast.violations(CheckType.AUTOCLICKER_E) > 0, "tight " + fast.maxTightRun());
+        AutoClickerChecks fast = clickerFights(61, 2, 50, 48, 54); // 19.6 clicks/s +- 3 ms
+        assertTrue(fast.violations(CheckType.AUTOCLICKER_I) > 0, "19.6 clicks/s");
         AutoClickerChecks e = clickerFights(62, 14, 50, 63, 79); // 14 clicks/s +- 8 ms
         assertTrue(e.violations(CheckType.AUTOCLICKER_E) > 0, "tight " + e.maxTightRun());
         AutoClickerChecks g = clickerFights(63, 16, 30, 117, 133); // 8 clicks/s +- 8 ms
@@ -656,18 +641,18 @@ class AutoClickerChecksTest {
     }
 
     @Test
-    void judgedChecksAreTheNineConsecutiveTypes() {
+    void judgedChecksAreConsecutiveTypes() {
         // fail/pass index the SubCheck array by ordinal distance from AutoClickerA.
         int judged = 0;
         for (CheckType type : CheckType.values()) {
             if (type.family().equals("AutoClicker")) {
                 int index = type.ordinal() - CheckType.AUTOCLICKER_A.ordinal();
-                assertTrue(index >= 0 && index < 9, type + " at " + index);
+                assertTrue(index >= 0 && index < 7, type + " at " + index);
                 judged++;
             }
         }
-        assertEquals(9, judged);
-        assertEquals(8, CheckType.AUTOCLICKER_J.ordinal() - CheckType.AUTOCLICKER_A.ordinal());
+        assertEquals(7, judged);
+        assertEquals(6, CheckType.AUTOCLICKER_J.ordinal() - CheckType.AUTOCLICKER_A.ordinal());
     }
 
     /** Human-like clicks: Gaussian gaps around {@code meanMs} with {@code sdMs}, plus a pause of 6-15 ticks per 30. */

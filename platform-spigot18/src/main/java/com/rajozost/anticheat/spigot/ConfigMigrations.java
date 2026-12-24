@@ -151,6 +151,8 @@ final class ConfigMigrations {
             {CheckType.BADPACKETS_B, "ban-weight", 15.0D},
             {"AutoClickerC", "ban-vl", 20},
             {"AutoClickerC", "ban-weight", 15.0D},
+            // CriticalsA and B removed 2026-12-24: BadPacketsL drops the hit instead.
+            {CheckType.BADPACKETS_L, "mitigate", false},
     };
 
     private ConfigMigrations() {
