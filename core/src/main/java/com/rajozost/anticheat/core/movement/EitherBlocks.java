@@ -45,6 +45,17 @@ final class EitherBlocks {
         return ladder;
     }
 
+    /** Whether {@code p} may have ended in a cobweb: with either state of the blocks there, or one is not known. */
+    boolean mayEndInWeb(PlayerPhysics p) {
+        boolean air = dig.air;
+        dig.air = false;
+        boolean web = p.inside.webAt(dig) != 0;
+        dig.air = true;
+        web |= p.inside.webAt(dig) != 0;
+        dig.air = air;
+        return web;
+    }
+
     /**
      * After the search: the tick met blocks that make a difference to it, and neither world it was played in need be the
      * client's (they do not change together), or the position does not tell which one is: the client left it out, or

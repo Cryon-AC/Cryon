@@ -249,8 +249,8 @@ final class WallProbe {
     }
 
     /**
-     * {@code isOffsetPositionInLiquid} right after the move, for the box it left: a side held against a wall is exactly
-     * on its face, so whether the row of blocks from there on counts is not left to an ulp of a rebuilt box.
+     * {@code isOffsetPositionInLiquid} right after the move, for the box it left. A side held against a wall is on its
+     * face, give or take an ulp: if the row of blocks from there on decides, {@link PlayerPhysics#liftEither}.
      */
     boolean offsetFree(BlockStates w, double dx, double dy, double dz) {
         if (p.protocol >= Protocols.V1_13) {
@@ -265,36 +265,25 @@ final class WallProbe {
         if (!clip.empty(w, minX, minY, minZ, maxX, maxY, maxZ)) {
             return false;
         }
-        // World.isAnyLiquid: floor(min) to floor(max), inclusive; from 1.9 to before ceil(max). 1.7.10 starts one block
-        // lower on each axis whose min is negative.
-        int x0 = PlayerPhysics.floor(minX) - (p.legacy && minX < 0.0D ? 1 : 0);
+        // World.isAnyLiquid: floor(min) to floor(max), inclusive; from 1.9 to before ceil(max), so a box against a wall
+        // does not reach the liquid beside it. 1.7.10 starts one block lower on each axis whose min is negative.
+        boolean modern = Protocols.newerThan18(p.protocol);
         int y0 = PlayerPhysics.floor(minY) - (p.legacy && minY < 0.0D ? 1 : 0);
-        int z0 = PlayerPhysics.floor(minZ) - (p.legacy && minZ < 0.0D ? 1 : 0);
-        if (Protocols.newerThan18(p.protocol)) {
-            // 1.9+ up to ceil(max), exclusive: a box against a wall does not reach the liquid beside it. The box
-            // rebuilt from the position may be an ulp off the client's there.
-            x0 = PlayerPhysics.floor(minX + PlayerBox.TOUCH);
-            z0 = PlayerPhysics.floor(minZ + PlayerBox.TOUCH);
-            maxX -= PlayerBox.TOUCH;
-            maxY = Math.nextDown(maxY);
-            maxZ -= PlayerBox.TOUCH;
-        }
-        int x1 = PlayerPhysics.floor(maxX);
-        int y1 = PlayerPhysics.floor(maxY);
-        int z1 = PlayerPhysics.floor(maxZ);
-        if (liquidIn(w, x0, y0, z0, x1, y1, z1)) {
-            return false;
-        }
-        if (Protocols.newerThan18(p.protocol)) {
-            // Until 1.16.5 the client's own box, moved along with it, keeps the ulp for good: past the face it reaches
-            // the liquid there.
-            int xa = PlayerPhysics.floor(minX - PlayerBox.TOUCH);
-            int za = PlayerPhysics.floor(minZ - PlayerBox.TOUCH);
-            int xb = PlayerPhysics.floor(maxX + 2.0D * PlayerBox.TOUCH);
-            int zb = PlayerPhysics.floor(maxZ + 2.0D * PlayerBox.TOUCH);
-            p.liftEither = (xa < x0 || za < z0 || xb > x1 || zb > z1) && liquidIn(w, xa, y0, za, xb, y1, zb);
-        }
-        return true;
+        int y1 = PlayerPhysics.floor(modern ? Math.nextDown(maxY) : maxY);
+        boolean free = !liquidBeside(w, minX, minZ, maxX, maxZ, y0, y1, modern ? -PlayerBox.TOUCH : 0.0D);
+        // The client's own box, moved along with it (until 1.16.5), may be an ulp off the one rebuilt from its position:
+        // past the face of a wall it reaches the liquid there, before it it does not.
+        boolean near = liquidBeside(w, minX, minZ, maxX, maxZ, y0, y1, PlayerBox.TOUCH);
+        p.liftEither = near && (free || !liquidBeside(w, minX, minZ, maxX, maxZ, y0, y1, -PlayerBox.TOUCH));
+        return free;
+    }
+
+    /** A liquid in the columns of the box grown by {@code grow} to every side. */
+    private boolean liquidBeside(BlockStates w, double minX, double minZ, double maxX, double maxZ, int y0,
+            int y1, double grow) {
+        return liquidIn(w, PlayerPhysics.floor(minX - grow) - (p.legacy && minX < 0.0D ? 1 : 0), y0,
+                PlayerPhysics.floor(minZ - grow) - (p.legacy && minZ < 0.0D ? 1 : 0),
+                PlayerPhysics.floor(maxX + grow), y1, PlayerPhysics.floor(maxZ + grow));
     }
 
     private boolean liquidIn(BlockStates w, int x0, int y0, int z0, int x1, int y1, int z1) {

@@ -98,6 +98,9 @@ public final class MovementPredictor {
         if (search.capped || blocksUnsure && !missed) {
             giveUp(t);
         }
+        if (client.known && (client.state.uncertain || blocks.learning())) {
+            client.webUnsure |= blocks.mayEndInWeb(client.state);
+        }
         dig.world = world;
         boolean ladder = client.known && (client.state.onLadder || blocks.endsOnLadder(client.state));
         if (blocks.learning()) {
