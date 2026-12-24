@@ -1,35 +1,27 @@
 package com.rajozost.anticheat.core.check.killaura;
 
-import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.util.Angles;
 
 /**
- * AimP's sign of an aim assist that turns the yaw only, with the hand off the mouse: the yaw follows the attacked
- * player tick after tick while the pitch does not move at all.
+ * AimP's sign of an aim assist that turns the yaw only, with the hand off the mouse: the yaw follows the opponent tick
+ * after tick while the pitch does not move at all. See {@code docs/checks/aim.md}.
  */
 final class FrozenPitchCheck {
 
     static final int COMBAT_TICKS = 20;
-    static final double MIN_DISTANCE = 1.0D;
-    static final double MAX_DISTANCE = 6.0D;
-    /** Half the width the crosshair hits seen from the eye: the 0.6 box plus the 0.1 the ray test adds on each side. */
-    static final double HALF_WIDTH = 0.4D;
-    /** Least change of the target's bearing (degrees per tick) that the yaw must follow to track. */
+    /** Least change of the opponent's bearing (degrees per tick) that the yaw must follow to track. */
     static final double MIN_BEARING = 0.25D;
     /** Tracking ticks of one run that fail (again at twice, three times ...); legit at most 6. */
     static final int TICKS = 12;
     /** Tracking ticks a run must reach to count as judged. */
     static final int JUDGED = 3;
-    /** A failure weighs this much: the second failure (also twice the limit in one run) is confirmed. */
+    /** The second failure (also twice the limit in one run) is confirmed. */
     static final double WEIGHT = 2.0D;
     /**
-     * Tracking ticks per degree of mouse step that fail when that is more than {@link #TICKS}. A coarse step (high
-     * sensitivity, one count up to 0.61 degrees) leaves a hand's small vertical wobble under one count for longer: the
-     * simulated hand's longest run is about 40 ticks per degree of step (17 at 200 %), so 80 keeps twice that.
+     * Tracking ticks per degree of mouse step that fail when that is more than {@link #TICKS}: a coarse step (up to
+     * 0.61 degrees) leaves a hand's vertical wobble under one count for longer. The simulated hand's longest run is
+     * about 40 per degree.
      */
     static final double TICKS_PER_STEP_DEGREE = 80.0D;
     /** The mouse step at 200 % sensitivity, the largest the options slider allows ({@code 0.15 * 0.8^3 * 8}). */
@@ -39,22 +31,11 @@ final class FrozenPitchCheck {
 
     private final SubCheck check;
     /**
-     * The step learnt from every pitch change, fights included, while the calm one is unknown (a trace or session that
-     * starts with a fight). A hand's pitch changes are whole counts in a fight too; a camera that is not the mouse alone
-     * (cinematic, zoom, an aimbot's pitch) fits no step and leaves the largest one in place.
+     * The step learnt from every pitch change, fights included, while the calm one is unknown (a session that starts
+     * with a fight). A camera that is not the mouse alone fits no step and leaves the largest one in place.
      */
     private final MouseStep anyStep = new MouseStep();
     private int anySamples;
-
-    private long tick;
-    private long lastAttackTick = Long.MIN_VALUE / 2;
-    private int target = -1;
-
-    private boolean havePrev;
-    private float prevYaw;
-    private float prevPitch;
-    private boolean haveBearing;
-    private double prevBearing;
 
     private int tracked;
     private int off;
@@ -62,117 +43,67 @@ final class FrozenPitchCheck {
     /** The smallest yaw turn of the run: whole mouse counts, so never below the real step. */
     private double minTurn = Double.POSITIVE_INFINITY;
     private int failedInRun;
-
     private int longestRun;
-    private long judged;
+    private long judgedRuns;
 
     FrozenPitchCheck(SubCheck check) {
         this.check = check;
     }
 
-    /**
-     * @param attacked the first known player attacked in this tick, or -1
-     * @param gap      the most ticks beyond one since the last call ({@link TickSpans#tickGap}): the fight window
-     *                 counts the most ticks; the ticks skipped kept the look, so the run goes on, but the bearing moved
-     *                 over all of them and this tick cannot track
-     * @param step     the mouse step learnt from calm pitch changes (degrees), or 0 while unknown
-     */
-    void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, int gap,
-                double step, ViolationSink sink) {
-        tick += 1L + gap;
-        if (!s.enabled) {
+    /** {@code step}: the mouse step learnt from calm pitch changes (degrees), or 0 while unknown. */
+    void onTick(AimTick t, double step) {
+        if (step <= 0.0D && t.turned()) {
+            learn(t);
+        }
+        boolean frozen = t.turned() && t.pitchTurn == 0.0D && Math.abs(t.pitch) < 90.0F && t.fighting(COMBAT_TICKS)
+                && check.settings().enabled;
+        if (!frozen || t.opponent != t.before().opponent) {
             endRun();
-            havePrev = false;
-            haveBearing = false;
+        }
+        // A tick skipped before this one kept the look, so the run goes on.
+        if (!frozen || t.yawTurn == 0.0D) {
             return;
         }
-        if (attacked >= 0) {
-            if (attacked != target) {
-                endRun();
-                haveBearing = false;
-                target = attacked;
-            }
-            lastAttackTick = tick;
-        }
-        SelfState self = player.self();
-        boolean usable = self.hasLook() && self.hasPosition() && !unknown && !forced && !player.selfPossiblyRiding();
-        float yaw = self.yaw();
-        float pitch = self.pitch();
-        boolean frozen = usable && havePrev && pitch == prevPitch && pitch > -90.0F && pitch < 90.0F
-                && tick - lastAttackTick <= COMBAT_TICKS;
-        double dYaw = Math.IEEEremainder((double) yaw - (double) prevYaw, 360.0D);
-        if (step <= 0.0D && usable && havePrev && Math.abs(pitch) < 90.0D - RotationCheck.CLAMP_GUARD
-                && Math.abs(prevPitch) < 90.0D - RotationCheck.CLAMP_GUARD) {
-            double dPitch = Math.abs((double) pitch - (double) prevPitch);
-            if (dPitch > 2.0D * MouseStep.PITCH_TOLERANCE) {
-                anyStep.add(dPitch);
-                if (!anyStep.known() || ++anySamples % REFIT == 0) {
-                    anyStep.update();
-                }
-            }
-        }
-        havePrev = usable;
-        prevYaw = yaw;
-        prevPitch = pitch;
-        if (!frozen) {
-            endRun();
-        } else if (dYaw != 0.0D && Math.abs(dYaw) < minTurn) {
-            minTurn = Math.abs(dYaw);
-        }
-        TrackedPlayer t = usable && target >= 0 ? player.entities().get(target) : null;
-        if (t == null || t.branchCount() == 0 || t.degraded()) {
-            haveBearing = false;
-            if (frozen && dYaw != 0.0D) {
-                off++;
-            }
-            return;
-        }
-        double dx = t.branchX(0) - self.x();
-        double dz = t.branchZ(0) - self.z();
-        double distance = Math.sqrt(dx * dx + dz * dz);
-        if (distance < MIN_DISTANCE || distance > MAX_DISTANCE) {
-            haveBearing = false;
-            if (frozen && dYaw != 0.0D) {
-                off++;
-            }
-            return;
-        }
-        double bearing = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
-        double dBearing = Math.IEEEremainder(bearing - prevBearing, 360.0D);
-        boolean bearingKnown = haveBearing;
-        haveBearing = true;
-        prevBearing = bearing;
-        if (!frozen || dYaw == 0.0D) {
-            return;
-        }
-        double error = Math.IEEEremainder(bearing - yaw, 360.0D);
-        if (Math.abs(error) > Math.toDegrees(Math.atan(KillAuraChecks.crosshairHalfWidth(player, t, HALF_WIDTH) / distance))) {
+        double turn = Math.abs(t.yawTurn);
+        minTurn = Math.min(minTurn, turn);
+        if (!t.inRange() || Math.abs(t.offset)
+                > Math.toDegrees(Math.atan(AimTick.crosshairHalfWidth(t.player, t.target) / t.distance))) {
             off++;
             return;
         }
-        if (gap > 0 || !bearingKnown || Math.abs(dBearing) < MIN_BEARING || dYaw * dBearing <= 0.0D) {
+        double moved = t.follows() && t.before().inRange() ? Angles.wrap(t.bearing - t.before().bearing) : 0.0D;
+        if (Math.abs(moved) < MIN_BEARING || t.yawTurn * moved <= 0.0D) {
             return;
         }
         tracked++;
-        bearingPath += Math.abs(dBearing);
-        if (tracked > longestRun) {
-            longestRun = tracked;
-        }
+        bearingPath += Math.abs(moved);
+        longestRun = Math.max(longestRun, tracked);
         int limit = limit(step);
         if (tracked >= (failedInRun + 1) * limit && 2 * off <= tracked) {
             failedInRun++;
-            check.failWeighted(player, s, sink, WEIGHT, s.margin * tracked / limit, String.format(
+            check.failWeighted(t.player, WEIGHT, check.settings().margin * tracked / limit, String.format(
                     "yaw followed the target for %d ticks (%.0f degrees of its motion) with the pitch frozen at %.4f"
-                            + " (%d turns off it; limit %d)", tracked, bearingPath, pitch, off, limit));
+                            + " (%d turns off it; limit %d)", tracked, bearingPath, t.pitch, off, limit));
+        }
+    }
+
+    private void learn(AimTick t) {
+        double limit = 90.0D - RotationCheck.CLAMP_GUARD;
+        double turn = Math.abs(t.pitchTurn);
+        if (Math.abs(t.pitch) < limit && Math.abs(t.before().pitch) < limit
+                && turn > 2.0D * MouseStep.PITCH_TOLERANCE) {
+            anyStep.add(turn);
+            if (!anyStep.known() || ++anySamples % REFIT == 0) {
+                anyStep.update();
+            }
         }
     }
 
     /**
-     * Tracking ticks per failure: {@link #TICKS}, or {@value #TICKS_PER_STEP_DEGREE} per degree of the step when more.
-     * The step is the learnt one, raised to the run's smallest turn (whole counts, so never below the real step) up to
-     * twice the learnt step and {@link #SLIDER_MAX_STEP}: a learnt step that is half the real one, or one learnt before
-     * a sensitivity change, cannot lower the limit much. While no calm step is learnt, the one from every pitch change;
-     * while neither is: the largest {@link MouseStep} knows.
+     * Tracking ticks per failure. The step is the learnt one, raised to the run's smallest turn (whole counts) up to
+     * twice the learnt step and {@link #SLIDER_MAX_STEP}: a learnt step that is half the real one, or older than a
+     * change of the sensitivity, cannot lower the limit much. While none is learnt: the largest {@link MouseStep}
+     * knows.
      */
     private int limit(double calm) {
         double learnt = calm > 0.0D ? calm : anyStep.step();
@@ -184,9 +115,7 @@ final class FrozenPitchCheck {
     }
 
     private void endRun() {
-        if (tracked >= JUDGED) {
-            judged++;
-        }
+        judgedRuns += tracked >= JUDGED ? 1 : 0;
         tracked = 0;
         off = 0;
         bearingPath = 0.0D;
@@ -194,17 +123,17 @@ final class FrozenPitchCheck {
         failedInRun = 0;
     }
 
-    /** Runs with {@value #JUDGED} or more tracking ticks (research). */
+    /** Runs with {@value #JUDGED} or more tracking ticks (tests). */
     long judged() {
-        return judged;
+        return judgedRuns;
     }
 
-    /** The step learnt from every pitch change while the calm one was unknown, or 0 (research). */
+    /** The step learnt from every pitch change while the calm one was unknown, or 0 (tests). */
     double fallbackStep() {
         return anyStep.step();
     }
 
-    /** The most tracking ticks seen in one run (research). */
+    /** The most tracking ticks seen in one run (tests). */
     int longestRun() {
         return longestRun;
     }

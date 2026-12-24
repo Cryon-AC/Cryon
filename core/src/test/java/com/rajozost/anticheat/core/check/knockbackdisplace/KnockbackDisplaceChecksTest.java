@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.knockbackdisplace;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.util.Angles;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -168,9 +169,9 @@ class KnockbackDisplaceChecksTest {
 
     @Test
     void wrapsAngles() {
-        assertEquals(-170.0D, KnockbackDisplaceChecks.wrap(190.0D), 1e-9);
-        assertEquals(10.0D, KnockbackDisplaceChecks.wrap(-350.0D), 1e-9);
-        assertEquals(-180.0D, KnockbackDisplaceChecks.wrap(180.0D), 1e-9);
+        assertEquals(-170.0D, Angles.wrap(190.0D), 1e-9);
+        assertEquals(10.0D, Angles.wrap(-350.0D), 1e-9);
+        assertEquals(-180.0D, Angles.wrap(180.0D), 1e-9);
     }
 
     /** A 1.8.9 mouse at 50 % sensitivity: every count turns 0.15 deg, added to the float angle as the client does. */

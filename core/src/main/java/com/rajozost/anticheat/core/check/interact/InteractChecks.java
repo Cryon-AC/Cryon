@@ -242,10 +242,6 @@ public final class InteractChecks extends ClickFamily
         }
     }
 
-    @Override
-    public void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
-    }
-
     /** The state at arrival: the eye of the previous tick and its rotation, before this tick's flying packet. */
     private void capture(PlayerContext player, int kind, int x, int y, int z, double[] target) {
         SelfState self = player.self();

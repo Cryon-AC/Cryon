@@ -209,10 +209,6 @@ public final class ClickPointChecks extends CheckFamily
     }
 
     @Override
-    public void onCrystalDestroy(PlayerContext player, int entityId) {
-    }
-
-    @Override
     public void onClickPoint(PlayerContext player, boolean offHand, int x, int y, int z, int face, float cursorX,
                              float cursorY, float cursorZ, long nanos) {
         boolean lone = false;

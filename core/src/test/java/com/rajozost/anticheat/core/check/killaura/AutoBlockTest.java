@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.noslow.SureUse;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -178,7 +179,7 @@ class AutoBlockTest {
     void attackAfterTheMealIsNotJudged() {
         eat();
         tick();
-        for (int i = 0; i < KillAuraChecks.CONSUME_TRANSACTIONS; i++) {
+        for (int i = 0; i < SureUse.CONSUME_TRANSACTIONS; i++) {
             serverTick();
             tick();
         }

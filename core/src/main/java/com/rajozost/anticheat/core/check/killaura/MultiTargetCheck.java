@@ -1,13 +1,10 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.CheckSettings;
-import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.util.Angles;
 
 /**
  * KillAuraM (multi aura over several ticks): {@code 3 + margin} different players attacked within {@link #WINDOW}
@@ -36,21 +33,17 @@ final class MultiTargetCheck {
     private static final int KEEP = 32;
     private static final double SQRT_2 = Math.sqrt(2.0D);
 
-    private final SubCheck check = new SubCheck(CheckType.KILLAURA_M);
+    private final SubCheck check;
 
-    private long tick;
+    /** The last attacks: their tick ({@link AimTick#clock}) and target. */
     private final long[] attackTick = new long[KEEP];
     private final int[] attackTarget = new int[KEEP];
-    private int head;
-    private int size;
+    private long attacks;
+    /** The first attack that counts, and those since the last {@link #onTick}, stamped there. */
+    private long first;
+    private int unstamped;
     /** Tick of the last failure: one failure per window. */
     private long failedAt = Long.MIN_VALUE / 2;
-    private long judged;
-    private boolean pending;
-    /** Attacks added since the last {@link #onTick}, stamped there. */
-    private int unstamped;
-    // Scratch for the distinct count, no allocation.
-    private final int[] distinct = new int[KEEP];
 
     // The shortest way of the crosshair through the hits: the yaws it may stand at after the last one (NaN: no hit).
     private double from = Double.NaN;
@@ -67,20 +60,17 @@ final class MultiTargetCheck {
     private long owedSince;
     private double turned;
 
+    MultiTargetCheck(SubCheck check) {
+        this.check = check;
+    }
+
     /** An attack of the current tick, judged when {@link #onTick} closes the tick. */
     void onAttack(PlayerContext player, AttackResult a) {
         if (!a.swung || a.status != AttackResult.Status.OK) {
             return;
         }
-        attackTarget[head] = a.targetId;
-        head = (head + 1) % KEEP;
-        if (size < KEEP) {
-            size++;
-        }
-        if (unstamped < KEEP) {
-            unstamped++;
-        }
-        pending = true;
+        attackTarget[(int) (attacks++ % KEEP)] = a.targetId;
+        unstamped = Math.min(KEEP, unstamped + 1);
         TrackedPlayer target = player.entities().get(a.targetId);
         if (target != null && target.branchCount() > 0) {
             follow(target, a);
@@ -103,7 +93,7 @@ final class MultiTargetCheck {
                 return;
             }
             double half = Math.toDegrees(Math.asin(reach / distance));
-            double yaw = near + Math.IEEEremainder(Math.toDegrees(Math.atan2(dz, dx)) - 90.0D - near, 360.0D);
+            double yaw = near + Angles.wrap(Angles.bearing(dx, dz) - near);
             low = Math.min(low, yaw - half);
             high = Math.max(high, yaw + half);
         }
@@ -136,32 +126,25 @@ final class MultiTargetCheck {
         needed += degrees / DEGREES_PER_TICK;
     }
 
-    /**
-     * Closes a tick; a tick whose rotation or camera is unknown clears the window. {@code gap}: the most ticks beyond
-     * one since the last call ({@link TickSpans#tickGap}); {@link #tick} counts the most ticks, so the window holds
-     * only attacks surely within {@link #WINDOW} ticks.
-     */
-    void onTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean forced, int gap, ViolationSink sink) {
-        tick += gap;
-        // The attacks since the last call are this tick's: stamped once its gap is known.
+    /** Closes a tick; one whose look is not the client's own clears the window. */
+    void onTick(AimTick t) {
+        // The attacks since the last call are this tick's. Its clock counts the most ticks, so the window holds only
+        // attacks surely within WINDOW ticks.
         for (int k = 1; k <= unstamped; k++) {
-            attackTick[Math.floorMod(head - k, KEEP)] = tick;
+            attackTick[(int) ((attacks - k) % KEEP)] = t.clock;
         }
-        unstamped = 0;
-        boolean attacked = pending;
-        pending = false;
-        if (unknown || forced) {
-            size = 0;
+        if (!t.look) {
+            first = attacks;
             from = Double.NaN;
             swingSign = 0.0D;
             owed = 0.0D;
-        } else if (attacked) {
-            owe(needed - TURNING_SHARE * (tick - hitTick));
-            hitTick = tick;
-            judge(player, cfg.get(CheckType.KILLAURA_M), sink);
+        } else if (unstamped > 0) {
+            owe(needed - TURNING_SHARE * (t.clock - hitTick));
+            hitTick = t.clock;
+            judge(t);
         }
+        unstamped = 0;
         needed = 0.0D;
-        tick++;
     }
 
     private void owe(double ticks) {
@@ -176,50 +159,39 @@ final class MultiTargetCheck {
         owed = Math.min(OWED_LIMIT, owed);
     }
 
-    private void judge(PlayerContext player, CheckSettings s, ViolationSink sink) {
-        if (!s.enabled) {
-            return;
-        }
-        judged++;
-        int n = 0;
-        long oldest = tick;
-        for (int k = 1; k <= size; k++) {
-            int i = Math.floorMod(head - k, KEEP);
-            if (tick - attackTick[i] > WINDOW) {
+    private void judge(AimTick t) {
+        check.judged++;
+        int distinct = 0;
+        long oldest = t.clock;
+        for (long i = attacks - 1L; i >= Math.max(first, attacks - KEEP); i--) {
+            int slot = (int) (i % KEEP);
+            if (t.clock - attackTick[slot] > WINDOW) {
                 break;
             }
-            int t = attackTarget[i];
-            boolean seen = false;
-            for (int j = 0; j < n; j++) {
-                if (distinct[j] == t) {
-                    seen = true;
-                    break;
-                }
-            }
-            if (!seen) {
-                distinct[n++] = t;
-                oldest = attackTick[i];
+            if (lastOn(i)) {
+                distinct++;
+                oldest = attackTick[slot];
             }
         }
-        int limit = TARGETS + (int) Math.max(0.0D, s.margin);
-        if (n < limit || owed < OWED_LIMIT) {
-            check.pass(s);
-        } else if (tick - failedAt > WINDOW) {
-            failedAt = tick;
-            double ticks = tick - owedSince;
-            check.fail(player, s, sink, 1.0D, String.format("attacked %d different players within %d ticks; turning to"
-                    + " its hits takes a hand %.0f %% of the last %.1f s", n, tick - oldest, 100.0D * turned / ticks,
-                    ticks / 20.0D));
+        if (distinct < TARGETS + (int) Math.max(0.0D, check.settings().margin) || owed < OWED_LIMIT) {
+            check.pass();
+        } else if (t.clock - failedAt > WINDOW) {
+            failedAt = t.clock;
+            double ticks = t.clock - owedSince;
+            check.fail(t.player, 1.0D, String.format("attacked %d different players within %d ticks; turning to"
+                    + " its hits takes a hand %.0f %% of the last %.1f s", distinct, t.clock - oldest,
+                    100.0D * turned / ticks, ticks / 20.0D));
         }
     }
 
-    SubCheck check() {
-        return check;
-    }
-
-    /** Ticks with swung attacks on known players judged. */
-    long judged() {
-        return judged;
+    /** No later attack was on the same target as attack {@code i}. */
+    private boolean lastOn(long i) {
+        for (long j = i + 1L; j < attacks; j++) {
+            if (attackTarget[(int) (j % KEEP)] == attackTarget[(int) (i % KEEP)]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The most ticks owed (research). */

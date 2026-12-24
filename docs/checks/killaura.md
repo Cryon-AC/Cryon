@@ -23,7 +23,11 @@ only separates 8% of the aura attacks (more than 45 degrees off at 2 blocks or m
 is HitboxA's job (`docs/checks/reach-hitbox.md`); on the Vape traces below it is what catches an aura that does not
 rotate.
 
-Code: `core/.../check/killaura/` (`KillAuraChecks` for A, E and J, `InteractVector` for J's hit point, `RotationCheck` and `MouseStep` for D).
+Code: `core/.../check/killaura/`, one class per rule, run by `KillAuraChecks` when a tick ends: `OrderCheck` (A),
+`UseCheck` and `GhostMeals` (E, with `SureUse`, which PredictionA uses too), `RightClickCheck` and `InteractVector` (J);
+the rotation rules read one `AimTick` (the look, its turn and where the opponent stood, measured once per tick):
+`RotationCheck` and `MouseStep` (D), `SilentAimCheck` (G), `TriggerCheck` and `CrystalRhythmCheck` (I),
+`MultiTargetCheck` (M).
 
 ## KillAuraA: packet order
 
@@ -562,7 +566,7 @@ fighting. `sim-aura-smooth-unrounded` (smoothed aim without whole mouse steps) i
 - KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet.
 - 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack, from 2026-12-22 the whole
   order) and KillAuraI (only on spans proven one tick) as version branches, only flags; from 2026-12-22 also KillAuraD, F, G
-  and M with the tick gap of each flying packet (KillAuraF and G: a one-frame snap of a 1.11+ client at a low frame rate is not
+  and M with the tick gap of each flying packet (KillAuraG: a one-frame jump of a 1.11+ client at a low frame rate is not
   judged), and (#390) KillAuraE, J and KillAuraA's attack in the middle of a dig, with the use a 1.9+ client surely goes
   on with (`SureUse`). Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker" and "Aim".
 

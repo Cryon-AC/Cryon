@@ -540,7 +540,7 @@ Facts (decompiled clients, ViaVersion source, cheat sources):
 - The real 1.21.9+ trace (a reach cheat) sends attack, swing, swing for every attack (0 attacks without one); 2,538 of
   its 2,821 spans and 511 of 527 attack ticks are proven one tick.
 
-Checks (version branches in `KillAuraChecks.modernTick`, `TriggerCheck.version`, `AutoClickerChecks`; only flags, also
+Checks (version branches in `OrderCheck`, `UseCheck` and `RightClickCheck`, `TriggerCheck.version`, `AutoClickerChecks`; only flags, also
 with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
 
 - **KillAuraA**: the swing must come directly after the attack; a transaction answer may come between, any other packet

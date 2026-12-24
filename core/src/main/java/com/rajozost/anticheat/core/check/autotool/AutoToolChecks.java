@@ -167,10 +167,6 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
     }
 
     @Override
-    public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
-    }
-
-    @Override
     public void onDig(PlayerContext player, int action, long nanos) {
         if (action == ConnectionEvents.DIG_ABORT) {
             abortThisTick = true;
