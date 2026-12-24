@@ -150,17 +150,22 @@ public final class TrackedPlayer implements PickTarget {
         this.serverX = x;
         this.serverY = y;
         this.serverZ = z;
+        oneBranch(x, y, z, x, y, z, 0.0D);
+        state[CLOCK] = Double.NEGATIVE_INFINITY;
+        this.spawnSeq = spawnSeqBefore;
+    }
+
+    /** One branch at a place, on its way to a target; its clock and key stay. */
+    private void oneBranch(double x, double y, double z, double tx, double ty, double tz, double r) {
         branchCount = 1;
         state[X] = x;
         state[Y] = y;
         state[Z] = z;
-        state[TX] = x;
-        state[TY] = y;
-        state[TZ] = z;
-        state[R] = 0.0D;
-        state[CLOCK] = Double.NEGATIVE_INFINITY;
-        key[0] = 0L;
-        this.spawnSeq = spawnSeqBefore;
+        state[TX] = tx;
+        state[TY] = ty;
+        state[TZ] = tz;
+        state[R] = r;
+        maxRadius = r;
     }
 
     public int entityId() {
@@ -403,7 +408,7 @@ public final class TrackedPlayer implements PickTarget {
     private boolean mayBeFarFrom(double x, double y, double z) {
         double far = 0.0D;
         if (hull.active) {
-            far = farthest(hull.minX, hull.minY, hull.minZ, hull.maxX, hull.maxY, hull.maxZ, x, y, z);
+            far = farthest(hull.box[0], hull.box[1], hull.box[2], hull.box[3], hull.box[4], hull.box[5], x, y, z);
         }
         for (int b = 0; b < branchCount && far <= SNAP_DISTANCE_SQUARED; b++) {
             int o = b * STRIDE;
@@ -595,16 +600,12 @@ public final class TrackedPlayer implements PickTarget {
         if (ownScratch == null) {
             ownScratch = new Generation();
         }
-        tick(ackedSeq, coarse, ownScratch);
-    }
-
-    /** As {@link #tick(long, boolean)}, building the next generation in {@code next} (not used by anyone else now). */
-    void tick(long ackedSeq, boolean coarse, Generation next) {
-        tick(ackedSeq, coarse, next, false);
+        tick(ackedSeq, coarse, ownScratch, false);
     }
 
     /**
-     * As {@link #tick(long, boolean, Generation)}; {@code optional}: the client may or may not have ended a tick here,
+     * As {@link #tick(long, boolean)}, building the next generation in {@code next} (not used by anyone else now);
+     * {@code optional}: the client may or may not have ended a tick here,
      * so every branch is kept both as it is and as its successor.
      */
     void tick(long ackedSeq, boolean coarse, Generation next, boolean optional) {
@@ -701,36 +702,7 @@ public final class TrackedPlayer implements PickTarget {
         if (degraded && hull.active && minApplied == queue.tail) {
             hull.work = Math.max(0.0D, hull.work - 1.0D);
             if (++cleanTicks >= RESYNC_TICKS) {
-                if (steps != null) {
-                    resumeSteps(0.5D * hull.diagonal());
-                } else if (branchCount == 1) {
-                    // The client is somewhere in the box; from here on the distance shrinks with the interpolation.
-                    // (At rest both have reached the shared target: nothing to add, unless the client was put off
-                    // the path of the updates.)
-                    if ((key[0] & INC_MASK) > 0 || offPath) {
-                        state[R] = Math.max(state[R], hull.diagonal());
-                    }
-                } else {
-                    double earliestClock = Double.POSITIVE_INFINITY;
-                    for (int b = 0; b < branchCount; b++) {
-                        earliestClock = Math.min(earliestClock, state[b * STRIDE + CLOCK]);
-                    }
-                    // Every branch has applied every update, but when the last ones were applied is not one known
-                    // tick (a client that may skip ticks): the client has processed them all and is somewhere in the
-                    // box. One branch at its centre that covers it, at rest until the next update: the client moves
-                    // only towards a target in the box meanwhile, and from the next update on both step alike.
-                    branchCount = 1;
-                    state[X] = (hull.minX + hull.maxX) * 0.5D;
-                    state[Y] = (hull.minY + hull.maxY) * 0.5D;
-                    state[Z] = (hull.minZ + hull.maxZ) * 0.5D;
-                    state[TX] = state[X];
-                    state[TY] = state[Y];
-                    state[TZ] = state[Z];
-                    state[R] = 0.5D * hull.diagonal();
-                    state[CLOCK] = earliestClock;
-                    key[0] = queue.tail << INC_BITS;
-                }
-                maxRadius = state[R];
+                resume();
                 degraded = false;
                 hull.active = false;
                 offPath = false;
@@ -742,34 +714,43 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     /**
-     * As the end of {@link #tick} for a viewer with a queue of steps: the client has processed every update and is
-     * somewhere in the hull, with steps left that end there too. One branch of fog ({@link QueueRows#fog}) with radius
-     * {@code r}.
+     * The client has processed every update and is somewhere in the hull: from here on the distance shrinks with the
+     * interpolation.
      */
-    private void resumeSteps(double r) {
+    private void resume() {
+        double r = hull.diagonal();
+        if (steps == null && branchCount == 1) {
+            // At rest both have reached the shared target: nothing to add, unless the client was put off the path of
+            // the updates.
+            if ((key[0] & INC_MASK) > 0 || offPath) {
+                state[R] = Math.max(state[R], r);
+            }
+            maxRadius = state[R];
+            return;
+        }
+        // One branch at the hull's centre that covers it. When the last updates were applied is not one known tick (a
+        // client that may skip ticks), but at rest until the next update the client moves only towards a target in the
+        // box, and from the next update on both step alike. A viewer with a queue of steps may have some left that end
+        // there too (QueueRows.fog).
         double earliestClock = Double.POSITIVE_INFINITY;
         for (int b = 0; b < branchCount; b++) {
             earliestClock = Math.min(earliestClock, state[b * STRIDE + CLOCK]);
         }
-        branchCount = 1;
-        double x = (hull.minX + hull.maxX) * 0.5D;
-        double y = (hull.minY + hull.maxY) * 0.5D;
-        double z = (hull.minZ + hull.maxZ) * 0.5D;
-        if (offPath) {
-            steps.offPath(0, x, y, z, r + ENCLOSE_SLACK, hull.work);
-            state[TX] = x;
-            state[TY] = y;
-            state[TZ] = z;
+        double x = (hull.box[0] + hull.box[3]) * 0.5D;
+        double y = (hull.box[1] + hull.box[4]) * 0.5D;
+        double z = (hull.box[2] + hull.box[5]) * 0.5D;
+        r *= 0.5D;
+        if (steps == null) {
+            oneBranch(x, y, z, x, y, z, r);
+        } else if (offPath) {
+            r += ENCLOSE_SLACK;
+            oneBranch(x, y, z, x, y, z, r);
+            steps.offPath(0, x, y, z, r, hull.work);
         } else {
-            steps.fog(0, x, y, z, r + ENCLOSE_SLACK, serverX(), serverY(), serverZ(), hull.work);
-            state[TX] = serverX();
-            state[TY] = serverY();
-            state[TZ] = serverZ();
+            r += ENCLOSE_SLACK;
+            oneBranch(x, y, z, serverX, serverY, serverZ, r);
+            steps.fog(0, x, y, z, r, serverX, serverY, serverZ, hull.work);
         }
-        state[X] = x;
-        state[Y] = y;
-        state[Z] = z;
-        state[R] = r + ENCLOSE_SLACK;
         state[CLOCK] = earliestClock;
         key[0] = queue.tail << INC_BITS;
     }
@@ -861,24 +842,16 @@ public final class TrackedPlayer implements PickTarget {
         if (hull.active) {
             return;
         }
-        hull.start();
-        for (int b = 0; b < branchCount; b++) {
-            int o = b * STRIDE;
-            hull.include(state[o + X], state[o + Y], state[o + Z], state[o + R]);
-            hull.include(state[o + TX], state[o + TY], state[o + TZ], 0.0D);
-        }
-        for (int b = 0; steps != null && b < branchCount; b++) {
-            hull.work = Math.max(hull.work, steps.mostWork(b));
-            for (int i = steps.stepCount(b) - 1; i >= 0; i--) {
-                hull.include(steps.stepEnd(b, i, 0), steps.stepEnd(b, i, 1), steps.stepEnd(b, i, 2), 0.0D);
+        viewBounds(hull.box);
+        hull.active = true;
+        hull.work = 0.0D;
+        if (steps != null) {
+            for (int b = 0; b < branchCount; b++) {
+                hull.work = Math.max(hull.work, steps.mostWork(b));
             }
-        }
-        for (long u = queue.head; u < queue.tail; u++) {
-            int slot = queue.slot(u);
-            if (steps != null) {
+            for (long u = queue.head; u < queue.tail; u++) {
                 hull.work = steps.workAfter(hull.work, queue.updateTicks(u));
             }
-            hull.include(queue.x[slot], queue.shownY(slot), queue.z[slot], queue.radius(slot));
         }
     }
 
@@ -889,49 +862,32 @@ public final class TrackedPlayer implements PickTarget {
      * carries only the server position. O(branches + queue), no allocation.
      */
     public void viewBounds(double[] out) {
-        emptyBox(out);
+        ViewHull.empty(out);
         if (hull.active) {
-            hull.copyTo(out);
+            System.arraycopy(hull.box, 0, out, 0, 6);
         }
         for (int b = 0; b < branchCount; b++) {
             int o = b * STRIDE;
-            grow(out, state[o + X], state[o + Y], state[o + Z], state[o + R]);
+            ViewHull.grow(out, state[o + X], state[o + Y], state[o + Z], state[o + R]);
             growTargets(out, b);
         }
         growQueued(out);
     }
 
-    private static void emptyBox(double[] box) {
-        for (int i = 0; i < 3; i++) {
-            box[i] = Double.POSITIVE_INFINITY;
-            box[i + 3] = Double.NEGATIVE_INFINITY;
-        }
-    }
-
     /** Grows the box by where branch {@code b} is on its way to. */
     private void growTargets(double[] box, int b) {
         int o = b * STRIDE;
-        grow(box, state[o + TX], state[o + TY], state[o + TZ], 0.0D);
+        ViewHull.grow(box, state[o + TX], state[o + TY], state[o + TZ], 0.0D);
         for (int i = steps == null ? -1 : steps.stepCount(b) - 1; i >= 0; i--) {
-            grow(box, steps.stepEnd(b, i, 0), steps.stepEnd(b, i, 1), steps.stepEnd(b, i, 2), 0.0D);
+            ViewHull.grow(box, steps.stepEnd(b, i, 0), steps.stepEnd(b, i, 1), steps.stepEnd(b, i, 2), 0.0D);
         }
     }
 
     private void growQueued(double[] box) {
         for (long u = queue.head; u < queue.tail; u++) {
             int slot = queue.slot(u);
-            grow(box, queue.x[slot], queue.shownY(slot), queue.z[slot], queue.radius(slot));
+            ViewHull.grow(box, queue.x[slot], queue.shownY(slot), queue.z[slot], queue.radius(slot));
         }
-    }
-
-    /** Grows the box (min x, y, z, max x, y, z) by the ball of radius {@code r} around a point. */
-    private static void grow(double[] box, double x, double y, double z, double r) {
-        box[0] = Math.min(box[0], x - r);
-        box[1] = Math.min(box[1], y - r);
-        box[2] = Math.min(box[2], z - r);
-        box[3] = Math.max(box[3], x + r);
-        box[4] = Math.max(box[4], y + r);
-        box[5] = Math.max(box[5], z + r);
     }
 
     /**
@@ -943,29 +899,16 @@ public final class TrackedPlayer implements PickTarget {
      * so a later box replaces an earlier one. No allocation.
      */
     public void viewWithin(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-        double sx = serverX;
-        double sy = serverY;
-        double sz = serverZ;
-        double x0 = Math.min(minX, sx);
-        double y0 = Math.min(minY, sy);
-        double z0 = Math.min(minZ, sz);
-        double x1 = Math.max(maxX, sx);
-        double y1 = Math.max(maxY, sy);
-        double z1 = Math.max(maxZ, sz);
-        double dx = x1 - x0;
-        double dy = y1 - y0;
-        double dz = z1 - z0;
-        branchCount = 1;
-        state[X] = (x0 + x1) * 0.5D;
-        state[Y] = (y0 + y1) * 0.5D;
-        state[Z] = (z0 + z1) * 0.5D;
-        state[TX] = sx;
-        state[TY] = sy;
-        state[TZ] = sz;
-        state[R] = 0.5D * Math.sqrt(dx * dx + dy * dy + dz * dz) + ENCLOSE_SLACK;
-        maxRadius = state[R];
+        double x0 = Math.min(minX, serverX);
+        double y0 = Math.min(minY, serverY);
+        double z0 = Math.min(minZ, serverZ);
+        double x1 = Math.max(maxX, serverX);
+        double y1 = Math.max(maxY, serverY);
+        double z1 = Math.max(maxZ, serverZ);
+        oneBranch((x0 + x1) * 0.5D, (y0 + y1) * 0.5D, (z0 + z1) * 0.5D, serverX, serverY, serverZ,
+                0.5D * Math.sqrt(squared(x1 - x0, y1 - y0, z1 - z0)) + ENCLOSE_SLACK);
         if (steps != null) {
-            steps.fog(0, state[X], state[Y], state[Z], state[R], sx, sy, sz, UNKNOWN_WORK);
+            steps.fog(0, state[X], state[Y], state[Z], state[R], serverX, serverY, serverZ, UNKNOWN_WORK);
         }
     }
 
@@ -1044,12 +987,12 @@ public final class TrackedPlayer implements PickTarget {
      */
     public void positionBox(boolean queued, double[] out) {
         if (degraded && hull.active) {
-            hull.copyTo(out);
+            System.arraycopy(hull.box, 0, out, 0, 6);
         } else {
-            emptyBox(out);
+            ViewHull.empty(out);
             for (int b = 0; b < branchCount; b++) {
                 int o = b * STRIDE;
-                grow(out, state[o + X], state[o + Y], state[o + Z], state[o + R]);
+                ViewHull.grow(out, state[o + X], state[o + Y], state[o + Z], state[o + R]);
                 if (queued) {
                     growTargets(out, b);
                 }
@@ -1082,8 +1025,8 @@ public final class TrackedPlayer implements PickTarget {
             return false;
         }
         double halfWidth = size.halfWidth;
-        out.set(hull.minX - halfWidth, hull.minY, hull.minZ - halfWidth, hull.maxX + halfWidth,
-                hull.maxY + size.height, hull.maxZ + halfWidth);
+        double[] b = hull.box;
+        out.set(b[0] - halfWidth, b[1], b[2] - halfWidth, b[3] + halfWidth, b[4] + size.height, b[5] + halfWidth);
         return true;
     }
 

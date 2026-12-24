@@ -84,16 +84,16 @@ public final class AttackResult {
      */
     public double reachExpansion;
     /**
-     * Interpretations (bit {@code AttackGeometry.interpretation(yawSource, trig)}) whose ray enters some legitimate box
+     * Interpretations (bit {@code PickLooks.mask}) whose ray enters some legitimate box
      * within {@link #reachLimit}. A client aims with one fixed interpretation, so a legitimate client's hits share a bit.
      */
     public int reachInterpretations;
     /**
-     * Per interpretation (index {@code AttackGeometry.interpretation(yawSource, trig)}): the shortest ray entry
+     * Per interpretation (index {@code PickLooks.mask}): the shortest ray entry
      * distance any of its rays has to a legitimate box, infinite if they all miss. The strict reach of a client that
      * aims with that interpretation only.
      */
-    public final double[] interpretationRayDistance = new double[AttackGeometry.INTERPRETATIONS];
+    public final double[] interpretationRayDistance = new double[PickLooks.INTERPRETATIONS];
 
     /** The client's entity reach: {@link #CREATIVE_REACH} if the client may be in creative, else {@link #SURVIVAL_REACH}. */
     public double reachLimit = SURVIVAL_REACH;

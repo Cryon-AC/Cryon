@@ -26,14 +26,18 @@ class AttackGeometryVersionTest {
     private static final int V1_21_11 = 774;
 
     /** Attacker eye base at the origin, target feet at (x, y, z) in 1/32 blocks. */
+    private static PickView view(boolean exact, boolean sneaking, boolean sneakUncertain) {
+        return new PickView().at(0.0D, 0.0D, 0.0D, exact).sneaking(sneaking, sneakUncertain);
+    }
+
     private static AttackResult evaluate(int protocol, int x, int y, int z, boolean sneaking, boolean exact,
                                          float prevYaw, float prevPitch, float curYaw, float curPitch) {
         AttackGeometry geometry = new AttackGeometry();
         geometry.setVersion(protocol, true);
         geometry.setPose(false, false);
         AttackResult r = new AttackResult();
-        geometry.evaluate(0.0D, 0.0D, 0.0D, exact, sneaking, false, prevYaw, prevPitch, curYaw, curPitch, prevYaw,
-                prevPitch, new TrackedPlayer(2, x, y, z, 0), AttackResult.SURVIVAL_REACH, r);
+        geometry.evaluate(view(exact, sneaking, false).looking(prevYaw, prevPitch, curYaw, curPitch, prevYaw, prevPitch),
+                new TrackedPlayer(2, x, y, z, 0), AttackResult.SURVIVAL_REACH, r);
         return r;
     }
 
@@ -85,26 +89,26 @@ class AttackGeometryVersionTest {
         AttackGeometry geometry = new AttackGeometry();
         geometry.setVersion(V1_21_4, true);
         geometry.setPose(false, false);
-        double standing = geometry.minPointDistance(0.0D, 0.0D, 0.0D, true, false, false, below);
+        double standing = geometry.minPointDistance(view(true, false, false), below);
         geometry.setPose(true, false);
-        double swimming = geometry.minPointDistance(0.0D, 0.0D, 0.0D, true, false, false, below);
+        double swimming = geometry.minPointDistance(view(true, false, false), below);
         assertEquals(Math.hypot(2.2D, (double) 0.4F + 0.2D), swimming, 1.0e-5D);
         assertTrue(swimming < standing);
 
         // 1.12.2 cannot swim: sprinting changes nothing.
         geometry.setVersion(V1_12_2, true);
         geometry.setPose(true, false);
-        double sprinting = geometry.minPointDistance(0.0D, 0.0D, 0.0D, true, false, false, below);
+        double sprinting = geometry.minPointDistance(view(true, false, false), below);
         assertEquals(standing(geometry, below), sprinting, 0.0D);
 
         AttackResult crouched = new AttackResult();
         AttackResult flying = new AttackResult();
         geometry.setVersion(V1_21_4, true);
         geometry.setPose(false, false);
-        geometry.evaluate(0.0D, 0.0D, 0.0D, true, true, false, 0F, 0F, 0F, 0F, 0F, 0F,
+        geometry.evaluate(view(true, true, false).looking(0F, 0F, 0F, 0F, 0F, 0F),
                 new TrackedPlayer(2, 0, 64, 80, 0), AttackResult.SURVIVAL_REACH, crouched);
         geometry.setPose(false, true);
-        geometry.evaluate(0.0D, 0.0D, 0.0D, true, true, false, 0F, 0F, 0F, 0F, 0F, 0F,
+        geometry.evaluate(view(true, true, false).looking(0F, 0F, 0F, 0F, 0F, 0F),
                 new TrackedPlayer(2, 0, 64, 80, 0), AttackResult.SURVIVAL_REACH, flying);
         // Target from 2.0 up: the crouching eye (1.27) looks under it, the standing one (1.62) too, but closer.
         assertTrue(flying.minPointDistance < crouched.minPointDistance);
@@ -175,14 +179,15 @@ class AttackGeometryVersionTest {
         geometry.setWorldKnown(known);
         geometry.setScale(scale);
         AttackResult r = new AttackResult();
-        geometry.evaluate(0.0D, 0.0D, 0.0D, true, sneaking, false, yaw, pitch, yaw, pitch, yaw, pitch, target,
+        geometry.evaluate(view(true, sneaking, false).looking(yaw, pitch, yaw, pitch, yaw, pitch),
+                target,
                 AttackResult.SURVIVAL_REACH, r);
         return r;
     }
 
     private static double standing(AttackGeometry geometry, TrackedPlayer target) {
         geometry.setPose(false, false);
-        return geometry.minPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target);
+        return geometry.minPointDistance(view(true, false, false), target);
     }
 
     /**
@@ -272,12 +277,12 @@ class AttackGeometryVersionTest {
         AttackGeometry geometry = new AttackGeometry();
         geometry.setVersion(V1_21_11, true);
         geometry.setPose(false, false);
-        double attack = geometry.minPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target);
-        double click = geometry.interactPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target);
+        double attack = geometry.minPointDistance(view(true, false, false), target);
+        double click = geometry.interactPointDistance(view(true, false, false), target);
         assertEquals(AttackGeometry.ITEM_MARGIN, click - attack, 1.0e-9D);
         geometry.setVersion(V1_21_4, true);
-        assertEquals(geometry.minPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target),
-                geometry.interactPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target), 0.0D);
+        assertEquals(geometry.minPointDistance(view(true, false, false), target),
+                geometry.interactPointDistance(view(true, false, false), target), 0.0D);
     }
 
     /**
@@ -291,13 +296,13 @@ class AttackGeometryVersionTest {
         AttackGeometry geometry = new AttackGeometry();
         geometry.setVersion(V1_21_4, true);
         geometry.setPose(false, false);
-        assertTrue(geometry.certainlyPicked(0.0D, 0.0D, 0.0D, false, false, yaw, 0F, 0F, 0F, yaw, 0F, target,
+        assertTrue(geometry.certainlyPicked(view(true, false, false).looking(yaw, 0F, 0F, 0F, yaw, 0F), target,
                 AttackResult.SURVIVAL_REACH));
         geometry.setVersion(V1_21_11, true);
-        assertFalse(geometry.certainlyPicked(0.0D, 0.0D, 0.0D, false, false, yaw, 0F, 0F, 0F, yaw, 0F, target,
+        assertFalse(geometry.certainlyPicked(view(true, false, false).looking(yaw, 0F, 0F, 0F, yaw, 0F), target,
                 AttackResult.SURVIVAL_REACH));
         // Both looks on the box: certain.
-        assertTrue(geometry.certainlyPicked(0.0D, 0.0D, 0.0D, false, false, 0F, 0F, 0F, 0F, 0F, 0F, target,
+        assertTrue(geometry.certainlyPicked(view(true, false, false).looking(0F, 0F, 0F, 0F, 0F, 0F), target,
                 AttackResult.SURVIVAL_REACH));
     }
 
@@ -318,9 +323,9 @@ class AttackGeometryVersionTest {
 
     @Test
     void hitPointOutsideTheReleasesBox() {
-        assertEquals(0.0D, AttackGeometry.hitPointOutsidePlayerBox(0.35F, 1.0F, 0.0F, (double) 0.1F,
+        assertEquals(0.0D, HitPoints.outside(0.35F, 1.0F, 0.0F, (double) 0.1F,
                 Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT));
-        assertEquals(0.05D, AttackGeometry.hitPointOutsidePlayerBox(0.35F, 1.0F, 0.0F, 0.0D,
+        assertEquals(0.05D, HitPoints.outside(0.35F, 1.0F, 0.0F, 0.0D,
                 Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT),
                 1.0e-4D);
     }

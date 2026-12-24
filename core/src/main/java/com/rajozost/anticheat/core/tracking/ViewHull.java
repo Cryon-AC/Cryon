@@ -8,50 +8,38 @@ package com.rajozost.anticheat.core.tracking;
 final class ViewHull {
 
     boolean active;
-    double minX;
-    double minY;
-    double minZ;
-    double maxX;
-    double maxY;
-    double maxZ;
+    /** Min x, y, z, max x, y, z. */
+    final double[] box = new double[6];
     /** For a viewer with a queue of steps: at most this many ticks of steps are left on the client. */
     double work;
 
-    /** Starts empty. */
-    void start() {
-        active = true;
-        minX = minY = minZ = Double.POSITIVE_INFINITY;
-        maxX = maxY = maxZ = Double.NEGATIVE_INFINITY;
-        work = 0.0D;
-    }
-
     void include(double x, double y, double z, double r) {
-        minX = Math.min(minX, x - r);
-        minY = Math.min(minY, y - r);
-        minZ = Math.min(minZ, z - r);
-        maxX = Math.max(maxX, x + r);
-        maxY = Math.max(maxY, y + r);
-        maxZ = Math.max(maxZ, z + r);
-    }
-
-    boolean empty() {
-        return !(minX <= maxX && minY <= maxY && minZ <= maxZ);
+        grow(box, x, y, z, r);
     }
 
     double diagonal() {
-        double dx = maxX - minX;
-        double dy = maxY - minY;
-        double dz = maxZ - minZ;
-        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return Math.sqrt(TrackedPlayer.squared(box[3] - box[0], box[4] - box[1], box[5] - box[2]));
     }
 
-    /** Into {@code out}: min x, y, z, max x, y, z. */
-    void copyTo(double[] out) {
-        out[0] = minX;
-        out[1] = minY;
-        out[2] = minZ;
-        out[3] = maxX;
-        out[4] = maxY;
-        out[5] = maxZ;
+    boolean empty() {
+        return !(box[0] <= box[3] && box[1] <= box[4] && box[2] <= box[5]);
+    }
+
+    /** Makes {@code box} hold nothing. */
+    static void empty(double[] box) {
+        for (int i = 0; i < 3; i++) {
+            box[i] = Double.POSITIVE_INFINITY;
+            box[i + 3] = Double.NEGATIVE_INFINITY;
+        }
+    }
+
+    /** Grows {@code box} to hold the ball of radius {@code r} around a point. */
+    static void grow(double[] box, double x, double y, double z, double r) {
+        box[0] = Math.min(box[0], x - r);
+        box[1] = Math.min(box[1], y - r);
+        box[2] = Math.min(box[2], z - r);
+        box[3] = Math.max(box[3], x + r);
+        box[4] = Math.max(box[4], y + r);
+        box[5] = Math.max(box[5], z + r);
     }
 }

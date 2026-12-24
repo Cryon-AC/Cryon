@@ -1,6 +1,6 @@
 package com.rajozost.anticheat.core.check.killaura;
 
-import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.HitPoints;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -26,18 +26,18 @@ final class InteractVector {
 
     /**
      * True if no ray-traced box gives {@code (x, y, z)}: inside the box off its surface, far outside it, or not a
-     * number ({@link AttackGeometry#hitPointMadeUp}). A point outside the box that a grown or moved box gives is a
+     * number ({@link HitPoints#madeUp}). A point outside the box that a grown or moved box gives is a
      * Hitboxes or a box-moving Reach module, judged by HitboxD and ReachD. {@code near} ({@link
-     * AttackGeometry#eyeMayBeInMovedBox}): such a box may hold the eye, and the ray then leaves it through its far
+     * HitPoints#eyeMayBeInMovedBox}): such a box may hold the eye, and the ray then leaves it through its far
      * face, inside the vanilla box; from 1.13 on a ray that starts inside the box gives the eye itself. A point inside
      * proves nothing then.
      */
     static boolean madeUp(int protocol, float x, float y, float z, boolean near) {
         double border = Protocols.pickBorder(protocol);
-        if (!AttackGeometry.hitPointMadeUp(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)) {
+        if (!HitPoints.madeUp(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)) {
             return false;
         }
-        if (AttackGeometry.hitPointOutsidePlayerBox(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)
+        if (HitPoints.outside(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)
                 > 0.0D) {
             return true;
         }
@@ -60,6 +60,6 @@ final class InteractVector {
      * scaled target (it is not attached for them, {@code CheckRegistry.attachModern}).
      */
     static boolean madeUp(int protocol, TrackedPlayer target, float x, float y, float z, boolean near) {
-        return target.sized() ? AttackGeometry.hitPointMadeUp(x, y, z, target, near) : madeUp(protocol, x, y, z, near);
+        return target.sized() ? HitPoints.madeUp(x, y, z, target, near) : madeUp(protocol, x, y, z, near);
     }
 }
