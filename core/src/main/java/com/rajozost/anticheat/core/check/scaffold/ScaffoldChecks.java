@@ -20,23 +20,34 @@ import java.util.function.Supplier;
 
 /**
  * Block clicks ({@code C08} with a face) whose target the client could not have picked: ScaffoldA, B and C here, D and I
- * in {@link LookBack}, E in {@link AnchorRule}, F and H in {@link ClickedBlocks}. See {@code docs/checks/scaffold.md}.
+ * in {@link LookBack} (D's second rule in {@link BridgeTurns}), E in {@link AnchorRule}, F and H in {@link ClickedBlocks}.
+ * See {@code docs/checks/scaffold.md}.
  */
 public final class ScaffoldChecks extends ClickFamily
         implements PlayerContext.PlaceListener, PlayerContext.TickListener {
 
     private static final CheckType[] TYPES = {CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C,
             CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F,
-            CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I};
+            CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.SCAFFOLD_D};
+    /**
+     * A ray through a block's edge: the tie is exact, and every trig variant is tried exactly, so only double rounding
+     * and the position's own slack are allowed, not {@link #NUMERIC_SLACK}.
+     */
+    private static final double EDGE_SLACK = 1.0e-4D;
+    /** Each face's place in {@code Block.collisionRayTrace}'s order: west, east, down, up, north, south. */
+    private static final int[] PICK_RANK = {2, 3, 4, 5, 0, 1};
     /** ScaffoldA, B and C: this many blocks off count a failure twice. */
     private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D};
 
     private final LookBack looks = new LookBack(sub(CheckType.SCAFFOLD_D), sub(CheckType.SCAFFOLD_I));
     private final AnchorRule anchor = new AnchorRule(sub(CheckType.SCAFFOLD_E));
     private final ClickedBlocks blocks = new ClickedBlocks(sub(CheckType.SCAFFOLD_F), sub(CheckType.SCAFFOLD_H));
+    /** ScaffoldD's second rule, with its own buffer (the last of {@link #TYPES}). */
+    private final BridgeTurns turns = new BridgeTurns(checks[TYPES.length - 1]);
     private final FaceClick click = new FaceClick();
     private final Aabb cube = new Aabb();
     private final Aabb grown = new Aabb();
+    private final Aabb faceBox = new Aabb();
     /** A click of this span was picked with the previous flying packet's look (1.11+): in a skipped tick. */
     private boolean pickedIdle;
 
@@ -45,6 +56,20 @@ public final class ScaffoldChecks extends ClickFamily
     private final int[] cursorX = new int[MAX_PENDING];
     private final int[] cursorY = new int[MAX_PENDING];
     private final int[] cursorZ = new int[MAX_PENDING];
+    /** At the click's arrival: on the ground, upright for certain, and the last tick's step (if known). */
+    private final boolean[] ground = new boolean[MAX_PENDING];
+    private final boolean[] upright = new boolean[MAX_PENDING];
+    private final boolean[] stepKnown = new boolean[MAX_PENDING];
+    private final double[] stepX = new double[MAX_PENDING];
+    private final double[] stepZ = new double[MAX_PENDING];
+
+    /** The position of the last tick and its step from the one before, if both were exact and no tick was skipped. */
+    private double lastX;
+    private double lastZ;
+    private boolean lastExact;
+    private double lastStepX;
+    private double lastStepZ;
+    private boolean lastStepKnown;
 
     /** The skipped ticks counted in {@link #maxTicks}, and those ScaffoldB's clicks were picked in. */
     private final SkipClock skips = new SkipClock();
@@ -77,6 +102,11 @@ public final class ScaffoldChecks extends ClickFamily
         cursorX[i] = cx;
         cursorY[i] = cy;
         cursorZ[i] = cz;
+        ground[i] = self.onGround();
+        upright[i] = !self.sneaking() && !self.eyeHeightUncertain() && eyeCount[i] == 1;
+        stepKnown[i] = lastStepKnown && lastExact && eyeX[i] == lastX && eyeZ[i] == lastZ;
+        stepX[i] = lastStepX;
+        stepZ[i] = lastStepZ;
         double lying = lowers[i] ? pick.lowerEye(SwimPose.LYING) : Double.NaN;
         if (pick.insideHits() && eyeInBlock(i, slack[i], lying < lowestEye(i) ? lying : lowestEye(i))) {
             // 1.14+: a pick that starts inside the block hits it there (VoxelShape.clip, "inside"), off every face.
@@ -101,9 +131,11 @@ public final class ScaffoldChecks extends ClickFamily
         boolean blind = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick()
                 || player.selfPossiblyRiding();
         looks.tick(player, maxTicks, blind);
+        steps(player.self(), blind || gap > 0);
         if (blind) {
             // Teleport, respawn, world change, camera or vehicle: E never chains a click across it, clicked or not.
             anchor.reset();
+            turns.reset();
         }
         if (poseClicks != null) {
             judgeAnswered(player);
@@ -127,7 +159,7 @@ public final class ScaffoldChecks extends ClickFamily
         for (int i = 0; i < n; i++) {
             judged++;
             setCube(i);
-            judgeFace(player, i, c.get(CheckType.SCAFFOLD_A));
+            judgeFace(player, i, c.get(CheckType.SCAFFOLD_A), curYaw, curPitch, pickGap > 0);
             boolean looked = rotationKnown
                     && judgeRay(player, i, curYaw, curPitch, pickGap > 0, c.get(CheckType.SCAFFOLD_B));
             judgeReach(player, i, c.get(CheckType.SCAFFOLD_C));
@@ -136,6 +168,7 @@ public final class ScaffoldChecks extends ClickFamily
             } else {
                 anchor.reset();
             }
+            judgeTurn(player, i, curYaw, curPitch, looked && gap == 0 && pickGap == 0);
         }
         if (skipping) {
             if (pickedIdle) {
@@ -143,6 +176,86 @@ public final class ScaffoldChecks extends ClickFamily
             }
             pickSkips.settle(player);
         }
+    }
+
+    /** The position this tick's flying packet left, and its step from the last one when both are exact. */
+    private void steps(SelfState self, boolean unknown) {
+        boolean exact = !unknown && self.hasPosition() && self.positionExact();
+        lastStepKnown = exact && lastExact;
+        lastStepX = self.x() - lastX;
+        lastStepZ = self.z() - lastZ;
+        lastX = self.x();
+        lastZ = self.z();
+        lastExact = exact;
+    }
+
+    // ---- ScaffoldD's second rule -------------------------------------------------------------------------------------
+
+    /**
+     * A click on a side face of the block the feet stand level with (a bridge block) goes to {@link BridgeTurns}.
+     * {@code looked}: ScaffoldB found a ray, the rotation is the client's own and no tick was skipped.
+     */
+    private void judgeTurn(PlayerContext player, int i, float curYaw, float curPitch, boolean looked) {
+        int face = faces[i];
+        if (face < 2 || blockY[i] != (int) Math.floor(eyeBaseY[i]) - 1) {
+            return;
+        }
+        // Along the face's outward normal: north -z, south +z, west -x, east +x.
+        double out = face == 2 ? -stepZ[i] : face == 3 ? stepZ[i] : face == 4 ? -stepX[i] : stepX[i];
+        double speed = stepKnown[i] ? out : 0.0D;
+        boolean walked = looked && ground[i] && upright[i] && speed >= BridgeTurns.WALKING;
+        boolean turned = walked && turnedOnto(i, curYaw, curPitch, turns.check().settings().margin);
+        turns.bridgeBlock(player, maxTicks, walked, turned, speed, prevPitch[i], curPitch);
+    }
+
+    /**
+     * The click's face is met only with the pitch of its own tick: no ray with an earlier pitch (the last packet's and the
+     * last tick-ending one's, each moved {@code margin} degrees towards this one), with any of the candidate yaws, from
+     * any of the click's eyes, meets the face (grown by the position slack).
+     */
+    private boolean turnedOnto(int i, float curYaw, float curPitch, double margin) {
+        float from = prevPitch[i];
+        if (curPitch == from || tickPitch[i] == curPitch) {
+            return false;
+        }
+        int n = 0;
+        for (int a = 0; a < 3; a++) {
+            float yaw = a == 0 ? prevYaw[i] : a == 1 ? curYaw : tickYaw[i];
+            if (a == 1 && yaw == prevYaw[i] || a == 2 && (yaw == prevYaw[i] || yaw == curYaw)) {
+                continue;
+            }
+            for (int b = 0; b < 2; b++) {
+                float pitch = b == 0 ? from : tickPitch[i];
+                if (b == 1 && pitch == from) {
+                    continue;
+                }
+                double turn = curPitch - pitch;
+                yaws[n] = yaw;
+                pitches[n] = (float) (pitch + Math.copySign(Math.min(margin, Math.abs(turn)), turn));
+                n++;
+            }
+        }
+        rotations = n;
+        double sl = slack[i];
+        double x = blockX[i];
+        double y = blockY[i];
+        double z = blockZ[i];
+        switch (faces[i]) {
+            case 2:
+                faceBox.set(x - sl, y - sl, z - sl, x + 1.0D + sl, y + 1.0D + sl, z + sl);
+                break;
+            case 3:
+                faceBox.set(x - sl, y - sl, z + 1.0D - sl, x + 1.0D + sl, y + 1.0D + sl, z + 1.0D + sl);
+                break;
+            case 4:
+                faceBox.set(x - sl, y - sl, z - sl, x + sl, y + 1.0D + sl, z + 1.0D + sl);
+                break;
+            default:
+                faceBox.set(x + 1.0D - sl, y - sl, z - sl, x + 1.0D + sl, y + 1.0D + sl, z + 1.0D + sl);
+                break;
+        }
+        ownEyes(i);
+        return rays(i, faceBox, false) != 0.0D;
     }
 
     /** {@link #cube}: the 1/16 cell the click's cursor names. */
@@ -209,7 +322,8 @@ public final class ScaffoldChecks extends ClickFamily
     }
 
     /** ScaffoldA: how far the eye is behind the clicked face's plane, or 0. */
-    private void judgeFace(PlayerContext player, int i, CheckSettings s) {
+    private void judgeFace(PlayerContext player, int i, CheckSettings s, float curYaw, float curPitch,
+                           boolean idlePossible) {
         double high = eyeBaseY[i] + highestEye(i);
         double sl = slack[i] + s.margin;
         if (eyeInBlock(i, sl, lowestEye(i))) {
@@ -250,7 +364,86 @@ public final class ScaffoldChecks extends ClickFamily
                 return;
             }
         }
+        if (edgeTie(i, slack[i] - NUMERIC_SLACK + EDGE_SLACK + s.margin, curYaw, curPitch, idlePossible)) {
+            pass(0, s);
+            return;
+        }
         failFace(player, s, behind, FaceClick.name(faces[i]), blockX[i], blockY[i], blockZ[i], behind + sl);
+    }
+
+    /**
+     * A candidate ray passes (within {@code sl}) through the edge of the named face with a face that comes later in
+     * {@code Block.collisionRayTrace}'s order and that the eye is in front of: the ray enters the block at the edge, on
+     * both planes at once, and the tie names the first of them (an exact corner after a teleport to a block's centre with
+     * a yaw of 45 degrees, for one).
+     */
+    private boolean edgeTie(int i, double sl, float curYaw, float curPitch, boolean idlePossible) {
+        int f = faces[i];
+        rotations = pick.rotations(prevYaw[i], prevPitch[i], curYaw, curPitch, tickYaw[i], tickPitch[i], idlePossible,
+                yaws, pitches);
+        ownEyes(i);
+        for (int g = 0; g < 6; g++) {
+            if (g >> 1 == f >> 1 || PICK_RANK[g] < PICK_RANK[f] || !inFront(i, g)) {
+                continue;
+            }
+            edge(i, f, g, sl);
+            if (rays(i, faceBox, false) == 0.0D) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The eye (every one of them) is on the outer side of face {@code g}'s plane of click i's block. */
+    private boolean inFront(int i, int g) {
+        switch (g) {
+            case 0:
+                return eyeBaseY[i] + highestEye(i) <= blockY[i];
+            case 1:
+                return eyeBaseY[i] + lowestEye(i) >= blockY[i] + 1;
+            case 2:
+                return eyeZ[i] <= blockZ[i];
+            case 3:
+                return eyeZ[i] >= blockZ[i] + 1;
+            case 4:
+                return eyeX[i] <= blockX[i];
+            default:
+                return eyeX[i] >= blockX[i] + 1;
+        }
+    }
+
+    /** {@link #faceBox}: the edge of click i's block where faces {@code f} and {@code g} meet, {@code sl} grown. */
+    private void edge(int i, int f, int g, double sl) {
+        double minX = blockX[i];
+        double maxX = minX + 1.0D;
+        double minY = blockY[i];
+        double maxY = minY + 1.0D;
+        double minZ = blockZ[i];
+        double maxZ = minZ + 1.0D;
+        for (int k = 0; k < 2; k++) {
+            int face = k == 0 ? f : g;
+            switch (face) {
+                case 0:
+                    maxY = minY;
+                    break;
+                case 1:
+                    minY = maxY;
+                    break;
+                case 2:
+                    maxZ = minZ;
+                    break;
+                case 3:
+                    minZ = maxZ;
+                    break;
+                case 4:
+                    maxX = minX;
+                    break;
+                default:
+                    minX = maxX;
+                    break;
+            }
+        }
+        faceBox.set(minX - sl, minY - sl, minZ - sl, maxX + sl, maxY + sl, maxZ + sl);
     }
 
     private void failFace(PlayerContext player, CheckSettings s, double behind, String face, int x, int y, int z,
@@ -453,6 +646,21 @@ public final class ScaffoldChecks extends ClickFamily
     /** ScaffoldI: block clicks whose excursion was decided (an exact return covered them or the window passed). */
     public long returnsJudged() {
         return looks.returnsJudged;
+    }
+
+    /** ScaffoldD's second rule: bridge blocks placed from the ground without shift while walking off the edge. */
+    public long bridgeBlocksJudged() {
+        return turns.judged;
+    }
+
+    /** ScaffoldD's second rule: judged bridge blocks hit only with their click tick's pitch. */
+    public long bridgeBlocksTurned() {
+        return turns.turnedBlocks;
+    }
+
+    /** ScaffoldD's second rule: the longest run of turned bridge blocks. */
+    public int longestBridgeRun() {
+        return turns.longest;
     }
 
     /** ScaffoldD: click ticks whose looks around them were judged. */
