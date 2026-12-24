@@ -915,9 +915,6 @@ final class SimScenarios {
                     sim.tellyTicks = 3;
                     sim.aim = BridgeSimulation.Aim.RANDOM;
                 }));
-        s.add(bridge("sim-tower-motion", "cheat", "TowerA", "-", "motion tower: jumps again from the block just placed",
-                6, BridgeSimulation.Technique.TOWER, sim -> sim.towerMotion = true));
-
         // Player automation (AutomationSimulation): items, inventory, fishing, the death screen and a horse, by hand and
         // with the modules public cheat clients ship (docs/research/cheat-modules.md).
         s.add(automation("sim-legit-pots", "legit", "-", "kit PvP, pots by hand: switch, turn down, throw, back", 301,
@@ -929,13 +926,13 @@ final class SimScenarios {
                     c.jitterMs = 60;
                     c.fps = 30;
                 }));
-        s.add(automation("sim-autopot", "cheat", "AutoPotA,AutoPotB,AutoPotC,BadPacketsK,PacketOrderC", "AutoPot: below 15, switch, one silent tick looking down, throw"
+        s.add(automation("sim-autopot", "cheat", "AutoPotB,AutoPotC,BadPacketsK,PacketOrderC", "AutoPot: below 15, switch, one silent tick looking down, throw"
                 + " and switch back", 303, Activity.POTS, Module.AUTOPOT, c -> c.durationMs = 300_000));
         s.add(automation("sim-autopot-spread", "cheat", "AutoPotC", "AutoPot over three ticks, visible look down, on the"
                 + " first low tick", 304, Activity.POTS, Module.AUTOPOT_SPREAD, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-soup", "legit", "-", "kit PvP, soup by hand: switch, eat, drop the bowl, back", 305,
                 Activity.SOUP, Module.NONE, c -> c.durationMs = 300_000));
-        s.add(automation("sim-autosoup", "cheat", "AutoPotA,PacketOrderC", "AutoSoup: switch, eat, drop and switch back in one tick", 306,
+        s.add(automation("sim-autosoup", "cheat", "PacketOrderC,PacketOrderD", "AutoSoup: switch, eat, drop and switch back in one tick", 306,
                 Activity.SOUP, Module.AUTOSOUP, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-refill", "legit", "-", "potions shift-clicked to the hotbar by hand", 307,
                 Activity.REFILL, Module.NONE, c -> { }));
@@ -1091,13 +1088,13 @@ final class SimScenarios {
         }));
         s.add(aura("sim-aura-gcd", "AimM", "locked onto the target in whole mouse steps", 368,
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_GCD));
-        s.add(aura("sim-aura-switch-silent", "KillAuraF,KnockbackDisplaceB", "silent switch aura, second player behind", 369,
+        s.add(aura("sim-aura-switch-silent", "AimH,KnockbackDisplaceB", "silent switch aura, second player behind", 369,
                 p -> p.aura = KillAuraSimulation.Aura.SWITCH));
         s.add(aura("sim-aura-switch-fast", "KillAuraG", "silent switch aura, the other player at every hit", 384, p -> {
             p.aura = KillAuraSimulation.Aura.SWITCH;
             p.switchTicks = 1;
         }));
-        s.add(aura("sim-aura-switch-gcd-60", "KillAuraF", "visible switch aura in whole mouse steps, players 60 degrees apart", 370,
+        s.add(aura("sim-aura-switch-gcd-60", "AimH,KnockbackDisplaceB", "visible switch aura in whole mouse steps, players 60 degrees apart", 370,
                 p -> {
                     p.aura = KillAuraSimulation.Aura.SWITCH;
                     p.switchVisible = true;
@@ -1660,10 +1657,8 @@ final class SimScenarios {
         switch (name) {
             case "sim-legit-human-drop4-alfa":
                 return "KillAuraI";
-            case "sim-legit-fight-drop4-alfa":
-                return "KillAuraF";
             case "sim-legit-fight-velocity-LEGITCPS034":
-                return "AimM,KillAuraF";
+                return "AimM";
             case "sim-legit-human-lag75-delta002-02":
             case "sim-legit-human-velocity-LEGITCPS034":
                 return "AimM";

@@ -13,7 +13,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * The movement checks' view of one player's surroundings (SprintA, swimming poses), main thread only. A box is
+ * The movement checks' view of one player's surroundings (swimming poses), main thread only. A box is
  * clear only if every block in it is a type with no 1.8.9 collision box that does not change movement, the client had
  * settled on it ({@link BlockSync}), no block event touched it recently, and the player cannot fly and has not been
  * allowed to for {@link #FLIGHT_GRACE_NANOS}.

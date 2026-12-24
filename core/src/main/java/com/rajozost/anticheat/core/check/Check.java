@@ -29,7 +29,7 @@ public enum Check {
     CRITICALS("Criticals", "Critical hits without a real fall.", "Criticals"),
 
     MOVEMENT("Movement", "Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall,"
-            + " NoSlow, KeepSprint, less knockback, ladders and mounts.", "Prediction", "Jump", "Sprint", "GroundSpoof",
+            + " NoSlow, KeepSprint, less knockback, ladders and mounts.", "Prediction", "Jump", "GroundSpoof",
             "HorseJump"),
     PHASE("Phase", "Moves into or through blocks (Phase, NoClip, VClip).", "Phase"),
     INVENTORY_WALK("InventoryWalk", "Walks, turns or sprints with an inventory open.",
@@ -45,7 +45,7 @@ public enum Check {
             "PingSpoof", "BadPacketsA", "BadPacketsB", "BadPacketsQ", "BadPacketsY"),
 
     SCAFFOLD("Scaffold", "Places blocks it cannot see, reach or place that fast (Scaffold, Tower,"
-            + " FastPlace).", "Scaffold", "Tower", "FastPlace"),
+            + " FastPlace).", "Scaffold", "FastPlace"),
     BLOCKBREAK("BlockBreak", "Digs or uses blocks too fast, too many at once or through walls (FastBreak,"
             + " Nuker, AutoTool).", "FastBreak", "Nuker", "Interact", "AutoTool"),
     AUTOITEM("AutoItem", "Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill,"

@@ -191,9 +191,9 @@ fishing with baits.
 
 | Pattern | Module (defaults) | Caught by (violations, 3-10 min, 40 ms line) |
 |---|---|---|
-| `autopot` | AutoPot: below 15 health every 500 ms, switch, one tick at pitch 90 (server-side), throw and switch back after that tick's flying packet | AutoPotA 70, AutoPotB 70, PacketOrderC 70, BadPacketsK 68, AutoPotC 4 |
+| `autopot` | AutoPot: below 15 health every 500 ms, switch, one tick at pitch 90 (server-side), throw and switch back after that tick's flying packet | AutoPotB 70, PacketOrderC 70, BadPacketsK 68, AutoPotC 4 |
 | `autopot-spread` | AutoPot over three ticks with a visible look down, in the first tick the health is low | AutoPotC 3 (the reflex share, over the long-term profile) |
-| `autosoup` | AutoSoup: switch, eat, drop the bowl, switch back in one tick | AutoPotA 75, PacketOrderC 75, AutoPotC 4 |
+| `autosoup` | AutoSoup: switch, eat, drop the bowl, switch back in one tick | PacketOrderC 75, PacketOrderD 75, AutoPotC 4 |
 | `refill-no-open` | Refill/AutoArmor/InvManager without opening the inventory, a shift-click every 100 ms | RefillA 12 |
 | `refill-simulated` | the same with "simulate inventory": open, click and close in one tick | RefillB 69 |
 | `cheststealer` | ChestStealer: the first click in the first tick the window is seen, then one every 150-200 ms | ChestStealerA 35 |
@@ -284,7 +284,7 @@ least three now; the other four (AimB, FastBowA, StepA, StepB) are gone (`docs/c
 |---|---|---|
 | `invmove-sprint`, `-150ms` | InventoryMove while sprinting, own inventory and a server's menu | InventoryWalkD 90 / 91, InventoryWalkA 66 / 67 |
 | `aura-lets-go-late` | KillAura that hits on for 2 s after its target left the client's world | BadPacketsU 117 |
-| `autosoup-while-dead` | AutoSoup that eats on the death screen | BadPacketsN 36, AutoPotA, PacketOrderC/D |
+| `autosoup-while-dead` | AutoSoup that eats on the death screen | BadPacketsN 36, PacketOrderC/D |
 | `fly-toggled` | Fly switched on and off without flight allowed | BadPacketsO 24 |
 | `disabler-input` | Disabler, input mode: a second `C0C` with the largest float | BadPacketsP 3599 |
 | `spectator-teleport` | SpectatorTeleport in survival | BadPacketsW 25 |
@@ -304,7 +304,7 @@ least three now; the other four (AimB, FastBowA, StepA, StepB) are gone (`docs/c
 | `packetmine-rebreak` | a FINISH at the hole every 10 ticks | NukerB 521, BadPacketsX 597 |
 
 What a pattern cannot carry is a unit test: `MovementRulesTest` (the families that follow PredictionA's engine:
-KillAuraH, CriticalsE, FastLadderA, PhaseD, each next to a legit control), and in the core's `ClientChecksTest`
+KillAuraH, mini jumps, FastLadderA, PhaseD, each next to a legit control), and in the core's `ClientChecksTest`
 (ClientB/C/F/H), `CrasherChecksTest` (CrasherE), `PingSpoofChecksTest` (PingSpoofC/D) and `LagChecksTest` (BlinkG).
 
 Replays now hear what the plugin hears. `CorpusTest.run` wires the checks by hand and had left AutoBlock, AutoPot,

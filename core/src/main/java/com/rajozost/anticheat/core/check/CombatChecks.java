@@ -4,6 +4,8 @@ import java.util.function.Consumer;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.HitPoints;
+import com.rajozost.anticheat.core.combat.PickLooks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.MobSizes;
@@ -123,7 +125,7 @@ public final class CombatChecks implements RuleSource, AttackListener, PlayerCon
 
     /** Hits within reach per interpretation block (see class comment). */
     static final int INTERPRETATION_BLOCK = 64;
-    private static final int ALL_INTERPRETATIONS = (1 << AttackGeometry.INTERPRETATIONS) - 1;
+    private static final int ALL_INTERPRETATIONS = (1 << PickLooks.INTERPRETATIONS) - 1;
     /** Interpretations every hit within reach of the previous / current block allowed. */
     private int previousInterpretations = ALL_INTERPRETATIONS;
     private int currentInterpretations = ALL_INTERPRETATIONS;
@@ -467,7 +469,7 @@ public final class CombatChecks implements RuleSource, AttackListener, PlayerCon
             judgeReachC(player, r.arrivalReachExcess, true, r.targetId);
             return;
         }
-        if (AttackGeometry.hitPointMadeUp(r.hitX, r.hitY, r.hitZ, r.border, r.halfWidth, r.height)) {
+        if (HitPoints.madeUp(r.hitX, r.hitY, r.hitZ, r.border, r.halfWidth, r.height)) {
             return; // KillAuraJ
         }
         judgedHitPoints++;
@@ -477,7 +479,7 @@ public final class CombatChecks implements RuleSource, AttackListener, PlayerCon
         boolean outside = r.outsideBox > 0.0D;
         // Outside the box: grown or moved (CombatAttribution.outsidePoint). Off every ray the line to the hit point is
         // not the client's, so no move explains it.
-        int box = outside ? attribution.outsidePoint(r.outsideBox, AttackGeometry.outsideAxis(r.hitX, r.hitY, r.hitZ,
+        int box = outside ? attribution.outsidePoint(r.outsideBox, HitPoints.outsideAxis(r.hitX, r.hitY, r.hitZ,
                 r.border, r.halfWidth, r.height), !offRay && r.movedBox != Double.POSITIVE_INFINITY)
                 : CombatAttribution.NONE;
         judgeHitPoint(player, cfg, CheckType.HITBOX_D, box != CombatAttribution.REACH ? r.outsideBox : 0.0D,

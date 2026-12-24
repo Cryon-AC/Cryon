@@ -1,20 +1,9 @@
 # AutoPot / AutoSoup
 
 AutoPot, AutoSoup and AutoPearl switch to the item, use it and switch back (or drop the bowl) without the player seeing
-it, often with a short "silent" look down or away. Two rules, both exact for a 1.8.9 client; AutoPotC is statistical.
-
-## AutoPotA: slot switch or drop after a use in the same tick
-
-**Rule.** `Minecraft.runTick` reads the hotbar keys, the scroll wheel and the drop key (`Q`) before it runs the attack
-and use loops, and `syncCurrentPlayItem` sends `C09` before the `C08`/`C02` that is to use the slot. A slot picked later
-in the tick (pick block) is only sent by the next tick's `updateController`, after the flying packet. A vanilla client
-therefore never sends `C09` or `C07 DROP_ITEM/DROP_ALL_ITEMS` after a `C08` (item use or block click) or `C02` (attack)
-in the same tick. AutoPot/AutoSoup does exactly that: `C09 pot` → `C08` → `C09 sword` (or `C08 soup` → `C07 drop bowl`)
-in one tick.
-
-**Buffer.** One failure per tick, weight 2. Threshold 2.5: the second failure is confirmed.
-
-**Not judged:** ticks where the camera may be on another entity (ticks are not delimited), creative/spectator.
+it, often with a short "silent" look down or away. AutoPotB is exact for a 1.8.9 client, AutoPotC is statistical.
+PacketOrderC judges the packet order (a slot switch or drop after a use in the same tick); AutoPotA judged it a second
+time until 2026-12-24 ([removed.md](removed.md)).
 
 ## AutoPotB: silent rotation for an item use
 
@@ -31,9 +20,7 @@ creative/spectator.
 
 ## 1.9+ clients (2026-12-22)
 
-All three judge 1.9+ clients: `handleKeybinds` keeps 1.8.9's order (slot keys and drop before attack and use), a 1.13+
-scroll is sent at the next tick's start, and ViaVersion's pick-block never sends a client slot change. For a client
-that skips idle ticks (1.9-1.21.1), A judges only spans proven one tick, B only a use whose span and the jump's span are
+Both judge 1.9+ clients. For a client that skips idle ticks (1.9-1.21.1), B judges only a use whose span and the jump's span are
 proven one tick, and C counts each span as the most ticks it may hold.
 
 **AutoPotB, 1.17+.** The use aims with a rotation of its own (`UseRotations`): 1.17-1.20.6 `MultiPlayerGameMode.useItem`
@@ -51,7 +38,7 @@ Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.
 ## False positives and traces
 
 None known. Run against all corpus traces (`CorpusTest`, ping 0-300 ms, jitter and packet loss from the existing legit
-traces): AutoPotA 0 failures on 18,368 ticks with use, block click or attack; AutoPotB 0 failures on 1,111 item uses
+traces): AutoPotB 0 failures on 1,111 item uses
 (no excursion with an exact return). Unit tests: `AutoPotChecksTest`. Alerts only (ban-vl 0).
 
 **Missing:** cheat traces with AutoPot/AutoSoup (Vape, Drip, Slinky) with and without "silent rotation", and a legit

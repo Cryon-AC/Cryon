@@ -339,7 +339,7 @@ class MovementSimulationTest {
 
     /**
      * A lobby with a double-jump plugin (flight allowed on the ground, every double jump cancelled and launched): the
-     * checks on PredictionA's prediction judge there as everywhere (before 2026-12-17 SprintA/B and
+     * checks on PredictionA's prediction judge there as everywhere (before 2026-12-17 the sprint rules and
      * GroundSpoofA/B skipped every tick the server allowed flight and 5 s after).
      */
     /**

@@ -18,7 +18,7 @@ public final class HitPointResult {
     public float hitZ;
     /** {@link AttackGeometry#hitPointRayResidual}: 0 when a legitimate look ray passes through the hit point. */
     public double rayResidual;
-    /** {@link AttackGeometry#hitPointOutsidePlayerBox}: 0 when the hit point is within the vanilla grown box. */
+    /** {@link HitPoints#outside}: 0 when the hit point is within the vanilla grown box. */
     public double outsideBox;
     /**
      * {@link AttackGeometry#hitPointMovedBox} when {@link #outsideBox} is over 0: how far a box moved towards the
@@ -35,8 +35,8 @@ public final class HitPointResult {
     /** True if the client may be in spectator mode (a right click there is no real interaction). */
     public boolean spectatorPossible;
     /**
-     * The box the client's pick traced, for {@link AttackGeometry#hitPointMadeUp} and
-     * {@link AttackGeometry#outsideAxis}: its release's pick border ({@link AttackGeometry#border()}) and the target's
+     * The box the client's pick traced, for {@link HitPoints#madeUp} and
+     * {@link HitPoints#outsideAxis}: its release's pick border ({@link AttackGeometry#border()}) and the target's
      * half width and height as the client shows it ({@code TrackedPlayer.halfWidth}, {@code height}). 1.8's until set.
      */
     public double border = Aabb.COLLISION_BORDER;

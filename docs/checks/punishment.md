@@ -14,7 +14,7 @@ command is the check (`Reach`), the ban reason names the rule (`Reach (A) 10 VL`
 | `mitigate` | per rule | Combat checks: the player's hits are dropped for `mitigation.cancel-hits-ms`. Movement checks: setback. |
 | `setback-vl` | `1` | Setback checks: set back from this confirmed violation of the check (this session) on. |
 | `ban-vl` | `20` | Simple mode: confirmed violations (or all flags with `punishment.simple.count-flags`) of the check before a ban. 0 = never. |
-| `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA, CriticalsA/B, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, FastPlaceA, Scaffold), otherwise 15. |
+| `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, FastPlaceA, Scaffold), otherwise 15. |
 
 Setback: TimerA, PredictionA, PhaseA-D, BlinkB/D/E/F. No mitigation: FastBreakA (the break has
 happened). All others (Reach, Hitbox, KillAura, Wall, Backtrack, FakeLag, TimerB, Velocity, AutoClicker, Criticals,

@@ -5,7 +5,6 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
-import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 import org.junit.jupiter.api.Test;
@@ -44,13 +43,11 @@ class ScaffoldFaceSpoofTest {
     private final PlayerContext player = new PlayerContext(UUID.randomUUID(), "test");
     private final ScaffoldChecks scaffold = new ScaffoldChecks(CheckConfig::defaults, violations::add);
     private final FastPlaceChecks fastPlace = new FastPlaceChecks(CheckConfig::defaults, violations::add);
-    private final TowerChecks tower = new TowerChecks(CheckConfig::defaults, violations::add);
     private long t;
 
     ScaffoldFaceSpoofTest() {
         player.addListeners(scaffold);
         player.addListeners(fastPlace);
-        player.addListeners(tower);
     }
 
     private void flying(double x, float yaw, float pitch) {

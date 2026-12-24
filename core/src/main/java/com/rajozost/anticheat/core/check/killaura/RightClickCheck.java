@@ -2,7 +2,7 @@ package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.HitPoints;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -53,7 +53,7 @@ final class RightClickCheck {
         // ViaVersion splits.
         boolean pairs = !player.legacyClient() && player.protocol() < Protocols.V26_1;
         boolean madeUp = at && target != null && InteractVector.madeUp(player.protocol(), target, x, y, z,
-                !player.self().hasPosition() || AttackGeometry.eyeMayBeInMovedBox(player.self().baseX(),
+                !player.self().hasPosition() || HitPoints.eyeMayBeInMovedBox(player.self().baseX(),
                         player.self().baseZ(), target));
         int i = count++;
         flags[i] = (at || !pairs ? 0 : NO_AT) | (madeUp ? POINT : 0) | (uses.released() ? RELEASE : 0)

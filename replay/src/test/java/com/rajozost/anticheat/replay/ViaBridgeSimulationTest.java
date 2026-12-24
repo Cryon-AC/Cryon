@@ -7,7 +7,6 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.sim.BridgeSimulation;
 import com.rajozost.anticheat.core.sim.BridgeSimulation.Technique;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -25,7 +24,7 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Scaffold, Tower and FastPlace on simulated 1.9+ clients ({@link BridgeSimulation#version}): every legit technique of
+ * Scaffold and FastPlace on simulated 1.9+ clients ({@link BridgeSimulation#version}): every legit technique of
  * every release fails nothing, a scaffold module is caught on every release, and without the version branches (the
  * same stream judged as 1.8.9) a 1.14+ sneak bridge fails, which is why they exist.
  */
@@ -35,7 +34,7 @@ class ViaBridgeSimulationTest {
     /** Releases with their own block-pick facts: head yaw, look formula, sneak eye, move threshold, tick end. */
     static final int[] VERSIONS = {107, 210, 315, 340, 404, 498, 754, 756, 758, 763, 767, 769, 774};
     private static final Technique[] LEGIT = {Technique.NINJA, Technique.SPEED, Technique.TELLY, Technique.TOWER};
-    private static final String[] SCOPE = {"Scaffold", "Tower", "FastPlace"};
+    private static final String[] SCOPE = {"Scaffold", "FastPlace"};
 
     @Test
     void legitTechniquesFailNothingOnEveryRelease() {
@@ -99,7 +98,7 @@ class ViaBridgeSimulationTest {
     }
 
     /**
-     * Confirmed violations of Scaffold, Tower and FastPlace on one simulated client; {@code versioned} false drops the
+     * Confirmed violations of Scaffold and FastPlace on one simulated client; {@code versioned} false drops the
      * client's version (the stream is judged as a 1.8.9 client's).
      */
     static Run run(long seed, Technique technique, int protocol, boolean tickEnd, boolean versioned,
@@ -117,13 +116,11 @@ class ViaBridgeSimulationTest {
             }
         };
         ScaffoldChecks scaffold = new ScaffoldChecks(() -> cfg, sink);
-        TowerChecks tower = new TowerChecks(() -> cfg, sink);
         FastPlaceChecks fastPlace = new FastPlaceChecks(() -> cfg, sink);
         PlayerContext ctx = new PlayerContext(new UUID(0, seed), "sim");
         ctx.addListeners(scaffold);
         // The main thread's drain, between two client ticks (WallService): nobody swims here.
         ctx.addTickListener((p, nanos) -> scaffold.drain(ModernClientReplay.DRY));
-        ctx.addListeners(tower);
         ctx.addListeners(fastPlace);
         ConnectionEvents target = versioned ? ctx : withoutVersion(ctx);
         BridgeSimulation sim = new BridgeSimulation(seed, TICKS, technique, target).version(protocol, tickEnd);
@@ -153,6 +150,6 @@ class ViaBridgeSimulationTest {
     }
 
     static boolean judges(CheckType type) {
-        return ScaffoldChecks.judges(type) || TowerChecks.judges(type) || FastPlaceChecks.judges(type);
+        return ScaffoldChecks.judges(type) || FastPlaceChecks.judges(type);
     }
 }

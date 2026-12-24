@@ -50,10 +50,8 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
@@ -209,8 +207,6 @@ final class CheckRegistry {
         session.register(new RefillChecks(cfg, sink));
         // FastBow: a bow release from a yaw the camera never had; O(1) per tick.
         session.register(new FastBowChecks(cfg, sink));
-        // Tower: ticks between blocks placed under the player, one level higher each; O(1) per packet.
-        session.register(new TowerChecks(cfg, sink));
         // HorseJump: the riding jump power replayed from the C0C jump keys; O(1) per packet.
         session.register(new HorseJumpChecks(cfg, sink));
         session.register(new AntiFireballChecks(cfg, sink));
@@ -236,16 +232,16 @@ final class CheckRegistry {
         // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps), only flags (punish).
         // So does PredictionA (also for knockback): the release's movement code tick by tick.
         // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
-        // pick; the aim checks D, F, G, M, N and Aim with the release's eye heights, hitbox and tick gaps),
+        // pick; the aim checks D, G, M and Aim with the release's eye heights, hitbox and tick gaps),
         // AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval across it),
-        // AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick), Scaffold, Tower,
+        // AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick), Scaffold,
         // FastPlace, Interact, FastBreak, AutoTool and Nuker (BlockPick: the release's eye heights, look and
         // inside hits; BreakSpeed: its tool rules; spans that may hold skipped ticks counted at their most and never
         // taken for one tick). BadPackets and PacketOrder too: each rule with the release's packet facts (Protocols,
         // TickSpans; docs/CLIENT-1.9.md). So do the inventory families (InventoryWalk A/B, ChestStealer, Refill,
         // AutoPot, FastBow): tick counts and same-tick rules on spans proven one tick, the C16 only
         // up to 1.11.2. So do KeepSprint (only hits the attack charge surely let slow the sprint) and Criticals (the
-        // release's position send rule; D on ticks proven adjacent; E through PredictionA; C stays 1.8). So do WTap
+        // D on ticks proven adjacent; C stays 1.8). So do WTap
         // (the release's double tap and sneak rules, charged hits), HitSelect and BlockHit. So does AntiFireball
         // (Fireballs: the release's flight and packet rules). MisplaceB and the hit-point checks with the
         // release's pick (CombatChecks, "1.9+ clients").
@@ -287,7 +283,7 @@ final class CheckRegistry {
         modernPrediction.setVia(viaBlocks);
         modernPrediction.setMoveOwner(modernPhase);
         session.register(modernPrediction);
-        // CriticalsA, B, D: the release's move threshold, the ticks it may skip (CriticalsChecks).
+        // CriticalsD: the ticks the release may skip (CriticalsChecks).
         session.register(new CriticalsChecks(cfg, sink));
         // WTapA, B, D, E by the release's sprint rules (a stop without a reason is PredictionA's); BlockHitA: a hold is a
         // silence of every packet for a client that skips idle ticks; HitSelectA/B on exact ages.
@@ -318,7 +314,6 @@ final class CheckRegistry {
         session.register(new ScaffoldChecks(cfg, sink));
         // The release's pick (BlockPick, pick border); InteractA drained by WallService.
         session.register(new InteractChecks(cfg, sink, obstacles.view(session)));
-        session.register(new TowerChecks(cfg, sink));
         session.register(new NukerChecks(cfg, sink));
         session.register(new BadPacketsChecks(cfg, sink));
         session.register(new PacketOrderChecks(cfg, sink));
@@ -341,11 +336,9 @@ final class CheckRegistry {
         session.register(new AntiFireballChecks(cfg, sink));
         if (Protocols.playerInputPacketId(session.protocol()) >= 0) {
             // 1.21.2+ keys (ViaInputTap, Via on this server; nothing to judge without them): JumpA (NoJumpDelay
-            // from the jump key), InventoryWalkC (keys behind a screen) and SprintA (sprint without the forward
-            // impulse out of water, drained by WallService, or hungry) as exact version branches.
+            // from the jump key) and InventoryWalkC (keys behind a screen) as exact version branches.
             session.register(new JumpChecks(cfg, sink));
             session.register(new InventoryWalkChecks(cfg, sink));
-            session.register(new SprintChecks(cfg, sink));
         }
     }
 

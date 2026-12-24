@@ -249,7 +249,8 @@ send it:
 - Packet Criticals, Step and Phase modes with small offsets (1.0E-5, 0.0625 then 0.0625 + 1.1E-5, and so on).
 - Regen/FastHeal modes that spam position packets.
 
-CriticalsA judges the same rule only next to attacks; L judges every tick.
+L judges every tick. A confirmed failure drops the player's hits (`mitigate`, from 2026-12-24, when it took over from
+CriticalsA and B).
 
 - A teleport answer (`C06` sent from `handlePlayerPosLook`) does not change `lastReportedPos` on the client. It is not
   a tick-ending packet and is not judged. The history restarts in a tick where a teleport, join or respawn may have

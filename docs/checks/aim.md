@@ -5,7 +5,7 @@ rotation, spectator/camera spans and riding are skipped. Alerts and `violations.
 N and O are gone (`docs/checks/removed.md`); their ids are not reused.
 
 GCD (rotations that are not whole mouse steps of the player's sensitivity) is KillAuraD; one-tick snaps onto the
-target are KillAuraF; jump-to-target-and-back is KillAuraG (`docs/checks/killaura.md`).
+target are AimH; jump-to-target-and-back is KillAuraG (`docs/checks/killaura.md`).
 
 ## AimAssist ideas tested 2026-11-30, not built
 

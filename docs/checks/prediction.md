@@ -280,7 +280,7 @@ own flight decides (`ClientFlight`, from `S39`, `C13` and new entities):
 - VelocityD, GroundSpoofA/B and the input rules (`input-rules.md`) judge every tick the prediction followed, also while
   flight is allowed or the client flies (the predictor tries the flying physics with the same input search).
 - Fall distance resets while the client may fly (the 1.8.9 server deals no fall damage while `allowFlying`).
-  CriticalsE and KillAuraH still skip ticks the client may have flown.
+  KillAuraH still skips ticks the client may have flown.
 - Hunger: `food > 6 || capabilities.allowFlying` uses the client's `allowFlying` from `S39` (processed or
   maybe processed), not the server's.
 - A `C13` that starts flight while the client has certainly not been allowed to fly (no `S39` with flag 4 processed or
@@ -866,7 +866,7 @@ counted as air before the dig (the plugin's `BlockSync` does not know it then, a
 ### Round 7: what other checks were for (2026-12-23)
 
 - **The client's own input**: a tick some input explains must also be explained by one the client's code allows
-  (`input-rules.md`). SprintB, SprintC, NoSlowB and WTapC are gone, JumpA, SprintA and InventoryWalkC are left with the
+  (`input-rules.md`). SprintB, SprintC, NoSlowB and WTapC are gone, JumpA and InventoryWalkC are left with the
   reported keys of 1.21.2+ clients.
 - **Height beside blocks** (`OpenHeight.climbed`). A client that climbs a plain wall before its state is known never let it
   become known, so no tick was judged. But in the air only gravity moves a player up or down: with the last three

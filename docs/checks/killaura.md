@@ -1,4 +1,6 @@
-# KillAuraA, KillAuraD, KillAuraE, KillAuraF, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraM
+# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraM
+
+Some checks named in the measurements below are gone: [removed.md](removed.md).
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
 walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
@@ -12,7 +14,6 @@ only).
 | KillAuraA | an attack sits where a 1.8.9 client never puts one: no arm swing directly before it, after a sprint/sneak change of its own tick, after its tick's flying packet ("post"), or in the middle of a dig | attack | 1 |
 | KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
 | KillAuraE | an attack while an item is in use (sword block, bow, eating, drinking), in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
-| KillAuraF | a yaw turn of 15+ degrees in one tick ends within 0.15 degrees of a player's centre, the next tick turns at most 1 degree, and one of the two ticks has an attack (aura snap) | turn of 15+ degrees with a player 1-6 blocks away | 1 |
 | KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing, by a player who turns from one to the next for longer than a hand keeps it up (switch aura) | client tick with attacks | 1 |
 | KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
 
@@ -25,7 +26,7 @@ rotate.
 Code: `core/.../check/killaura/`, one class per rule, run by `KillAuraChecks` when a tick ends: `OrderCheck` (A),
 `UseCheck` and `GhostMeals` (E, with `SureUse`, which PredictionA uses too), `RightClickCheck` and `InteractVector` (J);
 the rotation rules read one `AimTick` (the look, its turn and where the opponent stood, measured once per tick):
-`RotationCheck` and `MouseStep` (D), `SnapCheck` (F), `SilentAimCheck` (G), `TriggerCheck` and `CrystalRhythmCheck` (I),
+`RotationCheck` and `MouseStep` (D), `SilentAimCheck` (G), `TriggerCheck` and `CrystalRhythmCheck` (I),
 `MultiTargetCheck` (M).
 
 ## KillAuraA: packet order
@@ -217,54 +218,6 @@ Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces
 so `margin` is unused; new check: alerts and `violations.log`, ban-vl 0, until a live or recorded AutoBlock confirms
 it. Unit tests: `AutoBlockTest`.
 
-## KillAuraF: snap onto a player (2026-11-18)
-
-An aura that rotates computes the yaw to its target with `atan2` and sends it in one tick, then holds it. A mouse
-flick of 15+ degrees takes several ticks (it speeds up and slows down) and ends degrees off the target's centre.
-A turn fails if
-
-- the yaw changes by at least 15 degrees between two flying packets,
-- the yaw after it is within 0.15 degrees (minus `margin`) of the horizontal direction to a player's centre, measured
-  from both eye positions of the tick to every candidate position the client may show the player at, 1-6 blocks away,
-- the camera stays on the player: each next tick rotates by at most 1 degree (yaw and pitch together) or lands within
-  0.15 degrees (minus `margin`) of the same player's centre again (an aura that keeps tracking a strafing target), and
-- the player attacked that player in the turn tick or in one of the next 3 ticks it stays on (before 2026-12-20: the
-  turn tick or the next one, and only a settle of 1 degree; until the aim review of 2026-12-20 any attack counted, also
-  one on another entity).
-
-Not judged: ticks with a server-set rotation (`S08`, respawn), spans that are not judged (spectator, camera elsewhere),
-unknown look or position, riding. Each judged turn is a pass or one failure (weight 2); threshold 3.5 and decay 0.05,
-so a second snap within 10 judged turns is confirmed. New check: alerts and `violations.log`, ban-vl 0.
-
-**Measured.** 143 traces (corpus and `/mnt/project-files/traces`, legit and every non-aim cheat, 4,353 judged
-turns): **0 failures**. The closest human landing among big turns that stopped dead was 0.18 degrees off (window
-0.15). `killaura-snap-alfa-01` (filed as `autoclicker-held-alfa-01`, alfa) holds a rotating aura nothing else caught:
-snaps of 37-110 degrees landing 0.003-0.09 degrees off the centre and settling with sub-step changes: 3 of 21 judged
-turns fail, 2 confirmed. Unit tests: `SnapTest`.
-
-**Review (2026-12-20).** Three ways around the old rule, each with a unit test in `SnapEvasionTest`: a pitch nudge of
-1.2 degrees after the snap (settle over 1), an aura that keeps re-aiming at the centre while the player strafes (6-7
-degrees a tick), and an attack two ticks after the snap. All three fail now. Measured again on corpus, archive and
-project traces: the same 3 failures on `killaura-snap-alfa-01`, 0 elsewhere.
-
-**External aim review (2026-12-20).** The attack must be on the player the snap landed on (an aura attacks the target
-it aims at; a hand that flicks across one player while hitting another is not a snap onto it). Corpus, archive and the
-simulator's synthetic patterns flag exactly as before. Unit test `SnapTest.snapOntoOnePlayerWhileAttackingAnotherPasses`.
-
-**End crystals (2026-12-22).** For 1.9+ clients an end crystal counts like a player: a turn of 15+ degrees in one tick
-onto its centre, then the attack on it. `SnapTest.snapOntoAnEndCrystalFailsFor19Only`.
-
-**Weight on jittery lines (2026-12-23).** The closest of the target's candidate positions counts, and on a line with
-jitter or loss they lie apart, so their windows together cover degrees instead of 0.3. Over 53,650 judged turns of the
-synthetic legit fights the share that ends in a window grows with the angle covered: 0.3 % at one or two windows, 1.1 %
-at 6-8, 2.1 % at 12-20, 3.2 % at 20-40. A 1.8.9 bot (80 ms, 35 ms jitter, 2 % loss) had two such failures within ten
-turns, both right after a burst: confirmed. A failure now weighs `2 * min(1, 4 / windows covered)`: with up to 4 windows
-(two candidates from two eye positions) nothing changes, beyond that an aura needs a few more snaps, and it keeps
-snapping. `SnapTest.snapOntoOneOfManyCandidatesWeighsLess`.
-
-**What it does not catch.** An aura that turns over several ticks (smoothing), aims at a random point of the hitbox,
-or never rotates (Vape KillAura as recorded here; HitboxA catches its misses).
-
 ## KillAuraG: silent aim (2026-11-21)
 
 **Rule.** The rotation of one tick jumps 20+ degrees onto the attacked player, an attack comes in that tick (pre aura:
@@ -304,10 +257,10 @@ roughly it aims. `CrystalSimulation`: an aura with 3-6 ticks before every click,
 fights, 7 s (median) after the start; hands that fight with crystals 0 of 1,580, also hands that flick between two blocks
 up to five times a second (at most 13 single failures in 3,195 turns onto a crystal). Aimed by the hands fitted to real
 players (`HumanHand`), up to two flicks a second: 0 of 900, 13 single failures in 8,062 turns. No real trace yet.
-`SnapTest`, `sim19-crystalaura-inexact`, `sim19-legit-crystal-flick`, `sim19-legit-crystal-human`.
+`SilentAimTest`, `sim19-crystalaura-inexact`, `sim19-legit-crystal-flick`, `sim19-legit-crystal-human`.
 
 **Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Alerts only, ban-vl 0. Bypassed by an aura that
-keeps the rotation on the target (KillAuraF/D), returns more than 5 degrees off the camera, turns back slowly or over 3+ ticks, or jumps mostly in pitch (the gain
+keeps the rotation on the target (AimH, KillAuraD), returns more than 5 degrees off the camera, turns back slowly or over 3+ ticks, or jumps mostly in pitch (the gain
 onto the target is measured in yaw: a camera at the floor with the yaw already within 10 degrees of the target).
 
 ## AimAssist: what the traces show (2026-11-18)
@@ -328,7 +281,7 @@ AimAssist traces (other clients, Simple/Center modes, moving targets) are needed
 - **Same computed aim point** (pitch equal to `atan2` towards a fixed height on the target, tick after tick): the alfa
   aura aims 1.52 blocks above the target's feet every time (snaps at 2.8, 2.3 and 1.1 blocks, within 0.001). Over
   pitch changes with the yaw on the target: 6 matches within 0.001 in 17 s vs at most 1 per legit trace. The matches
-  are the snaps KillAuraF already fails, and one aura trace is too little to set a limit for a client that aims at
+  are its snaps, and one aura trace is too little to set a limit for a client that aims at
   another height.
 - **Exponential approach** (a constant share of the remaining angle per tick): no trace holds an aura that turns
   smoothly, so nothing can be measured. Needs Slinky KillAura "smooth" traces (wish list S5/S6).
@@ -419,7 +372,7 @@ archive + project traces, margin lowered to 1 to see every all-hit window): alfa
 11 ticks off) and Vape KeepSprint 0.7 reset-off (3 exits, 20 ticks off) no longer reach a failure; Vape KillAura 360
 (10 -> 8), 2 targets (5 -> 3), low angle 16/180 ms (2, 4), wall (5), KillAura AimAssist lag75 (8 -> 5), Hitbox Vape
 lag75 (3) still fail. Lost: the snap aura (7 -> 0; a snap onto the target in the tick of the hit is what a Lunar
-hand's flick looks like; KillAuraF catches it), Vape AimAssist angle 25 and adaptive (1 -> 0, never
+hand's flick looks like; its click runs (AutoClickerI) catch it), Vape AimAssist angle 25 and adaptive (1 -> 0, never
 confirmed; the assist pulls the live yaw back on before the click). Red team `aim-smoothing-mouse`: hole unchanged
 (0.826, caught at 0.841 by KillAuraI). Legit: 0 failures before and after.
 
@@ -533,11 +486,11 @@ As for the other checks: every failed event is reported (staff alert with `cryon
 confirmed. A fails with magnitude 1 (weight 2), so a second failure within 30 passes of the first is
 confirmed. D's weight grows with how far off the run's rotations were. `/ac info <player>` shows failures, flags and buffers.
 
-| Setting | KillAuraA | KillAuraD | KillAuraE | KillAuraF |
-|---|---|---|---|---|
-| threshold | 2.5 | 2.5 | 2.5 | 3.5 |
-| decay (per pass) | 0.05 | 0.05 | 0.05 | 0.05 |
-| margin | not used | 0.0 (fraction of a step a rotation may be off) | not used | 0.0 (degrees taken off the 0.15 landing window) |
+| Setting | KillAuraA | KillAuraD | KillAuraE |
+|---|---|---|---|
+| threshold | 2.5 | 2.5 | 2.5 |
+| decay (per pass) | 0.05 | 0.05 | 0.05 |
+| margin | not used | 0.0 (fraction of a step a rotation may be off) | not used |
 
 ## Measured (2026-10-20)
 
@@ -613,7 +566,7 @@ fighting. `sim-aura-smooth-unrounded` (smoothed aim without whole mouse steps) i
 - KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet.
 - 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack, from 2026-12-22 the whole
   order) and KillAuraI (only on spans proven one tick) as version branches, only flags; from 2026-12-22 also KillAuraD, F, G
-  and M with the tick gap of each flying packet (KillAuraF and G: a one-frame snap of a 1.11+ client at a low frame rate is not
+  and M with the tick gap of each flying packet (KillAuraG: a one-frame jump of a 1.11+ client at a low frame rate is not
   judged), and (#390) KillAuraE, J and KillAuraA's attack in the middle of a dig, with the use a 1.9+ client surely goes
   on with (`SureUse`). Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker" and "Aim".
 

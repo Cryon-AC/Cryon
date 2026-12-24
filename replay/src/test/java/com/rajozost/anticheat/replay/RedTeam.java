@@ -682,14 +682,14 @@ final class RedTeam {
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
     /** {@link #MOVEMENT_SCOPE} and PhaseA/B, judged on the trace's blocks: the attacks that go through a wall. */
     static final String[] MOVEMENT_PHASE_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "Phase"};
-    /** Every movement family, for the motion cheats: a hole must pass SprintA too. */
+    /** Every movement family, for the motion cheats: a hole must pass all of them. */
     static final String[] MOVEMENT_FULL_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof",
-            "Phase", "Sprint", "Jump", "InventoryWalk"};
+            "Phase", "Jump", "InventoryWalk"};
     /**
      * {@link com.rajozost.anticheat.core.sim.BridgeSimulation}: the client's physics, pick, clicks, placements and sends
      * are 1.8.9's; the building checks, the click order and PredictionA with the checks on its prediction.
      */
-    static final String[] BUILD_SCOPE = {"Scaffold", "Tower", "FastPlace", "PacketOrder", "Prediction", "Sprint",
+    static final String[] BUILD_SCOPE = {"Scaffold", "FastPlace", "PacketOrder", "Prediction",
             "GroundSpoof", "Timer", "Jump"};
     /** {@code KillAuraSimulation}: mouse steps, camera, mouse-over and click order are 1.8.9's; its hand is a model. */
     /** Velocity attacks that hold packets: KnockbackDelay judges them too. */

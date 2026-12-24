@@ -25,7 +25,7 @@ class ViaAimSimulationTest {
     private static final int[] PROTOCOLS = {340, 754, 763, 767, 769};
     private static final int SEEDS = 5;
 
-    static final CheckType[] AIM = {CheckType.KILLAURA_D, CheckType.KILLAURA_F, CheckType.KILLAURA_G,
+    static final CheckType[] AIM = {CheckType.KILLAURA_D, CheckType.KILLAURA_G,
             CheckType.KILLAURA_M, CheckType.AIM_H, CheckType.AIM_M, CheckType.AIM_P};
 
     static Run run(Profile p, int protocol, long seed) {
@@ -168,13 +168,13 @@ class ViaAimSimulationTest {
         Profile p = new Profile().named("switch 4 ticks, 40 deg").aura(Aura.SWITCH);
         p.secondYawDeg = 40;
         p.switchTicks = 4;
-        list.add(new Object[]{p, new CheckType[]{CheckType.KILLAURA_F, CheckType.KILLAURA_G}});
+        list.add(new Object[]{p, new CheckType[]{CheckType.KILLAURA_G, CheckType.AIM_H}});
         p = new Profile().named("switch 2 ticks, visible, steps").aura(Aura.SWITCH);
         p.secondYawDeg = 70;
         p.switchTicks = 2;
         p.switchVisible = true;
         p.switchGcd = true;
-        list.add(new Object[]{p, new CheckType[]{CheckType.KILLAURA_F, CheckType.KILLAURA_G}});
+        list.add(new Object[]{p, new CheckType[]{CheckType.KILLAURA_G, CheckType.AIM_H}});
         list.add(new Object[]{CorrectionTest.assist(0.4, 0.4, 1.5), new CheckType[]{CheckType.AIM_M}});
         list.add(new Object[]{FrozenPitchCheckTest.yawOnly(0.4, 0.5, true, true), new CheckType[]{CheckType.AIM_P}});
         list.add(new Object[]{AimReflexTest.hand(0, 0.4, 1, 5), new CheckType[]{CheckType.AIM_P}});

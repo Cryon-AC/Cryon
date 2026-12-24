@@ -14,7 +14,7 @@ import com.rajozost.anticheat.core.movement.InputRule;
 import org.junit.jupiter.api.Test;
 
 /**
- * SprintA, hunger: 1.8.9 stops the sprint once the client has food 6 or less. Judged only after the client answered
+ * Hungry sprint: 1.8.9 stops the sprint once the client has food 6 or less. Judged only after the client answered
  * the transaction written after that S06, never while an S06 with more food is in flight, and not after a respawn
  * (new player, 20 food) until its own S06 is processed.
  */

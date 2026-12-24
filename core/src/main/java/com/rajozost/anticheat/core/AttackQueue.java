@@ -5,6 +5,8 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.HitPointResult;
+import com.rajozost.anticheat.core.combat.HitPoints;
+import com.rajozost.anticheat.core.combat.PickView;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.HoldRate;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
@@ -43,6 +45,7 @@ final class AttackQueue {
     private final GameModeTracker gameMode;
     private final ContextListeners listeners;
     private final AttackGeometry geometry = new AttackGeometry();
+    private final PickView view = new PickView();
     private final RidingReach ridingReach;
     private final double[] hullScratch = new double[6];
     private final double[] eyeScratch = new double[2];
@@ -439,8 +442,7 @@ final class AttackQueue {
                 r.status = AttackResult.Status.DEGRADED;
                 r.minPointDistance = owner.anyRiding(pendingTargets[i])
                         || owner.camera().cameraAwayThisTick() ? Double.NaN
-                        : geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                        sneaking, sneakUncertain, target);
+                        : geometry.hullPointDistance(eye(sneaking, sneakUncertain), target);
             } else if (owner.pendingTeleports() > 0 && freshSeq >= 0 && owner.oldestTeleportSeq() < freshSeq) {
                 // A client answers an S08 the moment it handles it, before any later attack (TCP order): an attack
                 // while one waits was aimed from where the client reported itself. One that waits longer than a client
@@ -456,9 +458,7 @@ final class AttackQueue {
                 r.status = evaluatedStatus;
                 r.swimEye = evaluatedSwimEye;
             } else {
-                geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                        sneaking, sneakUncertain,
-                        self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, reachLimit, r);
+                geometry.evaluate(view(sneaking, sneakUncertain, curYaw, curPitch), target, reachLimit, r);
                 evaluated = target;
                 evaluatedStatus = r.status;
                 evaluatedSneaking = sneaking;
@@ -472,9 +472,7 @@ final class AttackQueue {
                 // Judged on the fresh view only (below); with none, a client within the window shows the branches.
                 evaluated = null;
                 if (pendingFreshCount[i] == 0) {
-                    geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                            sneaking, sneakUncertain, self.yaw(), self.pitch(), curYaw, curPitch,
-                            self.tickYaw(), self.tickPitch(), target, reachLimit, r);
+                    geometry.evaluate(view(sneaking, sneakUncertain, curYaw, curPitch), target, reachLimit, r);
                     r.status = AttackResult.Status.HELD;
                     r.targetId = pendingTargets[i];
                     r.serial = pendingSerials[i];
@@ -505,9 +503,8 @@ final class AttackQueue {
                 if (within != null) {
                     if (within != evaluatedFresh || sneaking != evaluatedFreshSneaking) {
                         freshResult.swimEye = false;
-                        geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                                sneaking, sneakUncertain, self.yaw(), self.pitch(), curYaw, curPitch,
-                                self.tickYaw(), self.tickPitch(), within, reachLimit, freshResult);
+                        geometry.evaluate(view(sneaking, sneakUncertain, curYaw, curPitch), within, reachLimit,
+                                freshResult);
                         evaluatedFresh = within;
                         evaluatedFreshSneaking = sneaking;
                     }
@@ -566,16 +563,35 @@ final class AttackQueue {
         }
     }
 
+    /** Where this client stood for a pick of this tick, with its own sneak state. */
+    private PickView eye() {
+        return eye(self.sneaking(), self.eyeHeightUncertain());
+    }
+
+    private PickView eye(boolean sneaking, boolean sneakUncertain) {
+        return view.at(self.baseX(), self.baseY(), self.baseZ(), self.positionExact()).sneaking(sneaking, sneakUncertain);
+    }
+
+    /** {@link #eye()} with the rotations around the flying packet that turned to {@code curYaw}, {@code curPitch}. */
+    private PickView view(float curYaw, float curPitch) {
+        return view(self.sneaking(), self.eyeHeightUncertain(), curYaw, curPitch);
+    }
+
+    private PickView view(boolean sneaking, boolean sneakUncertain, float curYaw, float curPitch) {
+        return eye(sneaking, sneakUncertain).looking(self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(),
+                self.tickPitch());
+    }
+
     private double freshRay(int i, int fresh, boolean sneaking, boolean sneakUncertain, float curYaw, float curPitch,
                             TrackedPlayer target) {
-        return geometry.rayDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), sneaking,
-                sneakUncertain, self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(),
-                pendingFresh, i * MAX_FRESH_POINTS * 4, fresh, target.halfWidth(), target.height());
+        return geometry.rayDistanceToPoints(view(sneaking, sneakUncertain, curYaw, curPitch),
+                pendingFresh, i * MAX_FRESH_POINTS * 4, fresh,
+                target.halfWidth(), target.height());
     }
 
     private double freshPoint(int i, int fresh, boolean sneaking, boolean sneakUncertain, TrackedPlayer target) {
-        return geometry.pointDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), sneaking,
-                sneakUncertain, pendingFresh, i * MAX_FRESH_POINTS * 4, fresh, target.halfWidth(), target.height());
+        return geometry.pointDistanceToPoints(eye(sneaking, sneakUncertain), pendingFresh, i * MAX_FRESH_POINTS * 4, fresh,
+                target.halfWidth(), target.height());
     }
 
     /** Whether {@link TrackedPlayer#fresh} is followed for this client's ticks and this target. */
@@ -610,10 +626,8 @@ final class AttackQueue {
             return;
         }
         AttackResult f = fireballResult;
-        geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                sneakAtArrival ? pendingSneaking[i] : self.sneaking(), !sneakAtArrival && self.eyeHeightUncertain(),
-                self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), fireball,
-                Fireballs.PICK_BORDER, reachLimit, f);
+        geometry.evaluate(view(sneakAtArrival ? pendingSneaking[i] : self.sneaking(),
+                !sneakAtArrival && self.eyeHeightUncertain(), curYaw, curPitch), fireball, Fireballs.PICK_BORDER, reachLimit, f);
         owner.fireballHits().fireballHit(fireball.type(), f.reachExpansion, f.minRayDistance, reachLimit);
     }
 
@@ -660,12 +674,10 @@ final class AttackQueue {
             r.status = AttackResult.Status.CAMERA;
         } else if (target.degraded()) {
             r.status = AttackResult.Status.DEGRADED;
-            r.minPointDistance = geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(),
-                    self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), target);
+            r.minPointDistance = geometry.hullPointDistance(eye(), target);
         } else {
             r.status = AttackResult.Status.UNAIMED;
-            r.minPointDistance = geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(),
-                    self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), target);
+            r.minPointDistance = geometry.minPointDistance(eye(), target);
         }
         r.targetId = entityId;
         r.serial = attackSerial;
@@ -752,14 +764,11 @@ final class AttackQueue {
                 r.border = geometry.border();
                 r.halfWidth = target.halfWidth();
                 r.height = target.height();
-                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, r.border, r.halfWidth, r.height);
+                r.outsideBox = HitPoints.outside(x, y, z, r.border, r.halfWidth, r.height);
                 if (r.outsideBox > 0.0D) {
-                    r.movedBox = geometry.hitPointMovedBox(self.baseX(), self.baseY(), self.baseZ(),
-                            self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), target, x, y, z);
+                    r.movedBox = geometry.hitPointMovedBox(eye(), target, x, y, z);
                 }
-                r.rayResidual = geometry.hitPointRayResidual(self.baseX(), self.baseY(), self.baseZ(),
-                        self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), self.yaw(), self.pitch(),
-                        curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, x, y, z);
+                r.rayResidual = geometry.hitPointRayResidual(view(curYaw, curPitch), target, x, y, z);
             }
             for (PlayerContext.InteractListener listener : listeners.interact) {
                 try {
@@ -807,11 +816,9 @@ final class AttackQueue {
             return ridingReach.distance(entityId, target) - limit;
         }
         if (target.degraded()) {
-            return geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                    self.sneaking(), self.eyeHeightUncertain(), target) - limit;
+            return geometry.hullPointDistance(eye(), target) - limit;
         }
-        return geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                self.sneaking(), self.eyeHeightUncertain(), target) - limit;
+        return geometry.minPointDistance(eye(), target) - limit;
     }
 
     /**
@@ -841,9 +848,7 @@ final class AttackQueue {
             return false;
         }
         pose();
-        return geometry.certainlyPicked(self.baseX(), self.baseY(), self.baseZ(), self.sneaking(),
-                self.eyeHeightUncertain(), self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(),
-                self.tickPitch(), target, AttackResult.SURVIVAL_REACH);
+        return geometry.certainlyPicked(view(curYaw, curPitch), target, AttackResult.SURVIVAL_REACH);
     }
 
     /**
@@ -852,7 +857,7 @@ final class AttackQueue {
      */
     double maxPointDistance(TrackedPlayer target) {
         pose();
-        return geometry.maxPointDistance(self.x(), self.y(), self.z(), self.sneaking(), self.eyeHeightUncertain(), target);
+        return geometry.maxPointDistance(eye().at(self.x(), self.y(), self.z(), true), target);
     }
 
     /**
@@ -877,10 +882,8 @@ final class AttackQueue {
         // A 1.21.11+ item pick's hit point may lie beyond the reach (its ray grows with the client's motion); the click
         // is sent only while the box is within it, so that is judged.
         double distance = at && !geometry.itemPick()
-                ? geometry.minHitPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                self.sneaking(), self.eyeHeightUncertain(), target, x, y, z)
-                : geometry.interactPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                self.sneaking(), self.eyeHeightUncertain(), target);
+                ? geometry.minHitPointDistance(eye(), target, x, y, z)
+                : geometry.interactPointDistance(eye(), target);
         return distance - limit;
     }
 
