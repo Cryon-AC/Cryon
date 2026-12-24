@@ -33,7 +33,7 @@ class CombatChecksTest {
         assertEquals(1, checks.heldReports(), "MisplaceB's report waits: the hit is Reach's");
         assertTrue(raised.stream().noneMatch(v -> v.confirmed), "but a single hit is never confirmed");
         assertEquals(0, checks.violations(CheckType.REACH_A));
-        assertEquals(1, checks.failedAttacks(CheckType.REACH_A));
+        assertEquals(1, checks.failures(CheckType.REACH_A));
         assertEquals(2.0, checks.buffer(CheckType.REACH_A), 1e-12);
     }
 
@@ -73,8 +73,8 @@ class CombatChecksTest {
         for (int i = 0; i < 3; i++) {
             checks.onAttack(player, hit(Double.POSITIVE_INFINITY, 2.0, 0.4));
         }
-        assertEquals(0, checks.failedAttacks(CheckType.REACH_A));
-        assertEquals(3, checks.failedAttacks(CheckType.HITBOX_A));
+        assertEquals(0, checks.failures(CheckType.REACH_A));
+        assertEquals(3, checks.failures(CheckType.HITBOX_A));
         assertEquals(3, raised.size());
         assertEquals(2, checks.violations(CheckType.HITBOX_A));
     }
@@ -115,7 +115,7 @@ class CombatChecksTest {
         for (int i = 0; i < 5; i++) {
             c.onAttack(player, hit(4.0, 2.9, 0));
         }
-        assertEquals(0, c.failedAttacks(CheckType.REACH_A));
+        assertEquals(0, c.failures(CheckType.REACH_A));
         assertTrue(raised.isEmpty());
     }
 
@@ -125,9 +125,9 @@ class CombatChecksTest {
         return a;
     }
 
-    /** Clean hits until the reports held for an undecided owner are out ({@code CombatChecks.hold}). */
+    /** Clean hits until the reports held for an undecided owner are out ({@link CombatReports}). */
     private void releaseHeld(CombatChecks c) {
-        for (int i = 0; i <= CombatChecks.REACH_EVIDENCE_ATTACKS; i++) {
+        for (int i = 0; i <= CombatAttribution.EVIDENCE_ATTACKS; i++) {
             c.onAttack(player, hit(2.5, 2.4, 0));
         }
         assertEquals(0, c.heldReports());
@@ -146,7 +146,7 @@ class CombatChecksTest {
         releaseHeld(checks);
         assertTrue(checks.violations(CheckType.REACH_B) > 0);
         assertTrue(raised.stream().noneMatch(v -> v.check.family().equals("Hitbox")), raised.toString());
-        assertTrue(checks.quietConfirmations(CheckType.HITBOX_B) + checks.failedAttacks(CheckType.HITBOX_B) > 0);
+        assertTrue(checks.quietConfirmations(CheckType.HITBOX_B) + checks.failures(CheckType.HITBOX_B) > 0);
     }
 
     private static final long S = 1_000_000_000L;
@@ -162,9 +162,9 @@ class CombatChecksTest {
         for (int i = 0; i < 3; i++) {
             checks.onAttack(player, grazing(3.1, 2.95, 0.05));
         }
-        checks.onClientTick(player, S + CombatChecks.HOLD_NANOS - 1);
+        checks.onClientTick(player, S + CombatReports.HOLD_NANOS - 1);
         assertEquals(3, checks.heldReports());
-        checks.onClientTick(player, S + CombatChecks.HOLD_NANOS);
+        checks.onClientTick(player, S + CombatReports.HOLD_NANOS);
         assertEquals(0, checks.heldReports());
         assertEquals(3, hitboxReports());
     }
@@ -183,11 +183,11 @@ class CombatChecksTest {
         checks.onClientTick(player, 4 * S);
         checks.onAttack(player, grazing(3.2, 3.1, 0.15)); // reach-only: reported, not yet confirmed
         assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.REACH_A && !v.confirmed));
-        checks.onClientTick(player, S + CombatChecks.HOLD_NANOS + S);
+        checks.onClientTick(player, S + CombatReports.HOLD_NANOS + S);
         assertEquals(0, hitboxReports(), "the owner names the cheat: still held");
         checks.onAttack(player, grazing(3.2, 3.1, 0.15)); // ReachA confirms
         assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.REACH_A && v.confirmed));
-        checks.onClientTick(player, S + 2 * CombatChecks.HOLD_NANOS);
+        checks.onClientTick(player, S + 2 * CombatReports.HOLD_NANOS);
         assertEquals(0, checks.heldReports());
         assertEquals(0, hitboxReports(), raised.toString());
     }
@@ -201,9 +201,9 @@ class CombatChecksTest {
         }
         checks.onClientTick(player, 2 * S);
         checks.onAttack(player, grazing(3.2, 3.1, 0.15));
-        checks.onClientTick(player, S + 2 * CombatChecks.HOLD_NANOS - 1);
+        checks.onClientTick(player, S + 2 * CombatReports.HOLD_NANOS - 1);
         assertEquals(0, hitboxReports());
-        checks.onClientTick(player, S + 2 * CombatChecks.HOLD_NANOS);
+        checks.onClientTick(player, S + 2 * CombatReports.HOLD_NANOS);
         assertEquals(3, hitboxReports(), "no detection is lost");
     }
 
@@ -213,9 +213,9 @@ class CombatChecksTest {
         for (int i = 0; i < 5; i++) {
             checks.onAttack(player, grazing(3.05, 2.7, 0.03));
         }
-        assertEquals(0, checks.failedAttacks(CheckType.REACH_A));
-        assertEquals(0, checks.failedAttacks(CheckType.REACH_B));
-        assertEquals(5, checks.failedAttacks(CheckType.HITBOX_B));
+        assertEquals(0, checks.failures(CheckType.REACH_A));
+        assertEquals(0, checks.failures(CheckType.REACH_B));
+        assertEquals(5, checks.failures(CheckType.HITBOX_B));
         assertTrue(raised.isEmpty(), "a reach cheat's first long rays look the same: the reports wait");
         releaseHeld(checks);
         assertTrue(checks.violations(CheckType.HITBOX_B) > 0);
@@ -226,14 +226,14 @@ class CombatChecksTest {
     void longRayGoesToReachAAfterAHitOnlyReachExplains() {
         checks.onAttack(player, grazing(3.2, 3.1, 0.15));
         checks.onAttack(player, grazing(3.1, 2.95, 0.05));
-        assertEquals(2, checks.failedAttacks(CheckType.REACH_A));
-        assertEquals(0, checks.failedAttacks(CheckType.HITBOX_B));
-        for (int i = 0; i < CombatChecks.REACH_EVIDENCE_ATTACKS; i++) {
+        assertEquals(2, checks.failures(CheckType.REACH_A));
+        assertEquals(0, checks.failures(CheckType.HITBOX_B));
+        for (int i = 0; i < CombatAttribution.EVIDENCE_ATTACKS; i++) {
             checks.onAttack(player, hit(2.5, 2.4, 0));
         }
         checks.onAttack(player, grazing(3.1, 2.95, 0.05));
-        assertEquals(2, checks.failedAttacks(CheckType.REACH_A), "the reach evidence has expired");
-        assertEquals(1, checks.failedAttacks(CheckType.HITBOX_B));
+        assertEquals(2, checks.failures(CheckType.REACH_A), "the reach evidence has expired");
+        assertEquals(1, checks.failures(CheckType.HITBOX_B));
     }
 
     /** A confirmed reach cheat whose long hits are often reach-only keeps its ambiguous ones while it catches. */
@@ -242,18 +242,18 @@ class CombatChecksTest {
         for (int i = 0; i < 3; i++) {
             checks.onAttack(player, grazing(3.2, 3.1, 0.15));
         }
-        for (int i = 0; i < CombatChecks.REACH_EVIDENCE_ATTACKS; i++) {
+        for (int i = 0; i < CombatAttribution.EVIDENCE_ATTACKS; i++) {
             checks.onAttack(player, hit(2.5, 2.4, 0));
         }
         checks.onAttack(player, grazing(3.1, 2.95, 0.05));
-        assertEquals(4, checks.failedAttacks(CheckType.REACH_A));
-        assertEquals(0, checks.failedAttacks(CheckType.HITBOX_B));
+        assertEquals(4, checks.failures(CheckType.REACH_A));
+        assertEquals(0, checks.failures(CheckType.HITBOX_B));
         for (int i = 0; i < CombatAttribution.CATCHING_EVENTS; i++) {
             checks.onAttack(player, hit(2.5, 2.4, 0));
         }
         checks.onAttack(player, grazing(3.1, 2.95, 0.05));
-        assertEquals(4, checks.failedAttacks(CheckType.REACH_A), "no longer catching");
-        assertEquals(1, checks.failedAttacks(CheckType.HITBOX_B));
+        assertEquals(4, checks.failures(CheckType.REACH_A), "no longer catching");
+        assertEquals(1, checks.failures(CheckType.HITBOX_B));
     }
 
 }

@@ -12,7 +12,7 @@ HitboxC each forget them within about 100 hits. Two new signals close that gap.
 | MisplaceB | a hit is beyond reach under the player's own aim reading, remembered over hundreds of hits | blocks beyond reach |
 | HitboxD | a right click's hit point lies outside the vanilla player box (grown by the 0.1 border) | blocks outside the box |
 
-Code: `core/.../check/CombatChecks.java` (`onHitPoint`, `judgeMisplace`), `core/.../combat/AttackGeometry.java`
+Code: `core/.../check/CombatChecks.java` (`judgeOwnAim`), `HitPointRules.java`, `core/.../combat/AttackGeometry.java`
 (`hitPointRayResidual`), `HitPoints.java` (`outside`), `core/.../AttackQueue.java` (`enqueueHitPoint`,
 `resolveHitPoints`).
 

@@ -404,7 +404,7 @@ class ClientVersionGeometryTest {
         }
         assertEquals(4, ctx.unaimedAttacks());
         assertEquals(0, ctx.droppedAttacks());
-        assertEquals(4, checks.failedAttacks(CheckType.REACH_B));
+        assertEquals(4, checks.failures(CheckType.REACH_B));
         tick();
         assertEquals(20, results.size());
         assertEquals(AttackResult.Status.OK, results.get(19).status);
@@ -422,8 +422,8 @@ class ClientVersionGeometryTest {
         tick();
         assertEquals(20, results.size());
         assertEquals(4, ctx.unaimedAttacks());
-        assertEquals(0, checks.failedAttacks(CheckType.REACH_A) + checks.failedAttacks(CheckType.REACH_B)
-                + checks.failedAttacks(CheckType.HITBOX_A));
+        assertEquals(0, checks.failures(CheckType.REACH_A) + checks.failures(CheckType.REACH_B)
+                + checks.failures(CheckType.HITBOX_A));
     }
 
     /** A client that ends every tick with a flying packet holds sixteen attacks a tick; the rest are dropped. */

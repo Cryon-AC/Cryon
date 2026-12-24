@@ -86,11 +86,11 @@ class SwimHitsTest {
         for (int i = 1; i <= 20; i++) {
             attack();
             assertTrue(checks.hasQueued());
-            assertEquals(i - 1, checks.failedAttacks(CheckType.HITBOX_A), "judged once the world has answered");
+            assertEquals(i - 1, checks.failures(CheckType.HITBOX_A), "judged once the world has answered");
             checks.drain(world(true, asked));
             assertFalse(checks.hasQueued());
             tick();
-            assertEquals(i, checks.failedAttacks(CheckType.HITBOX_A));
+            assertEquals(i, checks.failures(CheckType.HITBOX_A));
         }
         assertEquals(20, asked.size());
         assertEquals(64.0D, asked.get(0)[1]);
@@ -105,7 +105,7 @@ class SwimHitsTest {
             checks.drain(world(false, new ArrayList<>()));
         }
         tick();
-        assertEquals(0, checks.failedAttacks(CheckType.HITBOX_A));
+        assertEquals(0, checks.failures(CheckType.HITBOX_A));
         assertEquals(20, checks.evaluatedAttacks());
         assertTrue(flags.isEmpty(), flags.toString());
     }
@@ -141,7 +141,7 @@ class SwimHitsTest {
                     test.tick();
                 }
                 boolean lies = protocol >= Protocols.V1_14 ? pose == SwimPose.LYING : protocol == 404 && pose != SwimPose.OWN;
-                assertEquals(lies ? 0 : 20, test.checks.failedAttacks(CheckType.HITBOX_A),
+                assertEquals(lies ? 0 : 20, test.checks.failures(CheckType.HITBOX_A),
                         protocol + " " + pose);
             }
         }
@@ -162,7 +162,7 @@ class SwimHitsTest {
                     test.checks.drain(world(room, new ArrayList<>()));
                     test.tick();
                 }
-                assertEquals(room ? 20 : 0, test.checks.failedAttacks(CheckType.HITBOX_A),
+                assertEquals(room ? 20 : 0, test.checks.failures(CheckType.HITBOX_A),
                         protocol + ", room " + room);
             }
         }
@@ -175,11 +175,11 @@ class SwimHitsTest {
         for (int i = 0; i < 100; i++) {
             attack();
         }
-        assertEquals(0, checks.failedAttacks(CheckType.HITBOX_A));
+        assertEquals(0, checks.failures(CheckType.HITBOX_A));
         assertEquals(100 - SwimHits.SIZE, checks.evaluatedAttacks(), "the rest wait");
         checks.drain(world(true, new ArrayList<>()));
         tick();
-        assertEquals(SwimHits.SIZE, checks.failedAttacks(CheckType.HITBOX_A));
+        assertEquals(SwimHits.SIZE, checks.failures(CheckType.HITBOX_A));
     }
 
     /** A modern server's blocks are not looked up: its hits are judged with the swimming eye and never wait. */
@@ -192,7 +192,7 @@ class SwimHitsTest {
             assertFalse(checks.hasQueued());
         }
         assertEquals(20, checks.evaluatedAttacks());
-        assertEquals(0, checks.failedAttacks(CheckType.HITBOX_A));
+        assertEquals(0, checks.failures(CheckType.HITBOX_A));
     }
 
     /** A hit the standing eye explains does not wait. */
@@ -204,7 +204,7 @@ class SwimHitsTest {
         ctx.clientFlying(now++, true, 0, 64, 0, true, -90F, 0F, true);
         assertFalse(checks.hasQueued());
         assertEquals(1, checks.evaluatedAttacks());
-        assertEquals(0, checks.failedAttacks(CheckType.HITBOX_A));
+        assertEquals(0, checks.failures(CheckType.HITBOX_A));
     }
 
     @Test
