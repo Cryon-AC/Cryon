@@ -35,6 +35,15 @@ public final class FlushChecks extends CheckFamily
     static final int MIN_GAP_MS = 100;
     static final int REACH_GAP_MS = 70;
     /**
+     * An answer {@code OVERDUE_MS} after the last tick and {@code SAME_FRAME_MS} before the next is from a frame that
+     * ran without the tick that was due. A client that hitches answers in the frame that catches up.
+     */
+    static final int OVERDUE_MS = 55;
+    static final int SAME_FRAME_MS = 15;
+    /** A tick this far ahead of the 20 a second of the {@code PACE_TICKS} before it was not due: a hitch only delays. */
+    static final int AHEAD_MS = 20;
+    static final int PACE_TICKS = 10;
+    /**
      * Client packets the burst brought before its attack's tick (the lost segment and three after it): a lost segment
      * is resent after three duplicate ACKs or when a later segment is SACKed, so with this many sent behind it, the
      * attack's own packets cannot have been what released it.
@@ -96,6 +105,11 @@ public final class FlushChecks extends CheckFamily
     private long answerSent;
     private long flyingBeforeAnswer = NEVER;
     private int ticksSinceAnswer;
+    /** The first answer since the last flying packet that came {@link #OVERDUE_MS} after it. */
+    private long overdueAnswer = NEVER;
+    /** Arrival less 50 ms per tick, of the last ticks, and whether the last one was ahead of all of them. */
+    private final long[] pace = new long[PACE_TICKS];
+    private boolean ahead;
     /** Arrival of the last flying packet or answer: a frozen game sends neither. */
     private long lastHeard = NEVER;
     private long timerSlowUntil;
@@ -120,6 +134,9 @@ public final class FlushChecks extends CheckFamily
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         heard(nanos);
+        if (overdueAnswer == NEVER && lastFlying != NEVER && nanos - lastFlying >= OVERDUE_MS * MS) {
+            overdueAnswer = nanos;
+        }
         answered = sequence;
         answerSent = nanos - rttNanos;
         flyingBeforeAnswer = lastFlying;
@@ -143,10 +160,12 @@ public final class FlushChecks extends CheckFamily
         heard(nanos);
         boolean combat = attacked || tick - lastAttackTick <= COMBAT_TICKS;
         readBurst(player, nanos, gap, attacked, combat);
+        readPace(nanos);
         if (attacked && burst && burstTicks > 1 && burstGap >= MIN_GAP_MS * MS && !burstLateAttack) {
             judgeLateAttack(player, nanos);
         }
         ticksSinceAnswer++;
+        overdueAnswer = NEVER;
         if (combat) {
             attackStalls.tick();
         }
@@ -157,6 +176,16 @@ public final class FlushChecks extends CheckFamily
         attackStalls.halve();
         boolean fighting = tick - targetTick <= ReachStalls.FIGHT_TICKS && !player.skipsTicks();
         reach.tick(fighting ? targetDistance(player) : Double.NaN);
+    }
+
+    private void readPace(long nanos) {
+        long due = nanos - tick * 50 * MS;
+        long earliest = Long.MAX_VALUE;
+        for (long past : pace) {
+            earliest = Math.min(earliest, past);
+        }
+        ahead = tick > PACE_TICKS && due < earliest - AHEAD_MS * MS;
+        pace[(int) (tick % PACE_TICKS)] = due;
     }
 
     private void readBurst(PlayerContext player, long nanos, long gap, boolean attacked, boolean combat) {
@@ -174,7 +203,8 @@ public final class FlushChecks extends CheckFamily
         if (!burst && gap >= REACH_GAP_MS * MS) {
             burst = true;
             burstLateAttack = false;
-            reach.stallBegins();
+            reach.stallBegins(ahead || overdueAnswer != NEVER && nanos - overdueAnswer >= SAME_FRAME_MS * MS,
+                    lastAttackTick == tick - 1);
             burstGap = gap;
             burstTicks = 1;
             burstLastAttacked = attacked;

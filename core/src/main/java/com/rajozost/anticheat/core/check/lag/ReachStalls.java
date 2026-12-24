@@ -45,6 +45,8 @@ final class ReachStalls {
     private long stallAt;
     private boolean stallFollowed;
     private boolean stallReached;
+    /** The approach may have caused the stall. */
+    private boolean stallOwed;
 
     /** Stalls whose windows do not overlap. */
     private static final class Ring {
@@ -65,11 +67,16 @@ final class ReachStalls {
         apart = false;
     }
 
-    /** The next tick comes after a stall. */
-    void stallBegins() {
+    /**
+     * The next tick comes after a stall. The first hits follow an approach, and their particles and sounds can make the
+     * client hitch: a stall after one is not judged, unless the client's frames kept running in it ({@code framesRan}),
+     * or the approach was in the very last tick and that one had no own attack ({@code attacked}).
+     */
+    void stallBegins(boolean framesRan, boolean attacked) {
         stallAt = clock;
         stallFollowed = followed;
         stallReached = sinceApproach < BEFORE;
+        stallOwed = stallReached && !framesRan && (sinceApproach > 0 || attacked);
     }
 
     /** A client tick after which the client shows the target {@code distance} away; NaN: unknown, or no fight. */
@@ -106,7 +113,7 @@ final class ReachStalls {
      * approach, or 0 if this one did not or is not judged.
      */
     double stallEnded(int n, boolean isLong) {
-        if (!stallFollowed || n > MAX_TICKS) {
+        if (!stallFollowed || stallOwed || n > MAX_TICKS) {
             return 0.0D;
         }
         double log = judge(all, n);

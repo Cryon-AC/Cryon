@@ -24,7 +24,7 @@ class ReachStallsTest {
     private double stallAtTheApproach(int n) {
         ticks(40, IN);
         ticks(10 - n, OUT);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(n, OUT);
         stalls.tick(IN);
         return stalls.stallEnded(n + 1, false);
@@ -43,6 +43,28 @@ class ReachStallsTest {
         assertTrue(n >= 4 && n <= 10, n + " stalls");
         assertEquals(n, stalls.odds.hits);
         assertEquals(n, stalls.odds.size());
+    }
+
+    /** The first hits after an approach can make the client hitch: only a stall that was no hitch may count it. */
+    @Test
+    void aStallTheApproachMayHaveCausedIsNotJudged() {
+        for (int ago = 0; ago < ReachStalls.BEFORE; ago++) {
+            for (int proof = 0; proof < 4; proof++) {
+                boolean framesRan = (proof & 1) != 0;
+                boolean attacked = (proof & 2) != 0;
+                ReachStalls s = new ReachStalls();
+                s.tick(OUT);
+                for (int i = 0; i <= ago; i++) {
+                    s.tick(IN);
+                }
+                s.stallBegins(framesRan, attacked);
+                s.tick(IN);
+                s.stallEnded(1, false);
+                boolean judged = framesRan || ago == 0 && !attacked;
+                assertEquals(judged ? 1 : 0, s.judged(), ago + " ticks ago, " + framesRan + ", " + attacked);
+                assertEquals(judged ? 1 : 0, s.odds.hits);
+            }
+        }
     }
 
     /** The share is of the ticks with an approach in the 4 before, the tick itself or the n after; a quarter on top. */
@@ -66,7 +88,7 @@ class ReachStallsTest {
             ticks(3, IN);
             ticks(1, OUT);
         }
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(5, IN);
         stalls.stallEnded(5, false);
         // 100 approaches 4 ticks apart, the first with all 10 ticks of its window, among 1,005 ticks.
@@ -93,11 +115,11 @@ class ReachStallsTest {
     @Test
     void theLimitOfReach() {
         ticks(20, 2.95D);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(2, 2.95D);
         assertEquals(0.0D, stalls.stallEnded(2, false));
         ticks(5, 2.95D);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(1, 2.95D);
         ticks(1, 2.85D);
         assertTrue(stalls.stallEnded(2, false) < 0.0D);
@@ -115,7 +137,7 @@ class ReachStallsTest {
             for (int k = 0; k < before; k++) {
                 next(random);
             }
-            stalls.stallBegins();
+            stalls.stallBegins(true, false);
             for (int k = 0; k < n; k++) {
                 next(random);
             }
@@ -147,22 +169,22 @@ class ReachStallsTest {
     void onlyAnApproachAtTheStallCounts() {
         ticks(20, OUT);
         ticks(6, IN);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(3, IN);
         assertEquals(0.0D, stalls.stallEnded(3, false), "in reach 6 ticks before");
         ticks(5, OUT);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(3, OUT);
         assertEquals(0.0D, stalls.stallEnded(3, false), "still out of reach");
         ticks(5, OUT);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(1, OUT);
         ticks(1, IN);
         ticks(1, OUT);
         assertTrue(stalls.stallEnded(3, false) < 0.0D, "came into reach in its burst");
         ticks(5, OUT);
         ticks(5, IN);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(1, IN);
         assertTrue(stalls.stallEnded(1, false) < 0.0D, "came into reach 5 ticks before");
         assertEquals(4, stalls.judged());
@@ -174,13 +196,13 @@ class ReachStallsTest {
         ticks(50, OUT);
         stalls.tick(IN);
         for (int i = 0; i < 4; i++) {
-            stalls.stallBegins();
+            stalls.stallBegins(true, false);
             stalls.tick(IN);
             stalls.stallEnded(1, false);
         }
         assertEquals(1, stalls.judged());
         ticks(5, IN);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         stalls.tick(IN);
         stalls.stallEnded(1, false);
         assertEquals(2, stalls.judged());
@@ -193,12 +215,12 @@ class ReachStallsTest {
         for (int i = 0; i < 12; i++) {
             for (int k = 0; k < 8; k++) {
                 ticks(5, IN);
-                stalls.stallBegins();
+                stalls.stallBegins(true, false);
                 stalls.tick(IN);
                 stalls.stallEnded(1, false);
             }
             ticks(6, OUT);
-            stalls.stallBegins();
+            stalls.stallBegins(true, false);
             ticks(1, OUT);
             ticks(1, IN);
             log = stalls.stallEnded(2, true);
@@ -211,16 +233,16 @@ class ReachStallsTest {
     @Test
     void someStallsAreNotJudged() {
         ticks(50, OUT);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(20, OUT);
         ticks(1, IN);
         assertEquals(0.0D, stalls.stallEnded(21, false));
         ticks(5, 9.0D);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(2, IN);
         assertEquals(0.0D, stalls.stallEnded(2, false));
         stalls.tick(Double.NaN);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(2, IN);
         assertEquals(0.0D, stalls.stallEnded(2, false));
         assertEquals(0, stalls.judged());
@@ -231,18 +253,18 @@ class ReachStallsTest {
     void anotherTargetIsNoApproach() {
         ticks(30, OUT);
         stalls.retarget();
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         ticks(3, IN);
         assertEquals(0.0D, stalls.stallEnded(3, false));
         assertEquals(0, stalls.judged(), "nothing was known of it before the stall");
         ticks(30, OUT);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         stalls.tick(OUT);
         stalls.retarget();
         ticks(2, IN);
         assertEquals(0.0D, stalls.stallEnded(3, false));
         ticks(30, OUT);
-        stalls.stallBegins();
+        stalls.stallBegins(true, false);
         stalls.tick(9.0D);
         ticks(2, IN);
         assertEquals(0.0D, stalls.stallEnded(3, false), "teleported from far away");
@@ -271,7 +293,7 @@ class ReachStallsTest {
         assertEquals(ReachStalls.WINDOW, stalls.odds.size());
         for (int i = 0; i < ReachStalls.WINDOW; i++) {
             ticks(20, OUT);
-            stalls.stallBegins();
+            stalls.stallBegins(true, false);
             ticks(3, OUT);
             assertEquals(0.0D, stalls.stallEnded(3, false));
         }
