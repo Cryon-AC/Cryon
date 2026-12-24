@@ -1,7 +1,7 @@
 # PingSpoof (A-H)
 
-Code: `core/.../check/pingspoof/PingSpoofChecks` (`PlayerContext.KeepAliveListener`). Native 1.8.x clients only. New
-checks: alerts and `violations.log` only, nothing is punished.
+Code in `core/.../check/pingspoof/`: `PingSpoofChecks` (A, B), `KernelPing` (C), `KernelHold` (D), `ReferencePing` (E, F),
+`AnswerGap` (G), `KnockbackOrderChecks` (H). Alerts and `violations.log` only, nothing is punished.
 
 | Check | Fails | Targets |
 |---|---|---|

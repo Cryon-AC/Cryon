@@ -219,7 +219,7 @@ class PingSpoofChecksTest {
         play(t, 40, 20, 200, 20);
         assertTrue(checks.failures(CheckType.PINGSPOOF_C) >= 2);
         assertTrue(checks.violations(CheckType.PINGSPOOF_C) > 0);
-        assertTrue(checks.maxExcessNanos() > 190 * MS);
+        assertTrue(checks.kernelPing().maxExcessNanos() > 190 * MS);
     }
 
     @Test
@@ -231,7 +231,7 @@ class PingSpoofChecksTest {
         // A frame of a 30 fps client on top of the network.
         play(t, 60, 40, 33, 40);
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_C));
-        assertEquals(180, checks.kernelSamples());
+        assertEquals(180, checks.kernelPing().samples());
     }
 
     @Test
@@ -307,7 +307,7 @@ class PingSpoofChecksTest {
                 pending.poll();
                 answerTransaction(ms * MS);
             }
-            if (ms % 100 == 37 && !pending.isEmpty() && ms - pending.peek()[0] >= PingSpoofChecks.D_PENDING_MS
+            if (ms % 100 == 37 && !pending.isEmpty() && ms - pending.peek()[0] >= PingSpoofChecks.PENDING_MS
                     && unacked.isEmpty()) {
                 checks.kernelAcked(player, ms * MS, ms * MS);
             }
@@ -333,7 +333,7 @@ class PingSpoofChecksTest {
         long t = playHolds(0, 10, 20, 0, ms -> 0);
         playHolds(t, 20, 20, 0, ms -> ms % 1300 < 300 ? 300 - ms % 1300 : 0, ms -> ms % 1300 < 340, ms -> false);
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_D));
-        assertTrue(checks.frozenSkipped() > 0);
+        assertTrue(checks.kernelHold().frozenSkipped > 0);
     }
 
     @Test
@@ -358,7 +358,7 @@ class PingSpoofChecksTest {
         playHolds(t, 15, 20, 0, ms -> 350);
         assertTrue(checks.failures(CheckType.PINGSPOOF_D) >= 3, "failures " + checks.failures(CheckType.PINGSPOOF_D));
         assertTrue(checks.violations(CheckType.PINGSPOOF_D) > 0);
-        assertTrue(checks.holdJudged() > 0);
+        assertTrue(checks.kernelHold().judged() > 0);
     }
 
     /** FakeLag 300 ms for 8 s of every 16: PingSpoofC's fastest answer hides it, PingSpoofD sees every hold. */
@@ -379,7 +379,7 @@ class PingSpoofChecksTest {
     void highPingIsNotJudgedByPingSpoofD() {
         // 80 ms: something written is always in flight, so the queue is never seen empty.
         playHolds(0, 20, 80, 0, ms -> 350);
-        assertEquals(0, checks.holdJudged());
+        assertEquals(0, checks.kernelHold().judged());
     }
 
     /** One transaction every 50 ms for {@code seconds}, answered {@code rtt(i)} ms later. */
@@ -399,7 +399,7 @@ class PingSpoofChecksTest {
         // 30 ms line, frame wait up to 33 ms (30 fps), and 40 s of a download queueing 50-300 ms.
         play(200, i -> 30 + random.nextInt(34) + (i < 800 ? 50 + random.nextInt(250) : 0));
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_E), violations.toString());
-        assertEquals(PingSpoofChecks.E_LAST_SECONDS, checks.statusJudgedSeconds());
+        assertEquals(ReferencePing.LAST_SECONDS, checks.status.judgedAt);
     }
 
     @Test
@@ -409,7 +409,7 @@ class PingSpoofChecksTest {
         play(200, i -> 30 + 200 + random.nextInt(34));
         assertEquals(5, checks.failures(CheckType.PINGSPOOF_E));
         assertTrue(checks.violations(CheckType.PINGSPOOF_E) > 0);
-        assertTrue(checks.statusExcessNanos() > 190 * MS);
+        assertTrue(checks.status.excess > 190 * MS);
     }
 
     @Test
@@ -423,7 +423,7 @@ class PingSpoofChecksTest {
             answerTransaction(t + 230 * MS);
             t += 250 * MS;
         }
-        assertEquals(179, checks.statusJudgedSeconds());
+        assertEquals(179, checks.status.judgedAt);
         assertEquals(2, checks.failures(CheckType.PINGSPOOF_E));
     }
 
@@ -431,7 +431,7 @@ class PingSpoofChecksTest {
     void withoutAServerListPingNothingIsJudgedE() {
         play(200, i -> 230);
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_E));
-        assertEquals(0, checks.statusJudgedSeconds());
+        assertEquals(0, checks.status.judgedAt);
     }
 
     @Test
@@ -442,7 +442,7 @@ class PingSpoofChecksTest {
         play(200, i -> 30 + random.nextInt(51) + (i < 800 ? 50 + random.nextInt(250) : 0));
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_F), violations.toString());
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_E));
-        assertEquals(PingSpoofChecks.E_LAST_SECONDS, checks.joinJudgedSeconds());
+        assertEquals(ReferencePing.LAST_SECONDS, checks.join.judgedAt);
     }
 
     @Test
@@ -452,7 +452,7 @@ class PingSpoofChecksTest {
         play(200, i -> 30 + 200 + random.nextInt(34));
         assertEquals(5, checks.failures(CheckType.PINGSPOOF_F));
         assertTrue(checks.violations(CheckType.PINGSPOOF_F) > 0);
-        assertTrue(checks.joinExcessNanos() > 190 * MS);
+        assertTrue(checks.join.excess > 190 * MS);
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_E), "E has no server-list ping");
     }
 
@@ -487,7 +487,7 @@ class PingSpoofChecksTest {
         // 30 ms line with 0-8 ms jitter; transactions wait up to a 20 fps frame; 40 s of a download queueing both.
         playG(200, i -> 30 + random.nextInt(9) + random.nextInt(51) + (i < 800 ? 50 + random.nextInt(250) : 0),
                 i -> 30 + random.nextInt(9) + (i < 800 ? 50 + random.nextInt(250) : 0));
-        assertTrue(checks.gap().compared() > 30, "judged " + checks.gap().compared());
+        assertTrue(checks.gap.compared() > 30, "judged " + checks.gap.compared());
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_G), violations.toString());
     }
 
@@ -515,7 +515,7 @@ class PingSpoofChecksTest {
         playG(120, i -> 130 + random.nextInt(51), i -> 30 + random.nextInt(5));
         assertTrue(checks.failures(CheckType.PINGSPOOF_G) > 10);
         assertTrue(checks.violations(CheckType.PINGSPOOF_G) > 0);
-        assertTrue(checks.gap().nanos() > 90 * MS);
+        assertTrue(checks.gap.nanos() > 90 * MS);
     }
 
     /** {@link NetworkSimulation} without fights (20 ms line unless changed), PingSpoofA-G listening. */
@@ -541,11 +541,11 @@ class PingSpoofChecksTest {
                     c.fps = fps;
                     c.steadyFrames = true;
                 });
-                assertTrue(ping.gap().compared() > 10, fps + " fps: judged " + ping.gap().compared());
+                assertTrue(ping.gap.compared() > 10, fps + " fps: judged " + ping.gap.compared());
                 assertEquals(0, ping.failures(CheckType.PINGSPOOF_G), fps + " fps, seed " + seed + ": " + violations);
                 if (fps == 20) {
                     // The case seen live: the wait is well over the old 20 ms margin.
-                    assertTrue(ping.gap().maxNanos() > 30 * MS, "20 fps gap " + ping.gap().maxNanos() / 1e6);
+                    assertTrue(ping.gap.maxNanos() > 30 * MS, "20 fps gap " + ping.gap.maxNanos() / 1e6);
                 }
             }
         }
@@ -579,7 +579,7 @@ class PingSpoofChecksTest {
                     c.cheatOnTick = onTick;
                 });
                 assertTrue(ping.violations(CheckType.PINGSPOOF_G) > 0, delay + " ms, on tick " + onTick + ": gap "
-                        + ping.gap().maxNanos() / 1e6 + ", skips " + ping.gap().skips() + "/" + ping.gap().overtakes());
+                        + ping.gap.maxNanos() / 1e6 + ", skips " + ping.gap.skips() + "/" + ping.gap.overtakes());
             }
         }
     }

@@ -151,11 +151,11 @@ final class MarginService {
         }
         PingSpoofChecks ping = s.check(PingSpoofChecks.class);
         if (ping != null) {
-            if (ping.kernelSamples() > 0L && ping.failures(CheckType.PINGSPOOF_C) == 0L) {
-                put("ping.excess", ping.maxExcessNanos() / 1e6, name, now, ended);
+            if (ping.kernelPing().samples() > 0L && ping.failures(CheckType.PINGSPOOF_C) == 0L) {
+                put("ping.excess", ping.kernelPing().maxExcessNanos() / 1e6, name, now, ended);
             }
-            if (ping.holdJudged() > 0L && ping.failures(CheckType.PINGSPOOF_D) == 0L) {
-                put("ping.hold", ping.maxHoldNanos() / 1e6, name, now, ended);
+            if (ping.kernelHold().judged() > 0L && ping.failures(CheckType.PINGSPOOF_D) == 0L) {
+                put("ping.hold", ping.kernelHold().maxHoldNanos() / 1e6, name, now, ended);
             }
         }
     }

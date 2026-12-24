@@ -73,9 +73,9 @@ final class NetCommand {
             String path = probe == null ? "not started" : probe.describe(session);
             PingSpoofChecks ping = session.check(PingSpoofChecks.class);
             String rtt;
-            if (ping != null && ping.kernelSamples() > 0) {
+            if (ping != null && ping.kernelPing().samples() > 0) {
                 rtt = String.format(Locale.ROOT, ", network ping %.0f ms, game ping %.0f ms above it",
-                        ping.lastKernelRttNanos() / 1e6, ping.lastExcessNanos() / 1e6);
+                        ping.kernelPing().lastRttNanos() / 1e6, ping.kernelPing().lastExcessNanos() / 1e6);
             } else {
                 rtt = "";
             }
