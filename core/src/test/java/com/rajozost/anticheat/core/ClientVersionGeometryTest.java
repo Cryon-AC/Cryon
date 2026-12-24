@@ -426,6 +426,25 @@ class ClientVersionGeometryTest {
                 + checks.failures(CheckType.HITBOX_A));
     }
 
+    /** A rider's eye is where its vehicle puts it: an attack judged on arrival has no distance, not an endless one. */
+    @Test
+    void attacksOfARiderBeyondASpanAreNotJudgedOnReach() {
+        start(767, false, 96, 0);
+        CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { });
+        ctx.addAttackListener(checks);
+        ctx.serverAttachEntity(now++, ctx.selfEntityId(), 4242);
+        for (int i = 0; i < 20; i++) {
+            ctx.clientSwing(now++);
+            ctx.clientAttack(now++, TARGET);
+        }
+        assertEquals(4, results.size());
+        for (AttackResult r : results) {
+            assertEquals(AttackResult.Status.VEHICLE, r.status);
+            assertTrue(Double.isNaN(r.minPointDistance));
+        }
+        assertEquals(0, checks.failures(CheckType.REACH_B));
+    }
+
     /** A client that ends every tick with a flying packet holds sixteen attacks a tick; the rest are dropped. */
     @Test
     void attacksBeyondATickOfAnExactClientAreDropped() {
