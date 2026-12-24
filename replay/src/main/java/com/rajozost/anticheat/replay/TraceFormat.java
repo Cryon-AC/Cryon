@@ -220,6 +220,9 @@ public final class TraceFormat {
     /** {@code int entityId, double x, y, z}: the server set the steered vehicle's motion (from 2026-12-22). */
     public static final byte SERVER_VEHICLE_MOTION = 103;
 
+    /** {@code int entityId}: the server teleported the steered vehicle (from 2026-12-22). */
+    public static final byte SERVER_VEHICLE_TELEPORT = 104;
+
     private TraceFormat() {
     }
 }

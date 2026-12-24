@@ -160,6 +160,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverVehicleTeleport(long nanos, int entityId) {
+        first.serverVehicleTeleport(nanos, entityId);
+        second.serverVehicleTeleport(nanos, entityId);
+    }
+
+    @Override
     public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
         first.clientSteerVehicle(nanos, strafe, forward, jump, unmount);
         second.clientSteerVehicle(nanos, strafe, forward, jump, unmount);

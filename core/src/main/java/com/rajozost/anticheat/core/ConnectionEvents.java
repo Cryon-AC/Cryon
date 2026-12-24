@@ -358,6 +358,9 @@ public interface ConnectionEvents {
      *                times what the vehicle makes of it (pig 0.225, strider 0.55, each times 2.15 for a boost); 0 for a
      *                boat
      * @param gravity per tick (boat 0.04, others 0.08), NaN while an effect changes how it falls
+     *
+     * <p>A mount whose {@code bounciness}, {@code air_drag_modifier} or {@code friction_modifier} attribute (26.2+) is
+     * not its default is {@link #VEHICLE_OTHER}.
      */
     default void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
                                double gravity) {
@@ -380,6 +383,14 @@ public interface ConnectionEvents {
 
     /** {@code ClientboundSetEntityMotionPacket} for the steered vehicle (modern servers, from 2026-12-22), as decoded. */
     default void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
+    }
+
+    /**
+     * {@code ClientboundTeleportEntityPacket} for the steered vehicle (1.21.2+ servers): a client of 1.21.2+ takes it
+     * though it steers. Up to 64 blocks away it glides there over its next three ticks while it steers on; farther it is
+     * there at once and answers with {@link #clientVehicleMove}.
+     */
+    default void serverVehicleTeleport(long nanos, int entityId) {
     }
 
     /**

@@ -2,8 +2,7 @@ package com.rajozost.anticheat.core.movement.vehicle;
 
 /**
  * One tick of a vehicle its rider moves ({@code docs/CLIENT-VEHICLES.md}), on a modern server: what the client may do
- * from the motion the last tick left. Read in Mojang's code of 1.16.5, 1.20.1, 1.21.1 and 1.21.4, which share these
- * numbers: {@code AbstractBoat.floatBoat/controlBoat} and {@code LivingEntity.travel} with a player steering.
+ * from the motion the last tick left. Read in Mojang's code of 1.16.5 to 26.4.1, which share these numbers: {@code AbstractBoat.floatBoat/controlBoat} and {@code LivingEntity.travel} with a player steering.
  *
  * <p>A tick's displacement is the motion it moved with, unless something stopped it, and then the motion on that axis is
  * gone ({@code Entity.move}). So the last displacement never is less than the motion the next tick starts from.
@@ -19,9 +18,8 @@ public final class VehiclePhysics {
     private static final double[] BOAT_KEYS = {0.0D, BOAT_FORWARD, BOAT_TURN, -BOAT_TURN, BOAT_FORWARD - BOAT_TURN};
 
     /**
-     * {@code LivingEntity.aiStep}: a client's mount loses this much more at the start of its tick, as every mob does
-     * there ({@code !isEffectiveAi()}). In all four releases read; judged with and without it, since a release that
-     * asks who steers would leave it out.
+     * {@code LivingEntity.aiStep} up to 1.21.4: a client's mount loses this much more at the start of its tick, as every
+     * mob does there. From 1.21.5 on it asks who moves the mob, and a steered mount keeps its motion.
      */
     private static final double CLIENT_DRAG = 0.98D;
     private static final double AIR_DRAG = 0.91F;
@@ -52,12 +50,14 @@ public final class VehiclePhysics {
     }
 
     /**
-     * How far {@code dy} is from a mount's free fall, with or without {@link #CLIENT_DRAG}; {@code raw}: the server has
-     * just set {@code y}, which has had no gravity and drag yet.
+     * How far {@code dy} is from a mount's free fall.
+     *
+     * @param raw     the server has just set {@code y}, which has had no gravity and drag yet
+     * @param dragged the client takes {@link #CLIENT_DRAG}
      */
-    public static double mountFallMiss(double y, double gravity, boolean raw, double dy) {
+    public static double mountFallMiss(double y, double gravity, boolean raw, boolean dragged, double dy) {
         double moved = raw ? y : (y - gravity) * FALL_DRAG;
-        return Math.min(Math.abs(dy - cut(moved)), Math.abs(dy - cut(moved * CLIENT_DRAG)));
+        return Math.abs(dy - cut(dragged ? moved * CLIENT_DRAG : moved));
     }
 
     /**
@@ -81,13 +81,13 @@ public final class VehiclePhysics {
 
     /**
      * How much farther {@code (dx, dz)} is than a steered mount in free air gets from {@code (mx, mz)}: its push is
-     * {@code speed / 10} in any direction. {@code raw}: the server has just set the motion (no drag yet).
+     * {@code speed / 10} in any direction. {@code raw}: the server has just set the motion (no drag yet);
+     * {@code dragged}: the client takes {@link #CLIENT_DRAG}.
      */
-    public static double mountMiss(double mx, double mz, double dx, double dz, double speed, boolean raw) {
-        double drag = raw ? 1.0D : AIR_DRAG;
-        double off = Math.min(away(mx * drag, mz * drag, dx, dz),
-                away(mx * drag * CLIENT_DRAG, mz * drag * CLIENT_DRAG, dx, dz));
-        return off - speed * AIR_SPEED;
+    public static double mountMiss(double mx, double mz, double dx, double dz, double speed, boolean raw,
+                                   boolean dragged) {
+        double drag = (raw ? 1.0D : AIR_DRAG) * (dragged ? CLIENT_DRAG : 1.0D);
+        return away(mx * drag, mz * drag, dx, dz) - speed * AIR_SPEED;
     }
 
     /**
@@ -97,15 +97,14 @@ public final class VehiclePhysics {
      *              {@code fluid} water or lava may be there, {@code water} water
      * @param raw   no drag is taken: a mount's motion the server has just set, a boat's as it comes into water
      * @param stood it certainly stood on a block when the drag was taken: {@code slip} is the least there is of it
+     * @param dragged the client takes {@link #CLIENT_DRAG}
      */
     public static double reach(boolean boat, double last, double speed, boolean solid, double slip, boolean fluid,
-                               boolean water, boolean raw, boolean stood) {
-        if (fluid) {
-            last += CURRENT;
-        }
+                               boolean water, boolean raw, boolean stood, boolean dragged) {
+        double current = fluid ? CURRENT : 0.0D;
         if (boat) {
-            // The drag and the push are applied to every motion alike, before the move.
-            return last * (raw ? 1.0D : stood ? slip : solid ? Math.max(BOAT_AIR, slip) : BOAT_AIR) + BOAT_FORWARD;
+            // The current, the drag and the push are applied to every motion alike, before the move.
+            return (last + current) * (raw ? 1.0D : stood ? slip : solid ? Math.max(BOAT_AIR, slip) : BOAT_AIR) + BOAT_FORWARD;
         }
         // The drag is of what it stood on the tick before, the push of what it stands on now.
         double drag = stood ? slip * AIR_DRAG : AIR_DRAG;
@@ -118,7 +117,8 @@ public final class VehiclePhysics {
             drag = FLUID_DRAG;
             push = Math.max(push, FLUID_PUSH);
         }
-        return last * (raw ? 1.0D : drag) + push;
+        // It took its drag at the end of the last tick, before the current of this one.
+        return (last * (raw ? 1.0D : drag) + current) * (dragged ? CLIENT_DRAG : 1.0D) + push;
     }
 
     private static double away(double mx, double mz, double dx, double dz) {

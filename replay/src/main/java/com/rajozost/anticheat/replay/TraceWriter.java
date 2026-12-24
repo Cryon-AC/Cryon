@@ -363,6 +363,16 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverVehicleTeleport(long nanos, int entityId) {
+        try {
+            head(TraceFormat.SERVER_VEHICLE_TELEPORT, nanos);
+            out.writeInt(entityId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
         try {
             head(TraceFormat.CLIENT_STEER_VEHICLE, nanos);

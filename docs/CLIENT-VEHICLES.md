@@ -1,7 +1,7 @@
 # Vehicles a player rides, by server and client version
 
-Read in Mojang's own code: server 1.8.8, client 1.16.5, 1.20.1, 1.21.1 and 1.21.4, and ViaVersion 5.13.1. Releases from
-1.21.5 on are not read yet.
+Read in Mojang's own code: server 1.8.8, client 1.16.5, 1.20.1, 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.8-1.21.11,
+26.1, 26.2, 26.3, 26.4 and 26.4.1, and ViaVersion 5.13.1.
 
 ## Who moves the vehicle
 
@@ -30,7 +30,7 @@ flying packets, which Timer counts.
 `MOVE_VEHICLE`, before the next flying packet. A client that does not steer at that moment drops it.
 `ClientboundSetEntityMotion` replaces the vehicle's motion.
 
-## Boat (`Boat.floatBoat`, `controlBoat`; equal in all four releases)
+## Boat (`Boat.floatBoat`, `controlBoat`; equal in every release read)
 
 Per tick, before the move: `motion = (x * f, y - 0.04, z * f)`, then a push along the new yaw.
 
@@ -41,7 +41,8 @@ Per tick, before the move: `motion = (x * f, y - 0.04, z * f)`, then a push alon
 
 ## Horse, donkey, mule, pig, strider (`LivingEntity.aiStep`, `travelRidden`, `travel`)
 
-- Start of the tick: the motion times 0.98 (a client does that to every mob), and an axis below 0.003 stops.
+- Start of the tick: up to 1.21.4 the motion times 0.98 (a client did that to every mob; from 1.21.5 on not to one it
+  steers), and an axis below 0.003 stops.
 - In air: a push of at most a tenth of its speed, the move, then drag 0.91 sideways and `(y - 0.08) * 0.98` down.
 - On the ground: a push of at most `speed * 0.216 / slip³`, drag `slip * 0.91`. "On the ground" is what the move before
   found, so the drag of a tick belongs to the ground of the move before it.
@@ -49,6 +50,20 @@ Per tick, before the move: `motion = (x * f, y - 0.04, z * f)`, then a push alon
 - Currents push boats and mounts 0.014 a tick (lava less). Step height 1.
 - A ridden horse jump: up by the jump strength, and up to 0.4 forward, on the ground only.
 - Speed: the `movement_speed` attribute; a pig times 0.225, a strider times 0.55, each up to 2.15 times that boosted.
+
+## From 1.21.2 on
+
+- **Teleport** (`ClientboundTeleportEntity`; older clients drop it for a vehicle they steer): it sets place and motion.
+  Up to 64 blocks away the vehicle glides there over three ticks while the client steers on; farther it is there at once
+  and the client answers with `MOVE_VEHICLE`, as it does to `ClientboundMoveVehicle`.
+- **A new ride** no longer ends such a glide: for its first three ticks a boat or mount may still move to where the server
+  last had it.
+- Motions arrive in lower precision from 1.21.9 on (`LpVec3`); the decoded value is the client's.
+
+## From 26.2 on
+
+- Attributes `bounciness`, `air_drag_modifier` and `friction_modifier`: a mount where one is not its default is not modelled
+  (`VEHICLE_OTHER`). Beds and shelf mushrooms (26.3) bounce what lands on them, as slime does.
 
 ## Not modelled
 

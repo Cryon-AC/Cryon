@@ -201,6 +201,9 @@ public final class TraceReader {
             case TraceFormat.SERVER_VEHICLE_MOTION:
                 sink.serverVehicleMotion(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble());
                 break;
+            case TraceFormat.SERVER_VEHICLE_TELEPORT:
+                sink.serverVehicleTeleport(nanos, in.readInt());
+                break;
             case TraceFormat.CLIENT_STEER_VEHICLE: {
                 float strafe = in.readFloat();
                 float forward = in.readFloat();

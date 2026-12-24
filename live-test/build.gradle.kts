@@ -108,7 +108,9 @@ tasks.named<JavaCompile>("compileOracle17Java") {
 
 // The vehicle oracle (docs/checks/vehicle.md): Mojang's vanilla 1.20.1 boat, horse, pig and strider with a player
 // steering, against VehicleA-C. Needs Java 17. Opt-in: ./gradlew :live-test:oracle20Test
-val oracle20 = sourceSets.create("oracle20")
+val oracle20 = sourceSets.create("oracle20") {
+    java.srcDir("src/vehicleOracle/java")
+}
 val vanilla20Mapped = file("$liveCache/oracle/vanilla-1.20.1-mapped.jar")
 
 val prepareVanilla20 = tasks.register<JavaExec>("prepareVanilla20") {
@@ -145,6 +147,54 @@ tasks.register<Test>("oracle20Test") {
     testClassesDirs = oracle20.output.classesDirs
     classpath = oracle20.runtimeClasspath
     workingDir = layout.buildDirectory.dir("oracle20").get().asFile.also { it.mkdirs() }
+    listOf("oracle.seeds", "oracle.ticks").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+}
+
+// The same rides with Mojang's 26.4.1 vehicles. Needs a Java 25 toolchain. Opt-in: ./gradlew :live-test:oracle26Test
+val oracle26 = sourceSets.create("oracle26") {
+    java.srcDir("src/vehicleOracle/java")
+}
+val vanilla26 = file("$liveCache/oracle/client-26.4.1.jar")
+
+val prepareVanilla26 = tasks.register<JavaExec>("prepareVanilla26") {
+    description = "Downloads the vanilla 26.4.1 client and its libraries for the vehicle oracle."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.rajozost.anticheat.live.PrepareVanilla26")
+    args(liveCache)
+    outputs.file(vanilla26)
+    onlyIf { !vanilla26.exists() }
+}
+val vanilla26Libraries = fileTree("$liveCache/oracle/lib-26.4.1") {
+    include("*.jar")
+    builtBy(prepareVanilla26)
+}
+
+dependencies {
+    "oracle26Implementation"(project(":core"))
+    "oracle26Implementation"(platform("org.junit:junit-bom:5.10.3"))
+    "oracle26Implementation"("org.junit.jupiter:junit-jupiter")
+    "oracle26RuntimeOnly"("org.junit.platform:junit-platform-launcher")
+    "oracle26Implementation"(files(vanilla26) { builtBy(prepareVanilla26) })
+    "oracle26Implementation"(vanilla26Libraries)
+}
+
+tasks.named<JavaCompile>("compileOracle26Java") {
+    // Only a Java 25 compiler reads 26.4.1's classes; Gradle's own test scanner stops at Java 24.
+    javaCompiler.set(javaToolchains.compilerFor { languageVersion.set(JavaLanguageVersion.of(25)) })
+    options.release.set(21)
+    options.compilerArgs.removeAll(listOf("-Xlint:all"))
+}
+
+tasks.register<Test>("oracle26Test") {
+    description = "Vehicle oracle: vanilla 26.4.1 vehicles with a player steering against VehicleA-C."
+    group = "verification"
+    testClassesDirs = oracle26.output.classesDirs
+    classpath = oracle26.runtimeClasspath
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
+    workingDir = layout.buildDirectory.dir("oracle26").get().asFile.also { it.mkdirs() }
     listOf("oracle.seeds", "oracle.ticks").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }

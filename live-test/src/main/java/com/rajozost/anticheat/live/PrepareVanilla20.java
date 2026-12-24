@@ -51,7 +51,7 @@ public final class PrepareVanilla20 {
         Files.move(tmp, mapped, StandardCopyOption.REPLACE_EXISTING);
     }
 
-    private static void libraries(Path server, Path out) throws Exception {
+    static void libraries(Path server, Path out) throws Exception {
         Files.createDirectories(out);
         try (ZipFile zip = new ZipFile(server.toFile())) {
             for (Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements(); ) {

@@ -130,7 +130,7 @@ class VehicleChecksTest {
         ride(1000);
         none();
         assertTrue(checks.judgedAir() > 50, "in free air " + checks.judgedAir());
-        assertEquals(998L, checks.judged());
+        assertEquals(996L, checks.judged());
     }
 
     @Test
@@ -328,6 +328,82 @@ class VehicleChecksTest {
             ride(5);
         }
         none();
+    }
+
+    /** A 1.21.5+ client glides to a teleport for three ticks while it steers, and answers a far one at once. */
+    @Test
+    void teleportIsNotJudged() {
+        mount();
+        ride(20);
+        for (int i = 0; i < 50; i++) {
+            player.serverVehicleTeleport(now, BOAT);
+            if (i % 3 != 0) {
+                // The old place until the client knows; or it has the teleport before its next tick.
+                look();
+                move(true);
+                send();
+            }
+            boolean far = i % 2 == 0;
+            mx = my = mz = 0.0D;
+            if (far) {
+                x += 100.0D;
+                y = 200.0D;
+                send();
+            }
+            for (int glide = 0; glide < 3; glide++) {
+                x += far ? 0.0D : 3.0D;
+                y += far ? 0.0D : 2.0D;
+                ride(1);
+            }
+            ride(5);
+        }
+        none();
+        long before = checks.judged();
+        ride(20);
+        assertEquals(before + 20L, checks.judged());
+    }
+
+    /** What happened to a pig while its rider did not hold the stick is not the rider's doing. */
+    @Test
+    void steeringAgainStartsOver() {
+        for (int i = 0; i < 20; i++) {
+            player.serverVehicle(now, BOAT, ConnectionEvents.VEHICLE_BOAT, 1.375F, 0.5625F, 0.0F, 0.04D);
+            ride(10);
+            player.serverVehicle(now, BOAT, ConnectionEvents.VEHICLE_NONE, 1.375F, 0.5625F, 0.0F, 0.04D);
+            answer();
+            look();
+            x += 5.0D;
+        }
+        none();
+    }
+
+    /** A client up to 1.21.4 takes a mob's drag from its mount too, a newer one does not. */
+    @Test
+    void mountFallsAsItsRelease() {
+        for (int protocol : new int[]{769, 770}) {
+            for (int moved : new int[]{769, 770}) {
+                VehicleChecks own = new VehicleChecks(() -> CONFIG, violations::add);
+                PlayerContext rider = new PlayerContext(UUID.randomUUID(), "test");
+                rider.addVehicleListener(own);
+                rider.addTickListener(own);
+                rider.clientVersion(0L, protocol);
+                rider.serverJoinGame(0L, 1);
+                rider.serverVehicle(now, BOAT, ConnectionEvents.VEHICLE_LIVING, 1.4F, 1.6F, 0.2F, 0.08D);
+                double height = 300.0D;
+                double motion = 0.0D;
+                for (int i = 0; i < 40; i++) {
+                    short id = --action;
+                    rider.serverTransaction(now, 0, id, false);
+                    rider.clientTransaction(now, 0, id, false);
+                    rider.clientFlying(now, false, 0.0D, 0.0D, 0.0D, true, 0.0F, 0.0F, false);
+                    motion = (motion - 0.08D) * 0.98F * (moved == 769 ? 0.98D : 1.0D);
+                    height += motion;
+                    rider.clientVehicleMove(now, 0.0D, height, 0.0D, 0.0F, 0.0F);
+                    own.drain(world);
+                }
+                assertEquals(protocol == moved, own.failures(CheckType.VEHICLE_A) == 0L, protocol + " " + moved);
+            }
+        }
     }
 
     @Test

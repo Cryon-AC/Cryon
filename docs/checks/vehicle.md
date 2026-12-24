@@ -27,7 +27,7 @@ gone. So the next move follows from the last one with the formulas in [CLIENT-VE
   block (something stopped its fall), the drag is that block's.
 
 Motions the server sends count next to the vehicle's own until a transaction proves the client has them. Corrections are
-matched with their answers. The first move of a ride has no past and is not judged.
+matched with their answers. The first four moves of a ride and after a teleport are not judged: the client may still glide.
 
 A move the model does not describe exactly is not judged, so it can never be a false flag.
 
@@ -40,6 +40,8 @@ allocation per move. Each failure adds 2 (VehicleA and B threshold 5, VehicleC 2
   pig and strider with a player steering, over stone, grass, ice, blue ice, soul sand, slabs, fences, slime, honey, pools,
   streams, lava, steps and cliffs, with random keys, jumps and boosts, server knockback and corrections, 0-600 ms ping.
   3,715,748 moves judged (76,305 in free air), 0 failures.
+- The same with **26.4.1** (`./gradlew :live-test:oracle26Test`, needs a Java 25 toolchain, not in CI), with teleports and
+  a glide into each ride: 413,585 moves judged (27,828 in free air), 0 failures; the same 14 cheats reported in 20 worlds.
 - The same vehicles with a cheat: hover, glide and climb (boat, horse, pig), speed set to a value or multiplied (boat,
   horse, pig, strider), split moves and ignored corrections: 14 of 14 reported in each of 20 worlds.
 - `VehicleChecksTest`: a boat by the client's formulas, and one test for each bypass above.

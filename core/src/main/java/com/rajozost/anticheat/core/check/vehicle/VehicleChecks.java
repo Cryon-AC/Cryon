@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.movement.vehicle.VehiclePhysics;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -29,7 +30,7 @@ import java.util.function.Supplier;
  *       never answered.</li>
  * </ul>
  * <p>Not judged: a tick near something that pushes or bounces ({@link VehicleWorld#ODD}, {@link VehicleWorld#CROWDED}),
- * the first move of a ride, and vehicles whose movement is not modelled. A motion the server sends counts as well as the
+ * the first moves of a ride, and vehicles whose movement is not modelled. A motion the server sends counts as well as the
  * vehicle's own until the client has certainly taken it.
  *
  * <p>The network thread copies each move into a ring of {@value #QUEUE} (made with the first ride); VehicleA and B are
@@ -49,6 +50,11 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
     private static final double MOUNT_SLACK = 0.0045D;
     /** {@code LocalPlayer.aiStep}: a rider's jump key does nothing for ten ticks after a jump. */
     private static final int JUMP_TICKS = 10;
+    /**
+     * Moves after which the last one is the vehicle's own motion: a client of 1.21.2+ still glides for three ticks to
+     * where the server had the vehicle, while it steers already.
+     */
+    private static final int SETTLED = 4;
     /** A mount's move this far from its free fall was stopped. */
     private static final double HELD = 1.0E-3D;
     /** Around the box: what touches it; and below: a fence's box reaches half a block out of its cell. */
@@ -57,7 +63,7 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
 
     /** One move, from the network thread to the main thread. */
     private static final class Move {
-        /** False for the first move of a ride: its place only. */
+        /** False for the first moves of a ride: its place only. */
         boolean judged;
         /** The server moved the vehicle right before: it still counts as standing where it last stood. */
         boolean putBack;
@@ -72,6 +78,8 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
         int count;
         float yaw;
         int kind;
+        /** The client takes a mob's drag from its mount too (up to 1.21.4). */
+        boolean dragged;
         float width;
         float height;
         double speed;
@@ -102,10 +110,10 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
     /** The client may still steer the vehicle before this one. */
     private long rideSeq = Long.MIN_VALUE;
 
-    private boolean placed;
+    /** Moves seen since the ride began or the server teleported the vehicle, up to {@link #SETTLED}. */
+    private int known;
     /** The server moved the vehicle since its last move. */
     private boolean putBack;
-    private boolean moving;
     private double x;
     private double y;
     private double z;
@@ -127,7 +135,8 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
     /** Perhaps answered by a tick's own move, or dropped by a client that did not steer: no answer need follow. */
     private final boolean[] backSeen = new boolean[BACKS];
     private int backs;
-    /** Corrections up to here did not fit: no move is judged before the client has had them all. */
+    /** Corrections up to here did not fit, or the server teleported the vehicle: no move is judged before the client
+     * has had them all. */
     private long backsLostSeq = Long.MIN_VALUE;
 
     /** One writer (network thread) and one reader (main thread); made with the first ride. */
@@ -182,6 +191,10 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
             backsLostSeq = Long.MIN_VALUE;
             forget();
         } else {
+            if (kind != this.kind) {
+                // What the server or another movement did with it in between is not the client's motion.
+                forget();
+            }
             boolean settled = player.latency().ackedSequence() > factsSeq;
             speedBefore = settled ? this.speed : Math.max(speedBefore, this.speed);
             gravityChanged = (!settled && gravityChanged) || Double.compare(gravity, this.gravity) != 0;
@@ -196,8 +209,17 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
 
     /** The next move is the first of a ride again. */
     private void forget() {
-        placed = false;
-        moving = false;
+        known = 0;
+    }
+
+    @Override
+    public void onServerVehicleTeleport(PlayerContext player, int entityId) {
+        if (entityId == vehicle) {
+            backs = 0;
+            backsLostSeq = player.latency().sentSequence();
+            // Its first move after it may come with the proof that the client has it.
+            forget();
+        }
     }
 
     @Override
@@ -301,15 +323,13 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
             forget();
             return;
         }
-        boolean first = !placed || !moving || motionLostSeq != Long.MIN_VALUE;
-        if (placed) {
-            offer(player, first, toX, toY, toZ, yaw, acked);
+        if (known > 0) {
+            offer(player, known < SETTLED || motionLostSeq != Long.MIN_VALUE, toX, toY, toZ, yaw, acked);
             motionX = toX - x;
             motionY = toY - y;
             motionZ = toZ - z;
-            moving = true;
         }
-        placed = true;
+        known = Math.min(known + 1, SETTLED);
         x = toX;
         y = toY;
         z = toZ;
@@ -400,6 +420,7 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
         }
         m.yaw = yaw;
         m.kind = kind;
+        m.dragged = player.protocol() <= Protocols.V1_21_4;
         m.width = width;
         m.height = height;
         boolean settled = acked > factsSeq;
@@ -484,8 +505,8 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
         double dy = m.y - m.fromY;
         // From rest too: a step or a ceiling took the motion.
         if (m.count > 1 || m.gravity != m.gravity
-                || VehiclePhysics.mountFallMiss(m.motions[1], m.gravity, false, dy) <= HELD
-                || VehiclePhysics.mountFallMiss(0.0D, m.gravity, false, dy) <= HELD) {
+                || VehiclePhysics.mountFallMiss(m.motions[1], m.gravity, false, m.dragged, dy) <= HELD
+                || VehiclePhysics.mountFallMiss(0.0D, m.gravity, false, m.dragged, dy) <= HELD) {
             return false;
         }
         if (m.jumps != risesOf) {
@@ -522,7 +543,7 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
             double from = m.motions[i * 3 + 1];
             double off;
             if (!boat) {
-                off = VehiclePhysics.mountFallMiss(from, m.gravity, i > 0, dy);
+                off = VehiclePhysics.mountFallMiss(from, m.gravity, i > 0, m.dragged, dy);
             } else {
                 double fall = VehiclePhysics.boatFall(from, m.gravity);
                 // On land it may be held up, never lifted, and never falls faster (a ceiling
@@ -562,11 +583,11 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
             double miss;
             if (air) {
                 miss = boat ? VehiclePhysics.boatMiss(mx, mz, dx, dz, m.yaw)
-                        : VehiclePhysics.mountMiss(mx, mz, dx, dz, m.speed, i > 0);
+                        : VehiclePhysics.mountMiss(mx, mz, dx, dz, m.speed, i > 0, m.dragged);
             } else {
                 miss = length - VehiclePhysics.reach(boat, Math.sqrt(mx * mx + mz * mz), m.speed, solid,
                         unknown ? VehiclePhysics.MAX_SLIP : slip, fluid, water,
-                        boat ? splash : i > 0, grounded);
+                        boat ? splash : i > 0, grounded, m.dragged);
             }
             over = Math.min(over, miss);
         }

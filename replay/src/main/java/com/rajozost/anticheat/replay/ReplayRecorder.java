@@ -701,6 +701,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverVehicleTeleport(long nanos, int entityId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverVehicleTeleport(nanos, entityId);
+        end(nanos);
+    }
+
+    @Override
     public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
         if (!begin(nanos)) {
             return;

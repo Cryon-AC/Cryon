@@ -1,14 +1,10 @@
 package com.rajozost.anticheat.live.oracle;
 
-import com.google.common.collect.ImmutableList;
-import com.mojang.authlib.GameProfile;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -16,24 +12,16 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.Consumer;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.animal.Pig;
-import net.minecraft.world.entity.animal.horse.AbstractHorse;
-import net.minecraft.world.entity.monster.Strider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.Boat;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * A 1.20.1 client steering a vehicle through a connection with latency, and the server's view of it. The vehicle is
- * Mojang's own; only its keys, the packets around it ({@code LocalPlayer.tick}, {@code handleMoveVehicle}) and the
- * cheats are written here.
+ * A client steering a vehicle through a connection with latency, and the server's view of it. The vehicle is Mojang's
+ * own, of the release {@link Vanilla} is written for; only its keys, the packets around it ({@code LocalPlayer.tick},
+ * {@code handleMoveVehicle}, {@code handleTeleportEntity}) and the cheats are written here.
  */
 final class VehicleRide {
 
@@ -45,29 +33,9 @@ final class VehicleRide {
     private static final int VEHICLE = 7;
     private static final long TICK = 50_000_000L;
 
-    private static final class Rider extends Player {
-        Rider(VehicleLevel level) {
-            super(level, BlockPos.ZERO, 0.0F, new GameProfile(new UUID(0L, 1L), "rider"));
-        }
-
-        @Override
-        public boolean isSpectator() {
-            return false;
-        }
-
-        @Override
-        public boolean isCreative() {
-            return false;
-        }
-
-        @Override
-        public boolean isLocalPlayer() {
-            return true;
-        }
-    }
-
     final Entity vehicle;
-    private final Rider rider;
+    private final Mount mount;
+    private final Player rider;
     private final VehicleLevel level;
     private final Random random;
     private final int delay;
@@ -101,67 +69,43 @@ final class VehicleRide {
         this.level = level;
         this.random = random;
         this.delay = delay;
-        rider = new Rider(level);
-        vehicle = switch (mount) {
-            case BOAT -> new Boat(level, x, y, z);
-            case HORSE -> EntityType.HORSE.create(level);
-            case PIG -> EntityType.PIG.create(level);
-            case STRIDER -> EntityType.STRIDER.create(level);
-        };
+        this.mount = mount;
+        rider = Vanilla.rider(level);
+        vehicle = Vanilla.vehicle(mount, level, rider);
         vehicle.setPos(x, y, z);
         vehicle.setOldPosAndRot();
-        try {
-            if (vehicle instanceof AbstractHorse horse) {
-                horse.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.1125D + random.nextDouble() * 0.225D);
-                horse.getAttribute(Attributes.JUMP_STRENGTH).setBaseValue(0.4D + random.nextDouble() * 0.6D);
-                Method flag = AbstractHorse.class.getDeclaredMethod("setFlag", int.class, boolean.class);
-                flag.setAccessible(true);
-                flag.invoke(horse, 4, true);
-            } else if (vehicle instanceof Pig pig) {
-                pig.equipSaddle(null);
-                rider.getInventory().setItem(0, new ItemStack(Items.CARROT_ON_A_STICK));
-            } else if (vehicle instanceof Strider strider) {
-                strider.equipSaddle(null);
-                rider.getInventory().setItem(0, new ItemStack(Items.WARPED_FUNGUS_ON_A_STICK));
-            }
-            field("passengers").set(vehicle, ImmutableList.of(rider));
-            field("vehicle").set(rider, vehicle);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
+        if (mount == Mount.HORSE) {
+            LivingEntity horse = (LivingEntity) vehicle;
+            horse.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.1125D + random.nextDouble() * 0.225D);
+            horse.getAttribute(Attributes.JUMP_STRENGTH).setBaseValue(0.4D + random.nextDouble() * 0.6D);
         }
-        if (vehicle.getControllingPassenger() != rider || !vehicle.isControlledByLocalInstance()) {
-            throw new IllegalStateException(mount + " is not steered");
-        }
+        Vanilla.board(vehicle, rider);
+        // The server had it a little farther on when the ride began.
+        Vanilla.glide(vehicle, new Vec3(x + random.nextGaussian(), y, z + random.nextGaussian()));
         for (int i = 0; i < delay; i++) {
             toClient.add(new ArrayList<>());
             toServer.add(new ArrayList<>());
         }
         player.addVehicleListener(checks);
         player.addTickListener(checks);
-        player.clientVersion(now, 763);
+        player.clientVersion(now, Vanilla.PROTOCOL);
         player.serverJoinGame(now, SELF);
         facts();
     }
 
-    private static Field field(String name) throws NoSuchFieldException {
-        Field f = Entity.class.getDeclaredField(name);
-        f.setAccessible(true);
-        return f;
-    }
-
     private void facts() {
-        if (vehicle instanceof Boat) {
+        if (mount == Mount.BOAT) {
             player.serverVehicle(now, VEHICLE, ConnectionEvents.VEHICLE_BOAT, vehicle.getBbWidth(),
                     vehicle.getBbHeight(), 0.0F, 0.04D);
             return;
         }
         double speed = ((LivingEntity) vehicle).getAttributeValue(Attributes.MOVEMENT_SPEED);
-        if (vehicle instanceof Pig) {
+        if (mount == Mount.PIG) {
             speed *= 0.225D * 2.15D;
-        } else if (vehicle instanceof Strider) {
+        } else if (mount == Mount.STRIDER) {
             speed *= 0.55D * 2.15D;
         }
-        player.serverVehicle(now, VEHICLE, vehicle instanceof Strider ? ConnectionEvents.VEHICLE_STRIDER
+        player.serverVehicle(now, VEHICLE, mount == Mount.STRIDER ? ConnectionEvents.VEHICLE_STRIDER
                 : ConnectionEvents.VEHICLE_LIVING, vehicle.getBbWidth(), vehicle.getBbHeight(), (float) speed, 0.08D);
     }
 
@@ -191,6 +135,9 @@ final class VehicleRide {
             putsBack = false;
             putBack();
         }
+        if (Vanilla.GLIDES && randomServer && random.nextInt(150) == 0) {
+            teleport();
+        }
         short id = --action;
         player.serverTransaction(now, 0, id, false);
         serverOut.add(() -> clientOut.add(() -> player.clientTransaction(now, 0, id, false)));
@@ -198,10 +145,26 @@ final class VehicleRide {
 
     /** {@code ClientboundSetEntityMotionPacket}, with its precision. */
     private void hit(Vec3 v) {
-        Vec3 sent = new Vec3((int) (v.x * 8000.0D) / 8000.0D, (int) (v.y * 8000.0D) / 8000.0D,
-                (int) (v.z * 8000.0D) / 8000.0D);
+        Vec3 sent = Vanilla.sent(v);
         player.serverVehicleMotion(now, VEHICLE, sent.x, sent.y, sent.z);
         serverOut.add(() -> vehicle.setDeltaMovement(sent));
+    }
+
+    /** {@code ClientboundTeleportEntityPacket} (1.21.2+): near enough to glide there, or too far. */
+    private void teleport() {
+        double far = random.nextInt(4) == 0 ? 100.0D : 3.0D;
+        Vec3 to = vehicle.position().add(random.nextGaussian() * far, random.nextInt(8), random.nextGaussian() * far);
+        Vec3 motion = new Vec3(random.nextGaussian() * 0.2D, 0.0D, random.nextGaussian() * 0.2D);
+        player.serverVehicleTeleport(now, VEHICLE);
+        serverOut.add(() -> {
+            vehicle.setDeltaMovement(motion);
+            if (vehicle.position().distanceToSqr(to) > 4096.0D) {
+                vehicle.setPos(to);
+                sendMove();
+            } else {
+                Vanilla.glide(vehicle, to);
+            }
+        });
     }
 
     /** {@code ClientboundMoveVehiclePacket} to where the server has the vehicle: a little behind the client. */
@@ -214,7 +177,7 @@ final class VehicleRide {
             if (ignoresServer) {
                 return;
             }
-            vehicle.absMoveTo(x, y, z, vehicle.getYRot(), vehicle.getXRot());
+            Vanilla.place(vehicle, x, y, z);
             sendMove();
         });
     }
@@ -222,8 +185,8 @@ final class VehicleRide {
     private void clientTick() {
         if (randomKeys) {
             keys();
-        } else if (vehicle instanceof Boat boat) {
-            boat.setInput(false, false, forward, false);
+        } else if (mount == Mount.BOAT) {
+            Vanilla.row(vehicle, false, false, forward, false);
         } else {
             rider.zza = forward ? 0.98F : 0.0F;
         }
@@ -231,8 +194,7 @@ final class VehicleRide {
         float yaw = rider.getYRot();
         clientOut.add(() -> player.clientFlying(now, false, 0.0D, 0.0D, 0.0D, true, yaw, 0.0F, true));
         for (int i = 0; i < movesPerTick; i++) {
-            vehicle.setOldPosAndRot();
-            vehicle.tickCount++;
+            Vanilla.beforeTick(vehicle);
             cheat.accept(vehicle);
             vehicle.tick();
             sendMove();
@@ -261,22 +223,20 @@ final class VehicleRide {
             up = random.nextInt(4) != 0;
             down = random.nextInt(6) == 0;
         }
-        if (vehicle instanceof Boat boat) {
-            boat.setInput(left, right, up, down);
+        if (mount == Mount.BOAT) {
+            Vanilla.row(vehicle, left, right, up, down);
             return;
         }
         rider.setYRot(rider.getYRot() + (float) random.nextGaussian() * 6.0F);
         rider.xxa = ((left ? 1 : 0) - (right ? 1 : 0)) * 0.98F;
         rider.zza = ((up ? 1 : 0) - (down ? 1 : 0)) * 0.98F;
-        if (vehicle instanceof AbstractHorse horse && --jumpIn <= 0) {
+        if (mount == Mount.HORSE && --jumpIn <= 0) {
             jumpIn = 11 + random.nextInt(40);
             int power = random.nextInt(101);
-            horse.onPlayerJump(power);
+            Vanilla.jump(vehicle, power);
             clientOut.add(() -> player.clientRidingJump(now, power));
-        } else if (vehicle instanceof Pig pig && random.nextInt(100) == 0) {
-            pig.boost();
-        } else if (vehicle instanceof Strider strider && random.nextInt(100) == 0) {
-            strider.boost();
+        } else if (mount != Mount.HORSE && random.nextInt(100) == 0) {
+            Vanilla.boost(vehicle);
         }
     }
 }

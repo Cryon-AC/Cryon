@@ -12,7 +12,7 @@ public interface VehicleWorld {
     /** Water, waterlogged blocks too. */
     int WATER = 2;
     /**
-     * Something that moves, bounces or holds an entity: slime, honey, cobweb, powder snow, berry bush, scaffolding,
+     * Something that moves, bounces or holds an entity: slime, beds, shelf mushrooms (26.3+), honey, cobweb, powder snow, berry bush, scaffolding,
      * bubble columns, pistons and what they move, the world border.
      */
     int ODD = 4;

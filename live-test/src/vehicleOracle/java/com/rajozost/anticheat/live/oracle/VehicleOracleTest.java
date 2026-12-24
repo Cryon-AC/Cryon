@@ -5,28 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.live.oracle.VehicleRide.Mount;
-import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import java.util.function.Consumer;
-import net.minecraft.SharedConstants;
-import net.minecraft.core.Holder;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.server.Bootstrap;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.Fluid;
-import net.minecraft.world.level.material.Fluids;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * Mojang's own boat, horse, pig and strider (1.20.1) with a player steering, against VehicleA-C: whatever the ground,
+ * Mojang's own boat, horse, pig and strider ({@link Vanilla}'s release) with a player steering, against VehicleA-C: whatever the ground,
  * the keys, the latency, knockback and corrections, no move may fail. {@code docs/checks/vehicle.md}.
  */
 class VehicleOracleTest {
@@ -36,16 +27,7 @@ class VehicleOracleTest {
 
     @BeforeAll
     static void bootstrap() {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
-        // Tags come from the data pack a server sends; without these water is no water to an entity.
-        BuiltInRegistries.FLUID.bindTags(Map.of(
-                FluidTags.WATER, List.of(holder(Fluids.WATER), holder(Fluids.FLOWING_WATER)),
-                FluidTags.LAVA, List.of(holder(Fluids.LAVA), holder(Fluids.FLOWING_LAVA))));
-    }
-
-    private static Holder<Fluid> holder(Fluid fluid) {
-        return BuiltInRegistries.FLUID.wrapAsHolder(fluid);
+        Vanilla.bootstrap();
     }
 
     /** Patches of ground of every kind at changing heights, pools and streams, walls and cliffs. */
@@ -103,7 +85,7 @@ class VehicleOracleTest {
             judged += ride.checks.judged();
             air += ride.checks.judgedAir();
         }
-        System.out.println("[vehicle-oracle] " + mount + ": " + judged + " moves judged, " + air + " in free air, 0 failed");
+        System.out.println("[vehicle-oracle] " + Vanilla.NAME + " " + mount + ": " + judged + " moves judged, " + air + " in free air, 0 failed");
         assertTrue(judged > (long) SEEDS * TICKS / 4, "judged " + judged);
         assertTrue(air > SEEDS, "in free air " + air);
     }
@@ -178,7 +160,7 @@ class VehicleOracleTest {
             }
             slowest = Math.max(slowest, t);
         }
-        System.out.println("[vehicle-oracle] " + cheat + ": " + cheat.check.id() + " after " + slowest
+        System.out.println("[vehicle-oracle] " + Vanilla.NAME + " " + cheat + ": " + cheat.check.id() + " after " + slowest
                 + " ticks at most");
     }
 }

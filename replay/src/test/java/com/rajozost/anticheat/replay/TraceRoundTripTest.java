@@ -595,6 +595,7 @@ class TraceRoundTripTest {
             writer.clientVehicleMove(2L, 1.25D, -60.5D, 3.0E7D, 181.5F, -3.0F);
             writer.serverVehicleMove(3L, -1.25D, 64.0D, 0.1D, 90.0F, 0.0F);
             writer.serverVehicleMotion(4L, 7, 0.5D, -0.25D, 1.0E-4D);
+            writer.serverVehicleTeleport(5L, 7);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -619,8 +620,13 @@ class TraceRoundTripTest {
             public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
                 seen.add(nanos + " " + entityId + " " + x + " " + y + " " + z);
             }
+
+            @Override
+            public void serverVehicleTeleport(long nanos, int entityId) {
+                seen.add(nanos + " t " + entityId);
+            }
         });
         assertEquals(Arrays.asList("1 7 4 0.9 1.7 0.2 NaN", "2 c 1.25 -60.5 3.0E7 181.5 -3.0",
-                "3 s -1.25 64.0 0.1 90.0 0.0", "4 7 0.5 -0.25 1.0E-4"), seen);
+                "3 s -1.25 64.0 0.1 90.0 0.0", "4 7 0.5 -0.25 1.0E-4", "5 t 7"), seen);
     }
 }

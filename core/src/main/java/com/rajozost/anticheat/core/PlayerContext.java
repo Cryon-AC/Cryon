@@ -795,6 +795,10 @@ public final class PlayerContext implements ConnectionEvents {
         /** {@link ConnectionEvents#serverVehicleMotion}. */
         default void onServerVehicleMotion(PlayerContext player, int entityId, double x, double y, double z) {
         }
+
+        /** {@link ConnectionEvents#serverVehicleTeleport}. */
+        default void onServerVehicleTeleport(PlayerContext player, int entityId) {
+        }
     }
 
     public void addVehicleListener(VehicleListener listener) {
@@ -853,6 +857,17 @@ public final class PlayerContext implements ConnectionEvents {
         for (VehicleListener listener : listeners.vehicle) {
             try {
                 listener.onServerVehicleMotion(this, entityId, x, y, z);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    @Override
+    public void serverVehicleTeleport(long nanos, int entityId) {
+        for (VehicleListener listener : listeners.vehicle) {
+            try {
+                listener.onServerVehicleTeleport(this, entityId);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
