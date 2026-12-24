@@ -655,6 +655,11 @@ public final class BlockSync {
             return world;
         }
         timed = true;
+        // Chunk data sent after it may have carried another state.
+        if (!unsettled.predicts() && b.answered(world, ackedSequence, tickNanos)
+                && chunks.sentBefore(x, z, b.seq, false)) {
+            return world;
+        }
         return unsettled.state(b, world, startBreaks, ackedSequence, now, tickNanos);
     }
 

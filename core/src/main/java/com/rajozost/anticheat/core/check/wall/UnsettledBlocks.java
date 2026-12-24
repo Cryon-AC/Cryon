@@ -50,6 +50,11 @@ final class UnsettledBlocks {
         answeredEarly = predicts && proxy;
     }
 
+    /** A 1.19+ client keeps its own change past the block packets, until the answer to its action. */
+    boolean predicts() {
+        return held > 0;
+    }
+
     /** See {@link BlockSync#clientState(int, int, int, int, BlockSync.StartBreaks, long, long, long)}. */
     int state(BlockRecord b, int world, BlockSync.StartBreaks startBreaks, long ackedSequence, long now,
             long tickNanos) {
