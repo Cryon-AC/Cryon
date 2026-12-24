@@ -346,7 +346,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         if (!s.enabled) {
             return;
         }
-        looks.fill(a.lookFormula, a.prevYaw, a.prevPitch, a.curYaw, a.curPitch, a.tickYaw, a.tickPitch);
+        looks.fill(a);
         int outcome = looks.coveredAlong(covers, eye, targets, a.lookLimit() + AttackGeometry.NUMERIC_SLACK);
         if (outcome == PlayerCovers.NOT_AIMED) {
             return;

@@ -45,8 +45,8 @@ class WallGeometryTest {
     }
 
     private String plane(double[] eye, double[] target) {
-        long p = WallGeometry.blockingPlane(eye, target, view, 0L);
-        return p == WallGeometry.NONE ? "none" : WallGeometry.describe(p);
+        long p = new BlockWalls(null, view, 0L).block(eye, target);
+        return p == WallGeometry.NONE ? "none" : BlockWalls.describe(p);
     }
 
     /**
@@ -64,10 +64,10 @@ class WallGeometryTest {
         double[] eye = eye(0.5, 64, 0.5);
         for (double far : new double[]{1.0e4, 2.9e7, -2.9e7, 1.0e300, -1.0e300}) {
             calls[0] = 0;
-            assertEquals(WallGeometry.NONE, WallGeometry.blockingPlane(eye, player(far, 64, far), counting, 0L));
-            assertEquals(WallGeometry.NONE, WallGeometry.blockingPlane(player(far, 64, far), eye, counting, 0L));
+            assertEquals(WallGeometry.NONE, new BlockWalls(null, counting, 0L).block(eye, player(far, 64, far)));
+            assertEquals(WallGeometry.NONE, new BlockWalls(null, counting, 0L).block(player(far, 64, far), eye));
             assertNull(WallGeometry.prove(eye, player(far, 64, 0.5),
-                    (e, part) -> WallGeometry.blockingPlane(e, part, counting, 0L), true, new WallGeometry.Scratch()));
+                    new BlockWalls(null, counting, 0L), true, new WallGeometry.Scratch()));
             // Without the bound: one block lookup per layer and part, millions at 2.9e7 (the world border).
             assertTrue(calls[0] < MAX_CALLS, far + ": " + calls[0] + " block lookups");
         }
@@ -101,7 +101,7 @@ class WallGeometryTest {
         };
         double r = 1.4e17;
         assertNull(WallGeometry.prove(eye(0.5, 64, 0.5), new double[]{-r, -r, -r, r, r, r},
-                (e, part) -> WallGeometry.blockingPlane(e, part, counting, 0L), true, new WallGeometry.Scratch()));
+                new BlockWalls(null, counting, 0L), true, new WallGeometry.Scratch()));
     }
 
     /** Block lookups allowed per far position above (with the bound it needs a few thousand). */
@@ -124,10 +124,10 @@ class WallGeometryTest {
         fill(-2, 62, -3, -2, 68, 3);
         double[] eye = eye(0.5, 64, 0.5);
         double[] target = player(-2.5, 64, 0.5);
-        long p = WallGeometry.blockingPlane(eye, target, view, 0L);
-        assertTrue(WallGeometry.holds(eye, target, p, view, 0L));
+        long p = new BlockWalls(null, view, 0L).block(eye, target);
+        assertTrue(new BlockWalls(null, view, 0L).holds(eye, target, p));
         solid.remove(key(-2, 65, 0));
-        assertFalse(WallGeometry.holds(eye, target, p, view, 0L));
+        assertFalse(new BlockWalls(null, view, 0L).holds(eye, target, p));
     }
 
     @Test
@@ -198,7 +198,7 @@ class WallGeometryTest {
     }
 
     private WallGeometry.Proof prove(double[] eye, double[] target) {
-        return WallGeometry.prove(eye, target, (e, part) -> WallGeometry.blockingPlane(e, part, view, 0L), true,
+        return WallGeometry.prove(eye, target, new BlockWalls(null, view, 0L), true,
                 new WallGeometry.Scratch());
     }
 
@@ -252,7 +252,7 @@ class WallGeometryTest {
                 continue;
             }
             proven++;
-            if (WallGeometry.blockingPlane(eye, target, view, 0L) == WallGeometry.NONE) {
+            if (new BlockWalls(null, view, 0L).block(eye, target) == WallGeometry.NONE) {
                 onlyByParts++;
             }
             for (int sample = 0; sample < 400; sample++) {
@@ -330,7 +330,7 @@ class WallGeometryTest {
         assertEquals("z=0 (-) deep", plane(eye, target));
         WallGeometry.Proof proof = prove(eye, target);
         assertNotNull(proof);
-        assertTrue(WallGeometry.holds(eye, proof, view, 0L));
+        assertTrue(new BlockWalls(null, view, 0L).holds(eye, proof));
         // Without the corner block the line past it is open.
         solid.remove(key(-26, 61, -1));
         assertNull(prove(eye, target));

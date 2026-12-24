@@ -693,7 +693,7 @@ public final class RayShapes {
      *
      * <p>Only that face counts: vanilla ({@code Vec3.getIntermediateWith*Value}) ignores a face when the ray barely
      * moves along its axis, so a ray that grazes in through a side face may register the block only where it leaves
-     * it. Along {@code axis} the ray moves by more than that from the plane to the target ({@link WallGeometry#DEEP_GAP}).
+     * it. Along {@code axis} the ray moves by more than that from the plane to the target ({@link BlockWalls#DEEP_GAP}).
      */
     static boolean covers(int shape, int axis, boolean positive, double depth, double b0, double b1, double c0,
                           double c1, double slopeB, double slopeC) {
@@ -726,7 +726,7 @@ public final class RayShapes {
         }
         double[] boxes = SHAPES[shape];
         for (int i = 0; i < boxes.length; i += 6) {
-            if (WallGeometry.meets(ox, oy, oz, dx, dy, dz, boxes, i)) {
+            if (BlockWalls.meets(ox, oy, oz, dx, dy, dz, boxes, i)) {
                 return true;
             }
         }
