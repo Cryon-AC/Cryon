@@ -9,10 +9,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 public final class UseTicks {
 
-    /** {@link PlayerContext#clientUseRotation} packets that may have been the only flying packet of their tick. */
-    private long useTicks;
     private long stillUseRotations;
-    /** {@link #useTicks} counted since the previous tick-ending flying packet. */
+    /** A use that may stand for its tick came since the previous tick-ending flying packet. */
     private boolean useTickThisTick;
     /** The last use rotation differs from the last flying packet's, and no flying packet came since. */
     private boolean useLook;
@@ -32,7 +30,6 @@ public final class UseTicks {
         // other flying packet for it (a turn would have sent one). Entities may have advanced a tick here. Once per
         // tick (a click's main and off hand each get one). A 1.17-1.20.6 client's own never stands for its tick.
         useTickThisTick = true;
-        useTicks++;
         return true;
     }
 
@@ -65,18 +62,9 @@ public final class UseTicks {
     }
 
     /**
-     * How many {@link PlayerContext#clientUseRotation} packets so far may have been the only flying packet of their
-     * tick (sent with the rotation last sent), so a check that counts ticks gives one back for each.
-     */
-    public long useTicks() {
-        return useTicks;
-    }
-
-    /**
-     * {@link PlayerContext#clientUseRotation} packets so far with the rotation last sent, each counted
-     * ({@link #useTicks} counts one per span between tick-ending flying packets): at least as many as the ticks they
-     * stood for, also when such ticks follow each other (right clicks in consecutive ticks), so a check that must never
-     * count too few ticks adds these.
+     * {@link PlayerContext#clientUseRotation} packets so far with the rotation last sent, each counted: at least as
+     * many as the ticks they stood for, also when such ticks follow each other (right clicks in consecutive ticks), so a
+     * check that must never count too few ticks adds these.
      */
     public long stillUseRotations() {
         return stillUseRotations;

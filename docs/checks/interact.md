@@ -160,7 +160,7 @@ InteractE fails a START or FINISH whose face plane every possible eye point lies
 1.54 while the sneak state is uncertain), the last reported position with 0.03 slack after an omitted position, plus
 0.01 for float rounding and `margin` (0).
 
-- Only full cubes (`ScaffoldChecks.pickFullCube`): their pick box is the cell. Any other block's box needs its data,
+- Only full cubes (`ClickedBlocks.pickFullCube`): their pick box is the cell. Any other block's box needs its data,
   which the dig record does not carry.
 - Not judged while the eye may be inside the block (the ray leaves through any face), ABORT (`clickBlock` aborts the
   old block with the new block's face; BadPacketsT judges that order), a tick with a server rotation, riding, possible

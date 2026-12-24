@@ -37,7 +37,6 @@ public final class ClientSpeed {
     /** The client called setSprinting after it processed the snapshot: its sprint modifier follows its sprint flag. */
     private boolean own;
     private boolean lastSprinting;
-    private boolean known;
 
     // Snapshots sent, not certainly processed, in order.
     private final long[] pSeq = new long[CAPACITY];
@@ -64,7 +63,6 @@ public final class ClientSpeed {
      * sprint modifier ({@link #SPRINT_MOST}) is kept apart because the client adds or removes it itself.
      */
     public void attributes(long seq, double base, long[] most, long[] least, double[] amounts, int[] ops) {
-        sawAttributes = true;
         int addCount = 0;
         int multCount = 0;
         int totalCount = 0;
@@ -94,36 +92,6 @@ public final class ClientSpeed {
         }
         push(seq, value(base, adds, addCount, mults, multCount, totals, totalCount, false),
                 value(base, adds, addCount, mults, multCount, totals, totalCount, true), sprintModifier, false);
-    }
-
-    // Speed from S1D, used only while no S20 has been seen (traces recorded before S20 was): an upper bound.
-    private boolean sawAttributes;
-    private int speedLevel;
-    private int pendingSpeed = -1;
-    private long pendingSpeedSeq;
-
-    /**
-     * An {@code S1D}/{@code S1E} Speed level (amplifier + 1, 0 on removal). The client does not move with it, only with
-     * the S20 the server sends after it; it raises {@link #maxSprint()}/{@link #maxWalk()} only on a connection that has
-     * never delivered an S20 (old traces).
-     */
-    public void speedEffect(long seq, int level) {
-        if (pendingSpeed >= 0) {
-            speedLevel = Math.max(speedLevel, pendingSpeed);
-        }
-        pendingSpeed = Math.max(0, level);
-        pendingSpeedSeq = seq;
-    }
-
-    private double legacyFactor() {
-        if (sawAttributes) {
-            return 1.0D;
-        }
-        int level = speedLevel;
-        if (pendingSpeed >= 0 && pendingSpeedSeq <= acked) {
-            level = Math.max(level, pendingSpeed);
-        }
-        return 1.0D + 0.2D * level;
     }
 
     private int seenRespawns;
@@ -172,7 +140,6 @@ public final class ClientSpeed {
     }
 
     private void promoteFirst() {
-        known |= !pEntity[head];
         walk = pWalk[head];
         sprint = pSprint[head];
         serverSprint = pServerSprint[head];
@@ -213,10 +180,6 @@ public final class ClientSpeed {
         while (size > 0 && pSeq[head] < acked) {
             promoteFirst();
         }
-        if (pendingSpeed >= 0 && pendingSpeedSeq < acked) {
-            speedLevel = pendingSpeed;
-            pendingSpeed = -1;
-        }
         if (echoMayStop && lastSprinting && !sprinting) {
             // The modifier the last tick's sprint left, or (a snapshot promoted now but processed after that tick's
             // start, or a flag set by an earlier echo) none.
@@ -234,14 +197,6 @@ public final class ClientSpeed {
             }
         }
         lastSprinting = sprinting;
-    }
-
-    /**
-     * The client has certainly processed an S20: from then on the values are its own. Before that they are the vanilla
-     * default (with the S1D effects as an upper bound), which a session recorded from its middle may exceed.
-     */
-    public boolean known() {
-        return known;
     }
 
     /** The attribute the client certainly holds, without and with its own sprint modifier. */
@@ -299,30 +254,6 @@ public final class ClientSpeed {
             }
         }
         return false;
-    }
-
-    /** The highest attribute value the client may hold in this tick, with the sprint modifier (an upper bound). */
-    public float maxSprint() {
-        float m = sprint;
-        for (int k = 0; k < size; k++) {
-            int i = (head + k) % CAPACITY;
-            if (pSeq[i] <= acked) {
-                m = Math.max(m, pSprint[i]);
-            }
-        }
-        return (float) (m * legacyFactor());
-    }
-
-    /** The highest attribute value the client may hold in this tick, without the sprint modifier. */
-    public float maxWalk() {
-        float m = walk;
-        for (int k = 0; k < size; k++) {
-            int i = (head + k) % CAPACITY;
-            if (pSeq[i] <= acked) {
-                m = Math.max(m, pWalk[i]);
-            }
-        }
-        return (float) (m * legacyFactor());
     }
 
     /**

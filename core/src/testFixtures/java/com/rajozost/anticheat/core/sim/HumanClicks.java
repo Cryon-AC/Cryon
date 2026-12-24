@@ -84,10 +84,6 @@ public final class HumanClicks {
         this.sigma = Math.sqrt(Math.log(1.0D + skill.cv * skill.cv));
     }
 
-    public Skill skill() {
-        return s;
-    }
-
     /** The player starts clicking at {@code t} ms: fatigue recovered since the last {@link #stop}. */
     public void start(double t) {
         if (stoppedAt == stoppedAt) {

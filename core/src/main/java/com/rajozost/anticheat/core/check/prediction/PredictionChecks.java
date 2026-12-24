@@ -684,10 +684,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         return killAuraH.violations();
     }
 
-    public double moveFixBuffer() {
-        return killAuraH.buffer();
-    }
-
     /** KillAuraH: most fitting key changes among any 16 in a row so far, and fitting/all key changes. */
     public MoveFixTracker moveFix() {
         return moveFix;
@@ -812,10 +808,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
 
     // ---- diagnostics ------------------------------------------------------------------------------------------------
 
-    public double buffer() {
-        return predictionA.buffer();
-    }
-
     public int violations() {
         return predictionA.violations();
     }
@@ -880,10 +872,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
 
     public int groundViolations(CheckType type) {
         return (type == CheckType.GROUNDSPOOF_A ? ground.groundA : ground.groundB).violations();
-    }
-
-    public double groundBuffer(CheckType type) {
-        return (type == CheckType.GROUNDSPOOF_A ? ground.groundA : ground.groundB).buffer();
     }
 
     /** The sine table the client's ticks show: a {@code PlayerPhysics.TRIG_*} value. */

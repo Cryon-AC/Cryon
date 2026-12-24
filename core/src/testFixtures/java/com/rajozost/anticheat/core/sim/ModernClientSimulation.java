@@ -74,10 +74,6 @@ public final class ModernClientSimulation {
             this(seed, 0);
         }
 
-        public Arena(long seed, boolean surfaces) {
-            this(seed, surfaces ? SURFACES : 0);
-        }
-
         public Arena(long seed, int features) {
             boolean surfaces = (features & SURFACES) != 0;
             boolean joins = (features & JOINS) != 0;

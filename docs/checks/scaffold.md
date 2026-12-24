@@ -1,8 +1,9 @@
 # ScaffoldA-ScaffoldF, ScaffoldH, ScaffoldI
 
-Code: `core/.../check/scaffold/ScaffoldChecks` (`PlayerContext.PlaceListener`, `TickListener`). Native 1.8.x clients
-only. Uses the platform's `placeTarget` record (block position and cursor bytes of every `C08` with a face, added with
-FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing cancelled.
+Code: `core/.../check/scaffold/`: `ScaffoldChecks` gets the clicks and judges A, B and C, `LookBack` D and I,
+`AnchorRule` E, `ClickedBlocks` F and H. Uses the platform's `placeTarget` record (block position and cursor bytes of
+every `C08` with a face, added with FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing
+cancelled.
 
 | Check | Fails | Targets |
 |---|---|---|
@@ -174,9 +175,9 @@ ScaffoldA/B (which build the face from the cursor) pass it. Exact, no margin, +2
 click, threshold 2.5: the second within about 40 clicks is confirmed. Alerts, ban-vl 0. 1.7 clients send the same
 bytes from the same 1.7.10 pick.
 
-**Which clicks.** Blocks whose pick box is the whole cell in every state (`ScaffoldChecks.pickFullCube`: the full
+**Which clicks.** Blocks whose pick box is the whole cell in every state (`ClickedBlocks.pickFullCube`: the full
 collision cubes of `BlockShapes` without farmland), and since 2026-12-21 (#146, external review) boxes that span the
-whole cell in x and z with a height the state alone fixes (`ScaffoldChecks.slabBox`, from the 1.8.9 and 1.7.10
+whole cell in x and z with a height the state alone fixes (`ClickedBlocks.slabBox`, from the 1.8.9 and 1.7.10
 `setBlockBounds`): single slabs (bottom 0-8, top 8-16 with data bit 8), farmland (15), snow layers ((layers) x 2),
 carpet (1), bed (9), enchantment table (12), daylight sensors (6). On those the named face must lie at the box's
 sixteenth (down at the bottom, up at the top), and a side face's y byte within the box. Stairs, chests, fences, panes

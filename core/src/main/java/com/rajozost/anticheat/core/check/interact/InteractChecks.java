@@ -10,7 +10,7 @@ import com.rajozost.anticheat.core.check.LookReturns;
 import com.rajozost.anticheat.core.check.PoseClicks;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
+import com.rajozost.anticheat.core.check.scaffold.ClickedBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockCache;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
@@ -230,7 +230,7 @@ public final class InteractChecks extends ClickFamily
         capture(player, KIND_DIG, x, y, z, new double[]{x, y, z, x + 1.0D, y + 1.0D, z + 1.0D});
         if (pending > before) {
             digFace[before] = rawDigFace;
-            digFullCube[before] = ScaffoldChecks.pickFullCube(blockId);
+            digFullCube[before] = ClickedBlocks.pickFullCube(blockId);
         }
         rawDigFace = -1;
     }

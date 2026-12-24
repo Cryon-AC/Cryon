@@ -115,7 +115,7 @@ class AutoClickerChecksTest {
             g[i] = random.nextDouble() < 0.35D ? 2 : 1;
         }
         gaps(g);
-        assertTrue(checks.minRhythmRatio() > 0.5D, "ratio " + checks.minRhythmRatio());
+        assertTrue(checks.rhythm.lowest > 0.5D, "ratio " + checks.rhythm.lowest);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_B));
     }
 
@@ -128,7 +128,7 @@ class AutoClickerChecksTest {
             g[i] = i > 0 && g[i - 1] == 2 ? 1 : random.nextDouble() < 0.5D ? 2 : 1;
         }
         gaps(g);
-        assertEquals(0.0D, checks.minRhythmRatio(), 1e-9);
+        assertEquals(0.0D, checks.rhythm.lowest, 1e-9);
         assertTrue(checks.violations(CheckType.AUTOCLICKER_B) > 0);
     }
 
@@ -160,7 +160,7 @@ class AutoClickerChecksTest {
         click(new int[]{0, 1}, 100);
         click(new int[]{3, 1, 2, 1, 2, 3, 1, 2, 1, 0}, 10);
         click(new int[]{0, 1}, 100);
-        assertEquals(17, checks.maxBurstClicks());
+        assertEquals(17, checks.rate.mostInBurst);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_C));
     }
 
@@ -169,7 +169,7 @@ class AutoClickerChecksTest {
         // 18 clicks in 10 ticks (36 a second): the first count above the margin of 34.
         click(new int[]{0, 1}, 100);
         click(new int[]{2, 2, 2, 1, 2, 2, 2, 1, 2, 2}, 10);
-        assertEquals(18, checks.maxBurstClicks());
+        assertEquals(18, checks.rate.mostInBurst);
         assertEquals(1, checks.failures(CheckType.AUTOCLICKER_C));
     }
 
@@ -177,7 +177,7 @@ class AutoClickerChecksTest {
     void clickInEveryTickIsConfirmed() {
         // A clicker at 20 clicks/s: one click per tick. 100 intervals, then the second judged step confirms.
         click(new int[]{1}, 111);
-        assertEquals(100, checks.maxOneTickIntervals());
+        assertEquals(100, checks.even.mostOnes);
         assertEquals(2, checks.failures(CheckType.AUTOCLICKER_D));
         assertEquals(1, checks.violations(CheckType.AUTOCLICKER_D));
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_A));
@@ -187,7 +187,7 @@ class AutoClickerChecksTest {
     void evenEighteenClicksPerSecondFails() {
         // A clicker at ~18 clicks/s: a 2-tick gap every 9th interval (89 of 100 one tick).
         click(new int[]{1, 1, 1, 1, 1, 1, 1, 1, 1, 0}, 600);
-        assertTrue(checks.maxOneTickIntervals() >= 88, "max " + checks.maxOneTickIntervals());
+        assertTrue(checks.even.mostOnes >= 88, "max " + checks.even.mostOnes);
         assertTrue(checks.violations(CheckType.AUTOCLICKER_D) > 0);
     }
 
@@ -229,7 +229,7 @@ class AutoClickerChecksTest {
         assertEquals(1, checks.violations(CheckType.AUTOCLICKER_I));
         run(11, 20);
         assertEquals(2, checks.violations(CheckType.AUTOCLICKER_I));
-        assertEquals(15, checks.maxHeldRun());
+        assertEquals(15, checks.held.longest);
         // Far too few intervals for AutoClickerD, which needs 100.
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_D));
     }
@@ -262,7 +262,7 @@ class AutoClickerChecksTest {
             click(new int[]{1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1}, 16);
             click(new int[]{0}, 10);
         }
-        assertEquals(7, checks.maxHeldRun());
+        assertEquals(7, checks.held.longest);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_I));
     }
 
@@ -278,7 +278,7 @@ class AutoClickerChecksTest {
             g[i] = random.nextDouble() < 0.35D ? 2 : 1;
         }
         gaps(g);
-        assertTrue(checks.maxOneTickIntervals() <= 80, "max " + checks.maxOneTickIntervals());
+        assertTrue(checks.even.mostOnes <= 80, "max " + checks.even.mostOnes);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_D));
     }
 
@@ -411,7 +411,7 @@ class AutoClickerChecksTest {
         // A clicker randomising 65-80 ms (13-15 clicks per second): only 1- and 2-tick gaps. D does not see it.
         randomDelayClicker(new Random(7), 65, 80, 400);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_D));
-        assertTrue(checks.maxTightRun() >= AutoClickerChecks.TIGHT_RUN);
+        assertTrue(checks.even.tight.longest() >= EvenRules.TIGHT_RUN);
         assertTrue(checks.violations(CheckType.AUTOCLICKER_E) > 0);
     }
 
@@ -420,7 +420,7 @@ class AutoClickerChecksTest {
         // The same rate, but a double click or a 3-tick gap every 25 clicks, as human hands add.
         click(new int[]{1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 2, 0, 0, 1, 0, 1, 1, 0, 1, 0,
                 1, 1, 0, 1, 0, 1, 1, 0, 1, 0}, 2_000);
-        assertTrue(checks.maxTightRun() < AutoClickerChecks.TIGHT_RUN, "run " + checks.maxTightRun());
+        assertTrue(checks.even.tight.longest() < EvenRules.TIGHT_RUN, "run " + checks.even.tight.longest());
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
     }
 
@@ -440,7 +440,7 @@ class AutoClickerChecksTest {
             randomDelayClicker(r, 55, 70, 34);
             click(new int[]{0}, 120);
         }
-        assertTrue(checks.maxTightRun() >= AutoClickerChecks.TIGHT_RUN, "run " + checks.maxTightRun());
+        assertTrue(checks.even.tight.longest() >= EvenRules.TIGHT_RUN, "run " + checks.even.tight.longest());
         assertTrue(checks.failures(CheckType.AUTOCLICKER_E) > 0);
     }
 
@@ -495,7 +495,7 @@ class AutoClickerChecksTest {
             randomDelayClicker(r, 60, 150, 40);
             click(new int[]{0}, 80);
         }
-        assertTrue(checks.maxBoundRun() >= 3, "run " + checks.maxBoundRun());
+        assertTrue(checks.bound.longestRun >= 3, "run " + checks.bound.longestRun);
         assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0);
     }
 
@@ -507,7 +507,7 @@ class AutoClickerChecksTest {
             randomDelayClicker(r, 90, 110, 50);
             click(new int[]{0}, 80);
         }
-        assertTrue(checks.violations(CheckType.AUTOCLICKER_G) > 0, "run " + checks.maxSteadyRun());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_G) > 0, "run " + checks.even.steady.longest());
     }
 
     @Test
@@ -543,20 +543,20 @@ class AutoClickerChecksTest {
         // The red team's "clicker-fights": fights of 3-4 s with 45 s between them never filled a window before the next
         // break cleared it, and no clicker up to 16 clicks/s was ever judged.
         AutoClickerChecks b = clickerFights(60, 18, 60, 51, 67); // 17 clicks/s +- 8 ms
-        assertTrue(b.violations(CheckType.AUTOCLICKER_B) > 0, "ratio " + b.minRhythmRatio());
+        assertTrue(b.violations(CheckType.AUTOCLICKER_B) > 0, "ratio " + b.rhythm.lowest);
         AutoClickerChecks d = clickerFights(61, 8, 50, 48, 54); // 19.6 clicks/s +- 3 ms
-        assertTrue(d.violations(CheckType.AUTOCLICKER_D) > 0, "ones " + d.maxOneTickIntervals());
+        assertTrue(d.violations(CheckType.AUTOCLICKER_D) > 0, "ones " + d.even.mostOnes);
         AutoClickerChecks e = clickerFights(62, 14, 50, 63, 79); // 14 clicks/s +- 8 ms
-        assertTrue(e.violations(CheckType.AUTOCLICKER_E) > 0, "tight " + e.maxTightRun());
+        assertTrue(e.violations(CheckType.AUTOCLICKER_E) > 0, "tight " + e.even.tight.longest());
         AutoClickerChecks g = clickerFights(63, 16, 30, 117, 133); // 8 clicks/s +- 8 ms
-        assertTrue(g.violations(CheckType.AUTOCLICKER_G) > 0, "steady " + g.maxSteadyRun());
+        assertTrue(g.violations(CheckType.AUTOCLICKER_G) > 0, "steady " + g.even.steady.longest());
         AutoClickerChecks h = clickerFights(64, 16, 40, 64, 118); // 11 clicks/s +- 30 %
-        assertTrue(h.violations(CheckType.AUTOCLICKER_H) > 0, "bound " + h.maxBoundRun());
+        assertTrue(h.violations(CheckType.AUTOCLICKER_H) > 0, "bound " + h.bound.longestRun);
         AutoClickerChecksTest drops = new AutoClickerChecksTest();
         Random r = new Random(65);
         // 55-75 ms, and 110-120 ms more on every fourth click: gaps of 1 and 2 ticks, 3 and 4, never 5.
         AutoClickerChecks j = drops.shortFights(14, () -> drops.dropClicker(r, 55, 75, 0.25D, 110, 120, 50));
-        assertTrue(j.violations(CheckType.AUTOCLICKER_J) > 0, "shelf " + j.maxShelfRun());
+        assertTrue(j.violations(CheckType.AUTOCLICKER_J) > 0, "shelf " + j.shelf.run.longest());
     }
 
     @Test
@@ -564,16 +564,16 @@ class AutoClickerChecksTest {
         // The end of one fight and the start of the next, as regular as in one fight that fails: a hand comes rested to
         // every fight (legit-highping-200ms-25min came this far), only a clicker keeps it up for many.
         AutoClickerChecks e = clickerFights(66, 2, 131, 63, 79);
-        assertTrue(e.maxTightRun() >= AutoClickerChecks.TIGHT_RUN, "tight " + e.maxTightRun());
+        assertTrue(e.even.tight.longest() >= EvenRules.TIGHT_RUN, "tight " + e.even.tight.longest());
         assertEquals(0, e.failures(CheckType.AUTOCLICKER_E));
         AutoClickerChecks d = clickerFights(67, 2, 90, 48, 54);
-        assertTrue(d.maxOneTickIntervals() > 83, "ones " + d.maxOneTickIntervals());
+        assertTrue(d.even.mostOnes > 83, "ones " + d.even.mostOnes);
         assertEquals(0, d.failures(CheckType.AUTOCLICKER_D));
         AutoClickerChecks g = clickerFights(68, 3, 90, 117, 133);
-        assertTrue(g.maxSteadyRun() >= AutoClickerChecks.STEADY_RUN, "steady " + g.maxSteadyRun());
+        assertTrue(g.even.steady.longest() >= EvenRules.STEADY_RUN, "steady " + g.even.steady.longest());
         assertEquals(0, g.failures(CheckType.AUTOCLICKER_G));
         AutoClickerChecks h = clickerFights(69, 6, 48, 64, 118);
-        assertTrue(h.maxBoundRun() > 3, "bound " + h.maxBoundRun());
+        assertTrue(h.bound.longestRun > 3, "bound " + h.bound.longestRun);
         assertEquals(0, h.failures(CheckType.AUTOCLICKER_H));
     }
 
@@ -636,7 +636,7 @@ class AutoClickerChecksTest {
             }
         });
         assertEquals(700, checks.clicks());
-        assertTrue(checks.violations(CheckType.AUTOCLICKER_E) > 0, "tight " + checks.maxTightRun());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_E) > 0, "tight " + checks.even.tight.longest());
     }
 
     @Test
@@ -649,18 +649,18 @@ class AutoClickerChecksTest {
             ctx.clientSwing(nanos);
         });
         assertEquals(700, checks.clicks());
-        assertTrue(checks.violations(CheckType.AUTOCLICKER_E) > 0, "tight " + checks.maxTightRun());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_E) > 0, "tight " + checks.even.tight.longest());
     }
 
     @Test
     void blocksWithClicksOnTheGroundNeedTwiceTheRun() {
         // AutoClickerH: main judged no block with a hidden click in it, and a steady hand reaches both its bounds in four
         // or five of them (keepsprint-slinky-trace6).
-        clickerOnTheGround(new Random(65), 5 * AutoClickerChecks.BOUND_BLOCK + 1);
-        assertTrue(checks.maxBoundRun() >= 4, "bound " + checks.maxBoundRun());
+        clickerOnTheGround(new Random(65), 5 * BoundRule.BLOCK + 1);
+        assertTrue(checks.bound.longestRun >= 4, "bound " + checks.bound.longestRun);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
-        clickerOnTheGround(new Random(66), 5 * AutoClickerChecks.BOUND_BLOCK);
-        assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0, "bound " + checks.maxBoundRun());
+        clickerOnTheGround(new Random(66), 5 * BoundRule.BLOCK);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0, "bound " + checks.bound.longestRun);
     }
 
     /** 11 clicks/s +- 30 %, every tenth on the ground. */
@@ -683,7 +683,7 @@ class AutoClickerChecksTest {
             click(new int[]{0}, 30);
         }
         assertEquals(42, checks.clicks());
-        assertTrue(checks.maxHeldRun() <= 8, "run " + checks.maxHeldRun());
+        assertTrue(checks.held.longest <= 8, "run " + checks.held.longest);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_I));
     }
 
@@ -730,8 +730,8 @@ class AutoClickerChecksTest {
                 p.clientSwing(nanos);
                 lastTick = at;
             }
-            assertTrue(!Double.isNaN(c.minRhythmRatio()), "seed " + seed + " never judged");
-            assertEquals(0, c.failures(CheckType.AUTOCLICKER_B), "seed " + seed + " ratio " + c.minRhythmRatio());
+            assertTrue(!Double.isNaN(c.rhythm.lowest), "seed " + seed + " never judged");
+            assertEquals(0, c.failures(CheckType.AUTOCLICKER_B), "seed " + seed + " ratio " + c.rhythm.lowest);
         }
     }
 
@@ -773,7 +773,7 @@ class AutoClickerChecksTest {
         randomDelayClicker(new Random(11), 90, 110, 400);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_D));
-        assertTrue(checks.maxSteadyRun() >= AutoClickerChecks.STEADY_RUN, "run " + checks.maxSteadyRun());
+        assertTrue(checks.even.steady.longest() >= EvenRules.STEADY_RUN, "run " + checks.even.steady.longest());
         assertTrue(checks.violations(CheckType.AUTOCLICKER_G) > 0);
     }
 
@@ -789,9 +789,9 @@ class AutoClickerChecksTest {
         // is a clicker's no more, one in a hundred still is.
         steadyClicksOnTheGround(new Random(13), 10);
         assertTrue(checks.clicks() == 700 && checks.failures(CheckType.AUTOCLICKER_G) == 0,
-                "run " + checks.maxSteadyRun());
+                "run " + checks.even.steady.longest());
         steadyClicksOnTheGround(new Random(14), 100);
-        assertTrue(checks.violations(CheckType.AUTOCLICKER_G) > 0, "run " + checks.maxSteadyRun());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_G) > 0, "run " + checks.even.steady.longest());
     }
 
     /** 9 clicks/s +- 10 ms, every {@code nth} on the ground. */
@@ -808,21 +808,21 @@ class AutoClickerChecksTest {
     @Test
     void handAtTenClicksPerSecondPassesG() {
         handClicker(new Random(13), 100, 30, 2_000);
-        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_G), "run " + checks.maxSteadyRun());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_G), "run " + checks.even.steady.longest());
     }
 
     @Test
     void fastTightClickingIsNotJudgedByG() {
         // 13-15 clicks per second is E's band: G leaves it alone.
         randomDelayClicker(new Random(7), 65, 80, 400);
-        assertEquals(0, checks.maxSteadyRun());
+        assertEquals(0, checks.even.steady.longest());
     }
 
     @Test
     void boundedRandomDelayFailsH() {
         // Uniform 60-170 ms (Vape Extra-like): every block of 50 reaches both 1 and 3 ticks, never 0 or 4+.
         randomDelayClicker(new Random(21), 60, 150, 600);
-        assertTrue(checks.maxBoundRun() >= 3, "run " + checks.maxBoundRun());
+        assertTrue(checks.bound.longestRun >= 3, "run " + checks.bound.longestRun);
         assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0);
     }
 
@@ -830,7 +830,7 @@ class AutoClickerChecksTest {
     void boundedRandomDelayFailsHWhileTheServerRuns() {
         serverTicks = true;
         randomDelayClicker(new Random(21), 60, 150, 600);
-        assertEquals(0, checks.boundPaused());
+        assertEquals(0, checks.bound.paused);
         assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0);
     }
 
@@ -842,7 +842,7 @@ class AutoClickerChecksTest {
         pauseEvery = 100;
         pauseTicks = 8;
         randomDelayClicker(new Random(21), 60, 150, 600);
-        assertTrue(checks.boundPaused() > 0);
+        assertTrue(checks.bound.paused > 0);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
     }
 
@@ -862,14 +862,14 @@ class AutoClickerChecksTest {
             lastTick = tick;
         }
         tick();
-        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H), "run " + checks.maxBoundRun());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H), "run " + checks.bound.longestRun);
     }
 
     @Test
     void slowBoundedClickerReachesItsLongBoundOften() {
         // Uniform 100-300 ms: the 6-tick bound is reached several times in every block, so it stays judged.
         randomDelayClicker(new Random(55), 100, 300, 600);
-        assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0, "run " + checks.maxBoundRun());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0, "run " + checks.bound.longestRun);
     }
 
     @Test
@@ -895,7 +895,7 @@ class AutoClickerChecksTest {
     @Test
     void handWithPausesPassesH() {
         handClicker(new Random(22), 80, 25, 3_000);
-        assertTrue(checks.maxBoundRun() < 3, "run " + checks.maxBoundRun());
+        assertTrue(checks.bound.longestRun < 3, "run " + checks.bound.longestRun);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
     }
 
@@ -921,7 +921,7 @@ class AutoClickerChecksTest {
     void boundedDropFailsJ() {
         // 55-85 ms, and on 15 % of the clicks 70-110 ms more: 1-2 tick gaps plus a shelf at 3-4 ticks, never 5+.
         dropClicker(new Random(31), 55, 85, 0.15D, 70, 110, 800);
-        assertTrue(checks.maxShelfRun() >= 4, "run " + checks.maxShelfRun());
+        assertTrue(checks.shelf.run.longest() >= 4, "run " + checks.shelf.run.longest());
         assertTrue(checks.violations(CheckType.AUTOCLICKER_J) > 0);
     }
 
@@ -942,20 +942,20 @@ class AutoClickerChecksTest {
             lastTick = tick;
         }
         tick();
-        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_J), "run " + checks.maxShelfRun());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_J), "run " + checks.shelf.run.longest());
     }
 
     @Test
     void slowBoundedDropIsNotJudgedByJ() {
         // Below 10 clicks per second J leaves it to G and H.
         dropClicker(new Random(33), 100, 130, 0.15D, 70, 110, 800);
-        assertEquals(0, checks.maxShelfRun());
+        assertEquals(0, checks.shelf.run.longest());
     }
 
     @Test
     void evenClickingWithoutSpreadIsNotJudgedByH() {
         // Only 1- and 2-tick gaps: spread 1, D and E's ground.
         click(new int[]{1, 1, 0}, 3_000);
-        assertEquals(0, checks.maxBoundRun());
+        assertEquals(0, checks.bound.longestRun);
     }
 }
