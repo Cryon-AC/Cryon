@@ -442,4 +442,31 @@ class ModernAuraTest {
                         + clicker.boundUnknown() + ", paused " + clicker.boundPaused() + ", H run "
                         + clicker.maxBoundRun());
     }
+
+    /**
+     * A clicker in every tick (a cooldown aura on ViaVersion) from a 1.12.2 client over 0-80 ms of jitter: most spans
+     * may hold a skipped tick, but the second's spans hold at most the few the time allows, so AutoClickerD still
+     * finds nearly all intervals at 1 tick.
+     */
+    @Test
+    void everyTickClickerOverJitterFailsD() {
+        start(340);
+        java.util.Random r = new java.util.Random(3);
+        long base = now;
+        long last = now;
+        for (int i = 1; i <= 400; i++) {
+            long arrival = Math.max(last + 1_000_000L, base + i * TICK + (long) (r.nextDouble() * 80_000_000L));
+            last = arrival;
+            if (i % 10 == 0) {
+                short id = nextTx--;
+                ctx.serverTransaction(arrival - 2_000_000L, 0, id, false);
+                ctx.clientTransaction(arrival - 1_000_000L, 0, id, true);
+            }
+            ctx.clientAttack(arrival - 500_000L, A);
+            ctx.clientSwing(arrival - 400_000L);
+            ctx.clientFlying(arrival, true, 0, 64, 0, true, -90F + (i % 2) * 0.1F, 0F, true);
+        }
+        assertEquals(true, clicker.unknownIntervals() > 100, "unknown " + clicker.unknownIntervals());
+        assertEquals(true, failed.getOrDefault(CheckType.AUTOCLICKER_D, 0) > 0, failed.toString());
+    }
 }

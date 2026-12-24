@@ -591,7 +591,7 @@ Measured:
   double its click rate: AutoClickerA 18 failures (a cheat trace; no vanilla client swings twice).
 - `ModernAuraTest` (26 cases: order, idle packets, spectators, item-use swings, one-tick proof, skipped spans,
   a bounded clicker on a 1.12.2 client standing still a tick every 10 s fails AutoClickerH, a clicker in every tick
-  over 0-80 ms of jitter fails AutoClickerE).
+  over 0-80 ms of jitter fails AutoClickerD).
 - `ModernUseAttackTest` (#390): 13 releases that fight, right-click the player, dig, eat, draw bows and block, by the keys
   and by the flag byte, with a shield from ViaVersion, none, or unknown settings (proxy), taps, drops, slot changes, worn
   swords, open inventories, idle ticks and 50-200 ms of ping: 0 failures of KillAuraA, E and J in 2,880 runs of 6,000

@@ -42,8 +42,8 @@ final class CheckFileValues {
 
     /** Checks taken out of the plugin (the IDs are never reused): {@link #migrate} removes their old values. */
     static final String[] REMOVED_CHECKS = {"BacktrackD", "CombatScoreA", "AimJ", "AimO", "AimA", "AimB", "AimC",
-            "AimD", "AimE", "AimF", "AimG", "AimI", "AimK", "AimL", "AimN", "AutoClickerC", "AutoClickerD",
-            "AutoClickerF", "AutoPotA", "AutoRespawnA", "BlinkA", "BlinkC", "CriticalsA", "CriticalsB",
+            "AimD", "AimE", "AimF", "AimG", "AimI", "AimK", "AimL", "AimN", "AutoClickerF",
+            "AutoPotA", "AutoRespawnA", "BlinkA", "BlinkC", "CriticalsA", "CriticalsB",
             "CriticalsE", "FakeLagB", "FastBowA", "FastEatA", "FastLadderA", "FlyA", "FlyB",
             "HitboxC", "KeepSprint", "KeepSprintA", "KeepSprintB", "KillAuraB", "KillAuraF", "KillAuraK",
             "KillAuraL", "KillAuraN", "KnockbackDelayA",

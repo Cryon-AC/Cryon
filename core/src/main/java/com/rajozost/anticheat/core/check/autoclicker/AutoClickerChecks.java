@@ -26,24 +26,29 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     static final int MAX_INTERVAL_TICKS = 20;
     /** Rate above the cap (clicks per second) at which a failed step gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT_CPS = 5.0D;
+    /** AutoClickerC: ticks of the burst window, and ticks after a failure before the next one. */
+    static final int BURST_TICKS = 10;
+    static final int BURST_COOLDOWN_TICKS = 5;
     /** AutoClickerB: click intervals judged at once, and how many new ones between two judgements. */
     static final int RHYTHM_INTERVALS = 300;
     static final int RHYTHM_STEP = 20;
     /** AutoClickerB: fewest 2-tick gaps followed by a 1- or 2-tick gap in the window for a judgement. */
     static final int RHYTHM_MIN_PAIRS = 40;
-    /** AutoClickerE and G: click intervals judged at once, and how many new ones between two judgements. */
+    /** AutoClickerD: click intervals judged at once, and how many new ones between two judgements. */
     static final int EVEN_INTERVALS = 100;
     static final int EVEN_STEP = 10;
     /**
-     * After a pause this long (ticks) AutoClickerE restarts its judgement step (window and run
+     * After a pause this long (ticks) AutoClickerD waits for {@link #EVEN_STEP} new intervals (a clicker turned off
+     * before the pause does not fail the next human clicks), AutoClickerE restarts its judgement step (window and run
      * are kept at 20 clicks/s or less), and AutoClickerH asks for server pauses only from this long before the click
      * after it. Every other window and run goes on.
      */
     static final int PAUSE_RESET_TICKS = 60;
     /** A pause this long (ticks) is a break between fights: a window over it needs a longer run of judgements. */
     static final int BREAK_TICKS = 600;
-    /** AutoClickerB: judgements in a row before a failure over a break (880 intervals). */
+    /** AutoClickerB and D: judgements in a row before a failure over a break (880 and 190 intervals). */
     static final int RHYTHM_LONG_RUN = 30;
+    static final int EVEN_LONG_RUN = 10;
     /**
      * Most skipped ticks a span of a 1.9+ client is taken to hold ({@link TickSpans#skippedBeforeTick}): it sends
      * its position at least every 20 ticks.
@@ -137,9 +142,12 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     private int lastClickFloor;
     private int intervalFloor;
     /**
-     * AutoClickerE and G: which window intervals of unknown length are in at their shortest, and the clock floor
+     * AutoClickerD and E/G: which window intervals of unknown length are in at their shortest, and the clock floor
      * before each interval's first click: the time since it bounds the ticks all of them may lack together.
      */
+    private final boolean[] oneTickUnknown = new boolean[EVEN_INTERVALS];
+    private int oneTickUnknownCount;
+    private final int[] evenFloor = new int[EVEN_INTERVALS];
     private final boolean[] tightUnknown = new boolean[EVEN_INTERVALS];
     private int tightUnknownCount;
     private int tightUnknownSum;
@@ -164,6 +172,16 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     private int rhythmRun;
     private int previousInterval = -1;
     private double minRhythmRatio = Double.NaN;
+
+    private final boolean[] oneTick = new boolean[EVEN_INTERVALS];
+    private int oneTickCount;
+    private long evenIntervals;
+    /** AutoClickerD: intervals since the last pause of {@link #PAUSE_RESET_TICKS}+; judged once the newest 10 are. */
+    private int evenSincePause;
+    private int maxOneTick;
+    /** AutoClickerD: {@link #evenIntervals} at the last break, and the failing judgements in a row. */
+    private long evenAtBreak;
+    private int evenRun;
 
     /**
      * This tick and the last click's have clicks {@link Clicks#clicksThisTick()} leaves out (on a block, right
@@ -241,9 +259,14 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     private long tightAtBreak;
     private int cleanTightRun;
 
+    private final int[] burst = new int[BURST_TICKS];
+    private int burstClicks;
+    private int maxBurstClicks;
+    private long nextBurstFail;
+
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_E,
-                CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
+        super(config, sink, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,
+                CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
                 CheckType.AUTOCLICKER_I, CheckType.AUTOCLICKER_J);
     }
 
@@ -352,7 +375,7 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
 
     /**
      * An interval known only to lie between {@code fewest} and {@code most} ticks ({@link #MAX_INTERVAL_TICKS} + 1 at
-     * most: maybe a pause). It breaks AutoClickerB's pairs, the E/G and J windows that hold it are not judged, and
+     * most: maybe a pause). It breaks AutoClickerB's pairs, the D, E/G and J windows that hold it are not judged, and
      * an AutoClickerH block is judged only if both its bounds take it in. O(1), no allocation.
      */
     private void unknownInterval(PlayerContext player, int fewest, int most) {
@@ -392,7 +415,7 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
         return (int) Math.max(0L, Math.min(EVEN_INTERVALS * (long) MAX_INTERVAL_TICKS, ticks));
     }
 
-    /** The rate windows (AutoClickerA) take {@code n} clicks for the current tick. */
+    /** The rate windows (AutoClickerA) and burst (AutoClickerC) take {@code n} clicks for the current tick. */
     private void count(PlayerContext player, int n) {
         int slot = (int) (ticks % WINDOW_TICKS);
         windowClicks += n - window[slot];
@@ -406,12 +429,14 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
         secondClicks += n;
         shortClicks += n;
         maxSecondClicks = Math.max(maxSecondClicks, secondClicks);
+        burst(player, n);
     }
 
     /** A pause of {@code pause} ticks since the last click (more than {@link #MAX_INTERVAL_TICKS}). */
     private void pause(long pause) {
         if (pause >= BREAK_TICKS) {
             rhythmAtBreak = rhythmIntervals;
+            evenAtBreak = evenIntervals;
             tightAtBreak = tightIntervals;
             shelfAtBreak = shelfIntervals;
             cleanBoundRun = 0;
@@ -419,6 +444,7 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
             boundBroken = true;
         }
         if (pause >= PAUSE_RESET_TICKS) {
+            evenSincePause = 0;
             // E keeps window and run at 20 clicks/s or less; only its step starts over (PAUSE_RESET_TICKS).
             tightSincePause = 0;
             tightAcrossPause = tightSum >= Math.min(tightIntervals, EVEN_INTERVALS);
@@ -451,6 +477,26 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
             }
         } else if (ticks % STEP_TICKS == 0) {
             pass(CheckType.AUTOCLICKER_A, s);
+        }
+    }
+
+    private void burst(PlayerContext player, int n) {
+        int slot = (int) (ticks % BURST_TICKS);
+        burstClicks += n - burst[slot];
+        burst[slot] = n;
+        maxBurstClicks = Math.max(maxBurstClicks, burstClicks);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_C);
+        if (!s.enabled) {
+            return;
+        }
+        double cps = burstClicks * 20.0D / BURST_TICKS;
+        if (cps > s.margin && ticks >= nextBurstFail) {
+            nextBurstFail = ticks + BURST_COOLDOWN_TICKS;
+            double weight = 1.0D + Math.min(1.0D, (cps - s.margin) / s.margin);
+            fail(player, CheckType.AUTOCLICKER_C, s, weight, cps - s.margin,
+                    String.format("%d clicks in %d ticks (%.0f clicks/s)", burstClicks, BURST_TICKS, cps));
+        } else if (cps <= s.margin) {
+            pass(CheckType.AUTOCLICKER_C, s);
         }
     }
 
@@ -499,10 +545,18 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     }
 
     /**
-     * One click interval within a series, in ticks (0..20); {@code unknown}: of unknown length, at its shortest (G
-     * counts it with the window's tick budget, {@link #windowBudget}; E, H and J leave it out).
+     * AutoClickerD and AutoClickerE: one click interval within a series, in ticks (0..20); {@code unknown}: of unknown
+     * length, at its shortest (D and G count it with the window's tick budget, {@link #windowBudget}; E, H and J leave
+     * it out).
      */
     private void even(PlayerContext player, int interval, boolean unknown) {
+        boolean one = interval == 1;
+        int slot = (int) (evenIntervals % EVEN_INTERVALS);
+        oneTickCount += (one ? 1 : 0) - (oneTick[slot] ? 1 : 0);
+        oneTick[slot] = one;
+        oneTickUnknownCount += (one && unknown ? 1 : 0) - (oneTickUnknown[slot] ? 1 : 0);
+        oneTickUnknown[slot] = one && unknown;
+        evenFloor[slot] = intervalFloor;
         int tightSlot = (int) (tightIntervals % EVEN_INTERVALS);
         if (tightIntervals >= EVEN_INTERVALS) {
             tightHistogram[tightWindow[tightSlot]]--;
@@ -533,6 +587,8 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
         }
         tightIntervals++;
         tightSincePause++;
+        evenIntervals++;
+        evenSincePause = Math.min(EVEN_STEP, evenSincePause + 1);
         if (tightIntervals >= EVEN_INTERVALS && tightIntervals % EVEN_STEP == 0) {
             steady(player);
         }
@@ -540,6 +596,41 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
         if (tightIntervals >= EVEN_INTERVALS && tightSincePause % EVEN_STEP == 0
                 && (tightAcrossPause || tightSincePause >= EVEN_INTERVALS) && tightUnknownCount == 0) {
             tight(player);
+        }
+        if (evenIntervals < EVEN_INTERVALS || evenIntervals % EVEN_STEP != 0 || evenSincePause < EVEN_STEP) {
+            return;
+        }
+        // Intervals of unknown length counted at 1 tick: as many of them as the window's skipped ticks allow may be
+        // longer.
+        int budget = oneTickUnknownCount > 0 ? windowBudget(evenFloor[(int) (evenIntervals % EVEN_INTERVALS)]) : 0;
+        int ones = oneTickCount - Math.min(budget, oneTickUnknownCount);
+        maxOneTick = Math.max(maxOneTick, ones);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_D);
+        if (!s.enabled) {
+            return;
+        }
+        // The newest EVEN_STEP intervals must be as even on their own: older ones only confirm it, so clicking that
+        // turned human stops failing at once instead of after the whole window has passed.
+        int recent = 0;
+        int recentUnknown = 0;
+        for (int k = 1; k <= EVEN_STEP; k++) {
+            int at = (int) ((evenIntervals - k) % EVEN_INTERVALS);
+            recent += oneTick[at] ? 1 : 0;
+            recentUnknown += oneTickUnknown[at] ? 1 : 0;
+        }
+        recent -= Math.min(budget, recentUnknown);
+        double share = (double) ones / EVEN_INTERVALS;
+        evenRun = share > s.margin && recent > s.margin * EVEN_STEP ? evenRun + 1 : 0;
+        if (evenRun > 0 && evenRun < EVEN_LONG_RUN && evenIntervals - evenAtBreak < EVEN_INTERVALS) {
+            return;
+        }
+        if (evenRun > 0) {
+            // Full weight at a click in every tick (share 1).
+            double weight = 1.0D + Math.min(1.0D, (share - s.margin) / Math.max(1e-9, 1.0D - s.margin));
+            fail(player, CheckType.AUTOCLICKER_D, s, weight, share - s.margin, String.format(
+                    "%d of the last %d click intervals exactly 1 tick", ones, EVEN_INTERVALS));
+        } else {
+            pass(CheckType.AUTOCLICKER_D, s);
         }
     }
 
@@ -861,6 +952,16 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     /** Most clicks in any 20 ticks. */
     public int maxSecondClicks() {
         return maxSecondClicks;
+    }
+
+    /** Most clicks in any {@link #BURST_TICKS} ticks. */
+    public int maxBurstClicks() {
+        return maxBurstClicks;
+    }
+
+    /** AutoClickerD: most 1-tick intervals among {@link #EVEN_INTERVALS} in a judged window (0 before the first). */
+    public int maxOneTickIntervals() {
+        return maxOneTick;
     }
 
     /**

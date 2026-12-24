@@ -19,7 +19,7 @@ an alert names it in brackets: `Reach (A)`, `Backtrack (BlinkG)`. `violations.lo
 | KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraM; AnchorAuraA; AutoBlockA, AutoBlockB; AutoToolB; BadPacketsG; CrystalAuraA; KnockbackDisplaceB, KnockbackDisplaceC |
 | Aim | Rotations made by an aimbot or aim assist instead of a mouse. | AimH, AimM, AimP; KillAuraD |
 | Wall | Hits through blocks or through another player. | WallA, WallB, WallC, WallD, WallE |
-| AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerB, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |
+| AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |
 | Velocity | Takes less knockback than the server sent, or takes it late. | VelocityE, VelocityG, VelocityI; KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
 | HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA; HitSelectA, HitSelectB; WTapA, WTapB, WTapD, WTapE |
 | Criticals | Critical hits without a real fall. | CriticalsC, CriticalsD |

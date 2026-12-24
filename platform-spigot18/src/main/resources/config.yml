@@ -110,7 +110,8 @@ rating:
 # history-half-life-days, at most history-cap).
 # Level = (suspicion - start) / (full - start). At full level the threshold goes `threshold` of the way down to 2.01
 # (two failures confirm, one never does), the decay loses `decay` of itself, and the margins of TimerA (to 15 ms,
-# never under the client's own frame) and AutoClickerA (19/s), the legit maxima measured on the corpus, tighten. A player with
+# never under the client's own frame),
+# AutoClickerA (19/s) and AutoClickerD (0.81), the legit maxima measured on the corpus, tighten. A player with
 # clean-sessions+ stored sessions and no confirmed flag starts clean-bonus later. Below `start` (a rating under 25 %,
 # every legit corpus trace) a player has exactly the configured settings.
 adaptive:

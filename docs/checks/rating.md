@@ -22,7 +22,7 @@ How sure the anticheat is that a player is cheating, 0-100 %. Staff only: shown 
 | Tier | Flag cap | Family cap | Checks |
 |---|---|---|---|
 | Proof | 95 % | 75 % | ReachA/B, HitboxA/B, KillAuraA, TimerA, PingSpoofA/B, BadPacketsA |
-| Validated | 80 % | 60 % | KillAuraD, TimerB, Backtrack, FakeLag, BlinkB/C/D, Velocity, AutoClickerA/B, KeepSprint, KnockbackDelay, FastBreakA |
+| Validated | 80 % | 60 % | KillAuraD, TimerB, Backtrack, FakeLag, BlinkB/C/D, Velocity, AutoClickerA/B/C, KeepSprint, KnockbackDelay, FastBreakA |
 | Test `[test]` | 40 % | 35 % | All others, and all new checks until traces have measured them (KillAuraE, BadPacketsB-H, WTap, AutoFish, BlockHit, Prediction, Phase, Wall, ...) |
 
 Severity: border 0.4, low 0.75, medium 0.9, high 1.0. Pattern checks in the test tier are never called "high".
@@ -65,7 +65,7 @@ lag-sensitive because bad Wi-Fi holds the server's packets in the same way (legi
   CorpusTest fails if a legit trace goes over 20 %.
 - Two validated families agree: KillAura 360/2 targets 96-97 %, Hitbox 2x 94 %.
 - One family alone: Reach 4.0 / Timer 2.0-10x / Hitbox 75 %, FakeLag/KeepSprint/FastBreak/KnockbackDelay 50-78 %,
-  Backtrack 34-66 %, Blink 10-75 %. Test checks alone (KnockbackDisplace, Wall) at most 35-42 %.
+  Backtrack 34-66 %, Blink 10-75 %. Test checks alone (KnockbackDisplace, AutoClickerD, Wall) at most 35-42 %.
 - Most certain single flags: Reach/Hitbox/Timer 95 %, Blink 68 %, Backtrack 16-58 %.
 - Timer speed: Vape 2.0 → 2.02x, Drip 5.0 → 5.04x, Vape 10 → 10.02x, Vape 1.01 → 1.03x.
 

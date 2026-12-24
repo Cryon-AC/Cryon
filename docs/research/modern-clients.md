@@ -42,7 +42,7 @@ Nothing was copied; Grim and ViaVersion are named in `CREDITS.md` already.
 |---|---|---|---|---|---|
 | 1.9 | No flying packet in an idle tick | Via's 50 ms filler or nothing (`simulate-pt`, `nms-player-ticking`) | Grim: `canSkipTicks()` for every 1.9+ client unless the *server* is 1.21.2+, so on a 1.8 server all 1.9+ clients are "skipping": +move threshold on the box, 3 look vectors, target interpolation at any step | `SkippedTicks`, `IdleSkips`, `TickGaps`: every attack judged with only the ticks that can have been skipped; Timer, Velocity on proven ticks | - |
 | 1.9 | Attack, then swing | `C02` then `C0A` | `PacketOrderB` | KillAuraA 1.9+ branch | - |
-| 1.9 | Attack cooldown | Via sets attack speed 20: no cooldown | - | Cooldown auras hit every tick: AutoClickerE/I | - |
+| 1.9 | Attack cooldown | Via sets attack speed 20: no cooldown | - | Cooldown auras hit every tick: AutoClickerD/E/I | - |
 | 1.9 | Pick border 0, sneak eye `1.62F - 0.08F`, box 1.65 sneaking | Unchanged; `change-1_9-hitbox` (off) makes the *server's* box 1.6 | `getPossibleEyeHeights` 1.62/1.54/0.4 | `Protocols.pickBorder`, `sneakEyeHeight` | G6 |
 | 1.9 | Off hand, shield | Off-hand use/interact cancelled, off-hand swing arrives as `C0A`; sword right click becomes a shield in the off hand up to 1.21.3 (`shield-blocking`, on) | `PacketOrderD`, `MultiActionsA/E` | AutoBlock, BlockHit, NoSlow off for 1.9+ | G8 |
 | 1.9 | Teleport confirm | Dropped; the following `C06` is the answer. Via 5.13.1: a mounted 1.21.2+ client's answer is written by Via as a `C04` at the target, its own reply dropped | `BadPacketsN` | 1.9+ teleport rules not yet (#261 part 7) | G9 |

@@ -12,9 +12,9 @@ config or a violation history that still names one is read without an error. How
 | AimI | hits on one spot of a moving target | AimM, KillAuraD, G |
 | AimK, AimL | whole mouse steps added once per tick (GCD fix, smoothing) | AimH, M |
 | AimG, AimN | a mouse step of its own in fights; even acceleration | AimH, M, P, KillAuraD (requires more testing) |
-| AutoClickerF | tight click windows over all sessions | AutoClickerA, B, E, G-J |
+| AutoClickerF | tight click windows over all sessions | AutoClickerA-E, G-J |
 | BlinkA, BlinkC | long uplink stalls (log only); holds of one length over 1 s | BlinkB, D, E, F |
-| FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerI) and the late answers to knockbacks (KnockbackDelayE) |
+| FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerD, I) and the late answers to knockbacks (KnockbackDelayE) |
 | LagScoreA | the lag checks added up | the lag checks themselves |
 | KnockbackDisplaceA | yaw flick in the hit's packet | KnockbackDisplaceB, C |
 | HitboxC | edge hits over time | HitboxA, B, MisplaceB (keeps its aim readings) |
@@ -39,7 +39,6 @@ config or a violation history that still names one is read without an error. How
 | KillAuraF (2026-12-24) | a turn in one tick that ends on the centre and stays | AimH, KillAuraD, G, I, KnockbackDisplaceB |
 | CriticalsA, B (2026-12-24) | a position too close to the last, or back at ground height, next to a hit | BadPacketsL (it drops the hit now), TimerA |
 | CriticalsE (2026-12-24) | a hit after a hop no key makes | PredictionA, on the hop itself |
-| AutoClickerC, D (2026-12-24) | 34 clicks/s for half a second; a click in nearly every tick | AutoClickerA, E, I (at most 1.3 s later) |
 | AutoPotA (2026-12-24) | a slot switch or drop after a use in one tick | PacketOrderC |
 | ShiftA | a cheat switched on mid-session | the checks on that cheat |
 
@@ -63,12 +62,15 @@ them. The 13 recordings only they caught hold no blocks, which PredictionA needs
 TimerC and KnockbackDelayA followed on the same measurement: no replay is lost. FakeLagC was tried too and stays: no
 replay is lost without it, but Vape's dynamic FakeLag is confirmed much later.
 
-The nine of 2026-12-24 were measured on 5,135 replays: every one they confirmed is confirmed without them, except
+The seven of 2026-12-24 were measured on 5,135 replays: every one they confirmed is confirmed without them, except
 `sim-tower-motion`, a scenario without blocks, which PredictionA cannot judge (`BridgeSimulationTest.motionTowerIsPredictionA`
 runs the same tower with them). BadPacketsL has one trace of a legit player it confirms: about 30 identical setbacks
 in a row while stuck in a block, where BadPacketsD already dropped hits.
 
-Seven more were on the list and stay, because each is the only one that catches an attack. The measurement could not
+AutoClickerC and D were on the list of 2026-12-24 too and stay: without C drag clicks get more room in the red team, and
+without D a clicker that picks whole tick gaps.
+
+Seven more were on the list of 2026-12-22 and stay, because each is the only one that catches an attack. The measurement could not
 see them: BacktrackB and FakeLagA need calm time before the fight, which most recordings lack (`CorpusTest` adds it), and
 the others had no row in the simulator; they have one now.
 

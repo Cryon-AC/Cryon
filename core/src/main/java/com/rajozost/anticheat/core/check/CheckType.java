@@ -213,6 +213,21 @@ public enum CheckType {
             "Clicks spread by a program: long pauses never come in pairs.",
             Rule.of(2.5D, 0.5D, 0.10D).validated().mitigates().bans().statistical()),
     /**
+     * AutoClickerC judges every tick, failing at most every 5 ticks: margin is the highest click rate over the last
+     * half second that passes (34: 17 clicks; legit corpus at most 14, 16 with a light clicker), and decay is per
+     * passed tick.
+     */
+    AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second",
+            "Clicks far faster than a human for half a second.",
+            Rule.of(2.5D, 0.05D, 34.0D).validated().clearAt(5.0D)),
+    /**
+     * AutoClickerD judges every 10 click intervals, so decay is per judgement, and margin is the highest share of
+     * exactly 1-tick intervals among the last 100 that passes (legit corpus at most 0.80).
+     */
+    AUTOCLICKER_D("AutoClicker", "D", "clicks in every tick, too evenly for a hand",
+            "Clicks in almost every tick: too even for a hand.",
+            Rule.of(2.5D, 0.25D, 0.83D).bans()),
+    /**
      * 12.5+ clicks per second where every one of 100 click intervals is one of the two whole ticks around the mean,
      * for 5 judgements in a row (140 intervals): a hand that fast adds a double click or a longer gap.
      *

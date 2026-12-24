@@ -27,7 +27,7 @@ public final class StrictnessPolicy {
     /**
      * Margins that tighten (index = {@link CheckType#ordinal()}, NaN = unchanged): the value at full strictness, the
      * most extreme value measured on legit traces (docs/checks): AutoClickerA 19 clicks/s
-     * (autoclicker.md: legit max 18.6 over 5 s). TimerA 15 ms (0 legit
+     * (autoclicker.md: legit max 18.6 over 5 s), AutoClickerD 0.81 (legit corpus at most 0.80). TimerA 15 ms (0 legit
      * failures on the corpus); the check itself never goes under the client's own frame, up to a tick (timer.md).
      */
     static final double[] TIGHT = tightMargins();
@@ -101,6 +101,7 @@ public final class StrictnessPolicy {
         java.util.Arrays.fill(t, Double.NaN);
         t[CheckType.TIMER_A.ordinal()] = 15.0D;
         t[CheckType.AUTOCLICKER_A.ordinal()] = 19.0D;
+        t[CheckType.AUTOCLICKER_D.ordinal()] = 0.81D;
         return t;
     }
 }

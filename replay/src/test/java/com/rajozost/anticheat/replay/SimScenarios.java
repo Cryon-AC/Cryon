@@ -362,7 +362,7 @@ final class SimScenarios {
         s.add(network("sim-timer-1.03", "cheat", "TimerA", "client ticks 3 % fast", 30, c -> c.timerSpeed = 1.03D));
         s.add(network("sim-timer-1.1", "cheat", "TimerA", "client ticks 10 % fast", 31, c -> c.timerSpeed = 1.1D));
         s.add(network("sim-timer-0.8", "cheat", "TimerB", "client ticks 20 % slow", 32, c -> c.timerSpeed = 0.8D));
-        s.add(network("sim-autoclicker-20cps", "cheat", "AutoClickerE,AutoClickerI", "an attack every tick while fighting", 33,
+        s.add(network("sim-autoclicker-20cps", "cheat", "AutoClickerD", "an attack every tick while fighting", 33,
                 c -> c.attackChance = 1.0D));
 
         // Bypass modes of open-source clients (LiquidBounce nextgen, FDPClient; read, not copied), defaults unless named.

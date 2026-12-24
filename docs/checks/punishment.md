@@ -22,7 +22,7 @@ KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 
 **Only alert and log until real traces have proven them** (from 2026-12-23): rules that judge a pattern, a rate or timing
 and still say "Requires more testing" in `STATUS.md`: KillAuraD, KillAuraG, KillAuraI, KillAuraM, InventoryWalkA,
-CriticalsC, CriticalsD, BadPacketsB, BlinkG, PingSpoofC and AutoClickerG. By default they cancel no hits,
+CriticalsC, CriticalsD, BadPacketsB, BlinkG, PingSpoofC, AutoClickerC and AutoClickerG. By default they cancel no hits,
 set nobody back and count towards no ban. Rules that prove something a client cannot do (PredictionA, Reach, Phase,
 packet order) still act. `mitigate: true` lets one act (InventoryWalkA: setback, the others: cancelled hits). An older
 config.yml that still holds the old defaults for them is updated once at start. A rule that proves itself gets
