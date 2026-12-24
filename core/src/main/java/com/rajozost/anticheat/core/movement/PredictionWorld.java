@@ -34,6 +34,11 @@ public interface PredictionWorld extends BlockStates {
         return UNKNOWN;
     }
 
+    /** Where the server has the player ({@code out}: x, y, z); false if that is not known here. Main thread. */
+    default boolean serverAt(double[] out) {
+        return false;
+    }
+
     /**
      * Where the client may have put its player back to since its last tick without a teleport of the server's
      * ({@code ClientBlocks.returns}): three numbers each into {@code out}; returns how many.

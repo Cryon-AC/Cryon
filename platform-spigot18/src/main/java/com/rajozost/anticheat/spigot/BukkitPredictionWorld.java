@@ -494,6 +494,15 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     }
 
     @Override
+    public boolean serverAt(double[] out) {
+        Location l = player.getLocation(here);
+        out[0] = l.getX();
+        out[1] = l.getY();
+        out[2] = l.getZ();
+        return true;
+    }
+
+    @Override
     public boolean ultraWarm() {
         return world.getEnvironment() == org.bukkit.World.Environment.NETHER;
     }

@@ -161,6 +161,10 @@ more evidence until then. Mitigation (cancelled hits, setback) runs as normal wh
   never reached there. It mattered on lines whose answer takes over 2 s, where PredictionA lets its first target go: the
   next failure, on the far side of a wall, became a target there. Such a setback goes to the safe position. Live
   (`LagPhaseSlow1-3`, a 3 s line): 5 of 16 Phase bots stood past their wall before, 0 of 17 since.
+  From 2026-12-23 also where the server's player could not get to the target (`ServerBlocks.between`: a block the server
+  holds is in the way on the straight line and on both ways round it): the teleport that keeps it out may not be written
+  yet when the client's next moves come. Simulated (`SlowLineWallTest`: the 1.8.8 server's own check, a 3 s line, the
+  main thread stopped for up to 5 s now and then): 32 of 200 minutes ended past the wall before, 0 of 200 since.
 - Loop limit (`mitigation.setback-loop`, `SetbackGovernor`): at most `max-unanswered` (3) setbacks the client has not
   processed within `window-seconds` (5); then none until it processes a teleport (any, also a server one), logged at
   most once a minute. Processed = answered, or passed: the client answered the transaction after it without the
