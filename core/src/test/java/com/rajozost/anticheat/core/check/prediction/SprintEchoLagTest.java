@@ -82,7 +82,7 @@ class SprintEchoLagTest {
         private boolean flagsDirty;
         private boolean attrDirty;
 
-        /** Moves with the sprint modifier while it reports the stop after its hits (KeepSprint hiding from SprintA). */
+        /** Moves with the sprint modifier while it reports the stop after its hits (KeepSprint). */
         private boolean keepModifier;
         /** The share of its sideways motion the client keeps in a sprinting hit. */
         private double kept = 0.6D;

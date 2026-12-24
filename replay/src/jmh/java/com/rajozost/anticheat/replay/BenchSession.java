@@ -41,7 +41,6 @@ import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
@@ -51,7 +50,6 @@ import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
-import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -128,7 +126,6 @@ final class BenchSession {
         PhaseChecks phase = new PhaseChecks(CFG, out);
         PredictionChecks prediction = new PredictionChecks(CFG, out);
         CrasherChecks crasher = new CrasherChecks(CFG, out);
-        SprintChecks sprint = new SprintChecks(CFG, out);
         Object[] rest = {
                 new TickBaseChecks(CFG, out),
                 new BacktrackWaitChecks(CFG, out),
@@ -163,7 +160,6 @@ final class BenchSession {
                 new AutoPotChecks(CFG, out),
                 new RefillChecks(CFG, out),
                 new FastBowChecks(CFG, out),
-                new TowerChecks(CFG, out),
                 new HorseJumpChecks(CFG, out),
                 new AntiFireballChecks(CFG, out),
                 new WTapChecks(CFG, out),
@@ -173,7 +169,6 @@ final class BenchSession {
                 new JumpChecks(CFG, out),
                 new InventoryWalkChecks(CFG, out),
                 new ModernRefillChecks(CFG, out),
-                sprint,
         };
         for (Object[] group : new Object[][] {all, rest}) {
             for (Object c : group) {
@@ -186,7 +181,6 @@ final class BenchSession {
         boolean pr = keep.test(prediction);
         boolean w = keep.test(walls);
         boolean in = keep.test(interact);
-        boolean sp = keep.test(sprint);
         {
             // Always installed, so the test's block world (it allocates as it grows) costs the same in every family
             // and "none" subtracts it.
@@ -198,9 +192,6 @@ final class BenchSession {
                     world.position(p.self().x(), p.self().y(), p.self().z(), p.self().onGround());
                 }
                 wallView.at(nanos);
-                if (sp) {
-                    sprint.drain(view);
-                }
                 if (ph && phase.hasQueued()) {
                     phase.drain(wallView, false);
                 }

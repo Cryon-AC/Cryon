@@ -11,7 +11,6 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
@@ -133,7 +132,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     private double maxPassed;
     /**
      * The drained tick may have moved flying ({@link ClientFlight#mayFly}, the client's own {@code isFlying}): the
-     * fall, CriticalsE and KillAuraH skip it. Being allowed to fly is no exemption (a double-jump hub walks like any
+     * fall and KillAuraH skip it. Being allowed to fly is no exemption (a double-jump hub walks like any
      * other place); the checks that read the prediction judge flying ticks with the flight physics.
      */
     boolean mayFly;
@@ -147,8 +146,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     /** KillAuraH: this tick is within {@link #FIGHT_TICKS} of an attack. */
     boolean fight;
     private final MoveFixTracker moveFix = new MoveFixTracker();
-    /** CriticalsE (main thread): critical hits after hops the prediction proves no 1.8.9 input makes. */
-    private final CriticalsHop hop = new CriticalsHop();
     private final SubCheck killAuraH = new SubCheck(CheckType.KILLAURA_H);
     /** Most one-tick simulations one predicted tick took. */
     private long maxSimulations;
@@ -197,8 +194,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     public static boolean judges(CheckType type) {
         return type == CheckType.PREDICTION_A || type == CheckType.KILLAURA_H
                 || type == CheckType.GROUNDSPOOF_A
-                || type == CheckType.GROUNDSPOOF_B
-                || type == CheckType.CRITICALS_E;
+                || type == CheckType.GROUNDSPOOF_B;
     }
 
     // ---- network thread ---------------------------------------------------------------------------------------------
@@ -534,7 +530,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         CheckSettings groundB = config.get().get(CheckType.GROUNDSPOOF_B);
         boolean ground = groundA.enabled || groundB.enabled;
         CheckSettings fix = config.get().get(CheckType.KILLAURA_H);
-        CheckSettings critE = config.get().get(CheckType.CRITICALS_E);
         if (modern) {
             // The fight's move fix reads 1.8.9 rules the version branches do not have yet.
             fix = OFF;
@@ -546,7 +541,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         }
         while (next(world)) {
             setback.tick();
-            if (!s.enabled && !ground && !fix.enabled && !critE.enabled) {
+            if (!s.enabled && !ground && !fix.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -557,11 +552,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             }
             if (ground) {
                 this.ground.tick(world, groundA, groundB);
-            }
-            if (mayFly) {
-                hop.reset();
-            } else if (critE.enabled) {
-                hop.tick(predictor, tick, critE, sink, uuid, name, pingNanos);
             }
             if (s.enabled) {
                 judge(s, rule);
@@ -701,10 +691,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     /** KillAuraH: most fitting key changes among any 16 in a row so far, and fitting/all key changes. */
     public MoveFixTracker moveFix() {
         return moveFix;
-    }
-
-    public CriticalsHop criticalsHop() {
-        return hop;
     }
 
     /**
@@ -912,6 +898,5 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         each.accept(killAuraH);
         each.accept(ground.groundA);
         each.accept(ground.groundB);
-        hop.rules(each);
     }
 }

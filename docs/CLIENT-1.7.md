@@ -11,7 +11,7 @@ The protocol is known at join (`Session`, PacketEvents' client version), passed 
 written as the first record of every trace (record 63), so `PlayerContext.legacyClient()` holds for the whole session
 and its replays.
 
-## Movement (PredictionA with its input rules, GroundSpoof, KillAuraH, CriticalsE)
+## Movement (PredictionA with its input rules, GroundSpoof, KillAuraH)
 
 `PredictionChecks` predicts a 1.7 client in `LegacyBlocks`, a view of the server's world as the client sees it:
 

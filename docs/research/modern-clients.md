@@ -155,7 +155,7 @@ from a screen.
 | CrystalAura: hits and places when it sees the crystal come or go, random delay or not | None; a hand cannot answer within 2 ticks | CrystalAuraA | Needs a modern server (#335) |
 | CrystalAura: aims at the exact middle of every crystal, whatever its delays | None; a hand's look spreads by degrees | CrystalAuraA | Needs a modern server (#335) |
 | CrystalAura, AnchorAura, Surround, AutoTrap, packet mining: block clicks with a made-up point, hand or number | The point is on the look's ray to a float's last digit, the off hand follows the main hand, predictions count up by one | InteractF | Needs a modern server (#335) |
-| CrystalAura: turns onto the crystal's centre in one tick | None; a hand's flick takes several ticks | KillAuraF | Crystals in the End (2026-12-22) |
+| CrystalAura: turns onto the crystal's centre in one tick | None; a hand's flick takes several ticks | KillAuraG | Crystals in the End (2026-12-22) |
 | AnchorAura, BedAura: place, charge and set off in one tick | One block picked per tick, no slot change between two clicks | FastPlaceB, PacketOrderC | Yes (#304, 2026-12-22); beds explode in the Nether and End |
 | AnchorAura, BedAura: one click per tick | Look, reach and line of sight to each block | ScaffoldB/C, InteractA, FastPlaceA | Yes (#303, #304) |
 | AnchorAura: place, charge and set off within 2 ticks, or always the same ticks apart | None; two hands need 3 ticks and are not that regular | AnchorAuraA | Needs a modern server (#335) |
@@ -219,8 +219,8 @@ Owners: "1.9+ thread" = the `team-1` thread of #261 (every family on 1.9+), "tea
 - **G7. 1.21.2+ key state.** ViaVersion drops `PLAYER_INPUT` on a 1.8 backend. Read before ViaVersion's decoder, it
   gives PredictionA, Sprint, NoSlow and InventoryWalk the exact keys of 1.21.2+ clients, more than Grim has on a 1.8
   server. Done 2026-12-22 as data (`ViaInputTap` in front of `via-decoder`, `clientInput`, trace record 73,
-  `KeyInput.inputKeys()`, `docs/CLIENT-1.9.md`). The 1.21.2+ branches of JumpA, InventoryWalkC and SprintA use
-  them (2026-12-22, `checks/jump.md`, `checks/inventory.md`, `checks/sprint.md`). Open: PredictionA (team-4), NoSlow
+  `KeyInput.inputKeys()`, `docs/CLIENT-1.9.md`). The 1.21.2+ branches of JumpA and InventoryWalkC use
+  them (2026-12-22, `checks/jump.md`, `checks/inventory.md`). Open: PredictionA (team-4), NoSlow
   and KeepSprint (need the 1.9+ movement engine).
 - **G8. Facts for the families still off**, per #261 part: AutoBlock/BlockHit/NoSlow (shield in the off hand up to
   1.21.3, sword consumable on 1.21.4, `blocks_attacks` from 1.21.5, `no-delay-shield-blocking`), inventory families

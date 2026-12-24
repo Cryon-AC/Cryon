@@ -14,7 +14,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** AutoPotA/B on hand-written tick sequences. */
+/** AutoPotB on hand-written tick sequences. */
 class AutoPotChecksTest {
 
     private static final long MS = 1_000_000L;
@@ -63,35 +63,6 @@ class AutoPotChecksTest {
             tick();
         }
         assertTrue(raised.isEmpty(), raised.toString());
-        assertEquals(60, checks.ticksJudged());
-    }
-
-    @Test
-    void switchBackAfterUseInOneTickFailsAndSecondIsConfirmed() {
-        for (int i = 0; i < 2; i++) {
-            ctx.clientHeldItemChange(t, 3);
-            ctx.clientBlockPlace(t, USE_ITEM_FACE);
-            ctx.clientHeldItemChange(t, 0);
-            tick();
-            assertEquals(i + 1, checks.failures(CheckType.AUTOPOT_A));
-            assertEquals(i, count(CheckType.AUTOPOT_A), raised.toString());
-        }
-    }
-
-    @Test
-    void dropAfterUseInOneTickFails() {
-        ctx.clientBlockPlace(t, USE_ITEM_FACE);
-        ctx.clientDigging(t, ConnectionEvents.DIG_DROP_ITEM);
-        tick();
-        assertEquals(1, checks.failures(CheckType.AUTOPOT_A), raised.toString());
-    }
-
-    @Test
-    void switchAfterAttackInOneTickFails() {
-        ctx.clientAttack(t, 7);
-        ctx.clientHeldItemChange(t, 4);
-        tick();
-        assertEquals(1, checks.failures(CheckType.AUTOPOT_A), raised.toString());
     }
 
     @Test

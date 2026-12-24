@@ -54,8 +54,7 @@ class CrystalPvpTest {
     /** The obsidian the crystals stand on, in the floor at y 63. */
     private static final int[][] BASES = {{3, 0}, {-3, 0}, {0, 3}, {1, -3}};
     /** Checks that count what a hand does by chance now and then: only a confirmed flag is one. */
-    private static final Set<CheckType> CHANCE = EnumSet.of(CheckType.KILLAURA_F,
-            CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_I);
+    private static final Set<CheckType> CHANCE = EnumSet.of(CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_I);
     /** Hotbar: a sword, two stacks of crystals, food. */
     private static final int SWORD = 0;
     private static final int SLOTS = 3;

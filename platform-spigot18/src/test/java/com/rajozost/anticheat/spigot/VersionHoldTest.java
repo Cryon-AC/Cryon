@@ -74,17 +74,16 @@ class VersionHoldTest {
         assertFalse(hold.admit(v(CheckType.REACH_A), now));
         assertTrue(hold.admit(v(CheckType.PREDICTION_A), now));
         // The movement families too.
-        assertTrue(hold.admit(v(CheckType.SPRINT_A), now));
+        assertTrue(hold.admit(v(CheckType.JUMP_A), now));
         assertTrue(hold.admit(v(CheckType.PHASE_A), now));
-        assertTrue(hold.admit(v(CheckType.CRITICALS_A), now));
+        assertTrue(hold.admit(v(CheckType.CRITICALS_D), now));
         // LateViaCombat has instances of its own for these.
-        assertFalse(hold.admit(v(CheckType.KILLAURA_F), now));
+        assertFalse(hold.admit(v(CheckType.KILLAURA_G), now));
         assertFalse(hold.admit(v(CheckType.AUTOCLICKER_A), now));
         assertTrue(hold.admit(v(CheckType.CRASHER_A), now));
         assertTrue(hold.admit(v(CheckType.CLIENT_E), now));
-        // Scaffold, Tower and FastPlace from #303.
+        // Scaffold and FastPlace from #303.
         assertTrue(hold.admit(v(CheckType.SCAFFOLD_B), now));
-        assertTrue(hold.admit(v(CheckType.TOWER_A), now));
         assertTrue(hold.admit(v(CheckType.FASTPLACE_B), now));
         // Interact, FastBreak, AutoTool and Nuker too, and Wall.
         assertTrue(hold.admit(v(CheckType.INTERACT_B), now));

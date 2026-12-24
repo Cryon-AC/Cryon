@@ -16,13 +16,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A switch aura over two players (red team, 2026-12-20): KillAuraM needs three players, so it does not
  * see it. What catches it is the rotation: a silent or visible snap onto each target in turn (KillAuraG
- * for one or two ticks per target, KillAuraF from about four), with or without rounding to mouse steps, 25-70 degrees
+ * for one or two ticks per target, AimH for longer), with or without rounding to mouse steps, 25-70 degrees
  * apart. A smoothed switch is AimM's.
  */
 class SwitchAuraTest {
 
-    private static final CheckType[] SWITCH_CHECKS = {CheckType.KILLAURA_F, CheckType.KILLAURA_G,
-            CheckType.KILLAURA_M};
+    private static final CheckType[] SWITCH_CHECKS = {CheckType.KILLAURA_G, CheckType.KILLAURA_M, CheckType.AIM_H};
 
     private static Map<CheckType, Integer> confirmed(Profile p, long seed) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");

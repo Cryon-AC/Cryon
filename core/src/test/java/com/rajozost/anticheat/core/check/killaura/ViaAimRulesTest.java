@@ -67,16 +67,6 @@ class ViaAimRulesTest {
             return checks.failures(type);
         }
 
-        /** A flick in one frame onto the centre, attacked in its tick; {@code after}: the next tick's yaw. */
-        private void snap(float after) {
-            tick(0.0F);
-            attack();
-            tick(ON_TARGET);
-            tick(after);
-            tick(0.0F);
-            tick(0.0F);
-        }
-
         /** A jump of 63 degrees onto the target attacked in its tick, held for {@code held} ticks, then back. */
         private void silent(float... held) {
             tick(-30.0F);
@@ -88,33 +78,6 @@ class ViaAimRulesTest {
             }
             tick(-30.5F);
             tick(-30.5F);
-        }
-    }
-
-    @Test
-    void oneFrameSnapOfA111ClientIsNotJudged() {
-        for (int protocol : new int[]{Protocols.V1_11, 767}) {
-            Client c = new Client(protocol);
-            c.snap(ON_TARGET);
-            c.snap(ON_TARGET);
-            assertEquals(0, c.failures(CheckType.KILLAURA_F), protocol + ": " + c.raised);
-            // Judged: only the turns away (passes); the snaps are one frame (its other tick did not turn).
-            assertEquals(2, c.checks.judged(CheckType.KILLAURA_F), protocol + ": " + c.raised);
-            // The same snap whose next tick turns a little: an aura re-aiming, judged as on 1.8.9.
-            c.snap(ON_TARGET + 0.05F);
-            c.snap(ON_TARGET + 0.05F);
-            assertEquals(2, c.failures(CheckType.KILLAURA_F), protocol + ": " + c.raised);
-        }
-    }
-
-    @Test
-    void oneFrameSnapOfA18ClientIsJudged() {
-        // 1.8.9 and 1.9-1.10 pick with the yaw of the tick before: the click in the snap tick cannot hit by hand.
-        for (int protocol : new int[]{Protocols.V1_8, Protocols.V1_9}) {
-            Client c = new Client(protocol);
-            c.snap(ON_TARGET);
-            c.snap(ON_TARGET);
-            assertEquals(2, c.failures(CheckType.KILLAURA_F), protocol + ": " + c.raised);
         }
     }
 

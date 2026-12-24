@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core.check.autopot;
 
-import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
@@ -15,12 +14,11 @@ import com.rajozost.anticheat.core.version.TickSpans;
 import java.util.function.Supplier;
 
 /**
- * Silent slot switches and rotations around an item use, exact per client tick. Measurements and the client's order of
+ * Silent rotations around an item use and heals timed to the damage, exact per client tick. Measurements and the client's order of
  * keys, uses and slot packets: {@code docs/checks/autopot.md}.
  */
 public final class AutoPotChecks extends CheckFamily implements PlayerContext.FlagListener,
-        PlayerContext.PlaceListener, PlayerContext.DigListener, PlayerContext.TickListener,
-        PlayerContext.HealthListener, PlayerContext.UseRotationListener {
+        PlayerContext.TickListener, PlayerContext.HealthListener, PlayerContext.UseRotationListener {
 
     static final float MIN_JUMP_DEGREES = 20.0F;
     /** AutoPotB, 1.17+: ticks after a server rotation a use is not judged (the client may still load chunks). */
@@ -45,19 +43,9 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     /** AutoPotC: the share is judged every this many heals of all sessions. */
     static final long LONG_TERM_STEP = 10;
 
-    private final SubCheck order = sub(CheckType.AUTOPOT_A);
     private final SubCheck rotation = sub(CheckType.AUTOPOT_B);
     private final SubCheck reaction = sub(CheckType.AUTOPOT_C);
     private final TickSpans spans = new TickSpans();
-
-    private static final String[] USES = {null, "attack", "item use", "block click"};
-    private static final String[] AFTERS = {null, "slot change", "item drop", "stack drop"};
-
-    // AutoPotA: the first use or attack of this tick (index into USES), and what came after it (AFTERS).
-    private int usedThisTick;
-    private int afterUse;
-    private int afterSlot = -1;
-    private long ticksJudged;
 
     // AutoPotB: rotations of the last two ticks and whether an item use followed the last one.
     private boolean have0;
@@ -100,45 +88,18 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     private volatile long priorReflexHeals;
 
     public AutoPotChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C);
+        super(config, sink, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C);
     }
 
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
-        if (cause == PlayerContext.FlagCause.ATTACK) {
-            used(1);
-        } else if (cause == PlayerContext.FlagCause.USE_ITEM) {
-            used(2);
+        if (cause == PlayerContext.FlagCause.USE_ITEM) {
             useAfterLast = true;
             useWithRotation(player);
             if (heal(player.hand().usedItemId(), player.hand().usedItemData())) {
                 healed(player);
             }
-        } else if (cause == PlayerContext.FlagCause.HELD_ITEM) {
-            if (after(1)) {
-                afterSlot = player.hand().heldSlot();
-            }
         }
-    }
-
-    @Override
-    public void onBlockPlace(PlayerContext player, int face, long nanos) {
-        used(3);
-    }
-
-    @Override
-    public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
-    }
-
-    @Override
-    public void onDig(PlayerContext player, int action, long nanos) {
-        if (action == ConnectionEvents.DIG_DROP_ITEM || action == ConnectionEvents.DIG_DROP_STACK) {
-            after(action == ConnectionEvents.DIG_DROP_STACK ? 3 : 2);
-        }
-    }
-
-    @Override
-    public void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
     }
 
     // ---- AutoPotB, 1.17+: the use's own rotation -------------------------------------------------------------------
@@ -198,20 +159,6 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
                     + " tick ended at %.1f/%.1f (%.2f degrees away)", useYaw, usePitch, yaw, pitch,
                     distance(useYaw, usePitch, yaw, pitch)));
         }
-    }
-
-    private void used(int what) {
-        if (usedThisTick == 0) {
-            usedThisTick = what;
-        }
-    }
-
-    private boolean after(int what) {
-        if (usedThisTick != 0 && afterUse == 0) {
-            afterUse = what;
-            return true;
-        }
-        return false;
     }
 
     // ---- AutoPotC: heal reaction over all sessions ------------------------------------------------------------------
@@ -297,29 +244,7 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
         boolean oneTick = spans.next(player);
         boolean skip = player.camera().cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.CREATIVE)
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR);
-        judgeOrder(player, skip || !oneTick);
         judgeRotation(player, skip, oneTick);
-    }
-
-    private void judgeOrder(PlayerContext player, boolean skip) {
-        int used = usedThisTick;
-        int after = afterUse;
-        usedThisTick = 0;
-        afterUse = 0;
-        if (used == 0 || skip) {
-            return;
-        }
-        CheckSettings s = settings(CheckType.AUTOPOT_A);
-        if (!s.enabled) {
-            return;
-        }
-        ticksJudged++;
-        if (after != 0) {
-            order.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, AFTERS[after] + (after == 1 ? " to " + afterSlot : "")
-                    + " after an " + USES[used] + " in the same tick");
-        } else {
-            order.pass(s);
-        }
     }
 
     private void judgeRotation(PlayerContext player, boolean skip, boolean oneTick) {
@@ -366,11 +291,6 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
-
-    /** Ticks with a use or attack judged by AutoPotA. */
-    public long ticksJudged() {
-        return ticksJudged;
-    }
 
     /** Item uses judged by AutoPotB. */
     public long usesJudged() {

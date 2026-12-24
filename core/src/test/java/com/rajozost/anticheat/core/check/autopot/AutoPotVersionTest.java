@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * AutoPotA-C for clients that skip idle ticks (1.9-1.21.1): spans that may hold several ticks. AutoPotB for 1.17+
+ * AutoPotB and C for clients that skip idle ticks (1.9-1.21.1): spans that may hold several ticks. AutoPotB for 1.17+
  * clients, whose uses carry their own rotation.
  */
 class AutoPotVersionTest {
@@ -71,24 +71,6 @@ class AutoPotVersionTest {
 
     private long failures(CheckType type) {
         return raised.stream().filter(v -> v.check == type).count();
-    }
-
-    @Test
-    void nextTicksSlotInALongerSpanIsNotJudgedA() {
-        join(340);
-        use();
-        // The use's tick moved nothing and sent no flying packet; the next tick's slot change shares the span.
-        t += 50 * MS;
-        ctx.clientHeldItemChange(t, 3);
-        yaw += 1F;
-        tick();
-        assertEquals(0, failures(CheckType.AUTOPOT_A));
-        regular();
-        use();
-        ctx.clientHeldItemChange(t, 0);
-        yaw += 1F;
-        tick();
-        assertEquals(1, failures(CheckType.AUTOPOT_A));
     }
 
     @Test

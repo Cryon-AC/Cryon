@@ -5,7 +5,6 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
-import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -50,7 +49,6 @@ class SkippedTickAttackTest {
     private final FastBreakChecks fastBreak = new FastBreakChecks(() -> config, raised::add);
     private final FastPlaceChecks fastPlace = new FastPlaceChecks(() -> config, raised::add);
     private final NukerChecks nuker = new NukerChecks(() -> config, raised::add);
-    private final TowerChecks tower = new TowerChecks(() -> config, raised::add);
 
     /** Client time of the running tick, and the time its packets arrive. */
     private long time = 1_000_000_000L;
@@ -65,7 +63,6 @@ class SkippedTickAttackTest {
         ctx.addListeners(fastBreak);
         ctx.addListeners(nuker);
         ctx.addListeners(fastPlace);
-        ctx.addListeners(tower);
         ctx.clientVersion(0L, 340);
         nanos = time + DELAY;
         ctx.clientFlying(nanos, true, 0.5D, y, 0.5D, true, 0, 0, true);
@@ -308,43 +305,5 @@ class SkippedTickAttackTest {
         }
         assertTrue(fastPlace.failures(CheckType.FASTPLACE_C) >= 60, how + ": "
                 + fastPlace.failures(CheckType.FASTPLACE_C));
-    }
-
-    /** A block under the player every {@code period} ticks. */
-    private void towerUp(Packets how, int levels, int period) {
-        for (int level = 0; level < levels; level++) {
-            for (int k = 1; k <= period; k++) {
-                y += 1.0D / period;
-                boolean last = k == period;
-                int below = 63 + level;
-                double feet = y;
-                tick(how, () -> {
-                    if (last) {
-                        y = Math.max(feet, below + 2.0D);
-                    }
-                });
-            }
-            int below = 63 + level;
-            place(0, below, 0);
-        }
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = Packets.class, names = {"ALL", "LEAVES_OUT", "FILLED", "PAIRS"})
-    void fastTower(Packets how) {
-        join();
-        y = 64.0D;
-        towerUp(how, 30, 4);
-        assertTrue(tower.failures() >= 18, how + ": " + tower.failures());
-    }
-
-    /** One tick per level faster than jumping: only a longer run shows it. */
-    @ParameterizedTest
-    @EnumSource(value = Packets.class, names = {"ALL", "LEAVES_OUT", "FILLED", "PAIRS"})
-    void slightlyFastTower(Packets how) {
-        join();
-        y = 64.0D;
-        towerUp(how, 60, 7);
-        assertTrue(tower.failures() >= 20, how + ": " + tower.failures());
     }
 }

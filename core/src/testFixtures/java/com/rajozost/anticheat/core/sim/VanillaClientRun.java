@@ -9,7 +9,6 @@ import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
@@ -127,12 +126,9 @@ public final class VanillaClientRun implements VanillaClient.Output {
         player.addListeners(new TimerChecks(() -> config, sink));
         player.addListeners(velocity);
         player.addListeners(new BadPacketsChecks(() -> config, sink));
-        SprintChecks sprint = null;
         if (Protocols.playerInputPacketId(protocol) >= 0) {
-            sprint = new SprintChecks(() -> config, sink);
             player.addListeners(new JumpChecks(() -> config, sink));
             player.addListeners(new InventoryWalkChecks(() -> config, sink));
-            player.addListeners(sprint);
         }
         player.addTickListener(phase);
         player.addListeners(prediction);
@@ -140,12 +136,8 @@ public final class VanillaClientRun implements VanillaClient.Output {
             int state = arena.state(x, y, z);
             return state < PredictionWorld.OR_AIR && BlockShapes.fullCube(state >>> 4);
         };
-        SprintChecks sprinting = sprint;
         player.addTickListener((p, nanos) -> {
             long before = prediction.judged();
-            if (sprinting != null) {
-                sprinting.drain(arena);
-            }
             phase.drain(walls, arena, false);
             prediction.drain(arena);
             if (inLiquid()) {

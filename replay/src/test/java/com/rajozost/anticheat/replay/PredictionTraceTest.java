@@ -103,10 +103,6 @@ class PredictionTraceTest {
         System.out.println(String.format("MFIX %-52s %-6s key changes %5d fit %5d most of 16 %2d failed %3d flags %3d",
                 name, label, prediction.moveFix().changes(), prediction.moveFix().fits(),
                 prediction.moveFix().maxWindow(), prediction.moveFixFailures(), prediction.moveFixViolations()));
-        System.out.println(String.format("CRTE %-52s %-6s %s hops %5d missed %4d criticals %5d failed %3d flags %3d",
-                name, label, world.recorded() ? "blocks" : "infer ", prediction.criticalsHop().hops(),
-                prediction.criticalsHop().missedHops(), prediction.criticalsHop().criticals(),
-                prediction.criticalsHop().failures(), prediction.criticalsHop().violations()));
         for (InputRule rule : InputRule.values()) {
             System.out.println(String.format("RULE %-52s %-6s %s %-13s judged %5d broken %4d", name, label,
                     world.recorded() ? "blocks" : "infer ", rule.cheat, prediction.judged(rule),
@@ -117,8 +113,6 @@ class PredictionTraceTest {
             for (InputRule rule : InputRule.values()) {
                 assertEquals(0, prediction.broken(rule), rule.cheat + " on legit " + name);
             }
-            // A critical after a hop the prediction proves illegal: on any world (a miss must be strict).
-            assertEquals(0, prediction.criticalsHop().failures(), "CriticalsE failed legit " + name);
             assertEquals(0, prediction.moveFixFailures(), "KillAuraH failed legit " + name);
             // Exact on every world: a position the prediction reached has the prediction's on-ground.
             assertEquals(0, prediction.groundFailures(CheckType.GROUNDSPOOF_A), "GroundSpoofA failed legit " + name);

@@ -74,7 +74,7 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | KillAuraE | Packet-order checks | An attack while using an item. |
 | KillAuraD | Aim processor (sensitivity from the GCD of rotation changes) | Replaced with a fit of the vanilla sensitivity step formula over calm pitch changes only. |
 | KillAuraJ | BadPackets checks on `INTERACT_AT` | Hit vector inside the hitbox. Ours is stricter: the point must lie on the surface of the expanded box, `INTERACT_AT` and `INTERACT` must come as a pair, and no right click while an item is in use. |
-| AimA-E, KillAuraF (snap) | Aim processor | Rotation heuristics on combat rotations and how exactly a large turn ends on the target. Own statistics and limits from our trace corpus. |
+| AimA-E, KillAuraF (snap; removed) | Aim processor | Rotation heuristics on combat rotations and how exactly a large turn ends on the target. Own statistics and limits from our trace corpus. |
 | NukerB | `breaking/AirLiquidBreak.java` | Idea only, no code copied: digging air or a liquid. Ours judges only a block the client had settled (`BlockSync`) and the click's own START/FINISH. |
 | NukerC | `breaking/WrongBreak.java` | Idea only, no code copied: ABORT/FINISH must name the block that was started. Ours follows the 1.8.9 `PlayerControllerMP` exactly, incl. the y -1 (1.7: 255) abort after an instant break. |
 | CrasherE | `chat/` checks | Idea only, no code copied: limit chat and tab-complete. Own token buckets for chat/commands and tab-complete. |
@@ -112,7 +112,7 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | AutoClickerE | Vulcan, Karhu, Intave (public descriptions of their AutoClicker checks: deviation, kurtosis, skewness, outliers) | Measured that at 1.8.9 tick resolution only the outlier count separates humans from clickers; own implementation. |
 | Timer mitigation (`mitigation.timer-drop`) | Intave (Timer that skips movement packets instead of only flagging) | Drop the extra tick before the server handles it. Own implementation. |
 | CPS cap (`mitigation.cps-cap`) | Intave `ClickSpeedLimiter` | Cap clicks per second. |
-| AimA-E, KillAuraF | Vulcan, Karhu ("aim" and "snap" checks) | The kind of rotation statistics to look at. |
+| AimA-E, KillAuraF (removed) | Vulcan, Karhu ("aim" and "snap" checks) | The kind of rotation statistics to look at. |
 | BadPacketsH | Vulcan Inventory checks | Actions with an inventory open. |
 | Hit mitigation | Polar (mitigate combat instead of banning) | General approach only; no method is public. |
 

@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Walks of 5 minutes ({@link MovementSimulation}) for the movement rules that need a fight, a ladder or a thin block:
- * KillAuraH, CriticalsE, FastLadder and PhaseD, next to the same walk without the cheat.
+ * KillAuraH, mini jumps, FastLadder and PhaseD, next to the same walk without the cheat.
  */
 class MovementRulesTest {
 
@@ -75,7 +75,7 @@ class MovementRulesTest {
 
     /** Mini jumps of 0.0625 to 0.3425 before each hit: the hit falls, and no 1.8.9 key makes that hop. */
     @Test
-    void criticalsOutOfMiniJumpsAreCriticalsE() {
+    void criticalsOutOfMiniJumpsArePredictionA() {
         double[] hops = {0.0625D, 0.1D, 0.2D, 0.3425D};
         for (int i = 0; i < hops.length; i++) {
             double hop = hops[i];
@@ -85,7 +85,7 @@ class MovementRulesTest {
                 sim.hopMotion = hop;
             });
             assertTrue(ran[0].hopHits > 100, "hits out of a hop " + ran[0].hopHits);
-            assertTrue(flags.getOrDefault(CheckType.CRITICALS_E, 0) > 0, "hop " + hop + " flagged " + flags);
+            assertTrue(flags.getOrDefault(CheckType.PREDICTION_A, 0) > 0, "hop " + hop + " flagged " + flags);
         }
     }
 

@@ -20,8 +20,8 @@ import java.util.function.Supplier;
 /**
  * KillAura and Aim for one player: collects the attacks, right clicks and item uses of a tick and hands them to the
  * rules once it has ended, on the player's network thread. The packets: {@link OrderCheck} (A), {@link UseCheck} (E),
- * {@link RightClickCheck} (J). The rotations, all on one {@link AimTick}: {@link RotationCheck} (D), {@link SnapCheck}
- * (F), {@link SilentAimCheck} (G), {@link TriggerCheck} and {@link CrystalRhythmCheck} (I), {@link MultiTargetCheck}
+ * {@link RightClickCheck} (J). The rotations, all on one {@link AimTick}: {@link RotationCheck} (D),
+ * {@link SilentAimCheck} (G), {@link TriggerCheck} and {@link CrystalRhythmCheck} (I), {@link MultiTargetCheck}
  * (M), {@link ShareCheck}, {@link TurnStartCheck} and {@link TurnSpeedCheck} (AimH), {@link CorrectionCheck} (AimM),
  * {@link FrozenPitchCheck} and {@link ReflexCheck} (AimP).
  *
@@ -35,13 +35,12 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     /** Attacks (and right clicks) of one tick that are kept. */
     static final int MAX_TICK_ATTACKS = 16;
     /** The three rules of AimH, with a buffer each, come after these. */
-    private static final int AIM_H = 10;
+    private static final int AIM_H = 9;
 
     private final OrderCheck order = new OrderCheck(sub(CheckType.KILLAURA_A));
     private final UseCheck uses;
     private final RightClickCheck rightClicks = new RightClickCheck(sub(CheckType.KILLAURA_J));
     private final RotationCheck rotation = new RotationCheck(sub(CheckType.KILLAURA_D));
-    private final SnapCheck snap = new SnapCheck(sub(CheckType.KILLAURA_F));
     private final SilentAimCheck silent = new SilentAimCheck(sub(CheckType.KILLAURA_G));
     private final TriggerCheck trigger = new TriggerCheck(sub(CheckType.KILLAURA_I));
     /** Created for the first 1.9+ tick. */
@@ -88,7 +87,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
 
     /** {@code via}: the {@code SwordBlocking} feature bits of this server's ViaVersion (0 when none or unknown). */
     public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink, CameraWatch camera, int via) {
-        super(config, sink, CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E, CheckType.KILLAURA_F,
+        super(config, sink, CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E,
                 CheckType.KILLAURA_G, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M,
                 CheckType.AIM_P, CheckType.AIM_H, CheckType.AIM_H, CheckType.AIM_H);
         this.camera = camera;
@@ -200,7 +199,6 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
 
     private void aim(AimTick t, boolean oneTick) {
         rotation.onTick(t);
-        snap.onTick(t, targets, count);
         trigger.onTick(t, oneTick, digStarted);
         multiTarget.onTick(t);
         share.onTick(t, rotation.step());
@@ -212,7 +210,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         turnSpeed.onTick(t);
     }
 
-    /** Events judged: attacks for A, combat rotations for D, turns of 15+ degrees for F. */
+    /** Events judged: attacks for A, combat rotations for D. */
     public long judged(CheckType type) {
         long judged = 0L;
         for (SubCheck check : checks) {

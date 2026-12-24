@@ -6,7 +6,6 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.sim.BridgeSimulation;
 import com.rajozost.anticheat.core.sim.BridgeSimulation.Technique;
 import org.junit.jupiter.api.Test;
@@ -17,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -43,12 +43,26 @@ class BridgeSimulationTest {
         assertTrue(bad.isEmpty(), String.join("\n", bad));
     }
 
-    /** Violations in {@link RedTeam#BUILD_SCOPE} of the technique's trace, PredictionA included. */
+    /** A motion tower: the jump from the block just placed, before the server confirmed it. */
+    @Test
+    void motionTowerIsPredictionA() {
+        for (long seed = 1; seed <= 3; seed++) {
+            Map<String, Integer> flags = run(seed, Technique.TOWER, sim -> sim.towerMotion = true);
+            assertTrue(flags.getOrDefault("PredictionA", 0) > 100, "seed " + seed + ": " + flags);
+        }
+    }
+
     static Map<String, Integer> run(long seed, Technique technique) {
+        return run(seed, technique, sim -> { });
+    }
+
+    /** Violations in {@link RedTeam#BUILD_SCOPE} of the technique's trace, PredictionA included. */
+    static Map<String, Integer> run(long seed, Technique technique, Consumer<BridgeSimulation> cheat) {
         CheckConfig cfg = CheckConfig.defaults();
         BridgeSimulation[] sim = new BridgeSimulation[1];
         byte[] trace = RedTeam.trace("bridge", sink -> {
             sim[0] = new BridgeSimulation(seed, TICKS, technique, sink);
+            cheat.accept(sim[0]);
             sim[0].run();
         });
         Map<String, Integer> flags = new TreeMap<>();
@@ -76,7 +90,6 @@ class BridgeSimulationTest {
         };
         PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
         ScaffoldChecks scaffold = new ScaffoldChecks(() -> cfg, sink);
-        TowerChecks tower = new TowerChecks(() -> cfg, sink);
         FastPlaceChecks fastPlace = new FastPlaceChecks(() -> cfg, sink);
         TraceWorld world = new TraceWorld();
         world.depthStrider = 0;
@@ -84,11 +97,11 @@ class BridgeSimulationTest {
         ctx.addListeners(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
         ctx.addListeners(scaffold);
-        ctx.addListeners(tower);
         ctx.addListeners(fastPlace);
         BridgeSimulation replay = new BridgeSimulation(seed, TICKS, technique,
                 new ConnectionEventsTee(ctx,
                         RedTeam.ownPlacements(world)));
+        cheat.accept(replay);
         replay.run();
         System.out.printf("BRIDGE %-8s seed %2d placed %4d (air %3d) falls %2d clicks %4d sneak %4d | judged %d, "
                         + "I %d/%d, prediction judged %d strict %d failed %d | flags %s %s%n", technique, seed,

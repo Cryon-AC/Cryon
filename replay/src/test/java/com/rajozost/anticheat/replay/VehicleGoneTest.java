@@ -26,7 +26,7 @@ class VehicleGoneTest {
 
     private static final int TICKS = 6_000;
     /** The families that skip a riding player. BadPacketsR: steering without a vehicle. */
-    private static final String[] FAMILIES = {"Criticals", "Tower"};
+    private static final String[] FAMILIES = {"Criticals"};
 
     @Test
     void legitRidersFailNothing() throws IOException {
