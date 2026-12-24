@@ -12,10 +12,10 @@ import com.rajozost.anticheat.core.version.SwordBlocking;
  * no packet of either side may have ended. Network thread, fed by the check's own {@link PlayerContext.ItemUseListener}
  * calls.
  *
- * <p>1.9+: ViaVersion turns bit 0x10 of the player's own flag byte into the hand state
- * ({@code EntityPacketRewriter1_9.handleEntityData}), and the client starts or stops its item use by it
- * ({@code LocalPlayer.onSyncedDataUpdated}). The flag byte of a release reaches a client that already draws again, ends
- * that draw, and the one for the new draw starts it again: only the latter makes the use sure. A sword block of a client
+ * <p>1.9+: ViaVersion turns bit 0x10 of the player's own flag byte into the hand state ({@code
+ * EntityPacketRewriter1_9.handleEntityData}), and the client starts or stops its item use by it ({@code
+ * LocalPlayer.onSyncedDataUpdated}). The flag byte of a release reaches a client that already draws again, ends that
+ * draw, and the one for the new draw starts it again: only the latter makes the use sure. A sword block of a client
  * whose sword does not block (1.9-1.21.3: ViaVersion's shield in the off hand, if any) is sure from that byte on too: a
  * client that uses nothing then starts to use the sword itself, with the same slowdown.
  *

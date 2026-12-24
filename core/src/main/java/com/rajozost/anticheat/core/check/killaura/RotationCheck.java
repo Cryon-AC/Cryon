@@ -18,8 +18,8 @@ import com.rajozost.anticheat.core.check.SubCheck;
  * smoothed camera, is made of whole steps of another sensitivity, or crosses a server rotation, a span that is not
  * judged or a change of the step. A run is one failure, however many rotations it holds.
  *
- * <p>Pitch is the main axis: it is clamped to +-90 degrees, so its float rounding stays tiny. Yaw is used only while its
- * magnitude keeps rounding well below a step.
+ * <p>Pitch is the main axis: it is clamped to +-90 degrees, so its float rounding stays tiny. Yaw is used only while
+ * its magnitude keeps rounding well below a step.
  */
 final class RotationCheck {
 
@@ -235,10 +235,10 @@ final class RotationCheck {
     }
 
     /**
-     * A smoothed camera glides: every tick it turns by the filtered mouse movement times the part of the tick its frames
-     * covered, so the size of the change jumps with the frame timing but its direction keeps changing slowly. Aura snaps
-     * jump towards the target and back. True if at least half of the consecutive changes of the run keep their direction
-     * (in simulation at least 60 % of a smoothed run's, at most 44 % of an aura's).
+     * A smoothed camera glides: every tick it turns by the filtered mouse movement times the part of the tick its
+     * frames covered, so the size of the change jumps with the frame timing but its direction keeps changing slowly.
+     * Aura snaps jump towards the target and back. True if at least half of the consecutive changes of the run keep
+     * their direction (in simulation at least 60 % of a smoothed run's, at most 44 % of an aura's).
      */
     private boolean smooth(int n) {
         int gliding = 0;

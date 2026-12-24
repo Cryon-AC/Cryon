@@ -74,9 +74,10 @@ final class TurnSpeedCheck {
         double growth = fast < LIMIT * middle ? growth(FAR * fast) : Double.NaN;
         check.judged++;
         if (growth < GROWTH) {
-            check.failWeighted(t.player, WEIGHT, GROWTH - growth, String.format("98%% of %d turns in fights were "
-                    + "slower than %.1f deg per tick (half of them than %.1f), and %d turns to an opponent far off were "
-                    + "no faster at %.0f deg (%.2f times the nearer half)", WINDOW, fast, middle, far, farthest, growth));
+            check.failWeighted(t.player, WEIGHT, GROWTH - growth, String.format("98%% of %d turns in fights were"
+                    + " slower than %.1f deg per tick (half of them than %.1f), and %d turns to an opponent far off"
+                    + " were no faster at %.0f deg (%.2f times the nearer half)", WINDOW, fast, middle, far, farthest,
+                    growth));
         } else {
             check.pass();
         }
@@ -86,8 +87,8 @@ final class TurnSpeedCheck {
     }
 
     /**
-     * How many times as fast the farther half of the turns that began at least {@code from} degrees off was as the nearer
-     * half; NaN if they are too few or lie too close together to say.
+     * How many times as fast the farther half of the turns that began at least {@code from} degrees off was as the
+     * nearer half; NaN if they are too few or lie too close together to say.
      */
     private double growth(double from) {
         far = 0;

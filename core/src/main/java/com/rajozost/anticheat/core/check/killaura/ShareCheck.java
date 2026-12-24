@@ -4,8 +4,8 @@ import com.rajozost.anticheat.core.check.SubCheck;
 
 /**
  * AimH, first rule: {@value #RUN} yaw turns in a row are one share {@code k} of the angle left to the opponent, each
- * within one mouse step: smoothing that closes k % of the angle every tick, also on a moving target. One least-squares k
- * must explain them all. See {@code docs/checks/aim.md}.
+ * within one mouse step: smoothing that closes k % of the angle every tick, also on a moving target. One least-squares
+ * k must explain them all. See {@code docs/checks/aim.md}.
  */
 final class ShareCheck {
 
@@ -23,8 +23,8 @@ final class ShareCheck {
     /** Residual allowed per turn on top of one mouse step. */
     static final double SLACK = 0.01D;
     /**
-     * Up to this mouse step (about 102 % sensitivity) a run weighs 2, above it 2 x (this / step)^2: each turn may be one
-     * step off, so with coarse steps a hand's turns fit a share by chance.
+     * Up to this mouse step (about 102 % sensitivity) a run weighs 2, above it 2 x (this / step)^2: each turn may be
+     * one step off, so with coarse steps a hand's turns fit a share by chance.
      */
     static final double FULL_STEP = 0.155D;
 

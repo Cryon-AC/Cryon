@@ -6,17 +6,17 @@ import com.rajozost.anticheat.core.util.Angles;
 import java.util.Arrays;
 
 /**
- * AimP: the yaw follows a move of the opponent that nobody could foresee within 100 ms of the first frame that shows it.
- * The position after client tick k is drawn before tick k + 1, so an aim assist turns after it in ticks k + 1 and k + 2,
- * and an aura that aims in the tick itself already in tick k; a hand needs 150-250 ms.
+ * AimP: the yaw follows a move of the opponent that nobody could foresee within 100 ms of the first frame that shows
+ * it. The position after client tick k is drawn before tick k + 1, so an aim assist turns after it in ticks k + 1 and k
+ * + 2, and an aura that aims in the tick itself already in tick k; a hand needs 150-250 ms.
  *
  * <p>In fights every tick k gives a row: the yaw turn of ticks k + 1 and k + 2 (and, on its own, of tick k) against the
  * angle the opponent moved in tick k and all the player knew before it. The coefficient of that move is the answer to
  * what was new in it, and its t value how surely it is not zero. Who foresees a move (the rhythm of a strafe) turns
- * before it as much as after it, so the t value for the ticks just before is subtracted. Every {@value #WINDOW} rows give
- * two scores, each about normal for a hand; the sum of the last 1 to {@value #SCORES} over the square root of their
- * number fails above {@code margin}: a strong assist in one window, a weak one in a longer fight. See
- * {@code docs/checks/aim.md}. 18 KB from the first fight tick, four 14 x 14 solves per window.
+ * before it as much as after it, so the t value for the ticks just before is subtracted. Every {@value #WINDOW} rows
+ * give two scores, each about normal for a hand; the sum of the last 1 to {@value #SCORES} over the square root of
+ * their number fails above {@code margin}: a strong assist in one window, a weak one in a longer fight. See {@code
+ * docs/checks/aim.md}. 18 KB from the first fight tick, four 14 x 14 solves per window.
  */
 final class ReflexCheck {
 
@@ -45,7 +45,7 @@ final class ReflexCheck {
      * counts this many times against the turn of tick k. An aura turns in tick k alone.
      */
     private static final double FORESIGHT = 3.0D;
-    /** The in-tick score is this much stricter: a hand's scatters less (at most 2.5 in 37 hours, 3.9 for the later one). */
+    /** The in-tick score is this much stricter: a hand's scatters less (at most 2.5 in 37 hours, the later one 3.9). */
     private static final double IN_TICK = 1.25D;
     private static final double SQRT_2 = Math.sqrt(2.0D);
     private static final double RIDGE = 1.0e-3D;
@@ -187,8 +187,8 @@ final class ReflexCheck {
     }
 
     /**
-     * The t value (its standard error robust to unequal noise) of the opponent's move in the row's tick k in the turn of
-     * the {@code length} (1 or 2) ticks from k + {@code from} on, or NaN if there was nothing to react to.
+     * The t value (its standard error robust to unequal noise) of the opponent's move in the row's tick k in the turn
+     * of the {@code length} (1 or 2) ticks from k + {@code from} on, or NaN if there was nothing to react to.
      */
     private double value(int from, int length) {
         fit.clear(RIDGE);

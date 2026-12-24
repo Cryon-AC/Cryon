@@ -8,9 +8,9 @@ import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 
 /**
- * One client tick as the aim checks see it, measured once for all of them: the look and its turn, and where the opponent
- * (the player attacked last) stood. The last {@value #KEPT} ticks stay readable. O(1) per tick, no allocation after
- * construction.
+ * One client tick as the aim checks see it, measured once for all of them: the look and its turn, and where the
+ * opponent (the player attacked last) stood. The last {@value #KEPT} ticks stay readable. O(1) per tick, no allocation
+ * after construction.
  */
 final class AimTick {
 
@@ -27,9 +27,9 @@ final class AimTick {
     PlayerContext player;
     long nanos;
     /**
-     * The most ticks the client can have run so far: one per flying packet and the {@link #gap} before it, those without
-     * one ({@link com.rajozost.anticheat.core.TickSpans#tickGap}; always 0 for a client that ends every tick with one).
-     * They did not turn, so a turn is always one tick's.
+     * The most ticks the client can have run so far: one per flying packet and the {@link #gap} before it, those
+     * without one ({@link com.rajozost.anticheat.core.TickSpans#tickGap}; always 0 for a client that ends every tick
+     * with one). They did not turn, so a turn is always one tick's.
      */
     long clock;
     int gap;
@@ -46,7 +46,7 @@ final class AimTick {
     double yawTurn;
     double pitchTurn;
 
-    /** Something the client knows was attacked in this tick: the first player and the first end crystal of it, or -1. */
+    /** This tick attacked something the client knows; the first player and the first end crystal of it, or -1. */
     boolean attack;
     int attackedPlayer;
     int attackedCrystal;

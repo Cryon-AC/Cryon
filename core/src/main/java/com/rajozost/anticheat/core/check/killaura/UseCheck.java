@@ -95,7 +95,8 @@ final class UseCheck {
      * block, creative inventory, C10), which ends its use without a C07 (alfa 2026-11-17, gmc).
      */
     boolean surely(PlayerContext player) {
-        // 1.9+: uses come after a tick's attacks and drop those of every later tick, so its own tick needs no exception.
+        // 1.9+: uses come after a tick's attacks and drop those of every later tick, so its own tick needs no
+        // exception.
         boolean earlier = Protocols.newerThan18(player.protocol())
                 || useTick < tick && player.window().handClicksThisTick() == 0;
         boolean goesOn = use.goesOn(player, player.latency().ackedSequence());

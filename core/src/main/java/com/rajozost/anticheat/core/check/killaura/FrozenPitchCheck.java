@@ -19,9 +19,9 @@ final class FrozenPitchCheck {
     /** The second failure (also twice the limit in one run) is confirmed. */
     static final double WEIGHT = 2.0D;
     /**
-     * Tracking ticks per degree of mouse step that fail when that is more than {@link #TICKS}: a coarse step (up to 0.61
-     * degrees) leaves a hand's vertical wobble under one count for longer. The simulated hand's longest run is about 40
-     * per degree.
+     * Tracking ticks per degree of mouse step that fail when that is more than {@link #TICKS}: a coarse step (up to
+     * 0.61 degrees) leaves a hand's vertical wobble under one count for longer. The simulated hand's longest run is
+     * about 40 per degree.
      */
     static final double TICKS_PER_STEP_DEGREE = 80.0D;
     /** The mouse step at 200 % sensitivity, the largest the options slider allows ({@code 0.15 * 0.8^3 * 8}). */
@@ -90,7 +90,8 @@ final class FrozenPitchCheck {
     private void learn(AimTick t) {
         double limit = 90.0D - RotationCheck.CLAMP_GUARD;
         double turn = Math.abs(t.pitchTurn);
-        if (Math.abs(t.pitch) < limit && Math.abs(t.before().pitch) < limit && turn > 2.0D * MouseStep.PITCH_TOLERANCE) {
+        if (Math.abs(t.pitch) < limit && Math.abs(t.before().pitch) < limit
+                && turn > 2.0D * MouseStep.PITCH_TOLERANCE) {
             anyStep.add(turn);
             if (!anyStep.known() || ++anySamples % REFIT == 0) {
                 anyStep.update();
@@ -101,7 +102,8 @@ final class FrozenPitchCheck {
     /**
      * Tracking ticks per failure. The step is the learnt one, raised to the run's smallest turn (whole counts) up to
      * twice the learnt step and {@link #SLIDER_MAX_STEP}: a learnt step that is half the real one, or older than a
-     * change of the sensitivity, cannot lower the limit much. While none is learnt: the largest {@link MouseStep} knows.
+     * change of the sensitivity, cannot lower the limit much. While none is learnt: the largest {@link MouseStep}
+     * knows.
      */
     private int limit(double calm) {
         double learnt = calm > 0.0D ? calm : anyStep.step();

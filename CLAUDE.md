@@ -129,7 +129,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
       private final SubCheck check = sub(CheckType.FASTBOW_B);
       public FastBowChecks(Supplier<CheckConfig> config, ViolationSink sink) { super(config, sink, CheckType.FASTBOW_B); }
       public void onClientTick(PlayerContext player, long nanos) {
-          CheckSettings s = settings(CheckType.FASTBOW_B); ... check.pass(s) / .fail(...) / .failWeighted(...)
+          ... check.pass() / .fail(player, magnitude, detail) / .failWeighted(...) / .settings().margin
       }
   }
   ```

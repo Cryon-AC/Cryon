@@ -7,9 +7,9 @@ import java.util.function.Supplier;
 
 /**
  * Buffer and counters of one check for one player, with the rules of {@link CheckSettings}: a failure adds its weight
- * ({@code 1 + min(1, magnitude / 0.25)} unless the check gives its own), the buffer is capped at
- * {@code 2 * threshold}, a pass removes {@code decay}, every failure is reported (unless it fails quietly) and it is
- * confirmed once the buffer reaches the threshold. Every check keeps its buffers here, so the rules live in one place. Not thread-safe; each
+ * ({@code 1 + min(1, magnitude / 0.25)} unless the check gives its own), the buffer is capped at {@code 2 * threshold},
+ * a pass removes {@code decay}, every failure is reported (unless it fails quietly) and it is confirmed once the buffer
+ * reaches the threshold. Every check keeps its buffers here, so the rules live in one place. Not thread-safe; each
  * instance is used by one thread.
  */
 public final class SubCheck {
@@ -76,7 +76,7 @@ public final class SubCheck {
         }
     }
 
-    /** As {@link #failDeferred(PlayerContext, CheckSettings, double, double, String)}, for {@link #report(Violation)}. */
+    /** A failure whose report waits, for {@link #report(Violation)} or {@link #drop}. */
     public Violation failDeferred(PlayerContext player, double weight, double magnitude, String detail) {
         return failDeferred(player, settings(), weight, magnitude, detail);
     }
@@ -87,9 +87,9 @@ public final class SubCheck {
 
     /**
      * Adds a failure's weight, capped at twice the threshold. A NaN weight (a NaN magnitude, or 0/0 in a check's own
-     * math) counts as a full failure (2, the most {@link #fail} gives): added as is it would make the buffer NaN for the
-     * rest of the session, and a NaN buffer never reaches the threshold. A negative weight counts as 0: a failure never
-     * lowers the buffer (minus infinity would leave it there for the rest of the session).
+     * math) counts as a full failure (2, the most {@link #fail} gives): added as is it would make the buffer NaN for
+     * the rest of the session, and a NaN buffer never reaches the threshold. A negative weight counts as 0: a failure
+     * never lowers the buffer (minus infinity would leave it there for the rest of the session).
      */
     private void add(CheckSettings s, double weight) {
         buffer = Math.min(2.0D * s.threshold, buffer + (weight == weight ? Math.max(0.0D, weight) : 2.0D));

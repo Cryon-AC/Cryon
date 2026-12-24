@@ -26,10 +26,10 @@ import java.util.function.Consumer;
  *   swings still on target.</li>
  * </ul>
  *
- * <p>A miss is exact: the client sends an attack with its swing only when its own mouse-over is a player, and a click on
- * a block is a miss too. The crosshair's state is the mouse-over at the start of a tick, where that tick's clicks look:
- * from the eye at the end of the tick before, against every candidate box then, with this tick's pitch and either yaw,
- * from every eye height the pose allows. All of them count for "on", so off is off for every client.
+ * <p>A miss is exact: the client sends an attack with its swing only when its own mouse-over is a player, and a click
+ * on a block is a miss too. The crosshair's state is the mouse-over at the start of a tick, where that tick's clicks
+ * look: from the eye at the end of the tick before, against every candidate box then, with this tick's pitch and either
+ * yaw, from every eye height the pose allows. All of them count for "on", so off is off for every client.
  *
  * <p>A time off the crosshair counts only while the player was clicking ({@link #settle}): who stops, looks around and
  * starts again on the target paused. Not judged: a span that may hold ticks without a flying packet, whose clicks may
@@ -239,7 +239,8 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     /** First rule, on the clicks since {@code s}: the alert, or null. */
     private String allHit(Totals s) {
         long offHits = total.offClicks - s.offClicks;
-        if (total.misses != s.misses || !leftOften(s) || offHits == 0L && expected(s, WINDOW) < MIN_EXPECTED_OFF_CLICKS) {
+        if (total.misses != s.misses || !leftOften(s)
+                || offHits == 0L && expected(s, WINDOW) < MIN_EXPECTED_OFF_CLICKS) {
             return null;
         }
         return String.format("%d clicks next to a player in %.1f s all hit, while the crosshair left it %d times"
@@ -296,16 +297,17 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     }
 
     /**
-     * True if this look from a scanned eye enters a scanned box within {@link #near}. {@code item}: if the 1.21.11+ item
-     * pick sends an attack on one, its hit point within {@link AttackGeometry#ITEM_LIMIT}; on a box that stands for
-     * several positions, the box's nearest point.
+     * True if this look from a scanned eye enters a scanned box within {@link #near}. {@code item}: if the 1.21.11+
+     * item pick sends an attack on one, its hit point within {@link AttackGeometry#ITEM_LIMIT}; on a box that stands
+     * for several positions, the box's nearest point.
      */
     private boolean on(float yaw, float pitch, boolean item) {
         LookVector.variant(formula, 0, yaw, pitch, look);
         for (int i = 0; i < boxCount; i++) {
             Aabb box = boxes[i];
             for (int e = 0; e < eyeCount; e++) {
-                double d = item ? AttackGeometry.itemHitDistance(scan.x, eyes[e], scan.z, look.x, look.y, look.z, box, grown)
+                double d = item
+                        ? AttackGeometry.itemHitDistance(scan.x, eyes[e], scan.z, look.x, look.y, look.z, box, grown)
                         : Intersections.rayEntryDistance(scan.x, eyes[e], scan.z, look.x, look.y, look.z, box);
                 if (item && d != Intersections.MISS && !boxExact[i]) {
                     d = Intersections.pointDistance(scan.x, eyes[e], scan.z, box);
@@ -355,7 +357,8 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
                 continue;
             }
             boolean full = boxCount == MAX_BOXES;
-            Aabb box = target.branchBox(b, full ? grown : boxes[boxCount]).expand(border + skipped + target.branchRadius(b));
+            Aabb box = target.branchBox(b, full ? grown : boxes[boxCount])
+                    .expand(border + skipped + target.branchRadius(b));
             for (int e = 0; e < eyeCount; e++) {
                 nearest = Math.min(nearest, Intersections.pointDistance(scan.x, eyes[e], scan.z, box));
             }

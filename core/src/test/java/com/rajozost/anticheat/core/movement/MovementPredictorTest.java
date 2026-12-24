@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Random;
 
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.util.Angles;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -354,7 +355,7 @@ class MovementPredictorTest {
                             if (f == 0 && s2 == 0) {
                                 continue;
                             }
-                            double d = Math.abs(MoveFixTracker.wrap(sentYaw + MoveFixTracker.keyAngle(f, s2) - world));
+                            double d = Math.abs(Angles.wrap(sentYaw + MoveFixTracker.keyAngle(f, s2) - world));
                             if (d < best) {
                                 best = d;
                                 keyForward = f;

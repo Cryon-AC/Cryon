@@ -9,9 +9,9 @@ import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * KillAuraA: an attack out of vanilla's order. {@code Minecraft.runTick} handles the keys before the player's own tick,
- * so an attack comes with its arm swing, before the tick's sprint and sneak changes and its flying packet, and after the
- * answers to the server's packets, which a client handles between ticks. It also aborts the dig it was breaking a block
- * with in the tick of the attack.
+ * so an attack comes with its arm swing, before the tick's sprint and sneak changes and its flying packet, and after
+ * the answers to the server's packets, which a client handles between ticks. It also aborts the dig it was breaking a
+ * block with in the tick of the attack.
  *
  * <p>1.9+ sends the swing directly after the attack ({@link com.rajozost.anticheat.core.Clicks#attacksWithoutSwing}).
  * Where a span may hold a tick without a flying packet, the change or the answer may belong to that one: the order says
@@ -24,8 +24,8 @@ final class OrderCheck {
     private static final int POST = 4;
     /**
      * How much an attack of a 1.9+ client says, failed or passed, where only the packets' timing proves its span one
-     * tick ({@link #fail}). Players sneak and sprint in the ticks they stand still in all the time, so a timing that errs
-     * shows a failure now and then: ten confirm.
+     * tick ({@link #fail}). Players sneak and sprint in the ticks they stand still in all the time, so a timing that
+     * errs shows a failure now and then: ten confirm.
      */
     private static final double BY_TIMING = 0.125D;
 
@@ -95,8 +95,8 @@ final class OrderCheck {
 
     /**
      * A failure that holds only if its span was one tick. Where only the packets' timing says so it can be wrong, when
-     * the delay falls by a tick just where the client skipped one: it adds to the buffer, but is reported only once that
-     * confirms.
+     * the delay falls by a tick just where the client skipped one: it adds to the buffer, but is reported only once
+     * that confirms.
      */
     private void fail(PlayerContext player, double weight, String detail) {
         Violation v = check.failDeferred(player, 2.0D * weight, 1.0D, detail);

@@ -18,8 +18,8 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
     static final double STILL = 1.0D;
     static final double MIN_ANGLE = 25.0D;
     /**
-     * The largest turn of a move: less in a tick is following a player, not turning onto one, or a small correction that
-     * a fast hand has done within one tick.
+     * The largest turn of a move: less in a tick is following a player, not turning onto one, or a small correction
+     * that a fast hand has done within one tick.
      */
     static final double MIN_LARGEST = 15.0D;
     /** The largest turn this many ticks after the first or sooner: the move sped up as a hand's. */

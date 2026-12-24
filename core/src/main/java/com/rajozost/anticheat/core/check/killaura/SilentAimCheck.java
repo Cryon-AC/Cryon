@@ -150,8 +150,8 @@ final class SilentAimCheck {
             // Not judged: a tick-skipping client may have held it for longer, or one frame of a low frame rate did.
             if (heldMost <= MAX_HOLD + 1 && !(frameHold && heldMost >= 2L)) {
                 check.fail(t.player, SubCheck.FULL_WEIGHT_AT, String.format("turned %.1f deg onto #%d (%.1f -> %.1f"
-                        + " deg off at %.1f blocks) for the attack, then after %d tick%s back to %.2f deg from where the "
-                        + "camera %s", apart(jump.yaw, jump.pitch, from.yaw, from.pitch), target, offBefore, offAfter,
+                        + " deg off at %.1f blocks) for the attack, then after %d tick%s back to %.2f deg from where the"
+                        + " camera %s", apart(jump.yaw, jump.pitch, from.yaw, from.pitch), target, offBefore, offAfter,
                         distance, held, held == 1 ? "" : "s", back, still <= moving ? "was" : "was turning to"));
             }
             jump = null;

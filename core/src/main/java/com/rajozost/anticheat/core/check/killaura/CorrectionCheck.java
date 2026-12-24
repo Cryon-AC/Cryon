@@ -5,12 +5,12 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.util.Angles;
 
 /**
- * AimM: in fights each tick's yaw turn closes a share of the angle left to the opponent, with none of a hand's momentum.
- * A smoothing aim assist plans every tick's turn from the error alone; a hand carries on from its last turn and corrects
- * slowly. Every tick between two attacks joins a least-squares fit of the turn on the error the tick before, the
- * opponent's angular motion and the turn before. After {@value #WINDOW} of them the error's coefficient (the share)
- * minus the last turn's (the momentum) is judged against {@code margin}: legit at most -0.20, the simulated hand at
- * most 0.05, smoothing assists 0.2-0.95. See {@code docs/checks/aim.md}. One 6 x 6 solve per window.
+ * AimM: in fights each tick's yaw turn closes a share of the angle left to the opponent, with none of a hand's
+ * momentum. A smoothing aim assist plans every tick's turn from the error alone; a hand carries on from its last turn
+ * and corrects slowly. Every tick between two attacks joins a least-squares fit of the turn on the error the tick
+ * before, the opponent's angular motion and the turn before. After {@value #WINDOW} of them the error's coefficient
+ * (the share) minus the last turn's (the momentum) is judged against {@code margin}: legit at most -0.20, the simulated
+ * hand at most 0.05, smoothing assists 0.2-0.95. See {@code docs/checks/aim.md}. One 6 x 6 solve per window.
  */
 final class CorrectionCheck {
 

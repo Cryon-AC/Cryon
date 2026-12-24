@@ -8,8 +8,8 @@ import com.rajozost.anticheat.geometry.Aabb;
 /**
  * Where a client's {@code C02 INTERACT_AT} hit point can lie on another player. It is the point where the look ray met
  * the player's box, minus the player's position ({@code PlayerControllerMP.isPlayerRightClickingOnEntity}), as floats:
- * always on a face of the box grown by the pick border, also when the eye is inside it. The position does not matter, so
- * the check needs no model of where the client saw the player.
+ * always on a face of the box grown by the pick border, also when the eye is inside it. The position does not matter,
+ * so the check needs no model of where the client saw the player.
  *
  * <p>1.9+ picks without the 1.8 border ({@link Protocols#pickBorder}; items of 1.21.11+ bring their own 0.1), and other
  * players also have the lower boxes of their poses.
@@ -25,18 +25,20 @@ final class InteractVector {
     }
 
     /**
-     * True if no ray-traced box gives {@code (x, y, z)}: inside the box off its surface, far outside it, or not a number
-     * ({@link AttackGeometry#hitPointMadeUp}). A point outside the box that a grown or moved box gives is a Hitboxes or a
-     * box-moving Reach module, judged by HitboxD and ReachD. {@code near} ({@link AttackGeometry#eyeMayBeInMovedBox}):
-     * such a box may hold the eye, and the ray then leaves it through its far face, inside the vanilla box; from 1.13 on
-     * a ray that starts inside the box gives the eye itself. A point inside proves nothing then.
+     * True if no ray-traced box gives {@code (x, y, z)}: inside the box off its surface, far outside it, or not a
+     * number ({@link AttackGeometry#hitPointMadeUp}). A point outside the box that a grown or moved box gives is a
+     * Hitboxes or a box-moving Reach module, judged by HitboxD and ReachD. {@code near} ({@link
+     * AttackGeometry#eyeMayBeInMovedBox}): such a box may hold the eye, and the ray then leaves it through its far
+     * face, inside the vanilla box; from 1.13 on a ray that starts inside the box gives the eye itself. A point inside
+     * proves nothing then.
      */
     static boolean madeUp(int protocol, float x, float y, float z, boolean near) {
         double border = Protocols.pickBorder(protocol);
         if (!AttackGeometry.hitPointMadeUp(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)) {
             return false;
         }
-        if (AttackGeometry.hitPointOutsidePlayerBox(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT) > 0.0D) {
+        if (AttackGeometry.hitPointOutsidePlayerBox(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)
+                > 0.0D) {
             return true;
         }
         return !near && !(Protocols.newerThan18(protocol) && onLowPose(protocol, y, border));

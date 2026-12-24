@@ -43,7 +43,7 @@ final class LeastSquares {
         }
     }
 
-    /** Factors the matrix; false if a pivot is at most {@code least} times the largest square: the terms say the same. */
+    /** Factors the matrix; false if a pivot is at most {@code least} times the largest square: terms say the same. */
     boolean factor(double least) {
         double[] a = matrix;
         double largest = 0.0D;

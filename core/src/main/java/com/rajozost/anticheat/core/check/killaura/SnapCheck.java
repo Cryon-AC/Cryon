@@ -13,16 +13,16 @@ import java.util.function.Consumer;
  * KillAuraF: a snap onto a player. In one tick the yaw turns by at least {@value #MIN_TURN} degrees and ends within
  * {@value #LANDING} degrees of the horizontal direction to a player's centre, the camera stays on it (each next tick
  * turns by at most {@value #SETTLE} degree, or lands within {@value #LANDING} degrees of the same player's centre
- * again), and the player attacks that player in the snap tick or one of the next {@value #MAX_WAIT} it stays on. An aura that
- * rotates computes its yaw with {@code atan2} towards the target's position and sends it in one tick, and keeps doing
- * so while it tracks; a mouse flick of 15+ degrees is spread over several ticks (it speeds up and slows down) and ends
- * degrees off the centre.
+ * again), and the player attacks that player in the snap tick or one of the next {@value #MAX_WAIT} it stays on. An
+ * aura that rotates computes its yaw with {@code atan2} towards the target's position and sends it in one tick, and
+ * keeps doing so while it tracks; a mouse flick of 15+ degrees is spread over several ticks (it speeds up and slows
+ * down) and ends degrees off the centre.
  *
- * <p>Judged per turn of {@value #MIN_TURN}+ degrees with a player {@value AimTick#MIN_DISTANCE}-{@value AimTick#MAX_DISTANCE} blocks
- * away horizontally: a pass, or one failure. The landing is measured from both eye positions of the tick (before and
- * after its move) to every candidate position of every tracked player, and the closest counts. Not judged: ticks with a
- * server-set rotation, spans that are not judged (spectator, camera on another entity), unknown look or position, and
- * while riding. {@code margin} narrows the landing window by that many degrees.
+ * <p>Judged per turn of {@value #MIN_TURN}+ degrees with a player {@value AimTick#MIN_DISTANCE}-{@value
+ * AimTick#MAX_DISTANCE} blocks away horizontally: a pass, or one failure. The landing is measured from both eye
+ * positions of the tick (before and after its move) to every candidate position of every tracked player, and the
+ * closest counts. Not judged: ticks with a server-set rotation, spans that are not judged (spectator, camera on another
+ * entity), unknown look or position, and while riding. {@code margin} narrows the landing window by that many degrees.
  *
  * <p>On a jittery line the player's candidate positions lie apart, so together their windows cover more of the circle
  * and an ordinary turn ends in one of them by chance: 0.3 % of a legit player's turns at one or two candidates, 2-3 %
@@ -110,7 +110,7 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
         }
     }
 
-    /** A tick after the turn: true while it is still on the player and waits for the attack, else the turn is judged. */
+    /** A tick after the turn: true while it still is on the player and awaits the attack, else the turn is judged. */
     private boolean waits(AimTick t, int[] targets, int attacks) {
         pendingTicks++;
         // A tick without a flying packet did not turn: the camera stayed on the player through it.
@@ -124,8 +124,8 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
         }
         pending = false;
         // A tick-skipping client (pendingMost above pendingTicks): an attack while on the player is judged only if it
-        // surely came within MAX_WAIT ticks, and one with the camera off it not at all, since it may have come in a tick
-        // without a flying packet, still on the player.
+        // surely came within MAX_WAIT ticks, and one with the camera off it not at all, since it may have come in a
+        // tick without a flying packet, still on the player.
         boolean sure = !pendingAttack || (onIt ? pendingMost <= MAX_WAIT : pendingMost == pendingTicks);
         if (attackInSnapTick && pendingTicks == 1 && (settle == 0.0D || t.gap > 0)
                 && !Protocols.picksWithHeadYaw(t.player.protocol())) {

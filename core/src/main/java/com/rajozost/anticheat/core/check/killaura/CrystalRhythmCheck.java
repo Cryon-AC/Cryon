@@ -12,18 +12,18 @@ import java.util.Arrays;
  * number of client ticks after each one appeared, and no click came too early. A crystal aura attacks when the spawn
  * arrives, or a fixed delay later.
  *
- * <p>The tick a crystal can first be clicked in is exact: packets are processed between ticks and answered there, so
- * it is the first tick whose answers include a transaction written after the spawn, if no earlier tick had answered the
- * one written before it. A crystal whose first tick is not certain (the answers fell in different ticks, a tick without a
- * flying packet in between) is left out.
+ * <p>The tick a crystal can first be clicked in is exact: packets are processed between ticks and answered there, so it
+ * is the first tick whose answers include a transaction written after the spawn, if no earlier tick had answered the
+ * one written before it. A crystal whose first tick is not certain (the answers fell in different ticks, a tick without
+ * a flying packet in between) is left out.
  *
  * <p>A hand has two ways to break a crystal. It waits for it: reaction times spread over several ticks. Or it clicks in
  * the rhythm of its own placing: both clicks are cut to ticks, so two clicks a multiple of 50 ms apart, off by 8 ms
- * (one standard deviation, the steadiest hands), are the same number of ticks apart 0.87 of the time (one minus the mean
- * error over 50 ms), at any other rhythm less. The rest comes late, or early: a click on nothing or on the block below.
- * Either ends the streak, so {@value #STREAK} in a row come once in 4,000 runs of such a hand, and {@value #FAIL_EVERY}
- * more are needed for each further failure (three confirm). Simulated: 20,000 crystals at 29 rhythms, the longest run 37
- * ({@code CrystalRhythmTest}).
+ * (one standard deviation, the steadiest hands), are the same number of ticks apart 0.87 of the time (one minus the
+ * mean error over 50 ms), at any other rhythm less. The rest comes late, or early: a click on nothing or on the block
+ * below. Either ends the streak, so {@value #STREAK} in a row come once in 4,000 runs of such a hand, and {@value
+ * #FAIL_EVERY} more are needed for each further failure (three confirm). Simulated: 20,000 crystals at 29 rhythms, the
+ * longest run 37 ({@code CrystalRhythmTest}).
  *
  * <p>O(delay) per crystal, at most {@link #RING}; no allocation unless it reports.
  */

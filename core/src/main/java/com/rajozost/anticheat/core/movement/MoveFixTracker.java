@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.core.util.Angles;
+
 /**
  * KillAuraH: Movement fix (MoveFix / "silent" movement correction) of a silent aura. The aura sends rotations the
  * camera does not have; so that the player still walks where the camera looks, the cheat rotates the WASD input by
@@ -57,7 +59,7 @@ public final class MoveFixTracker {
      */
     public int tick(float yaw, int keyIndex, int forward, int strafe) {
         if (haveYaw) {
-            yawSum += wrap(yaw - lastYaw);
+            yawSum += Angles.wrap(yaw - lastYaw);
         }
         lastYaw = yaw;
         haveYaw = true;
@@ -85,7 +87,7 @@ public final class MoveFixTracker {
         }
         changes++;
         double old = yawSum + keySum;
-        keySum += wrap(angle - wrap(keySum));
+        keySum += Angles.wrap(angle - Angles.wrap(keySum));
         keys = keyIndex;
         double now = yawSum + keySum;
         double l = Math.max(lo, now - HALF_SECTOR);
@@ -126,16 +128,6 @@ public final class MoveFixTracker {
     /** The direction of the keys relative to the yaw, in degrees (W 0, A -90, D 90, S 180). */
     public static double keyAngle(int forward, int strafe) {
         return -Math.toDegrees(Math.atan2(strafe, forward));
-    }
-
-    public static double wrap(double degrees) {
-        double d = degrees % 360.0D;
-        if (d >= 180.0D) {
-            d -= 360.0D;
-        } else if (d < -180.0D) {
-            d += 360.0D;
-        }
-        return d;
     }
 
     /** Most fitting changes among any {@value #WINDOW} in a row so far. */

@@ -7,9 +7,9 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
- * KillAuraJ: a right click on an entity that vanilla does not make ("interact" auto block): not the pair
- * {@code INTERACT_AT}, {@code INTERACT} directly after each other, a hit point no box gives ({@link InteractVector}), or
- * one while an item is surely in use or in the tick of its release ({@link UseCheck}).
+ * KillAuraJ: a right click on an entity that vanilla does not make ("interact" auto block): not the pair {@code
+ * INTERACT_AT}, {@code INTERACT} directly after each other, a hit point no box gives ({@link InteractVector}), or one
+ * while an item is surely in use or in the tick of its release ({@link UseCheck}).
  */
 final class RightClickCheck {
 
@@ -102,9 +102,10 @@ final class RightClickCheck {
     }
 
     private String reasons(int i, int wrong, UseCheck uses) {
+        String point = String.format(", hit point (%.4f, %.4f, %.4f) not on its hitbox", points[3 * i],
+                points[3 * i + 1], points[3 * i + 2]);
         return (((wrong & NO_AT) != 0 ? ", INTERACT without INTERACT_AT directly before it" : "")
-                + ((wrong & POINT) != 0 ? String.format(", hit point (%.4f, %.4f, %.4f) not on its hitbox", points[3 * i],
-                points[3 * i + 1], points[3 * i + 2]) : "")
+                + ((wrong & POINT) != 0 ? point : "")
                 + ((wrong & NO_INTERACT) != 0 ? ", INTERACT_AT without INTERACT directly after it" : "")
                 + ((wrong & RELEASE) != 0 ? ", in the tick of an item release"
                 : (wrong & USING) != 0 ? "," + uses.using() : "")).substring(1);

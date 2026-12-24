@@ -21,8 +21,8 @@ import java.util.function.Supplier;
  * KillAura and Aim for one player: collects the attacks, right clicks and item uses of a tick and hands them to the
  * rules once it has ended, on the player's network thread. The packets: {@link OrderCheck} (A), {@link UseCheck} (E),
  * {@link RightClickCheck} (J). The rotations, all on one {@link AimTick}: {@link RotationCheck} (D), {@link SnapCheck}
- * (F), {@link SilentAimCheck} (G), {@link TriggerCheck} and {@link CrystalRhythmCheck} (I), {@link MultiTargetCheck} (M),
- * {@link ShareCheck}, {@link TurnStartCheck} and {@link TurnSpeedCheck} (AimH), {@link CorrectionCheck} (AimM),
+ * (F), {@link SilentAimCheck} (G), {@link TriggerCheck} and {@link CrystalRhythmCheck} (I), {@link MultiTargetCheck}
+ * (M), {@link ShareCheck}, {@link TurnStartCheck} and {@link TurnSpeedCheck} (AimH), {@link CorrectionCheck} (AimM),
  * {@link FrozenPitchCheck} and {@link ReflexCheck} (AimP).
  *
  * <p>1.9+ clients (ViaVersion) take the same way: the rules read the client's release ({@link Protocols}) and how many
@@ -64,13 +64,13 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private int count;
     private final int[] targets = new int[MAX_TICK_ATTACKS];
     /**
-     * One hit an entity the client was sent. Only these make a tick a fighting one for the rotations: an attack on an id
-     * nobody has costs a cheat nothing, so it must not stop its other turns from being calm.
+     * One hit an entity the client was sent. Only these make a tick a fighting one for the rotations: an attack on an
+     * id nobody has costs a cheat nothing, so it must not stop its other turns from being calm.
      */
     private boolean knownAttack;
     /**
-     * The first player among them that the client knows, and the first end crystal of a 1.9+ client, or -1: what the aim
-     * checks follow. An attack on an id nobody has must not move their target or break their runs either.
+     * The first player among them that the client knows, and the first end crystal of a 1.9+ client, or -1: what the
+     * aim checks follow. An attack on an id nobody has must not move their target or break their runs either.
      */
     private int firstPlayer = -1;
     private int firstCrystal = -1;
