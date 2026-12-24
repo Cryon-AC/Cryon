@@ -29,6 +29,15 @@ public interface BlockStates {
     /** {@code id << 4 | data} at the block, 0 for air, or {@link #UNKNOWN}; maybe with {@link #OR_AIR}. */
     int state(int x, int y, int z);
 
+    /**
+     * For a cell with two states: what decides which one the client has (a packet that may have come before or after its
+     * tick, one of its own clicks). Cells with the same value change together; with different values the client may have
+     * one of them as the first state and the other as the second. 0 if that is not told.
+     */
+    default long decidedBy(int x, int y, int z) {
+        return 0L;
+    }
+
     /** These blocks with the ones the client may have broken itself ({@link #OR_AIR}) still there. */
     default BlockStates there() {
         return this;

@@ -34,17 +34,18 @@ public final class MovementPredictor {
     private final ClientState client = new ClientState(dig);
     private final TickStart from = new TickStart();
     final InputSearch search = new InputSearch(dig, pistons, chosen, client);
+    private final EitherBlocks blocks = new EitherBlocks(dig, search);
     private final IdleTicks idle = new IdleTicks(dig, chosen, client, search);
-    private final StartSearch starts = new StartSearch(dig, pistons, chosen, client, search, idle, from);
+    private final StartSearch starts = new StartSearch(dig, pistons, chosen, client, search, blocks, idle, from);
     private final TeleportStart teleports = new TeleportStart(chosen, client, search, verdict);
     private final ShiftedStart shifts = new ShiftedStart(dig, chosen, client, search, verdict, from.options);
     private final TickJudge judge = new TickJudge(dig, pistons, chosen, client, search, verdict, from, shifts);
-    private final InputJudge inputs = new InputJudge(chosen, client, search, verdict, from);
+    private final InputJudge inputs = new InputJudge(dig, blocks, chosen, client, search, verdict, from);
     private final KnockbackShare knockback = new KnockbackShare(chosen, client, search, verdict, from.options);
     private final TickFollower follower =
-            new TickFollower(dig, chosen, client, search, shifts, verdict, from);
+            new TickFollower(dig, blocks, chosen, client, search, shifts, verdict, from);
     private final LeftOutFollower leftOut =
-            new LeftOutFollower(dig, chosen, client, search, teleports, verdict, from);
+            new LeftOutFollower(dig, blocks, chosen, client, search, teleports, verdict, from);
 
     /** Ticks after an applied velocity in which a cut motion is still traced back to the knockback. */
     public static final int KNOCKBACK_TICKS = 10;
@@ -59,6 +60,9 @@ public final class MovementPredictor {
 
     /** The height of a tick alone, for a start known only to within a slack. */
     private final OpenHeight height = new OpenHeight();
+
+    /** {@link EitherBlocks#unsure} in this tick. */
+    private boolean blocksUnsure;
 
     /** Forgets the player (world change, respawn): the next exact position starts a new prediction. */
     public void forget() {
@@ -84,16 +88,28 @@ public final class MovementPredictor {
         search.ranBefore = search.simulations;
         int inside = client.state.box.overlaps();
         run(world, t);
-        if (search.capped) {
+        if (blocksUnsure) {
+            blocks.lost();
+        } else if (blocks.learning(verdict, t)) {
+            unjudge();
+        }
+        // A miss in both worlds is one, unless the client may have a mix of them.
+        boolean missed = dig.groups < 2 && verdict.judged && verdict.offset > verdict.tolerance;
+        if (search.capped || blocksUnsure && !missed) {
             giveUp(t);
         }
         dig.world = world;
+        boolean ladder = client.known && (client.state.onLadder || blocks.endsOnLadder(client.state));
+        if (blocks.learning()) {
+            // Not this height nor the one that follows from it.
+            height.calm(2);
+        }
         dig.either = true;
         heightAlone(world, t, inside | client.state.box.overlaps());
         // The move out of a cobweb leaves no motion, whatever its height was.
         height.next(dig, t, client.state.onGround, client.known
                 && (client.state.inWeb || chosen.startWeb || client.state.bounced || client.state.inWater
-                || client.state.inLava), client.known && client.state.onLadder);
+                || client.state.inLava), ladder);
         dig.either = false;
     }
 
@@ -102,12 +118,7 @@ public final class MovementPredictor {
      * the client's motion is learned from its next moves.
      */
     private void giveUp(ClientTick t) {
-        if (verdict.judged) {
-            verdict.judged = false;
-            verdict.judgedTicks--;
-            verdict.strictTicks -= verdict.strict ? 1 : 0;
-        }
-        inputs.giveUp();
+        unjudge();
         follower.groundJump = false;
         knockback.found = false;
         client.altStartCount = 0;
@@ -117,6 +128,16 @@ public final class MovementPredictor {
         for (int v = 1; v <= 1 + t.velAlts && t.velocity != 0; v++) {
             chosen.tieMask |= 1 << v;
         }
+    }
+
+    /** The last tick proved nothing. */
+    private void unjudge() {
+        if (verdict.judged) {
+            verdict.judged = false;
+            verdict.judgedTicks--;
+            verdict.strictTicks -= verdict.strict ? 1 : 0;
+        }
+        inputs.giveUp();
     }
 
     /**
@@ -147,6 +168,7 @@ public final class MovementPredictor {
     }
 
     private void run(BlockStates world, ClientTick t) {
+        blocksUnsure = false;
         dig.world = world;
         dig.air = false;
         begin(t);
@@ -175,6 +197,7 @@ public final class MovementPredictor {
             return;
         }
         choose(t);
+        blocksUnsure = blocks.unsure(t, from.fuzzy);
         judge.open(dig, t);
         inputs.judgeInput(dig, t);
         if (t.exact) {
@@ -322,7 +345,7 @@ public final class MovementPredictor {
             client.settle = 0;
             client.motionSlack = Math.max(client.motionSlack, Math.min(Margins.MAX_SLACK, 2.0D * client.omit));
         }
-        if (t.ghosts > 0 && (chosen.end.onLadder || chosen.end.around.endsOnLadder(w))) {
+        if (t.ghosts > 0 && (chosen.end.onLadder || blocks.endsOnLadder(chosen.end))) {
             // On a ladder or vine after ticks that may have been skipped: the lift after the move (0.2) depends on a
             // wall or the jump key in each of them, so runs that end alike may leave a climb or a slide.
             client.settle = 0;

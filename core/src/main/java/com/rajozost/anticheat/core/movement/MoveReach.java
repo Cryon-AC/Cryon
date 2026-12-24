@@ -129,20 +129,6 @@ final class MoveReach {
     }
 
     /**
-     * Whether the client sneaks over a block it may have broken: with it gone the edge holds any key back to where it
-     * stood, with it there no key ends there too, and each leaves its own motion.
-     */
-    boolean heldWithoutIt(BlockStates w, ClientTick t) {
-        if (!t.exact || !start.sneaking) {
-            return false;
-        }
-        dig.air = true;
-        boolean held = edgeMayHold(w, t);
-        dig.air = false;
-        return held;
-    }
-
-    /**
      * 1.14-1.18.1: whether {@link InputSearch#start} stands against a wall, where a corner may keep the x motion of
      * the keys.
      */

@@ -12,6 +12,7 @@ final class StartSearch {
     private final Choice chosen;
     private final ClientState client;
     private final InputSearch search;
+    private final EitherBlocks blocks;
     private final IdleTicks idle;
     private final TickStart from;
 
@@ -23,12 +24,13 @@ final class StartSearch {
     private boolean mixedShared;
 
     StartSearch(DigView dig, PistonHypotheses pistons, Choice chosen, ClientState client, InputSearch search,
-            IdleTicks idle, TickStart from) {
+            EitherBlocks blocks, IdleTicks idle, TickStart from) {
         this.dig = dig;
         this.pistons = pistons;
         this.chosen = chosen;
         this.client = client;
         this.search = search;
+        this.blocks = blocks;
         this.idle = idle;
         this.from = from;
     }
@@ -41,6 +43,7 @@ final class StartSearch {
         begin(world, t);
         search.begin(t, from);
         dig.touched = 0;
+        dig.groups = 0;
         dig.shared = 0;
         int shared = dig.pack();
         chosen.air = false;
@@ -65,7 +68,7 @@ final class StartSearch {
                 }
                 dig.air = false;
                 dig.unpack(shared);
-                search.options(w, t, Surroundings.nearLiquid(w, search.start), from.groundOpen, from.options);
+                search.options(w, t, blocks.nearLiquid(search.start), from.groundOpen, from.options);
                 searchStart(w, t);
             }
             if (from.pistons > 1) {
@@ -138,7 +141,7 @@ final class StartSearch {
                 search.trigFrom = 0;
             }
         }
-        if (dig.touched > 0 && (!landed || search.reach.heldWithoutIt(w, t))) {
+        if (dig.touched > 0) {
             // A block the client may have broken itself (its own dig, maybe refused): the same inputs with it gone.
             dig.air = true;
             searchFlights(w, t);
@@ -318,7 +321,7 @@ final class StartSearch {
         // As in its search: a block of its own dig is there. Of several starts, the chosen one's on-ground is the one
         // that led here.
         dig.air = false;
-        search.options(w, t, Surroundings.nearLiquid(w, search.start),
+        search.options(w, t, blocks.nearLiquid(search.start),
                 from.groundOpen && (from.afterIdle || from.others == 0), from.options);
         dig.unpack(chosen.shared);
         dig.air = chosen.air;

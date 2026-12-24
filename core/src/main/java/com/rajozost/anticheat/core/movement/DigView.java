@@ -19,6 +19,12 @@ final class DigView implements BlockStates {
      */
     boolean either;
     int touched;
+    /** The touched ones that change together ({@link BlockStates#decidedBy}) are one group: how many groups (up to 3). */
+    int groups;
+    /** The first group as {@link #air} says, the rest the other way round: a mix the search does not play. */
+    boolean split;
+    private long firstGroup;
+    private long secondGroup;
     /**
      * The bounds the client's chests, trapped chests and anvils have ({@link BlockStates#sharedBounds}): kept from
      * tick to tick, as the client keeps them until it ray-traces another one.
@@ -104,7 +110,17 @@ final class DigView implements BlockStates {
         } else if (touched == 1 && (x != firstX || y != firstY || z != firstZ)) {
             touched = 2;
         }
-        return air ? BlockStates.second(s) : BlockStates.first(s);
+        long group = world.decidedBy(x, y, z);
+        if (groups == 0) {
+            firstGroup = group;
+            groups = 1;
+        } else if (groups == 1 && group != firstGroup) {
+            secondGroup = group;
+            groups = 2;
+        } else if (groups == 2 && group != firstGroup && group != secondGroup) {
+            groups = 3;
+        }
+        return air != (split && group != firstGroup) ? BlockStates.second(s) : BlockStates.first(s);
     }
 
     @Override

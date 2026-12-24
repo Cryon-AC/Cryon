@@ -10,6 +10,7 @@ final class LeftOutFollower {
     private static final double DRAG = TickFollower.DRAG;
 
     private final DigView dig;
+    private final EitherBlocks blocks;
     private final Choice chosen;
     private final ClientState client;
     private final InputSearch search;
@@ -17,9 +18,10 @@ final class LeftOutFollower {
     private final Verdict verdict;
     private final TickStart from;
 
-    LeftOutFollower(DigView dig, Choice chosen, ClientState client, InputSearch search, TeleportStart teleports,
-            Verdict verdict, TickStart from) {
+    LeftOutFollower(DigView dig, EitherBlocks blocks, Choice chosen, ClientState client, InputSearch search,
+            TeleportStart teleports, Verdict verdict, TickStart from) {
         this.dig = dig;
+        this.blocks = blocks;
         this.chosen = chosen;
         this.client = client;
         this.search = search;
@@ -128,7 +130,7 @@ final class LeftOutFollower {
             // (EntityLivingBase.moveEntityWithHeading tests isInWater before the move), not merely beside one.
             client.otherStart = ClientState.OTHER_LIFT;
             client.liftedY = search.start.inWater || search.start.inLava ? chosen.end.otherMotionY : PlayerPhysics.LIFT;
-        } else if ((chosen.end.onLadder || chosen.end.around.endsOnLadder(w))
+        } else if ((chosen.end.onLadder || blocks.endsOnLadder(chosen.end))
                 && !search.start.walls.sweepFree(w, chosen.end.x, chosen.end.y, chosen.end.z, startSlack
                         + 2.0D * client.omit)) {
             // On a ladder too: a wall within reach of the inputs that stay within the 0.03 climbs, or not.
@@ -161,7 +163,7 @@ final class LeftOutFollower {
                 && !search.start.inWeb && !chosen.end.inWeb
                 && !search.start.inWater && !search.start.inLava && !chosen.end.inWater && !chosen.end.inLava
                         && !chosen.end.onLadder
-                && !chosen.end.around.endsOnLadder(w) && !Surroundings.liquidWithin(w, search.start, startSlack)
+                && !blocks.endsOnLadder(chosen.end) && !Surroundings.liquidWithin(w, search.start, startSlack)
                         && !client.liftsNear(w, startSlack + client.omit)
                 && (chosen.end.onGround || !search.reach.edgeMayHold(w, t));
     }
