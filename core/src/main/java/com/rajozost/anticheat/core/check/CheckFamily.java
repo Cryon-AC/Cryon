@@ -8,13 +8,13 @@ public abstract class CheckFamily implements RuleSource {
 
     protected final Supplier<CheckConfig> config;
     protected final ViolationSink sink;
-    /** One per rule, in the order the family gave them. */
+    /** One per rule, in the order the family gave them; a rule judged in several ways has one for each. */
     protected final SubCheck[] checks;
 
     protected CheckFamily(Supplier<CheckConfig> config, ViolationSink sink, CheckType... types) {
         this.config = config;
         this.sink = sink;
-        this.checks = SubCheck.of(types);
+        this.checks = SubCheck.of(config, sink, types);
     }
 
     protected final CheckSettings settings(CheckType type) {
@@ -31,11 +31,19 @@ public abstract class CheckFamily implements RuleSource {
     }
 
     public final long failures(CheckType type) {
-        return sub(type).failures();
+        long failures = 0L;
+        for (SubCheck check : checks) {
+            failures += check.type == type ? check.failures() : 0L;
+        }
+        return failures;
     }
 
     public final int violations(CheckType type) {
-        return sub(type).violations();
+        int violations = 0;
+        for (SubCheck check : checks) {
+            violations += check.type == type ? check.violations() : 0;
+        }
+        return violations;
     }
 
     public final double buffer(CheckType type) {

@@ -1,13 +1,9 @@
 package com.rajozost.anticheat.core.check.killaura;
 
-import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.CheckSettings;
-import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.util.Angles;
 import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.Arrays;
@@ -22,7 +18,7 @@ import java.util.function.Consumer;
  * so while it tracks; a mouse flick of 15+ degrees is spread over several ticks (it speeds up and slows down) and ends
  * degrees off the centre.
  *
- * <p>Judged per turn of {@value #MIN_TURN}+ degrees with a player {@value #MIN_DISTANCE}-{@value #MAX_DISTANCE} blocks
+ * <p>Judged per turn of {@value #MIN_TURN}+ degrees with a player {@value AimTick#MIN_DISTANCE}-{@value AimTick#MAX_DISTANCE} blocks
  * away horizontally: a pass, or one failure. The landing is measured from both eye positions of the tick (before and
  * after its move) to every candidate position of every tracked player, and the closest counts. Not judged: ticks with a
  * server-set rotation, spans that are not judged (spectator, camera on another entity), unknown look or position, and
@@ -56,16 +52,8 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
     static final int CALM_WINDOWS = 4;
     /** A failure at full weight: two of them within a few turns are confirmed. */
     static final double FULL_WEIGHT = 2.0D;
-    static final double MIN_DISTANCE = 1.0D;
-    static final double MAX_DISTANCE = 6.0D;
 
-    private final SubCheck check = new SubCheck(CheckType.KILLAURA_F);
-
-    private boolean havePrev;
-    private float prevYaw;
-    private float prevPitch;
-    private double prevX;
-    private double prevZ;
+    private final SubCheck check;
 
     // A turn waiting for the next ticks: ticks since it.
     private boolean pending;
@@ -81,13 +69,8 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
     private double pendingDistance;
     private int pendingWindows;
 
-    // Scratch for accept(): the yaw after the turn and the two eye positions; the closest landing found.
-    private double scanYaw;
-    private double eyeX0;
-    private double eyeZ0;
-    private double eyeX1;
-    private double eyeZ1;
-    private long scanAcked;
+    // Scratch for accept(): the tick of the turn; the closest landing found.
+    private AimTick scan;
     private double bestError;
     private int bestTarget;
     private double bestDistance;
@@ -95,90 +78,74 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
     /** One bit per landing window around the circle: those the scanned player's candidates lie in. */
     private final long[] windows = new long[(int) (360.0D / (2.0D * LANDING)) / 64 + 1];
 
-    private long judged;
+    SnapCheck(SubCheck check) {
+        this.check = check;
+    }
 
     /** {@code targets[0..attacks)}: the entity ids attacked in this tick. */
-    void onTick(PlayerContext player, CheckConfig cfg, int[] targets, int attacks, boolean unknown, boolean forced,
-                int gap, ViolationSink sink) {
-        boolean usable = player.self().hasLook() && player.self().hasPosition() && !unknown && !forced
-                && !player.selfPossiblyRiding();
-        float yaw = player.self().yaw();
-        float pitch = player.self().pitch();
-        double x = player.self().x();
-        double z = player.self().z();
-        if (!usable || !havePrev) {
+    void onTick(AimTick t, int[] targets, int attacks) {
+        if (!t.turned()) {
             pending = false;
-            remember(usable, yaw, pitch, x, z);
             return;
         }
-        double dYaw = Math.IEEEremainder((double) yaw - (double) prevYaw, 360.0D);
-        double dPitch = (double) pitch - (double) prevPitch;
-        CheckSettings s = cfg.get(CheckType.KILLAURA_F);
-        if (pending) {
-            pendingTicks++;
-            // A tick without a flying packet did not turn: the camera stayed on the player through it.
-            pendingMost += 1L + gap;
-            double settle = Math.sqrt(dYaw * dYaw + dPitch * dPitch);
-            boolean landed = s.enabled && pendingError <= LANDING - s.margin;
-            boolean onIt = landed && (settle <= SETTLE || lands(player, yaw, x, z, LANDING - s.margin));
-            pendingAttack |= attacked(targets, attacks, pendingTarget);
-            if (onIt && !pendingAttack && pendingTicks < MAX_WAIT) {
-                // Still on the player, no attack yet: wait for it.
-                remember(true, yaw, pitch, x, z);
-                return;
-            }
-            pending = false;
-            // A tick-skipping client (pendingMost above pendingTicks): an attack while on the player is judged only if
-            // it surely came within MAX_WAIT ticks, and one with the camera off it not at all, since it may have come
-            // in a tick without a flying packet, still on the player.
-            boolean sure = !pendingAttack || (onIt ? pendingMost <= MAX_WAIT : pendingMost == pendingTicks);
-            if (attackInSnapTick && pendingTicks == 1 && (settle == 0.0D || gap > 0)
-                    && !Protocols.picksWithHeadYaw(player.protocol())) {
-                // One frame of a low frame rate: the flick, then the frame's click in its first tick.
-                sure = false;
-            }
-            if (sure) {
-                judged++;
-            }
-            if (s.enabled && sure) {
-                if (onIt && pendingAttack) {
-                    double weight = FULL_WEIGHT * Math.min(1.0D, (double) CALM_WINDOWS / pendingWindows);
-                    check.failWeighted(player, s, sink, weight, 1.0D, String.format(
-                            "turned %.1f deg in one tick onto #%d (%.3f deg off its centre at %.1f blocks), then stayed"
-                                    + " on it for the attack (%d tick%s, last %.2f deg)", pendingTurn, pendingTarget,
-                            pendingError, pendingDistance, pendingTicks, pendingTicks == 1 ? "" : "s", settle));
-                } else {
-                    check.pass(s);
-                }
-            }
+        if (pending && waits(t, targets, attacks) || Math.abs(t.yawTurn) < MIN_TURN) {
+            return;
         }
-        if (Math.abs(dYaw) >= MIN_TURN) {
-            scanYaw = yaw;
-            eyeX0 = prevX;
-            eyeZ0 = prevZ;
-            eyeX1 = x;
-            eyeZ1 = z;
-            scanAcked = player.latency().ackedSequence();
-            bestError = Double.POSITIVE_INFINITY;
-            bestTarget = -1;
-            player.entities().forEach(this);
-            if (player.mobs().size() > 0 && Protocols.newerThan18(player.protocol())) {
-                player.mobs().forEach(this);
-            }
-            if (bestTarget >= 0) {
-                pending = true;
-                pendingTicks = 0;
-                pendingMost = 0L;
-                pendingAttack = attacked(targets, attacks, bestTarget);
-                attackInSnapTick = pendingAttack;
-                pendingTurn = dYaw;
-                pendingError = bestError;
-                pendingTarget = bestTarget;
-                pendingDistance = bestDistance;
-                pendingWindows = bestWindows;
-            }
+        lookAt(t);
+        t.player.entities().forEach(this);
+        if (t.player.mobs().size() > 0 && Protocols.newerThan18(t.player.protocol())) {
+            t.player.mobs().forEach(this);
         }
-        remember(true, yaw, pitch, x, z);
+        if (bestTarget >= 0) {
+            pending = true;
+            pendingTicks = 0;
+            pendingMost = 0L;
+            pendingAttack = attacked(targets, attacks, bestTarget);
+            attackInSnapTick = pendingAttack;
+            pendingTurn = t.yawTurn;
+            pendingError = bestError;
+            pendingTarget = bestTarget;
+            pendingDistance = bestDistance;
+            pendingWindows = bestWindows;
+        }
+    }
+
+    /** A tick after the turn: true while it is still on the player and waits for the attack, else the turn is judged. */
+    private boolean waits(AimTick t, int[] targets, int attacks) {
+        pendingTicks++;
+        // A tick without a flying packet did not turn: the camera stayed on the player through it.
+        pendingMost += 1L + t.gap;
+        double settle = Math.sqrt(t.yawTurn * t.yawTurn + t.pitchTurn * t.pitchTurn);
+        double window = LANDING - check.settings().margin;
+        boolean onIt = pendingError <= window && (settle <= SETTLE || lands(t, window));
+        pendingAttack |= attacked(targets, attacks, pendingTarget);
+        if (onIt && !pendingAttack && pendingTicks < MAX_WAIT) {
+            return true;
+        }
+        pending = false;
+        // A tick-skipping client (pendingMost above pendingTicks): an attack while on the player is judged only if it
+        // surely came within MAX_WAIT ticks, and one with the camera off it not at all, since it may have come in a tick
+        // without a flying packet, still on the player.
+        boolean sure = !pendingAttack || (onIt ? pendingMost <= MAX_WAIT : pendingMost == pendingTicks);
+        if (attackInSnapTick && pendingTicks == 1 && (settle == 0.0D || t.gap > 0)
+                && !Protocols.picksWithHeadYaw(t.player.protocol())) {
+            // One frame of a low frame rate: the flick, then the frame's click in its first tick.
+            sure = false;
+        }
+        if (!sure) {
+            return false;
+        }
+        check.judged++;
+        if (!onIt || !pendingAttack) {
+            check.pass();
+            return false;
+        }
+        double weight = FULL_WEIGHT * Math.min(1.0D, (double) CALM_WINDOWS / pendingWindows);
+        check.failWeighted(t.player, weight, 1.0D, String.format(
+                "turned %.1f deg in one tick onto #%d (%.3f deg off its centre at %.1f blocks), then stayed"
+                        + " on it for the attack (%d tick%s, last %.2f deg)", pendingTurn, pendingTarget,
+                pendingError, pendingDistance, pendingTicks, pendingTicks == 1 ? "" : "s", settle));
+        return false;
     }
 
     private static boolean attacked(int[] targets, int attacks, int id) {
@@ -190,47 +157,38 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
         return false;
     }
 
-    /** True if {@code yaw} lands within {@code window} degrees of the pending target's centre again. */
-    private boolean lands(PlayerContext player, float yaw, double x, double z, double window) {
-        TrackedPlayer target = player.entities().get(pendingTarget);
-        if (target == null && Protocols.newerThan18(player.protocol())) {
-            target = player.mobs().get(pendingTarget);
+    /** True if the look lands within {@code window} degrees of the pending target's centre again. */
+    private boolean lands(AimTick t, double window) {
+        TrackedPlayer target = t.player.entities().get(pendingTarget);
+        if (target == null && Protocols.newerThan18(t.player.protocol())) {
+            target = t.player.mobs().get(pendingTarget);
         }
         if (target == null) {
             return false;
         }
-        scanYaw = yaw;
-        eyeX0 = prevX;
-        eyeZ0 = prevZ;
-        eyeX1 = x;
-        eyeZ1 = z;
-        scanAcked = player.latency().ackedSequence();
-        bestError = Double.POSITIVE_INFINITY;
-        bestTarget = -1;
+        lookAt(t);
         accept(target);
         return bestError <= window;
     }
 
-    private void remember(boolean known, float yaw, float pitch, double x, double z) {
-        havePrev = known;
-        prevYaw = yaw;
-        prevPitch = pitch;
-        prevX = x;
-        prevZ = z;
+    private void lookAt(AimTick t) {
+        scan = t;
+        bestError = Double.POSITIVE_INFINITY;
+        bestTarget = -1;
     }
 
     /** Scans one tracked player or end crystal during {@link #onTick}; no allocation. */
     @Override
     public void accept(TrackedPlayer target) {
-        if (!target.spawnedOnClient(scanAcked) || target.degraded()
+        if (!target.spawnedOnClient(scan.player.latency().ackedSequence()) || target.degraded()
                 || target.mobType() >= 0 && target.mobType() != MobSizes.ENDER_CRYSTAL) {
             return;
         }
         double closest = bestError;
         Arrays.fill(windows, 0L);
         for (int b = 0; b < target.branchCount(); b++) {
-            landing(target, target.branchX(b), target.branchZ(b), eyeX0, eyeZ0);
-            landing(target, target.branchX(b), target.branchZ(b), eyeX1, eyeZ1);
+            landing(target, b, scan.before());
+            landing(target, b, scan);
         }
         if (bestError < closest) {
             bestWindows = 0;
@@ -240,31 +198,22 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
         }
     }
 
-    private void landing(TrackedPlayer target, double tx, double tz, double ex, double ez) {
-        double dx = tx - ex;
-        double dz = tz - ez;
+    /** The candidate {@code b} seen from where the player stood after tick {@code eye}. */
+    private void landing(TrackedPlayer target, int b, AimTick eye) {
+        double dx = target.branchX(b) - eye.x;
+        double dz = target.branchZ(b) - eye.z;
         double distance = Math.sqrt(dx * dx + dz * dz);
-        if (distance < MIN_DISTANCE || distance > MAX_DISTANCE) {
+        if (distance < AimTick.MIN_DISTANCE || distance > AimTick.MAX_DISTANCE) {
             return;
         }
-        // The yaw a player at (ex, ez) looks along to face (tx, tz): Minecraft's yaw is atan2(dz, dx) - 90 degrees.
-        double towards = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
-        int window = (int) ((towards + 270.0D) / (2.0D * LANDING)); // towards is -270 to 90
+        double towards = Angles.bearing(dx, dz);
+        int window = (int) ((towards + 270.0D) / (2.0D * LANDING));
         windows[window >> 6] |= 1L << window;
-        double error = Math.abs(Math.IEEEremainder(scanYaw - towards, 360.0D));
+        double error = Math.abs(Angles.wrap(scan.yaw - towards));
         if (error < bestError) {
             bestError = error;
             bestTarget = target.entityId();
             bestDistance = distance;
         }
-    }
-
-    SubCheck check() {
-        return check;
-    }
-
-    /** Turns of {@value #MIN_TURN}+ degrees judged (with a player in range). */
-    long judged() {
-        return judged;
     }
 }

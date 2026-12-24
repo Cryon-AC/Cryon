@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check;
 import com.rajozost.anticheat.core.PlayerContext;
 
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Buffer and counters of one check for one player, with the rules of {@link CheckSettings}: a failure adds its weight
@@ -17,22 +18,71 @@ public final class SubCheck {
     public static final double FULL_WEIGHT_AT = 0.25D;
 
     public final CheckType type;
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
+    /** Events the rule judged, whatever came of it (tests and trace statistics); the rule counts them itself. */
+    public long judged;
     private double buffer;
     private int violations;
     private long failures;
     private int quietConfirmations;
 
+    /** A rule whose family passes the settings and the sink with every call. */
     public SubCheck(CheckType type) {
+        this(type, null, null);
+    }
+
+    /** A rule that knows its settings and where its violations go. */
+    public SubCheck(CheckType type, Supplier<CheckConfig> config, ViolationSink sink) {
         this.type = type;
+        this.config = config;
+        this.sink = sink;
     }
 
     /** One sub-check per type, in order. */
     public static SubCheck[] of(CheckType... types) {
+        return of(null, null, types);
+    }
+
+    static SubCheck[] of(Supplier<CheckConfig> config, ViolationSink sink, CheckType... types) {
         SubCheck[] checks = new SubCheck[types.length];
         for (int i = 0; i < types.length; i++) {
-            checks[i] = new SubCheck(types[i]);
+            checks[i] = new SubCheck(types[i], config, sink);
         }
         return checks;
+    }
+
+    public CheckSettings settings() {
+        return config.get().get(type);
+    }
+
+    public void pass() {
+        pass(settings());
+    }
+
+    /** A failure of a rule that knows its settings; nothing while it is off. */
+    public void fail(PlayerContext player, double magnitude, String detail) {
+        CheckSettings s = settings();
+        if (s.enabled) {
+            fail(player, s, sink, magnitude, detail);
+        }
+    }
+
+    /** As {@link #fail(PlayerContext, double, String)}, with the rule's own weight. */
+    public void failWeighted(PlayerContext player, double weight, double magnitude, String detail) {
+        CheckSettings s = settings();
+        if (s.enabled) {
+            failWeighted(player, s, sink, weight, magnitude, detail);
+        }
+    }
+
+    /** As {@link #failDeferred(PlayerContext, CheckSettings, double, double, String)}, for {@link #report(Violation)}. */
+    public Violation failDeferred(PlayerContext player, double weight, double magnitude, String detail) {
+        return failDeferred(player, settings(), weight, magnitude, detail);
+    }
+
+    public void report(Violation v) {
+        report(sink, v);
     }
 
     /**

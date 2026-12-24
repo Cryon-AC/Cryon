@@ -1,11 +1,11 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+
+import java.util.Arrays;
 
 /**
  * KillAuraI on end crystals (1.9+ clients): the last {@link #STREAK} crystals the player broke were all hit the same
@@ -39,6 +39,7 @@ final class CrystalRhythmCheck {
     static final int RING = 32;
     private static final int SEEN = 16;
 
+    private final SubCheck check;
     /** The last transaction answered at the end of each of the last {@link #RING} ticks. */
     private final long[] answered = new long[RING];
     /** The span that ended with that tick was certainly one tick. */
@@ -53,32 +54,34 @@ final class CrystalRhythmCheck {
     private int streak;
     private long judged;
 
-    CrystalRhythmCheck() {
-        java.util.Arrays.fill(seen, -1);
+    CrystalRhythmCheck(SubCheck check) {
+        this.check = check;
+        Arrays.fill(seen, -1);
     }
 
     /** {@code targets[0..attacks)}: the entity ids attacked in this tick, {@code oneTick}: its span is one tick. */
-    void onTick(PlayerContext player, CheckSettings s, int[] targets, int attacks, boolean oneTick, boolean unknown,
-                SubCheck check, ViolationSink sink) {
-        long now = ++tick;
-        int slot = (int) (now & (RING - 1));
-        long acked = player.latency().ackedSequence();
-        answered[slot] = acked;
-        single[slot] = oneTick;
+    void onTick(PlayerContext player, int[] targets, int attacks, boolean oneTick, boolean unknown) {
+        tick++;
+        answered[slot(tick)] = player.latency().ackedSequence();
+        single[slot(tick)] = oneTick;
         if (player.clicks().clicksThisTick() > player.clicks().attacksThisTick()
                 || player.digs().ticksSinceDig() == 0) {
-            lastEarlyClick = now;
+            lastEarlyClick = tick;
         }
         if (unknown) {
-            firstTick = now + 1L;
+            firstTick = tick + 1L;
             return;
         }
         for (int i = 0; i < attacks; i++) {
             TrackedPlayer crystal = player.mobs().get(targets[i]);
             if (crystal != null && crystal.mobType() == MobSizes.ENDER_CRYSTAL && first(targets[i])) {
-                hit(player, s, crystal.spawnSequence(), acked, check, sink);
+                hit(player, crystal.spawnSequence());
             }
         }
+    }
+
+    private static int slot(long tick) {
+        return (int) (tick & RING - 1);
     }
 
     private boolean first(int id) {
@@ -92,47 +95,45 @@ final class CrystalRhythmCheck {
         return true;
     }
 
-    private void hit(PlayerContext player, CheckSettings s, long spawnSeq, long acked, SubCheck check,
-                     ViolationSink sink) {
-        long now = tick;
-        if (now - lastEarlyClick <= EARLY_TICKS) {
-            end(s, check);
+    private void hit(PlayerContext player, long spawnSeq) {
+        if (tick - lastEarlyClick <= EARLY_TICKS) {
+            end();
             return;
         }
-        if (acked <= spawnSeq) {
+        if (answered[slot(tick)] <= spawnSeq) {
             return;
         }
-        long oldest = Math.max(firstTick, now - RING + 1L);
-        long shown = now;
-        boolean exact = single[(int) (shown & (RING - 1))];
-        while (shown > oldest && answered[(int) ((shown - 1L) & (RING - 1))] > spawnSeq) {
+        long oldest = Math.max(firstTick, tick - RING + 1L);
+        long shown = tick;
+        boolean exact = single[slot(shown)];
+        while (shown > oldest && answered[slot(shown - 1L)] > spawnSeq) {
             shown--;
-            exact &= single[(int) (shown & (RING - 1))];
+            exact &= single[slot(shown)];
         }
         if (shown == oldest) {
             // It stood there for longer than the ring, or since before the first tick.
-            end(s, check);
+            end();
             return;
         }
-        if (!exact || answered[(int) ((shown - 1L) & (RING - 1))] == spawnSeq) {
+        if (!exact || answered[slot(shown - 1L)] == spawnSeq) {
             return;
         }
         judged++;
-        int after = (int) (now - shown);
+        int after = (int) (tick - shown);
         if (after != delay) {
-            end(s, check);
+            end();
             delay = after;
         }
         streak++;
-        if (s.enabled && streak >= STREAK && (streak - STREAK) % FAIL_EVERY == 0) {
-            check.fail(player, s, sink, 1.0D, String.format("hit %d end crystals in a row exactly %d tick%s after each"
+        if (streak >= STREAK && (streak - STREAK) % FAIL_EVERY == 0) {
+            check.fail(player, 1.0D, String.format("hit %d end crystals in a row exactly %d tick%s after each"
                     + " appeared, without one click too early", streak, delay, delay == 1 ? "" : "s"));
         }
     }
 
-    private void end(CheckSettings s, SubCheck check) {
-        if (streak > 0 && s.enabled) {
-            check.pass(s);
+    private void end() {
+        if (streak > 0) {
+            check.pass();
         }
         streak = 0;
         delay = -1;

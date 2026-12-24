@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
@@ -249,25 +250,19 @@ class InteractAutoBlockTest {
             float fx = (float) (hit[0] - px);
             float fy = (float) (hit[1] - py);
             float fz = (float) (hit[2] - pz);
-            assertTrue(InteractVector.onPlayerBox(fx, fy, fz), fx + " " + fy + " " + fz + " shrunk " + shrunk);
-            assertFalse(InteractVector.madeUp(fx, fy, fz), fx + " " + fy + " " + fz + " shrunk " + shrunk);
+            assertFalse(InteractVector.madeUp(Protocols.V1_8, fx, fy, fz, false), fx + " " + fy + " " + fz + " shrunk " + shrunk);
             checked++;
         }
         assertTrue(checked > 150_000, "checked " + checked);
-        assertFalse(InteractVector.onPlayerBox(0F, 0F, 0F));
-        assertFalse(InteractVector.onPlayerBox(0F, 1.62F, 0F));
-        assertFalse(InteractVector.onPlayerBox(0.5F, 1F, 0F));
-        assertFalse(InteractVector.onPlayerBox(Float.NaN, 1F, 0.4F));
-        assertTrue(InteractVector.onPlayerBox(0.4F, 1.9F, -0.4F));
         // 2026-12-20: only made-up points are KillAuraJ's; outside the box is a bigger or moved box (HitboxD, ReachD).
-        assertTrue(InteractVector.madeUp(0F, 0F, 0F), "the target's position");
-        assertTrue(InteractVector.madeUp(0F, 1.62F, 0F), "the eye point");
-        assertTrue(InteractVector.madeUp(Float.NaN, 1F, 0.4F));
-        assertTrue(InteractVector.madeUp(3.5F, 1F, 0F), "farther out than any box reaches");
-        assertFalse(InteractVector.madeUp(0.5F, 1F, 0F), "a box grown or moved 0.1");
-        assertFalse(InteractVector.madeUp(0.54F, 1.2F, -0.1F), "Drip Lite reach 3.14: the box moved 0.14 closer");
-        assertFalse(InteractVector.madeUp(0F, 1.62F, 0.1F, true), "the eye inside a box moved towards it");
-        assertTrue(InteractVector.madeUp(Float.NaN, 1F, 0.4F, true));
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, 0F, 0F, 0F, false), "the target's position");
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, 0F, 1.62F, 0F, false), "the eye point");
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, Float.NaN, 1F, 0.4F, false));
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, 3.5F, 1F, 0F, false), "farther out than any box reaches");
+        assertFalse(InteractVector.madeUp(Protocols.V1_8, 0.5F, 1F, 0F, false), "a box grown or moved 0.1");
+        assertFalse(InteractVector.madeUp(Protocols.V1_8, 0.54F, 1.2F, -0.1F, false), "Drip Lite reach 3.14: the box moved 0.14 closer");
+        assertFalse(InteractVector.madeUp(Protocols.V1_8, 0F, 1.62F, 0.1F, true), "the eye inside a box moved towards it");
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, Float.NaN, 1F, 0.4F, true));
     }
 
     /** {@code AxisAlignedBB.calculateIntercept} of 1.8.9 in doubles: the closest face point between a and b. */

@@ -1,12 +1,8 @@
 package com.rajozost.anticheat.core.check.killaura;
 
-import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.CheckSettings;
-import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.util.Angles;
 
 import java.util.function.Consumer;
 
@@ -33,22 +29,13 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
     static final int LIMIT = 7;
     /** What a failure adds: at a threshold of 3.5 to 4 the second one confirms. */
     static final double WEIGHT = 2.25D;
+    /** Ticks closer together ran in one frame, which turned for only one of them. */
     static final int MIN_GAP_MILLIS = 35;
-    static final double MIN_DISTANCE = 1.0D;
-    static final double MAX_DISTANCE = 6.0D;
-    /** Half the hitbox with its border (up to 1.8), and the degrees a move may end beside it. */
-    private static final double HALF_WIDTH = 0.4D;
+    /** The degrees a move may end beside the hitbox. */
     private static final double LANDING = 2.0D;
     private static final long MIN_GAP_NANOS = MIN_GAP_MILLIS * 1_000_000L;
 
-    private final SubCheck check = new SubCheck(CheckType.AIM_H);
-
-    private boolean havePrev;
-    private float prevYaw;
-    private double prevTurn;
-    private long prevNanos;
-    private boolean prevGapOk;
-    private long tick;
+    private final SubCheck check;
 
     // The move under way; ticks 0: none.
     private int ticks;
@@ -71,75 +58,67 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
 
     /** The last {@link #WINDOW} judged moves, newest in bit 0: 1 = started at full speed. */
     private int window;
-    private long judged;
     private int mostFull;
 
     // Scratch for accept().
-    private double scanX;
-    private double scanZ;
-    private float scanYaw;
-    private PlayerContext scanFor;
-    private long scanAcked;
+    private AimTick scan;
     private int landedOn;
     private double landedError;
 
-    /**
-     * Called once per tick-ending flying with the first player attacked in the tick, or -1. {@code gap}: the most ticks
-     * without a flying packet, so without a turn, that may lie before this one ({@link TickSpans#tickGap}).
-     */
-    void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, int gap,
-                long nanos, ViolationSink sink) {
-        tick += 1L + gap;
-        SelfState self = player.self();
-        boolean usable = s.enabled && self.hasLook() && self.hasPosition() && !unknown && !forced
-                && !player.selfPossiblyRiding();
-        float yaw = self.yaw();
-        boolean gapOk = nanos - prevNanos >= MIN_GAP_NANOS;
-        if (usable && havePrev) {
-            double turn = Math.IEEEremainder((double) yaw - (double) prevYaw, 360.0D);
-            if (ticks > 0) {
-                evenTicks &= gapOk;
-                if (turn * sign < STILL) {
-                    end(player, s, sink);
-                } else if (gap == 0) {
-                    grow(turn * sign);
-                } else {
-                    // One move, or two with a tick without a turn between them.
-                    ticks = 0;
-                }
-            }
-            if (ticks == 0 && Math.abs(turn) >= STILL && (Math.abs(prevTurn) < STILL || prevTurn * turn < 0.0D)) {
-                sign = Math.signum(turn);
-                first = turn * sign;
-                second = 0.0D;
-                total = first;
-                largest = first;
-                largestAt = 0;
-                ticks = 1;
-                evenTicks = gapOk && prevGapOk;
-                attackedInMove = -1;
-            }
-            prevTurn = turn;
+    TurnStartCheck(SubCheck check) {
+        this.check = check;
+    }
+
+    void onTick(AimTick t) {
+        if (t.turned()) {
+            follow(t);
         } else {
             ticks = 0;
             waitingFor = -1;
-            // The turn into the next tick starts from nothing known.
-            prevTurn = Double.NaN;
         }
-        havePrev = usable;
-        prevYaw = yaw;
-        prevNanos = nanos;
-        prevGapOk = gapOk;
-        if (attacked >= 0) {
-            attackedInMove = attacked;
+        if (t.attackedPlayer >= 0) {
+            attackedInMove = t.attackedPlayer;
         }
         if (waitingFor >= 0) {
-            if (waitingFor == attacked) {
-                judge(player, s, sink);
-            } else if (tick > waitingUntil) {
+            if (waitingFor == t.attackedPlayer) {
+                judge(t);
+            } else if (t.clock > waitingUntil) {
                 waitingFor = -1;
             }
         }
+    }
+
+    /** Ends or extends the move under way with this tick's turn, or starts one. */
+    private void follow(AimTick t) {
+        double turn = t.yawTurn;
+        if (ticks > 0) {
+            evenTicks &= even(t);
+            if (turn * sign < STILL) {
+                end(t);
+            } else if (t.gap == 0) {
+                grow(turn * sign);
+            } else {
+                // One move, or two with a tick without a turn between them.
+                ticks = 0;
+            }
+        }
+        // The turn before is NaN after a tick that says nothing: no start is known then.
+        double before = t.before().yawTurn;
+        if (ticks == 0 && Math.abs(turn) >= STILL && (Math.abs(before) < STILL || before * turn < 0.0D)) {
+            sign = Math.signum(turn);
+            first = turn * sign;
+            second = 0.0D;
+            total = first;
+            largest = first;
+            largestAt = 0;
+            ticks = 1;
+            evenTicks = even(t) && even(t.before());
+            attackedInMove = -1;
+        }
+    }
+
+    private static boolean even(AimTick t) {
+        return t.nanos - t.before().nanos >= MIN_GAP_NANOS;
     }
 
     private void grow(double turn) {
@@ -155,77 +134,67 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
     }
 
     /** The move ended with the tick before: if it says something and ended on a player, its attack decides. */
-    private void end(PlayerContext player, CheckSettings s, ViolationSink sink) {
+    private void end(AimTick t) {
+        ticks = 0;
         boolean full = largestAt == 0 && first * (total - first) >= second * total;
         boolean hand = largestAt >= 1 && largestAt <= LATE_START;
-        if (evenTicks && total >= MIN_ANGLE && largest >= MIN_LARGEST && (full || hand)) {
-            landedOn = -1;
-            landedError = Double.POSITIVE_INFINITY;
-            scanX = player.self().x();
-            scanZ = player.self().z();
-            scanYaw = prevYaw;
-            scanFor = player;
-            scanAcked = player.latency().ackedSequence();
-            player.entities().forEach(this);
-            if (landedOn >= 0) {
-                waitingFor = landedOn;
-                waitingFull = full;
-                waitingUntil = tick + ATTACK_WINDOW;
-                waitingFirst = first;
-                waitingTotal = total;
-                if (landedOn == attackedInMove) {
-                    judge(player, s, sink);
-                }
-            }
+        if (!evenTicks || total < MIN_ANGLE || largest < MIN_LARGEST || !full && !hand) {
+            return;
         }
-        ticks = 0;
+        landedOn = -1;
+        landedError = Double.POSITIVE_INFINITY;
+        scan = t;
+        t.player.entities().forEach(this);
+        if (landedOn < 0) {
+            return;
+        }
+        waitingFor = landedOn;
+        waitingFull = full;
+        waitingUntil = t.clock + ATTACK_WINDOW;
+        waitingFirst = first;
+        waitingTotal = total;
+        if (landedOn == attackedInMove) {
+            judge(t);
+        }
     }
 
     /** Scans one tracked player during {@link #end}; no allocation. */
     @Override
     public void accept(TrackedPlayer target) {
-        if (target.branchCount() == 0 || target.degraded() || !target.spawnedOnClient(scanAcked)) {
+        if (target.branchCount() == 0 || target.degraded()
+                || !target.spawnedOnClient(scan.player.latency().ackedSequence())) {
             return;
         }
-        double dx = target.branchX(0) - scanX;
-        double dz = target.branchZ(0) - scanZ;
+        double dx = target.branchX(0) - scan.x;
+        double dz = target.branchZ(0) - scan.z;
         double distance = Math.sqrt(dx * dx + dz * dz);
-        if (distance < MIN_DISTANCE || distance > MAX_DISTANCE) {
+        if (distance < AimTick.MIN_DISTANCE || distance > AimTick.MAX_DISTANCE) {
             return;
         }
-        double error = Math.abs(Math.IEEEremainder(Math.toDegrees(Math.atan2(dz, dx)) - 90.0D - scanYaw, 360.0D));
-        double halfWidth = KillAuraChecks.crosshairHalfWidth(scanFor, target, HALF_WIDTH);
+        double error = Math.abs(Angles.wrap(Angles.bearing(dx, dz) - scan.before().yaw));
+        double halfWidth = AimTick.crosshairHalfWidth(scan.player, target);
         if (error <= Math.toDegrees(Math.atan2(halfWidth, distance)) + LANDING && error < landedError) {
             landedError = error;
             landedOn = target.entityId();
         }
     }
 
-    private void judge(PlayerContext player, CheckSettings s, ViolationSink sink) {
-        judged++;
+    private void judge(AimTick t) {
+        check.judged++;
         window = (window << 1 | (waitingFull ? 1 : 0)) & (1 << WINDOW) - 1;
         int full = Integer.bitCount(window);
         mostFull = Math.max(mostFull, full);
         if (full >= LIMIT && waitingFull) {
-            check.failWeighted(player, s, sink, WEIGHT, 1.0D, String.format(
+            check.failWeighted(t.player, WEIGHT, 1.0D, String.format(
                     "%d of the last %d turns onto a player were at full speed from their first tick (last: %.1f of %.1f"
                             + " deg in it, then #%d attacked)", full, WINDOW, waitingFirst, waitingTotal, waitingFor));
         } else {
-            check.pass(s);
+            check.pass();
         }
         waitingFor = -1;
     }
 
-    SubCheck check() {
-        return check;
-    }
-
-    /** Turns onto an attacked player judged. */
-    long judged() {
-        return judged;
-    }
-
-    /** The most of {@value #WINDOW} judged moves in a row that started at full speed (research). */
+    /** The most of {@value #WINDOW} judged moves in a row that started at full speed (tests). */
     int mostFull() {
         return mostFull;
     }

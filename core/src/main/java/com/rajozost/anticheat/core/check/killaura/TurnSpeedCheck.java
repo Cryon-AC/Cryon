@@ -1,12 +1,6 @@
 package com.rajozost.anticheat.core.check.killaura;
 
-import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.CheckSettings;
-import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 import java.util.Arrays;
 
@@ -39,11 +33,8 @@ final class TurnSpeedCheck {
     static final double WEIGHT = 2.25D;
     private static final int MIDDLE = WINDOW / 2;
     private static final int FAST = WINDOW * 98 / 100;
-    private static final double MIN_DISTANCE = 1.0D;
-    private static final double MAX_DISTANCE = 6.0D;
-    private static final double UNKNOWN = -1.0D;
 
-    private final SubCheck check = new SubCheck(CheckType.AIM_H);
+    private final SubCheck check;
     /** The last {@link #WINDOW} turns in fights, and how far off the opponent was before each (degrees). */
     private final float[] turns = new float[WINDOW];
     private final float[] angles = new float[WINDOW];
@@ -52,81 +43,42 @@ final class TurnSpeedCheck {
     private int far;
     private double farthest;
     private long count;
-    private long judged;
     private double lowest = Double.POSITIVE_INFINITY;
 
-    private long tick;
-    private long lastAttack = Long.MIN_VALUE / 2;
-    /** The player attacked last. */
-    private int opponent;
-    private boolean havePrev;
-    private float prevYaw;
-    private float prevPitch;
-    /** How far the opponent was off the crosshair at the end of the previous tick, or {@link #UNKNOWN}. */
-    private double angle = UNKNOWN;
-
-    /** Called once per tick-ending flying, with {@link TurnStartCheck#onTick}'s arguments. */
-    void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, int gap,
-                ViolationSink sink) {
-        tick += 1L + gap;
-        if (attacked >= 0) {
-            opponent = attacked;
-            lastAttack = tick;
-        }
-        SelfState self = player.self();
-        boolean usable = s.enabled && tick - lastAttack <= ATTACK_WINDOW && self.hasLook() && self.hasPosition()
-                && !unknown && !forced && !player.selfPossiblyRiding();
-        float yaw = self.yaw();
-        float pitch = self.pitch();
-        if (usable && havePrev && angle != UNKNOWN) {
-            double yawTurn = Math.IEEEremainder((double) yaw - prevYaw, 360.0D);
-            double pitchTurn = (double) pitch - prevPitch;
-            double turn = Math.sqrt(yawTurn * yawTurn + pitchTurn * pitchTurn);
-            if (turn >= MIN_TURN) {
-                add(player, s, turn, sink);
-            }
-        }
-        havePrev = usable;
-        prevYaw = yaw;
-        prevPitch = pitch;
-        angle = usable ? angleTo(player.entities().get(opponent), self) : UNKNOWN;
+    TurnSpeedCheck(SubCheck check) {
+        this.check = check;
     }
 
-    private static double angleTo(TrackedPlayer target, SelfState self) {
-        if (target == null || target.branchCount() == 0 || target.degraded()) {
-            return UNKNOWN;
+    void onTick(AimTick t) {
+        AimTick before = t.before();
+        if (!t.turned() || !t.fighting(ATTACK_WINDOW) || !before.fighting(ATTACK_WINDOW) || !before.inRange()) {
+            return;
         }
-        double dx = target.branchX(0) - self.x();
-        double dz = target.branchZ(0) - self.z();
-        double distance = Math.sqrt(dx * dx + dz * dz);
-        if (distance < MIN_DISTANCE || distance > MAX_DISTANCE) {
-            return UNKNOWN;
+        double turn = Math.sqrt(t.yawTurn * t.yawTurn + t.pitchTurn * t.pitchTurn);
+        if (turn < MIN_TURN) {
+            return;
         }
-        return Math.abs(Math.IEEEremainder(Math.toDegrees(Math.atan2(dz, dx)) - 90.0D - self.yaw(), 360.0D));
-    }
-
-    private void add(PlayerContext player, CheckSettings s, double turn, ViolationSink sink) {
         int slot = (int) (count++ % WINDOW);
         turns[slot] = (float) turn;
-        angles[slot] = (float) angle;
+        angles[slot] = (float) Math.abs(before.offset);
         if (count >= WINDOW && count % STRIDE == 0) {
-            judge(player, s, sink);
+            judge(t);
         }
     }
 
-    private void judge(PlayerContext player, CheckSettings s, ViolationSink sink) {
+    private void judge(AimTick t) {
         System.arraycopy(turns, 0, sorted, 0, WINDOW);
         Arrays.sort(sorted);
         double middle = sorted[MIDDLE];
         double fast = sorted[FAST];
         double growth = fast < LIMIT * middle ? growth(FAR * fast) : Double.NaN;
-        judged++;
+        check.judged++;
         if (growth < GROWTH) {
-            check.failWeighted(player, s, sink, WEIGHT, GROWTH - growth, String.format("98%% of %d turns in fights were "
+            check.failWeighted(t.player, WEIGHT, GROWTH - growth, String.format("98%% of %d turns in fights were "
                     + "slower than %.1f deg per tick (half of them than %.1f), and %d turns to an opponent far off were "
                     + "no faster at %.0f deg (%.2f times the nearer half)", WINDOW, fast, middle, far, farthest, growth));
         } else {
-            check.pass(s);
+            check.pass();
         }
         if (growth < lowest) {
             lowest = growth;
@@ -172,16 +124,7 @@ final class TurnSpeedCheck {
         return farAngles * weight >= MIN_SPREAD * nearAngles ? farTurns * weight / nearTurns : Double.NaN;
     }
 
-    SubCheck check() {
-        return check;
-    }
-
-    /** Windows of turns judged. */
-    long judged() {
-        return judged;
-    }
-
-    /** How little the speed grew with the distance in any window with a ceiling (research), or infinity. */
+    /** How little the speed grew with the distance in any window with a ceiling (tests), or infinity. */
     double lowest() {
         return lowest;
     }
