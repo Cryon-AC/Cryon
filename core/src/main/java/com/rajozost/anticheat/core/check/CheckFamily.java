@@ -31,6 +31,7 @@ public abstract class CheckFamily implements RuleSource {
     }
 
     public final long failures(CheckType type) {
+        sub(type); // throws for a rule of another family
         long failures = 0L;
         for (SubCheck check : checks) {
             failures += check.type == type ? check.failures() : 0L;
@@ -39,6 +40,7 @@ public abstract class CheckFamily implements RuleSource {
     }
 
     public final int violations(CheckType type) {
+        sub(type); // throws for a rule of another family
         int violations = 0;
         for (SubCheck check : checks) {
             violations += check.type == type ? check.violations() : 0;
