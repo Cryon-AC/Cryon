@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Mitigation;
 
 import java.util.Arrays;
 
@@ -10,21 +11,6 @@ import java.util.Arrays;
  * locks.
  */
 public final class Punishments {
-
-    /** What a confirmed violation of a check does to the player while mitigation is on. */
-    public enum Kind {
-        /** The player's attacks are dropped for {@code mitigation.cancel-hits-ms}. */
-        HITS,
-        /** The player is set back to the last position no movement check failed at. */
-        SETBACK,
-        /**
-         * The fall damage a NoFall hid is dealt at the landing the prediction proves (GroundSpoofA), by the server
-         * itself through the player's fall distance.
-         */
-        FALL_DAMAGE,
-        /** No mitigation (the advantage cannot be undone after the fact). */
-        NONE
-    }
 
     private static final int CHECKS = CheckType.values().length;
 
@@ -47,106 +33,6 @@ public final class Punishments {
         return new Punishments(mitigate, setbackVl);
     }
 
-    public static Kind kind(CheckType type) {
-        switch (type) {
-            case GROUNDSPOOF_A:
-                return Kind.FALL_DAMAGE;
-            case TIMER_A:
-            case PHASE_A:
-            case PHASE_B:
-            case PHASE_C:
-            case PHASE_D:
-            case PREDICTION_A:
-            case INVENTORY_WALK_A:
-            case BLINK_B:
-            case BLINK_D:
-            case BLINK_E:
-            case BLINK_F:
-                return Kind.SETBACK;
-            case FASTBREAK_A:
-            case FASTPLACE_A:
-            case FASTPLACE_C:
-            case FASTPLACE_B:
-            case SCAFFOLD_A:
-            case SCAFFOLD_B:
-            case SCAFFOLD_C:
-            case SCAFFOLD_D:
-            case SCAFFOLD_E:
-            case SCAFFOLD_F:
-            case SCAFFOLD_H:
-            case SCAFFOLD_I:
-            case CLIENT_A:
-            case CLIENT_B:
-            case CLIENT_C:
-            case CLIENT_D:
-            case CLIENT_E:
-            case CLIENT_F:
-            case CLIENT_G:
-            case CLIENT_H:
-            case CLIENT_I:
-            case INTERACT_A:
-            case INTERACT_B:
-            case INTERACT_C:
-            case INTERACT_D:
-            case INTERACT_E:
-            case INTERACT_F:
-            case CRYSTALAURA_A:
-            case ANCHORAURA_A:
-            case AUTOTOTEM_A:
-            case AUTOFISH_A:
-            case AUTOFISH_B:
-            case JUMP_A:
-            case SPRINT_A:
-            case KILLAURA_H:
-            case NUKER_A:
-            case NUKER_B:
-            case NUKER_C:
-            case CHESTSTEALER_A:
-            case CHESTSTEALER_B:
-            case CHESTSTEALER_C:
-            case AUTOPOT_A:
-            case AUTOPOT_B:
-            case AUTOPOT_C:
-            case REFILL_A:
-            case REFILL_B:
-            case FASTBOW_B:
-            case TOWER_A:
-            case ANTIFIREBALL_A:
-            case ANTIFIREBALL_B:
-            case HORSEJUMP_A:
-            case VEHICLE_A:
-            case VEHICLE_B:
-            case VEHICLE_C:
-            case TICKBASE_A:
-            case TICKBASE_B:
-            case BACKTRACK_F:
-            case BACKTRACK_G:
-            case VELOCITY_E:
-            case VELOCITY_G:
-            case VELOCITY_I:
-            case KNOCKBACK_DELAY_C:
-            case KNOCKBACK_DELAY_D:
-            case KNOCKBACK_DELAY_E:
-            case CRASHER_A:
-            case CRASHER_B:
-            case CRASHER_C:
-            case CRASHER_D:
-            case CRASHER_E:
-            case CRASHER_F:
-            case PACKETORDER_A:
-            case PACKETORDER_B:
-            case PACKETORDER_C:
-            case PACKETORDER_D:
-            case PACKETORDER_E:
-            case AUTOBLOCK_A:
-            case AUTOBLOCK_B:
-            case CRITICALS_E:
-                return Kind.NONE;
-            default:
-                return Kind.HITS;
-        }
-    }
-
     public boolean mitigate(CheckType type) {
         return mitigate[type.ordinal()];
     }
@@ -158,18 +44,18 @@ public final class Punishments {
     }
 
     /**
-     * {@code checks.<check>.setback-vl}: the confirmed violation of a {@link Kind#SETBACK} check (counted this session)
-     * from which each one sets back; 1 = every one. PredictionA with {@code mitigation.setback-first-fail} sets back
-     * on every failure while its own value is 1; a higher one replaces first-fail for it.
+     * {@code checks.<check>.setback-vl}: the confirmed violation of a {@link Mitigation#SETBACK} check (counted this
+     * session) from which each one sets back; 1 = every one. PredictionA with {@code mitigation.setback-first-fail}
+     * sets back on every failure while its own value is 1; a higher one replaces first-fail for it.
      */
     public int setbackVl(CheckType type) {
         return setbackVl[type.ordinal()];
     }
 
     /**
-     * Whether a violation of a {@link Kind#SETBACK} check asks for the usual setback (mitigation on for the check):
-     * from its {@code setback-vl}-th confirmed violation this session ({@code confirmedBefore} counts the ones before
-     * this one), or, for PredictionA with {@code firstFail} while its own value is 1, on every failure.
+     * Whether a violation of a {@link Mitigation#SETBACK} check asks for the usual setback (mitigation on for the
+     * check): from its {@code setback-vl}-th confirmed violation this session ({@code confirmedBefore} counts the ones
+     * before this one), or, for PredictionA with {@code firstFail} while its own value is 1, on every failure.
      */
     public boolean setsBack(CheckType type, boolean confirmed, int confirmedBefore, boolean firstFail) {
         if (!mitigate(type)) {

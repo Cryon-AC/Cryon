@@ -117,9 +117,7 @@ class KnockbackDelayChecksTest {
 
             PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
             KnockbackDelayChecks checks = new KnockbackDelayChecks(CheckConfig::defaults, v -> failures.add(v.toString()));
-            ctx.addMotionListener(checks);
-            ctx.addTransactionListener(checks);
-            ctx.addTickListener(checks);
+            ctx.addListeners(checks);
             ctx.serverJoinGame(0, SELF);
             if (protocol != Protocols.V1_8) {
                 ctx.clientVersion(0L, protocol);

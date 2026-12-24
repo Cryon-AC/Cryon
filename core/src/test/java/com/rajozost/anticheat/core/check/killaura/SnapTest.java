@@ -27,11 +27,7 @@ class SnapTest {
     private long t = 10;
 
     SnapTest() {
-        ctx.addAttackListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addFlagListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addPlaceListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         // x = 80 / 32 = 2.5, z = 16 / 32 = 0.5: 2 blocks east of the player at (0.5, 0.5).
         ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);

@@ -33,9 +33,7 @@ class AimEvasionTest {
         float yaw = -90.0F;
 
         FSim() {
-            ctx.addAttackListener(checks);
-            ctx.addTickListener(checks);
-            ctx.addFlagListener(checks);
+            ctx.addListeners(checks);
             ctx.serverJoinGame(0, 1);
             ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
             ctx.serverTransaction(2, 0, (short) -1, false);
@@ -68,9 +66,7 @@ class AimEvasionTest {
         int ticks;
 
         JSim() {
-            ctx.addAttackListener(checks);
-            ctx.addTickListener(checks);
-            ctx.addFlagListener(checks);
+            ctx.addListeners(checks);
             ctx.serverJoinGame(0, 1);
             ctx.serverSpawnPlayer(2, A, (int) (0.5D * 32), 64 * 32, (int) (3.5D * 32));
             ctx.serverTransaction(4, 0, (short) -1, false);

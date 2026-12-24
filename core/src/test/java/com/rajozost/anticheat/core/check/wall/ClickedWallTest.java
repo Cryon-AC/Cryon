@@ -62,8 +62,7 @@ class ClickedWallTest {
             && sync.held(x, y, z, WOOL, acked, now);
 
     ClickedWallTest() {
-        ctx.addAttackListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(now, 1);
         for (int cx = -1; cx <= 0; cx++) {
             for (int cz = -1; cz <= 0; cz++) {

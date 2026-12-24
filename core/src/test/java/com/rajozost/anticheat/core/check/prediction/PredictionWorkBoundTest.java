@@ -58,10 +58,7 @@ class PredictionWorkBoundTest {
     private long nanos = 1_000_000_000L;
 
     PredictionWorkBoundTest() {
-        player.addTickListener(checks);
-        player.addMotionListener(checks);
-        player.addItemUseListener(checks);
-        player.addHealthListener(checks);
+        player.addListeners(checks);
         player.addTickListener((p, n) -> {
             world.reads = 0L;
             checks.drain(world);

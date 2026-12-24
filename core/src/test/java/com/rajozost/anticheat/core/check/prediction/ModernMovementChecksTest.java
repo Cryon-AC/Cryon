@@ -78,12 +78,7 @@ class ModernMovementChecksTest {
         PlayerContext ctx = new PlayerContext(new UUID(protocol, seed), "sim");
         ctx.addListeners(velocity);
         ctx.addTickListener(phase);
-        ctx.addTickListener(prediction);
-        ctx.addMotionListener(prediction);
-        ctx.addItemUseListener(prediction);
-        ctx.addAttackListener(prediction);
-        ctx.addFlagListener(prediction);
-        ctx.addHealthListener(prediction);
+        ctx.addListeners(prediction);
         ModernMovementSimulation sim = new ModernMovementSimulation(protocol, seed, TICKS, cheat, tickEnd,
                 features, via, ctx);
         tweak.accept(sim);

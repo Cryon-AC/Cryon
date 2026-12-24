@@ -183,11 +183,7 @@ class VanillaClient17Test {
         PlayerContext ctx = new PlayerContext(new UUID(1L, seed), "oracle");
         ctx.clientVersion(nanos, Protocols.V1_7_6);
         ctx.addTickListener(new TimerChecks(() -> cfg, sink));
-        ctx.addTickListener(prediction);
-        ctx.addMotionListener(prediction);
-        ctx.addItemUseListener(prediction);
-        ctx.addFlagListener(prediction);
-        ctx.addHealthListener(prediction);
+        ctx.addListeners(prediction);
         ctx.addTickListener((p, n) -> prediction.drain(world));
 
         ctx.serverJoinGame(nanos, SELF);

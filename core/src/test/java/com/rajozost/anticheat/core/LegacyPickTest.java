@@ -37,7 +37,7 @@ class LegacyPickTest {
             copy.reachLimit = a.reachLimit;
             results.add(copy);
         });
-        ctx.addPacketFieldListener(new PlayerContext.PacketFieldListener() {
+        ctx.addListeners(new PlayerContext.PacketFieldListener() {
             @Override
             public void onRawFields(PlayerContext player, int kind, int a, int b, int c, int d, int e, long nanos) {
             }

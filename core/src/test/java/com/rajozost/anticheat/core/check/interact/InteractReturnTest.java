@@ -26,8 +26,7 @@ class InteractReturnTest {
     private long t = 10 * MS;
 
     InteractReturnTest() {
-        ctx.addDigListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
     }
 
     private void dig(int action, int x, int y, int z) {

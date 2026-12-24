@@ -254,14 +254,14 @@ final class CheckRegistry {
         // taken for stalls, bursts or slowed ticks; 1.19.4+ keep-alive answers held behind a frozen window are not
         // taken for PingSpoof. In the same order as for a 1.8 client below. Only flags (punish).
         CombatChecks checks = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink)));
-        session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
         if (session.protocol() == Protocols.UNKNOWN) {
             // No release's rules to follow: the version branches below would take it for 1.8.
+            session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
             session.context().addAttackListener(checks);
             return;
         }
         // Right clicks: ReachC, and HitboxD, ReachD, MisplaceA on the hit point against the release's pick box.
-        session.context().addInteractListener(checks);
+        session.context().addListeners(checks);
         session.register(new TimerChecks(cfg, sink));
         session.register(new TickBaseChecks(cfg, sink));
         session.register(new BacktrackWaitChecks(cfg, sink));
@@ -294,7 +294,6 @@ final class CheckRegistry {
         session.register(new WTapChecks(cfg, sink));
         session.register(new BlockHitChecks(cfg, sink));
         session.register(new HitSelectChecks(cfg, sink));
-        session.context().addAttackListener(checks);
         // KillAuraE and J: an item use counts from the packet that proves it (SureUse), like PredictionA's.
         session.register(new KillAuraChecks(cfg, sink, session.camera(), via));
         session.register(new LagChecks(cfg, sink));
@@ -442,9 +441,7 @@ final class CheckRegistry {
         Supplier<CheckConfig> cfg = adaptive != null ? adaptive::config : rules::config;
         CombatChecks via = session.keepModernCombat(new CombatChecks(cfg, v -> service.judgeHeld(session, v)));
         LateViaCombat route = new LateViaCombat(session::versionMisjudged, via);
-        session.context().addAttackListener(route);
-        session.context().addTickListener(route);
-        session.context().addInteractListener(route);
+        session.context().addListeners(route);
         // KillAura and AutoClicker as for a client the server's ViaVersion translates (their 1.9+ branches), made
         // only once the client is named 1.9+.
         session.context().addListeners(new LateViaKillAura(session::versionMisjudged,

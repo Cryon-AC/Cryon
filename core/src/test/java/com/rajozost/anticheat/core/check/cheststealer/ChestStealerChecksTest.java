@@ -27,10 +27,7 @@ class ChestStealerChecksTest {
     private int window = 1;
 
     ChestStealerChecksTest() {
-        ctx.addWindowListener(checks);
-        ctx.addTransactionListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addPlaceListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         transaction();
         answer();

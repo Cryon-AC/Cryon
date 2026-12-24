@@ -620,7 +620,7 @@ class ServerLoadTest {
         ctx.addListeners(new ClientChecks(CFG, () -> ClientRules.DEFAULTS, sink, 767, null));
         ctx.addListeners(crasher);
         CombatChecks combat = new CombatChecks(CFG, sink);
-        ctx.addTickListener(combat);
+        ctx.addListeners(combat);
         TimerChecks timer = new TimerChecks(CFG, sink);
         ctx.addListeners(timer);
         ctx.addListeners(new JumpResetChecks(CFG, sink));
@@ -632,7 +632,6 @@ class ServerLoadTest {
         p.prediction.setMoveOwner(p.phase);
         ctx.addListeners(p.prediction);
         ctx.addListeners(new CriticalsChecks(CFG, sink));
-        ctx.addAttackListener(combat);
         ctx.addListeners(new KillAuraChecks(CFG, sink, camera));
         ctx.addListeners(new AutoClickerChecks(CFG, sink));
         ctx.addListeners(new AutoBlockChecks(CFG, sink));

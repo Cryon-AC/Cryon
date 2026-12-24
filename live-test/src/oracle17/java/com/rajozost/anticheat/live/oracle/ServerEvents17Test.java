@@ -201,11 +201,7 @@ class ServerEvents17Test {
             this.ctx = new PlayerContext(new UUID(1L, seed), "oracle");
             ctx.clientVersion(0L, Protocols.V1_7_6);
             ctx.addTickListener(new TimerChecks(() -> cfg, sink));
-            ctx.addTickListener(prediction);
-            ctx.addMotionListener(prediction);
-            ctx.addItemUseListener(prediction);
-            ctx.addFlagListener(prediction);
-            ctx.addHealthListener(prediction);
+            ctx.addListeners(prediction);
             VanillaClient17Test.World view = new VanillaClient17Test.World(states);
             ctx.addTickListener((p, n) -> prediction.drain(view));
         }

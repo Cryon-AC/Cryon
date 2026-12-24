@@ -55,8 +55,7 @@ class CoverAllocationTest {
 
         Fight(boolean withChecks) {
             if (withChecks) {
-                ctx.addAttackListener(checks);
-                ctx.addTickListener(checks);
+                ctx.addListeners(checks);
             } else {
                 ctx.addAttackListener((p, a) -> { });
                 ctx.addTickListener((p, n) -> { });

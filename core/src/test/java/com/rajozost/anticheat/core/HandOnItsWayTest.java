@@ -25,7 +25,7 @@ class HandOnItsWayTest {
     private long now;
 
     HandOnItsWayTest() {
-        ctx.addItemUseListener(new PlayerContext.ItemUseListener() {
+        ctx.addListeners(new PlayerContext.ItemUseListener() {
             @Override
             public void onItemUse(PlayerContext player, int kind) {
                 events.add("use");

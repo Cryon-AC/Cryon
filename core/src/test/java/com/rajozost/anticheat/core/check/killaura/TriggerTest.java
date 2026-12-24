@@ -34,12 +34,7 @@ class TriggerTest {
         if (protocol() != 47) {
             ctx.clientVersion(0, protocol());
         }
-        ctx.addAttackListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addFlagListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addPlaceListener(checks);
-        ctx.addDigListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         if (server() != 47) {
             ctx.serverEntitySpawn(2, TARGET, -1, 2.5, 64, 0.5);

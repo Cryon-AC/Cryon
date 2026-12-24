@@ -59,8 +59,7 @@ class VehicleChecksTest {
     };
 
     VehicleChecksTest() {
-        player.addVehicleListener(checks);
-        player.addTickListener(checks);
+        player.addListeners(checks);
         player.addTickListener(timer);
         player.clientVersion(0L, 767);
         player.serverJoinGame(0L, 1);

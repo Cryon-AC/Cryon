@@ -63,7 +63,7 @@ final class ModernClientReplay {
         TraceReader reader = new TraceReader(new ByteArrayInputStream(trace));
         PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
         CombatChecks combat = new CombatChecks(() -> cfg, sink);
-        ctx.addTickListener(combat);
+        ctx.addListeners(combat);
         ctx.addListeners(new TimerChecks(() -> cfg, sink));
         ctx.addListeners(new TickBaseChecks(() -> cfg, sink));
         ctx.addListeners(new BacktrackWaitChecks(() -> cfg, sink));
@@ -72,7 +72,6 @@ final class ModernClientReplay {
         ctx.addListeners(new LagChecks(() -> cfg, sink));
         ctx.addListeners(new PingSpoofChecks(() -> cfg, sink));
         ctx.addListeners(new KnockbackOrderChecks(() -> cfg, sink));
-        ctx.addAttackListener(combat);
         ctx.addListeners(new KillAuraChecks(() -> cfg, sink));
         ctx.addListeners(new AutoClickerChecks(() -> cfg, sink));
         // The main thread's drain, between two client ticks (WallService).

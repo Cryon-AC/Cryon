@@ -49,11 +49,7 @@ class LagNetworkSimulationTest {
         };
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         LagChecks lag = new LagChecks(CheckConfig::defaults, count::accept);
-        ctx.addAttackListener(lag);
-        ctx.addTickListener(lag);
-        ctx.addTransactionListener(lag);
-        ctx.addKeepAliveListener(lag);
-        ctx.addMotionListener(lag);
+        ctx.addListeners(lag);
         PingSpoofChecks ping = new PingSpoofChecks(CheckConfig::defaults, count::accept);
         ctx.addListeners(ping);
         TimerChecks timer = new TimerChecks(CheckConfig::defaults, count::accept);
@@ -296,11 +292,7 @@ class LagNetworkSimulationTest {
                 Config c = s.config(Long.getLong("sim.seed", 1));
                 PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
                 LagChecks lag = new LagChecks(CheckConfig::defaults, v -> System.out.println("V " + v));
-                ctx.addAttackListener(lag);
-                ctx.addTickListener(lag);
-                ctx.addTransactionListener(lag);
-                ctx.addKeepAliveListener(lag);
-                ctx.addMotionListener(lag);
+                ctx.addListeners(lag);
                 new NetworkSimulation(c, ctx).run();
             }
         }

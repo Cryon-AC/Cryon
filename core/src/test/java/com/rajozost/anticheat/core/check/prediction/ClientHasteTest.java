@@ -31,7 +31,6 @@ class ClientHasteTest {
         public void at(long ackedSequence) {
         }
 
-
         @Override
         public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
             return true;
@@ -48,9 +47,7 @@ class ClientHasteTest {
         World w = new World();
         PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> { });
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
+        ctx.addListeners(checks);
         ctx.addTickListener((p, nanos) -> checks.drain(w));
         ctx.serverJoinGame(0L, 1);
         long nanos = 1_000_000_000L;

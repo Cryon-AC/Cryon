@@ -66,10 +66,7 @@ class VelocityWindowTest {
     private int windowEnd = -1;
 
     VelocityWindowTest() {
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addHealthListener(checks);
+        ctx.addListeners(checks);
         ctx.addTickListener((pc, n) -> checks.drain(world));
         ctx.addListeners(velocityChecks);
         ctx.serverJoinGame(0L, 1);

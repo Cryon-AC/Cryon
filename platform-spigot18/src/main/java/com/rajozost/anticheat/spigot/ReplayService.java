@@ -84,11 +84,9 @@ final class ReplayService {
             plugin.getLogger().warning("Could not rename replays/" + OLD_SAVED + " to replays/" + SAVED);
         }
         // One thread, a short queue: a burst of replays beyond it is dropped rather than held in memory.
-        this.writer = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(16), r -> {
-            Thread t = new Thread(r, "Cryon-replays");
-            t.setDaemon(true);
-            return t;
-        }, (r, e) -> plugin.getLogger().warning("Auto-replay: too many replays at once; one was dropped."));
+        this.writer = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(16),
+                Background.daemon("Cryon-replays"),
+                (r, e) -> plugin.getLogger().warning("Auto-replay: too many replays at once; one was dropped."));
         writer.allowCoreThreadTimeOut(true);
         sessions.onCreate(this::attach);
         sessions.onRemove(this::detach);

@@ -25,10 +25,7 @@ class HitSelectChecksTest {
     private long t = 10;
 
     HitSelectChecksTest() {
-        ctx.addFlagListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
         ctx.serverTransaction(2, 0, (short) -1, false);

@@ -29,8 +29,7 @@ class InteractReachRayTest {
     private long t = 10 * MS;
 
     InteractReachRayTest() {
-        ctx.addDigListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
     }
 
     private void look(float pitch) {

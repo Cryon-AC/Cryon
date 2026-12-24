@@ -27,9 +27,7 @@ class TowerChecksTest {
     private int top = GROUND - 1;
 
     TowerChecksTest() {
-        ctx.addPlaceListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         flying(true);
     }

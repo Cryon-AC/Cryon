@@ -31,10 +31,7 @@ class InteractFaceTest {
     private float yaw;
 
     InteractFaceTest() {
-        ctx.addPlaceListener(checks);
-        ctx.addDigListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addPacketFieldListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(now, 1);
         ctx.serverPlayerPosLook(now, 0.5, 64, 0.5, 0F, 0F, 0);
         ctx.clientFlying(now += MS, true, 0.5, 64, 0.5, true, 0F, 0F, false);

@@ -69,11 +69,7 @@ class HiddenAttackReplayTest {
                 world.position(p.self().x(), p.self().y(), p.self().z(), p.self().onGround());
             }
         });
-        ctx.addTickListener(prediction);
-        ctx.addMotionListener(prediction);
-        ctx.addItemUseListener(prediction);
-        ctx.addAttackListener(prediction);
-        ctx.addFlagListener(prediction);
+        ctx.addListeners(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
         reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
             @Override

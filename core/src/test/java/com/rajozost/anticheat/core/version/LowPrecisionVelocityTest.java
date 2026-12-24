@@ -17,7 +17,7 @@ class LowPrecisionVelocityTest {
         ctx.clientVersion(0L, protocol);
         ctx.serverJoinGame(0L, 5);
         double[] taken = new double[3];
-        ctx.addMotionListener(new PlayerContext.MotionListener() {
+        ctx.addListeners(new PlayerContext.MotionListener() {
             @Override
             public void onServerVelocity(PlayerContext player, double vx, double vy, double vz) {
                 taken[0] = vx;

@@ -62,16 +62,10 @@ class SkippedTickAttackTest {
 
     private void join() {
         ctx.serverJoinGame(0L, 1);
-        ctx.addDigListener(fastBreak);
-        ctx.addTickListener(fastBreak);
-        ctx.addDigListener(nuker);
-        ctx.addTickListener(nuker);
-        ctx.addPlaceListener(fastPlace);
-        ctx.addItemUseListener(fastPlace);
-        ctx.addTickListener(fastPlace);
-        ctx.addPlaceListener(tower);
-        ctx.addTickListener(tower);
-        ctx.addMotionListener(tower);
+        ctx.addListeners(fastBreak);
+        ctx.addListeners(nuker);
+        ctx.addListeners(fastPlace);
+        ctx.addListeners(tower);
         ctx.clientVersion(0L, 340);
         nanos = time + DELAY;
         ctx.clientFlying(nanos, true, 0.5D, y, 0.5D, true, 0, 0, true);

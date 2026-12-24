@@ -26,8 +26,7 @@ class RefillChecksTest {
     private short nextTransaction = -1;
 
     RefillChecksTest() {
-        ctx.addWindowListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverGameMode(0, 0);
         tick();

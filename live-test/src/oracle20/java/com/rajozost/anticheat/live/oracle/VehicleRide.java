@@ -136,8 +136,7 @@ final class VehicleRide {
             toClient.add(new ArrayList<>());
             toServer.add(new ArrayList<>());
         }
-        player.addVehicleListener(checks);
-        player.addTickListener(checks);
+        player.addListeners(checks);
         player.clientVersion(now, 763);
         player.serverJoinGame(now, SELF);
         facts();

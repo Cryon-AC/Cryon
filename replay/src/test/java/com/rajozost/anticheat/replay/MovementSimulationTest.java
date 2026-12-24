@@ -467,12 +467,7 @@ class MovementSimulationTest {
         world.depthStrider = seed % 2 == 1 ? 0 : -1;
         PlayerContext ctx = new PlayerContext(new UUID(0, seed), "sim");
         ctx.addTickListener(new TimerChecks(() -> cfg, sink));
-        ctx.addTickListener(prediction);
-        ctx.addMotionListener(prediction);
-        ctx.addItemUseListener(prediction);
-        ctx.addAttackListener(prediction);
-        ctx.addFlagListener(prediction);
-        ctx.addHealthListener(prediction);
+        ctx.addListeners(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
         // PhaseA-D on the same blocks: full cubes through WallA's view, every shape through PredictionA's world.
         PhaseChecks phase = new PhaseChecks(() -> cfg, sink);

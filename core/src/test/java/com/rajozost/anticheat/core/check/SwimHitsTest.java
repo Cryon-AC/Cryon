@@ -57,8 +57,7 @@ class SwimHitsTest {
     private void start(int protocol, int action) {
         ctx.clientVersion(0, protocol);
         ctx.clientTickEnd(0);
-        ctx.addAttackListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(now++, 1);
         ctx.serverSpawnPlayer(now++, TARGET, 80, 64 * 32, 0);
         ctx.clientEntityAction(now++, action);

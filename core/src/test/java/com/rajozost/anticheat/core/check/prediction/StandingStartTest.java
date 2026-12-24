@@ -80,8 +80,7 @@ class StandingStartTest {
             ViolationSink sink = v -> { };
             this.look = look;
             prediction = new PredictionChecks(CheckConfig::defaults, sink);
-            ctx.addTickListener(prediction);
-            ctx.addMotionListener(prediction);
+            ctx.addListeners(prediction);
             ctx.addTickListener((p, n) -> prediction.drain(world));
             ctx.clientVersion(nanos, protocol);
             if (tickEnd) {

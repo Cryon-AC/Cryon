@@ -52,10 +52,7 @@ class AttackSlowdownBoundTest {
         world.knockback = knockback;
         PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> { });
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addHealthListener(checks);
+        ctx.addListeners(checks);
         ctx.addTickListener((p, n) -> checks.drain(world));
         ctx.serverJoinGame(0L, 1);
         long nanos = 1_000_000_000L;
@@ -81,10 +78,7 @@ class AttackSlowdownBoundTest {
         world.water = true;
         PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> { });
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addHealthListener(checks);
+        ctx.addListeners(checks);
         ctx.addTickListener((p, n) -> checks.drain(world));
         ctx.clientVersion(0L, protocol);
         ctx.serverJoinGame(0L, 1);

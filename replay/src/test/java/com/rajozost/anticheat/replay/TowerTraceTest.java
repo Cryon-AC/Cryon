@@ -29,9 +29,7 @@ class TowerTraceTest {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             TowerChecks tower = new TowerChecks(CheckConfig::defaults, v -> { });
-            ctx.addPlaceListener(tower);
-            ctx.addTickListener(tower);
-            ctx.addMotionListener(tower);
+            ctx.addListeners(tower);
             reader.replay(ctx);
             assertTrue(tower.placementsJudged() > 0, "judged");
             assertEquals(0, tower.failures(), "TowerA, judged " + tower.placementsJudged());

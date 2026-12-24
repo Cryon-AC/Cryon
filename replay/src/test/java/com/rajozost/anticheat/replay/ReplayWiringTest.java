@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,7 +84,7 @@ class ReplayWiringTest {
         Object listeners = field.get(ctx);
         Map<Class<?>, Collection<?>> out = new LinkedHashMap<>();
         for (Field list : listeners.getClass().getDeclaredFields()) {
-            if (Collection.class.isAssignableFrom(list.getType())) {
+            if (list.getType() == CopyOnWriteArrayList.class) {
                 list.setAccessible(true);
                 out.put((Class<?>) ((ParameterizedType) list.getGenericType()).getActualTypeArguments()[0],
                         (Collection<?>) list.get(listeners));

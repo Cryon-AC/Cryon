@@ -60,8 +60,7 @@ class KnockedAtEdgeTest {
         PredictionChecks checks = new PredictionChecks(CheckConfig::defaults,
                 v -> flags.add(protocol + " seed " + seed + " " + v.check.id() + " " + v.detail));
         PlayerContext player = new PlayerContext(new UUID(0, 1), "t");
-        player.addTickListener(checks);
-        player.addMotionListener(checks);
+        player.addListeners(checks);
         player.addTickListener((p, n) -> checks.drain(world));
         player.clientVersion(0L, protocol);
         player.serverJoinGame(0L, 1);

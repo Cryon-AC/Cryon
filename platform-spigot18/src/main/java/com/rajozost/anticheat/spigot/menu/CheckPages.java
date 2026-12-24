@@ -12,6 +12,7 @@ import static com.rajozost.anticheat.spigot.menu.MenuItems.stat;
 import static com.rajozost.anticheat.spigot.menu.MenuItems.strictness;
 import static com.rajozost.anticheat.spigot.menu.MenuItems.toggle;
 
+import com.rajozost.anticheat.core.check.Mitigation;
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
@@ -19,7 +20,6 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.spigot.CheckService;
-import com.rajozost.anticheat.spigot.Punishments;
 import com.rajozost.anticheat.spigot.RuleSettings;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -233,18 +233,18 @@ final class CheckPages {
                     bullet("Right-click: ban VL "
                             + banVl(nextBanVl(checks.rules().banRules().banVl(type))))), s.enabled));
             inv.setItem(18 + columns[i], toggle("Alerts", s.alerts, Check.label(type)));
-            Punishments.Kind kind = Punishments.kind(type);
-            if (kind == Punishments.Kind.NONE) {
+            Mitigation kind = type.rule().mitigation;
+            if (kind == Mitigation.NONE) {
                 inv.setItem(27 + columns[i], button(Material.INK_SACK, 8, "Mitigation", "Nothing to cancel for"
                         + " this check; only alerts and auto-ban.", null, ChatColor.GRAY + Check.label(type)));
             } else {
                 boolean on = checks.rules().punishments().mitigate(type);
                 inv.setItem(27 + columns[i], glow(button(Material.INK_SACK, on ? 10 : 1,
-                        kind == Punishments.Kind.HITS ? "Cancel hits"
-                                : kind == Punishments.Kind.FALL_DAMAGE ? "Give fall damage" : "Setback",
-                        kind == Punishments.Kind.HITS ? "On confirmed cheating, the player's hits are dropped for "
+                        kind == Mitigation.HITS ? "Cancel hits"
+                                : kind == Mitigation.FALL_DAMAGE ? "Give fall damage" : "Setback",
+                        kind == Mitigation.HITS ? "On confirmed cheating, the player's hits are dropped for "
                                 + checks.settings().cancelHitsMillis() + " ms."
-                                : kind == Punishments.Kind.FALL_DAMAGE ? "A fall with NoFall deals the fall damage"
+                                : kind == Mitigation.FALL_DAMAGE ? "A fall with NoFall deals the fall damage"
                                 + " 1.8.9 would deal for the real fall, once the physics engine sees the landing."
                                 : "On confirmed cheating, the player is set back to the last safe position.",
                         "Click to turn " + (on ? "off" : "on"), stat("Status", onOff(on)),
@@ -304,7 +304,7 @@ final class CheckPages {
                 player.sendMessage(prefix() + Check.label(type) + " alerts " + onOff(!s.alerts));
                 break;
             case 3:
-                if (Punishments.kind(type) != Punishments.Kind.NONE) {
+                if (type.rule().mitigation != Mitigation.NONE) {
                     boolean mitigate = !checks.rules().punishments().mitigate(type);
                     checks.rules().setMitigate(type, mitigate, player.getName());
                     player.sendMessage(prefix() + Check.label(type) + " mitigation " + onOff(mitigate));
@@ -389,7 +389,7 @@ final class CheckPages {
 
     private static boolean mitigates(Check check) {
         for (CheckType rule : check.rules()) {
-            if (Punishments.kind(rule) != Punishments.Kind.NONE) {
+            if (rule.rule().mitigation != Mitigation.NONE) {
                 return true;
             }
         }
@@ -398,7 +398,7 @@ final class CheckPages {
 
     private boolean anyMitigate(Check check) {
         for (CheckType rule : check.rules()) {
-            if (Punishments.kind(rule) != Punishments.Kind.NONE && checks.rules().punishments().mitigate(rule)) {
+            if (rule.rule().mitigation != Mitigation.NONE && checks.rules().punishments().mitigate(rule)) {
                 return true;
             }
         }

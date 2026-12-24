@@ -30,9 +30,7 @@ class VelocityHitChecksTest {
         short tx = -10;
 
         Fight() {
-            ctx.addAttackListener(checks);
-            ctx.addTickListener(checks);
-            ctx.addMotionListener(checks);
+            ctx.addListeners(checks);
             ctx.serverJoinGame(0, 1);
             ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
             ctx.serverTransaction(2, 0, (short) -1, false);

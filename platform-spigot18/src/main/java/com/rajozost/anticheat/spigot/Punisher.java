@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.Mitigation;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.punish.BanRules;
@@ -27,21 +28,22 @@ public final class Punisher {
 
     /**
      * Any thread, for every failed check: a failed movement check that may set back stops the safe position from
-     * moving on; a confirmed one requests a setback ({@link Punishments.Kind#SETBACK}), a confirmed combat check
-     * drops the player's attacks for {@code mitigation.cancel-hits-ms} ({@link Punishments.Kind#HITS}). With auto-ban on, the flag goes to the
-     * player's {@link BanTracker} (simple: ban-vl per check; advanced: weighted, decaying, combined score), which
-     * decides the ban. O(1) without auto-ban, O(checks) with it; no allocation until a ban (and one tracker per player).
+     * moving on; a confirmed one requests a setback ({@link Mitigation#SETBACK}), a confirmed combat check drops the
+     * player's attacks for {@code mitigation.cancel-hits-ms} ({@link Mitigation#HITS}). With auto-ban on, the flag goes
+     * to the player's {@link BanTracker} (simple: ban-vl per check; advanced: weighted, decaying, combined score),
+     * which decides the ban. O(1) without auto-ban, O(checks) with it; no allocation until a ban (and one tracker per
+     * player).
      */
     void punish(Session session, Violation v) {
-        Punishments.Kind kind = Punishments.kind(v.check);
+        Mitigation kind = v.check.rule().mitigation;
         boolean flagOnly = viaFlagOnly(session, v.check);
         if (flagOnly && !settings.setbackRules().setsBackNewer(kind, session.engine().fullPlatform())) {
             return;
         }
         long now = System.nanoTime();
         Punishments p = rules.punishments();
-        if (kind == Punishments.Kind.SETBACK && v.setsBack && p.mitigate(v.check)
-                || kind == Punishments.Kind.FALL_DAMAGE) {
+        if (kind == Mitigation.SETBACK && v.setsBack && p.mitigate(v.check)
+                || kind == Mitigation.FALL_DAMAGE) {
             session.setback.markMoveFail(now);
         }
         // Blink: every failure (each one already passed BlinkB's proof or BlinkD's repeated length) sends the player
@@ -59,12 +61,12 @@ public final class Punisher {
         // setback-first-fail every failure sets back, before the cheat gains a second tick, unless the owner gave it
         // a setback-vl of its own. Otherwise from the check's setback-vl-th confirmed violation this session (1 =
         // every one; this one is counted below). A Blink check below its setback-vl sets back neither way.
-        if (kind == Punishments.Kind.SETBACK && settings.setback() && !blink && v.setsBack
+        if (kind == Mitigation.SETBACK && settings.setback() && !blink && v.setsBack
                 && p.setsBack(v.check, v.confirmed, session.penalties.confirmed(v.check), settings.setbackFirstFail())) {
             session.setback.request(v.check);
         }
         if (v.confirmed) {
-            if (p.mitigate(v.check) && kind == Punishments.Kind.HITS && settings.cancelHits()) {
+            if (p.mitigate(v.check) && kind == Mitigation.HITS && settings.cancelHits()) {
                 session.penalties.cancelHitsUntil(now + settings.cancelHitsNanos());
             }
             session.penalties.addConfirmed(v.check);

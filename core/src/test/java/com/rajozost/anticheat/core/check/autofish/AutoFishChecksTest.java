@@ -32,11 +32,7 @@ class AutoFishChecksTest {
     private short nextTransaction = -1;
 
     AutoFishChecksTest() {
-        ctx.addFishListener(checks);
-        ctx.addTransactionListener(checks);
-        ctx.addTickListener(checks);
-        ctx.addItemUseListener(checks);
-        ctx.addFlagListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
         transaction();
         answer();
@@ -293,9 +289,7 @@ class AutoFishChecksTest {
     @Test
     void offWhenDisabled() {
         AutoFishChecks off = new AutoFishChecks(() -> B_OFF, raised::add);
-        ctx.addTickListener(off);
-        ctx.addTransactionListener(off);
-        ctx.addItemUseListener(off);
+        ctx.addListeners(off);
         off.baitSent(ctx);
         transaction();
         tick();
@@ -309,11 +303,7 @@ class AutoFishChecksTest {
     @Test
     void forcedBaitReportsEvenWhenOff() {
         AutoFishChecks off = new AutoFishChecks(() -> B_OFF, raised::add);
-        ctx.addTickListener(off);
-        ctx.addTransactionListener(off);
-        ctx.addItemUseListener(off);
-        ctx.addFishListener(off);
-        ctx.addFlagListener(off);
+        ctx.addListeners(off);
         List<Integer> results = new ArrayList<>();
         off.baitSent(ctx, results::add);   // taken after 2 ticks
         transaction();

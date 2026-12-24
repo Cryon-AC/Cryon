@@ -28,11 +28,7 @@ class BlockHitChecksTest {
     private final List<long[]> pending = new ArrayList<>();
 
     BlockHitChecksTest() {
-        ctx.addItemUseListener(checks);
-        ctx.addFlagListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.addTransactionListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, SELF);
         ctx.serverSpawnPlayer(0, TARGET, 80, 64 * 32, 16);
         for (int i = 0; i < 20; i++) {

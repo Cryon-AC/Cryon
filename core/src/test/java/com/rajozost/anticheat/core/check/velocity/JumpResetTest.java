@@ -37,8 +37,7 @@ class JumpResetTest {
                 }
             }
         });
-        ctx.addTickListener(velocity);
-        ctx.addMotionListener(velocity);
+        ctx.addListeners(velocity);
         ctx.serverJoinGame(0, SELF);
 
         double x = 0.0D;

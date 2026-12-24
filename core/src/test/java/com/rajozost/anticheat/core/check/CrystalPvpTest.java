@@ -152,6 +152,8 @@ class CrystalPvpTest {
         private int sentKeys;
         private int hitCrystal;
         private boolean attackable;
+        /** Where the look meets {@link #hitCrystal}, from the middle of its feet. */
+        private final double[] hitPoint = new double[3];
         private int[] hitBlock;
         private double hitX;
         private double hitZ;
@@ -231,8 +233,7 @@ class CrystalPvpTest {
                 in.clientInput(nanos(), InputKeys.STATE);
             }
             CombatChecks combat = new CombatChecks(CheckConfig::defaults, raised::add);
-            ctx.addTickListener(combat);
-            ctx.addAttackListener(combat);
+            ctx.addListeners(combat);
             for (Object check : new Object[]{killAura, new FastBreakChecks(CheckConfig::defaults, raised::add),
                     new AutoClickerChecks(CheckConfig::defaults, raised::add),
                     new AutoToolChecks(CheckConfig::defaults, raised::add),
@@ -382,12 +383,14 @@ class CrystalPvpTest {
                 double nearest = Double.POSITIVE_INFINITY;
                 for (Map.Entry<Integer, int[]> c : crystals.entrySet()) {
                     double at = enters(c.getValue(), 0D, best);
+                    double[] point = point(at);
                     if (at == Double.POSITIVE_INFINITY && (at = enters(c.getValue(), 0.1F, best)) <= best) {
-                        at = toCentre(c.getValue(), at);
+                        point = toCentre(c.getValue(), at);
+                        at = Math.sqrt(sq(point[0] - x) + sq(point[1] - 64D - EYE) + sq(point[2] - z));
                     }
                     if (at < nearest) {
                         nearest = at;
-                        hitCrystal = c.getKey();
+                        hit(c, point);
                     }
                 }
                 if (hitCrystal >= 0) {
@@ -406,7 +409,7 @@ class CrystalPvpTest {
                 double at = enters(c.getValue(), 0D, best);
                 if (at < best) {
                     best = at;
-                    hitCrystal = c.getKey();
+                    hit(c, point(at));
                 }
             }
             if (hitCrystal >= 0 && best > 3D) {
@@ -414,6 +417,21 @@ class CrystalPvpTest {
             } else if (hitCrystal < 0 && block <= 4.5D) {
                 hitBlock(block);
             }
+        }
+
+        private double[] point(double at) {
+            return new double[]{x + look.x * at, 64D + EYE + look.y * at, z + look.z * at};
+        }
+
+        private void hit(Map.Entry<Integer, int[]> crystal, double[] point) {
+            hitCrystal = crystal.getKey();
+            hitPoint[0] = point[0] - crystal.getValue()[0] - 0.5D;
+            hitPoint[1] = point[1] - 64D;
+            hitPoint[2] = point[2] - crystal.getValue()[1] - 0.5D;
+        }
+
+        private static double sq(double v) {
+            return v * v;
         }
 
         private void aim(float yaw) {
@@ -435,18 +453,15 @@ class CrystalPvpTest {
             return t[0] < t[1] ? t[0] : Double.POSITIVE_INFINITY;
         }
 
-        /** Distance of the point where the line from the look at {@code at} to the crystal's centre enters its box. */
-        private double toCentre(int[] base, double at) {
-            double[] from = {x + look.x * at, 64D + EYE + look.y * at, z + look.z * at};
+        /** The point where the line from the look at {@code at} to the crystal's centre enters its box. */
+        private double[] toCentre(int[] base, double at) {
+            double[] from = point(at);
             double[] to = {base[0] + 0.5D - from[0], 65D - from[1], base[1] + 0.5D - from[2]};
             double[] t = {0D, 1D};
             clip(from[0], to[0], base[0] - 0.5D, base[0] + 1.5D, t);
             clip(from[1], to[1], 64D, 66D, t);
             clip(from[2], to[2], base[1] - 0.5D, base[1] + 1.5D, t);
-            double dx = from[0] + to[0] * t[0] - x;
-            double dy = from[1] + to[1] * t[0] - 64D - EYE;
-            double dz = from[2] + to[2] * t[0] - z;
-            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+            return new double[]{from[0] + to[0] * t[0], from[1] + to[1] * t[0], from[2] + to[2] * t[0]};
         }
 
         private static void clip(double from, double dir, double min, double max, double[] t) {
@@ -584,11 +599,12 @@ class CrystalPvpTest {
             rightClickDelay = 4;
             if (hitCrystal >= 0) {
                 int id = hitCrystal;
+                float px = (float) hitPoint[0];
+                float py = (float) hitPoint[1];
+                float pz = (float) hitPoint[2];
                 interacts++;
                 syncSlot();
-                send(() -> {
-                    in.clientInteractEntity(nanos(), id, true, 0.1F, 1F, 0.1F);
-                });
+                send(() -> in.clientInteractEntity(nanos(), id, true, px, py, pz));
                 send(() -> in.clientInteractEntity(nanos(), id, false, 0F, 0F, 0F));
             } else if (hitBlock != null) {
                 int[] b = hitBlock;

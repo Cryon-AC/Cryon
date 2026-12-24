@@ -106,10 +106,7 @@ class SlowLineWallTest {
 
         Sim(long seed) {
             r = new Random(seed);
-            ctx.addTickListener(checks);
-            ctx.addMotionListener(checks);
-            ctx.addItemUseListener(checks);
-            ctx.addHealthListener(checks);
+            ctx.addListeners(checks);
             ctx.serverJoinGame(0L, 1);
             client.x = 0.5D;
             client.z = 0.5D;
