@@ -84,6 +84,7 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatGhostEater | eats golden apples, flicks the slot out and back, hits meanwhile | KillAuraE, and no meal with a landed hit finished (`item-use-fix`) |
 | LegitEater | a Fighter that eats a golden apple between two exchanges | 0 flags, 4+ apples eaten |
 | CheatWallAura | hits a dummy in a stone cell through the wall (2 s old at the start), and clicks the wall and starts and cancels digs at it in between (`Bot.dig`) | WallA |
+| CheatPaintAura | hits a dummy behind a painting that hangs over a doorway | WallB/E |
 | CheatTimer | timer 1.05 | TimerA-C |
 | CheatNoSlow | blocks with a sword while sprinting at full speed | PredictionA |
 | CheatBlink | holds every packet 2.5 s out of 6 | Blink/FakeLag |
@@ -101,7 +102,7 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | LegitPlatform | no input, steady 19 fps; every 6 s a teleport and the platform under it in one server tick, then down again and the platform taken away | 0 flags, 12+ commands (#422) |
 | LegitFloor | walks in small circles; every 4 s to a new place, where the console then takes the ground away (`/fill`: no block event, sent to the client a server tick later) | 0 flags, 12+ commands |
 
-Dummies (ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B, WallDummy, BaitDummy) are legit and must stay at 0 too. A
+Dummies (ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B, WallDummy, PaintDummy, BaitDummy) are legit and must stay at 0 too. A
 creeping phase (0.05 a tick into the wall) is no test: vanilla's own check already pulls any box deeper than 0.0625 back.
 
 **Sunken bots.** After its teleport a bot sinks until its chunk arrives, and the server puts it back. Now and then one
