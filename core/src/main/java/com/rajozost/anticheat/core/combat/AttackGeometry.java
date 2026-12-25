@@ -51,8 +51,9 @@ public final class AttackGeometry {
     /**
      * Reach/Hitbox slack. Every trig implementation is tried exactly ({@link PickLooks}), the eye, the target's
      * interpolated position and the box are the client's own doubles, so only the order of double operations in the ray
-     * test differs from {@code AxisAlignedBB.calculateIntercept} (about 1e-15 at reach distance).
-     * 1e-6 covers that with a wide margin; see docs/checks/reach-hitbox.md.
+     * test differs from {@code AxisAlignedBB.calculateIntercept} (about 1e-15 at reach distance), and up to 1.2e-7
+     * where the client rounds the distance to a float ({@code Vec3.distanceTo}) or lets the ray pass 1e-7 beside the
+     * box (1.13+). 1e-6 covers that with a wide margin; see docs/checks/reach-hitbox.md.
      */
     public static final double REACH_SLACK = 1.0e-6D;
     private static final double MAX_EXPANSION = 3.0D;
@@ -341,7 +342,6 @@ public final class AttackGeometry {
             double branchRadius = target.branchRadius(c);
             target.branchBox(c, tight).expand(branchRadius);
             box.copyFrom(tight).expand(expansion);
-            grown.copyFrom(tight).expand(border);
             boolean exactBox = branchRadius == 0.0D && positionSlack == 0.0D;
 
             for (int e = fromEye; e < toEye; e++) {
@@ -349,9 +349,9 @@ public final class AttackGeometry {
                 double ey = view.y + eyes.heights[e];
                 double ez = view.z;
 
-                // Distance to the box the ray tests (grown by the border), not the tight distance minus the border;
-                // an item pick's hit point is on the real box, at most MARGIN beyond reach.
-                double point = Intersections.pointDistance(ex, ey, ez, grown) - positionSlack - margin;
+                // Distance to the box the ray tests (grown by the border and the slack), not the tight distance minus
+                // the border; an item pick's hit point is on the real box, at most MARGIN beyond reach.
+                double point = Intersections.pointDistance(ex, ey, ez, box) - positionSlack - margin;
                 if (point < out.minPointDistance) {
                     out.minPointDistance = Math.max(0.0D, point);
                 }

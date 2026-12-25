@@ -95,6 +95,13 @@ Found by a legit Lunar player's MisplaceB alert: a hit 2.9999 blocks away counte
 (`LunarFastMathReplayTest`). The simulated clients counted look vectors too, so no simulated fight could show it; they
 now measure blocks and can use any table (`PickDistanceTest`, `MisplaceChecksTest`).
 
+`ReachEdgeTest` hits from the last double the client's own `getMouseOver` still picks from: 335,000 hits all around the
+target, at the middle, edges and corners of every side, standing and sneaking, with each sine table and yaw, as 1.7.10,
+1.8.9, 1.10, 1.12.2 and 1.21.11. Reach, Hitbox, Misplace, Backtrack and hit validation allow every one; before, half of a
+1.8.9 client's were beyond reach by its own look. It also found that the nearest point (ReachB, MisplaceB) lacked
+`REACH_SLACK`: the client rounds the distance to a float, so a hit straight at the target may be 3.00000012 blocks away.
+What is left is in the player's favour: 0.000001 blocks, a little more for a look almost along the side it enters by.
+
 ## External review (2026-12-06)
 
 - **Lunar's trig.** Lunar ships the newer Fast Math table (`geometry/ModernFastMath`: no half-step offset, no
