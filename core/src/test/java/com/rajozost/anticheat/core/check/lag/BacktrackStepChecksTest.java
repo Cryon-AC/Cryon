@@ -520,6 +520,46 @@ class BacktrackStepChecksTest {
         }
     }
 
+    /** VSync holds a game too heavy for 30 fps at 20, in step with the server: the answers of a whole fight wait alike. */
+    private static Consumer<NetworkSimulation.Config> fightsAt(int fps, double jitterMs) {
+        return c -> {
+            c.fps = 144;
+            c.fightFps = fps;
+            c.steadyFrames = fps == 20;
+            c.down.jitterMs = c.up.jitterMs = jitterMs;
+        };
+    }
+
+    @Test
+    void aGameHeldAtTwentyFpsInFightsNeverFails() {
+        for (Client client : Client.values()) {
+            for (double jitterMs : new double[]{3, 30}) {
+                for (long seed = 1; seed <= 20; seed++) {
+                    BacktrackStepChecks g = run(client, seed, 80, fightsAt(20, jitterMs));
+                    assertEquals(0, g.failures(), client + ", jitter " + jitterMs + ", seed " + seed + ": "
+                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                }
+            }
+        }
+    }
+
+    /** No keep-alive waits for a frame: when they come later too, a low frame rate does not explain the answers. */
+    @Test
+    void keepAlivesShowABacktrackBehindALowFrameRate() {
+        for (int fps : new int[]{12, 15, 20}) {
+            for (long seed = 1; seed <= 6; seed++) {
+                Consumer<NetworkSimulation.Config> line = fightsAt(fps, 5);
+                BacktrackStepChecks g = run(Client.V1_8, seed, 40, c -> {
+                    line.accept(c);
+                    c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = 20;
+                });
+                assertTrue(g.failures() > 0, fps + " fps, seed " + seed + ": " + g.steppedFights() + " of "
+                        + g.judgedFights() + " fights stepped");
+            }
+        }
+    }
+
     private static void drift(NetworkSimulation.Config c, double ms, long everyMs) {
         c.down.driftMs = c.up.driftMs = ms;
         c.down.driftEveryMs = c.up.driftEveryMs = everyMs;

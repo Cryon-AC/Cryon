@@ -20,7 +20,7 @@ import java.util.function.Supplier;
  * calm or as the fight's; {@link StepFights} judges. See {@code docs/checks/backtrack-fakelag.md}.
  */
 public final class BacktrackStepChecks extends CheckFamily
-        implements PlayerContext.TransactionListener, PlayerContext.TickListener,
+        implements PlayerContext.TransactionListener, PlayerContext.KeepAliveListener, PlayerContext.TickListener,
         AttackListener {
 
     static final int COMBAT_MS = 1000;
@@ -66,10 +66,14 @@ public final class BacktrackStepChecks extends CheckFamily
     private final AnswerBlock fighting = new AnswerBlock();
     private final TickRun run = new TickRun();
     private final CalmLine calmLine = new CalmLine();
-    private final StepFights fights = new StepFights(calmLine);
+    private final KeepAliveLine keepAlives = new KeepAliveLine();
+    private final StepFights fights = new StepFights(calmLine, keepAlives);
     private boolean fight;
     private boolean fightKnown;
-    private boolean answeredSinceTick;
+    /** The first answer since the last tick. */
+    private long answered = NEVER;
+    /** How far apart the line may bring an answer and the tick of its frame. */
+    private long sameFrame;
     private boolean inBurst;
 
     public BacktrackStepChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -95,6 +99,8 @@ public final class BacktrackStepChecks extends CheckFamily
             fight = true;
             fighting.clear();
             calm.clear();
+            keepAlives.startFight();
+            sameFrame = SAME_FRAME_MS * MS + (long) (keepAlives.sigma() / 2 * MS);
             fights.current().start();
             fightKnown = calmLine.learn(fights.current(), nanos);
         }
@@ -111,6 +117,7 @@ public final class BacktrackStepChecks extends CheckFamily
     public void onClientTick(PlayerContext player, long nanos) {
         fileTick(nanos, player.skipsTicks());
         fileBurst(nanos);
+        fileFrame(nanos);
         lastTick = nanos;
         ran(nanos);
         if (fight && nanos - lastAttack > FIGHT_CLOSE_NANOS) {
@@ -147,8 +154,7 @@ public final class BacktrackStepChecks extends CheckFamily
      */
     private void fileBurst(long nanos) {
         boolean burst = lastTick != NEVER && nanos - lastTick <= BURST_MS * MS;
-        boolean first = burst && !inBurst && answeredSinceTick;
-        answeredSinceTick = false;
+        boolean first = burst && !inBurst && answered != NEVER;
         inBurst = burst && (inBurst || first);
         if (calmFor(nanos, CALM_AFTER_ATTACK_MS)) {
             calmLine.addTick(first);
@@ -156,6 +162,31 @@ public final class BacktrackStepChecks extends CheckFamily
             fights.current().ticks++;
             fights.current().bursts += first ? 1 : 0;
         }
+    }
+
+    /** Counts the fight's answers that came in a frame before their tick's: its frames are shorter than a tick then. */
+    private void fileFrame(long nanos) {
+        if (answered != NEVER && fight && !calmFor(nanos, COMBAT_MS)) {
+            fights.current().answeredTicks++;
+            fights.current().earlierFrames += nanos - answered > sameFrame ? 1 : 0;
+        }
+        answered = NEVER;
+    }
+
+    @Override
+    public void onKeepAliveAck(PlayerContext player, long rttNanos, long nanos) {
+        long sent = nanos - rttNanos;
+        if (calmFor(sent, CALM_AFTER_ATTACK_MS)) {
+            keepAlives.addCalm(rttNanos / 1e6F);
+        } else if (fight && fought(sent)) {
+            keepAlives.addFight(rttNanos / 1e6F);
+        }
+    }
+
+    /** Written at most {@link #COMBAT_MS} after an own hit. */
+    private boolean fought(long sent) {
+        long attack = attacks.atOrBefore(sent);
+        return attack != NEVER && sent - attack <= COMBAT_MS * MS;
     }
 
     @Override
@@ -174,7 +205,9 @@ public final class BacktrackStepChecks extends CheckFamily
             clusterFirst = sent;
         }
         clusterLast = sent;
-        answeredSinceTick = true;
+        if (answered == NEVER) {
+            answered = nanos;
+        }
         if (clusterSize < CLUSTER) {
             clusterSent[clusterSize] = sent;
             clusterRtt[clusterSize] = rttNanos;
@@ -202,9 +235,7 @@ public final class BacktrackStepChecks extends CheckFamily
             }
             return;
         }
-        long attack = attacks.atOrBefore(sent);
-        if (fight && fightKnown && attack != NEVER && sent - attack <= COMBAT_MS * MS
-                && fighting.add(rttNanos / 1e6F)) {
+        if (fight && fightKnown && fought(sent) && fighting.add(rttNanos / 1e6F)) {
             fights.current().addBlock(fighting.level, fighting.spread);
         }
     }
