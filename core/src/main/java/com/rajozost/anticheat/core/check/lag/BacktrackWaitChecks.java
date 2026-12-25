@@ -24,7 +24,7 @@ public final class BacktrackWaitChecks extends CheckFamily
 
     /** Attacked players whose move chain is kept. */
     static final int TARGETS = 4;
-    /** Answers this close together are one burst. */
+    /** Packets this close together are one burst: a line that held them lets them go together. */
     static final long BURST_MS = 5L;
     private static final int RING = 128;
     /** 6 blocks, squared: moves farther away are not paired. */
@@ -40,27 +40,23 @@ public final class BacktrackWaitChecks extends CheckFamily
     /** An own transaction: its answer and the target's next move after it, whichever comes first. */
     private static final class Pair {
         long sequence = -1L;
-        /** The answer's delay over the floor in ms, or negative before it. */
-        double excess;
-        /** How long after the answer was due the client still ran a tick without it (ms). */
-        double skipped;
-        /** The {@link #burst} the answer arrived in. */
-        long burst = -1L;
+        /**
+         * How long after the answer was due the client still ran a tick without it (ms), or negative before it. Only
+         * ticks from before the answer's burst: a slow frame, or a stall on the way up, held the answer with its ticks.
+         */
+        double waited;
         int before;
         int next;
-        /** The move, by the last sequence before it. */
-        long move;
 
         void reset(long sequence) {
             this.sequence = sequence;
-            excess = -1.0D;
+            waited = -1.0D;
             next = NONE;
         }
 
-        void moved(int before, int next, long move) {
+        void moved(int before, int next) {
             this.before = before;
             this.next = next;
-            this.move = move;
         }
     }
 
@@ -91,9 +87,10 @@ public final class BacktrackWaitChecks extends CheckFamily
     private final Chain[] chains = new Chain[TARGETS];
     private int target = -1;
     private long lastAttack = Stamps.NEVER;
-    private long lastTick = Long.MIN_VALUE / 2;
-    private long burst;
-    private long lastAnswerNanos = Long.MIN_VALUE / 2;
+    private long lastPacket = Stamps.NEVER;
+    private long lastTick = Stamps.NEVER;
+    /** The last tick from before the burst of {@link #lastPacket}. */
+    private long tickBefore = Stamps.NEVER;
 
     public BacktrackWaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.BACKTRACK_F);
@@ -167,10 +164,10 @@ public final class BacktrackWaitChecks extends CheckFamily
             Pair p = ring[(int) (seq & RING - 1)];
             if (p.sequence != seq) {
                 p.reset(seq);
-                p.moved(before, next, seqBefore);
-            } else if (p.next == NONE && p.excess >= 0.0D) {
-                p.moved(before, next, seqBefore);
-                add(player, p);
+                p.moved(before, next);
+            } else if (p.next == NONE && p.waited >= 0.0D) {
+                p.moved(before, next);
+                add(player, p, nanos);
             }
         }
     }
@@ -197,39 +194,40 @@ public final class BacktrackWaitChecks extends CheckFamily
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         split.onTransactionAck(player, sequence, rttNanos, nanos);
+        arrived(nanos);
         long floor = player.latency().floorNanos(nanos);
         if (floor < 0) {
             return;
         }
-        if (nanos - lastAnswerNanos > BURST_MS * MS) {
-            burst++;
-        }
-        lastAnswerNanos = nanos;
         Pair p = ring[(int) (sequence & RING - 1)];
         if (p.sequence != sequence) {
             p.reset(sequence);
-        } else if (p.excess >= 0.0D || p.next == NONE) {
+        } else if (p.waited >= 0.0D || p.next == NONE) {
             return;
         }
-        p.excess = cappedMs(rttNanos - floor);
-        p.skipped = cappedMs(lastTick - (nanos - rttNanos + floor));
-        p.burst = burst;
+        long due = nanos - rttNanos + floor;
+        p.waited = tickBefore == Stamps.NEVER ? 0.0D
+                : Math.max(0L, Math.min(CAP_NANOS, tickBefore - due)) / (double) MS;
         if (p.next != NONE) {
-            add(player, p);
+            add(player, p, nanos);
         }
     }
 
-    private static double cappedMs(long nanos) {
-        return Math.max(0L, Math.min(CAP_NANOS, nanos)) / (double) MS;
+    private void arrived(long nanos) {
+        if (lastPacket == Stamps.NEVER || nanos - lastPacket > BURST_MS * MS) {
+            tickBefore = lastTick;
+        }
+        lastPacket = nanos;
     }
 
     /** The pair's answer and its next move are both known. */
-    private void add(PlayerContext player, Pair p) {
-        sides.add(player, p.before, p.next, p.excess, p.skipped, p.burst, p.move);
+    private void add(PlayerContext player, Pair p, long nanos) {
+        sides.add(player, p.before, p.next, p.waited, nanos);
     }
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        arrived(nanos);
         lastTick = nanos;
         split.onClientTick(nanos);
     }

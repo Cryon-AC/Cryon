@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.lag;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -220,6 +221,33 @@ class BacktrackWaitChecksTest {
             failed += run(300, 80, false, seed, false, 0, 0.05D).size();
         }
         assertEquals(0, failed, "failures");
+    }
+
+    /** A lost packet delays the answers of about a second, not of one burst (seeds that failed before, #604). */
+    @Test
+    void fightsOnLinesThatLosePacketsNeverFail() {
+        // Seed, transactions per tick, fps, round trip, jitter, loss in per mille.
+        for (int[] line : new int[][]{{349, 2, 58, 150, 18, 11}, {2, 3, 60, 150, 19, 40}}) {
+            NetworkSimulation.Config c = new NetworkSimulation.Config();
+            c.seed = line[0];
+            c.durationMs = 300_000;
+            c.fights = new long[][]{{10_000, 140_000}, {150_000, 295_000}};
+            c.movingTarget = true;
+            c.postTransaction = true;
+            c.transactions = line[1];
+            c.fps = line[2];
+            c.down.baseMs = c.up.baseMs = line[3] / 2;
+            c.down.jitterMs = c.up.jitterMs = line[4];
+            c.down.loss = c.up.loss = line[5] / 1000.0D;
+            c.down.tcp = c.up.tcp = true;
+            List<Violation> violations = new ArrayList<>();
+            PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+            BacktrackWaitChecks checks = new BacktrackWaitChecks(CheckConfig::defaults, violations::add);
+            ctx.addListeners(checks);
+            new NetworkSimulation(c, ctx).run();
+            assertTrue(checks.pairs() > 2_000, "pairs " + checks.pairs());
+            assertEquals(0, violations.size(), "seed " + line[0]);
+        }
     }
 
     /** At 10-20 fps an answer waits for its frame, whose tick follows at once (#336). */

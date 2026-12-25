@@ -1330,9 +1330,9 @@ ping, jitter or loss, produces that; only a client that decides when to process 
 between "next farther" and "next closer", separately for the direction of the move before (the target's motion
 carries on, so this keeps the current direction, which the 2026-12-08 attempt was confounded by, out of the
 comparison). Welch t per stratum, combined (Stouffer), over an exponentially weighted window of ~600 pairs. Fails
-from the 400th pair at t ≥ 3.5 (+ `margin`; 4.0 before 2026-12-23) with a mean difference of at least 12 ms, of which at least 6 ms must show
-in the client's ticks (2026-12-22, below; before: 20 ms and no ticks). A failure empties the window; while the buffer
-holds it, the next one needs t ≥ 2.5 from 300 new pairs. Buffer threshold 2.5, so the second failure confirms. O(1) per packet, a ring of 128 transactions, no allocation.
+from the 400th pair at t ≥ 3.5 (+ `margin`; 4.0 before 2026-12-23) with a mean difference of at least 8 ms. The delay is
+the part that the client's ticks prove, and all pairs of 1.5 s are one cause (2026-12-25, below). A failure empties the
+window; while the buffer holds it, the next one needs t ≥ 2.75 from 300 new pairs. Buffer threshold 2.5, so the second failure confirms. O(1) per packet, a ring of 128 transactions, no allocation.
 
 | Traces | Largest t / difference | BacktrackF |
 |---|---|---|
@@ -1415,8 +1415,29 @@ failure now empties the window, and the one that confirms it needs t 2.5 from 30
 A t of 2.5 from an empty window comes up in one of 12 legit fights (17 of 207), so alone it proves nothing: it only counts
 right after a failure at 3.5, which one in 70 has.
 
-Every cheat is still confirmed. Tried and dropped: one pair per burst (fewer pairs, but three times the false failures on
+Every cheat is still confirmed. Tried and dropped then: one pair per burst (fewer pairs, but three times the false failures on
 the simulated lines), one pair per move (loses the smart Backtrack), blocks of 250-2,000 ms (no better).
+
+**Only what the client's ticks prove, and a loss is one cause (2026-12-25, #604).** The live test confirmed two legit
+fights at 150 ms with 1 % loss (#469). To measure how often chance does that, the answers of a recorded fight are paired
+with moves 4-80 s away from them: both keep their own rhythm, and no link is left. Two things made chance too likely:
+
+- *A stall on the way up counted as waiting.* The delay is now how long after the answer was due a tick still came in an
+  earlier burst (packets more than 5 ms apart). A line that holds the client's packets holds its ticks too, and a slow
+  frame sends its ticks with the answers; both give 0. The separate 6 ms of ticks are not needed any more.
+- *One lost packet delays answers for about a second*, on the player's line and on the target's, over several bursts and
+  moves. A cause is now everything within 1.5 s (`CAUSE_MS`).
+
+| | Before | Now |
+|---|---|---|
+| Legit bot fights with 1 % loss, 29 million shifted pairs: fail | 21 | 7 |
+| Of these, how often a second failure follows within 1,000 pairs | 2.6 % | 0.15 % |
+| 900 simulated legit sessions of 5 minutes, 60-300 ms, 0.5-5 % loss: fail | 2 | 0 |
+| Simulated smart Backtrack at 20-150 ms, 0-1 % loss, 120 sessions: confirmed | 44 | 48 |
+| Vape Backtrack Latency 100 / 0-100 (failures) | 5 / 2 | 2 / 0 |
+
+The 56 s of Vape 0-100 hold too few causes: its t is 2.9 at the end. That Backtrack holds at random instead of waiting for
+the target's next move, which is the other Backtrack checks' job.
 
 ### BacktrackF's second rule: only what comes after the moves is held (2026-12-22, #336)
 
