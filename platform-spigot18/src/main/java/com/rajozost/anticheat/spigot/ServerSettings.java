@@ -39,6 +39,7 @@ public final class ServerSettings {
     private final ConfigFile file;
     private final Runnable replayChanged;
     private volatile long alertCooldownNanos;
+    private volatile boolean technicalAlerts;
     private volatile boolean autoBan;
     private volatile boolean cancelImpossibleHits;
     /** Hold each attack until its tick's flying packet and let only hits that connect through ({@link HitHold}). */
@@ -118,6 +119,7 @@ public final class ServerSettings {
         cpsCap = values.getBoolean("mitigation.cps-cap", false);
         cpsCapLimit = clampCps(values.getInt("mitigation.cps-cap-limit", DEFAULT_CPS_CAP));
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, values.getLong("alerts.cooldown-ms", 0L)));
+        technicalAlerts = values.getBoolean("alerts.technical", false);
         ratingHalfLifeNanos = (long) (Math.max(0.5D, values.getDouble("rating.half-life-minutes",
                 DEFAULT_RATING_HALF_LIFE_MINUTES)) * 60e9);
         ratingAlerts = values.getBoolean("rating.alerts", true);
@@ -403,6 +405,11 @@ public final class ServerSettings {
 
     boolean ratingAlerts() {
         return ratingAlerts;
+    }
+
+    /** Alerts in chat as one technical line, as the console has them, instead of plain words. */
+    boolean technicalAlerts() {
+        return technicalAlerts;
     }
 
     long alertCooldownNanos() {

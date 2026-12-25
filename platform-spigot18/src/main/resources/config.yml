@@ -93,6 +93,9 @@ alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
   # Every failed attack is always written to violations.log.
   cooldown-ms: 0
+  # false: plain words, with the technical details when you hold the mouse over the alert.
+  # true: the technical details as one line in chat. The console and violations.log always have them.
+  technical: false
 
 # Cheat rating (snyd-vurdering): how sure the anti-cheat is that a player cheats, 0-100 %, for staff only. Shown in
 # every alert, in /cryon info and /cryon lookup, and written to violations.log and the history. Never used for punishment.
