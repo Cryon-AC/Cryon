@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.latency.FreezeDip;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -54,26 +55,6 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     static final long CLOCK_STEP_NANOS = 50_000_000L;
     /** Fewest ground stretches before their median replaces real time (1.0) as the baseline. */
     static final int MIN_GROUND_PHASES = 3;
-    /** CriticalsC: tick intervals (the fall's included) the client's frame time is read from. */
-    static final int FRAME_TICKS = 24;
-    /**
-     * CriticalsC: widest spread (share of a frame) of the two heaps of tick intervals a frame grid makes. The halves of
-     * one heap spread at least 0.29 of the distance between them (even jitter), usually 0.35 or more.
-     */
-    static final double GRID_SPREAD = 0.25D;
-    /** CriticalsC: how far (share of a frame) the lower heap may lie from a multiple of the frame. */
-    static final double GRID_OFFSET = 0.2D;
-    /** CriticalsC: longest frame (ms): the frame limit's lowest setting is 10 fps. Longer silences are held packets. */
-    static final double MAX_FRAME_MS = 110.0D;
-    /** CriticalsC: how many deviations of the intervals a tick on time may come later than a frame. */
-    static final double GRID_SIGMAS = 3.0D;
-    /**
-     * CriticalsC: least deviation (ms) of tick intervals whose heaps the line's jitter blurred that may be frames. High
-     * frame rates stay below it up to about 25 ms of jitter.
-     */
-    static final double BLURRED_SPREAD_MS = 11.0D;
-    /** CriticalsC: skewness of the intervals from which a few of them were two frames, or none, instead of one. */
-    static final double FRAME_SKEW = 0.8D;
     /** CriticalsD: least time (ms) between an attack and its tick's flying packet that is a split. */
     static final double SPLIT_MS = 25.0D;
     /** CriticalsD: least time (ms) an answer stands alone, a tick after the last flying packet, that is silent. */
@@ -171,16 +152,14 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     private long fallStartClock = NO_FALL;
     private int fallTicks;
     private double lastGroundMedian = Double.NaN;
-    /** The last tick intervals (ms), for {@link #frameExplains}. */
-    private final double[] steps = new double[FRAME_TICKS];
-    private int stepNext;
-    /** How late the fall's last tick came against the least late one before it, and the most it was (ms). */
-    private double fallLate;
-    private double fallRise;
+    private final FallFrames frames = new FallFrames();
+    /** What vanilla's timer loses after a freeze, and the longest tick (ms) it explains in this phase and its fall. */
+    private final FreezeDip dip = new FreezeDip(FreezeDip.HELD_NANOS);
+    private double phaseTickMs = TICK_MS;
+    private double fallTickMs = TICK_MS;
 
     public CriticalsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, TYPES);
-        Arrays.fill(steps, TICK_MS);
     }
 
     @Override
@@ -387,15 +366,17 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         lastClock = clock;
         lastNanos = nanos;
         double step = clockStarted ? (nanos - previousNanos) / 1e6D : TICK_MS;
-        steps[stepNext] = step;
-        stepNext = (stepNext + 1) % FRAME_TICKS;
+        frames.tick(step);
+        if (step * MS > FreezeDip.GAP_NANOS) {
+            dip.froze(nanos, nanos - previousNanos);
+        }
         if (!clockStarted) {
             clockStarted = true;
             startPhase(clock, nanos, onGround);
             return;
         }
         if (onGround != wasOnGround) {
-            late(step);
+            frames.late(step);
             endPhase(player, clock, nanos);
             startPhase(clock, nanos, onGround);
             return;
@@ -404,12 +385,12 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
             // The fall starts after the previous tick (the top of the jump): only the way down is measured.
             fallStartClock = previousClock;
             fallStartNanos = previousNanos;
-            fallLate = 0.0D;
-            fallRise = 0.0D;
+            fallTickMs = longestTick(previousNanos);
+            frames.fallStarts(fallTickMs);
         }
         if (!onGround && fallStartClock != NO_FALL) {
             fallTicks++;
-            late(step);
+            frames.late(step);
         }
         phaseTicks++;
         phaseAttacked |= attacked;
@@ -420,16 +401,16 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         }
     }
 
-    /** A tick of the fall that came {@code step} ms after the one before it. */
-    private void late(double step) {
-        fallLate = Math.max(0.0D, fallLate + step - TICK_MS);
-        fallRise = Math.max(fallRise, fallLate);
+    /** The longest a tick of a client without a timer takes (ms): 50, and up to a quarter more after a freeze. */
+    private double longestTick(long nanos) {
+        return TICK_MS / (1.0D - dip.share(nanos));
     }
 
     private void startPhase(long clock, long nanos, boolean onGround) {
         wasOnGround = onGround;
         phaseStartClock = clock;
         phaseStartNanos = nanos;
+        phaseTickMs = longestTick(nanos);
         phaseTicks = 0;
         phaseAttacked = false;
         phaseUsable = true;
@@ -444,7 +425,7 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         if (!phaseUsable || !combat || ticks < MIN_PHASE_TICKS) {
             return;
         }
-        double ratio = slowness(clock - phaseStartClock, nanos - phaseStartNanos, ticks);
+        double ratio = slowness(clock - phaseStartClock, nanos - phaseStartNanos, ticks, phaseTickMs);
         if (wasOnGround) {
             ground[groundNext] = ratio;
             groundNext = (groundNext + 1) % PHASES;
@@ -458,12 +439,12 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         }
         if (ticks > falling) {
             rises[riseNext] = slowness(fallStartClock - phaseStartClock, fallStartNanos - phaseStartNanos,
-                    ticks - falling);
+                    ticks - falling, phaseTickMs);
             riseNext = (riseNext + 1) % rises.length;
             riseCount = Math.min(rises.length, riseCount + 1);
         }
-        ratio = slowness(clock - fallStartClock, nanos - fallStartNanos, falling);
-        if (ratio > 1.0D && frameExplains(fallRise)) {
+        ratio = slowness(clock - fallStartClock, nanos - fallStartNanos, falling, fallTickMs);
+        if (ratio > 1.0D && frames.explainFall()) {
             // Ticks on time that waited for the client's next frame look like this too.
             ratio = 1.0D;
         }
@@ -494,72 +475,19 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     }
 
     /**
-     * Whether the frames of a client on time explain that a fall came {@code rise} ms late. A tick runs in the first
-     * frame after it is due, so it is late by less than a frame, and the tick intervals of a client whose frames do not
-     * divide 50 ms are {@code k} and {@code k + 1} frames: two heaps a frame apart, the lower one at a multiple of it.
-     * A slow timer comes later with every tick, whatever the frames: further than one.
-     *
-     * <p>Jitter near the frame time blurs the heaps, but not what is left of them. Two heaps {@code f} apart deviate by
-     * at most {@code f / 2}, so the frame is at least twice the deviation. And jitter is even to both sides: a long tail
-     * is the odd tick of two frames where most took one, so the frame is just under 50 ms; a short one the odd frame with
-     * two ticks, so it is over 50 ms, {@code 50 + deviation^2 / 50}.
-     */
-    private boolean frameExplains(double rise) {
-        double least = Double.POSITIVE_INFINITY;
-        double most = Double.NEGATIVE_INFINITY;
-        for (double step : steps) {
-            least = Math.min(least, step);
-            most = Math.max(most, step);
-        }
-        double middle = (least + most) / 2.0D;
-        double longSum = 0.0D;
-        double shortSum = 0.0D;
-        double squares = 0.0D;
-        int longs = 0;
-        for (double step : steps) {
-            squares += step * step;
-            if (step > middle) {
-                longSum += step;
-                longs++;
-            } else {
-                shortSum += step;
-            }
-        }
-        int shorts = FRAME_TICKS - longs;
-        if (longs == 0) {
-            return false;
-        }
-        double low = shortSum / shorts;
-        double frame = longSum / longs - low;
-        double jitter = Math.sqrt(Math.max(0.0D, squares - shortSum * low - longSum * (low + frame)) / FRAME_TICKS);
-        double multiple = low / frame;
-        if (frame <= MAX_FRAME_MS && jitter <= frame * GRID_SPREAD
-                && Math.abs(multiple - Math.rint(multiple)) <= GRID_OFFSET) {
-            return rise <= frame + GRID_SIGMAS * jitter;
-        }
-        double mean = (longSum + shortSum) / FRAME_TICKS;
-        double cubes = 0.0D;
-        for (double step : steps) {
-            cubes += (step - mean) * (step - mean) * (step - mean);
-        }
-        double spread = Math.sqrt(Math.max(0.0D, squares / FRAME_TICKS - mean * mean));
-        if (spread < BLURRED_SPREAD_MS || 2.0D * spread > MAX_FRAME_MS) {
-            return false;
-        }
-        double skew = cubes / FRAME_TICKS / (spread * spread * spread);
-        return rise <= (skew >= FRAME_SKEW ? TICK_MS
-                : skew <= -FRAME_SKEW ? TICK_MS + spread * spread / TICK_MS : 2.0D * spread);
-    }
-
-    /**
      * Arrival time, capped by the clock lower bound plus one transaction step. Arrival times are exact but follow
      * uplink holds and clumps; the clock is not affected by those, but moves in steps of one transaction and jumps
      * ahead when the server writes an extra transaction after a burst (a hit), which legit falls with attacks hit
-     * often. A slow timer stretches both, network effects rarely both at once.
+     * often. A slow timer stretches both, network effects rarely both at once. Up to {@code tickMs} a tick is real time:
+     * vanilla's own timer after a freeze.
      */
-    private static double slowness(long clockNanos, long arrivalNanos, int ticks) {
+    private static double slowness(long clockNanos, long arrivalNanos, int ticks, double tickMs) {
         double ms = Math.min(clockNanos + CLOCK_STEP_NANOS, arrivalNanos) / 1e6;
-        return Math.min(MAX_RATIO, Math.max(0.0D, ms / (ticks * TICK_MS)));
+        double ratio = ms / (ticks * TICK_MS);
+        if (ratio > 1.0D) {
+            ratio = Math.max(1.0D, ms / (ticks * tickMs));
+        }
+        return Math.min(MAX_RATIO, Math.max(0.0D, ratio));
     }
 
     /**

@@ -1,11 +1,11 @@
 # TimerA, TimerB
 
 Both checks run once per client tick (`PlayerContext.TickListener`). In `core/.../check/timer/`: `TimerChecks` is the
-wiring, `FastTicks` TimerA, `SlowTicks` with `TimerDip` (what a vanilla timer loses after a freeze) TimerB,
-`AnswerFrames` the client's frames, `ExtraTicks` packets that tick the player without being a tick. A 1.8.9
-client on foot or riding sends exactly one flying packet per tick (client reference M1); the immediate `C06` answer to
-a server teleport is not a tick (M4) and never reaches the checks, because `PlayerContext` does not raise a tick for
-it. 1.9+ clients skip idle ticks; they have their own sections below.
+wiring, `FastTicks` TimerA, `SlowTicks` with `TimerDip` (what a vanilla timer loses after a freeze, by
+`core/latency/FreezeDip`) TimerB, `AnswerFrames` the client's frames, `ExtraTicks` packets that tick the player without
+being a tick. A 1.8.9 client on foot or riding sends exactly one flying packet per tick (client reference M1); the
+immediate `C06` answer to a server teleport is not a tick (M4) and never reaches the checks, because `PlayerContext`
+does not raise a tick for it. 1.9+ clients skip idle ticks; they have their own sections below.
 
 | Check | Fails a tick when | Magnitude |
 |---|---|---|

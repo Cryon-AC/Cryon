@@ -84,7 +84,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`: hver pakke 
 til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele (alle `final`, én pr. kontekst):
 | Felt | Klasse | Indhold |
 |---|---|---|
-| `latency` | `C/latency/LatencyTracker` | Transaction/KeepAlive-ping, acked sekvens, jitter (`CalmJitter`, `KernelRto`). |
+| `latency` | `C/latency/LatencyTracker` | Transaction/KeepAlive-ping, acked sekvens, jitter (`CalmJitter`, `KernelRto`). Vanillas langsomme timer efter et frys: `FreezeDip`. |
 | `self` | `C/self/SelfState` | Egen position, rotation, onGround, sprint/sneak. |
 | `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |

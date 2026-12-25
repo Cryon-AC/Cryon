@@ -1,6 +1,7 @@
 # Criticals: CriticalsC, CriticalsD
 
-Code: `core/.../check/criticals/CriticalsChecks` (tick, attack and transaction listener).
+Code: `core/.../check/criticals/CriticalsChecks` (tick, attack and transaction listener), `FallFrames` (the client's
+frame rate, CriticalsC).
 [1.7 clients via ViaRewind](../CLIENT-1.7.md) use the same position send rule as 1.8.9.
 New checks only send alerts and write to `violations.log`.
 
@@ -41,9 +42,30 @@ answered transaction) plus one transaction step (50 ms):
 A slow timer stretches both; network effects rarely stretch both at once. Ground stretches in combat (at most the
 last 40 ticks before a jump) are measured the same way. Once 10 combat falls are measured, each further one is judged:
 it fails when `min(fall - 1, fall - ground) >= margin` (0.04), with the medians of the last 10 falls and ground
-stretches, and twice the line's own noise ("The line's noise" below). Medians keep a lag spike or the vanilla slow-down
-after a freeze (it hits the ground too) from failing it.
+stretches, and twice the line's own noise ("The line's noise" below). Medians keep a lag spike from failing it, and the
+slow-down of vanilla's own timer after a freeze counts as real time ("After a freeze" below).
 Weight 1-2, a passed fall removes `decay` (0.25).
+
+**After a freeze (2026-12-25).** A frame of more than 1 s makes vanilla's own timer up to 20 % slow; it recovers by a
+fifth per second (client reference M6). The ground is as slow as the falls, but its stretches are often from before the
+freeze, and a player who jumps through a fight adds no new ones. A real client that froze for 4.4 s and fought from 2 s
+after it failed with a median of 4 % over ten falls (first 15 %, then 11, 6, 5, 5, 2 %) on a 15 ms line; its ticks
+follow the vanilla timer within 1 ms. So after a tick gap over 800 ms a fall and a ground stretch count as real time up
+to the longest tick vanilla can have there (`FreezeDip`, which TimerB uses too): `50 / (1 - s)` ms, `s` at most
+`0.2*freeze/(freeze+1s)`, whole for 2 s (the first clock sync comes within one, and holds for one) and then a fifth less
+per second. A slower fall is measured against that tick. The margin is the same, and without a freeze nothing changes.
+Simulated, 60 s of jumping and hitting with a freeze every 17 s, 30 to 240 fps, 1 to 30 ms of jitter, 600 sessions each,
+failed / confirmed (0.9x and 0.8x: falls slowed by a timer as well):
+
+| Freeze | Legit before | Legit now | 0.9x now | 0.8x now |
+|---|---|---|---|---|
+| none | 1 / 0 | 1 / 0 | 600 / 599 | 600 / 600 |
+| 1.05 s | 380 / 304 | 0 / 0 | 600 / 599 | 600 / 600 |
+| 2 s | 450 / 380 | 1 / 1 | 596 / 595 | 600 / 600 |
+| 4.4 s | 474 / 425 | 0 / 0 | 599 / 591 | 600 / 600 |
+| 30 s | 453 / 397 | 1 / 0 | 592 / 580 | 600 / 600 |
+
+The three legit sessions that still fail have 30 ms of jitter.
 
 **Frame rate (2026-12-22).** A tick runs in the first frame after it is due, so a fall of 6 ticks at 22 fps takes 6 or 7
 frames of 46 ms, 8 % faster or 7 % slower than real time. The mean is right, but the median takes the more common one:
