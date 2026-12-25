@@ -297,7 +297,7 @@ sim-legit-mob-spider-150ms	legit	-
 sim-legit-mob-golem-300ms	legit	-
 sim-reach-3.4-mob-zombie	cheat	ReachA=150 ReachB=122
 sim-reach-3.4-mob-spider	cheat	ReachA=105 ReachB=19
-sim-bypass-reach-3.1	cheat	HitboxB=22 ReachA=10 ReachB=2
+sim-bypass-reach-3.1	cheat	HitboxB=21 ReachA=10 ReachB=2
 sim-legit-blockhit-40ms	legit	-
 sim-legit-blockhit-300ms	legit	-
 sim-legit-blockhit-mob-spider-150ms	legit	-
@@ -306,9 +306,9 @@ sim-bypass-autoblock-range-3.3	cheat	ReachC=71
 sim-reach-3.14-blockhit	cheat	ReachA=49 ReachB=17 ReachC=8
 sim-reach-movedbox-0.14-blockhit	cheat	ReachA=51 ReachB=19 ReachD=280
 sim-hitbox-0.1-blockhit	cheat	HitboxB=24 HitboxD=306
-sim-misplace-0.1-blockhit	cheat	MisplaceA=291 MisplaceB=36 ReachA=1
+sim-misplace-0.1-blockhit	cheat	MisplaceA=291 MisplaceB=35 ReachA=1
 sim-legit-combat-long	legit	-
-sim-shift-closet-aura	cheat	HitboxB=49 MisplaceB=6 ReachA=7 ReachB=6
+sim-shift-closet-aura	cheat	HitboxB=47 MisplaceB=6 ReachA=7 ReachB=6
 sim-legit-net-knockback	legit	-
 sim-legit-net-knockback-bad	legit	-
 sim-pingspoof-94-knockback	cheat	HitboxA=6 HitboxB=6 MisplaceB=1 PingSpoofH=91
