@@ -128,6 +128,10 @@ final class ClickTargets {
                 }
                 continue;
             }
+            // A placement into the clicked block (known >= 0 for a click) is itself such a change.
+            if ((known == CLICK_WORLD || drainedKinds[i] != BlockSync.TARGET_CLICK) && changes.unsent(x, y, z)) {
+                continue;
+            }
             if (drainedKinds[i] != BlockSync.TARGET_CLICK) {
                 // The world must still hold the block the dig found: the server changed nothing there since.
                 int now = world.state(x, y, z);

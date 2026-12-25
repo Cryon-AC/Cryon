@@ -52,11 +52,20 @@ final class RecentChanges implements UnsentBlocks {
      * server writes them only in its next world tick: until then nothing else tells that the client has the old ones.
      * One set for all worlds: a block at the same place in another world is not known for the same one drain.
      */
-    private final LongIntMap unsent = new LongIntMap();
-    private final LongIntMap unsentSections = new LongIntMap();
+    private LongIntMap unsent = new LongIntMap();
+    private LongIntMap unsentSections = new LongIntMap();
+    /** The same as the last tick's drains started: written since, but maybe after a click this tick's drains judge. */
+    private LongIntMap unsentBefore = new LongIntMap();
+    private LongIntMap unsentSectionsBefore = new LongIntMap();
 
-    /** Before {@link ServerEngine#unsentBlocks} is asked again. */
+    /** Once per tick, before {@link ServerEngine#unsentBlocks} is asked again. */
     void clearUnsent() {
+        LongIntMap blocks = unsentBefore;
+        unsentBefore = unsent;
+        unsent = blocks;
+        LongIntMap sections = unsentSectionsBefore;
+        unsentSectionsBefore = unsentSections;
+        unsentSections = sections;
         if (unsent.size() != 0) {
             unsent.clear();
         }
@@ -78,9 +87,18 @@ final class RecentChanges implements UnsentBlocks {
 
     /** True if the block changed and no client has been sent it. */
     boolean unsent(int x, int y, int z) {
-        return unsent.size() != 0 && unsent.get(key(x, y, z), 0) != 0
-                || unsentSections.size() != 0 && y >= 0 && y < 256
-                        && (unsentSections.get(key(x >> 4, 0, z >> 4), 0) >> (y >> 4) & 1) != 0;
+        return in(unsent, unsentSections, x, y, z);
+    }
+
+    /** True if the block was {@link #unsent} in this tick's drains or the last's: at some time between the two. */
+    boolean unsentLately(int x, int y, int z) {
+        return unsent(x, y, z) || in(unsentBefore, unsentSectionsBefore, x, y, z);
+    }
+
+    private static boolean in(LongIntMap blocks, LongIntMap sections, int x, int y, int z) {
+        return blocks.size() != 0 && blocks.get(key(x, y, z), 0) != 0
+                || sections.size() != 0 && y >= 0 && y < 256
+                        && (sections.get(key(x >> 4, 0, z >> 4), 0) >> (y >> 4) & 1) != 0;
     }
 
     void mark(Block block, long now) {
