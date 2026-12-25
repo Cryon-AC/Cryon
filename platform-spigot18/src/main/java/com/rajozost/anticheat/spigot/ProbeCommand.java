@@ -33,7 +33,7 @@ final class ProbeCommand {
     void probe(CommandSender sender, Player target, Session session, String[] args) {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
-            sender.sendMessage(ChatColor.WHITE + "/ac probe <player> autofish|velocity: autofish [levels|silent|move|"
+            sender.sendMessage(ChatColor.WHITE + "/cryon probe <player> autofish|velocity: autofish [levels|silent|move|"
                     + "dip|splash|particles|real|pulse [size [ticks]]] = fake bite (silent and move are invisible, the others are tests; pulse without a size tries 0.01-0.12; silent = pulse 0.06 + silent splash), velocity = small hop"
                     + " (visible, ~0.2 block)");
             return;

@@ -73,8 +73,8 @@ final class BlockRecord {
     /** The sequence of the first block change written after the last placing click (its echo), -1 if none yet. */
     long echoSeq;
     /**
-     * The state the server's world held when it handled the first activating click ({@link BlockSync#activationSeen},
-     * before it toggled anything), -1 if not seen.
+     * The state the server's world held when it handled the first click ({@link BlockSync#activationSeen}, before
+     * anything changed it), -1 if not seen.
      */
     int actPrior;
     /** Activating clicks on this block ({@link BlockSync#ACTIVATE_HERE}) since the record started. */

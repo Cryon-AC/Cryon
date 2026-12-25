@@ -470,6 +470,11 @@ final class WallService implements Listener {
         }
 
         @Override
+        public boolean unsent(int x, int y, int z) {
+            return recent.unsentLately(x, y, z);
+        }
+
+        @Override
         public void clicked(int x, int y, int z, int state) {
             clicked(x, y, z, state, -1);
         }

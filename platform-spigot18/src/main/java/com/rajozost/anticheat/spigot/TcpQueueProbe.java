@@ -57,7 +57,7 @@ final class TcpQueueProbe {
             + " BlinkG, PingSpoofC and PingSpoofD cannot judge them, and PingSpoofE only sees server list pings the"
             + " proxy passes on (TCPShield answers them from its cache). All other lag checks still run. A tunnel"
             + " that does not terminate TCP (TCPShield Sentry Tunnel) or a direct connection keeps all of them."
-            + " /ac net shows it per player; see docs/NETWORK.md.";
+            + " /cryon net shows it per player; see docs/NETWORK.md.";
     private static final long CLASSIFY_NANOS = 5_000_000_000L;
     private static final String[] TABLES = {"/proc/net/tcp", "/proc/net/tcp6"};
 

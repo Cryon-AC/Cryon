@@ -48,7 +48,7 @@ final class ConfigFile {
             plugin.getLogger().severe("config.yml cannot be read (" + error + "). It is NOT changed or saved"
                     + (copy != null ? "; a copy is in " + copy.getName() : "") + ". "
                     + (loaded ? "The last good settings stay in use." : "Built-in defaults are in use.")
-                    + " Fix the file and run /ac reload.");
+                    + " Fix the file and run /cryon reload.");
             if (loaded) {
                 return false;
             }
@@ -100,7 +100,7 @@ final class ConfigFile {
     void save() {
         if (broken) {
             plugin.getLogger().severe("config.yml cannot be read, so this change is NOT saved (it applies until the"
-                    + " next restart). Fix the file and run /ac reload.");
+                    + " next restart). Fix the file and run /cryon reload.");
             return;
         }
         File target = new File(plugin.getDataFolder(), "config.yml");
