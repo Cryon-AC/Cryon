@@ -183,7 +183,7 @@ final class ModernWire {
     }
 
     /** The modern engine without a server: the test says what the hands hold. */
-    static final class Engine implements ServerEngine {
+    static class Engine implements ServerEngine {
         final int protocol;
         int mainHand;
         int offHand;

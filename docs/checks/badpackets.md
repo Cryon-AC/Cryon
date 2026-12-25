@@ -139,9 +139,11 @@ and closed source: ideas only, own implementation from the 1.8.9 client code).
 | BadPacketsH | an attack, arm swing, `C07 START_DESTROY_BLOCK` or `C08` while a window is proven open | `displayGuiScreen` calls `KeyBinding.unPressAllKeys()` and mouse input goes to the screen until `closeScreen` sends `C0D` |
 
 BadPacketsG judges swords only: a bow is drawn only when the client has arrows, and an arrow pickup may reach the
-client after the server. Not judged while riding (no 0.2 scaling there), and a block whose `C08` was sent before the
-client processed a server packet that ends it (slot set, `S09`, respawn) does not count. One failure per block, so a
-NoSlow that keeps sprint fails once per block-hit.
+client after the server. Not judged while riding (no 0.2 scaling there). A block whose `C08` was sent before the client
+processed a server packet that ends it (slot set, `S09`, respawn) counts until the client answered the transaction before
+that packet (`SureUse`, 2026-12-25; it did not count at all before). One failure per block, so a NoSlow that keeps sprint
+fails once per block-hit, and so does NoItemRelease, whose sprint starts again when the key is up. A failure weighs 2, a
+judged tick removes 0.0005 (until 2026-12-25 0.05), threshold 2.5: the second one is confirmed.
 
 BadPacketsH: the window is open from `C16` (own inventory) or the first click in it, and closed by `C0D`, `S2E` or a
 respawn. A click sent before the client processed the server's `S2E` (still in flight) does not prove the window:

@@ -210,8 +210,17 @@ Creative mode (2026-11-17): only the two same-tick rules are judged. The creativ
 itself (pick block, creative inventory, `C10`), which ends a block without a packet; alfa in gmc failed KillAuraE x95
 while block-hitting ("sword bug").
 
-What it catches: "vanilla" AutoBlock (block and keep attacking), and "packet"/"interact" AutoBlock that releases,
-attacks and blocks again within one tick.
+What it catches: "vanilla" AutoBlock (block and keep attacking), "packet"/"interact" AutoBlock that releases,
+attacks and blocks again within one tick, and a client that keeps its releases back (NoItemRelease).
+
+Crit fights (2026-12-25): a sword loses durability with each hit, and the `S2F` for it ends a block without a release,
+also for a legit client. Those blocks prove nothing, and in a crit fight a block follows every hit, so proven failures lie
+further apart than the 30 attacks one was remembered (decay 0.05). Now two within 300 attacks are confirmed (0.005).
+AutoBlockA/B and BadPacketsG remember as long and also judge a block that began while the packet was on its way
+([AutoBlock](autoblock.md)). The plugin writes a transaction right behind each slot packet for the stack in hand (`S2F`,
+`S30`), so a use right after it is sure at once. `SwordFightTest` (`SwordFightSimulation`: a crit on every jump and a block
+after each, 10-200 ms ping, 20 fights each): the first rule confirms after 1.5-4 s in half of the fights and within 14 s
+in all of them; 240 fights by hand: 0 failures.
 
 Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces` (legit block-hitting included:
 570+ attack-then-block ticks, 300+ uses with item records): **0 failures**. No trace with AutoBlock exists yet. Exact,
@@ -489,7 +498,7 @@ confirmed. D's weight grows with how far off the run's rotations were. `/ac info
 | Setting | KillAuraA | KillAuraD | KillAuraE |
 |---|---|---|---|
 | threshold | 2.5 | 2.5 | 2.5 |
-| decay (per pass) | 0.05 | 0.05 | 0.05 |
+| decay (per pass) | 0.05 | 0.05 | 0.005 |
 | margin | not used | 0.0 (fraction of a step a rotation may be off) | not used |
 
 ## Measured (2026-10-20)
