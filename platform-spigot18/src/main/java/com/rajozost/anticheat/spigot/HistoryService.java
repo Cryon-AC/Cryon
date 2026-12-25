@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
- * Persistent violation history ({@code plugins/Cryon/history}) for {@code /ac lookup} and the menu. The
+ * Persistent violation history ({@code plugins/Cryon/history}) for {@code /ac lookup}. The
  * {@link HistoryStore} lives on one daemon thread: violations are queued to it from network threads, files are
  * written every {@link #FLUSH_SECONDS} s and on shutdown, and answers come back on the main thread. The main thread
  * never touches a file.
@@ -88,10 +88,6 @@ public final class HistoryService {
         return enabled;
     }
 
-    public long retentionDays() {
-        return TimeUnit.MILLISECONDS.toDays(retentionMillis);
-    }
-
     /** Any thread. {@code note} (severity, connection, rating) goes before the evidence; {@code rating} in percent. */
     void record(Violation v, String note, int rating) {
         if (enabled && pending.incrementAndGet() <= PENDING_MAX) {
@@ -133,14 +129,6 @@ public final class HistoryService {
 
     public void find(UUID player, Consumer<PlayerHistory> done) {
         find(player.toString(), done);
-    }
-
-    /** Most recently flagged players; {@code done} runs on the main thread. */
-    public void recent(int limit, Consumer<List<HistoryStore.Summary>> done) {
-        io.run(() -> {
-            List<HistoryStore.Summary> list = store.recent(limit);
-            io.main(() -> done.accept(list));
-        });
     }
 
     /** Any thread: one session's combat counters, added to the player's long-term profile (kept even if disabled). */

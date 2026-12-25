@@ -88,7 +88,6 @@ com.rajozost.anticheat.spigot.menu.Category	org.bukkit.Material.GOLD_SWORD:Lorg/
 com.rajozost.anticheat.spigot.menu.Category	org.bukkit.Material.REDSTONE_TORCH_ON:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.Category	org.bukkit.Material.WATCH:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.REDSTONE_COMPARATOR:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.SKULL_ITEM:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.inventory.InventoryView.getTopInventory()Lorg/bukkit/inventory/Inventory;	changed-kind
 com.rajozost.anticheat.spigot.menu.CheckPages	org.bukkit.Material.INK_SACK:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckPages	org.bukkit.Material.STAINED_CLAY:Lorg/bukkit/Material;	missing
@@ -96,10 +95,6 @@ com.rajozost.anticheat.spigot.menu.MenuItems	org.bukkit.Material.INK_SACK:Lorg/b
 com.rajozost.anticheat.spigot.menu.MenuItems	org.bukkit.Material.STAINED_GLASS:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.MenuItems	org.bukkit.Material.STAINED_GLASS_PANE:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.MenuItems	org.bukkit.enchantments.Enchantment.DURABILITY:Lorg/bukkit/enchantments/Enchantment;	missing
-com.rajozost.anticheat.spigot.menu.PlayerPages	org.bukkit.Material.EMPTY_MAP:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.PlayerPages	org.bukkit.Material.SKULL_ITEM:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.PlayerPages	org.bukkit.Material.WATCH:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.PlayerPages	org.bukkit.inventory.InventoryView.getTopInventory()Lorg/bukkit/inventory/Inventory;	changed-kind
 com.rajozost.anticheat.spigot.menu.SettingsPages	org.bukkit.Material.BOOK_AND_QUILL:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.SettingsPages	org.bukkit.Material.INK_SACK:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.SettingsPages	org.bukkit.Material.WATCH:Lorg/bukkit/Material;	missing
