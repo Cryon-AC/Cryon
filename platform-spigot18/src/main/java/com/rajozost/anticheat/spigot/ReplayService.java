@@ -291,7 +291,7 @@ final class ReplayService {
                 + (test ? ChatColor.AQUA + "Test replay #" : "Replay #") + number + ChatColor.WHITE + " saved: "
                 + ChatColor.AQUA + player + ChatColor.WHITE + " (" + c.label + ", "
                 + Math.round(c.beforeNanos / 1e9) + " s before + " + Math.round(c.afterNanos / 1e9) + " s after, "
-                + (c.trace.length + 1023) / 1024 + " KB) " + ChatColor.GRAY + (test ? "/ac test" : "/ac replays");
+                + (c.trace.length + 1023) / 1024 + " KB) " + ChatColor.GRAY + (test ? "/cryon test" : "/cryon replays");
         plugin.getLogger().info("Auto-replay saved: " + file.getName());
         if (plugin.isEnabled()) {
             Bukkit.getScheduler().runTask(plugin, () -> {

@@ -1,9 +1,9 @@
-# Cryon configuration. Change values here and run /ac reload, or change them in game with /ac menu.
+# Cryon configuration. Change values here and run /cryon reload, or change them in game with /cryon menu.
 # Changes made in game rewrite this file; only this header comment is kept.
 # Complete configuration reference: docs/CONFIG.md in the repository.
 #
 # Checks: every check already runs with its built-in defaults (the strictest the trace corpus allows), so this
-# file only holds what you change. There are 22 checks (/ac checks lists them), each made of rules (/ac checks Reach);
+# file only holds what you change. There are 22 checks (/cryon checks lists them), each made of rules (/cryon checks Reach);
 # an alert such as "Reach (A)" names the rule in brackets. Set a value for a whole check, or for one rule, e.g.
 #   checks:
 #     Reach:
@@ -24,9 +24,9 @@
 #   threshold, decay    the per-player buffer: a failure adds 1-2, a pass removes `decay`; at `threshold` the
 #                       alert is confirmed (red "!"). Only confirmed violations count towards punishment.
 #   margin              extra allowance beyond the vanilla limit (blocks for Reach/Hitbox); 0 for most rules.
-# Values under the old names (checks.ReachA) still work and are moved at the next start or /ac reload.
+# Values under the old names (checks.ReachA) still work and are moved at the next start or /cryon reload.
 # Measured results and known false positives: docs/checks/ on GitHub.
-# Preset: `/ac preset ClaudeConfig` writes the strictest settings the corpus allows (docs/checks/claudeconfig.md).
+# Preset: `/cryon preset ClaudeConfig` writes the strictest settings the corpus allows (docs/checks/claudeconfig.md).
 
 checks: {}
 
@@ -95,7 +95,7 @@ alerts:
   cooldown-ms: 0
 
 # Cheat rating (snyd-vurdering): how sure the anti-cheat is that a player cheats, 0-100 %, for staff only. Shown in
-# every alert, in /ac info and /ac lookup, and written to violations.log and the history. Never used for punishment.
+# every alert, in /cryon info and /cryon lookup, and written to violations.log and the history. Never used for punishment.
 # Each flag counts by how reliable its check is, how far beyond the limit it went (border/low/medium/high) and, for
 # checks that lag alone can trip (Blink, FakeLag, Velocity, KnockbackDelay, ...), how stable the connection is.
 rating:
@@ -168,7 +168,7 @@ mitigation:
   cancel-hits-ms: 2000
   # CPS cap (off by default): drop every attack that is a click beyond cps-cap-limit in the last second of client
   # time (20 client ticks, so lag and packet bursts never raise the count) and tell the player in chat (at most every
-  # 3 s). Not a check: nothing is flagged. Native 1.8 clients only. cps-cap-limit: 5-40, also set in /ac menu.
+  # 3 s). Not a check: nothing is flagged. Native 1.8 clients only. cps-cap-limit: 5-40, also set in /cryon menu.
   cps-cap: false
   cps-cap-limit: 17
   # Set a player back to its last safe position (on the ground, no movement check failed for 1 s) when a movement
@@ -210,7 +210,7 @@ mitigation:
 # ground in open air, out of combat for 5 s, gets a small upward velocity (vertical, blocks/tick, 0.1-0.42; 0.15 is a
 # hop of about 0.2 blocks). PredictionA judges it like any knockback: an anti-knockback that drops or scales every own
 # velocity packet fails it outside fights. Needs PredictionA enabled. Native 1.8 clients only; never players with
-# cryon.bypass. Also in /ac menu > Indstillinger.
+# cryon.bypass. Also in /cryon menu > Indstillinger.
 velocity-probe:
   enabled: false
   interval-seconds: 60
@@ -219,7 +219,7 @@ velocity-probe:
 # Auto-replay: every player's packets are kept in a small rolling buffer; a confirmed violation from a player whose
 # cheat rating is at least min-rating saves before-seconds (up to 1.5 times as much) before and after-seconds after it
 # as a normal trace in plugins/Cryon/replays/ (<nr>_<player>-<time>-<checks>.actrace). List them with
-# /ac replays [player]; /ac replays gem <nr> moves one to replays/kept/, which is never cleaned up. Blocks around the
+# /cryon replays [player]; /cryon replays keep <nr> moves one to replays/kept/, which is never cleaned up. Blocks around the
 # player are included while the player has flagged in the last 30 s (max 16 players at once).
 replay:
   enabled: true
@@ -233,7 +233,7 @@ replay:
   max-age-days: 14
   # Memory bound of one player's rolling buffer; when full, the window before a flag gets shorter instead.
   max-kb-per-player: 512
-  # Test mode (/ac test on): every flag of every player, also unconfirmed and at any rating, saves a replay to
+  # Test mode (/cryon test on): every flag of every player, also unconfirmed and at any rating, saves a replay to
   # replays/test/, for false-positive hunts with many legit players. Blocks are sampled for every player (max 32).
   test-mode: false
   test-cooldown-seconds: 5
@@ -287,7 +287,7 @@ anti-esp:
 # accounts (remembered as salted hashes in shared-addresses.txt), under 1 ms away (proxy side). Nobody is judged until
 # two players were online together from their own public addresses (proof that sockets are the players' own; also
 # remembered). TCPShield Sentry Tunnel keeps the player's own connection and is judged (docs/NETWORK.md).
-# /ac net shows the result per player. off: never read (the checks stay silent; every other check is unaffected). Read at startup.
+# /cryon net shows the result per player. off: never read (the checks stay silent; every other check is unaffected). Read at startup.
 kernel-tcp: auto
 
 # PredictionA, the motion checks (Velocity, KeepSprint, NoSlow), Phase, WallA and InteractA read the
@@ -301,11 +301,11 @@ drain-threads: auto
 # BlinkG, PingSpoofC/D (kernel data) and PingSpoofE/F (server-list and login ping) also measure private addresses
 # (10/8, 172.16/12, 192.168/16, localhost) and do not wait for two players online from different IPs. Never on a
 # public server: behind a proxy or host DDoS protection every player then looks like lag. Nothing is remembered from
-# the test. /ac net shows it. Read at startup.
+# the test. /cryon net shows it. Read at startup.
 local-network-test: false
 
 history:
-  # Every failed check is also kept per player (UUID) in plugins/Cryon/history, so /ac lookup <player> and
+  # Every failed check is also kept per player (UUID) in plugins/Cryon/history, so /cryon lookup <player> and
   # the menu show what a player was flagged for, also when they are offline: totals per check and the 50 newest
   # flags with evidence. Written off the main thread every 30 s; one small file per flagged player.
   enabled: true
@@ -318,7 +318,7 @@ alts:
   # alts.dat. A new account that looks like a banned one (auto-ban or the server's ban list), or a ban whose account
   # looks like players already seen, tells staff (chat, console, violations.log). Information only: nobody is
   # banned for a match. IPs are never stored: only HMAC hashes with the random key in alts.key (keep it; a new key
-  # makes the old hashes useless). /ac alts <player> lists the accounts most like a player.
+  # makes the old hashes useless). /cryon alts <player> lists the accounts most like a player.
   enabled: true
   # Points for an alert. Same IP = 60, same /24 = 20, same non-default sensitivity = 25, same mods = 15, same
   # non-English language = 8, same non-vanilla brand = 8, same ping = 6; a different sensitivity -20, language -10.
@@ -361,7 +361,7 @@ punishment:
   ban-command: "ban {player} [Cryon] Unfair advantage ({check})"
   # Ban waves: an auto-ban is not executed at once but queued, and every queued ban runs together at the next wave.
   # The cheater cannot tell which check (or which moment) got them banned, and keeps adding evidence until then.
-  # The queue is saved in plugins/Cryon/banwave.txt and survives restarts. /ac banwave shows, runs or edits it.
+  # The queue is saved in plugins/Cryon/banwave.txt and survives restarts. /cryon banwave shows, runs or edits it.
   # Players with cryon.bypass are skipped (checked again at the wave). Turning ban-wave off keeps the queue: it
   # still runs at the next wave.
   ban-wave:
@@ -374,8 +374,8 @@ punishment:
 
 # Telemetry: per check and day the failures, flags, flags per 1,000 player minutes, the share of sessions flagged and
 # the highest values from sessions that were never flagged (plus each session's highest legit value of every
-# /ac margins metric). One small file per day in plugins/Cryon/telemetry/<yyyy-MM-dd>.tsv, saved every 5 minutes;
-# /ac telemetry shows today. Costs one counter per failure. enabled needs a restart.
+# /cryon margins metric). One small file per day in plugins/Cryon/telemetry/<yyyy-MM-dd>.tsv, saved every 5 minutes;
+# /cryon telemetry shows today. Costs one counter per failure. enabled needs a restart.
 telemetry:
   enabled: true
   # Day files older than this are deleted.
@@ -384,8 +384,8 @@ telemetry:
 # repository (gzipped, each file once; remembered in upload-index.txt), from their own thread every
 # interval-minutes. token: a fine-grained personal access token with access to that one repository only and
 # "Contents: Read and write" (or the environment variable ANTICHEAT189_GITHUB_TOKEN). Keep it secret. Files land in
-# <server-name>/traces/, <server-name>/replays/(kept|test)/ and <server-name>/telemetry/. /ac upload [now] shows the
-# state (and scans at once). Changes apply within a minute of /ac reload.
+# <server-name>/traces/, <server-name>/replays/(kept|test)/ and <server-name>/telemetry/. /cryon upload [now] shows the
+# state (and scans at once). Changes apply within a minute of /cryon reload.
 upload:
   enabled: false
   repository: "Cryon-AC/Cryon-data"

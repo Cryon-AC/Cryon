@@ -41,7 +41,7 @@ final class PerfCommand {
                 try {
                     seconds = Math.max(5, Math.min(PERF_DETAIL_MAX, Integer.parseInt(args[2])));
                 } catch (NumberFormatException e) {
-                    sender.sendMessage(ChatColor.RED + "/ac perf detail [seconds 5-" + PERF_DETAIL_MAX + "]");
+                    sender.sendMessage(ChatColor.RED + "/cryon perf detail [seconds 5-" + PERF_DETAIL_MAX + "]");
                     return;
                 }
             }
@@ -64,7 +64,7 @@ final class PerfCommand {
         List<Perf.Line> lines = Perf.snapshot();
         double seconds = lines.isEmpty() ? 0.0D : lines.get(0).seconds;
         sender.sendMessage(ChatTheme.PREFIX + "Usage" + ChatColor.WHITE + String.format(Locale.ROOT,
-                " over the last %.0f s (%d players, /ac perf reset starts over):", seconds,
+                " over the last %.0f s (%d players, /cryon perf reset starts over):", seconds,
                 Bukkit.getOnlinePlayers().size()));
         for (Perf.Line l : lines) {
             if (l.section == Perf.Section.MAIN) {
@@ -90,7 +90,7 @@ final class PerfCommand {
         Runtime rt = Runtime.getRuntime();
         long[] gc = Perf.gcSinceReset();
         sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Heap (whole server): %d / %d MB, GC %d times (%d ms)"
-                + " in the period. /ac perf detail shows every check.", (rt.totalMemory() - rt.freeMemory()) >> 20,
+                + " in the period. /cryon perf detail shows every check.", (rt.totalMemory() - rt.freeMemory()) >> 20,
                 rt.maxMemory() >> 20, gc[0], gc[1]));
     }
 

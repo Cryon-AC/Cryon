@@ -257,8 +257,8 @@ final class SettingsPages {
         boolean testMode = checks.settings().testMode();
         out.put(SETTINGS_REPLAY, glow(button(Material.PAINTING, 0, "Auto-replay on flag",
                 "When someone flags confirmed, the time before and after is saved as a trace in replays/. See them with"
-                        + " /ac replays. Test mode: every flag from every player (also unconfirmed) is saved in"
-                        + " replays/test/ (/ac test).",
+                        + " /cryon replays. Test mode: every flag from every player (also unconfirmed) is saved in"
+                        + " replays/test/ (/cryon test).",
                 null, stat("Status", onOff(replay)), stat("Test mode", onOff(testMode)), "",
                 bullet("Click: turn " + (replay ? "off" : "on")),
                 bullet("Right-click: test mode " + (testMode ? "off" : "on"))), replay || testMode));
@@ -312,7 +312,7 @@ final class SettingsPages {
         int queued = checks.banWave().size();
         out.put(SETTINGS_BAN_WAVE, glow(button(Material.TNT, 0, "Ban waves", "Auto-bans are queued and"
                         + " run together at the next wave (fixed interval + random delay), so the cheater cannot"
-                        + " see which check caught them. The queue is kept across restarts. See /ac banwave.", null,
+                        + " see which check caught them. The queue is kept across restarts. See /cryon banwave.", null,
                 stat("Status", onOff(wave)), stat("Queued", String.valueOf(queued)),
                 stat("Next wave", com.rajozost.anticheat.core.punish.BanWave.duration(
                         checks.banWave().nextWave() - System.currentTimeMillis())), "",

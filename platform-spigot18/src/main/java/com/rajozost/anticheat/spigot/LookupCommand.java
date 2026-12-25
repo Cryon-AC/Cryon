@@ -28,7 +28,7 @@ final class LookupCommand {
     /** {@code /ac lookup <player> [entries]}: the stored history, also for offline players. */
     void lookup(CommandSender sender, String[] args) {
         if (args.length < 2) {
-            sender.sendMessage(ChatColor.WHITE + "/ac lookup <player> [number of latest, 1-" + PlayerHistory.RECENT + "]");
+            sender.sendMessage(ChatColor.WHITE + "/cryon lookup <player> [number of latest, 1-" + PlayerHistory.RECENT + "]");
             return;
         }
         if (!checks.history().enabled()) {
