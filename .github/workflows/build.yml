@@ -227,12 +227,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Java 8 for the server is not on the runner. From Azul: Adoptium's download API can be offline (24 December 2026).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '8'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: |
-            8
-            17
+          java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       # Paper 1.8.8 build 445, its patched jar and PacketEvents 2.14.0 (sha256 checked by TestServer), and the oracles'
       # renamed vanilla 1.8.8 and 1.7.10 (PrepareVanilla, PrepareVanilla17).
