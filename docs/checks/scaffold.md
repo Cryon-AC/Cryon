@@ -1,7 +1,7 @@
 # ScaffoldA-ScaffoldF, ScaffoldH, ScaffoldI
 
 Code: `core/.../check/scaffold/`: `ScaffoldChecks` gets the clicks and judges A, B and C, `LookBack` D and I,
-`BridgeTurns` D's second rule, `AnchorRule` E, `ClickedBlocks` F and H. Uses the platform's `placeTarget` record (block position and cursor bytes of
+`BridgeTurns` D's second rule, `EdgeTie` A at an exact block edge, `AnchorRule` E, `ClickedBlocks` F and H. Uses the platform's `placeTarget` record (block position and cursor bytes of
 every `C08` with a face, added with FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing
 cancelled.
 
@@ -88,7 +88,8 @@ So a human who flick-places three blocks in a row can fail it: a known risk unti
 
 ### Second rule: a turn onto each bridge block in its click's tick (2026-12-24, #126)
 
-Code: `BridgeTurns` (own buffer, ScaffoldD's settings), judged by `ScaffoldChecks` after ScaffoldB; unit tests
+Code: `BridgeTurns` (own buffer, ScaffoldD's settings, its own step history and face geometry; `ScaffoldChecks` hands
+over each click after ScaffoldB and casts the rays); unit tests
 `BridgeTurnsTest`; simulated module `BridgeSimulation.Rotations.BACKWARDS`, legit hand without shift
 `BridgeSimulation.bareEdgeShare`.
 
@@ -111,31 +112,28 @@ judged without a turn, ends the run, as do 40 ticks without a bridge block and a
 in a row each one fails with weight 1.25 against ScaffoldD's threshold (2.5): the 9th confirms. A judged block without
 a turn takes the decay (0.25). Same mitigation as ScaffoldD.
 
-**Measured (2026-12-24, simulator, 30 seeds of 5 minutes each, the rule's own counters).**
+**Measured (2026-12-24, legit, simulator, 30 seeds of 5 minutes each, the rule's own counters).**
 
 | Bridge | Blocks placed | Falls | Judged blocks | Turned | Longest run | ScaffoldD failures |
 |---|---|---|---|---|---|---|
 | Ninja, speed, telly, tower hands | 63,334 | 2,918 | 0 (shift, or in the air) | - | 0 | 0 |
 | The ninja hand without shift at every edge | 674 | 6,587 | 122 | 33 | 2 | 0 |
 | The same at half the edges | 1,463 | 5,562 | 137 | 22 | 2 | 0 |
-| Keep rotations backwards, random point, 45 / 90 / 360 deg per tick | 38,790 each | 0 | 38,790 | 99.6 % | 911-1,293 | 37,395-37,511, every seed confirmed |
-| The same, 45 deg per tick with GCD fix | 38,790 | 0 | 38,790 | 99.5 % | 1,042 | 37,120, every seed |
-| The same, 20 deg per tick (too slow, falls) | 33,453 | 1,069 | 33,451 | 99.6 % | 1,159 | 32,279, 26 of 30 seeds |
 
 A hand's pitch trembles, so a block it does place has often just come under the crosshair (33 of 122), but a still
 look reaches two in a row at most, and the hand falls on the third. Legit sweeps with the rule, 60 seeds of 5 minutes
 each (`BridgeSimulationTest`'s check over 480 runs): ninja, speed, telly, tower, and the ninja and speed hands without
 shift at every and at half of the edges: 0 flags in the building scope. The corpus (242 traces) and the fuzzer (22
-tests): 0. The red team's `scaffold-backwards` attack is caught at every turn speed. The simulator's existing cheat
-scenarios fail ScaffoldD more often (snap 1,544 to 3,048, silent 100 deg 0 to 47, expand 9 / 6 to 170 / 349).
+tests): 0. The keep-rotation module is caught (`sim-scaffold-backwards`, `BridgeSimulationTest`, the red team's
+`scaffold-backwards`); its measurements by setting are in Cryon-data. The rule requires more testing with real
+bridging traces (none exist yet, see "Traces needed").
 
 **Cost.** Only bridge blocks the gate lets through cast rays: at most 6 rotations by 3 trig variants against a thin box
 (the face), no allocation unless a failure is reported. Every tick: the last position and step (5 assignments).
 `ScaffoldChecks` per client tick, main and this change (best of 300 replays of a 5-minute bridge trace, a replay
 without checks subtracted, sandbox JDK 21; differences under about 40 ns are noise): legit ninja 226 / 258-282 ns,
-telly 305 / 265-271 ns, the ninja hand without shift 85 / 101-106 ns; the keep-rotation module 352 / 748-784 ns (a
-failure and its report on almost every block). Allocated: 0 bytes on the three legit traces, about 2 KB per reported
-failure.
+telly 305 / 265-271 ns, the ninja hand without shift 85 / 101-106 ns; the keep-rotation module 352 / 748-784 ns (its
+failure reports). Allocated: 0 bytes on the three legit traces, about 2 KB per reported failure.
 
 **Fixed 2026-12-24 (ScaffoldA, a click exactly on a block's edge).** The legit hand without shift is teleported back
 onto the bridge after each fall, to a block's centre with a yaw rounded to whole degrees. With a yaw of 45 degrees the
@@ -144,8 +142,8 @@ of west, east, down, up, north, south, which may be the face whose plane the eye
 in 12 runs. ScaffoldA now passes a click whose candidate ray passes through the edge of the named face with a later
 face of that order the eye is in front of (within double rounding, 1e-4, plus the position's own slack, not the 0.01
 of ScaffoldB). A face that comes earlier than the one the eye sees still fails, since the tie would have named the
-earlier one. The simulator's pick broke such ties in another order (now vanilla's). On the cheat scenarios: 3 of
-2,159 ScaffoldA failures of the keep-Y expand module were such edges.
+earlier one. Code: `EdgeTie`; the face and edge boxes of both come from `FaceClick.planes`. The simulator's pick broke
+such ties in another order (now vanilla's).
 
 **Fixed 2026-12-21 (ScaffoldB, legit tunnel-mining trace).** With the head inside the clicked block (suffocating in a
 tunnel wall) the pick starts inside the block and leaves through the clicked face; with the position up to 0.03 old
