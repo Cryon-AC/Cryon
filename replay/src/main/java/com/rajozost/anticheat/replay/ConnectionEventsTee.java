@@ -246,6 +246,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSpawnHanging(long nanos, int entityId, int width, int height, int x, int y, int z, int facing) {
+        first.serverSpawnHanging(nanos, entityId, width, height, x, y, z, facing);
+        second.serverSpawnHanging(nanos, entityId, width, height, x, y, z, facing);
+    }
+
+    @Override
     public void traceFlag(long nanos, String check, boolean confirmed, int count, float magnitude, int pingMillis,
                           String detail) {
         first.traceFlag(nanos, check, confirmed, count, magnitude, pingMillis, detail);

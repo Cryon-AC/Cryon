@@ -273,6 +273,10 @@ public final class TraceReader {
                 sink.serverSpawnObject(nanos, in.readInt(), in.readByte(), in.readInt(), in.readInt(), in.readInt(),
                         in.readShort(), in.readShort(), in.readShort());
                 break;
+            case TraceFormat.SERVER_SPAWN_HANGING:
+                sink.serverSpawnHanging(nanos, in.readInt(), in.readByte(), in.readByte(), in.readInt(), in.readShort(),
+                        in.readInt(), in.readByte());
+                break;
             case TraceFormat.TRACE_USED_ITEM:
                 sink.traceUsedItem(nanos, in.readShort(), in.readShort());
                 break;

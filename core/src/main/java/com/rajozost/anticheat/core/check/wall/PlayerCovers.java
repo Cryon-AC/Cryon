@@ -4,12 +4,14 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.ItemPick;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -31,6 +33,9 @@ import java.util.List;
  * ({@code EndCrystal.hurtClient}), but widely used mods ("crystal optimizer") do. An eye that is surely inside one picks
  * it before any block (the hit point is then the eye itself), so the block behind is covered; one that only may be
  * inside makes it no cover for a block.
+ *
+ * <p>For an attack, paintings and item frames are covers too ({@link Hangings}), on every release: where the client
+ * surely shows one, its whole box takes the look.
  */
 public final class PlayerCovers {
 
@@ -48,6 +53,13 @@ public final class PlayerCovers {
     public static final int PASS = -1;
     public static final int SKIP = -2;
     public static final int EYE_INSIDE = -3;
+    private static final int PLAYER = 0;
+    private static final int CRYSTAL = 1;
+    private static final int PAINTING = 2;
+    private static final int ITEM_FRAME = 3;
+    private static final String[] NAMES = {"player", "end crystal", "painting", "item frame"};
+    /** Hangings further from the eye than this are out of every pick's way (creative reach 6, a painting 4 wide). */
+    private static final double HANGING_RANGE = 11.0D;
     /** Outcome of {@link #hiddenAlong}: no look ray reaches a target candidate (HitboxA's attack, not WallE's). */
     public static final int NOT_AIMED = -4;
 
@@ -57,7 +69,9 @@ public final class PlayerCovers {
     /** The pick takes the nearest hit point, not the nearest entry ({@link #setPick}). */
     private boolean itemPick;
     private final List<double[]> covers = new ArrayList<>();
-    private final List<TrackedPlayer> coverPlayers = new ArrayList<>();
+    /** Entity id and {@link #name kind} of each of {@link #covers}. */
+    private int[] coverIds = new int[16];
+    private int[] coverKinds = new int[16];
     private final WallGeometry.Blocker blocker = this::cover;
     private final WallGeometry.Blocker beamBlocker = this::beamCover;
     private final WallGeometry.Scratch scratch = new WallGeometry.Scratch();
@@ -74,9 +88,11 @@ public final class PlayerCovers {
     private double[] visitEye;
     private EntityWallChecks.Occluders visitOccluders;
     private long visitAcked;
+    private long visitPicked;
     private boolean visitInside;
     private final java.util.function.Consumer<TrackedPlayer> visitor = this::visit;
     private final java.util.function.Consumer<TrackedPlayer> crystalVisitor = this::visitCrystal;
+    private final java.util.function.Consumer<Hangings.Hanging> hangingVisitor = this::visitHanging;
     private boolean crystalsOnly;
     /** Index in {@link #covers} of a crystal the eye is surely inside, or -1. */
     private int around;
@@ -120,15 +136,18 @@ public final class PlayerCovers {
         this.crystalsOnly = crystalsOnly;
     }
 
-    /** True if the entity id the last call returned is an end crystal. */
-    public boolean crystal(int entityId) {
-        for (int i = 0; i < coverPlayers.size(); i++) {
-            TrackedPlayer p = coverPlayers.get(i);
-            if (p.entityId() == entityId) {
-                return p.mobType() == MobSizes.ENDER_CRYSTAL;
+    /** What the entity id the last call returned is, for {@link #name}. */
+    public int kind(int entityId) {
+        for (int i = 0; i < covers.size(); i++) {
+            if (coverIds[i] == entityId) {
+                return coverKinds[i];
             }
         }
-        return false;
+        return PLAYER;
+    }
+
+    public static String name(int kind) {
+        return NAMES[kind];
     }
 
     /**
@@ -155,7 +174,7 @@ public final class PlayerCovers {
             return SKIP;
         }
         if (around >= 0) {
-            return coverPlayers.get(around).entityId();
+            return coverIds[around];
         }
         int coverIndex = -1;
         for (double[] t : targets) {
@@ -165,7 +184,7 @@ public final class PlayerCovers {
             }
             coverIndex = (int) code;
         }
-        return coverPlayers.get(coverIndex).entityId();
+        return coverIds[coverIndex];
     }
 
     /**
@@ -195,7 +214,7 @@ public final class PlayerCovers {
         } finally {
             beamDir = null;
         }
-        return coverIndex < 0 ? NOT_AIMED : coverPlayers.get(coverIndex).entityId();
+        return coverIndex < 0 ? NOT_AIMED : coverIds[coverIndex];
     }
 
     /**
@@ -240,7 +259,6 @@ public final class PlayerCovers {
      */
     private boolean collect(PlayerContext player, int excludeId, double[] eye, EntityWallChecks.Occluders occluders) {
         covers.clear();
-        coverPlayers.clear();
         visitPlayer = player;
         visitExclude = excludeId;
         visitEye = eye;
@@ -253,6 +271,10 @@ public final class PlayerCovers {
         }
         if (Protocols.newerThan18(player.protocol()) && player.mobs().size() > 0) {
             player.mobs().forEach(crystalVisitor);
+        }
+        if (excludeId >= 0 && player.hangings().size() > 0) {
+            visitPicked = player.pickAcked();
+            player.hangings().forEach(hangingVisitor);
         }
         visitPlayer = null;
         visitEye = null;
@@ -297,9 +319,19 @@ public final class PlayerCovers {
             return;
         }
         if (inSpan(core)) {
-            covers.add(core);
-            coverPlayers.add(p);
+            add(core, id, PLAYER);
         }
+    }
+
+    private void add(double[] core, int id, int kind) {
+        int i = covers.size();
+        if (i == coverIds.length) {
+            coverIds = Arrays.copyOf(coverIds, 2 * i);
+            coverKinds = Arrays.copyOf(coverKinds, 2 * i);
+        }
+        coverIds[i] = id;
+        coverKinds[i] = kind;
+        covers.add(core);
     }
 
     /** The next free cover box of {@link #corePool}. */
@@ -357,14 +389,40 @@ public final class PlayerCovers {
         } else if (!inSpan(core)) {
             return;
         }
-        covers.add(core);
-        coverPlayers.add(p);
+        add(core, p.entityId(), CRYSTAL);
+    }
+
+    /** A painting or an item frame before an attack. */
+    private void visitHanging(Hangings.Hanging h) {
+        double[] eye = visitEye;
+        if (visitInside || h.distance(eye[0], eye[1], eye[2]) > HANGING_RANGE) {
+            return;
+        }
+        Hangings hangings = visitPlayer.hangings();
+        double[] core = nextCore();
+        hangings.box(h, AttackGeometry.NUMERIC_SLACK, core);
+        if (overlaps(eye, core)) {
+            // Shown or not: the pick then starts over with the next entity.
+            visitInside = true;
+            return;
+        }
+        if (h.surelyOnClient(visitPicked)) {
+            hangings.box(h, -AttackGeometry.NUMERIC_SLACK, core);
+            if (inSpan(core)) {
+                add(core, h.entityId(), h.itemFrame() ? ITEM_FRAME : PAINTING);
+            }
+        }
     }
 
     /** True if every line from the eye to {@code part} crosses plane {@code k} of {@code axis} inside {@code cover}. */
     private boolean crosses(double[] eye, double[] part, int axis, double k, double[] cover) {
         WallGeometry.lines(eye, part, axis, k, k, rect);
         return WallGeometry.inside(rect, cover, axis);
+    }
+
+    private static boolean overlaps(double[] eye, double[] b) {
+        return eye[0] <= b[3] && eye[3] >= b[0] && eye[1] <= b[4] && eye[4] >= b[1] && eye[2] <= b[5]
+                && eye[5] >= b[2];
     }
 
     private static boolean overlaps(double[] eye, Aabb b) {

@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.Generation;
+import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
@@ -41,6 +42,8 @@ final class EntityUpdates {
     private final MobHulls mobHulls = new MobHulls(MAX_MOB_HULLS);
     /** Fireballs as the client moves them (AntiFireball); empty storage until one is spawned. */
     private final Fireballs fireballs = new Fireballs();
+    /** Paintings and item frames. */
+    private final Hangings hangings = new Hangings();
     private final RidingTracker riding = new RidingTracker();
     private final RemovedPlayers removed = new RemovedPlayers();
     /** Clicks of a 1.9+ client on entities it was never sent (crystal auras that guess the next entity id). */
@@ -127,6 +130,12 @@ final class EntityUpdates {
         }
     }
 
+    /** {@link ConnectionEvents#serverSpawnHanging}. */
+    void spawnHanging(long nanos, int entityId, int width, int height, int x, int y, int z, int facing) {
+        entitySpawned(entityId, nanos);
+        hangings.onSpawn(entityId, width, height, x, y, z, facing, latency.sentSequence(), latency.ackedSequence());
+    }
+
     /** A box that stands still, for Reach/Hitbox as a mob's; forgotten when a plugin moves it ({@link #mobMoved}). */
     private void spawnCrystal(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
         spawnMob(nanos, entityId, MobSizes.ENDER_CRYSTAL, fixedX, fixedY, fixedZ);
@@ -181,6 +190,7 @@ final class EntityUpdates {
         if (fireballs.any()) {
             fireballs.onMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         }
+        hangings.onMove(entityId, deltaX, deltaY, deltaZ);
         TrackedPlayer moved = entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         if (mobHulls.size() > 0) {
             promoteMob(entityId);
@@ -196,6 +206,7 @@ final class EntityUpdates {
         if (fireballs.any()) {
             fireballs.onRotation(entityId, latency.sentSequence());
         }
+        hangings.onMove(entityId, 0, 0, 0);
         TrackedPlayer turned = entities.onRotation(entityId, latency.sentSequence());
         if (mobHulls.size() > 0) {
             promoteMob(entityId);
@@ -212,6 +223,7 @@ final class EntityUpdates {
             fireballs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         }
         riding.placed(entityId, latency.sentSequence());
+        hangings.onTeleport(entityId, fixedX, fixedY, fixedZ);
         TrackedPlayer moved = entities.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         if (mobHulls.size() > 0) {
             promoteMob(entityId);
@@ -261,6 +273,7 @@ final class EntityUpdates {
         mobs.onDestroy(entityId, seq);
         mobHulls.onDestroy(entityId, seq);
         fireballs.onDestroy(entityId, seq);
+        hangings.onDestroy(entityId, seq);
         unspawned.destroyed(entityId);
     }
 
@@ -278,6 +291,7 @@ final class EntityUpdates {
      */
     void destroyAll() {
         fireballs.clear();
+        hangings.clear();
         entities.destroyAll(latency.sentSequence());
         mobs.destroyAll(latency.sentSequence());
         mobHulls.destroyAll(latency.sentSequence());
@@ -390,6 +404,7 @@ final class EntityUpdates {
         entities.setVersion(protocol, serverProtocol);
         mobs.setVersion(protocol, serverProtocol);
         fireballs.setVersion(protocol);
+        hangings.setVersion(protocol, serverProtocol);
     }
 
     EntityTracker entities() {
@@ -406,6 +421,10 @@ final class EntityUpdates {
 
     Fireballs fireballs() {
         return fireballs;
+    }
+
+    Hangings hangings() {
+        return hangings;
     }
 
     RidingTracker riding() {

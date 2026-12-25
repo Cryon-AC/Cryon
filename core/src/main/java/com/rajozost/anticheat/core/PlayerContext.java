@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
+import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.PutBacks;
@@ -938,7 +939,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
      * and handles the tick's packets after it ({@code PlayerControllerMP.updateController}), before the clicks: only
      * what was acknowledged by the previous tick-ending flying packet. Valid until the tick's flying packet is handled.
      */
-    long pickAcked() {
+    public long pickAcked() {
         return legacyClient() ? serverRotations.ackedAtLastTick() : latency.ackedSequence();
     }
 
@@ -962,6 +963,19 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
                                   int speedY, int speedZ) {
         world.spawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ,
                 spans.skipClockFloor());
+    }
+
+    @Override
+    public void serverSpawnHanging(long nanos, int entityId, int width, int height, int x, int y, int z, int facing) {
+        world.spawnHanging(nanos, entityId, width, height, x, y, z, facing);
+    }
+
+    @Override
+    public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+        // Not what a trace starts with (or'ed with CHUNK_ANSWERED): what it hangs there was written after the column.
+        if (kind == CHUNK_LOAD || kind == CHUNK_UNLOAD) {
+            world.hangings().onChunk(chunkX, chunkZ);
+        }
     }
 
     @Override
@@ -1500,6 +1514,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** The fireballs this client shows ({@link Fireballs}). */
     public Fireballs fireballs() {
         return world.fireballs();
+    }
+
+    /** Paintings and item frames of the client's world. */
+    public Hangings hangings() {
+        return world.hangings();
     }
 
     /** Mobs this client knows about (see {@link MobSizes}); separate from the players in {@link #entities()}. */

@@ -127,6 +127,14 @@ public interface ConnectionEvents {
                                    int speedY, int speedZ) {
     }
 
+    /**
+     * {@code S10 SpawnPainting}, or an item frame's {@code S0E}: hung in block {@code x, y, z} (the one before the wall),
+     * the picture facing {@code facing} (0 south, 1 west, 2 north, 3 east). {@code width} and {@code height} are the
+     * painting's in blocks, 0 for an item frame, -1 for a picture no 1.8 client knows (it shows one of its own choice).
+     */
+    default void serverSpawnHanging(long nanos, int entityId, int width, int height, int x, int y, int z, int facing) {
+    }
+
     /** {@code S0F SpawnMob}: {@code type} is the 1.8 {@code EntityList} id (recorded from 2026-12-11). */
     default void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
     }
@@ -415,11 +423,11 @@ public interface ConnectionEvents {
     int CHUNK_ANSWERED = 8;
 
     /**
-     * Not a packet, traces only: the chunk column {@code chunkX, chunkZ} as the platform follows it for this client
+     * Not a packet: the chunk column {@code chunkX, chunkZ} as the platform follows it for this client
      * ({@code BlockSync}), {@code kind} {@link #CHUNK_UNLOAD}, {@link #CHUNK_LOAD}, {@link #CHUNK_UPDATE},
      * {@link #CHUNK_NEW_WORLD} or {@link #CHUNK_NEW_WORLD_UNFOLLOWED} (coordinates 0 for the last two), written where
      * the packet goes out, and as the columns stand (maybe with {@link #CHUNK_ANSWERED}) where a trace starts. Lets a replay know which columns the client has, like the
-     * plugin's prediction world (from 2026-12-21). Live connections never get it.
+     * plugin's prediction world (from 2026-12-21). A live connection gets the ones of its packets.
      */
     default void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
     }
