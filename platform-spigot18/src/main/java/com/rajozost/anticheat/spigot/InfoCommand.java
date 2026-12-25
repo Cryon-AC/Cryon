@@ -120,7 +120,7 @@ final class InfoCommand {
                 + java.util.Arrays.toString(steps) + " min");
         sender.sendMessage(ChatColor.WHITE + ban.toString());
         if (!verbose) {
-            sender.sendMessage(ChatColor.GRAY + " /ac info " + ctx.name() + " verbose" + ChatColor.WHITE
+            sender.sendMessage(ChatColor.GRAY + " /cryon info " + ctx.name() + " verbose" + ChatColor.WHITE
                     + " shows every check's counters.");
             return;
         }

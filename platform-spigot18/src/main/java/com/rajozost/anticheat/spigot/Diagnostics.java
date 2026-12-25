@@ -143,7 +143,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "alts":
             case "alt":
                 if (args.length != 2) {
-                    sender.sendMessage(ChatColor.WHITE + "/ac alts <player>  (alt tracking: "
+                    sender.sendMessage(ChatColor.WHITE + "/cryon alts <player>  (alt tracking: "
                             + checks.alts().status() + ")");
                 } else if (!checks.alts().enabled()) {
                     sender.sendMessage(ChatColor.RED + "Alt tracking is disabled (alts.enabled in config.yml).");
@@ -163,7 +163,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 return true;
             case "preset":
                 if (args.length < 2 || !args[1].equalsIgnoreCase(ClaudeConfig.NAME)) {
-                    sender.sendMessage(ChatColor.WHITE + "/ac preset " + ClaudeConfig.NAME);
+                    sender.sendMessage(ChatColor.WHITE + "/cryon preset " + ClaudeConfig.NAME);
                 } else {
                     checks.applyClaudeConfig(sender.getName());
                     sender.sendMessage(ChatColor.WHITE + ClaudeConfig.NAME + " applied (auto-ban is "
@@ -231,16 +231,16 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (command != null) {
             StaffCommands.Entry entry = StaffCommands.entry(command);
             if (entry == null) {
-                sender.sendMessage(ChatColor.RED + "Unknown command. Use /ac help.");
+                sender.sendMessage(ChatColor.RED + "Unknown command. Use /cryon help.");
             } else {
-                sender.sendMessage(ChatColor.AQUA + "/ac " + entry.usage + ChatColor.WHITE + " — " + entry.description);
+                sender.sendMessage(ChatColor.AQUA + "/cryon " + entry.usage + ChatColor.WHITE + " — " + entry.description);
             }
             return;
         }
-        sender.sendMessage(ChatTheme.PREFIX + "Staff commands" + ChatColor.WHITE + " (/ac help <command>)");
+        sender.sendMessage(ChatTheme.PREFIX + "Staff commands" + ChatColor.WHITE + " (/cryon help <command>)");
         for (StaffCommands.Entry entry : StaffCommands.Entry.values()) {
             if (sender instanceof Player || !entry.playerOnly) {
-                sender.sendMessage(ChatColor.AQUA + "/ac " + entry.usage + ChatColor.WHITE + " — " + entry.description);
+                sender.sendMessage(ChatColor.AQUA + "/cryon " + entry.usage + ChatColor.WHITE + " — " + entry.description);
             }
         }
     }

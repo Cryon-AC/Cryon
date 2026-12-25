@@ -59,7 +59,7 @@ final class PlayerPages {
     void renderPlayers(Inventory inv, Page page) {
         inv.setItem(inv.getSize() - 1, button(Material.BOOK, 0, "Players", "The most recently flagged"
                 + " players, newest first. Click"
-                + " a player for checks and latest flags. Same as /ac lookup <player>.", null));
+                + " a player for checks and latest flags. Same as /cryon lookup <player>.", null));
         inv.setItem(PLAYERS_SEARCH, button(Material.COMPASS, 0, "Search", "Look up a player by name.",
                 "Click: type the name in chat"));
         if (page.players == null) {
