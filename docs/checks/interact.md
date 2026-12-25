@@ -106,7 +106,7 @@ mod: 0 flags.
 - Riding, possible spectator mode, camera on another entity (`S43`), and >8 interactions in one tick.
 - InteractA: slabs, stairs, fences, panes, glass panes, chests and other non-full blocks are not walls (as WallA). A
   wall with gaps or a diagonal wall is not proven. Blocks changed within 3 s are not walls.
-- InteractB: mobs, armor stands, boats etc. are not cover (packets carry no boxes for them); end crystals are for 1.9+
+- InteractB: mobs, armor stands, boats, paintings etc. are not cover; end crystals are for 1.9+
   clients (above).
 - `C02` INTERACT on entities (villagers, item frames, armor stands, players) is not in the trace contract yet, so
   right-clicking entities through walls is not judged.

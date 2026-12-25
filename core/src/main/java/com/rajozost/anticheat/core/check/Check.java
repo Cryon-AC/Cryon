@@ -20,7 +20,7 @@ public enum Check {
             "KillAura", "AutoBlock", "KnockbackDisplace", "CrystalAura", "AnchorAura", "BadPacketsG", "AutoToolB"),
     AIM("Aim", "Rotations made by an aimbot or aim assist instead of a mouse.",
             "Aim", "KillAuraD"),
-    WALL("Wall", "Hits through blocks or through another player.", "Wall"),
+    WALL("Wall", "Hits through blocks, another player, a painting or an item frame.", "Wall"),
     AUTOCLICKER("AutoClicker", "Clicks too fast or too regular for a hand.", "AutoClicker"),
     VELOCITY("Velocity", "Times its jumps, hits or its connection to the knockback the server sent.",
             "Velocity", "KnockbackDelay"),

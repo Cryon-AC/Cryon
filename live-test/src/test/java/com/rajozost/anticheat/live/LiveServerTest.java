@@ -211,7 +211,9 @@ class LiveServerTest {
             paintAura.setup.add("fill " + String.format(Locale.ROOT, wall, GROUND, GROUND + 3) + " stone");
         }
         paintAura.setup.add("fill 602 " + GROUND + " 500 602 " + (GROUND + 1) + " 500 trapdoor 5");
-        paintAura.setup.add("summon Painting 601 " + GROUND + " 500 {Facing:1b,Motive:\"Graham\",TileX:601,TileY:"
+        // The summon's position is the painting's centre: 1/32 off the wall.
+        paintAura.setup.add("summon Painting 601.96875 " + (GROUND + 1)
+                + " 500.5 {Facing:1b,Motive:\"Graham\",TileX:601,TileY:"
                 + GROUND + ",TileZ:500}");
         r.add(paintAura);
         r.add(new Role("PaintDummy", true, 603.5, GROUND, 500.5, 90.0F, new Dummy()));
