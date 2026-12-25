@@ -331,9 +331,10 @@ public final class BlockSync {
     }
 
     /**
-     * Main thread: the server handles an activating click on this block now ({@code PlayerInteractEvent}, before it
-     * runs {@code onBlockActivated}): {@code priorState} is the state its world holds, the state the client held
-     * before its first activating click if nothing else changed the block since it settled. Only the first is kept.
+     * Main thread: the server handles a click on this block or the one above it now ({@code PlayerInteractEvent},
+     * before a plugin or {@code onBlockActivated} changes anything): {@code priorState} is the state its world holds
+     * (as {@link #clientState} takes it), the state the client held before its first click if nothing else changed the
+     * block since it settled. Only the first is kept.
      */
     public synchronized void activationSeen(int x, int y, int z, int priorState) {
         BlockRecord b = records.get(x, y, z);
