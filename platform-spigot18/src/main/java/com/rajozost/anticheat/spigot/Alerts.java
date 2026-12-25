@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
@@ -12,7 +14,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -22,15 +24,17 @@ final class Alerts {
 
     static final String ALERT_PERMISSION = Permissions.ALERTS;
 
-    /** Families whose alerts also show the player's usual ping from earlier sessions. */
-    private static final Set<String> LAG_FAMILIES = new java.util.HashSet<>(java.util.Arrays.asList("Backtrack",
-            "FakeLag", "Blink", "PingSpoof", "KnockbackDelay"));
+    /** Time before a flag of the same kind is explained again. */
+    private static final long EXPLAIN_AGAIN_NANOS = 60_000_000_000L;
 
     private final JavaPlugin plugin;
     private final RuleSettings rules;
     private final ServerSettings settings;
     /** Per player and check: when the last alert went out (network threads). */
     private final ConcurrentHashMap<UUID, long[]> lastAlert = new ConcurrentHashMap<>();
+    /** Per player: when each kind of flag was last explained (network threads). */
+    private final ConcurrentHashMap<UUID, Map<FlagTexts.Text, Long>> explained = new ConcurrentHashMap<>();
+    private final FlagTexts texts = FlagTexts.load();
     private final Set<UUID> alertsMuted = ConcurrentHashMap.newKeySet();
 
     Alerts(JavaPlugin plugin, RuleSettings rules, ServerSettings settings) {
@@ -59,9 +63,9 @@ final class Alerts {
         if (!settings.ratingAlerts()) {
             return;
         }
-        broadcast(ChatTheme.PREFIX + ChatColor.AQUA + v.playerName + ChatColor.WHITE + " is now rated "
+        broadcast(ChatTheme.PREFIX + ChatColor.AQUA + v.playerName + ChatColor.WHITE + " now has a cheat rating of "
                 + ratingColor(f.rating) + f.rating + "% " + ChatColor.WHITE + "(" + CheatRating.verdict(f.rating) + "): "
-                + reasons + (f.link == null || f.link == LinkQuality.State.STABLE ? "" : ChatColor.YELLOW + " | net "
+                + reasons + (f.link == null || f.link == LinkQuality.State.STABLE ? "" : ChatColor.YELLOW + " | connection "
                 + f.link.label));
     }
 
@@ -77,47 +81,34 @@ final class Alerts {
             return;
         }
         last[i] = now;
-        StringBuilder m = new StringBuilder(160);
-        m.append(ChatTheme.PREFIX).append(ChatColor.AQUA).append(v.playerName).append(ChatColor.WHITE)
-                .append(" failed ").append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(Check.label(v.check))
-                .append(ChatColor.WHITE).append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "")
-                .append(f.test ? ChatColor.GRAY + " [test]" : "").append(' ')
-                .append(severityColor(f.severity)).append(f.severity.label);
-        if (f.timer) {
-            m.append(String.format(Locale.ROOT, " %.2fx", f.speed));
+        String technical = AlertText.technical(session, v, f, now);
+        if (settings.technicalAlerts()) {
+            broadcast(technical);
+            return;
         }
-        if (f.severity == Severity.BORDER) {
-            m.append(" (possible measurement error)");
+        FlagTexts.Text text = texts.of(v);
+        broadcast(AlertText.simple(v, f, text, explains(v.player, text, now)), AlertText.hover(v, f, text, technical),
+                technical);
+    }
+
+    /** Whether the sentence goes along: once in a while per player and kind of flag, so a long fight stays readable. */
+    private boolean explains(UUID player, FlagTexts.Text text, long now) {
+        Map<FlagTexts.Text, Long> shown = explained.computeIfAbsent(player, k -> new ConcurrentHashMap<>());
+        Long last = shown.get(text);
+        if (last != null && now - last < EXPLAIN_AGAIN_NANOS) {
+            return false;
         }
-        m.append(ChatColor.GRAY).append(" (").append(ChatColor.WHITE).append(v.detail).append(ChatColor.GRAY)
-                .append(") ").append(ChatColor.WHITE).append("ping ")
-                .append(v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms");
-        LatencyTracker lat = f.latency;
-        LinkQuality.State link = f.link;
-        if (lat != null && lat.smoothedRttNanos() >= 0) {
-            m.append(" \u00b1").append(Math.round(lat.jitterNanos() / 1e6));
-        }
-        long normal = session == null || !LAG_FAMILIES.contains(v.check.family()) ? -1L : session.normalPingMillis();
-        if (normal >= 0) {
-            m.append(" (normally ").append(normal).append("ms)");
-        }
-        if (link != null && link != LinkQuality.State.STABLE) {
-            m.append(link == LinkQuality.State.LAGGING ? ChatColor.RED : ChatColor.YELLOW).append(' ')
-                    .append(link.label);
-            double spikes = lat.recentSpikes(now);
-            if (spikes >= 0.5D) {
-                m.append(String.format(Locale.ROOT, " (%.0f spikes)", spikes));
-            }
-        }
-        // How likely this flag is real, then the player's combined rating.
-        m.append(ChatColor.GRAY).append(" | ").append(ratingColor(f.trust)).append("flag ").append(f.trust)
-                .append("% certain").append(ChatColor.WHITE).append(", player ").append(ratingColor(f.rating))
-                .append(f.rating).append('%');
-        broadcast(m.toString());
+        shown.put(text, now);
+        return true;
     }
 
     /** Any thread: the message goes to staff with alerts on and the console, on the main thread. */
     void broadcast(String message) {
+        broadcast(message, null, message);
+    }
+
+    /** As {@link #broadcast(String)}, with a text players see with the mouse over it and another line for the console. */
+    private void broadcast(String message, String hover, String console) {
         // Disabled (reload, shutdown): the scheduler refuses the task and the network thread would throw.
         if (!plugin.isEnabled()) {
             return;
@@ -125,11 +116,21 @@ final class Alerts {
         Bukkit.getScheduler().runTask(plugin, MainTick.timed(Perf.Part.ALERTS, () -> {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.hasPermission(ALERT_PERMISSION) && !alertsMuted.contains(p.getUniqueId())) {
-                    p.sendMessage(message);
+                    send(p, message, hover);
                 }
             }
-            Bukkit.getConsoleSender().sendMessage(message);
+            Bukkit.getConsoleSender().sendMessage(console);
         }));
+    }
+
+    /** Main thread. Without a connection PacketEvents knows, the message goes out without its hover text. */
+    private static void send(Player p, String message, String hover) {
+        User user = hover == null ? null : PacketEvents.getAPI().getPlayerManager().getUser(p);
+        if (user == null) {
+            p.sendMessage(message);
+        } else {
+            user.sendMessage(AlertText.component(message, hover));
+        }
     }
 
     /** Toggles whether a staff member receives alerts. Returns true if alerts are now on. */
@@ -171,5 +172,6 @@ final class Alerts {
 
     void forget(UUID player) {
         lastAlert.remove(player);
+        explained.remove(player);
     }
 }

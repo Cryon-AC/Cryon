@@ -7,6 +7,17 @@ How sure the anticheat is that a player is cheating, 0-100 %. Staff only: shown 
 
 ## Two numbers in every alert
 
+In chat, in plain words (`flags.properties` has the name and the sentence of every rule; the sentence comes along once
+a minute per player and kind of flag):
+
+```
+[Cryon] Player: Reach 3.13 blocks (max 3.0) x4 - 64% sure
+  » Hit something further away than the game allows.
+```
+
+The hover text adds the player's rating and the technical line below. The console always has that line, and
+`alerts.technical: true` puts it in chat instead:
+
 ```
 [AC] Player failed ReachA x6 ! high (...) ping 40ms ±3 | flag 95% certain, player 77%
 [AC] alfa failed KillAuraE x95 ! [test] medium (...) ping 16ms ±10 lagging now (7 spikes) | flag 32% certain, player 24%
@@ -31,7 +42,7 @@ Severity: border 0.4, low 0.75, medium 0.9, high 1.0. Pattern checks in the test
 
 ```
 [AC] Player failed TimerA x40 ! high 2.02x (tick 61ms ahead of real time) ping 80ms ±12 | flag 95% certain, player 75%
-[AC] Player is now rated 94% (likely cheat): Reach 75%, Hitbox 75%
+[Cryon] Player now has a cheat rating of 94% (likely cheat): Reach 75%, Hitbox 75%
 ```
 
 - **Severity** per flag: `border` / `low` / `medium` / `high`, measured against the size at which the check itself

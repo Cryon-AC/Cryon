@@ -66,7 +66,7 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 - `P/CheckService` samler det om checks, én klasse pr. ansvar: `CheckRegistry` (hvilke checks en klient får),
   `RuleSettings` (`checks:` og ban-regler), `ServerSettings` (resten af config.yml), `ConfigFile` (læs/gem),
   `ConfigMigrations` (engangsskift, `RETIRED_DEFAULTS`),
-  `HitMitigation` (droppede slag), `Punisher` (setback, slag, auto-ban, `VIA_FLAG_ONLY`), `Alerts`, `ViolationLog`.
+  `HitMitigation` (droppede slag), `Punisher` (setback, slag, auto-ban, `VIA_FLAG_ONLY`), `Alerts` (teksten: `AlertText`), `ViolationLog`.
 - `com.rajozost.anticheat.api`: det eneste, andre plugins må bruge; navne og betydning ændres aldrig. `P/ApiService` svarer,
   `P/ApiEvents` kalder events (main-tråd), `C/check/Exemptions` slår en spillers checks fra for en stund.
 - `P/WallService` kører drains; `Setbacks` sætter tilbage, `BlockChangeListener` (blok-events → `RecentChanges`,
@@ -151,7 +151,9 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
      alle listener-lister, klassen implementerer, i kaldsrækkefølge.
   4. Ny familie: med i præcis ét `Check` (et enkelt ID der vinder over sin families; `CheckTest` kræver det) + rækken i
      `docs/CHECKS.md`. Flise i `P/menu/Category`.
-  5. `docs/checks/<familie>.md` (målte resultater, kendte falske positiver, kørte legit-traces med ping/jitter/loss)
+  5. Linje i `platform-spigot18/src/main/resources/flags.properties`: navn og sætning til chatten i helt almindelige ord
+     (`FlagTextsTest` kræver den). Tal i chatten: `P/FlagNumber`, der læser reglens `detail`.
+  6. `docs/checks/<familie>.md` (målte resultater, kendte falske positiver, kørte legit-traces med ping/jitter/loss)
      + `STATUS.md`.
 - Nye checks: kun flag/log (alert + `violations.log`), ingen kick/ban. `punishment` er ikke aktiv.
 

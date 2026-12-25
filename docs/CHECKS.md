@@ -2,7 +2,8 @@
 
 An owner sees 22 checks: in `/ac menu`, `/ac checks`, alerts, bans, `violations.log` and `config.yml`. Each is made of
 rules, which look at the same cheat from different sides. A rule judges on its own, with its own buffer and limits, and
-an alert names it in brackets: `Reach (A)`, `Backtrack (BlinkG)`. `violations.log` writes the same without the space:
+an alert's hover text and the console name it in brackets: `Reach (A)`, `Backtrack (BlinkG)`. The alert in chat says in
+plain words what the player did (`flags.properties`). `violations.log` writes the same without the space:
 `Reach(A)`.
 
 - A rule keeps its ID (`ReachA`) in traces, replays, telemetry, the player history and the documents in
