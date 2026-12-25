@@ -2617,7 +2617,8 @@ final class PacketFuzzer {
                     target.y + h + border, target.z + w);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             if (d < blockDist && d <= farthest) {
-                if (d > entityReach) {
+                // 1.7's ray ends at its reach; later clients measure the hit point in blocks.
+                if (d * (legacy ? 1.0D : look.length()) > entityReach) {
                     hit.type = Hit.MISS;
                     return;
                 }

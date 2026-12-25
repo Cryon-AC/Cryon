@@ -140,6 +140,20 @@ Pitch is the main axis. Yaw is used only while its magnitude keeps float roundin
 unbounded; at 3,000,000 degrees one float ulp is 0.25 degrees). Pitch within 15 degrees of +-90 is not used, since a
 frame inside the tick may have been clamped.
 
+**Second rule: only the yaw is off (2026-12-25, #578).** The game turns both axes by the same step, and a cinematic
+camera, a zoom or another sensitivity changes both, so a tick whose pitch turned 2 or more whole steps and whose yaw
+is no whole, half or third step needs no context (`YawStepCheck`). The step is learnt from every pitch change, in
+fights too. 5 such ticks among the last 100 judged fail; not if more than 2 of them have a pitch off the step as well,
+or if all yaw turns share a step of their own (a separate sensitivity per axis). Not judged: server rotations, riding
+(a 1.9+ boat turns its passenger), spectator, a yaw whose rounding exceeds an eighth of a step. A tick with a whole
+yaw takes a tenth of the decay. It has its own buffer.
+
+Measured on a public dataset of aim recorded as legit (2,219 players, 282 hours, attacks guessed because it has none):
+10 players confirmed. All 10 have a pitch on whole steps and yaw turns off them (from 26 to over 2,000), three of them
+rounded to 0.15 degrees whatever the player's own step, which no mouse makes. Of the other 2,209 players, 2 failed
+once each, unconfirmed. Corpus and project traces (374, 0.5 million ticks): 0 failures. `YawStepTest`. Requires more
+testing.
+
 ## KillAuraE: attacks while blocking (2026-11-17)
 
 `Minecraft.runTick` handles the mouse at the start of a tick. While an item is in use (sword block, bow, food) it
