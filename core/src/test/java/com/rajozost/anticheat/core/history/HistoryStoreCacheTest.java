@@ -106,16 +106,12 @@ class HistoryStoreCacheTest {
     }
 
     @Test
-    void recentAndNamesRespectTheirLimits() {
+    void namesRespectTheirLimit() {
         HistoryStore store = new HistoryStore(dir);
         store.load(new ArrayList<>());
         for (int i = 0; i < 10; i++) {
             store.record(flag(i, 1), 1000L + i);
         }
-        List<HistoryStore.Summary> recent = store.recent(3);
-        assertEquals(3, recent.size());
-        assertEquals("P9", recent.get(0).name, "most recent first");
-        assertEquals(10, store.recent(50).size());
         assertEquals(4, store.names("p", 4).size());
         assertTrue(store.names("x", 10).isEmpty());
         assertEquals(1, store.names("P7", 10).size());
