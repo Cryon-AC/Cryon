@@ -348,33 +348,36 @@ one batch of transactions answered 40-105 ms above an 8 ms floor. BacktrackB nee
 - the held answers arrive 1-6 ms after the flying packet of a tick with an attack (it lets go when it hits again):
   9 of 14 held batches, against 15% of all answers in combat.
 
-**Hit-triggered hold.** The first answer of a batch (answers to transactions sent within 10 ms) more than 40 ms
-(+ `margin`) above the floor, sent at most 100 ms after an attack, arriving at most 10 ms after the flying packet of a
-tick that carried an attack, with the ticks since it was sent at most 110 ms apart and the hold more than 20 ms longer
-than the longest tick gap minus one tick (a frame hitch delays answers and ticks alike). Batches of the same flush (less
-than one tick apart) count once.
+**Hit-triggered hold.** The first late answer after one in time: more than 40 ms (+ `margin`) above the floor, due (sent
+plus the floor) at most 100 ms after an attack, arriving at most 10 ms after the flying packet of a tick that carried an
+attack, with the ticks since it was sent at most 110 ms apart and the hold more than 20 ms longer than the longest tick
+gap minus one tick (a frame hitch delays answers and ticks alike). Later answers of the same hold count for nothing.
 
-**Fails when** the 3rd hit-triggered hold arrives within 30 s and they are at least 25% of all held batches (40 ms+)
-in that time. A bad connection spikes at random: its holds rarely start after a hit and end on the next one, and the
-share keeps a connection that is held all the time from adding up coincidences (delta002 bad wifi: 4 in 150 s among
-286 held batches; Clumsy Drop 4%: 1). Each failure adds 1.5 (threshold 2.5), so the second within ~25 s confirms. No
-calm baseline is needed. Counts in `heldPerSecond` (30 ints) and two 16-slot rings; no allocation.
+**Its chance.** A bad line holds packets as long, and a fast clicker has a hit near both ends of most holds. So every hold
+in a row of hits is also laid over the player's own clicks of the last 5 s, one tick earlier at a time: the share of the
+places where hits begin and end it too is the chance that this one did by itself (2026-12-25, #604). A lost packet that
+TCP sends again takes a round trip, at once or one server tick later: such a hold ends a fixed time after the server's
+tick, so it may end right behind the client's tick every time. Any other hold ends anywhere in the tick, and the 10 ms
+after it count as a quarter of one.
 
-| Trace | BacktrackC | First failure | First confirmed | BacktrackA |
-|---|---|---|---|---|
-| india, Backtrack Delay 100, range 2.01-3.25 (63 s, 289 hits) | 7 / 6 | 14.8 s | 24.8 s | 8 / 7, confirmed 24.8 s |
-| every other trace (232: all legit incl. bad wifi, Clumsy lag/drop, high ping; all cheats) | 0 | | | |
+**Fails when** chance gives so many hit-triggered holds of the last 32 holds at most 10^-5 of the time (a binomial tail at
+their average chance), from the 3rd on. Holds more than 120 s apart start over. Each failure adds 1.5 (threshold 2.5), so
+the second within ~25 s confirms. No calm baseline is needed. At most 100 shifts over two rings per hold; no allocation.
 
-Looser settings tried for headroom: 3 holds at a 10% share and a 25 ms release window still give 0 on every legit trace
-(the most any legit trace reaches is 1 hit-triggered hold in 30 s). The window of 100 ms after the attack matches the
-server's player tracker (positions every 2 ticks, so one batch per 100 ms).
+| Trace | BacktrackC | First failure | First confirmed |
+|---|---|---|---|
+| india, Backtrack Delay 100, range 2.01-3.25 (63 s, 289 hits) | 3 / 2 | 40.6 s | 46.0 s |
+| every other recording (all legit incl. bad wifi, Clumsy lag/drop, high ping; all cheats) | 0 | | |
 
-Known false-positive risks: none measured. In theory a client whose own hits make it stall its network reading for
-40 ms+ while its ticks stay smooth, and whose next hit makes it read again.
+**Before.** Until 2026-12-25 it failed at the 3rd hit-triggered hold in 30 s when those were 25% of all held batches. That
+said nothing about how often this player hits: at 36 ms ping a packet sent again comes a little more than 40 ms late.
 
-Offline BacktrackA also fails this trace (8 / 7, confirmed at 24.8 s, the 3-hold rule over its baseline), yet the owner
-saw no alert live. BacktrackC does not need the calm baseline, so it does not depend on what the player did before
-the trace started.
+| Simulated legit sessions with a failure (fights of 20-100 s, 40-145 fps) | Before | Now |
+|---|---|---|
+| 25-70 ms, 0.3-1% of the packets lost, 720 sessions | 6 | 0 |
+| 20-44 ms, 0-1% lost, a route that drifts by 40-64 ms, 2,400 sessions | 2 | 0 |
+
+`HitHoldsTest` keeps the seeds that failed.
 
 ## BacktrackE (server-side Backtrack window, 2026-12-05)
 

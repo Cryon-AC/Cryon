@@ -106,7 +106,6 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         stalls.onTick(player, nanos, floor);
         blinks.onTick(player, nanos, floor);
         overtaken.onTick(nanos);
-        hitHolds.onTick();
         if (line.lastFlying >= 0 && LagLine.judged(floor)) {
             long gap = nanos - line.lastFlying;
             // A client that skips idle ticks shows nothing of a hold over a gap longer than a smooth one (an idle
