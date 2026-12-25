@@ -116,6 +116,8 @@ public final class VanillaCombatSimulation {
          * server ticks them directly) unless {@link #tickEnd}.
          */
         public int protocol = 47;
+        /** The client's sine table ({@code PickLooks.TRIG_*}); vanilla's unless a mod or OptiFine replaces it. */
+        public int trig;
         /** The translator ends each tick with a flying packet ({@code ConnectionEvents.clientTickEnd}; 1.21.2+). */
         public boolean tickEnd;
         /**
@@ -924,8 +926,13 @@ public final class VanillaCombatSimulation {
         // from 1.11), live pitch.
         if (eSpawned) {
             double ex = cPosX, ey = cPosY + eyeHeight(), ez = cPosZ;
-            Vec3 look = LookVector.variant(Protocols.lookFormula(cfg.protocol), 0,
+            Vec3 look = LookVector.variant(Protocols.lookFormula(cfg.protocol), cfg.trig,
                     Protocols.picksWithHeadYaw(cfg.protocol) ? headYaw : cYaw, cPitch, new Vec3());
+            if (!Protocols.legacy(cfg.protocol)) {
+                // getMouseOver: vec3.distanceTo(hitVec) in blocks, along a look that is not quite unit length.
+                double length = look.length();
+                look.set(look.x / length, look.y / length, look.z / length);
+            }
             // The target as this client shows it (Misplace moves it towards the viewer).
             double sX = view.x;
             double sZ = view.z;
@@ -962,7 +969,7 @@ public final class VanillaCombatSimulation {
             double[] itemPoint = null;
             boolean itemStopped = false;
             if (Protocols.picksWithItemRange(cfg.protocol) && cfg.holdsItem && !modernServer()) {
-                Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), 0, headYaw, cPitch, new Vec3());
+                Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), cfg.trig, headYaw, cPitch, new Vec3());
                 double known = (cfg.moveAccel > 0 ? cVx * head.x + cVz * head.z : 0.0D) + GROUND_MOTION_Y * head.y;
                 double length = 3.0D + Math.max(0.0D, known);
                 Blocks solid = cfg.throughWalls ? null : cfg.blocks;
@@ -980,7 +987,7 @@ public final class VanillaCombatSimulation {
             }
             boolean swap = cfg.spearSwapChance > 0 && random.nextDouble() < cfg.spearSwapChance;
             if (swap) {
-                Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), 0, headYaw, cPitch, new Vec3());
+                Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), cfg.trig, headYaw, cPitch, new Vec3());
                 double known = (cfg.moveAccel > 0 ? cVx * head.x + cVz * head.z : 0.0D) + GROUND_MOTION_Y * head.y;
                 double[] p = spearPick(ex, ey, ez, head, box, 4.5D + Math.max(0.0D, known) + cfg.spearExcess);
                 toServerAt(frameTime, (s, n) -> s.traceUsedItem(n, ConnectionEvents.ITEM_SPEAR, 0));

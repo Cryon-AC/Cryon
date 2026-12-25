@@ -82,6 +82,19 @@ failures on all 14 legit traces with attacks (low ping, 75-340 ms lag, packet lo
 variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failures: Vape Reach 3.25 lag75 ReachA
 27 -> 30, Vape KillAura lowangle 180ms HitboxA 245 -> 255, KillAura 360 HitboxA 513 -> 516, lowangle 16ms 118 -> 121.
 
+## Reach in blocks (2026-12-25)
+
+`getMouseOver` compares `vec3.distanceTo(hitVec)` with 3.0: blocks from the eye to the hit point. The look vector of a
+sine table is not quite unit length (vanilla 0.99992-1.00005, both Fast Math tables 0.9988-1.0008), and the ray distance
+counted how many look vectors fit in between, up to 0.004 blocks off at reach. `PickLooks` now scales every look to
+unit length, so ReachA, HitboxB, MisplaceB, BacktrackE and hit validation measure blocks. 1.7.10 has no such
+comparison: its ray ends 3.0 look vectors from the eye, and its clients are still measured that way.
+
+Found by a legit Lunar player's MisplaceB alert: a hit 2.9999 blocks away counted as 3.0002. The player's own reading
+(Lunar's table, current yaw) now explains all of its 3,100 recorded hits; before, one more was 0.0001 beyond
+(`LunarFastMathReplayTest`). The simulated clients counted look vectors too, so no simulated fight could show it; they
+now measure blocks and can use any table (`PickDistanceTest`, `MisplaceChecksTest`).
+
 ## External review (2026-12-06)
 
 - **Lunar's trig.** Lunar ships the newer Fast Math table (`geometry/ModernFastMath`: no half-step offset, no

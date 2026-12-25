@@ -498,7 +498,8 @@ public final class AuraSimulation {
         for (int i = 0; i < opponents.length; i++) {
             if (opponents[i].seen) {
                 box.setPlayer(opponents[i].viewX, 64.0D, opponents[i].viewZ).expand((float) (0.1D - inset));
-                double entry = Intersections.rayEntryDistance(x, EYE, z, look.x, look.y, look.z, box);
+                double entry = look.length()
+                        * Intersections.rayEntryDistance(x, EYE, z, look.x, look.y, look.z, box);
                 if (entry <= nearest) {
                     nearest = entry;
                     hit = i;

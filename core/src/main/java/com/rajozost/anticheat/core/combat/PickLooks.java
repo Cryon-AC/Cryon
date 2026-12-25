@@ -61,9 +61,12 @@ public final class PickLooks {
     private int formula = LookVector.FORMULA_LEGACY;
     private boolean headYaw = true;
     private boolean itemPick;
+    /** 1.7: the ray ends 3.0 look vectors from the eye. From 1.8 on its hit point must lie within 3.0 blocks. */
+    private boolean measuresInLooks;
 
     void setVersion(int protocol, boolean itemPick) {
         formula = Protocols.lookFormula(protocol);
+        measuresInLooks = Protocols.legacy(protocol);
         headYaw = Protocols.picksWithHeadYaw(protocol);
         setItemPick(itemPick);
     }
@@ -143,6 +146,11 @@ public final class PickLooks {
     private void add(float yaw, float pitch, int sources, boolean item) {
         for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
             LookVector.variant(formula, trig, yaw, pitch, look);
+            if (!measuresInLooks) {
+                // A sine table's look is up to 0.12 % off unit length, and distances along it are in blocks.
+                double length = look.length();
+                look.set(look.x / length, look.y / length, look.z / length);
+            }
             int bits = ((sources & YAW_PREVIOUS) != 0 ? 1 << trig : 0)
                     | ((sources & YAW_CURRENT) != 0 ? 1 << LookVector.TRIG_VARIANTS + trig : 0);
             int k = 0;
