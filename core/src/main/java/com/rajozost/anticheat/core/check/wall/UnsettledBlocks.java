@@ -105,7 +105,8 @@ final class UnsettledBlocks {
      */
     private int serverChanged(BlockRecord b, long flags, int world, long ackedSequence) {
         int prior = b.actPrior;
-        boolean onlyPriorSent = b.lastState == prior && (flags & (SENT_MIXED | (prior == 0 ? SENT_SOLID : SENT_AIR))) == 0;
+        long others = SENT_MIXED | (prior == 0 ? SENT_SOLID : SENT_AIR);
+        boolean onlyPriorSent = b.lastState == prior && (flags & others) == 0;
         if (b.echoSeq < 0 || ackedSequence < b.echoSeq || onlyPriorSent) {
             return prior;
         }

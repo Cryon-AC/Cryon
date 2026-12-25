@@ -1510,21 +1510,22 @@ class BlockSyncTest {
         assertEquals(0, sync.otherChange(4, 64, 5, 0, STONE, LATER + 1, 7, LATER + S));
     }
 
-    /** A plugin opens an iron door on the click, a tick after the server sent the clicked half back as it was. */
+    /** A plugin opens an iron door or trapdoor on the click, a tick after the server sent the clicked half back shut. */
     @Test
     void anIronDoorAPluginOpensLateIsShutUntilTheChangeIsSent() {
-        int shut = 71 << 4 | 1;
-        int open = shut | 4;
-        BlockSync sync = new BlockSync();
-        sync.chunkLoaded(0, 0, 1, 0);
-        sync.blockClicked(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 6);
-        sync.activationSeen(3, 64, 5, shut);
-        assertEquals(shut, sync.clientState(3, 64, 5, open, null, 7, LATER + 1, LATER - 1));
-        sync.blockSent(3, 64, 5, shut, 8, LATER + S / 20, 7);
-        assertEquals(shut, sync.clientState(3, 64, 5, open, null, 9, LATER + S / 10, LATER + S / 10));
-        sync.blockSent(3, 64, 5, open, 10, LATER + S / 10, 9);
-        assertEquals(BlockStates.either(shut, open),
-                sync.clientState(3, 64, 5, open, null, 10, LATER + S / 5, LATER + S / 5));
-        assertEquals(open, sync.clientState(3, 64, 5, open, null, 11, LATER + S / 5, LATER + S / 5));
+        for (int shut : new int[] {71 << 4 | 1, 167 << 4 | 1}) {
+            int open = shut | 4;
+            BlockSync sync = new BlockSync();
+            sync.chunkLoaded(0, 0, 1, 0);
+            sync.blockClicked(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 6);
+            sync.activationSeen(3, 64, 5, shut);
+            assertEquals(shut, sync.clientState(3, 64, 5, open, null, 7, LATER + 1, LATER - 1));
+            sync.blockSent(3, 64, 5, shut, 8, LATER + S / 20, 7);
+            assertEquals(shut, sync.clientState(3, 64, 5, open, null, 9, LATER + S / 10, LATER + S / 10));
+            sync.blockSent(3, 64, 5, open, 10, LATER + S / 10, 9);
+            assertEquals(BlockStates.either(shut, open),
+                    sync.clientState(3, 64, 5, open, null, 10, LATER + S / 5, LATER + S / 5));
+            assertEquals(open, sync.clientState(3, 64, 5, open, null, 11, LATER + S / 5, LATER + S / 5));
+        }
     }
 }
