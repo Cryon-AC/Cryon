@@ -8,7 +8,9 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.noslow.ServerEnds;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 
 import java.util.function.Supplier;
@@ -46,6 +48,8 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
     private long useTick;
     /** Transaction written before the last server packet that may end the client's item use. */
     private long serverEndSeq = Long.MIN_VALUE;
+    /** 1.7/1.8: the server ends on their way, for a use sent before the client processed them. */
+    private final ServerEnds ends = new ServerEnds();
     /**
      * Transaction written before the first server packet that ends the current use (an {@code S2F} for the sword's
      * durability after a hit, {@code S30}, {@code S09}, death), or {@link Long#MAX_VALUE}. That packet ends the use only
@@ -117,14 +121,19 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
             }
             held &= kind != ConnectionEvents.USE_BLOCK || acked > viaShieldSeq;
         }
-        // Sent before the client processed a server packet that ends the use: that packet ends this one.
-        boolean tracked = held && acked > serverEndSeq;
+        // Sent before the client processed a server packet that ends the use: that packet ends this one, on 1.7/1.8 not
+        // before the client answered the transaction in front of it.
+        long end = acked > serverEndSeq ? Long.MAX_VALUE : ServerEnds.UNKNOWN;
+        if (!Protocols.newerThan18(player.protocol())) {
+            end = player.hand().handItemMayDiffer() ? ServerEnds.UNKNOWN : ends.first(player);
+        }
+        boolean tracked = held && acked < end;
         if (!tracked && surelyUsing(player)) {
             return; // a C08 while an earlier use surely goes on (A) does not end that use
         }
         useKind = tracked ? kind : ConnectionEvents.USE_NONE;
         useTick = tickIndex;
-        useEndSeq = Long.MAX_VALUE;
+        useEndSeq = end;
     }
 
     @Override
@@ -138,6 +147,7 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
             useKind = ConnectionEvents.USE_NONE;
             return;
         }
+        ends.add(player);
         serverEndSeq = player.latency().sentSequence();
         if (useKind != ConnectionEvents.USE_NONE && useEndSeq == Long.MAX_VALUE) {
             useEndSeq = serverEndSeq;

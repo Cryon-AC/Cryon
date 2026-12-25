@@ -49,7 +49,7 @@ public enum CheckType {
      */
     KILLAURA_E("KillAura", "E", "attacked while blocking or using an item",
             "Hit while the sword was blocking (AutoBlock) or in the same tick as a block.",
-            Rule.standard().mitigates().statistical()),
+            Rule.of(Rule.USE_ATTACK).mitigates().statistical()),
     /** Every part of the target box is hidden behind a layer of full blocks from every possible eye point. */
     WALL_A("Wall", "A", "attack through a solid wall",
             "Attack through a solid wall.",
@@ -665,7 +665,7 @@ public enum CheckType {
     /** Still sprinting a tick after it started blocking with a sword; 1.8.9 stops sprint while using an item. */
     BADPACKETS_G("BadPackets", "G", "kept sprinting while blocking with a sword",
             "Kept sprinting while blocking with the sword (NoSlow).",
-            Rule.standard().mitigates().statistical()),
+            Rule.of(Rule.EXACT_TICK).mitigates().statistical()),
     /** Attacked, swung, dug or clicked the world while a window was proven open (inventory KillAura). */
     BADPACKETS_H("BadPackets", "H", "attacked or clicked the world with a window open",
             "Hit, swung, dug or clicked with a window open (inventory aura).",

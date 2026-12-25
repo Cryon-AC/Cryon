@@ -186,4 +186,40 @@ class AutoBlockChecksTest {
         tick();
         assertEquals(1, count(CheckType.AUTOBLOCK_A), raised.toString());
     }
+    /** A block that begins while the packet of the last hit is on its way goes on until the client has it. */
+    @Test
+    void blockBehindADurabilityUpdateGoesOnUntilItIsProcessed() {
+        ctx.clientHeldItemChange(t, 0);
+        tick();
+        ctx.serverTransaction(t, 0, (short) -7, false);
+        ctx.serverSetSlot(t, 0, 36);
+        block();
+        tick();
+        attack(7);
+        block();
+        tick();
+        assertEquals(1, count(CheckType.AUTOBLOCK_A), raised.toString());
+        // Answered: the packet may have ended the block, and a held key blocks again.
+        ctx.clientTransaction(t, 0, (short) -7, true);
+        block();
+        tick();
+        assertEquals(1, count(CheckType.AUTOBLOCK_A), raised.toString());
+    }
+
+    /** The server changed the stack in another slot, and the client switched to it before the packet arrived. */
+    @Test
+    void blockInASlotWhoseStackIsBeingReplacedEndsWithThatPacket() {
+        ctx.clientHeldItemChange(t, 0);
+        tick();
+        ctx.serverTransaction(t, 0, (short) -7, false);
+        ctx.serverSetSlot(t, 0, 38);
+        ctx.clientHeldItemChange(t, 2);
+        block();
+        tick();
+        ctx.clientTransaction(t, 0, (short) -7, true);
+        tick();
+        block();
+        tick();
+        assertEquals(0, count(CheckType.AUTOBLOCK_A), raised.toString());
+    }
 }
