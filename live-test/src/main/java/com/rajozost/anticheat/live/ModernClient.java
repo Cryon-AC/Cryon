@@ -531,14 +531,14 @@ public final class ModernClient implements Connection.Listener {
         return (sneaking ? 1.27F : 1.62F) * scale;
     }
 
-    /** How far along the look the box begins, grown for {@link Cheat#HITBOX}. */
+    /** How many blocks along the look the box begins, grown for {@link Cheat#HITBOX}. */
     private double distance(Aabb box) {
         double grow = cheat == Cheat.HITBOX ? CHEAT_BOX : 0.0D;
         Vec3 look = LookVector.variant(Protocols.lookFormula(Connection.PROTOCOL_1_21_11), 0, yaw, pitch, new Vec3());
         Aabb picked = new Aabb().set(box.minX - grow, box.minY - grow, box.minZ - grow, box.maxX + grow, box.maxY + grow,
                 box.maxZ + grow);
-        return Intersections.rayEntryDistance(position[0], position[1] + eye(), position[2], look.x, look.y, look.z,
-                picked);
+        return look.length() * Intersections.rayEntryDistance(position[0], position[1] + eye(), position[2], look.x,
+                look.y, look.z, picked);
     }
 
     /** From the eye to the nearest point of the box. */

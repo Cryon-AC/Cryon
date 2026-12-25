@@ -56,6 +56,9 @@ Judged on mobs too (with all readings); on 1.9+ clients from 2026-12-22 with the
 another family owns the player's hits and catches the cheat (a reach cheat's hits beyond 3.0 are Reach's); it reports
 when no one else does, so a fight it confirms is still reported confirmed (`MisplaceChecksTest`).
 
+Known false positive, fixed 2026-12-25: a Lunar player's hit 2.9999 blocks away was measured as 3.0002
+(`reach-hitbox.md`, "Reach in blocks").
+
 ## Measured (2026-12-19)
 
 Simulator (`MisplaceChecksTest`, `VanillaCombatSimulation` with right clicks on 40 % of ticks, 6 network profiles

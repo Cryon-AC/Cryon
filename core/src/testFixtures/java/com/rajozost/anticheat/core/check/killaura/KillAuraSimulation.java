@@ -1642,7 +1642,7 @@ public final class KillAuraSimulation {
         return best <= REACH ? hit : -1;
     }
 
-    /** Where the crosshair ray (head yaw of the previous tick, live pitch) enters player {@code i}, or MISS. */
+    /** Where the crosshair ray (head yaw of the previous tick, live pitch) enters player {@code i}, in blocks, or MISS. */
     private double rayEntry(int i) {
         if (view[i] == null) {
             return Intersections.MISS;
@@ -1651,7 +1651,7 @@ public final class KillAuraSimulation {
         LookVector.variant(Protocols.lookFormula(p.protocol), 0, Protocols.picksWithHeadYaw(p.protocol) ? yawHead : yaw,
                 pitch, look);
         box.setPlayer(view[i][0], view[i][1], view[i][2]).expand(Protocols.pickBorder(p.protocol));
-        return Intersections.rayEntryDistance(x, y + EYE, z, look.x, look.y, look.z, box);
+        return look.length() * Intersections.rayEntryDistance(x, y + EYE, z, look.x, look.y, look.z, box);
     }
 
     /** SMOOTH: this tick's planned turn (yaw, pitch) towards {@code aim} by {@link Profile#smoothShape}. */
