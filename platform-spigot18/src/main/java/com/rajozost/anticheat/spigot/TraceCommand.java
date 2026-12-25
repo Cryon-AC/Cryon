@@ -74,7 +74,7 @@ final class TraceCommand {
         } else {
             armedTraces.put(key, sender);
             sender.sendMessage(ChatColor.WHITE + name + " is not online: the trace starts when " + name
-                    + " joins. Stop it with /ac trace " + name + ".");
+                    + " joins. Stop it with /cryon trace " + name + ".");
         }
     }
 

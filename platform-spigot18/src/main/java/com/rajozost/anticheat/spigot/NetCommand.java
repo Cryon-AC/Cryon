@@ -67,7 +67,7 @@ final class NetCommand {
         int shown = 0;
         for (Session session : list) {
             if (shown++ >= 20) {
-                sender.sendMessage(p + " ... and " + (list.size() - 20) + " more: /ac net <player>");
+                sender.sendMessage(p + " ... and " + (list.size() - 20) + " more: /cryon net <player>");
                 break;
             }
             String path = probe == null ? "not started" : probe.describe(session);

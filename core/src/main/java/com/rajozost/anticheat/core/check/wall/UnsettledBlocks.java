@@ -82,6 +82,9 @@ final class UnsettledBlocks {
             return -1;
         }
         if ((flags & CLICK_ONLY) != 0) {
+            if (b.actPrior >= 0 && b.actPrior != world) {
+                return serverChanged(b, flags, world, ackedSequence);
+            }
             // Only clicks that set no block and their echoes: the echoes must carry the world's state.
             if ((flags & SENT_MIXED) != 0 || (flags & SENT_SOLID) != 0 && b.sentState != world
                     || (flags & SENT_AIR) != 0 && world != 0) {
@@ -93,6 +96,26 @@ final class UnsettledBlocks {
             return placedState(b, flags, world, ackedSequence, tickNanos);
         }
         return (flags & DIG_ONLY) == 0 ? -1 : dugState(b, flags, world, startBreaks, ackedSequence, tickNanos);
+    }
+
+    /**
+     * A block the client's click left as it was, but the server did not (a plugin opens an iron door): the state before
+     * the click until a block change may have been handled, then either, and the world's once the last one has been. Not
+     * known if a third state was sent.
+     */
+    private int serverChanged(BlockRecord b, long flags, int world, long ackedSequence) {
+        int prior = b.actPrior;
+        long others = SENT_MIXED | (prior == 0 ? SENT_SOLID : SENT_AIR);
+        boolean onlyPriorSent = b.lastState == prior && (flags & others) == 0;
+        if (b.echoSeq < 0 || ackedSequence < b.echoSeq || onlyPriorSent) {
+            return prior;
+        }
+        if ((flags & SENT_AIR) != 0 && prior != 0 && world != 0
+                || (flags & SENT_SOLID) != 0 && b.sentState != prior && b.sentState != world
+                || b.lastState != prior && b.lastState != world) {
+            return -1;
+        }
+        return b.lastState == world && ackedSequence > b.seq + held ? world : BlockStates.either(prior, world);
     }
 
     /** A {@link BlockRecord#DIG_ONLY} block. */

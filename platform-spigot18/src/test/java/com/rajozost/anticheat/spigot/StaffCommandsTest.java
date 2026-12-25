@@ -94,14 +94,14 @@ class StaffCommandsTest {
         assertEquals(Collections.emptyList(), d.onTabComplete(sender(false, messages), null, "ac", new String[]{""}));
         assertEquals(Collections.singletonList("help"), d.onTabComplete(allowed, null, "ac", new String[]{"he"}));
         assertTrue(d.onCommand(allowed, null, "ac", new String[]{"help", "toggle"}));
-        assertTrue(messages.get(0).contains("/ac toggle <check>"));
+        assertTrue(messages.get(0).contains("/cryon toggle <check>"));
         messages.clear();
         assertTrue(d.onCommand(allowed, null, "ac", new String[]{"not-real", "p"}));
-        assertTrue(messages.get(0).contains("/ac help"));
+        assertTrue(messages.get(0).contains("/cryon help"));
         messages.clear();
         assertTrue(d.onCommand(allowed, null, "ac", new String[0]));
-        assertTrue(messages.stream().anyMatch(line -> line.contains("/ac trace <player>")));
-        assertFalse(messages.stream().anyMatch(line -> line.startsWith("/ac menu")));
+        assertTrue(messages.stream().anyMatch(line -> line.contains("/cryon trace <player>")));
+        assertFalse(messages.stream().anyMatch(line -> line.startsWith("/cryon menu")));
         Files.createFile(new File(directory, "12_test.actrace").toPath());
         Files.createFile(new File(directory, "34_test.actrace").toPath());
         assertEquals(Collections.singletonList("12"), d.onTabComplete(allowed, null, "ac",

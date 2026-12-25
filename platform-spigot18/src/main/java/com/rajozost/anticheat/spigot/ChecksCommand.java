@@ -45,7 +45,7 @@ final class ChecksCommand {
                     + check.label() + ChatColor.WHITE + " - " + check.text() + ChatColor.GRAY + " (" + on + "/"
                     + check.rules().size() + " rules on)");
         }
-        sender.sendMessage(ChatColor.GRAY + "The rules of one check: /ac checks <check>");
+        sender.sendMessage(ChatColor.GRAY + "The rules of one check: /cryon checks <check>");
     }
 
     /** {@code /ac toggle Reach} for a check, {@code /ac toggle ReachA} (or {@code Reach (A)}) for one rule. */
