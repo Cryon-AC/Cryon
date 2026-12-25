@@ -83,7 +83,9 @@ The same two rules over every 1.8.9 collision box, read from the world Predictio
 (`BukkitPredictionWorld`, the same `BlockSync` rules: a block counts only in a state the client certainly has). A cell
 that is unknown, one of two states (a door the client may have toggled itself, a block it may have dug) or a shape
 `BlockShapes` cannot know exactly (a moving piston) is left out. Fences, walls and gates reach 0.5 above their cell,
-so the cells under the box are read too. A cell WallA's view counts as a full wall is PhaseA's (no second alert). Chests
+so the cells under the box are read too. An iron door a plugin opens on the player's click is shut until the client may
+have the change (2026-12-25, `PluginDoorPhaseTest`): before, walking where the open leaf already was on the server failed
+("moved 0.1875"). A cell WallA's view counts as a full wall is PhaseA's (no second alert). Chests
 and anvils: a 1.8 client collides with the shape of the last one it ray-traced, so only the box every variant shares
 counts (chest 1/16 in from each side, 0.875 high; anvil 1/8 in on both axes). PhaseD's step is tried at the lowest lift
 and at the top of each box that blocks it at the feet, up to 0.6 (a lift between two of them sweeps the same boxes or

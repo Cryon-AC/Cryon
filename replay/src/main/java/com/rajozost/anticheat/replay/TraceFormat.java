@@ -285,6 +285,12 @@ public final class TraceFormat {
      */
     public static final byte SERVER_ENTITY_STEP = 97;
 
+    /**
+     * {@code int id, byte width, height, int x, short y, int z, byte facing}: a painting or an item frame (from
+     * 2026-12-25). See {@code ConnectionEvents.serverSpawnHanging}.
+     */
+    public static final byte SERVER_SPAWN_HANGING = 98;
+
     // 100-103 are taken: vehicle records of 2026-12-22 that no server ever wrote.
 
     private TraceFormat() {

@@ -51,7 +51,7 @@ Paper 1.8.8 test server.
 
 If a legit player flags: with `cryon.report` (default: op; give it to trusted testers) the player runs
 `/cryon report <reason>` right after the false flag, which saves their own last minutes pseudonymized in
-`plugins/Cryon/reports/` ([`docs/REPORT.md`](docs/REPORT.md)); staff can instead record `/ac trace <player>`
+`plugins/Cryon/reports/` ([`docs/REPORT.md`](docs/REPORT.md)); staff can instead record `/cryon trace <player>`
 ([`docs/TRACING.md`](docs/TRACING.md)). Open a **False flag** issue with the trace. Bypasses go privately through [SECURITY.md](SECURITY.md), never into a public issue.
 
 ## Requirements
@@ -74,7 +74,7 @@ If a legit player flags: with `cryon.report` (default: op; give it to trusted te
 the newest green **build** run on `main`, and download the artifact `Cryon-build<run>-<sha>`. The zip contains
 `Cryon-0.1.0-build<run>-<sha>.jar`.
 
-The version is shown in the startup log (`Build: ...`), by `/ac version` and in `/ac menu`.
+The version is shown in the startup log (`Build: ...`), by `/cryon version` and in `/cryon menu`.
 
 ## Modules
 
@@ -100,56 +100,57 @@ Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `
    no separate plugin is needed, and another plugin's own PacketEvents (standalone or shaded, e.g. Grim) can stay.
    Coming from AntiCheat189 (the old name): delete the old `AntiCheat189-*.jar`; `plugins/AntiCheat189/` moves to
    `plugins/Cryon/` on the first start, and the old `anticheat.*` permissions keep working.
-2. Edit `plugins/Cryon/config.yml` if needed and run `/ac reload`. New checks only alert and log; automatic
+2. Edit `plugins/Cryon/config.yml` if needed and run `/cryon reload`. New checks only alert and log; automatic
    bans are off unless `punishment.auto-ban` is turned on.
-3. Run `/ac menu` in game to see every check, its live numbers and its settings.
+3. Run `/cryon menu` in game to see every check, its live numbers and its settings.
 
 ### First week on a server
 
 1. Keep the defaults: alerts on, auto-ban off. Give staff `cryon.alerts`.
-2. Play normally and watch `/ac margins`: it shows how close legit players came to each limit. A check that flags a
-   player you trust: record `/ac trace <player>` and report it before you raise its `margin`.
+2. Play normally and watch `/cryon margins`: it shows how close legit players came to each limit. A check that flags a
+   player you trust: record `/cryon trace <player>` and report it before you raise its `margin`.
 3. 1.9+ clients are kicked by default, because they slip past most checks. Set `client-version.kick: false` only if
    you need them. ViaVersion may run on the server or on the proxy: the startup log line `Client versions: ...` says
    which setup was found (with ViaVersion on the proxy, see [`docs/checks/client.md`](docs/checks/client.md)).
 4. Only then consider `punishment.auto-ban` and per-check `ban-vl`, starting with the exact checks (the ones whose
-   document says "Exact"). `/ac preset ClaudeConfig` writes the strictest margins the corpus allows.
+   document says "Exact"). `/cryon preset ClaudeConfig` writes the strictest margins the corpus allows.
 
 ## Commands
 
-See [staff command help](docs/COMMANDS.md), also available as `/ac help`.
+See [staff command help](docs/COMMANDS.md), also available as `/cryon help`.
 
-Every command needs `cryon.admin` (default: op). Plain `/ac` opens the menu.
+Every command needs `cryon.admin` (default: op). Plain `/cryon` opens the menu. `/ac` is a short
+alias; if another plugin already owns `/ac` on your server, use `/cryon`.
 
 | Command | What it does |
 |---|---|
-| `/ac menu` | Chest menu with every check by category (Combat, Movement, Lag, Players), toggles and settings. |
-| `/ac checks [check]` | Lists the 22 checks, or the rules of one with their settings. |
-| `/ac toggle <check>` | Turns a check (`Reach`) or one of its rules (`ReachA`) on or off (saved to `config.yml`). |
-| `/ac alerts` | Turns your own chat alerts on or off (receiving alerts needs `cryon.alerts`). |
-| `/ac reload` | Reloads `config.yml`. |
-| `/ac version` | Shows the build (also in the startup log). |
-| `/ac preset ClaudeConfig` | Writes the strictest settings the trace corpus allows ([`docs/checks/claudeconfig.md`](docs/checks/claudeconfig.md)). |
-| `/ac info <player>` | Live numbers of every check for one player. |
-| `/ac debug <player>` | Live attack geometry (reach, hitbox, look rays) in chat. |
-| `/ac trace <player>` | Starts/stops a replayable trace in `plugins/Cryon/traces/` ([`docs/TRACING.md`](docs/TRACING.md)). Arms it for the next join if the player is offline. |
-| `/ac view <nr>` / `/ac view trace <nr>` | Writes a web page that replays that auto-replay or trace in 3D with flags and reach lines, for staff and appeals ([`docs/VIEWER.md`](docs/VIEWER.md)). Works from the console. |
-| `/ac lookup <player> [entries]` | Flag history, also for offline players: totals per check and the newest flags with evidence. |
-| `/ac profile <player>` | Long-term combat profile over all stored sessions. |
-| `/ac alts <player>` | Accounts most like this one (client, settings, sensitivity, ping, hashed IP) ([`docs/checks/alts.md`](docs/checks/alts.md)). |
-| `/ac replays [player\|keep <nr>]` | Automatic replays saved around confirmed flags; `keep` stores one for good. |
-| `/ac test [on\|off\|list [player]\|zip\|clear]` | Test mode: every flag of every player saves a replay. |
-| `/ac probe <player> autofish\|velocity` | Forces one decoy probe on a suspect, also with its check off. |
-| `/ac banwave [run\|cancel <player>\|add <player> [reason]\|clear\|on\|off]` | The ban wave queue ([`docs/checks/punishment.md`](docs/checks/punishment.md)). |
-| `/ac perf [reset\|detail [seconds]]` | CPU and memory the anticheat uses, in total or per check. |
-| `/ac margins [reset]` | The closest any legit player came to each limit. |
-| `/ac net [player]` | How each connection is classified and whether kernel TCP data can be read (BlinkG, PingSpoof). |
-| `/ac telemetry` | Today's live telemetry: failures, flags per 1,000 player minutes, share of sessions flagged ([`docs/TELEMETRY.md`](docs/TELEMETRY.md)). |
-| `/ac upload [now]` | Automatic upload of traces, replays and telemetry to a private GitHub repository; `now` scans at once. |
+| `/cryon menu` | Chest menu with every check by category (Combat, Movement, Lag, Players), toggles and settings. |
+| `/cryon checks [check]` | Lists the 22 checks, or the rules of one with their settings. |
+| `/cryon toggle <check>` | Turns a check (`Reach`) or one of its rules (`ReachA`) on or off (saved to `config.yml`). |
+| `/cryon alerts` | Turns your own chat alerts on or off (receiving alerts needs `cryon.alerts`). |
+| `/cryon reload` | Reloads `config.yml`. |
+| `/cryon version` | Shows the build (also in the startup log). |
+| `/cryon preset ClaudeConfig` | Writes the strictest settings the trace corpus allows ([`docs/checks/claudeconfig.md`](docs/checks/claudeconfig.md)). |
+| `/cryon info <player>` | Live numbers of every check for one player. |
+| `/cryon debug <player>` | Live attack geometry (reach, hitbox, look rays) in chat. |
+| `/cryon trace <player>` | Starts/stops a replayable trace in `plugins/Cryon/traces/` ([`docs/TRACING.md`](docs/TRACING.md)). Arms it for the next join if the player is offline. |
+| `/cryon view <nr>` / `/cryon view trace <nr>` | Writes a web page that replays that auto-replay or trace in 3D with flags and reach lines, for staff and appeals ([`docs/VIEWER.md`](docs/VIEWER.md)). Works from the console. |
+| `/cryon lookup <player> [entries]` | Flag history, also for offline players: totals per check and the newest flags with evidence. |
+| `/cryon profile <player>` | Long-term combat profile over all stored sessions. |
+| `/cryon alts <player>` | Accounts most like this one (client, settings, sensitivity, ping, hashed IP) ([`docs/checks/alts.md`](docs/checks/alts.md)). |
+| `/cryon replays [player\|keep <nr>]` | Automatic replays saved around confirmed flags; `keep` stores one for good. |
+| `/cryon test [on\|off\|list [player]\|zip\|clear]` | Test mode: every flag of every player saves a replay. |
+| `/cryon probe <player> autofish\|velocity` | Forces one decoy probe on a suspect, also with its check off. |
+| `/cryon banwave [run\|cancel <player>\|add <player> [reason]\|clear\|on\|off]` | The ban wave queue ([`docs/checks/punishment.md`](docs/checks/punishment.md)). |
+| `/cryon perf [reset\|detail [seconds]]` | CPU and memory the anticheat uses, in total or per check. |
+| `/cryon margins [reset]` | The closest any legit player came to each limit. |
+| `/cryon net [player]` | How each connection is classified and whether kernel TCP data can be read (BlinkG, PingSpoof). |
+| `/cryon telemetry` | Today's live telemetry: failures, flags per 1,000 player minutes, share of sessions flagged ([`docs/TELEMETRY.md`](docs/TELEMETRY.md)). |
+| `/cryon upload [now]` | Automatic upload of traces, replays and telemetry to a private GitHub repository; `now` scans at once. |
 
 | Permission | Default | Meaning |
 |---|---|---|
-| `cryon.admin` | op | All `/ac` commands. |
+| `cryon.admin` | op | All `/cryon` commands. |
 | `cryon.alerts` | op | Receive alerts in chat. |
 | `cryon.bypass` | false | Never auto-banned or set back (hits are still cancelled). |
 | `cryon.report` | op | `/cryon report [reason]`: sends the last minutes of one's own trace, pseudonymized ([`docs/REPORT.md`](docs/REPORT.md)). |
@@ -164,14 +165,14 @@ Other plugins can listen to flags, stop setbacks and bans, and exempt a player f
 See the [complete configuration reference](docs/CONFIG.md) for every shipped setting and its range.
 
 `plugins/Cryon/config.yml` is written on first start and documents every key in comments. Change it and run
-`/ac reload`, or change values in `/ac menu` (which rewrites the file). Checks run with built-in defaults, so the file
+`/cryon reload`, or change values in `/cryon menu` (which rewrites the file). Checks run with built-in defaults, so the file
 only holds the per-check values you change; a default improved in a later build reaches every value you left alone.
 A config.yml from before this (every check listed) is cut down to your own changes once, at the first start. The
 main sections:
 
 | Section | Purpose |
 |---|---|
-| `checks.<Check>` | Only what you change. For one of the [22 checks](docs/CHECKS.md): `enabled`, `alerts`, `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, `setback-vl`. For one of its rules (`checks.Reach.rules.A`) also `threshold` (buffer for a confirmed violation), `decay` and `margin` (extra tolerance beyond vanilla, default 0). `/ac checks <check>` lists the rules with their current values. |
+| `checks.<Check>` | Only what you change. For one of the [22 checks](docs/CHECKS.md): `enabled`, `alerts`, `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, `setback-vl`. For one of its rules (`checks.Reach.rules.A`) also `threshold` (buffer for a confirmed violation), `decay` and `margin` (extra tolerance beyond vanilla, default 0). `/cryon checks <check>` lists the rules with their current values. |
 | `client`, `client-version` | Forbidden brands, Forge mods and channels; what to do with non-1.8 clients joining through ViaVersion. |
 | `alerts`, `rating` | Alert cooldown in chat; the cheat rating (0-100 %) shown to staff. |
 | `mitigation` | Hit cancelling (server-side hit validation judges only walls so far, the rest is not active), Timer packet dropping, CPS cap. |

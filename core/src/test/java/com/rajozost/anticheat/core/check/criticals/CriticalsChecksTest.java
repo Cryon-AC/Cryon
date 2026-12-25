@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.criticals;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.sim.VanillaTimer;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -114,6 +115,26 @@ class CriticalsChecksTest {
                 Result slow = simulate(0.8D, 250, 3, fps, jitter, true);
                 assertTrue(slow.checks.violations(CheckType.CRITICALS_C) > 0,
                         fps + " fps, jitter " + jitter + ": " + slow);
+            }
+        }
+    }
+
+    /** After a freeze of over 1 s vanilla's own timer runs up to 20 % slow and recovers by a fifth per second. */
+    @Test
+    void fightsAfterAFreezePassC() {
+        for (long freeze : new long[]{1_050, 2_000, 4_400, 30_000}) {
+            for (int jitter : new int[]{1, 15, 30}) {
+                int failed = 0;
+                for (int seed = 1; seed <= 40; seed++) {
+                    double fps = new double[]{30, 60, 144, 240}[seed % 4];
+                    Result legit = simulate(1.0D, 0, seed, fps, jitter, seed % 3 != 0, 1.0D, 1.0D, freeze);
+                    String run = freeze + " ms freezes, " + fps + " fps, jitter " + jitter + ": " + legit;
+                    assertEquals(0, legit.checks.violations(CheckType.CRITICALS_C), run);
+                    failed += legit.checks.failures(CheckType.CRITICALS_C) > 0 ? 1 : 0;
+                    Result slow = simulate(0.8D, 250, seed, fps, jitter, seed % 3 != 0, 1.0D, 1.0D, freeze);
+                    assertTrue(slow.checks.violations(CheckType.CRITICALS_C) > 0, "0.8x, " + run + " and " + slow);
+                }
+                assertTrue(failed <= 1, failed + " of 40 failed after freezes of " + freeze + " ms, jitter " + jitter);
             }
         }
     }
@@ -374,6 +395,14 @@ class CriticalsChecksTest {
     /** {@code fast}: the timer in the other falls. */
     private static Result simulate(double airSpeed, long boostMs, long seed, double fps, int jitterMs, boolean hops,
                                    double share, double fast) {
+        return simulate(airSpeed, boostMs, seed, fps, jitterMs, hops, share, fast, 0);
+    }
+
+    /** {@code freezeMs}: how long the client freezes about every 17 s, from the seventh on (0: never). */
+    private static Result simulate(double airSpeed, long boostMs, long seed, double fps, int jitterMs, boolean hops,
+                                   double share, double fast, long freezeMs) {
+        VanillaTimer clock = new VanillaTimer();
+        long nextFreeze = freezeMs == 0 ? Long.MAX_VALUE : 6_000_000_000L + new Random(seed).nextInt(1000) * 1_000_000L;
         Random random = new Random(seed);
         Random picks = new Random(seed);
         boolean slowed = true;
@@ -406,6 +435,12 @@ class CriticalsChecksTest {
             if (fps != 100) {
                 frame = (long) (1e9D / fps * (0.95D + 0.1D * random.nextDouble()));
             }
+            double elapsed = frame / 1e6;
+            if (t >= nextFreeze) {
+                nextFreeze += (17_000L + freezeMs) * 1_000_000L;
+                elapsed += freezeMs;
+                t += freezeMs * 1_000_000L;
+            }
             while (next < downlink.size() && downlink.get(next)[0] <= t) {
                 long arrive = Math.max(lastUp, t + oneWay + (long) (random.nextDouble() * jitterMs * 1_000_000L));
                 lastUp = arrive;
@@ -422,7 +457,7 @@ class CriticalsChecksTest {
                 debtMs -= frame / 1e6;
                 boostLeft -= frame;
             }
-            timer += frame / 1e6 * speed / 50.0D;
+            timer += clock.frame(elapsed) * speed / 50.0D;
             while (timer >= 1.0D) {
                 timer -= 1.0D;
                 tickNo++;

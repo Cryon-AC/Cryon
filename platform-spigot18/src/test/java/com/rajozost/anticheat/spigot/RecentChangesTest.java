@@ -21,6 +21,21 @@ class RecentChangesTest {
     }
 
     @Test
+    void anUnsentBlockCountsForTheClicksOfTheNextTickToo() {
+        RecentChanges r = new RecentChanges();
+        r.block(3, 64, 5);
+        r.sections(4, 4, 1);
+        assertTrue(r.unsentLately(3, 64, 5));
+        r.clearUnsent();
+        assertTrue(r.unsentLately(3, 64, 5));
+        assertTrue(r.unsentLately(64, 0, 64));
+        assertFalse(r.unsentLately(3, 65, 5));
+        r.clearUnsent();
+        assertFalse(r.unsentLately(3, 64, 5));
+        assertFalse(r.unsentLately(64, 0, 64));
+    }
+
+    @Test
     void aWholeSectionIsEveryBlockInIt() {
         RecentChanges r = new RecentChanges();
         r.sections(-1, 2, 1 << 4);

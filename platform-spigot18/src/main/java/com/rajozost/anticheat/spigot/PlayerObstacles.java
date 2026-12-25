@@ -6,7 +6,9 @@ import org.bukkit.GameMode;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.Item;
+import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.LightningStrike;
+import org.bukkit.entity.Painting;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 
@@ -22,8 +24,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *       sleeping (0.2 box). Marked from the event on, before the client hears of it, and for {@link #HOLD_NANOS}
  *       after the state ends.</li>
  *   <li>For each player who attacked recently, whether a non-player entity the client ray-traces stands near its eye
- *       (mobs, armor stands, boats, minecarts, item frames, falling blocks): an eye inside such a box lets the client
- *       pick the next box along the ray. Packets do not carry those boxes, so any such entity nearby skips the attack.
+ *       (mobs, armor stands, boats, minecarts, falling blocks): an eye inside such a box lets the client pick the next
+ *       box along the ray, so any such entity nearby skips the attack. Paintings and item frames count only where the
+ *       packets do not tell their boxes ({@link com.rajozost.anticheat.core.tracking.Hangings#partial}).
  *       The answer is valid for {@link #CLEAR_NANOS}; an attack after a quiet spell is skipped until it is renewed.</li>
  * </ul>
  */
@@ -56,11 +59,15 @@ final class PlayerObstacles {
 
     /** Looks around an attacker who fought recently. Main thread. */
     void scanAround(Session session, Player player, long now) {
-        EntityWallChecks checks = session.check(EntityWallChecks.class);
+        EntityWallChecks checks = session.drained.entityWalls;
         if (checks == null || !Stamps.within(checks.lastAttackNanos(), now, ACTIVE_NANOS)) {
             return;
         }
+        boolean followed = !session.startedLate() && !session.context().hangings().partial();
         for (Entity e : player.getNearbyEntities(SCAN_HORIZONTAL, SCAN_VERTICAL, SCAN_HORIZONTAL)) {
+            if (followed && (e instanceof Painting || e instanceof ItemFrame)) {
+                continue;
+            }
             if (!(e instanceof Player || e instanceof Item || e instanceof ExperienceOrb || e instanceof Projectile
                     || e instanceof LightningStrike)) {
                 session.setEntitiesClearUntil(Long.MIN_VALUE);

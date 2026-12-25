@@ -44,7 +44,7 @@ final class BanWaveCommand {
             case "cancel":
             case "remove": {
                 if (args.length < 3) {
-                    sender.sendMessage(p + "/ac banwave cancel <player>");
+                    sender.sendMessage(p + "/cryon banwave cancel <player>");
                     return;
                 }
                 BanWave.Entry e = wave.remove(args[2]);
@@ -60,7 +60,7 @@ final class BanWaveCommand {
             }
             case "add": {
                 if (args.length < 3) {
-                    sender.sendMessage(p + "/ac banwave add <player> [reason]");
+                    sender.sendMessage(p + "/cryon banwave add <player> [reason]");
                     return;
                 }
                 Player target = Bukkit.getPlayerExact(args[2]);
@@ -111,6 +111,6 @@ final class BanWaveCommand {
             sender.sendMessage(ChatColor.WHITE + "  " + ChatColor.AQUA + e.name + ChatColor.WHITE + " (" + e.summary
                     + ")" + ChatColor.GRAY + " queued " + BanWave.duration(now - e.queuedAt) + ", by " + e.by);
         }
-        sender.sendMessage(ChatColor.GRAY + "/ac banwave run|cancel <player>|add <player> [reason]|clear|on|off");
+        sender.sendMessage(ChatColor.GRAY + "/cryon banwave run|cancel <player>|add <player> [reason]|clear|on|off");
     }
 }

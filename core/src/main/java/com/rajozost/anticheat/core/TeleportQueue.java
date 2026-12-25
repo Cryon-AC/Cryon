@@ -326,9 +326,10 @@ final class TeleportQueue {
     /**
      * An own transaction was answered: {@code acked} is the new acknowledged sequence; {@code skipped} if that answer
      * skipped older pending transactions (BadPacketsA). Only a lost setback burst ({@link #burstLost}) is set apart then:
-     * a client that drops a teleport and a transaction answer with it ignored the teleport.
+     * a client that drops a teleport and a transaction answer with it ignored the teleport. {@code movesDropped}: the
+     * translator may have kept the answers to the teleports ({@link LifeState#movesDropped}), so none counts as ignored.
      */
-    void onAcked(long acked, boolean skipped) {
+    void onAcked(long acked, boolean skipped, boolean movesDropped) {
         long before = unanswered;
         boolean burst = skipped && burstLost(acked);
         if (answeredSeq >= 0 && acked > answeredSeq) {
@@ -351,7 +352,9 @@ final class TeleportQueue {
             lost++;
             removeFirst();
         }
-        if (burst) {
+        if (movesDropped) {
+            unanswered = before;
+        } else if (burst) {
             unansweredAfterSkip += unanswered - before;
         }
     }

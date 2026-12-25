@@ -230,8 +230,11 @@ while the world still holds that state.
   turn along its axis, the same shape), cake loses a slice if the client can eat (air after the last), the dragon egg
   is not known, everything else (iron doors, iron trapdoors, stone, beds, ...) keeps its state. The server's
   `PlayerInteractEvent` notes the state it sees before it runs the same code (`activationSeen`), the state the client
-  toggled. A block only such clicks changed since it settled is the old state before the first click, toggled once
-  per click after the last one until the client may have handled an echo, the world's state once it has handled every
+  toggled. From 2026-12-25 it is noted before any plugin sees the click, for every clicked block and the one below it: a
+  block the click leaves as it is on the client but a plugin changes (an iron door opened by hand) is the noted state
+  until the client may have handled the change, then either, then the world's. Before, the ticks from before the click,
+  judged 3 ticks later, already had the door open, and a player running at it failed. A block only such clicks changed
+  since it settled is the old state before the first click, toggled once per click after the last one until the client may have handled an echo, the world's state once it has handled every
   block change sent after the last click, and either state between (`BlockStates.OR_STATE`: two states of any kind,
   tried all-or-nothing like a dig). A refused door (WorldGuard; CraftBukkit sends both halves back) is open on the
   client until it handles the echo. A 1.7 client (ViaRewind) sees an iron trapdoor as a wooden one and opens it.
@@ -610,7 +613,7 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   fails, now 0 after the first 20 ticks (the replay starts mid-air sprinting, which no record says: ticks 5-8 miss by
   0.00588, the sprint's extra air speed, offline only).
 - A plugin that changes blocks without a Bukkit event in the same server tick, before the anticheat's task runs, can
-  have the world ahead of the client for that tick (doors opened by other plugins, WorldEdit).
+  have the world ahead of the client for that tick (WorldEdit; not the block the player clicked, since 2026-12-25).
 - World border (2026-12-20): a client whose game timer runs fast (Timer) counts more ticks than wall time, so the
   lower end of a lerp's range is too far along; a shrinking border is then a wall where its client has none yet
   (PredictionA may fail where Timer flags anyway). Water at the border: `isOffsetPositionInLiquid` reads the border

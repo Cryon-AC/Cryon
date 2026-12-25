@@ -74,7 +74,7 @@ final class TraceCommand {
         } else {
             armedTraces.put(key, sender);
             sender.sendMessage(ChatColor.WHITE + name + " is not online: the trace starts when " + name
-                    + " joins. Stop it with /ac trace " + name + ".");
+                    + " joins. Stop it with /cryon trace " + name + ".");
         }
     }
 
@@ -228,6 +228,7 @@ final class TraceCommand {
                         writer.serverAttachEntity(now, m.entityId(), ctx.riding().vehicle(m.entityId()));
                     }
                 });
+                ctx.hangings().writeSpawns(writer, now);
                 if (ctx.camera().cameraEntityId() != -1 && ctx.camera().cameraEntityId() != ctx.selfEntityId()) {
                     writer.serverCamera(now, ctx.camera().cameraEntityId());
                 }

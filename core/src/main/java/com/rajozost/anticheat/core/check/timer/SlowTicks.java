@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.timer;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.latency.FreezeDip;
 import com.rajozost.anticheat.core.util.MinWindow;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -91,7 +92,7 @@ final class SlowTicks {
     void onTick(PlayerContext player, long nanos, long gap, long clock, boolean proven) {
         // How much of the last tick's own lateness this one no longer has: time the client spent too.
         long returned = Math.min(late, Math.max(0L, waiting - Math.max(0L, nanos - clock - lowestLag)));
-        if (gap + returned > TimerDip.FREEZE_GAP_NANOS) {
+        if (gap + returned > FreezeDip.GAP_NANOS) {
             dip.afterGap(player.protocol(), nanos);
         }
         lowestLag = Math.min(lowestLag, nanos - clock);

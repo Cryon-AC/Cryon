@@ -19,6 +19,8 @@ class DoorClickTest {
     /** The world exists long before the walk: chunk data and old changes settled. */
     private static final long START = 100 * TICK;
     private static final int STONE = 1 << 4;
+    /** {@code TickQueue.LOOKAHEAD}. */
+    private static final int LOOKAHEAD = 3;
     private static final int DOOR_Z = 3;
     /** Facing 1: shut, its box lies along x at the door block's low z; open (left hinge), along x = 1. */
     private static final int SHUT = 64 << 4 | 1;
@@ -40,7 +42,11 @@ class DoorClickTest {
         /** Opens it five ticks before it sends the click. */
         LATE_CLICK,
         /** An iron door, opened on its own screen with a click. */
-        IRON_DOOR
+        IRON_DOOR,
+        /** An iron door a plugin opens on the click: shut on the client until it handles the block change. */
+        PLUGIN_DOOR,
+        /** As {@link #PLUGIN_DOOR}, but opened on its own screen five ticks before it sends the click. */
+        PLUGIN_DOOR_EARLY
     }
 
     private static final class Result {
@@ -53,7 +59,8 @@ class DoorClickTest {
         BlockSync sync = new BlockSync();
         sync.clear(0);
         sync.chunkLoaded(0, 0, 0, 0);
-        boolean iron = mode == Mode.IRON_DOOR;
+        boolean plugin = mode == Mode.PLUGIN_DOOR || mode == Mode.PLUGIN_DOOR_EARLY;
+        boolean iron = plugin || mode == Mode.IRON_DOOR;
         int shut = iron ? IRON : SHUT;
         int open = shut | 4;
         int upper = iron ? IRON_UPPER : UPPER;
@@ -91,16 +98,17 @@ class DoorClickTest {
         MovementPredictor predictor = new MovementPredictor();
         ClientTick t = new ClientTick();
         Result out = new Result();
-        int sendTick = mode == Mode.LATE_CLICK ? clickTick + 5 : clickTick;
+        int sendTick = mode == Mode.LATE_CLICK || mode == Mode.PLUGIN_DOOR_EARLY ? clickTick + 5 : clickTick;
         // Long after the click: every change has settled by its time.
         int stand = mode == Mode.UPPER_IGNORED ? clickTick + 70 : 0;
+        double[][] sent = new double[81 + stand][];
         for (int i = 1; i <= 80 + stand; i++) {
             long now = START + i * TICK;
             tickNanos[0] = now;
             long seq = 10 + i;
             acked[0] = seq - delay;
             // The client's click (rightClickMouse runs before the tick's movement).
-            if (i == clickTick && mode != Mode.NO_CLICK) {
+            if (i == clickTick && mode != Mode.NO_CLICK && mode != Mode.PLUGIN_DOOR) {
                 clientOpen[0] = !clientOpen[0];
             } else if (mode == Mode.NO_CLICK && i == clickTick) {
                 clientOpen[0] = true;
@@ -122,8 +130,8 @@ class DoorClickTest {
                 sync.blockClicked(0, 2, DOOR_Z, BlockSync.ACTIVATE_NONE, seq, read, acked[0]);
                 // The server handles it on its next tick: the event sees the door before it opens.
                 int prior = serverDoor[0];
-                boolean opens = mode == Mode.LEGIT || mode == Mode.LATE_CLICK;
-                if (here == BlockSync.ACTIVATE_HERE && !iron) {
+                boolean opens = plugin || mode == Mode.LEGIT || mode == Mode.LATE_CLICK;
+                if (here == BlockSync.ACTIVATE_HERE) {
                     sync.activationSeen(0, 1, DOOR_Z, prior);
                 }
                 if (opens) {
@@ -132,7 +140,8 @@ class DoorClickTest {
                 // PlayerConnection sends the clicked block back, PlayerChunkMap the change.
                 sync.blockSent(0, 1, DOOR_Z, serverDoor[0], seq, now + TICK / 5, acked[0]);
             }
-            if (i == sendTick + delay && (mode == Mode.LEGIT || mode == Mode.REFUSED)) {
+            if (i == sendTick + delay && (mode == Mode.LEGIT || mode == Mode.REFUSED
+                    || mode == Mode.PLUGIN_DOOR)) {
                 // The echo, handled before the tick's movement (a cheat here ignores it).
                 clientOpen[0] = (serverDoor[0] & 4) != 0;
             }
@@ -141,16 +150,24 @@ class DoorClickTest {
             p.sneaking = false;
             p.tick(client, i > stand ? 1 : 0, 0, false, false);
             out.maxZ = Math.max(out.maxZ, p.z);
+            sent[i] = new double[] {p.x, p.y, p.z, p.onGround ? 1 : 0};
+            // Judged LOOKAHEAD ticks later, as PredictionA does: the server's world may be ahead of the tick by then.
+            int judge = i - LOOKAHEAD;
+            if (judge < 1) {
+                continue;
+            }
+            acked[0] = 10 + judge - delay;
+            tickNanos[0] = START + judge * TICK;
             t.unknown = false;
             t.reset = false;
             t.noJudge = false;
             t.velocity = 0;
             t.exact = true;
-            t.x = p.x;
-            t.y = p.y;
-            t.z = p.z;
+            t.x = sent[judge][0];
+            t.y = sent[judge][1];
+            t.z = sent[judge][2];
             t.yaw = 0.0F;
-            t.onGround = p.onGround;
+            t.onGround = sent[judge][3] != 0;
             t.sprinting = false;
             t.sneaking = false;
             t.itemUse = 0;
@@ -180,6 +197,19 @@ class DoorClickTest {
     }
 
     @Test
+    void anIronDoorAPluginOpensIsShutOnTheClientUntilItHandlesTheChange() {
+        // Clicks 3-5 ticks before it reaches the door, on the way through, and pushing against it.
+        for (int click : new int[] {8, 9, 10, 11, 12, 25}) {
+            for (int delay = 0; delay <= 6; delay++) {
+                Result r = walk(Mode.PLUGIN_DOOR, delay, click);
+                assertTrue(r.maxZ > DOOR_Z + 1, "walked through at click " + click + ", delay " + delay);
+                assertEquals(0, r.failed, "click " + click + ", delay " + delay);
+                assertTrue(r.judged > 60, "judged " + r.judged + " at click " + click + ", delay " + delay);
+            }
+        }
+    }
+
+    @Test
     void aRefusedDoorIsJudgedWithoutFailureWhileTheClientHasItOpen() {
         for (int delay = 0; delay <= 6; delay++) {
             Result r = walk(Mode.REFUSED, delay, 25);
@@ -200,7 +230,8 @@ class DoorClickTest {
 
     @Test
     void walkingThroughADoorTheClientCouldNotHaveOpenedFails() {
-        for (Mode mode : new Mode[] {Mode.NO_CLICK, Mode.SNEAK_ITEM, Mode.LATE_CLICK, Mode.IRON_DOOR}) {
+        for (Mode mode : new Mode[] {Mode.NO_CLICK, Mode.SNEAK_ITEM, Mode.LATE_CLICK, Mode.IRON_DOOR,
+                Mode.PLUGIN_DOOR_EARLY}) {
             for (int delay = 0; delay <= 6; delay += 2) {
                 // Opened on the client while it pushes against the shut door.
                 Result r = walk(mode, delay, 20);

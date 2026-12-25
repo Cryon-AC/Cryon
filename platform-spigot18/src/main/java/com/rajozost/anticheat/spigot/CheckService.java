@@ -292,7 +292,8 @@ public final class CheckService implements ViolationSink {
         int risen = rating.risenTier(percent);
         String note = severity.label + (timer ? String.format(Locale.ROOT, " %.2fx", speed) : "")
                 + (link == null ? "" : ", net " + link.label) + ", flag " + trust + "% certain"
-                + (test ? " (test check)" : "") + ", player " + percent + "%";
+                + (test ? " (test check)" : "") + ", player " + percent + "%"
+                + (session != null && session.missed.holdsBans(now) ? ", after a packet Cryon failed to read" : "");
         log.write(v, note);
         history.record(v, note, percent);
         ReplayService r = replays;

@@ -98,6 +98,52 @@ class RespawnTest {
         assertTrue(raised.isEmpty(), raised.toString());
     }
 
+    /** The server kills the player, which fights on for {@code millis} and then sends eight hits without a tick. */
+    private void fightOnAfterDeath(long millis) {
+        spawn(2.5D);
+        serverTx();
+        ctx.serverHealth(t++, 0.0F, 20);
+        ctx.serverSelfDeath(t++);
+        tick();
+        statuses.clear();
+        t += millis * 1_000_000L;
+        for (int i = 0; i < 8; i++) {
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+            ctx.clientAttack(t++, TARGET);
+            ctx.clientSwing(t++);
+        }
+        tick();
+    }
+
+    @Test
+    void hitsWithoutTheTicksTheTranslatorDroppedAreNotJudged() {
+        ctx.clientVersion(1, Protocols.V1_9);
+        List<PlayerEvents.FlagCause> actions = new ArrayList<>();
+        ctx.addListeners((PlayerContext.FlagListener) (p, cause, target) -> actions.add(cause));
+        fightOnAfterDeath(600);
+        assertEquals(0, statuses.size());
+        assertEquals(0, actions.size());
+        assertTrue(ctx.self().sprinting(), "its state is still followed");
+        attack();
+        assertEquals(0, statuses.size(), "it still does not know");
+        ctx.serverRespawn(t++);
+        attack();
+        assertEquals(1, statuses.size(), "its movement comes again");
+    }
+
+    @Test
+    void hitsRightAfterTheDeathAreJudged() {
+        ctx.clientVersion(1, Protocols.V1_9);
+        fightOnAfterDeath(400);
+        assertEquals(8, statuses.size());
+    }
+
+    @Test
+    void hitsOfAOneEightClientAfterItsDeathAreJudged() {
+        fightOnAfterDeath(600);
+        assertEquals(8, statuses.size());
+    }
+
     @Test
     void entitiesGoOnceTheRespawnIsProcessed() {
         spawn(2.5D);

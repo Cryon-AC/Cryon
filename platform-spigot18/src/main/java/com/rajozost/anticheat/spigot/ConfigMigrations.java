@@ -153,6 +153,16 @@ final class ConfigMigrations {
             {CheckType.AUTOCLICKER_C, "ban-weight", 15.0D},
             // CriticalsA and B removed 2026-12-24: BadPacketsL drops the hit instead.
             {CheckType.BADPACKETS_L, "mitigate", false},
+            // Alert only since 2026-12-23: the ban rules an old preset had written for them.
+            {CheckType.BLINK_G, "ban-vl", 20},
+            {CheckType.BLINK_G, "ban-weight", 15.0D},
+            {CheckType.PINGSPOOF_C, "ban-vl", 20},
+            {CheckType.PINGSPOOF_C, "ban-weight", 15.0D},
+            // 2026-12-25: exact rules of the sword block; most blocks of a crit fight prove nothing, so a failure stays.
+            {CheckType.KILLAURA_E, "decay", 0.05D},
+            {CheckType.AUTOBLOCK_A, "decay", 0.05D},
+            {CheckType.AUTOBLOCK_B, "decay", 0.05D},
+            {CheckType.BADPACKETS_G, "decay", 0.05D},
     };
 
     private ConfigMigrations() {

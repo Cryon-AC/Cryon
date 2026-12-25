@@ -79,8 +79,12 @@ public final class Session {
     private volatile long flightNanos = Long.MIN_VALUE;
     /** The check objects of this session by class ({@link #register}); written once at attach, read anywhere. */
     private final ConcurrentHashMap<Class<?>, Object> checks = new ConcurrentHashMap<>(64);
+    /** The checks of {@link #checks} the main thread asks for every tick. */
+    final DrainedChecks drained = new DrainedChecks();
     private final BlockSync blockSync = new BlockSync();
     private final CameraWatch camera = new CameraWatch();
+    /** The server's packets to this client that Cryon failed to read. */
+    final MissedPackets missed = new MissedPackets();
     private volatile long serverTeleportNanos = WallChecks.NEVER;
     private volatile long serverNewWorldNanos = WallChecks.NEVER;
     private final AtomicLong marks = new AtomicLong();
@@ -566,6 +570,7 @@ public final class Session {
     /** Keeps {@code check} without wiring it (fed by the platform itself, or wired through a gate). */
     <T> T keep(T check) {
         checks.put(check.getClass(), check);
+        drained.keep(check);
         return check;
     }
 

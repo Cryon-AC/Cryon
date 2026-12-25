@@ -1,7 +1,9 @@
 package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
+import com.rajozost.anticheat.geometry.LookVector;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -112,6 +114,32 @@ class MisplaceChecksTest {
         }
         System.out.printf("legit: %d block-hit points judged%n", hitPoints);
         assertTrue(hitPoints > 1000, "too few hit points judged: " + hitPoints);
+    }
+
+    /**
+     * MisplaceB judges on the reading the player's hits have narrowed to, so the client's own (sine table, and the
+     * previous yaw of a client without a mouse delay fix) must put every legitimate hit within reach.
+     */
+    @Test
+    void theClientsOwnReadingExplainsEveryHit() {
+        int[] hits = {0};
+        for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
+            int own = 1 << trig;
+            for (double[] net : NETWORK_PROFILES) {
+                VanillaCombatSimulation.Config cfg = config(net, 11 + trig);
+                cfg.trig = trig;
+                cfg.ticks = 6000;
+                PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                ctx.addAttackListener((p, a) -> {
+                    if (a.status == AttackResult.Status.OK) {
+                        hits[0]++;
+                        assertTrue((a.reachInterpretations & own) != 0, () -> net[0] + "/" + net[1] + " ms: " + a);
+                    }
+                });
+                new VanillaCombatSimulation(cfg).run(ctx);
+            }
+        }
+        assertTrue(hits[0] > 10_000, "hits " + hits[0]);
     }
 
     @Test

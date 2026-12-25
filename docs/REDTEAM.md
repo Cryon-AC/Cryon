@@ -11,7 +11,7 @@ its generator models, the setting that reaches it, and what catches the next ste
 ./gradlew :replay:redTeam -Dredteam.dir=... -Dredteam.update=true   # rewrite the baseline after an intended change
 ```
 
-Output: `replay/build/redteam/hulkort.md` (table, Danish) and `holes.tsv`. It runs every day on `main` in the
+Output: `replay/build/redteam/hulkort.md` (table, Danish) and `holes.tsv`. It runs three times a week on `main` in the
 private data repository, which holds the baseline, and by hand on a branch that changes the engine or a lag check
 (maintainers).
 

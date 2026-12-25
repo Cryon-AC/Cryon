@@ -7,6 +7,8 @@ public final class BoxList {
     private int size;
     /** Set when a box in the query could not be modelled exactly (an unknown block or shape). */
     private boolean uncertain;
+    /** {@link BlockShapes}' scratch for the boxes it adds here. */
+    final BlockShapes.Adder adder = new BlockShapes.Adder();
 
     public void clear() {
         size = 0;

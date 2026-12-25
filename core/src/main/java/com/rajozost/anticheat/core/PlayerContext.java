@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
+import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.PutBacks;
@@ -214,6 +215,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverHealth(long nanos, float health, int food) {
         hand.serverFood(food);
+        life.health(health, nanos);
         listeners.onHealth(health, food, nanos);
     }
 
@@ -269,6 +271,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         clientPackets++;
         clicks.onFlying();
+        life.moved();
         uses.onFlying(self, hasLook);
         boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround,
                 order.actionsThisTick() > 0 && !skipsTicks()
@@ -397,9 +400,25 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
     }
 
+    /**
+     * The client's packets may come without the movement packets that end their ticks (a 1.9+ player that the server
+     * killed a while ago), so nothing that counts per tick can judge them. They do nothing on the server.
+     */
+    private boolean ticksMissing(long nanos) {
+        return Protocols.translatorDropsDeadMoves(protocol, serverProtocol) && life.movesEnded(nanos);
+    }
+
+    /** {@link #ticksMissing}, and the client may not know that it is dead: it fights on. */
+    private boolean fightsOnDead(long nanos) {
+        return ticksMissing(nanos) && !certainlyDead();
+    }
+
     @Override
     public void clientAttack(long nanos, int entityId) {
         clientPackets++;
+        if (fightsOnDead(nanos)) {
+            return;
+        }
         attacks.onArrival(nanos);
         world.removedTarget(entityId, true, nanos);
         TrackedPlayer mob = mobs().size() > 0 ? mobs().get(entityId) : null;
@@ -433,6 +452,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientSwing(long nanos) {
         clientPackets++;
+        if (fightsOnDead(nanos)) {
+            return;
+        }
         boolean ofAttack = clicks.swing();
         charge.onSwing();
         order.action(ActionOrder.ORDER_SWING);
@@ -547,14 +569,17 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientEntityAction(long nanos, int action) {
         clientPackets++;
+        self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
+                ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
+        if (ticksMissing(nanos)) {
+            return;
+        }
         order.action(ActionOrder.ORDER_ENTITY_ACTION);
         if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING
                 || action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING) {
             order.entityAction();
             clicks.disarm();
         }
-        self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
-                ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
         if (action == ACTION_START_GLIDING && modernSelf != null) {
             modernSelf.onGlide(latency.sentSequence());
         }
@@ -604,7 +629,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             modernSelf.onAcked(latency.ackedSequence());
             turns.onAcked(latency.ackedSequence(), protocol);
         }
-        teleports.onAcked(latency.ackedSequence(), anomaly > 0);
+        teleports.onAcked(latency.ackedSequence(), anomaly > 0,
+                Protocols.translatorDropsDeadMoves(protocol, serverProtocol) && life.movesDropped());
         if (respawns.certainlyProcessed()) {
             respawnProcessed();
         }
@@ -913,7 +939,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
      * and handles the tick's packets after it ({@code PlayerControllerMP.updateController}), before the clicks: only
      * what was acknowledged by the previous tick-ending flying packet. Valid until the tick's flying packet is handled.
      */
-    long pickAcked() {
+    public long pickAcked() {
         return legacyClient() ? serverRotations.ackedAtLastTick() : latency.ackedSequence();
     }
 
@@ -937,6 +963,19 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
                                   int speedY, int speedZ) {
         world.spawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ,
                 spans.skipClockFloor());
+    }
+
+    @Override
+    public void serverSpawnHanging(long nanos, int entityId, int width, int height, int x, int y, int z, int facing) {
+        world.spawnHanging(nanos, entityId, width, height, x, y, z, facing);
+    }
+
+    @Override
+    public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+        // Not what a trace starts with (or'ed with CHUNK_ANSWERED): what it hangs there was written after the column.
+        if (kind == CHUNK_LOAD || kind == CHUNK_UNLOAD) {
+            world.hangings().onChunk(chunkX, chunkZ);
+        }
     }
 
     @Override
@@ -1475,6 +1514,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** The fireballs this client shows ({@link Fireballs}). */
     public Fireballs fireballs() {
         return world.fireballs();
+    }
+
+    /** Paintings and item frames of the client's world. */
+    public Hangings hangings() {
+        return world.hangings();
     }
 
     /** Mobs this client knows about (see {@link MobSizes}); separate from the players in {@link #entities()}. */

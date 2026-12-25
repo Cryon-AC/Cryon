@@ -23,10 +23,10 @@ import java.util.Iterator;
 import java.util.function.Supplier;
 
 /**
- * WallB and WallE: an attack through another player. 1.8.9's {@code getMouseOver} picks the entity whose box (grown by the
- * collision border) the look ray enters first; a player standing in front of the target takes every ray that would
- * reach the target behind it, so a vanilla client hits the one in front. A kill aura sends the attack for whatever it
- * targets.
+ * WallB and WallE: an attack through another player, a painting or an item frame. 1.8.9's {@code getMouseOver} picks
+ * the entity whose box (grown by the collision border) the look ray enters first; a player standing in front of the
+ * target takes every ray that would reach the target behind it, so a vanilla client hits the one in front, and so does
+ * a painting in a doorway. A kill aura sends the attack for whatever it targets.
  *
  * <p>An attack fails when, for every candidate box at which the client may have shown the target, every part of that
  * box is hidden behind one other player ({@link WallGeometry#prove} with that player's box as the cover). The cover
@@ -45,7 +45,7 @@ import java.util.function.Supplier;
  *   <li>when the attacker's eye may be inside any player's box: the client then starts over with the next box the ray
  *       meets ({@code d2 == 0}), which can be the target,</li>
  *   <li>when the platform reports a non-player entity near the eye ({@link Occluders#otherEntityNearEye}), for the
- *       same reason (mobs, armor stands, boats; packets do not tell their boxes),</li>
+ *       same reason (mobs, armor stands, boats; their boxes are not followed),</li>
  *   <li>players the client may not have, may have removed, or may show elsewhere: spawn not certainly processed, a
  *       destroy written, degraded tracking, possibly riding, or reported by the platform as dead, in spectator mode,
  *       sleeping or changed recently ({@link Occluders#unreliable}; the client does not ray-trace spectators and
@@ -75,14 +75,14 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         final long tick;
         /** A lower eye than the packets tell sees past the exact outcome's cover: what the blocks around it say counts. */
         final boolean lowerSees;
-        /** The exact outcome's cover is an end crystal. */
-        final boolean crystal;
+        /** What the exact outcome's cover is ({@link PlayerCovers#name}). */
+        final int kind;
         final double slack;
         final boolean maySwim;
         final long acked;
 
         Pending(AttackResult a, int exactOutcome, int outcome, double x, double y, double z, long tick,
-                boolean lowerSees, boolean crystal) {
+                boolean lowerSees, int kind) {
             this.targetId = a.targetId;
             this.exactOutcome = exactOutcome;
             this.outcome = outcome;
@@ -91,7 +91,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             this.z = z;
             this.tick = tick;
             this.lowerSees = lowerSees;
-            this.crystal = crystal;
+            this.kind = kind;
             this.slack = a.eyeSlack;
             this.maySwim = a.maySwim;
             this.acked = a.ackedSequenceAtArrival;
@@ -193,15 +193,15 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             int exact = hidden(player, a, 0.0D, targets);
             if (exact >= 0 && pending.size() < MAX_PENDING) {
                 pending.add(new Pending(a, exact, outcome, self.x(), self.y(), self.z(), self.tick(), lowerSees,
-                        covers.crystal(exact)));
+                        covers.kind(exact)));
                 return;
             }
         }
         if (ask) {
-            ask(0, a.targetId, outcome, covers.crystal(outcome), a.eyeX, a.eyeY, a.eyeZ, a.eyeSlack, a.maySwim,
+            ask(0, a.targetId, outcome, covers.kind(outcome), a.eyeX, a.eyeY, a.eyeZ, a.eyeSlack, a.maySwim,
                     a.ackedSequenceAtArrival);
         } else {
-            apply(player, s, a.targetId, outcome, covers.crystal(outcome));
+            apply(player, s, a.targetId, outcome, covers.kind(outcome));
         }
     }
 
@@ -221,7 +221,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
      * Failure of {@code check} (0 WallB, 1 WallE) with {@code cover} in between, from feet at {@code x, y, z}: counts once
      * the main thread has found room to stand there. One too many is neither a pass nor a failure.
      */
-    private void ask(int check, int targetId, int cover, boolean crystal, double x, double y, double z, double slack,
+    private void ask(int check, int targetId, int cover, int kind, double x, double y, double z, double slack,
                      boolean maySwim, long acked) {
         PoseClicks waiting = lower;
         if (waiting == null) {
@@ -232,7 +232,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             waiting.check[slot] = check;
             waiting.blockX[slot] = targetId;
             waiting.blockY[slot] = cover;
-            waiting.blockZ[slot] = crystal ? 1 : 0;
+            waiting.blockZ[slot] = kind;
             waiting.ask(slot);
         }
     }
@@ -263,16 +263,16 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         for (int k = waiting.take(); k >= 0; k = waiting.take()) {
             int targetId = waiting.blockX[k];
             int cover = waiting.blockY[k];
-            boolean crystal = waiting.blockZ[k] == 1;
+            int kind = waiting.blockZ[k];
             boolean aimed = waiting.check[k] == 1;
             CheckSettings s = settings(aimed ? CheckType.WALL_E : CheckType.WALL_B);
             if (waiting.possible(k) || !s.enabled) {
                 continue;
             }
             if (aimed) {
-                failAimed(player, s, targetId, cover, crystal);
+                failAimed(player, s, targetId, cover, kind);
             } else {
-                apply(player, s, targetId, cover, crystal);
+                apply(player, s, targetId, cover, kind);
             }
         }
     }
@@ -305,18 +305,18 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
                     stillHeld++;
                 }
                 if (still && p.lowerSees) {
-                    ask(0, p.targetId, p.exactOutcome, p.crystal, p.x, p.y, p.z, p.slack, p.maySwim, p.acked);
+                    ask(0, p.targetId, p.exactOutcome, p.kind, p.x, p.y, p.z, p.slack, p.maySwim, p.acked);
                 } else {
-                    apply(player, s, p.targetId, still ? p.exactOutcome : p.outcome, still && p.crystal);
+                    apply(player, s, p.targetId, still ? p.exactOutcome : p.outcome, still ? p.kind : 0);
                 }
             } else if (self.tick() - p.tick > MAX_HOLD_TICKS) {
                 it.remove();
-                apply(player, s, p.targetId, p.outcome, false);
+                apply(player, s, p.targetId, p.outcome, 0);
             }
         }
     }
 
-    private void apply(PlayerContext player, CheckSettings s, int targetId, int outcome, boolean crystal) {
+    private void apply(PlayerContext player, CheckSettings s, int targetId, int outcome, int kind) {
         if (outcome == EYE_INSIDE) {
             eyeInside++;
             return;
@@ -330,9 +330,8 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             return;
         }
         check.fail(player, s, sink, 1.0D, String.format(
-                "attack #%d through %s #%d: every line of sight enters that %s box first",
-                targetId, crystal ? "end crystal" : "player", outcome,
-                crystal ? "crystal's" : "player's"));
+                "attack #%d through %s #%d: every line of sight enters its box first",
+                targetId, PlayerCovers.name(kind), outcome));
     }
 
     /**
@@ -351,11 +350,11 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         if (outcome == PlayerCovers.NOT_AIMED) {
             return;
         }
-        boolean crystal = covers.crystal(outcome);
+        int kind = covers.kind(outcome);
         if (outcome >= 0 && lowerEye(a)
                 && (covers.hiddenBehind(player, a.targetId, eye, targets, occluders, true) != PASS
                 || looks.coveredAlong(covers, eye, targets, a.lookLimit() + AttackGeometry.NUMERIC_SLACK) < 0)) {
-            ask(1, a.targetId, outcome, crystal, a.eyeX, a.eyeY, a.eyeZ, a.eyeSlack, a.maySwim, a.ackedSequenceAtArrival);
+            ask(1, a.targetId, outcome, kind, a.eyeX, a.eyeY, a.eyeZ, a.eyeSlack, a.maySwim, a.ackedSequenceAtArrival);
             return;
         }
         if (outcome == PASS) {
@@ -363,15 +362,14 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             aimedCheck.pass(s);
             return;
         }
-        failAimed(player, s, a.targetId, outcome, crystal);
+        failAimed(player, s, a.targetId, outcome, kind);
     }
 
-    private void failAimed(PlayerContext player, CheckSettings s, int targetId, int outcome, boolean crystal) {
+    private void failAimed(PlayerContext player, CheckSettings s, int targetId, int outcome, int kind) {
         aimedJudged++;
         aimedCheck.fail(player, s, sink, 1.0D, String.format(
-                "attack #%d aimed through %s #%d: every look ray that reaches it enters that %s box first",
-                targetId, crystal ? "end crystal" : "player", outcome,
-                crystal ? "crystal's" : "player's"));
+                "attack #%d aimed through %s #%d: every look ray that reaches it enters that box first",
+                targetId, PlayerCovers.name(kind), outcome));
     }
 
     // ---- counters ---------------------------------------------------------------------------------------------------

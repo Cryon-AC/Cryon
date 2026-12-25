@@ -200,6 +200,7 @@ final class Keyframe {
                 w.serverAttachEntity(now, m.entityId(), 0);
             }
         });
+        ctx.hangings().writeSpawns(w, now);
     }
 
     /**

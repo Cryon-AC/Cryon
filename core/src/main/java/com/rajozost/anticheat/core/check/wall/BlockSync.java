@@ -331,9 +331,10 @@ public final class BlockSync {
     }
 
     /**
-     * Main thread: the server handles an activating click on this block now ({@code PlayerInteractEvent}, before it
-     * runs {@code onBlockActivated}): {@code priorState} is the state its world holds, the state the client held
-     * before its first activating click if nothing else changed the block since it settled. Only the first is kept.
+     * Main thread: the server handles a click on this block or the one above it now ({@code PlayerInteractEvent},
+     * before a plugin or {@code onBlockActivated} changes anything): {@code priorState} is the state its world holds
+     * (as {@link #clientState} takes it), the state the client held before its first click if nothing else changed the
+     * block since it settled. Only the first is kept.
      */
     public synchronized void activationSeen(int x, int y, int z, int priorState) {
         BlockRecord b = records.get(x, y, z);
@@ -419,6 +420,15 @@ public final class BlockSync {
          * True if the block changed in the last {@link #WINDOW_NANOS} by anything else than the click's own placement.
          */
         boolean changed(int x, int y, int z);
+
+        /**
+         * True if the world changed the block, with or without an event, and may not have sent it to anyone when a click
+         * waiting for this drain was made: the client may have held the block before (a trapdoor whose support is gone
+         * breaks on the server while the client clicks it).
+         */
+        default boolean unsent(int x, int y, int z) {
+            return false;
+        }
     }
 
     /** True if clicks wait for {@link #drainClickTargets}. */
@@ -430,7 +440,7 @@ public final class BlockSync {
      * Main thread: for every click {@link #clickTarget} kept, the state the client held at the clicked block, if it is
      * still certain: no packet, dig or other click changed the block since except the click itself and the server's
      * echo of the same state (or, after the server placed a block into the clicked one, the state it replaced), no
-     * block event ({@code changes}), no ghost, and the world ({@code world}) loaded there.
+     * block event or unsent change ({@code changes}), no ghost, and the world ({@code world}) loaded there.
      */
     public void drainClickTargets(WorldStates world, MainThreadChanges changes, ClickJudge judge) {
         int n;
@@ -659,6 +669,26 @@ public final class BlockSync {
             return world;
         }
         return unsettled.state(b, world, startBreaks, ackedSequence, now, tickNanos);
+    }
+
+    /**
+     * True if {@link #clientState} certainly answers the world's own state, untimed, for every block from
+     * {@code x0, y0, z0} to {@code x1, y1, z1}, and {@link #column} {@link #COLUMN_LOADED}: one question (and one lock)
+     * instead of one per block.
+     */
+    public synchronized boolean untouched(int x0, int y0, int z0, int x1, int y1, int z1, long ackedSequence,
+            long now) {
+        if (!ghosts.none() || records.lost(ackedSequence, now)) {
+            return false;
+        }
+        for (int cx = x0 >> 4; cx <= x1 >> 4; cx++) {
+            for (int cz = z0 >> 4; cz <= z1 >> 4; cz++) {
+                if (!chunks.has(cx << 4, cz << 4, ackedSequence)) {
+                    return false;
+                }
+            }
+        }
+        return records.settledIn(x0, y0, z0, x1, y1, z1, ackedSequence, now);
     }
 
     /**

@@ -143,7 +143,7 @@ final class WallService implements Listener {
         }
         Player attacker = (Player) event.getDamager();
         Session session = sessions.get(attacker.getUniqueId());
-        WallChecks checks = session == null ? null : session.check(WallChecks.class);
+        WallChecks checks = session == null ? null : session.drained.walls;
         if (checks == null || !session.fullChecks()) {
             return;
         }
@@ -235,7 +235,7 @@ final class WallService implements Listener {
                 Player online = tickPlayers[i];
                 tickSessions[i] = null;
                 tickPlayers[i] = null;
-                if (online != null && session.check(PredictionChecks.class) != null) {
+                if (online != null && session.drained.prediction != null) {
                     try {
                         // After the drains: this tick's movement failures are known before the safe position may
                         // move on.
@@ -278,8 +278,8 @@ final class WallService implements Listener {
                 session.sentMarks = sentMarks.of(session.packets.eventLoop());
             }
             session.blockSync().reconcile(worldStates);
-            ScaffoldChecks scaffold = session.check(ScaffoldChecks.class);
-            NukerChecks nuker = session.check(NukerChecks.class);
+            ScaffoldChecks scaffold = session.drained.scaffold;
+            NukerChecks nuker = session.drained.nuker;
             if ((scaffold != null || nuker != null) && session.blockSync().hasClickTargets()) {
                 clickDrain.use(session, online, scaffold, nuker, now);
                 session.blockSync().drainClickTargets(worldStates, clickDrain, clickDrain);
@@ -289,10 +289,10 @@ final class WallService implements Listener {
             // The client keeps flying until it has processed the abilities change: see BukkitMotionView.
             session.markFlight(now);
         }
-        if (session.check(EntityWallChecks.class) != null && online != null) {
+        if (session.drained.entityWalls != null && online != null) {
             obstacles.scanAround(session, online, now);
         }
-        if (online != null && online.isSleeping() && session.check(PhaseChecks.class) != null) {
+        if (online != null && online.isSleeping() && session.drained.phase != null) {
             session.markBed(now);
         }
         return online;
@@ -333,7 +333,7 @@ final class WallService implements Listener {
                 Perf.detail(perf, CombatChecks.class, System.nanoTime() - p0);
             }
         }
-        ScaffoldChecks scaffold = session.check(ScaffoldChecks.class);
+        ScaffoldChecks scaffold = session.drained.scaffold;
         if (scaffold != null && scaffold.hasQueued()) {
             // The same for its block clicks.
             long p0 = perf == null ? 0L : System.nanoTime();
@@ -343,7 +343,7 @@ final class WallService implements Listener {
                 Perf.detail(perf, ScaffoldChecks.class, System.nanoTime() - p0);
             }
         }
-        EntityWallChecks entityWalls = session.check(EntityWallChecks.class);
+        EntityWallChecks entityWalls = session.drained.entityWalls;
         if (entityWalls != null && entityWalls.hasQueued()) {
             // And for its attacks that a lower eye sees past another player.
             long p0 = perf == null ? 0L : System.nanoTime();
@@ -357,7 +357,7 @@ final class WallService implements Listener {
 
     private void drainPhase(Lane lane, Session session, Player online, long now,
                             ConcurrentHashMap<Class<?>, LongAdder[]> perf) {
-        PhaseChecks phase = session.check(PhaseChecks.class);
+        PhaseChecks phase = session.drained.phase;
         if (phase != null && phase.hasQueued()) {
             long bed = session.bedNanos();
             boolean frozen = online == null || (bed != Long.MIN_VALUE && now - bed < BED_GRACE_NANOS);
@@ -399,7 +399,7 @@ final class WallService implements Listener {
 
     private void drainPrediction(Lane lane, Session session, Player online, long now,
                                  ConcurrentHashMap<Class<?>, LongAdder[]> perf) {
-        PredictionChecks prediction = session.check(PredictionChecks.class);
+        PredictionChecks prediction = session.drained.prediction;
         if (prediction != null && prediction.hasQueued()) {
             session.blockSync().legacyClient(session.context().legacyClient());
             session.blockSync().predicts(Protocols.putsBack(session.protocol()), session.versionMisjudged());
@@ -414,8 +414,8 @@ final class WallService implements Listener {
 
     private void drainWalls(Lane lane, Session session, Player online, long now,
                             ConcurrentHashMap<Class<?>, LongAdder[]> perf) {
-        WallChecks checks = session.check(WallChecks.class);
-        InteractChecks interact = session.check(InteractChecks.class);
+        WallChecks checks = session.drained.walls;
+        InteractChecks interact = session.drained.interact;
         boolean walls = checks != null && checks.hasQueued();
         boolean uses = interact != null && interact.hasQueued();
         if (!walls && !uses) {
@@ -467,6 +467,11 @@ final class WallService implements Listener {
         @Override
         public boolean changed(int x, int y, int z) {
             return recent.changedByOther(player.getWorld(), x, y, z, now, player.getUniqueId());
+        }
+
+        @Override
+        public boolean unsent(int x, int y, int z) {
+            return recent.unsentLately(x, y, z);
         }
 
         @Override

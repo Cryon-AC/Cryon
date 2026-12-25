@@ -557,6 +557,38 @@ class BadPacketsChecksTest {
         assertEquals(0, checks.failures(CheckType.BADPACKETS_G));
     }
 
+    /** A block that begins while the durability packet of the last hit is on its way ends with that packet. */
+    @Test
+    void blockBehindASlotPacketIsJudgedByGUntilTheClientHasIt() {
+        player.clientHeldItemChange(0, 0);
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        tick(true, true, 0F, 0F);
+        player.serverTransaction(0, 0, (short) -7, false);
+        player.serverSetSlot(0, 0, 36);
+        block();
+        player.clientEntityAction(0, ConnectionEvents.ACTION_STOP_SPRINTING);
+        tick(true, false, 0F, 0F);
+        assertEquals(1, checks.judged(CheckType.BADPACKETS_G));
+        // The packet arrives: the block ends without a release, and the sprint starts again.
+        player.serverTransaction(0, 0, (short) -8, false);
+        player.clientTransaction(0, 0, (short) -7, true);
+        player.clientTransaction(0, 0, (short) -8, true);
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        tick(true, false, 0F, 0F);
+        tick(true, false, 0F, 0F);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_G));
+        // The same with the sprint back before the packet: the release is missing.
+        player.serverTransaction(0, 0, (short) -9, false);
+        player.serverSetSlot(0, 0, 36);
+        block();
+        player.clientEntityAction(0, ConnectionEvents.ACTION_STOP_SPRINTING);
+        tick(true, false, 0F, 0F);
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        tick(true, false, 0F, 0F);
+        tick(true, false, 0F, 0F);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_G));
+    }
+
     @Test
     void sprintKeptWhileBlockingFailsGOncePerBlock() {
         player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);

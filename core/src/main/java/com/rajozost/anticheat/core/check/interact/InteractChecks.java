@@ -148,7 +148,7 @@ public final class InteractChecks extends ClickFamily
     /** InteractB: the lower pose from whose eye nothing covers the target ({@link SwimPose#OWN}: none). */
     private final int[] coverPose = new int[MAX_PENDING];
     private final int[] coverOutcome = new int[MAX_PENDING];
-    private final boolean[] coverCrystal = new boolean[MAX_PENDING];
+    private final int[] coverKind = new int[MAX_PENDING];
     private final long[] acked = new long[MAX_PENDING];
     private final long[] arrival = new long[MAX_PENDING];
     private final Aabb cell = new Aabb();
@@ -272,7 +272,7 @@ public final class InteractChecks extends ClickFamily
             covers.setBorder(Protocols.pickBorder(player.protocol()));
             covers.setCrystalsOnly(player.spans().tickGapAt(pendingNanos) != 0);
             coverOutcome[i] = covers.hiddenBehind(player, -1, eyes[i], oneTarget, occluders, false);
-            coverCrystal[i] = coverOutcome[i] >= 0 && covers.crystal(coverOutcome[i]);
+            coverKind[i] = coverOutcome[i] >= 0 ? covers.kind(coverOutcome[i]) : 0;
             coverPose[i] = coverOutcome[i] >= 0 ? uncovered(player, i) : SwimPose.OWN;
         } else {
             coverOutcome[i] = PlayerCovers.SKIP;
@@ -442,9 +442,9 @@ public final class InteractChecks extends ClickFamily
             return;
         }
         fail(player, i, playerCheck, s, coverPose[i], 1.0D, String.format(
-                "%s %d,%d,%d through %s #%d: every line of sight enters that %s box first",
-                dig ? "dug" : "clicked", blockX[i], blockY[i], blockZ[i], coverCrystal[i] ? "end crystal" : "player",
-                outcome, coverCrystal[i] ? "crystal's" : "player's"));
+                "%s %d,%d,%d through %s #%d: every line of sight enters its box first",
+                dig ? "dug" : "clicked", blockX[i], blockY[i], blockZ[i],
+                PlayerCovers.name(coverKind[i]), outcome));
     }
 
     /**

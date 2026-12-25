@@ -755,6 +755,81 @@ class BlockSyncTest {
         assertEquals(0, judged.size());
     }
 
+    /** Everything in {@code gone} was changed by the server and maybe not sent when the click was made. */
+    private void drainClicksUnsent(long gone) {
+        sync.drainClickTargets((x, y, z) -> world.getOrDefault(k(x, y, z), 0), new BlockSync.MainThreadChanges() {
+            @Override
+            public boolean changed(int x, int y, int z) {
+                return false;
+            }
+
+            @Override
+            public boolean unsent(int x, int y, int z) {
+                return k(x, y, z) == gone;
+            }
+        }, (x, y, z, s) -> judged.add(new int[] {x, y, z, s}));
+    }
+
+    @Test
+    void aBlockTheServerBrokeAsTheClientClickedItIsNotJudged() {
+        // A trapdoor without the block it hangs on: the click makes the server break it, with no block event, and the
+        // answer to the click already says air.
+        sync.chunkLoaded(0, 0, 4, 0);
+        inertClick(3, 64, 5, 9, LATER, 5);
+        sync.blockSent(3, 64, 5, 0, 9, LATER + 1, 5);
+        drainClicksUnsent(k(3, 64, 5));
+        assertEquals(0, judged.size());
+        // Air beside it that the server did not change is still judged.
+        inertClick(8, 64, 5, 10, LATER, 5);
+        drainClicksUnsent(k(3, 64, 5));
+        assertEquals(1, judged.size());
+        assertEquals(0, judged.get(0)[3]);
+    }
+
+    @Test
+    void aLiquidThePlacementReplacedIsReportedThoughThePlacedBlockIsUnsent() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        world.put(k(3, 64, 5), 1 << 4);
+        placeClick(3, 64, 5, 9, LATER, 5);
+        sync.placeConfirmed(3, 64, 5, false, 9 << 4);
+        drainClicksUnsent(k(3, 64, 5));
+        assertEquals(1, judged.size());
+        assertEquals(9 << 4, judged.get(0)[3]);
+    }
+
+    @Test
+    void aDigAtABlockTheServerBrokeAndHadNotSentIsNotJudged() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        int[] dug = {0};
+        BlockSync.ClickJudge judge = new BlockSync.ClickJudge() {
+            @Override
+            public void clicked(int x, int y, int z, int state) {
+            }
+
+            @Override
+            public void dug(int x, int y, int z, int state, boolean finish) {
+                dug[0]++;
+            }
+        };
+        for (int x = 3; x <= 4; x++) {
+            boolean unsent = x == 3;
+            sync.digTarget(x, 64, 5, false, 0, LATER, 5);
+            sync.blockDug(x, 64, 5, false, true, 0, 9, LATER, 5);
+            sync.drainClickTargets((a, b, c) -> 0, new BlockSync.MainThreadChanges() {
+                @Override
+                public boolean changed(int a, int b, int c) {
+                    return false;
+                }
+
+                @Override
+                public boolean unsent(int a, int b, int c) {
+                    return unsent;
+                }
+            }, judge);
+            assertEquals(unsent ? 0 : 1, dug[0]);
+        }
+    }
+
     @Test
     void aLiquidThePlacementReplacedIsReported() {
         sync.chunkLoaded(0, 0, 4, 0);
@@ -1508,5 +1583,24 @@ class BlockSyncTest {
         // Another player's change after clicks that set nothing: still the old state until the client handled it.
         sync.blockClicked(4, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
         assertEquals(0, sync.otherChange(4, 64, 5, 0, STONE, LATER + 1, 7, LATER + S));
+    }
+
+    /** A plugin opens an iron door or trapdoor on the click, a tick after the server sent the clicked half back shut. */
+    @Test
+    void anIronDoorAPluginOpensLateIsShutUntilTheChangeIsSent() {
+        for (int shut : new int[] {71 << 4 | 1, 167 << 4 | 1}) {
+            int open = shut | 4;
+            BlockSync sync = new BlockSync();
+            sync.chunkLoaded(0, 0, 1, 0);
+            sync.blockClicked(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 6);
+            sync.activationSeen(3, 64, 5, shut);
+            assertEquals(shut, sync.clientState(3, 64, 5, open, null, 7, LATER + 1, LATER - 1));
+            sync.blockSent(3, 64, 5, shut, 8, LATER + S / 20, 7);
+            assertEquals(shut, sync.clientState(3, 64, 5, open, null, 9, LATER + S / 10, LATER + S / 10));
+            sync.blockSent(3, 64, 5, open, 10, LATER + S / 10, 9);
+            assertEquals(BlockStates.either(shut, open),
+                    sync.clientState(3, 64, 5, open, null, 10, LATER + S / 5, LATER + S / 5));
+            assertEquals(open, sync.clientState(3, 64, 5, open, null, 11, LATER + S / 5, LATER + S / 5));
+        }
     }
 }

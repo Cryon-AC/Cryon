@@ -465,6 +465,34 @@ public final class Cheats {
         };
     }
 
+    /** KillAura through a painting: aims at the player behind it and hits, 5 times a second. */
+    public static Bot.Script paintingAura(String target) {
+        return new Bot.Script() {
+            private Aim aim;
+            private int t;
+
+            @Override
+            public void start(Bot b) {
+                aim = new Aim(b.random);
+            }
+
+            @Override
+            public void tick(Bot b) {
+                b.forward = 0;
+                b.strafe = 0;
+                RemotePlayer r = b.player(target);
+                if (r == null) {
+                    return;
+                }
+                aim.toward(b, r.x, r.y + 1.2D, r.z);
+                if (t++ % 4 == 3) {
+                    b.swing();
+                    b.attack(r);
+                }
+            }
+        };
+    }
+
     /** KillAura: hits both named players in the same tick without turning to either, 3 times a second. */
     public static Bot.Script multiAura(String a, String c) {
         return new Bot.Script() {

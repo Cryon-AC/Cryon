@@ -89,6 +89,8 @@ one that a block was placed over).
   TimerA judges those the task cannot have written (`IdlePacketListener`); every other Timer, Blink, TickBase, KillAura,
   BadPackets, PacketOrder and FastPlace verdict is the same with and without them (`IdlePacketTest`, four releases). A
   teleport answer is the first clock anchor of a session (`SkippedTicks.answered`).
+- **Dead players** (until the respawn, every 1.9+ release on a 1.8 server): ViaVersion drops their movement packets after
+  the first 20, answers to teleports too, but passes every other packet on (`docs/checks/badpackets.md`, BadPacketsM).
 - **1.21.2+ end every tick** with `CLIENT_TICK_END` (`Minecraft.tick`, after the level tick). ViaVersion 5.13.0
   (2026-12-11, #5108, `MovementTracker.endClientTick`) turns it into a status-only flying packet when the tick sent no
   movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+ from then on). One flying packet per

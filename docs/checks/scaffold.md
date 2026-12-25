@@ -212,8 +212,11 @@ returns at `Blocks.AIR`), so an air click leaves the world as it was.
 **Legit cases ruled out.** A click on the client's own block that the server refused (placed in the previous tick,
 the air echo not processed yet): the block was marked by that placement, so it is not settled. Another player
 breaking the clicked block in the same tick: a block event. Ghost blocks a plugin sent with `sendBlockChange`: ghosts.
-Not covered: a plugin that sets a block to air without an event (TNT-run style) within the ~50 ms between the
-click's arrival and the server tick; one such click is one unconfirmed failure.
+A block the server changed without an event and had not sent when the click was made (`RecentChanges.unsentLately`: the
+unsent blocks of this drain and the last): a trapdoor placed without the block it hangs on breaks on the server when it
+is clicked (found on a server, 2026-12-25), and the answer to the click already says air. NukerB skips those too. Air the
+server did not change is still judged. Not covered: a block set to air by another plugin's task that runs after this
+tick's drain and is sent in the same tick; one such click is one unconfirmed failure.
 
 **Measured.** All traces with blocks (corpus, archive, project folder): 192 block clicks whose block was known and untouched for 3 s (traces in both the corpus and the project folder count twice), 0 on air or a liquid. No
 AirPlace/LiquidPlace trace. Unit tests: `BlockSyncTest` (air with a sword and a block, a block, the own refused

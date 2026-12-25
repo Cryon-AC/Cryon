@@ -36,7 +36,7 @@ final class ProfileCommand {
      */
     void profile(CommandSender sender, String[] args) {
         if (args.length < 2) {
-            sender.sendMessage(ChatColor.WHITE + "/ac profile <player>");
+            sender.sendMessage(ChatColor.WHITE + "/cryon profile <player>");
             return;
         }
         String query = args[1];

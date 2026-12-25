@@ -139,9 +139,11 @@ and closed source: ideas only, own implementation from the 1.8.9 client code).
 | BadPacketsH | an attack, arm swing, `C07 START_DESTROY_BLOCK` or `C08` while a window is proven open | `displayGuiScreen` calls `KeyBinding.unPressAllKeys()` and mouse input goes to the screen until `closeScreen` sends `C0D` |
 
 BadPacketsG judges swords only: a bow is drawn only when the client has arrows, and an arrow pickup may reach the
-client after the server. Not judged while riding (no 0.2 scaling there), and a block whose `C08` was sent before the
-client processed a server packet that ends it (slot set, `S09`, respawn) does not count. One failure per block, so a
-NoSlow that keeps sprint fails once per block-hit.
+client after the server. Not judged while riding (no 0.2 scaling there). A block whose `C08` was sent before the client
+processed a server packet that ends it (slot set, `S09`, respawn) counts until the client answered the transaction before
+that packet (`SureUse`, 2026-12-25; it did not count at all before). One failure per block, so a NoSlow that keeps sprint
+fails once per block-hit, and so does NoItemRelease, whose sprint starts again when the key is up. A failure weighs 2, a
+judged tick removes 0.0005 (until 2026-12-25 0.05), threshold 2.5: the second one is confirmed.
 
 BadPacketsH: the window is open from `C16` (own inventory) or the first click in it, and closed by `C0D`, `S2E` or a
 respawn. A click sent before the client processed the server's `S2E` (still in flight) does not prove the window:
@@ -297,6 +299,24 @@ the terrain downloads (a new player in an unloaded chunk falls 0.098 per tick), 
 ignored at the next transaction. Now a `C06` that is exactly the pending head's answer (position and rotation) answers
 the head first; a late answer is only taken when it is not also that. No grace: an ignored teleport still fails at the
 first transaction after it.
+
+### Answers of a dead 1.9+ player (2026-12-24)
+
+Seen in the extended live test: a legit 1.9+ player that died on a slow line and lay dead for some seconds failed
+`BadPacketsM` at the respawn, once per teleport. ViaVersion passes on 20 movement packets of a dead player, the ones it
+makes up for idle ticks among them, and drops the rest until the respawn (`MovementTracker.countMovement`), answers to
+teleports too, but not transactions. The server repeats an unanswered teleport, so one death could fail many times. For
+a 1.9+ client on a 1.8 server, teleports passed by from the death until the first movement packet after the respawn no
+longer count (`LifeState.movesDropped`); a dead player's movement does nothing on the server. 1.8.9 clients have no
+translator between and are judged as before. Reproduced with ten bots at 150 ms that were killed while chunks loaded:
+up to 147 failures per bot before, 0 after.
+
+The same drop hits a player that fights on because a stalled line has not told it of its death: its hits, swings and
+sprint packets still come, with no movement packet between them, and failed `KillAuraA`, `HitboxA`, `ReachA`,
+`BadPacketsF` and `BadPacketsK`. From half a second after the death (ViaVersion's 20 packets last longer) until the
+respawn, a 1.9+ client's sprint packets are not counted per tick, and until it has heard of its death its hits and swings
+are not judged (`PlayerContext.ticksMissing`); the server ignores a dead player's packets. A hit after it answered the
+death still fails.
 
 1.7.10 clients (ViaRewind) answer with the `S08`'s raw rotation and onGround and a rounded y (`docs/CLIENT-1.7.md`);
 they are now matched exactly too.

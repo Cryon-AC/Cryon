@@ -51,7 +51,7 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 ```
 - `P/ViaInputTap`: Netty-handler lige foran ViaVersions `via-decoder` (kun Via på serveren, 1.21.2+): læser
   `PLAYER_INPUT` (taster), før Via smider den væk → `Session.clientInput`; ser to bytes pr. frame, sender alle videre.
-- `C/ConnectionEvents`: pakke-kontrakten. `client*` = inbound, `server*` = outbound, `trace*` = kun til traces.
+- `C/ConnectionEvents`: pakke-kontrakten. `client*` = inbound, `server*` = outbound, `trace*` = kun til traces (`traceChunk` også til `Hangings`).
   Positioner i fixed-point (1/32; moderne servere: `serverEntitySpawn/Delta/Position`). `nanos` = `System.nanoTime()` ved læsning/skrivning. Alt, et check skal bruge,
   skal komme ind her (samme kontrakt optages og afspilles). Nye metoder: `default` + ny record i trace-formatet.
 - Single writer: alle `ConnectionEvents`-kald på forbindelsens netty-tråd i wire-rækkefølge. Andre tråde må kun læse
@@ -66,7 +66,7 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 - `P/CheckService` samler det om checks, én klasse pr. ansvar: `CheckRegistry` (hvilke checks en klient får),
   `RuleSettings` (`checks:` og ban-regler), `ServerSettings` (resten af config.yml), `ConfigFile` (læs/gem),
   `ConfigMigrations` (engangsskift, `RETIRED_DEFAULTS`),
-  `HitMitigation` (droppede slag), `Punisher` (setback, slag, auto-ban, `VIA_FLAG_ONLY`), `Alerts`, `ViolationLog`.
+  `HitMitigation` (droppede slag), `Punisher` (setback, slag, auto-ban, `VIA_FLAG_ONLY`), `Alerts` (teksten: `AlertText`), `ViolationLog`.
 - `com.rajozost.anticheat.api`: det eneste, andre plugins må bruge; navne og betydning ændres aldrig. `P/ApiService` svarer,
   `P/ApiEvents` kalder events (main-tråd), `C/check/Exemptions` slår en spillers checks fra for en stund.
 - `P/WallService` kører drains; `Setbacks` sætter tilbage, `BlockChangeListener` (blok-events → `RecentChanges`,
@@ -75,15 +75,16 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   droppede slag), `packets` (`OwnPackets`: transaktioner, probes), `recorders` (`SessionRecorders`: trace, replay).
 - `/cryon`: `Diagnostics` finder kommandoen, én `P/<Navn>Command` svarer; navne og hjælp i `StaffCommands`, tab i `StaffTabs`.
 - Menuen (`P/menu/`): `CheckMenu` (åbner sider, fordeler klik), én klasse pr. side (`CheckPages`, `BulkPage`,
-  `SettingsPages`, `ShieldPage`, `PlayerPages`), `MenuItems` (udseende), `MenuTexts`, `Category` (fliser).
-- `Session.check(XChecks.class)` henter en sessions check-instans (null hvis ikke registreret).
+  `SettingsPages`, `ShieldPage`), `MenuItems` (udseende), `MenuTexts`, `Category` (fliser).
+- `Session.check(XChecks.class)` henter en sessions check-instans (null hvis ikke registreret);
+  main-trådens checks pr. tick står som felter i `Session.drained` (`DrainedChecks`).
 
 ## PlayerContext (`C/PlayerContext.java`)
 Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`: hver pakke fordeles til de dele, den angår, og videre
 til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele (alle `final`, én pr. kontekst):
 | Felt | Klasse | Indhold |
 |---|---|---|
-| `latency` | `C/latency/LatencyTracker` | Transaction/KeepAlive-ping, acked sekvens, jitter (`CalmJitter`, `KernelRto`). |
+| `latency` | `C/latency/LatencyTracker` | Transaction/KeepAlive-ping, acked sekvens, jitter (`CalmJitter`, `KernelRto`). Vanillas langsomme timer efter et frys: `FreezeDip`. |
 | `self` | `C/self/SelfState` | Egen position, rotation, onGround, sprint/sneak. |
 | `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |
@@ -97,7 +98,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `uses` | `C/UseTicks` | Flying-pakker for item-brug (1.17+). |
 | `order` | `C/ActionOrder` | Pakkeordenen i et tick (`ORDER_*`), handlinger som død eller med åben skærm. |
 | `abilities`, `camera`, `fireballHits` | `C/Abilities`, `CameraView`, `FireballHits` | Må flyve; ser gennem anden entity; tickets slag på ildkugler. |
-| `world` | `C/EntityUpdates` | Serverens pakker om andre entities → trackerne `entities`, `mobs`, `fireballs`, `riding`. |
+| `world` | `C/EntityUpdates` | Serverens pakker om andre entities → trackerne `entities`, `mobs`, `fireballs`, `riding`, `hangings` (malerier og item frames: `C/tracking/Hangings`). |
 | `respawns` | `C/RespawnState` | S07 undervejs, og om klienten stadig indlæser verdenen. |
 | `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. Angriberens øje, look og rækkevidde: `Attacker`; tilbageholdte svar: `HeldAnswers`; højreklik med trefpunkt: `HitPointQueue`; grænser ved ankomst: `PickBounds`. |
 | `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |
@@ -150,7 +151,9 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
      alle listener-lister, klassen implementerer, i kaldsrækkefølge.
   4. Ny familie: med i præcis ét `Check` (et enkelt ID der vinder over sin families; `CheckTest` kræver det) + rækken i
      `docs/CHECKS.md`. Flise i `P/menu/Category`.
-  5. `docs/checks/<familie>.md` (målte resultater, kendte falske positiver, kørte legit-traces med ping/jitter/loss)
+  5. Linje i `platform-spigot18/src/main/resources/flags.properties`: navn og sætning til chatten i helt almindelige ord
+     (`FlagTextsTest` kræver den). Tal i chatten: `P/FlagNumber`, der læser reglens `detail`.
+  6. `docs/checks/<familie>.md` (målte resultater, kendte falske positiver, kørte legit-traces med ping/jitter/loss)
      + `STATUS.md`.
 - Nye checks: kun flag/log (alert + `violations.log`), ingen kick/ban. `punishment` er ikke aktiv.
 
