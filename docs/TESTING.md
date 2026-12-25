@@ -1,7 +1,7 @@
 # Tests and tools
 
-Run only the tests your change touches; CI runs the rest. `build.yml` runs on every PR, `daily.yml` and the red team once
-a day ([AGENTS.md](../AGENTS.md), "Daily checks"). JUnit 5; coverage: `./gradlew test jacocoReport` →
+Run only the tests your change touches; CI runs the rest. `build.yml` runs on every PR, `daily.yml` once a day
+and the red team three times a week ([AGENTS.md](../AGENTS.md), "Daily checks"). JUnit 5; coverage: `./gradlew test jacocoReport` →
 `build/reports/jacoco/`.
 
 | Test | Command | What it holds | Details |
@@ -12,7 +12,7 @@ a day ([AGENTS.md](../AGENTS.md), "Daily checks"). JUnit 5; coverage: `./gradlew
 | `HumanModelTest` | `:replay:test --tests '*HumanModelTest*'` | Legit hands and clicks fitted per trace; refit with `HumanFitTool` | [HUMAN-MODEL.md](HUMAN-MODEL.md) |
 | Packet fuzzer | `:replay:fuzz` (24 seeds in `:replay:test`) | Vanilla streams flag nothing, chaos throws nothing, bounded memory. One seed: `-Dfuzz.seed=<n>`, trace in `replay/build/fuzz/` | [FUZZ.md](FUZZ.md) |
 | Grim benchmark | `:replay:grimBenchmark` | We catch at least what Grim catches. Update: `-Dgrim.update=true` | [GRIM-BENCHMARK.md](GRIM-BENCHMARK.md) |
-| Red team (daily) | `:replay:redTeam` | No check gets weaker | [REDTEAM.md](REDTEAM.md) |
+| Red team (three times a week) | `:replay:redTeam` | No check gets weaker | [REDTEAM.md](REDTEAM.md) |
 | JMH budget (daily) | `:replay:jmhBudget` | Time and allocation per tick within 10 % of the base. A new check class also goes in `BenchSession` | [PERFORMANCE.md](PERFORMANCE.md) |
 | `PerfGuardTest`, `ServerLoadTest` | `SERVER_LOAD=1 ./gradlew :replay:test --tests '*ServerLoadTest*'` | 200 players: CPU per tick, allocation, heap | [PERFORMANCE.md](PERFORMANCE.md) |
 | Live test (1.9+ and modern: daily) | `LIVE_TEST=1 ./gradlew :live-test:test [-Dlive.scenario=...]` | A real server with scripted bots: legit 0 flags, every cheat caught. Known false flags: `LiveServerTest.KNOWN` | [LIVE-TEST.md](LIVE-TEST.md) |

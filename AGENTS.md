@@ -102,19 +102,19 @@ Handoff
 ### Daily checks
 
 `build.yml` runs on every PR. The slow checks run once a day on `main`: `daily.yml` here (JMH budget, live test with 1.9+
-clients and a modern server) and the red team in the private repository. The day's test build is one that passed
-`daily.yml`, unless that has failed for two days. A failure opens an issue in its repository: fix or revert before other
-work. Start them by hand on your branch before merging:
+clients and a modern server). The red team runs three times a week in the private repository, which has few CI minutes.
+The day's test build is one that passed `daily.yml`, unless that has failed for two days. A failure opens an issue in its
+repository: fix or revert before other work. Run them on your branch before merging:
 
 | The PR changes | Run |
 |---|---|
-| the engine, lag, combat or PredictionA checks, the simulator | red team (team-1 can start it) |
+| the engine, lag, combat or PredictionA checks, the simulator | red team, locally (team-1 has its baseline and can run it) |
 | the packet path, entity tracking, a check's per-tick code | Daily checks with `jobs: jmh` |
 | 1.9+ clients, `ModernEngine`, Via | Daily checks with `jobs: live` |
 
 ```
 gh api -X POST repos/cryon-ac/cryon/actions/workflows/daily.yml/dispatches -f ref=<branch> -f 'inputs[jobs]=jmh'
-gh api -X POST repos/cryon-ac/cryon-data/actions/workflows/red-team.yml/dispatches -f ref=main -f 'inputs[ref]=<branch>'
+./gradlew :replay:redTeam :replay:grimBenchmark --continue -Dredteam.dir=<redteam folder of the private repository>
 ```
 
 ### Needs `human:approval`
