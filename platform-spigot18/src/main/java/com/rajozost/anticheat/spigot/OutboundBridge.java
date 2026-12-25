@@ -576,9 +576,9 @@ final class OutboundBridge implements PacketListener {
 
     /**
      * 1.8 {@code S0E}: var-int entity id, byte type, int x, y, z (1/32), two angle bytes, int data, and the speed as
-     * three shorts if data is above 0. Reported, and then true: a fireball (AntiFireball) and, with {@code crystals}, an
-     * end crystal (Reach/Hitbox judge a 1.9+ client's hits on it) and an item frame (WallB, WallE). Read without moving the reader index and without
-     * allocating: dropped items and arrows come here too.
+     * three shorts if data is above 0. Reported, and then true: a fireball (AntiFireball), an item frame (WallB, WallE)
+     * and, with {@code crystals}, an end crystal (Reach/Hitbox judge a 1.9+ client's hits on it). Read without moving
+     * the reader index and without allocating: dropped items and arrows come here too.
      */
     static boolean spawnObject(ByteBuf buf, boolean crystals, ConnectionEvents sink, long now) {
         int at = buf.readerIndex();

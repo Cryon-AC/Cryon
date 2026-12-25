@@ -23,10 +23,10 @@ import java.util.Iterator;
 import java.util.function.Supplier;
 
 /**
- * WallB and WallE: an attack through another player, a painting or an item frame. 1.8.9's {@code getMouseOver} picks the entity whose box (grown by the
- * collision border) the look ray enters first; a player standing in front of the target takes every ray that would
- * reach the target behind it, so a vanilla client hits the one in front, and so does a painting in a doorway. A kill
- * aura sends the attack for whatever it targets.
+ * WallB and WallE: an attack through another player, a painting or an item frame. 1.8.9's {@code getMouseOver} picks
+ * the entity whose box (grown by the collision border) the look ray enters first; a player standing in front of the
+ * target takes every ray that would reach the target behind it, so a vanilla client hits the one in front, and so does
+ * a painting in a doorway. A kill aura sends the attack for whatever it targets.
  *
  * <p>An attack fails when, for every candidate box at which the client may have shown the target, every part of that
  * box is hidden behind one other player ({@link WallGeometry#prove} with that player's box as the cover). The cover
