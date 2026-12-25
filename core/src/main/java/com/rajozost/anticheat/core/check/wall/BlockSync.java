@@ -419,6 +419,15 @@ public final class BlockSync {
          * True if the block changed in the last {@link #WINDOW_NANOS} by anything else than the click's own placement.
          */
         boolean changed(int x, int y, int z);
+
+        /**
+         * True if the world changed the block, with or without an event, and may not have sent it to anyone when a click
+         * waiting for this drain was made: the client may have held the block before (a trapdoor whose support is gone
+         * breaks on the server while the client clicks it).
+         */
+        default boolean unsent(int x, int y, int z) {
+            return false;
+        }
     }
 
     /** True if clicks wait for {@link #drainClickTargets}. */
@@ -430,7 +439,7 @@ public final class BlockSync {
      * Main thread: for every click {@link #clickTarget} kept, the state the client held at the clicked block, if it is
      * still certain: no packet, dig or other click changed the block since except the click itself and the server's
      * echo of the same state (or, after the server placed a block into the clicked one, the state it replaced), no
-     * block event ({@code changes}), no ghost, and the world ({@code world}) loaded there.
+     * block event or unsent change ({@code changes}), no ghost, and the world ({@code world}) loaded there.
      */
     public void drainClickTargets(WorldStates world, MainThreadChanges changes, ClickJudge judge) {
         int n;
