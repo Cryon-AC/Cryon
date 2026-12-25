@@ -192,6 +192,11 @@ public final class MouseStep {
      * chance of roughly {@code (2 * rounding / step)^(n - 1)} per candidate, so a handful of values settles it.
      */
     static boolean commonStep(double[] v, double[] r, int n) {
+        return commonStep(v, r, n, MIN_STEP);
+    }
+
+    /** As above, for a step of at least {@code minStep}: one the values' rounding cannot imitate. */
+    static boolean commonStep(double[] v, double[] r, int n, double minStep) {
         if (n == 0) {
             return false;
         }
@@ -206,7 +211,7 @@ public final class MouseStep {
             v[j] = value;
             r[j] = rounding;
         }
-        int maxDivisor = Math.min(MAX_COMMON_DIVISOR, (int) Math.floor((v[0] + r[0]) / MIN_STEP));
+        int maxDivisor = Math.min(MAX_COMMON_DIVISOR, (int) Math.floor((v[0] + r[0]) / minStep));
         for (int k = 1; k <= maxDivisor; k++) {
             if (v[0] / k <= MAX_STEP && fitsProgressively(v, r, n, k)) {
                 return true;
