@@ -186,6 +186,8 @@ class TraceRoundTripTest {
             writer.clientInput(7L, 0x7F);
             writer.clientInput(8L, 0x1FF);
             writer.serverSpawnObject(9L, 77, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 16, 2080, -48, -800, 0, 12);
+            writer.serverSpawnHanging(10L, 78, 4, 3, -30_000_000, 255, 30_000_000, 3);
+            writer.serverSpawnHanging(11L, 79, -1, -1, 1, 0, -2, 0);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -216,6 +218,13 @@ class TraceRoundTripTest {
             }
 
             @Override
+            public void serverSpawnHanging(long nanos, int entityId, int width, int height, int x, int y, int z,
+                                           int facing) {
+                seen.add(nanos + " hanging " + entityId + " " + width + " " + height + " " + x + " " + y + " " + z + " "
+                        + facing);
+            }
+
+            @Override
             public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ,
                                           int speedX, int speedY, int speedZ) {
                 seen.add(nanos + " object " + entityId + " " + type + " " + fixedX + " " + fixedY + " " + fixedZ + " "
@@ -224,7 +233,8 @@ class TraceRoundTripTest {
         });
         assertEquals(java.util.Arrays.asList("1 42 2", "2 42 170", "3 tick end", "4 1.5 64.0 -2.25 90.5 -12.0 true",
                 "5 via 23130", "6 input 256", "7 input 127", "8 input 511",
-                "9 object 77 51 16 2080 -48 -800 0 12"), seen);
+                "9 object 77 51 16 2080 -48 -800 0 12", "10 hanging 78 4 3 -30000000 255 30000000 3",
+                "11 hanging 79 -1 -1 1 0 -2 0"), seen);
     }
 
     @Test

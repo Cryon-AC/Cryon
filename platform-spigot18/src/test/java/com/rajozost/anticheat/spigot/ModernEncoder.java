@@ -47,7 +47,7 @@ final class ModernEncoder implements InvocationHandler {
     private static final Set<String> NOT_ON_THE_WIRE = new HashSet<>(Arrays.asList("serverVersion", "clientVersion",
             "clientTickEnd", "serverJoinGame", "serverSelfFlags", "traceBlock", "traceChunk", "serverEntityVelocity", "serverExplosion", "serverEntityEffect",
             "serverRemoveEntityEffect", "clientAbilities", "clientSteerVehicle", "clientRidingJump", "clientRawFields",
-            "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject", "serverEntityRelativeMove",
+            "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject", "serverSpawnHanging", "serverEntityRelativeMove",
             "serverEntityTeleport", "serverPlayerPosLook", "serverFishSignal", "serverSlotItem"));
 
     private static final Set<String> WAITS_FOR_THE_NEXT = new HashSet<>(Arrays.asList("traceUsedItem", "traceItemUse",

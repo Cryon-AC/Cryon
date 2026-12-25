@@ -51,7 +51,7 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 ```
 - `P/ViaInputTap`: Netty-handler lige foran ViaVersions `via-decoder` (kun Via på serveren, 1.21.2+): læser
   `PLAYER_INPUT` (taster), før Via smider den væk → `Session.clientInput`; ser to bytes pr. frame, sender alle videre.
-- `C/ConnectionEvents`: pakke-kontrakten. `client*` = inbound, `server*` = outbound, `trace*` = kun til traces.
+- `C/ConnectionEvents`: pakke-kontrakten. `client*` = inbound, `server*` = outbound, `trace*` = kun til traces (`traceChunk` også til `Hangings`).
   Positioner i fixed-point (1/32; moderne servere: `serverEntitySpawn/Delta/Position`). `nanos` = `System.nanoTime()` ved læsning/skrivning. Alt, et check skal bruge,
   skal komme ind her (samme kontrakt optages og afspilles). Nye metoder: `default` + ny record i trace-formatet.
 - Single writer: alle `ConnectionEvents`-kald på forbindelsens netty-tråd i wire-rækkefølge. Andre tråde må kun læse
@@ -98,7 +98,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `uses` | `C/UseTicks` | Flying-pakker for item-brug (1.17+). |
 | `order` | `C/ActionOrder` | Pakkeordenen i et tick (`ORDER_*`), handlinger som død eller med åben skærm. |
 | `abilities`, `camera`, `fireballHits` | `C/Abilities`, `CameraView`, `FireballHits` | Må flyve; ser gennem anden entity; tickets slag på ildkugler. |
-| `world` | `C/EntityUpdates` | Serverens pakker om andre entities → trackerne `entities`, `mobs`, `fireballs`, `riding`. |
+| `world` | `C/EntityUpdates` | Serverens pakker om andre entities → trackerne `entities`, `mobs`, `fireballs`, `riding`, `hangings` (malerier og item frames: `C/tracking/Hangings`). |
 | `respawns` | `C/RespawnState` | S07 undervejs, og om klienten stadig indlæser verdenen. |
 | `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. Angriberens øje, look og rækkevidde: `Attacker`; tilbageholdte svar: `HeldAnswers`; højreklik med trefpunkt: `HitPointQueue`; grænser ved ankomst: `PickBounds`. |
 | `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |

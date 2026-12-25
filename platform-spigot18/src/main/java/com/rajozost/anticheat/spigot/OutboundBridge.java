@@ -175,6 +175,9 @@ final class OutboundBridge implements PacketListener {
             if (spawnObject((ByteBuf) event.getByteBuf(), Protocols.newerThan18(session.protocol()), sink, now)) {
                 schedulePostTransaction(event, session);
             }
+        } else if (type == PacketType.Play.Server.SPAWN_PAINTING) {
+            HangingSpawns.painting((ByteBuf) event.getByteBuf(), sink, now);
+            schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
             sink.serverDestroyEntities(now, new WrapperPlayServerDestroyEntities(event).getEntityIds());
             schedulePostTransaction(event, session);
@@ -573,9 +576,9 @@ final class OutboundBridge implements PacketListener {
 
     /**
      * 1.8 {@code S0E}: var-int entity id, byte type, int x, y, z (1/32), two angle bytes, int data, and the speed as
-     * three shorts if data is above 0. Reported, and then true: a fireball (AntiFireball) and, with {@code crystals}, an
-     * end crystal (Reach/Hitbox judge a 1.9+ client's hits on it). Read without moving the reader index and without
-     * allocating: dropped items and arrows come here too.
+     * three shorts if data is above 0. Reported, and then true: a fireball (AntiFireball), an item frame (WallB, WallE)
+     * and, with {@code crystals}, an end crystal (Reach/Hitbox judge a 1.9+ client's hits on it). Read without moving
+     * the reader index and without allocating: dropped items and arrows come here too.
      */
     static boolean spawnObject(ByteBuf buf, boolean crystals, ConnectionEvents sink, long now) {
         int at = buf.readerIndex();
@@ -588,6 +591,10 @@ final class OutboundBridge implements PacketListener {
             shift += 7;
         } while (part < 0 && shift < 35);
         int type = buf.getByte(at++);
+        if (type == HangingSpawns.ITEM_FRAME) {
+            HangingSpawns.itemFrame(buf, at, entityId, sink, now);
+            return true;
+        }
         if (!Fireballs.isFireball(type) && !(crystals && type == ConnectionEvents.OBJECT_ENDER_CRYSTAL)) {
             return false;
         }

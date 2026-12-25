@@ -55,8 +55,8 @@ public enum CheckType {
             "Attack through a solid wall.",
             Rule.standard().mitigates().bans().statistical()),
     /** Every line of sight from every possible eye point to the target enters another player's box first. */
-    WALL_B("Wall", "B", "attack through another player",
-            "Attack through another player.",
+    WALL_B("Wall", "B", "attack through another player or a painting",
+            "Attack through another player, a painting or an item frame.",
             Rule.standard().mitigates().bans().statistical()),
     /** Every look ray the client may have aimed along that reaches the target hits full blocks first. */
     WALL_C("Wall", "C", "attack aimed through a solid wall",
@@ -1129,9 +1129,9 @@ public enum CheckType {
     WALL_D("Wall", "D", "attack through slabs, stairs, fences, panes, doors, plants or cobwebs",
             "Attack through slabs, stairs, fences, panes, doors, plants or cobwebs, which stop a vanilla hit too.",
             Rule.standard().statistical()),
-    WALL_E("Wall", "E", "attack aimed through another player",
-            "Attack aimed through another player: the look ray reaches that player first, so a vanilla hit "
-                    + "lands on them.",
+    WALL_E("Wall", "E", "attack aimed through another player or a painting",
+            "Attack aimed through another player, a painting or an item frame: the look ray reaches it first, "
+                    + "so a vanilla hit lands on it.",
             Rule.standard().statistical()),
     /** A dig (START or FINISH) of a full cube on a face whose plane every possible eye point is behind. */
     INTERACT_E("Interact", "E", "dug a block face its eye was behind",

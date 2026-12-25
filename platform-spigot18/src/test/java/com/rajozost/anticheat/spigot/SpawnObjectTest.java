@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.util.Vector3i;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import io.netty.buffer.ByteBuf;
@@ -7,14 +9,16 @@ import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The raw read of a 1.8 {@code S0E SpawnObject}. */
+/** The raw read of a 1.8 {@code S0E SpawnObject} and {@code S10 SpawnPainting}. */
 class SpawnObjectTest {
 
     private static ByteBuf packet(int type, int... idBytes) {
@@ -54,6 +58,51 @@ class SpawnObjectTest {
         assertFalse(OutboundBridge.spawnObject(packet(78, 0xFF, 0xFF, 0xFF, 0xFF, 0x07), true, ctx, 1L));
         assertFalse(OutboundBridge.spawnObject(packet(ConnectionEvents.OBJECT_ENDER_CRYSTAL, 0x05), false, ctx, 1L));
         assertEquals(0, ctx.mobs().size());
+    }
+
+    /** What reaches the core as {@code serverSpawnHanging}. */
+    private static long[] hanging(Consumer<ConnectionEvents> read) {
+        long[] got = new long[8];
+        read.accept((ConnectionEvents) Proxy.newProxyInstance(SpawnObjectTest.class.getClassLoader(),
+                new Class<?>[]{ConnectionEvents.class}, (proxy, method, args) -> {
+                    assertEquals("serverSpawnHanging", method.getName());
+                    for (int i = 0; i < got.length; i++) {
+                        got[i] = ((Number) args[i]).longValue();
+                    }
+                    return null;
+                }));
+        return got;
+    }
+
+    @Test
+    void readsAnItemFrame() {
+        ByteBuf buf = packet(71, 0x05);
+        buf.setInt(3, -7 * 32).setInt(buf.writerIndex() - 4, 3);
+        assertArrayEquals(new long[]{1, 5, 0, 0, -7, 64, -2, 3},
+                hanging(sink -> assertTrue(OutboundBridge.spawnObject(buf, false, sink, 1L))));
+        assertEquals(1, buf.readerIndex());
+    }
+
+    /** The picture's name, its block (x 26 bits, y 12, z 26) and facing. */
+    @Test
+    void readsAPainting() {
+        assertArrayEquals(new long[]{4, 300, 2, 2, -1234, 64, 777, 1}, painting("SkullAndRoses", -1234, 64, 777, 1));
+        assertArrayEquals(new long[]{4, 300, 4, 3, 30_000, 255, -30_000, 2},
+                painting("DonkeyKong", 30_000, 255, -30_000, 2));
+        assertArrayEquals(new long[]{4, 300, -1, -1, 0, 0, 0, 0}, painting("Plugin", 0, 0, 0, 0));
+    }
+
+    private static long[] painting(String title, int x, int y, int z, int facing) {
+        ByteBuf buf = Unpooled.buffer();
+        buf.writeByte(0x10).writeByte(0xAC).writeByte(0x02).writeByte(title.length());
+        buf.writeBytes(title.getBytes(StandardCharsets.UTF_8));
+        buf.writeLong(new Vector3i(x, y, z)
+                .getSerializedPosition(ServerVersion.V_1_8_8));
+        buf.writeByte(facing);
+        buf.readByte();
+        long[] got = hanging(sink -> HangingSpawns.painting(buf, sink, 4L));
+        assertEquals(1, buf.readerIndex());
+        return got;
     }
 
     /** The speed shorts follow the data int only when that is above 0 (a fireball with a shooter). */

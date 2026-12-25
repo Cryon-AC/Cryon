@@ -10,10 +10,10 @@ proofs with their release's facts ("1.9+ clients" at the end, 2026-12-22); the h
 | Check | Fails when | Judged per | Magnitude |
 |---|---|---|---|
 | WallA | for every box at which the client may have shown the target, every part of it is hidden behind a layer of full blocks the client had, from every possible eye point | attack | 1 |
-| WallB | for every box at which the client may have shown the target, every part of it is hidden behind another player's box (that player's position certain enough on the client) | attack | 1 |
+| WallB | for every box at which the client may have shown the target, every part of it is hidden behind another player's box (that player's position certain enough on the client), a painting or an item frame | attack | 1 |
 | WallC | WallA passed (or is off), and for every look direction the client may have aimed along and every box of the target, every ray from a possible eye point that reaches the box within reach hits full blocks first; at least one such ray reaches it | attack | 1 |
 | WallD | WallA and WallC passed (or are off), and WallA's or WallC's proof holds once the blocks that stop the 1.8.9 ray without being full cubes count too: slabs, stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs and more (below) | attack | 1 |
-| WallE | WallB passed with another player in between, and for every look direction the client may have aimed along (WallC's) and every box of the target, every ray from a possible eye point that reaches the box within reach enters that player's box first, through its near face; at least one such ray reaches it | attack | 1 |
+| WallE | WallB passed with another player, a painting or an item frame in between, and for every look direction the client may have aimed along (WallC's) and every box of the target, every ray from a possible eye point that reaches the box within reach enters that box first, through its near face; at least one such ray reaches it | attack | 1 |
 
 Every failed attack is reported. The buffer works as for the KillAura checks: a failure adds 2, a judged attack that
 passes removes 0.05, and 2.5 is confirmed, so the second failure within 30 judged attacks confirms.
@@ -371,7 +371,7 @@ Not judged / not counted (each one a false-positive risk that is ruled out inste
 | Case | Why | How |
 |---|---|---|
 | Attacker's eye inside any player's possible box | vanilla sets `d2 = 0` for a box around the eye; the next box the ray meets can win, order-dependent | attack skipped (`eyeInside` counter) |
-| Non-player entity near the eye (mob, armor stand, boat, minecart, item frame, falling block) | same `d2 = 0` rule; packets carry no such boxes | server scans 3x4x3 around each player who attacked in the last 5 s every tick; attack skipped unless a clear scan is under 150 ms old |
+| Non-player entity near the eye (mob, armor stand, boat, minecart, falling block) | same `d2 = 0` rule; their boxes are not followed | server scans 3x4x3 around each player who attacked in the last 5 s every tick; attack skipped unless a clear scan is under 150 ms old |
 | Cover dead or dying | the client shrinks a dying player to 0.2 and removes it after 20 ticks; the server keeps it until respawn | `PlayerDeathEvent` (LOWEST, before the client hears of it), scan of `isDead`/health, 3 s after |
 | Cover in spectator mode | the client does not ray-trace spectators | `PlayerGameModeChangeEvent` (LOWEST) and scan, 3 s after |
 | Cover sleeping | 0.2 box | bed events and scan, 3 s after |
@@ -408,6 +408,44 @@ Players on one level hide each other from every eye, so this matters only when t
    while the cover strafes and jumps; also kill the cover and hit the target while the cover's body falls. None of this
    may fail WallB.
 3. `/ac info <player> verbose`: WallB failures.
+
+## Paintings and item frames (WallB and WallE, 2026-12-25)
+
+A painting over a doorway (open trapdoors or signs behind it) stops nobody's walk and no block trace, but it stops the
+crosshair: `EntityHanging.canBeCollidedWith` is true, so a client that looks at it clicks the painting, never the player
+behind it. A kill aura hits that player. Paintings and item frames are covers like another player, in the same two
+proofs, for every client version (`Hangings`, `PlayerCovers.visitHanging`).
+
+Boxes, read from the decompiled 1.7.10, 1.8.9, 1.12.2, 1.16.5, 1.21.4 and 1.21.11 clients and compared with Mojang's
+own code for every picture and facing (`HangingOracleTest` 1.8.8, `HangingOracle17Test` 1.7.10):
+
+| | 1.7.10 | 1.8 | 1.9+ |
+|---|---|---|---|
+| Centre in front of the wall | 1/16 | 1/32 | 1/32 |
+| Thickness | 1/32, less 1/16 | 1/16 | 1/16 |
+| Painting, wide and high | its blocks, less 1/16 | its blocks | its blocks |
+| Item frame, wide and high | 9/16, less 1/16 | 3/4 | 3/4 (the newest: 1 with a map) |
+| Pick border on every side | 0.1 | painting 0.1, item frame 0 | 0 |
+
+They never move, so the cover is the whole box less 0.005. Not a cover, or the attack is not judged:
+
+| Case | Why |
+|---|---|
+| Spawn not certainly processed, or its removal may be | the client may not have it (just placed, just broken) |
+| Its chunk column was sent again or taken away since | 1.8.9 then keeps it out of the new chunk's entity list, and the crosshair goes through it |
+| A plugin moved it, or its picture is none of 1.8's | the client shows it elsewhere, or with a picture of its own choice |
+| The eye may be inside its box | `d2 = 0`: the next box can win |
+
+Where the client may have ones that are not followed (more than 1,024, one a plugin moved, a player who was online before
+Cryon started, a modern server), the server's scan around the eye counts them as it counts mobs.
+
+`HangingCoverTest`: 12,000 random fights per client version (1.7.10, 1.8.9, 1.9.4, 1.12.2, 1.16.5, 1.21.1) with 1-3
+paintings and frames around the target, some broken a moment ago, the client's pick written apart from the check: 0 of
+about 50,700 hits the client itself picks fail; of the hits through one, 84-92 % fail on the first hit. Live test:
+`CheatPaintAura`.
+
+Not covered: clicks and digs on blocks through a painting (InteractB), other entities as cover (armor stands, boats,
+mobs), modern servers. Known risk: a client mod that lets the crosshair pass through item frames.
 
 # WallE: attack aimed through another player (2026-12-20)
 
