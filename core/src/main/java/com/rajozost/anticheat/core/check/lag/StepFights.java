@@ -36,10 +36,12 @@ final class StepFights {
     private static final int LONGEST_FRAME_MS = 100;
     /** The answers' own spread counts beside the ticks' only where both grew to more than this many times the calm one. */
     private static final int BOTH_GREW = 2;
+    private static final int TICK_MS = 50;
     /** The fight in progress and the last eight. */
     private static final int RING = 9;
 
     private final CalmLine calm;
+    private final KeepAliveLine keepAlives;
     private final StepFight[] fights = new StepFight[RING];
     /** The one in progress, or the next. */
     private int current;
@@ -53,8 +55,9 @@ final class StepFights {
     int stepped;
     float lastStep = Float.NaN;
 
-    StepFights(CalmLine calm) {
+    StepFights(CalmLine calm, KeepAliveLine keepAlives) {
         this.calm = calm;
+        this.keepAlives = keepAlives;
         for (int i = 0; i < RING; i++) {
             fights[i] = new StepFight();
         }
@@ -87,7 +90,11 @@ final class StepFights {
         f.end = nanos;
         unsettled = true;
         double bigLimit = Math.max(BIG_STEP_MS + s.margin, SIGMAS * standardError(f.calmVariance, f.size(), 1));
-        f.big = f.size() >= MIN_BIG_BLOCKS && f.step >= bigLimit && f.step >= bigLimit + frameWait(f);
+        f.held = keepAlives.lift();
+        f.big = f.size() >= MIN_BIG_BLOCKS && f.step >= bigLimit && f.step >= bigLimit + frameWait(f, f.step);
+        if (f.framesLastTicks()) {
+            f.lower(Float.isNaN(f.held) ? TICK_MS : Math.max(0F, f.step - f.held));
+        }
         current = (current + 1) % RING;
         fights[current].end = Long.MIN_VALUE;
         lastStep = f.step;
@@ -116,7 +123,7 @@ final class StepFights {
         }
         boolean several = recentStepped >= FIGHTS && 2 * recentStepped >= count && blocks >= MIN_BLOCKS;
         double lift = several ? middleLift() : 0;
-        double lineLimit = several ? lineLimit(limit, blocks) + frameWait(f) : 0;
+        double lineLimit = several ? lineLimit(limit, blocks) + frameWait(f, lift) : 0;
         // Several separate fights already: the failure is confirmed at once.
         if (several && lift >= lineLimit) {
             check.failWeighted(player, s.threshold, lift, String.format(
@@ -179,6 +186,21 @@ final class StepFights {
             error = Math.sqrt(error * error + MOVED_LEFT * moved / settled / count);
         }
         return Math.max(stepLimit + STEP_SIGMAS * error, SIGMAS * error);
+    }
+
+    /**
+     * How much of the measured fights' {@code lift} may be the client's frames, the last of the fights {@code ended}: no
+     * more than the answers rose above the keep-alives, which wait for no frame.
+     */
+    private double frameWait(StepFight ended, double lift) {
+        double wait = frameWait(ended);
+        int known = 0;
+        for (int i = 0; i < count; i++) {
+            if (!Float.isNaN(measured[i].held)) {
+                scratch[known++] = measured[i].held;
+            }
+        }
+        return 2 * known <= count ? wait : Math.max(0, Math.min(wait, lift - CalmLine.median(scratch, known)));
     }
 
     /**

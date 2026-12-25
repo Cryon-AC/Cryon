@@ -1484,6 +1484,13 @@ cheat switching on and off.
   blocks may happen to stray less. From 3 blocks beyond the first of each fight, the blocks' own spread within the
   fights counts where it is wider than the calm one, up to twice its standard deviation: a hold that lets go within a
   fight spreads them more.
+- *Frames of exactly a tick (2026-12-25, #595).* VSync holds a game too heavy for 30 fps at 20, in step with the server's
+  20 ticks: every answer then comes with a tick and those of a whole fight wait alike, up to 50 ms, while the ticks stay
+  even. The client answers keep-alives on its network thread, not in a frame (`KeepAliveLine`: the middle one of the fight
+  above that of the calm play, less one standard error). So a fight in which under 25 % of the answered ticks had their
+  answer in an earlier frame counts only as far as its keep-alives rose too, and 50 ms less when there were too few
+  (`StepFight.framesLastTicks`). The other way round, a lift the keep-alives share is no frame's, at any frame rate: the
+  allowance for slower frames is at most what the answers rose above the keep-alives.
 - *FakeLag* flushes its own packets every few ticks, which spreads ticks and answers alike. It shows by ticks that
   arrive together with an answer between them (a slow frame answers everything before its first tick) in 14 %+ of the
   fight's ticks and at most 4 % of the calm ones; such a fight gets no allowance for frames or lost segments.
@@ -1500,6 +1507,17 @@ O(1) per answer and tick, a sort of 24 per block and of at most 144 per fight, n
 | Legit, always 18-22 fps, fights of some seconds, 10,800 sessions of 130 s | 11 | 4 |
 
 Backtrack of 10-100 ms, pulsed and on hit, is caught as much as before.
+
+| Simulator, 2026-12-25, six lines of 2-200 ms with jitter 0.5-30 ms: sessions with a failure | before | with keep-alives |
+|---|---|---|
+| Legit, 144 fps and exactly 20 in fights | 348 of 360 | 0 |
+| Legit, always exactly 20 fps, with hitches | 3 of 360 | 0 |
+| Legit, 144 fps and 10-45 in fights | 1 of 360 | 0 |
+| Legit, 60-144 fps, and a ping that wanders by 10-40 ms | 0 of 720 | 0 |
+| Backtrack 15 / 20 / 30 ms by a client at 10-20 fps in fights | 8 / 19 / 50 of 72 | 59 / 68 / 71 |
+| Backtrack 15 / 20 / 30 ms at 60-144 fps | 72 / 72 / 72 of 72 | 65 / 71 / 72 |
+
+The 15 ms lost at 60 fps and more are on lines with 15-30 ms of jitter each way. Requires more testing.
 
 | Simulator (300 s; 8 lines of 20-200 ms with jitter 3-30 ms, clean and 1 % loss) | per-second rule | blocks |
 |---|---|---|
@@ -1595,8 +1613,7 @@ no answer left without a tick for 15 ms counts for the 60 ms rule only, unless m
 | Backtrack 80 ms | fails every seed | fails every seed (big step) |
 | 15 fps all the time: legit / Backtrack 30 ms | 0 / fails every seed | 0 / fails every seed |
 
-Known false positive: a client at exactly 20 fps in its fights and faster outside them (every frame runs one tick, as a
-cheat that flushes its queue on the tick does).
+A client at exactly 20 fps in its fights and faster outside them failed until 2026-12-25 (above).
 
 **Seconds with few answers (2026-12-22, #336).** The narrow filing keeps the answers sent after the newest hit, so at 12
 CPS some 5-8 of a second's 20-40 are left. The fastest of 8 draws from a jittery line is slower than the fastest of 40
