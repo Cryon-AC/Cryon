@@ -58,6 +58,10 @@ public interface PredictionWorld extends BlockStates {
     /** True if no entity other than a player can push a player in this box (mobs, boats, minecarts). */
     boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
 
+    /** The first {@code n} of {@code ids} are boats whose place on the client is known: {@link #alone} skips them. */
+    default void knownBoats(int[] ids, int n) {
+    }
+
     /**
      * True if no entity a 1.9+ client pushes its own player away from ({@code LivingEntity.pushEntities}: players and
      * mobs, armor stands not) may be in this box on the client. A 1.8 client never pushes itself (the server does, and

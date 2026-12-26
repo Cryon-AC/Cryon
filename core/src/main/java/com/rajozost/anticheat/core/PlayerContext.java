@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.latency.SocketAcks;
 import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.ClientTick;
@@ -12,6 +13,7 @@ import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.Boats;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.Hangings;
@@ -58,6 +60,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     private final UUID uuid;
     private final String name;
     private final LatencyTracker latency = new LatencyTracker();
+    private final SocketAcks socket = new SocketAcks();
     private final SelfState self = new SelfState();
     private final GameModeTracker gameMode = new GameModeTracker();
     /** The world border as the client has it at each tick (S44), for the prediction world. */
@@ -338,6 +341,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         attacks.held.onTick(nanos);
         // The fireballs as the frame's packets left them (before its ticks), for this tick's mouse-over.
         fireballs().beforePick(latency.ackedSequence(), spans.covered(), skipAllowance);
+        boats().packets(latency.ackedSequence());
         attacks.resolve(tickYaw, tickPitch, spans.oneTick());
         fireballs().advance();
         if (teleports.maybeAnswer()) {
@@ -379,7 +383,10 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         if (tickRate != null) {
             tickRate.onTick(latency.ackedSequence());
         }
+        socket.onTick(nanos, spans.tickGap() == 0, legacyClient());
         listeners.onClientTick(nanos);
+        // The boats move after the player, who joined the client's world before them.
+        boats().tick(teleports.maybeAnswer());
         clicks.nextTick();
         digs.nextTick();
         uses.nextTick();
@@ -619,6 +626,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             listeners.onTransactionAnomaly(anomaly, actionId, nanos);
         }
         if (latency.ackedSequence() != ackedBefore) {
+            socket.onAnswer(nanos, latency.lastRttNanos());
             attacks.held.onAnswer(latency.lastRttNanos(), nanos, !skipsTicks());
             listeners.onTransactionAck(latency.ackedSequence(), latency.lastRttNanos(), nanos);
         }
@@ -680,6 +688,18 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         } else if (!accepted) {
             answers.askedSent(windowId, actionId, latency.sentSequence(), latency.ackedSequence());
         }
+    }
+
+    @Override
+    public void socketSample(long nanos, long readNanos, int peer, long writtenNanos, long inOrderSince, int rttMicros,
+                             int queuedBytes) {
+        socket.onSample(latency, readNanos, peer, writtenNanos, inOrderSince, rttMicros);
+        listeners.onSocketSample(nanos);
+    }
+
+    /** What the machine at the other end of the socket has acknowledged. */
+    public SocketAcks socket() {
+        return socket;
     }
 
     /** Own canary transactions written to the client ({@code S32} with accepted = true). */
@@ -985,17 +1005,17 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
-        world.relativeMove(nanos, entityId, deltaX, deltaY, deltaZ);
+        world.relativeMove(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
     }
 
     @Override
     public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
-        world.rotation(nanos, entityId);
+        world.rotation(nanos, entityId, onGround);
     }
 
     @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
-        world.teleport(nanos, entityId, fixedX, fixedY, fixedZ);
+        world.teleport(nanos, entityId, fixedX, fixedY, fixedZ, onGround);
     }
 
     @Override
@@ -1190,6 +1210,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         hand.newPlayerWritten();
         charge.newPlayer(latency.sentSequence());
         fireballs().clear();
+        boats().clear();
         respawns.joinWritten();
         life.join(latency.sentSequence());
         border.join(latency.sentSequence());
@@ -1238,6 +1259,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
         if (selfEntityId == -1 || entityId != selfEntityId) {
             fireballs().onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
+            boats().onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
             return;
         }
         serverMotionSeq = latency.sentSequence();
@@ -1514,6 +1536,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** Mobs beyond the full model's cap ({@link MobHulls}). */
     public MobHulls mobHulls() {
         return world.mobHulls();
+    }
+
+    /** The boats a 1.8 client shows ({@link Boats}). */
+    public Boats boats() {
+        return world.boats();
     }
 
     /** The fireballs this client shows ({@link Fireballs}). */

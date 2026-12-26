@@ -3,16 +3,22 @@ package com.rajozost.anticheat.core.movement;
 /** A reusable list of axis-aligned boxes (six doubles each: minX, minY, minZ, maxX, maxY, maxZ). No per-box objects. */
 public final class BoxList {
 
+    /** {@link #grazes}: more than any rounding, less than any motion. */
+    private static final double TOUCHING = 1.0E-7D;
+
     private double[] v = new double[6 * 32];
     private int size;
     /** Set when a box in the query could not be modelled exactly (an unknown block or shape). */
     private boolean uncertain;
+    /** Some of them move: where one ends up is only known but for rounding. */
+    private boolean moving;
     /** {@link BlockShapes}' scratch for the boxes it adds here. */
     final BlockShapes.Adder adder = new BlockShapes.Adder();
 
     public void clear() {
         size = 0;
         uncertain = false;
+        moving = false;
     }
 
     public int size() {
@@ -21,6 +27,10 @@ public final class BoxList {
 
     public boolean uncertain() {
         return uncertain;
+    }
+
+    public void markMoving() {
+        moving = true;
     }
 
     void markUncertain() {
@@ -41,6 +51,39 @@ public final class BoxList {
         v[i + 4] = maxY;
         v[i + 5] = maxZ;
         size++;
+    }
+
+    /** Adds those of {@code others} (may be null) that meet the query box. */
+    void addMeeting(BoxList others, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        if (others == null) {
+            return;
+        }
+        for (int i = 0; i < others.size; i++) {
+            if (others.maxX(i) > minX && others.minX(i) < maxX && others.maxY(i) > minY && others.minY(i) < maxY
+                    && others.maxZ(i) > minZ && others.minZ(i) < maxZ) {
+                add(others.minX(i), others.minY(i), others.minZ(i), others.maxX(i), others.maxY(i), others.maxZ(i));
+            }
+        }
+    }
+
+    /**
+     * True if a side is so near the player's box at {@code x, y, z} that rounding decides whether it stops it: a boat
+     * that rose by a hair under the player lets it fall through.
+     */
+    boolean grazes(double x, double y, double z) {
+        for (int k = 0; k < size * 6; k += 6) {
+            if (graze(v[k], x + PlayerPhysics.HALF_WIDTH) || graze(v[k + 1], y + PlayerPhysics.HEIGHT)
+                    || graze(v[k + 2], z + PlayerPhysics.HALF_WIDTH) || graze(v[k + 3], x - PlayerPhysics.HALF_WIDTH)
+                    || graze(v[k + 4], y) || graze(v[k + 5], z - PlayerPhysics.HALF_WIDTH)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean graze(double side, double player) {
+        double d = Math.abs(side - player);
+        return d < TOUCHING && (moving || d != 0.0D);
     }
 
     /** Takes box {@code i} out (the last box takes its place). */

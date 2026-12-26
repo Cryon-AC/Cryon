@@ -18,8 +18,6 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
-import com.rajozost.anticheat.core.shield.NameTags;
-import com.rajozost.anticheat.core.shield.PlayerEntities;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.UseRotations;
@@ -108,8 +106,7 @@ public final class Session {
             return markDone;
         }
     };
-    private final PlayerEntities playerEntities = new PlayerEntities();
-    private final NameTags nameTags = new NameTags();
+    private ShieldView shieldView;
     private volatile boolean spoofNames;
 
     /**
@@ -369,16 +366,8 @@ public final class Session {
         return user;
     }
 
-    /** BlinkG: this socket's rows in the kernel's TCP table, or null when it is not the client's own connection. */
-    private volatile String[] tcpKeys;
-
-    String[] tcpKeys() {
-        return tcpKeys;
-    }
-
-    void setTcpKeys(String[] keys) {
-        tcpKeys = keys;
-    }
+    /** This connection as the kernel sees it, or null where that is not read ({@link SocketSampler}). */
+    volatile PlayerSocket socket;
 
     /** {@code /ac net}: PingSpoofE's verdict on the player's game address at the join, or null. */
     private volatile PeerGuard.Verdict statusPath;
@@ -672,14 +661,13 @@ public final class Session {
         return markDone;
     }
 
-    /** Entity ids this client knows as players; network thread only (anti-ESP). */
-    PlayerEntities playerEntities() {
-        return playerEntities;
+    /** What this client was sent of the other players, null before {@link EspShield} needs it; network thread only. */
+    ShieldView shieldView() {
+        return shieldView;
     }
 
-    /** Teams, real names and name stands of other players as this client sees them; network thread only (anti-ESP). */
-    NameTags nameTags() {
-        return nameTags;
+    void shieldView(ShieldView view) {
+        this.shieldView = view;
     }
 
     /**

@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.latency;
 
+import com.rajozost.anticheat.core.util.Stamps;
+
 /**
  * Tracks the anti-cheat's own transaction pings ({@code S32}/{@code C0F}, window 0, negative action ids) and
  * keep-alives for one connection.
@@ -45,6 +47,7 @@ public final class LatencyTracker {
 
     private long anomalyCount;
     private boolean overflowed;
+    private volatile long answerDueNanos = Stamps.NEVER;
 
     /**
      * The server writes one own transaction every tick (main thread), and the send time is taken on the connection's
@@ -118,8 +121,18 @@ public final class LatencyTracker {
         pendingIds[slot] = actionId;
         pendingSeqs[slot] = seq;
         pendingNanos[slot] = nanos;
-        pendingSize++;
+        if (++pendingSize == 1) {
+            answerDueNanos = nanos + Math.max(0L, floorNanos(nanos));
+        }
         return seq;
+    }
+
+    /**
+     * When the fastest answer of the last {@value RoundTripSeconds#SECONDS} s would have come for the oldest unanswered
+     * own transaction, or {@link Stamps#NEVER} if none is pending. Safe from any thread.
+     */
+    public long answerDueNanos() {
+        return answerDueNanos;
     }
 
     /**
@@ -189,6 +202,7 @@ public final class LatencyTracker {
         pushRtt(lastRttNanos);
         updateLink(lastRttNanos, nanos);
         roundTrips.add(lastRttNanos, nanos);
+        answerDueNanos = pendingSize == 0 ? Stamps.NEVER : pendingNanos[pendingHead] + floorNanos(nanos);
         return skipped;
     }
 

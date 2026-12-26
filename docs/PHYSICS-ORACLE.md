@@ -133,6 +133,15 @@ spawns with the speed shorts `S0E` carries, then `S12`, `S15`, `S17` and `S18` a
 `NetHandlerPlayClient` applies them. 2026-12-22: 200 flights x 80 ticks, largest box difference 0.0. Flights are in air:
 water and the lift out of blocks are left out (`docs/checks/antifireball.md`).
 
+## Boats (PredictionA)
+
+`BoatOracleTest` (same task and setup): the vanilla client among three of Mojang's own `EntityBoat` and a minecart, found
+by vanilla's own `World.getCubes`, while a server up to 3 ticks away moves, teleports, throws and removes the boats. Each
+tick `core/.../tracking/Boats` is compared with the client's boats: one it knows is where the client has it (within 1E-6,
+the rest is rounding), one it does not know is inside the box it gives. PredictionA judges the walk and may not fail.
+What only the client's packet handlers do to a boat is not in the server jar and written out in `ClientVehicle`.
+2026-12-26, seeds 12-99, nine layouts, boats moving all the time and mostly at rest: 950,000 ticks, 0 failures.
+
 ## Pistons
 
 `PistonOracleTest` (same task, report `build/oracle/piston-oracle-report.md`): pistons fire at random next to a walking
@@ -285,4 +294,4 @@ a model without the wall and one with the wall's stone to every query are caught
   the variants are all there are).
 - A moving world border (its size lerps on the client's clock): `ClientBorder` keeps it as a range, uncertain cells
   are not judged; the oracle only has still borders.
-- Riding, boats and minecarts (not judged by PredictionA).
+- Riding (not judged by PredictionA), and boats of 1.7 and 1.9+ clients.

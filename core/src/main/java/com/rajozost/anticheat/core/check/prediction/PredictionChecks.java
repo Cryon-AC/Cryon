@@ -476,6 +476,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             ring.attacks[i] = player.clicks().movementAttacksThisTick();
             given.write(ring, i, acked);
             ring.ghosts[i] = ghosts;
+            ring.boats.write(i, player.boats(), self.x(), self.y(), self.z());
             ring.written++;
         }
     }

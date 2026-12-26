@@ -291,6 +291,12 @@ public final class TraceFormat {
      */
     public static final byte SERVER_SPAWN_HANGING = 98;
 
+    /**
+     * {@code long readNanos, byte peer, long writtenNanos, long inOrderSince, int rttMicros, int queuedBytes}: a reading
+     * of the connection's socket (from 2026-12-26). See {@code ConnectionEvents.socketSample}.
+     */
+    public static final byte SOCKET_SAMPLE = 99;
+
     // 100-103 are taken: vehicle records of 2026-12-22 that no server ever wrote.
 
     private TraceFormat() {

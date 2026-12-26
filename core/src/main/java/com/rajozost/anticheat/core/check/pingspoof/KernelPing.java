@@ -4,15 +4,25 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.util.MinWindow;
 
-/** PingSpoofC: the game's ping against the kernel's smoothed round trip to the client, one sample a second. */
+/**
+ * PingSpoofC: the game's ping against the kernel's smoothed round trip to the client, one sample a second. The game's ping
+ * is its fastest answer of either kind. A transaction waits for the client's next frame, and frames in step with the
+ * server's ticks (a tabbed out client at 10 fps) keep every one waiting alike; a keep-alive waits for none. A client that
+ * holds its transactions only is PingSpoofG's.
+ */
 public final class KernelPing {
 
     /** Samples in a row over the margin before the first failure, and from one failure to the next. */
     private static final int RUN = 20;
     private static final int REPEAT = 10;
+    /** The game's ping is the fastest keep-alive of the last seconds, or the newest one if that is older. */
+    private static final long KEEP_ALIVES_NANOS = 5_000_000_000L;
 
     private final SubCheck rule;
+    private final MinWindow keepAlives = new MinWindow(KEEP_ALIVES_NANOS);
+    private boolean answersKeepAlives;
     private long samples;
     private int overRun;
     private long lastExcess = Long.MIN_VALUE;
@@ -23,12 +33,18 @@ public final class KernelPing {
         this.rule = rule;
     }
 
+    void onKeepAlive(long rttNanos, long nanos) {
+        answersKeepAlives = true;
+        keepAlives.add(nanos, rttNanos);
+    }
+
     void onSample(PlayerContext player, long nanos, long clientRttNanos) {
         LatencyTracker latency = player.latency();
-        long game = latency.minRecentRttNanos();
-        if (game < 0 || clientRttNanos <= 0 || latency.stalled(nanos)) {
+        long transactions = latency.minRecentRttNanos();
+        if (transactions < 0 || !answersKeepAlives || clientRttNanos <= 0 || latency.stalled(nanos)) {
             return;
         }
+        long game = Math.min(transactions, keepAlives.min(nanos));
         samples++;
         lastRtt = clientRttNanos;
         lastExcess = game - clientRttNanos;

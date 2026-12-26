@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.lag;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -596,8 +597,8 @@ class LagChecksTest {
     /**
      * Ticks and transactions every 50 ms at {@code ping} ms each way; the answers to transactions that reach the client
      * in [{@code holdFrom}, {@code holdTo}) wait until {@code holdTo}; ticks stop in that window if {@code frozen}. The
-     * server's send queue is sampled every 100 ms and found empty ({@link LagChecks#kernelAcked}) whenever
-     * {@code kernelAcks}: a client that holds what it received (Blink In) has acknowledged it.
+     * server reads its socket every 100 ms and finds everything acknowledged whenever {@code kernelAcks}: a client that
+     * holds what it received (Blink In) has acknowledged it.
      */
     private static LagChecks inbound(long ping, long holdFrom, long holdTo, boolean frozen, boolean kernelAcks) {
         return inbound(ping, new long[][]{{holdFrom, holdTo}}, frozen, kernelAcks, new ArrayList<>());
@@ -641,7 +642,7 @@ class LagChecksTest {
             } else if (e[1] == 2) {
                 ctx.clientTransaction(nanos, 0, (short) e[2], true);
             } else {
-                checks.kernelAcked(ctx, nanos);
+                ctx.socketSample(nanos, nanos, ConnectionEvents.PEER_PLAYER, nanos, 0L, -1, 0);
             }
         }
         return checks;

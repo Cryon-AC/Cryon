@@ -1,52 +1,29 @@
 package com.rajozost.anticheat.spigot;
 
-import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
-import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
-import com.rajozost.anticheat.core.latency.KernelRto;
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.util.Locale;
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * BlinkG's proof (Linux only): reads the kernel's TCP table ({@code /proc/net/tcp} and {@code tcp6}) while a player
- * has an own transaction unanswered for {@value #PENDING_MS} ms or more, and tells {@link LagChecks#kernelAcked} when
- * that player's socket has nothing left in its send queue (every byte the server wrote was acknowledged by the
- * client's kernel). A real downlink outage keeps the queue full; a client that holds what it received (Blink In)
- * has acknowledged it.
- *
- * <p>Only for players connected directly: not with {@code bungeecord: true} in spigot.yml, not from a loopback
- * address, not when the game address differs from the socket's (IP forwarding by a proxy), and not when
- * {@link PeerGuard} says the peer is not the player's own (a private address, or an IP seen with two accounts now or
- * before: a proxy without forwarding). A proxy acknowledges for the client, which would make lag behind it look like
- * Blink In. {@code kernel-tcp: off} in config.yml turns all of it off. {@link #describe} tells {@code /ac net} why.
- *
- * <p>Async every 100 ms. Reads the table only while some player qualifies; allocation per read is the lines read.
- *
- * <p>PingSpoofC: once a second the same table's RTO column of every such player's socket gives an
- * upper bound of the kernel's round trip to the client ({@link KernelRto}), passed to
- * {@link PingSpoofChecks#kernelRtt}.
+ * Which players' sockets the kernel's TCP data ({@link SocketSampler}, Linux only) says something about the player for:
+ * those connected directly. Not with {@code bungeecord: true} in spigot.yml, not from a loopback address, not when the
+ * game address differs from the socket's (IP forwarding by a proxy), and not when {@link PeerGuard} says the peer is not
+ * the player's own (a private address, or an IP seen with two accounts now or before: a proxy without forwarding). A
+ * proxy acknowledges for the client, which would make lag behind it look like Blink In. {@code kernel-tcp: off} in
+ * config.yml turns all of it off. {@link #describe} tells {@code /ac net} why.
  */
 final class TcpQueueProbe {
 
-    static final int PENDING_MS = 400;
     static final String FORWARDED_PATH = "IP forwarding (TCPShield/HAProxy in front): not measured";
     /**
      * Logged once per start when a player's socket belongs to a proxy that forwards the player's IP. Such a proxy
@@ -59,18 +36,12 @@ final class TcpQueueProbe {
             + " that does not terminate TCP (TCPShield Sentry Tunnel) or a direct connection keeps all of them."
             + " /cryon net shows it per player; see docs/NETWORK.md.";
     private static final long CLASSIFY_NANOS = 5_000_000_000L;
-    private static final String[] TABLES = {"/proc/net/tcp", "/proc/net/tcp6"};
 
     private final JavaPlugin plugin;
     private final SessionRegistry sessions;
-    private final CheckService checks;
     private final boolean bungee;
-    private BukkitTask sampler;
+    private SocketSampler sampler;
     private BukkitTask classifier;
-    private BukkitTask rttSampler;
-    private volatile boolean broken;
-    private volatile boolean rttBroken;
-    private long rtoMinNanos = KernelRto.DEFAULT_RTO_MIN_NANOS;
     private final GuardFile guardFile;
     private PeerGuard guard;
     /** Server-wide: why nobody is judged by kernel data, or null when sockets are classified per player. */
@@ -79,10 +50,9 @@ final class TcpQueueProbe {
     private volatile int forwarded;
     private boolean forwardWarned;
 
-    TcpQueueProbe(JavaPlugin plugin, SessionRegistry sessions, CheckService checks) {
+    TcpQueueProbe(JavaPlugin plugin, SessionRegistry sessions) {
         this.plugin = plugin;
         this.sessions = sessions;
-        this.checks = checks;
         this.bungee = GuardFile.behindBungee();
         this.guardFile = new GuardFile(plugin, "shared-addresses.txt");
     }
@@ -93,9 +63,9 @@ final class TcpQueueProbe {
             plugin.getLogger().info("BlinkG/PingSpoofC/PingSpoofD: kernel-tcp is off in config.yml, not judged");
             return;
         }
-        if (!new File(TABLES[0]).canRead()) {
-            serverMode = "no " + TABLES[0] + " (not Linux)";
-            plugin.getLogger().info("BlinkG: no " + TABLES[0] + " (not Linux), Blink In is not judged");
+        if (!new File(TcpTable.FILES[0]).canRead()) {
+            serverMode = "no " + TcpTable.FILES[0] + " (not Linux)";
+            plugin.getLogger().info("BlinkG: no " + TcpTable.FILES[0] + " (not Linux), Blink In is not judged");
             return;
         }
         if (bungee) {
@@ -111,27 +81,26 @@ final class TcpQueueProbe {
                     + " proxies are judged as direct connections. Test servers only.");
         }
         classifier = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::classify), 20L, CLASSIFY_NANOS / 50_000_000L);
-        sampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sample, 2L, 2L);
         try {
-            rtoMinNanos = KernelRto.rtoMinNanos(new String(Files.readAllBytes(
-                    Paths.get("/proc/sys/net/ipv4/tcp_rto_min_us")), StandardCharsets.US_ASCII));
-        } catch (IOException | RuntimeException e) {
-            rtoMinNanos = KernelRto.DEFAULT_RTO_MIN_NANOS; // before Linux 6.11: the built-in 200 ms
+            sampler = SocketSampler.open(sessions, plugin.getLogger());
+        } catch (IOException e) {
+            serverMode = "cannot read " + TcpTable.FILES[0] + " (" + e + ")";
+            plugin.getLogger().warning("BlinkG, PingSpoofC and PingSpoofD: " + serverMode + ", not judged");
+            return;
         }
-        plugin.getLogger().info(String.format(Locale.ROOT, "PingSpoofC: reading the clients' TCP round trip from %s (RTO minus"
-                + " %.0f ms)", TABLES[0], rtoMinNanos / 1e6));
-        rttSampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sampleRtt, 20L, 20L);
+        sessions.onCreate(PlayerSocket::install);
+        sampler.start();
     }
 
     void stop() {
         if (sampler != null) {
-            sampler.cancel();
+            sampler.stop();
         }
         if (classifier != null) {
             classifier.cancel();
         }
-        if (rttSampler != null) {
-            rttSampler.cancel();
+        for (Session session : sessions.all()) {
+            PlayerSocket.remove(session);
         }
         if (guard != null) {
             guardFile.saveNow(guard);
@@ -164,70 +133,7 @@ final class TcpQueueProbe {
         return g == null ? -1 : g.sharedCount();
     }
 
-    /**
-     * Async, once a second: PingSpoofC's kernel round trip of every directly connected player, an upper bound from
-     * the RTO column. One read of the table while some player qualifies.
-     */
-    private void sampleRtt() {
-        if (rttBroken || !checks.rules().config().get(CheckType.PINGSPOOF_C).enabled) {
-            return;
-        }
-        Map<String, Session> wanted = new HashMap<>();
-        for (Session session : sessions.all()) {
-            String[] keys = session.tcpKeys();
-            if (keys == null || session.check(PingSpoofChecks.class) == null) {
-                continue;
-            }
-            for (String key : keys) {
-                wanted.put(key, session);
-            }
-        }
-        if (wanted.isEmpty()) {
-            return;
-        }
-        long sampled = System.nanoTime();
-        for (String table : TABLES) {
-            try (BufferedReader in = new BufferedReader(new FileReader(table))) {
-                in.readLine();
-                String line;
-                while ((line = in.readLine()) != null) {
-                    String[] f = line.trim().split("\\s+");
-                    if (f.length < 5 || !"01".equals(f[3])) {
-                        continue;
-                    }
-                    Session session = wanted.get(f[2]);
-                    if (session == null) {
-                        continue;
-                    }
-                    long ticks = KernelRto.rtoTicks(f);
-                    if (ticks < 0) {
-                        continue;
-                    }
-                    long upper = KernelRto.srttUpperNanos(ticks, rtoMinNanos);
-                    if (upper == KernelRto.LOWER_MIN) {
-                        rttBroken = true;
-                        plugin.getLogger().warning("PingSpoofC: a client socket has an RTO below "
-                                + rtoMinNanos / 1_000_000L + " ms (an rto_min route option?): the round trip cannot"
-                                + " be bounded, PingSpoofC is not judged until restart");
-                        return;
-                    }
-                    PingSpoofChecks pingSpoof = session.check(PingSpoofChecks.class);
-                    if (pingSpoof != null) {
-                        ChannelHelper.runInEventLoop(session.user().getChannel(),
-                                () -> pingSpoof.kernelRtt(session.context(), sampled, upper));
-                    }
-                }
-            } catch (IOException | RuntimeException e) {
-                if (table.equals(TABLES[0])) {
-                    rttBroken = true;
-                    plugin.getLogger().warning("PingSpoofC: cannot read " + table + " (" + e + "), not judged");
-                    return;
-                }
-            }
-        }
-    }
-
-    /** Main thread: decides per session whether its socket is the client's own, and the keys of its table rows. */
+    /** Main thread: decides per session whether its socket is the client's own ({@link PlayerSocket#peer}). */
     private void classify() {
         long now = System.nanoTime();
         Map<InetAddress, Integer> sharedNow = new HashMap<>();
@@ -240,7 +146,7 @@ final class TcpQueueProbe {
         int forwardedNow = 0;
         for (Session session : sessions.all()) {
             InetSocketAddress raw = socketAddress(session);
-            String[] keys = null;
+            int peer = ConnectionEvents.PEER_UNKNOWN;
             String path;
             if (raw == null || raw.getAddress() == null) {
                 path = "unknown socket address: not measured";
@@ -259,11 +165,14 @@ final class TcpQueueProbe {
                 } else if (verdict != PeerGuard.Verdict.OWN) {
                     path = verdict.text + ": not measured";
                 } else {
-                    keys = keys(raw);
-                    path = PeerGuard.Verdict.OWN.text + ": the kernel is measured from " + TABLES[0];
+                    peer = ConnectionEvents.PEER_PLAYER;
+                    path = PeerGuard.Verdict.OWN.text + ": the kernel is measured from " + TcpTable.FILES[0];
                 }
             }
-            session.setTcpKeys(keys);
+            PlayerSocket socket = session.socket;
+            if (socket != null) {
+                socket.peer(peer);
+            }
             session.setNetPath(path);
         }
         forwarded = forwardedNow;
@@ -279,87 +188,6 @@ final class TcpQueueProbe {
             return session.user().getAddress();
         } catch (Throwable t) {
             return null;
-        }
-    }
-
-    /** The rem_address column for this address: IPv4, IPv4-mapped IPv6 (dual-stack listener), or IPv6. */
-    static String[] keys(InetSocketAddress address) {
-        byte[] b = address.getAddress().getAddress();
-        String port = String.format(Locale.ROOT, ":%04X", address.getPort());
-        if (address.getAddress() instanceof Inet4Address) {
-            String word = word(b, 0);
-            return new String[]{word + port, "0000000000000000FFFF0000" + word + port};
-        }
-        StringBuilder sb = new StringBuilder(32);
-        for (int i = 0; i < 16; i += 4) {
-            sb.append(word(b, i));
-        }
-        return new String[]{sb + port};
-    }
-
-    /** One 32-bit word as the kernel prints it: host order, little-endian on x86/ARM. */
-    private static String word(byte[] b, int at) {
-        return String.format(Locale.ROOT, "%02X%02X%02X%02X", b[at + 3] & 0xFF, b[at + 2] & 0xFF, b[at + 1] & 0xFF, b[at] & 0xFF);
-    }
-
-    /**
-     * Async: reads the table while some directly connected player has a transaction pending long enough (BlinkG:
-     * {@value #PENDING_MS} ms, PingSpoofD: {@link PingSpoofChecks#D_PENDING_MS} ms).
-     */
-    private void sample() {
-        boolean blink = checks.rules().config().get(CheckType.BLINK_G).enabled;
-        boolean hold = checks.rules().config().get(CheckType.PINGSPOOF_D).enabled;
-        if (broken || (!blink && !hold)) {
-            return;
-        }
-        long now = System.nanoTime();
-        long min = (hold ? PingSpoofChecks.PENDING_MS : PENDING_MS) * 1_000_000L;
-        Map<String, Session> wanted = new HashMap<>();
-        for (Session session : sessions.all()) {
-            String[] keys = session.tcpKeys();
-            if (keys == null || (session.check(LagChecks.class) == null && session.check(PingSpoofChecks.class) == null)
-                    || session.context().latency().oldestPendingAgeNanos(now) < min) {
-                continue;
-            }
-            for (String key : keys) {
-                wanted.put(key, session);
-            }
-        }
-        if (wanted.isEmpty()) {
-            return;
-        }
-        long sampled = System.nanoTime();
-        for (String table : TABLES) {
-            try (BufferedReader in = new BufferedReader(new FileReader(table))) {
-                in.readLine();
-                String line;
-                while ((line = in.readLine()) != null) {
-                    String[] f = line.trim().split("\\s+", 6);
-                    if (f.length < 5 || !"01".equals(f[3]) || !f[4].startsWith("00000000:")) {
-                        continue;
-                    }
-                    Session session = wanted.get(f[2]);
-                    if (session != null) {
-                        LagChecks lag = blink ? session.check(LagChecks.class) : null;
-                        PingSpoofChecks pingSpoof = hold ? session.check(PingSpoofChecks.class) : null;
-                        // PingSpoofD: the queue was empty when read, which is now (later than sampled).
-                        long read = System.nanoTime();
-                        ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
-                            if (lag != null) {
-                                lag.kernelAcked(session.context(), sampled);
-                            }
-                            if (pingSpoof != null) {
-                                pingSpoof.kernelAcked(session.context(), read, read);
-                            }
-                        });
-                    }
-                }
-            } catch (IOException | RuntimeException e) {
-                if (table.equals(TABLES[0])) {
-                    broken = true;
-                    plugin.getLogger().warning("BlinkG: cannot read " + table + " (" + e + "), Blink In is not judged");
-                }
-            }
         }
     }
 }

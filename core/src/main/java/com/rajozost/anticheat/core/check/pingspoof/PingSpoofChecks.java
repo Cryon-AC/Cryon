@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.util.Stamps;
 import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
@@ -18,10 +19,10 @@ import java.util.function.Supplier;
  * {@code docs/checks/pingspoof.md}.
  */
 public final class PingSpoofChecks extends CheckFamily implements PlayerContext.KeepAliveListener,
-        PlayerContext.TransactionListener, PlayerContext.TickListener {
+        PlayerContext.TransactionListener, PlayerContext.TickListener, PlayerContext.SocketListener {
 
-    /** A transaction pending this long gets the kernel's queue read (the probes' trigger for PingSpoofD). */
-    public static final long PENDING_MS = 100L;
+    /** Samples come once a second when nothing is late, a little sooner or later. */
+    private static final long KERNEL_PING_EVERY = 900_000_000L;
     static final long SECOND = 1_000_000_000L;
     /** Transactions answered ahead of the keep-alive at which a failure gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT = 20.0D;
@@ -36,6 +37,7 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
     final ReferencePing status = new ReferencePing(sub(CheckType.PINGSPOOF_E), "server-list ping before the join");
     final ReferencePing join = new ReferencePing(sub(CheckType.PINGSPOOF_F), "keep-alive before JoinGame");
     final AnswerGap gap = new AnswerGap();
+    private long lastKernelPing = Stamps.NEVER;
 
     /** 1.19.4+: the transactions answered when the last tick's flying packet came. */
     private long ackedAtTick = -1L;
@@ -61,6 +63,7 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
             ignoredSeq = -1L;
         }
         gap.onKeepAlive(latency, rttNanos, nanos);
+        kernelPing.onKeepAlive(rttNanos, nanos);
         if (before <= 0 || latency.hasOverflowed()) {
             return;
         }
@@ -122,7 +125,6 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
             ignored(player, ignoredLater);
         }
         gap.onTick(nanos);
-        kernelHold.onTick(nanos);
     }
 
     @Override
@@ -148,17 +150,14 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
         }
     }
 
-    /** PingSpoofC: one sample of the kernel's smoothed round trip to the client. Network thread, no allocation. */
-    public void kernelRtt(PlayerContext player, long nanos, long clientRttNanos) {
-        kernelPing.onSample(player, nanos, clientRttNanos);
-    }
-
-    /**
-     * PingSpoofD: at {@code nanos} or before, the client's kernel had acknowledged everything written to the socket
-     * before {@code writtenBy} (its send queue was seen empty). Network thread. O(log pending), no allocation.
-     */
-    public void kernelAcked(PlayerContext player, long writtenBy, long nanos) {
-        kernelHold.kernelAcked(player, writtenBy, nanos);
+    /** PingSpoofC: one sample a second of the kernel's round trip to the player's machine. */
+    @Override
+    public void onSocketSample(PlayerContext player, long nanos) {
+        if (player.socket().ofPlayer() && player.socket().rttNanos() > 0L
+                && !Stamps.within(lastKernelPing, nanos, KERNEL_PING_EVERY)) {
+            lastKernelPing = nanos;
+            kernelPing.onSample(player, nanos, player.socket().rttNanos());
+        }
     }
 
     public KernelPing kernelPing() {

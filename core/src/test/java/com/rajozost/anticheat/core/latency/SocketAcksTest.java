@@ -1,0 +1,109 @@
+package com.rajozost.anticheat.core.latency;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.util.Stamps;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class SocketAcksTest {
+
+    private static final long MS = 1_000_000L;
+
+    private final LatencyTracker latency = new LatencyTracker();
+    private final SocketAcks acks = new SocketAcks();
+
+    private void sent(int count) {
+        for (int i = 1; i <= count; i++) {
+            latency.onTransactionSent((short) -i, i * 50 * MS);
+        }
+    }
+
+    private void sample(long readMs, long writtenMs) {
+        acks.onSample(latency, readMs * MS, ConnectionEvents.PEER_PLAYER, writtenMs * MS, 0L, -1);
+    }
+
+    @Test
+    void theEarliestSampleThatCoversATransactionCounts() {
+        sent(6); // written at 50, 100, ... 300
+        sample(310, 100); // 1 and 2
+        sample(330, 149); // nothing new
+        sample(350, 200); // 3 and 4
+        assertEquals(310 * MS, acks.receivedNanos(1));
+        assertEquals(310 * MS, acks.receivedNanos(2));
+        assertEquals(350 * MS, acks.receivedNanos(3));
+        assertEquals(350 * MS, acks.receivedNanos(4));
+        assertEquals(Stamps.NEVER, acks.receivedNanos(5));
+    }
+
+    /** A 1.7 client's socket gathers small packets for a round trip: that much later its ticks may come. */
+    @Test
+    void aLegacyClientsMarginHoldsItsRoundTrip() {
+        for (int i = 1; i <= 60; i++) {
+            long at = i * 50 * MS;
+            acks.onAnswer(at - MS, 40 * MS);
+            acks.onTick(at, true, true);
+        }
+        assertFalse(acks.seesHolds(), "no sample");
+        sent(3);
+        sample(200, 50);
+        assertFalse(acks.seesHolds(), "round trip not known");
+        acks.onSample(latency, 220 * MS, ConnectionEvents.PEER_PLAYER, 100 * MS, 0L, 30_000);
+        assertTrue(acks.seesHolds());
+        long legacy = acks.marginNanos();
+        acks.onTick(61 * 50 * MS, true, false);
+        assertEquals(legacy - 70 * MS, acks.marginNanos());
+    }
+
+    @Test
+    void samplesOfTheKindThatProveNothing() {
+        sent(3);
+        assertEquals(Stamps.NEVER, acks.receivedNanos(1), "no sample");
+        acks.onSample(latency, 200 * MS, ConnectionEvents.PEER_PROXY, 150 * MS, 0L, 9_000);
+        acks.onSample(latency, 210 * MS, ConnectionEvents.PEER_UNKNOWN, 150 * MS, 0L, 9_000);
+        acks.onSample(latency, 220 * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, 0L, 9_000);
+        assertEquals(Stamps.NEVER, acks.receivedNanos(1));
+        assertEquals(9_000_000L, acks.rttNanos());
+        latency.onTransactionAck((short) -1, 230 * MS);
+        sample(240, 50);
+        assertEquals(Stamps.NEVER, acks.receivedNanos(1), "answered before it was read");
+    }
+
+    @Test
+    void oldSamplesAreForgottenAndNeverMadeEarlier() {
+        sent(100);
+        for (int i = 1; i <= 100; i++) {
+            sample(10_000 + i, i * 50);
+        }
+        assertEquals(10_100 * MS, acks.receivedNanos(100));
+        assertEquals(10_069 * MS, acks.receivedNanos(69));
+        assertEquals(10_069 * MS, acks.receivedNanos(3), "later than it was, never earlier");
+    }
+
+    @Test
+    void orderIsKnownOnlyFromTheLastLossToTheLastSample() {
+        assertFalse(acks.inOrder(0L, 0L));
+        acks.onSample(latency, 500 * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, 200 * MS, -1);
+        assertTrue(acks.inOrder(200 * MS, 500 * MS));
+        assertFalse(acks.inOrder(199 * MS, 400 * MS), "a segment waited meanwhile");
+        assertFalse(acks.inOrder(300 * MS, 501 * MS), "not read since");
+        acks.onSample(latency, 600 * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, Long.MAX_VALUE, -1);
+        assertFalse(acks.inOrder(-5L, 500 * MS), "the kernel does not count them");
+    }
+
+    @Test
+    void theNextAnswerIsDueAfterTheFloor() {
+        assertEquals(Stamps.NEVER, latency.answerDueNanos());
+        latency.onTransactionSent((short) -1, 0L);
+        latency.onTransactionSent((short) -2, 50 * MS);
+        assertEquals(0L, latency.answerDueNanos(), "no answer yet, no floor");
+        latency.onTransactionAck((short) -1, 30 * MS);
+        assertEquals(80 * MS, latency.answerDueNanos());
+        latency.onTransactionAck((short) -2, 95 * MS);
+        assertEquals(Stamps.NEVER, latency.answerDueNanos());
+        latency.onTransactionSent((short) -3, 100 * MS);
+        assertEquals(130 * MS, latency.answerDueNanos());
+    }
+}

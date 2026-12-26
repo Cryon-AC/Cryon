@@ -287,6 +287,13 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void socketSample(long nanos, long readNanos, int peer, long writtenNanos, long inOrderSince, int rttMicros,
+                             int queuedBytes) {
+        record(TraceFormat.SOCKET_SAMPLE, nanos).i64(readNanos).i8(peer).i64(writtenNanos).i64(inOrderSince)
+                .i32(rttMicros).i32(queuedBytes).end();
+    }
+
+    @Override
     public void clientInput(long nanos, int flags) {
         record(TraceFormat.CLIENT_INPUT, nanos).i16(flags).end();
     }

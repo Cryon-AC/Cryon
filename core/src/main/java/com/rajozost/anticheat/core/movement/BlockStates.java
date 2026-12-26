@@ -100,6 +100,11 @@ public interface BlockStates {
         return true;
     }
 
+    /** The boxes of entities the client's player cannot move through (its boats), or null. */
+    default BoxList solids() {
+        return null;
+    }
+
     /** Whether the client may have the chunk of {@link #columnLoaded} or not: it or its unload is on its way. */
     default boolean columnInFlight(int x, int z) {
         return false;

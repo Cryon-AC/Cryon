@@ -64,6 +64,11 @@ public interface PlayerEvents {
         void onEntityMove(PlayerContext player, int entityId, long seqBefore, long nanos);
     }
 
+    /** Called with every {@link ConnectionEvents#socketSample}, after {@link PlayerContext#socket()} has taken it. */
+    interface SocketListener {
+        void onSocketSample(PlayerContext player, long nanos);
+    }
+
     /**
      * Receives every answer to a keep-alive the server wrote (its own or the anti-cheat's probes), with its round trip.
      * The 1.8.9 client answers keep-alives on its network thread, not in a game frame.

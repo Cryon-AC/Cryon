@@ -245,7 +245,8 @@ final class WallProbe {
                 }
             }
         }
-        return true;
+        clip.boxes.addMeeting(w.solids(), minX, minY, minZ, maxX, maxY, maxZ);
+        return clip.boxes.size() == 0;
     }
 
     /**

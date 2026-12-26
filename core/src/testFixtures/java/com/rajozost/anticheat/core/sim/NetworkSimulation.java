@@ -291,6 +291,8 @@ public final class NetworkSimulation {
          */
         public double tickCostMs;
         public double tickSendShare = 0.3;
+        /** A frame takes its ticks' time and its own (one thread does both), instead of the longer of the two. */
+        public boolean drawsAfterTicks;
         /** Transactions the server writes each tick: Cryon also brackets the moves and velocities it must date. */
         public int transactions = 1;
         /**
@@ -501,6 +503,13 @@ public final class NetworkSimulation {
          * keeps the look of the tick before, and only clicks while the shown box still holds its crosshair.
          */
         public boolean restsAim;
+        /** The TCP connection as the server's kernel sees it, or null: nothing is known of it (older traces). */
+        public SimSocket socket;
+        /**
+         * A 1.7.10 client: it handles the server's packets at the start of each tick, not of each frame, and its socket
+         * keeps what it writes until the server has acknowledged what it wrote before (TCP_NODELAY off).
+         */
+        public boolean v17;
     }
 
     private static final int SELF = 1;
@@ -771,17 +780,66 @@ public final class NetworkSimulation {
     /** The client writes at {@code t} (after the cheat let it go): when does it reach the server? */
     private long upArrival(long t) {
         long arrival = release(upBursts, t) + delay(cfg.up, false, t);
+        if (cfg.socket != null && !gathered) {
+            cfg.socket.clientWrote(arrival, upLosses > 0);
+        }
         arrival = Math.max(arrival, upLast);
         upLast = arrival;
         return arrival;
+    }
+
+    /** {@link Config#socket}: when a packet the client's machine writes at {@code t} leaves its line's queue. */
+    private long upOpen(long t) {
+        double queue = (cfg.up.shareDepthMs > 0 ? cfg.up.share(t) : 0.0D)
+                + (cfg.up.driftMs > 0 ? cfg.up.drift(t, random) : 0.0D);
+        return release(upBursts, t) + Math.round(queue);
     }
 
     private void down(long t, long kind, long id) {
         downQueue.add(new long[]{cfg.down.tcp ? tcpArrival(downQueue, cfg.down, t) : downArrival(t), kind, id, t, 0});
     }
 
-    private void up(long t, long kind, long id) {
-        upQueue.add(new long[]{cfg.up.tcp ? tcpArrival(upQueue, cfg.up, t) : upArrival(t), kind, id, t, 0});
+    /** {@link Config#v17}: when the last thing the client wrote is acknowledged, and whether more waits for that. */
+    private long outstandingUntil;
+    private boolean gathered;
+
+    /** {@link Config#v17}: when the client's socket lets go of a packet written at {@code t}. */
+    private long gather(long t) {
+        if (gathered && t >= outstandingUntil) {
+            gathered = false;
+            outstandingUntil += roundTrip(outstandingUntil);
+        }
+        if (t < outstandingUntil) {
+            gathered = true;
+            return outstandingUntil;
+        }
+        outstandingUntil = t + roundTrip(t);
+        return t;
+    }
+
+    /** Until the server's acknowledgement is here: with the next thing it writes, or 40 ms late. */
+    private long roundTrip(long t) {
+        return Math.round(cfg.up.baseMs + cfg.down.baseMs + Math.min(40.0D, 50.0D * random.nextDouble()));
+    }
+
+    private void up(long written, long kind, long id) {
+        long t = cfg.v17 ? gather(written) : written;
+        long arrival = cfg.up.tcp ? tcpArrival(upQueue, cfg.up, t) : upArrival(t);
+        if (cfg.socket != null && cfg.up.tcp && arrival != LOST) {
+            cfg.socket.clientWrote(arrival, false);
+        }
+        upQueue.add(new long[]{arrival, kind, id, t, 0});
+    }
+
+    /** {@link Config#socket}: the client's segments that arrive now and find one before them missing. */
+    private void waitingSegments(long t) {
+        boolean missing = false;
+        for (long[] p : upQueue) {
+            if (missing && p[0] == t) {
+                cfg.socket.clientSegmentWaits();
+            }
+            missing |= p[0] == LOST || p[0] > t;
+        }
     }
 
     /** When a packet written at {@code t} arrives ({@link Link#tcp}), {@link #LOST} if this copy never does. */
@@ -1169,10 +1227,21 @@ public final class NetworkSimulation {
         return true;
     }
 
+    private void writeTransaction(long t, long nanos, short id) {
+        sink.serverTransaction(nanos, 0, id, false);
+        if (cfg.socket != null) {
+            cfg.socket.transactionSent(t, id);
+        }
+        down(t, TX, id);
+    }
+
     public void run() {
+        if (cfg.socket != null) {
+            cfg.socket.begin(cfg);
+        }
         if (!cfg.noSetup) {
-            if (cfg.protocol != Protocols.V1_8) {
-                sink.clientVersion(cfg.offsetNanos, cfg.protocol);
+            if (cfg.v17 || cfg.protocol != Protocols.V1_8) {
+                sink.clientVersion(cfg.offsetNanos, cfg.v17 ? Protocols.V1_7_6 : cfg.protocol);
             }
             if (tickEnds()) {
                 sink.clientTickEnd(cfg.offsetNanos);
@@ -1201,8 +1270,7 @@ public final class NetworkSimulation {
             // Server writes.
             if (serverTickDue(t)) {
                 long serverTick = serverTicks++;
-                sink.serverTransaction(nanos, 0, txId, false);
-                down(t, TX, txId);
+                writeTransaction(t, nanos, txId);
                 txId = (short) (txId == -30_000 ? -1 : txId - 1);
                 if (cfg.movingTarget && serverTick % 2 == 0) {
                     long period = Math.round(4 * cfg.strafeHalfWidth / cfg.strafeSpeed) * 50;
@@ -1217,15 +1285,13 @@ public final class NetworkSimulation {
                         serverTargetX = fixed;
                         down(t, MOVE, fixed);
                         if (cfg.postTransaction) {
-                            sink.serverTransaction(nanos, 0, txId, false);
-                            down(t, TX, txId);
+                            writeTransaction(t, nanos, txId);
                             txId = (short) (txId == -30_000 ? -1 : txId - 1);
                         }
                     }
                 }
                 for (int k = 1; k < cfg.transactions; k++) {
-                    sink.serverTransaction(nanos, 0, txId, false);
-                    down(t, TX, txId);
+                    writeTransaction(t, nanos, txId);
                     txId = (short) (txId == -30_000 ? -1 : txId - 1);
                 }
                 if (fighting(t) && random.nextDouble() < cfg.knockbackPerSecond / 20.0) {
@@ -1244,6 +1310,9 @@ public final class NetworkSimulation {
             }
             // The client's packets reach the server.
             resend(upQueue, cfg.up, cfg.down, t);
+            if (cfg.socket != null && cfg.up.tcp) {
+                waitingSegments(t);
+            }
             while (!upQueue.isEmpty() && upQueue.peek()[0] <= t) {
                 long[] p = upQueue.poll();
                 switch ((int) p[1]) {
@@ -1296,6 +1365,9 @@ public final class NetworkSimulation {
                         break;
                     case TX_ANSWER:
                         sink.clientTransaction(nanos, 0, (short) p[2], true);
+                        if (cfg.socket != null) {
+                            cfg.socket.transactionAnswered(t, (short) p[2]);
+                        }
                         break;
                     case KEEPALIVE_ANSWER:
                         sink.clientKeepAlive(nanos, p[2]);
@@ -1315,6 +1387,9 @@ public final class NetworkSimulation {
             resend(downQueue, cfg.down, cfg.up, t);
             while (!downQueue.isEmpty() && downQueue.peek()[0] <= t) {
                 long[] p = downQueue.poll();
+                if (cfg.socket != null) {
+                    cfg.socket.clientReceived(t, p[3], upOpen(t));
+                }
                 if (gatesIncoming()) {
                     gateIn(p, t);
                     continue;
@@ -1354,6 +1429,9 @@ public final class NetworkSimulation {
                     }
                 }
             }
+            if (cfg.socket != null) {
+                cfg.socket.step(t, upOpen(t), sink);
+            }
             // A frame.
             if (t >= frameAt) {
                 boolean froze = inside(cfg.freezes, t);
@@ -1376,7 +1454,9 @@ public final class NetworkSimulation {
                 if (releasesOnTick() && t - tickBase >= tickMs) {
                     gateRelease(t);
                 }
-                handleReceived(t);
+                if (!cfg.v17) {
+                    handleReceived(t);
+                }
                 if (shiftsTicks()) {
                     shiftedFrame(t);
                     continue;
@@ -1392,10 +1472,14 @@ public final class NetworkSimulation {
                 for (long k = 0; k < due; k++) {
                     tickBase += tickMs;
                     readsMouse = k == 0;
+                    if (cfg.v17) {
+                        handleReceived(t);
+                    }
                     tick(t + Math.round(k * cost), t + Math.round((k + cfg.tickSendShare) * cost));
                 }
                 readsMouse = true;
-                frameAt = Math.max(frameAt, t + due * cost); // the next frame waits for this one's ticks
+                // The next frame waits for this one's ticks.
+                frameAt = cfg.drawsAfterTicks ? frameAt + due * cost : Math.max(frameAt, t + due * cost);
                 if (frameHit && cfg.hitFrameMs > 0.0D) {
                     frameAt += cfg.hitFrameMs * (0.5D + blockRandom.nextDouble());
                 }
