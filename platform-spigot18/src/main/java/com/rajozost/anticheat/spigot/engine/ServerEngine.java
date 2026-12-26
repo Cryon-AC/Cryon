@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.blocks.WorldBlocks;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
@@ -87,6 +88,11 @@ public interface ServerEngine {
      * server that follows each client's blocks ({@link #blocks}) knows them there and gives none here.
      */
     default void unsentBlocks(World world, UnsentBlocks into) {
+    }
+
+    /** Main thread: the world's own blocks as they are, or null where they cannot be read section by section. */
+    default WorldBlocks.Source sections(World world) {
+        return null;
     }
 
     /**

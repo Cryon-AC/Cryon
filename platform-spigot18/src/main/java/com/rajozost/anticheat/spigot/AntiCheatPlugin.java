@@ -202,11 +202,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
                         PacketListenerPriority.MONITOR);
 
         // One transaction per tick at the start of the tick (the scheduler runs before world and tracker updates).
-        mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
+        WorldCopies copies = new WorldCopies(sessions.engine());
+        mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks, copies));
         // WallA, PredictionA and the motion checks read blocks: drained once per tick while the main thread waits.
         walls = new WallService(this, sessions, checks.registry().obstacles(), checks.settings()::validateHits,
                 checks.settings()::setbackRules,
-                checks.rules()::punishments, mainTick.pool(), mainTick.failures(), pistonMoves);
+                checks.rules()::punishments, mainTick.pool(), mainTick.failures(), pistonMoves, copies);
         walls.viaLinks(viaLinks(via));
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
@@ -325,7 +326,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         outbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol()),
                         PacketListenerPriority.MONITOR);
-        mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
+        mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks, new WorldCopies(sessions.engine())));
         if (sessions.engine().blocks() != null) {
             new BlockService(this, sessions).start(mainTick);
         }

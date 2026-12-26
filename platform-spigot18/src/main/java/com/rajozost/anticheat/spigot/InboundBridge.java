@@ -160,6 +160,7 @@ final class InboundBridge implements PacketListener {
         }
         LatencyTracker latency = session.context().latency();
         if (session.blockSync().followJoin(latency.sentSequence())) {
+            session.newOwnWorld(true);
             session.blockSync().traceColumns(session.sink(), System.nanoTime(), latency.ackedSequence());
         }
     }
@@ -380,6 +381,9 @@ final class InboundBridge implements PacketListener {
                 // Maybe written for a use-item packet (1.17+, UseRotations): the next packet tells.
                 return;
             }
+            if (session.ownBlocks() != null) {
+                session.ownBlocks().flying(hasLook ? loc.getYaw() : session.context().self().yaw(), now);
+            }
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
             session.setback.noteTeleportAnswers();
@@ -559,7 +563,8 @@ final class InboundBridge implements PacketListener {
             ItemStack placeItem = place.getItemStack().orElse(null);
             ClientBlockChanges.placed(session, engine.heldItemId(event.getPlayer(), session.heldSlot()),
                     clicked.getX(), clicked.getY(), clicked.getZ(), face, cursorBytes,
-                    placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getType().getId(ClientVersion.V_1_8), now);
+                    placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getType().getId(ClientVersion.V_1_8),
+                    placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getLegacyData(), now);
             if (face != ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // The 1.8 cursor is three unsigned bytes (1/16 block) that PacketEvents divides by 16 (FastPlaceB).
                 Vector3i pos = place.getBlockPosition();
@@ -645,6 +650,10 @@ final class InboundBridge implements PacketListener {
                 session.blockSync().blockDug(p.getX(), p.getY(), p.getZ(),
                         action == DiggingAction.FINISHED_DIGGING, mayBreak, state,
                         session.context().latency().sentSequence(), now, session.context().latency().ackedSequence());
+                if (session.ownBlocks() != null && action != DiggingAction.CANCELLED_DIGGING) {
+                    session.ownBlocks().dug(p.getX(), p.getY(), p.getZ(), action == DiggingAction.FINISHED_DIGGING, mayBreak,
+                            session.context().latency().ackedSequence(), now);
+                }
             }
         }
     }

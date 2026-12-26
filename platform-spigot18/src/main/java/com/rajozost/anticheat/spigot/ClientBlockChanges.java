@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.ClickEffects;
 
@@ -41,16 +42,21 @@ final class ClientBlockChanges {
     /**
      * A {@code C08}: {@code face} 0-5 for a block click, {@link ConnectionEvents#PLACE_FACE_USE_ITEM} in the air;
      * {@code cursor} the cursor bytes {@code cx << 16 | cy << 8 | cz}; {@code held} the held item's id in the server's
-     * inventory ({@code ServerEngine.heldItemId}, -1 if not known).
+     * inventory ({@code ServerEngine.heldItemId}, -1 if not known), {@code damage} the packet's.
      */
     static void placed(Session session, int held, int x, int y, int z, int face, int cursor,
-            int packetItem, long now) {
+            int packetItem, int damage, long now) {
         BlockSync sync = session.blockSync();
         long sent = session.context().latency().sentSequence();
         long acked = session.context().latency().ackedSequence();
+        PlayerBlocks own = session.ownBlocks();
         if (face != ConnectionEvents.PLACE_FACE_USE_ITEM) {
             if (face < 0 || face > 5) {
                 return;
+            }
+            if (own != null) {
+                own.clicked(x, y, z, face, (cursor >> 8 & 0xFF) / 16.0F, held == packetItem ? held : -1, damage,
+                        session.context().self().sneaking(), acked, now);
             }
             // ScaffoldF/H: what the client held at the clicked block, before this click marks it.
             sync.clickTarget(x, y, z, face << 24 | (cursor & 0xFFFFFF), now, acked);
@@ -139,19 +145,26 @@ final class ClientBlockChanges {
                 }
                 if (lastX != Integer.MIN_VALUE) {
                     // A diagonal step passes one of the cells between: mark both sides.
-                    sync.blockChanged(cx, lastY, lastZ, sent, now, acked);
-                    sync.blockChanged(lastX, cy, lastZ, sent, now, acked);
-                    sync.blockChanged(lastX, lastY, cz, sent, now, acked);
+                    changed(sync, own, cx, lastY, lastZ, sent, now, acked);
+                    changed(sync, own, lastX, cy, lastZ, sent, now, acked);
+                    changed(sync, own, lastX, lastY, cz, sent, now, acked);
                 }
-                sync.blockChanged(cx, cy, cz, sent, now, acked);
+                changed(sync, own, cx, cy, cz, sent, now, acked);
                 if (lilyPad) {
                     // ItemLilyPad.onItemRightClick: on the client too, on the water the ray reaches, one block up.
-                    sync.blockChanged(cx, cy + 1, cz, sent, now, acked);
+                    changed(sync, own, cx, cy + 1, cz, sent, now, acked);
                 }
                 lastX = cx;
                 lastY = cy;
                 lastZ = cz;
             }
+        }
+    }
+
+    private static void changed(BlockSync sync, PlayerBlocks own, int x, int y, int z, long sent, long now, long acked) {
+        sync.blockChanged(x, y, z, sent, now, acked);
+        if (own != null) {
+            own.touched(x, y, z, acked, now);
         }
     }
 

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.movement.BlockHardness;
@@ -43,6 +44,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private Player player;
     private World world;
     private BlockSync sync;
+    /** The client's own blocks ({@link OwnBlocks}), or null. */
+    private OwnBlocks ownWorld;
+    private PlayerBlocks own;
     private long now;
     private long acked;
     private long tickNanos;
@@ -148,7 +152,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         this.outsideBorder = outsideBorder;
     }
 
-    void use(Player player, BlockSync sync, ClientBorder clientBorder, long now) {
+    void use(Player player, BlockSync sync, OwnBlocks ownWorld, ClientBorder clientBorder, long now) {
+        this.ownWorld = ownWorld;
+        this.own = ownWorld == null ? null : ownWorld.blocks;
         this.clientBorder = clientBorder;
         borderRead = false;
         this.player = player;
@@ -209,6 +215,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             timeDependent = false;
         }
         this.tickNanos = tickNanos;
+        if (ownWorld != null) {
+            ownWorld.read(ackedSequence, tickNanos);
+        }
         listPistons();
     }
 
@@ -521,6 +530,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
      */
     @Override
     public boolean columnLoaded(int x, int z) {
+        if (OwnBlocks.READ && own != null) {
+            return own.column(x, z, acked, tickNanos) != PlayerBlocks.EMPTY;
+        }
         long key = (long) (x >> 4) << 32 | ((z >> 4) & 0xFFFFFFFFL);
         if (columnGeneration != generation || columnKey != key) {
             columnGeneration = generation;
@@ -528,6 +540,16 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             columnState = sync.column(x, z, acked);
         }
         return columnState != BlockSync.COLUMN_EMPTY;
+    }
+
+    @Override
+    public long decidedBy(int x, int y, int z) {
+        return OwnBlocks.READ && own != null ? own.decidedBy(x, y, z, acked, tickNanos) : 0L;
+    }
+
+    @Override
+    public long columnDecidedBy(int x, int z) {
+        return OwnBlocks.READ && own != null ? own.columnDecidedBy(x, z, acked, tickNanos) : 0L;
     }
 
     private int columnGeneration = -1;
@@ -586,13 +608,29 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         return BlockShapes.dataMatters(id) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
     }
 
-    @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     private int read(int x, int y, int z, boolean untouched) {
+        int state = readSync(x, y, z, untouched);
+        if (BlocksShadow.ON && own != null && y >= 0 && y < 256 && (untouched || columnLoaded(x, z))
+                && !(recent.changedByOther(world, x, y, z, now, self) && recent.pistonOnly(world, x, y, z))) {
+            BlocksShadow.compare(own, player.getName(), x, y, z, state, acked, tickNanos);
+        }
+        return state;
+    }
+
+    @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
+    private int readSync(int x, int y, int z, boolean untouched) {
         if (y < 0 || y > 255) {
             // World.getBlockState: air outside World.isValid, on the client as on the server.
             return 0;
         }
+        if (OwnBlocks.READ && own != null
+                && !(recent.changedByOther(world, x, y, z, now, self) && recent.pistonOnly(world, x, y, z))) {
+            int state = own.state(x, y, z, acked, tickNanos);
+            timeDependent |= own.timed();
+            return state;
+        }
         if (!untouched && !columnLoaded(x, z)) {
+            timeDependent |= OwnBlocks.READ;
             return 0;
         }
         if (!world.isChunkLoaded(x >> 4, z >> 4)) {

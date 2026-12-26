@@ -229,7 +229,7 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
 
     /** First look: passes the attack, or holds it for {@link #confirm} on a later drain. */
     private void judge(WallQuery q, BlockView blocks) {
-        BlockCache cached = cache.reset(blocks);
+        BlockCache cached = cache.reset(blocks, q.nanos);
         // One rule's failure covers the ones after it.
         boolean held = false;
         if (settings(CheckType.WALL_A).enabled) {
@@ -284,7 +284,7 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
     private void confirm(WallHold p, BlockView blocks) {
         WallQuery q = p.query;
         boolean shaped = p.type == CheckType.WALL_D;
-        BlockView cached = cache.reset(blocks).shapes(shaped);
+        BlockView cached = cache.reset(blocks, q.nanos).shapes(shaped);
         // Water or a block above may be known only now.
         if (q.mayLie(cached) || !proofs.stands(p, cached)) {
             pass(p.type);

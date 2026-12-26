@@ -23,6 +23,12 @@ public final class BlockCache implements BlockView {
     private BlockView view;
     private boolean shapes;
 
+    /** {@link #reset(BlockView)} for an attack or a click read at {@code nanos}. */
+    public BlockCache reset(BlockView view, long nanos) {
+        view.readAt(nanos);
+        return reset(view);
+    }
+
     /** Forgets every answer; later calls ask {@code view}. Counts full cubes only until {@link #shapes(boolean)}. */
     public BlockCache reset(BlockView view) {
         this.view = view;

@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
-import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
@@ -22,12 +22,14 @@ final class Pinger implements Runnable {
     private final ServerEngine engine;
     // Main thread scratch: this tick's writes, grouped by event loop.
     private Executor[] loops = new Executor[8];
-    private User[][] users = new User[8][];
+    private Session[][] users = new Session[8][];
     private PacketWrapper<?>[][] packets = new PacketWrapper<?>[8][];
     private int[] counts = new int[8];
     private int loopCount;
+    private final WorldCopies copies;
 
-    Pinger(SessionRegistry sessions, CheckService checks) {
+    Pinger(SessionRegistry sessions, CheckService checks, WorldCopies copies) {
+        this.copies = copies;
         this.sessions = sessions;
         this.checks = checks;
         this.engine = sessions.engine();
@@ -36,6 +38,7 @@ final class Pinger implements Runnable {
     @Override
     public void run() {
         long now = System.nanoTime();
+        int tick = copies.begin();
         boolean silent = checks.rules().config().get(CheckType.BLINK_B).enabled;
         boolean steady = checks.rules().config().get(CheckType.FAKELAG_C).enabled;
         boolean canary = checks.rules().config().get(CheckType.BADPACKETS_Q).enabled;
@@ -47,23 +50,22 @@ final class Pinger implements Runnable {
             if (transaction == null && canaryPacket == null && probe == null) {
                 continue;
             }
-            User user = session.user();
             Executor loop = session.packets.eventLoop();
             if (loop == null) {
                 // Event loop unknown: written from here, as PacketEvents does it (one task each).
-                send(user, transaction);
-                send(user, canaryPacket);
-                send(user, probe);
+                send(session, transaction, tick);
+                send(session, canaryPacket, 0);
+                send(session, probe, 0);
                 continue;
             }
             int b = batch(loop);
-            add(b, user, transaction);
-            add(b, user, canaryPacket);
-            add(b, user, probe);
+            add(b, session, transaction);
+            add(b, session, canaryPacket);
+            add(b, session, probe);
         }
         for (int b = 0; b < loopCount; b++) {
             int n = counts[b];
-            User[] u = Arrays.copyOf(users[b], n);
+            Session[] u = Arrays.copyOf(users[b], n);
             PacketWrapper<?>[] p = Arrays.copyOf(packets[b], n);
             Arrays.fill(users[b], 0, n, null);
             Arrays.fill(packets[b], 0, n, null);
@@ -72,19 +74,24 @@ final class Pinger implements Runnable {
             loops[b] = null;
             loop.execute(() -> {
                 for (int i = 0; i < u.length; i++) {
-                    send(u[i], p[i]);
+                    send(u[i], p[i], i == 0 || u[i - 1] != u[i] ? tick : 0);
                 }
             });
         }
         loopCount = 0;
     }
 
-    private void send(User user, PacketWrapper<?> packet) {
+    /** {@code tick}: the server's tick this is the first packet of, or 0. */
+    private void send(Session session, PacketWrapper<?> packet, int tick) {
         if (packet == null) {
             return;
         }
         try {
-            engine.send(user, packet);
+            engine.send(session.user(), packet);
+            PlayerBlocks own = tick == 0 ? null : session.ownBlocks();
+            if (own != null) {
+                own.tickBegins(tick, session.context().latency().sentSequence());
+            }
         } catch (RuntimeException closed) {
             // A connection that closed meanwhile: the others still get theirs.
         }
@@ -105,13 +112,13 @@ final class Pinger implements Runnable {
         }
         loops[loopCount] = loop;
         if (users[loopCount] == null) {
-            users[loopCount] = new User[32];
+            users[loopCount] = new Session[32];
             packets[loopCount] = new PacketWrapper<?>[32];
         }
         return loopCount++;
     }
 
-    private void add(int b, User user, PacketWrapper<?> packet) {
+    private void add(int b, Session session, PacketWrapper<?> packet) {
         if (packet == null) {
             return;
         }
@@ -120,7 +127,7 @@ final class Pinger implements Runnable {
             users[b] = Arrays.copyOf(users[b], n * 2);
             packets[b] = Arrays.copyOf(packets[b], n * 2);
         }
-        users[b][n] = user;
+        users[b][n] = session;
         packets[b][n] = packet;
         counts[b] = n + 1;
     }

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.check.wall.RayShapes;
@@ -62,9 +63,12 @@ final class BukkitBlockView implements BlockView {
     private final RecentChanges recent;
     private World world;
     private BlockSync sync;
+    /** A 1.8 client's own blocks ({@link OwnBlocks#READ}), or null: then the world's, where it is certain to have them. */
+    private PlayerBlocks own;
     private int protocol;
     private int links;
     private long now;
+    private long nanos;
 
     BukkitBlockView(RecentChanges recent) {
         this.recent = recent;
@@ -75,26 +79,26 @@ final class BukkitBlockView implements BlockView {
      * ({@code Session.protocol}), whose release's outlines {@link #rayShape} answers with; {@code links}: what the
      * ViaVersion that translates it joins for 1.13+ ({@link RayShapes#LINKS_ALL}).
      */
-    void use(World world, BlockSync sync, int protocol, int links, long now) {
+    void use(World world, BlockSync sync, OwnBlocks own, int protocol, int links, long now) {
         this.world = world;
         this.sync = sync;
+        this.own = OwnBlocks.READ && own != null ? own.blocks : null;
         this.protocol = protocol;
         this.links = links;
         this.now = now;
+        this.nanos = now;
     }
 
     @Override
-    @SuppressWarnings("deprecation")
+    public void readAt(long nanos) {
+        this.nanos = nanos;
+    }
+
+    @Override
     public boolean solid(int x, int y, int z, long ackedSequence) {
-        // Never load a chunk from here, and test the cheap, usually false conditions first.
-        if (y < 0 || y > 255 || !world.isChunkLoaded(x >> 4, z >> 4)) {
-            return false;
-        }
-        int id = world.getBlockTypeIdAt(x, y, z);
-        if (id < 0 || id >= FULL_CUBE_IDS.length || !FULL_CUBE_IDS[id]) {
-            return false;
-        }
-        return settled(x, y, z, id, ackedSequence);
+        // The cheap, usually false condition first.
+        int id = id(x, y, z, ackedSequence);
+        return id >= 0 && id < FULL_CUBE_IDS.length && FULL_CUBE_IDS[id] && settled(x, y, z, id, ackedSequence);
     }
 
     @Override
@@ -107,75 +111,82 @@ final class BukkitBlockView implements BlockView {
      * other way to read the data); the caller asks once per block and attack ({@code BlockCache}).
      */
     @Override
-    @SuppressWarnings("deprecation")
     public int rayShape(int x, int y, int z, long ackedSequence) {
-        if (y < 0 || y > 255 || !world.isChunkLoaded(x >> 4, z >> 4)) {
-            return RayShapes.NONE;
-        }
-        int id = world.getBlockTypeIdAt(x, y, z);
-        if (!RayShapes.shaped(id)) {
+        int id = id(x, y, z, ackedSequence);
+        if (id < 0 || !RayShapes.shaped(id)) {
             return RayShapes.NONE;
         }
         int shape;
         if (RayShapes.door(id)) {
-            int data = world.getBlockAt(x, y, z).getData() & 0xF;
+            int data = data(x, y, z, ackedSequence);
             int oy = (data & 8) != 0 ? y - 1 : y + 1;
-            if (oy < 0 || oy > 255 || world.getBlockTypeIdAt(x, oy, z) != id
-                    || !settled(x, oy, z, id, ackedSequence)) {
+            if (oy < 0 || oy > 255 || id(x, oy, z, ackedSequence) != id || !settled(x, oy, z, id, ackedSequence)) {
                 return RayShapes.NONE;
             }
-            shape = RayShapes.door(id << 4 | data, id << 4 | (world.getBlockAt(x, oy, z).getData() & 0xF), protocol,
-                    links);
+            shape = RayShapes.door(id << 4 | data, id << 4 | data(x, oy, z, ackedSequence), protocol, links);
         } else if (RayShapes.connects(id)) {
             // Fences, panes and walls reach towards the neighbours they connect to.
             shape = RayShapes.connected(id << 4, neighbour(x, y, z - 1, ackedSequence),
                     neighbour(x, y, z + 1, ackedSequence), neighbour(x - 1, y, z, ackedSequence),
                     neighbour(x + 1, y, z, ackedSequence), protocol, links);
         } else if (RayShapes.stair(id) && Protocols.newerThan18(protocol)) {
-            int data = world.getBlockAt(x, y, z).getData() & 0xF;
+            int data = data(x, y, z, ackedSequence);
             shape = RayShapes.stairs(id << 4 | data, neighbour(x + RayShapes.stairAhead(data, false), y,
                     z + RayShapes.stairAhead(data, true), ackedSequence), protocol);
         } else if (RayShapes.gate(id) && Protocols.newerThan18(protocol)) {
-            int data = world.getBlockAt(x, y, z).getData() & 0xF;
+            int data = data(x, y, z, ackedSequence);
             int dx = 1 - (data & 1);
             int dz = data & 1;
             shape = RayShapes.gate(id << 4 | data, neighbour(x - dx, y, z - dz, ackedSequence),
                     neighbour(x + dx, y, z + dz, ackedSequence), protocol);
-        } else if (RayShapes.dataMatters(id, protocol)) {
-            shape = RayShapes.shape(id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF), protocol);
         } else {
-            shape = RayShapes.shape(id << 4, protocol);
+            shape = RayShapes.shape(id << 4 | (RayShapes.dataMatters(id, protocol) ? data(x, y, z, ackedSequence) : 0),
+                    protocol);
         }
         return shape != RayShapes.NONE && settled(x, y, z, id, ackedSequence) ? shape : RayShapes.NONE;
     }
 
     @Override
-    @SuppressWarnings("deprecation")
     public int type(int x, int y, int z, long ackedSequence) {
         if (y < 0 || y > 255) {
             return 0;
         }
-        if (!world.isChunkLoaded(x >> 4, z >> 4)) {
-            return -1;
-        }
-        int id = world.getBlockTypeIdAt(x, y, z);
-        return settled(x, y, z, id, ackedSequence) ? id : -1;
+        int id = id(x, y, z, ackedSequence);
+        return id >= 0 && settled(x, y, z, id, ackedSequence) ? id : -1;
     }
 
     /**
      * A neighbour's state ({@code id << 4 | data}; the data only where {@link RayShapes#linkData} needs it), or -1 if
      * the client may hold another block there.
      */
-    @SuppressWarnings("deprecation")
     private int neighbour(int x, int y, int z, long ackedSequence) {
-        if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+        int id = id(x, y, z, ackedSequence);
+        if (id < 0 || !settled(x, y, z, id, ackedSequence)) {
             return -1;
         }
-        int id = world.getBlockTypeIdAt(x, y, z);
-        if (!settled(x, y, z, id, ackedSequence)) {
+        return RayShapes.linkData(id, protocol) ? id << 4 | data(x, y, z, ackedSequence) : id << 4;
+    }
+
+    /**
+     * The id of the block to ask {@link #settled} about: the client's own, or the world's (never loading a chunk); -1
+     * where there is none.
+     */
+    @SuppressWarnings("deprecation")
+    private int id(int x, int y, int z, long ackedSequence) {
+        if (y < 0 || y > 255) {
             return -1;
         }
-        return RayShapes.linkData(id, protocol) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
+        if (own != null) {
+            int state = own.exact(x, y, z, ackedSequence, nanos);
+            return state < 0 ? -1 : state >>> 4;
+        }
+        return world.isChunkLoaded(x >> 4, z >> 4) ? world.getBlockTypeIdAt(x, y, z) : -1;
+    }
+
+    /** The data of a block that has an {@link #id}. */
+    @SuppressWarnings("deprecation")
+    private int data(int x, int y, int z, long ackedSequence) {
+        return own != null ? own.exact(x, y, z, ackedSequence, nanos) & 0xF : world.getBlockAt(x, y, z).getData() & 0xF;
     }
 
     /**
@@ -184,7 +195,8 @@ final class BukkitBlockView implements BlockView {
      * ({@link BlockSync#held}); a cheat that keeps clicking a wall is still judged on it.
      */
     private boolean settled(int x, int y, int z, int id, long ackedSequence) {
-        return sync.held(x, y, z, id, ackedSequence, now) && !recent.changed(world, x, y, z, now)
+        // Its own blocks are the ones it is certain to have.
+        return own != null || sync.held(x, y, z, id, ackedSequence, now) && !recent.changed(world, x, y, z, now)
                 && !recent.unsent(x, y, z);
     }
 }
