@@ -100,6 +100,14 @@ public interface BlockStates {
         return true;
     }
 
+    /**
+     * Not 0 if the client may have the column or none of it, which this decides as {@link #decidedBy} does: its blocks
+     * are then as they are or air ({@link #OR_AIR}), both decided by the same.
+     */
+    default long columnDecidedBy(int x, int z) {
+        return 0L;
+    }
+
     /** True in the nether: lava pushes a 1.16+ client three times as hard there ({@code ultraWarm}). */
     default boolean ultraWarm() {
         return false;

@@ -98,7 +98,7 @@ public final class ClickEffects {
     }
 
     /** True if a block can be placed into: the clicked block takes the placement (snow layer, grass, vine, liquid). */
-    static boolean replaceable(int blockId) {
+    public static boolean replaceable(int blockId) {
         return blockId == 0 || blockId == 8 || blockId == 9 || blockId == 10 || blockId == 11 || blockId == 31
                 || blockId == 32 || blockId == 51 || blockId == 78 || blockId == 106 || blockId == 175;
     }

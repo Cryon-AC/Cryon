@@ -240,6 +240,11 @@ The server carries it out, refuses it, breaks a block a few ticks late, or lets 
 `S23`s arrive in order with a transaction each tick. PredictionA reads the server's world through `BlockSync`, marked as
 `InboundBridge`, `OutboundBridge` and `WallService` mark it. 0 failures and 0 flags.
 
+`ownBlocksAreTheClients` plays the same runs, and three more with up to a hundred blocks set at once (`mass`: one `S22`,
+or whole sections as `S21`) or whole columns lost and sent again around it (`columns`), with PredictionA on
+`PlayerBlocks` (`docs/design/player-blocks.md`). Before each of its ticks the client's blocks around it (5 x 6 x 5) are
+noted; what the server makes of that tick has to be the same, or have it as one of two states. Seeds 300-349: 597 million blocks, 0 wrong, 0.1 % not known; 2.9 million ticks judged, 0 failures.
+
 ### The 1.7.10 client behind a server (`ServerEvents17Test`)
 
 The same events for `VanillaPlayer17`: 1.7.10 handles its packets at the start of a tick, and ViaRewind makes the `S08`
