@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core;
 import com.rajozost.anticheat.core.PlayerEvents.FlagCause;
 import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.self.KnockbackSlots;
 import com.rajozost.anticheat.core.self.StaleUse;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -97,6 +98,7 @@ public final class HeldItem {
     private long hiddenSyncedSlot = -1;
     /** Item uses the server goes on with behind an attack, and its own flag for them ({@link #serverUsesItem()}). */
     private final StaleUse staleUse = new StaleUse();
+    private final KnockbackSlots knockback = new KnockbackSlots();
 
     HeldItem(PlayerContext player, LatencyTracker latency, ContextListeners listeners, AttackCharge charge) {
         this.player = player;
@@ -187,6 +189,7 @@ public final class HeldItem {
 
     /** {@code S2F}. */
     void serverSetSlot(int windowId, int slot) {
+        knockback.setSlot(windowId, slot, latency.sentSequence());
         if (windowId == -1) {
             // The stack on the cursor.
             return;
@@ -202,6 +205,22 @@ public final class HeldItem {
             handSeq = latency.sentSequence();
             listeners.onItemUseMayEnd();
         }
+    }
+
+    /** {@code S30}. */
+    void serverWindowItems(int windowId) {
+        knockback.windowItems(windowId, latency.sentSequence());
+        useEnded(true);
+    }
+
+    /** The next slot packet's stack for {@code slot} has Knockback. */
+    void knockbackItem(int slot) {
+        knockback.item(slot);
+    }
+
+    /** {@code C0E}: the client moves its stacks itself. */
+    void windowClicked() {
+        knockback.forget();
     }
 
     private void slotChange(int slot) {
@@ -247,6 +266,7 @@ public final class HeldItem {
     /** A drop of the stack in hand or a part of it ({@code C07}). */
     void dropped() {
         dropSeq = latency.sentSequence();
+        knockback.forget(lastSlotPacket);
         ownStackChange();
     }
 
@@ -268,6 +288,7 @@ public final class HeldItem {
     /** {@code S01} or {@code S07}: the client's new player starts in slot 0. */
     void newPlayerWritten() {
         newPlayerSeq = latency.sentSequence();
+        knockback.forget();
     }
 
     /**
@@ -447,6 +468,17 @@ public final class HeldItem {
     public boolean handItemMayDiffer() {
         long acked = latency.ackedSequence();
         return acked <= serverSlotSeq || acked <= (heldSlot < 0 ? handSeq : charge.otherItemSeq(heldSlot));
+    }
+
+    /**
+     * Valid as an attack arrives: the client surely made it with a Knockback item. {@code PlayerControllerMP.attackEntity}
+     * reports a changed slot before the attack ({@code syncCurrentPlayItem}), so the last {@code C09} is its slot, or
+     * before the first one the slot the server gave it.
+     */
+    public boolean surelyKnockback() {
+        long acked = latency.ackedSequence();
+        int slot = lastSlotPacket >= 0 ? lastSlotPacket : serverMayHaveChangedSlotAfter(acked) ? -1 : heldSlot;
+        return knockback.surely(slot, acked);
     }
 
     /** True if the client may not be hungry ({@code FoodStats.needFood}): it has not processed an S06 that says so. */

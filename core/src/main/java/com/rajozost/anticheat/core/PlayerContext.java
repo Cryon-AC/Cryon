@@ -1391,6 +1391,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
         clientPackets++;
         charge.onWindowClick();
+        hand.windowClicked();
         // 1.13+ handle the screen's input while the frame polls its events, after its ticks: no tick's action.
         if (Protocols.windowClicksInTick(protocol)) {
             order.action(ActionOrder.ORDER_WINDOW_CLICK);
@@ -1475,7 +1476,12 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverWindowItems(long nanos, int windowId) {
         charge.onWindowItems(windowId, latency.sentSequence());
-        hand.useEnded(true);
+        hand.serverWindowItems(windowId);
+    }
+
+    @Override
+    public void serverSlotKnockback(long nanos, int slot) {
+        hand.knockbackItem(slot);
     }
 
     /**

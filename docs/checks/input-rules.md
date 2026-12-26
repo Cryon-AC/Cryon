@@ -14,7 +14,7 @@ the rule's name. Until 2026-12-23 these were checks of their own (table), each w
 | InventoryWalk | A screen holds every key up (`displayGuiScreen`: `unPressAllKeys`) | InventoryWalkC |
 | SneakSprint | Sneaking scales the keys by 0.3, and the sprint stops before the move at `moveForward < 0.8` | SprintC |
 | OmniSprint | Without the forward key the sprint stops, for the same reason | SprintA |
-| KeepSprint | A sprinting hit on a player takes 40 % of the attacker's sideways motion before the move | new |
+| KeepSprint | A hit on a player, sprinting or with a Knockback item, takes 40 % of the attacker's sideways motion before the move | new |
 | NoStop | The sprint stops only for a reason: here none was left but the forward key, and that was down | WTapC |
 | WallSprint | A move that hit a wall (`isCollidedHorizontally`) stops the sprint before the next one | SprintB |
 | HungrySprint | The sprint stops at 6 food or less, unless the client may fly | SprintA |
@@ -44,6 +44,14 @@ way, a position left out or a respawn make a tick unstrict, so none of them need
   before (the hit comes before the tick's own sprint report), has no Weakness it may just have got, and no echo of its own
   flag byte may have stopped the sprint unseen (`SprintEchoes`). 1.9+: only a hit at full charge, with no idle tick
   before it. The search always allowed 0 to all hits to slow; now at least one must have.
+  **Knockback items** (from 2026-12-26): their level alone makes the hit slow (`attackTargetEntityWithCurrentItem`:
+  `i > 0`), sprinting or not and at any charge, up to 1.20.6 (1.21 leaves an item's knockback to the server). The client surely hits
+  with one (`HeldItem.surelyKnockback`) when it answered a transaction written after the `S2F` or `S30` that put it in the
+  slot of its last `C09`, and neither side may have changed that slot since: a click, a drop, a respawn or a slot of
+  another window makes it unknown until the server writes the slot again, which a sword's wear does at every hit. Not in
+  creative, not a stack a use takes from the hand, nor one within 64 hits of breaking (`ItemKeys.hitsWithKnockback`). Written to
+  traces as record 104 (`serverSlotKnockback`); older traces and servers newer than 1.8 name none, so only sprinting hits
+  are judged there.
 - **NoStop**: a `STOP_SPRINTING` with no hit, no wall in the box swept by the move before (grown by 1E-4 and the slack), no
   sneak, no item, food above 6, a sprint younger than 600 ticks and no sprint-off echo that may have been processed in
   this tick. An echo written after transaction `j` is processed between the answers to `j` and `j + 1`. Traces from before
@@ -83,6 +91,9 @@ The rules follow the release (`docs/CLIENT-1.9.md`).
   others, where 110 broke one: KeepSprint 23, NoJumpDelay 87), in the packet fuzzer's vanilla clients, and for Mojang's own movement code: `VanillaClientTest` with
   seeds 0-11 and 20000-20399 of every scenario and mix of server events, and `oracle17Test` for 1.7.10.
 - **Red team** (PredictionA without the checks above): NoSlow and Sprint while eating fail in the first tick, as before.
+- **Knockback items** (2026-12-26): 0 failures for Mojang's movement code hitting with swords and bows that gain and lose
+  Knockback on their way (`VanillaClientTest`, 6,500 connections of 600 ticks with slot switches, drops and lag), and for
+  45 honest bots on a 1.8.8 server, 10 of them with Knockback II swords. The same 10 bots keeping their speed: all confirmed.
 - `nojumpdelay-ceiling-01` (Vape): 87 failures, 84 of them flags, the first after 3.4 s.
 
 ## Open

@@ -299,6 +299,12 @@ public final class TraceFormat {
 
     // 100-103 are taken: vehicle records of 2026-12-22 that no server ever wrote.
 
+    /**
+     * {@code byte slot}: the hotbar stack in the {@code S2F} or {@code S30} that follows has Knockback (from
+     * 2026-12-26). See {@code ConnectionEvents.serverSlotKnockback}.
+     */
+    public static final byte SERVER_SLOT_KNOCKBACK = 104;
+
     private TraceFormat() {
     }
 }

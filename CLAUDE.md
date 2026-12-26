@@ -93,7 +93,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
 | `boats()` | `C/tracking/Boats` | Både, som 1.8-klienten flytter dem (de eneste entities, der stopper dens spiller), pr. transaction. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
-| `hand` | `C/HeldItem` | Slot og stak i hånden (C09/S09/S2F undervejs), item i brug, `StaleUse`. Sværdets slid, der venter på blokkens slutning: `C/self/SwordWear`, `P/WornSword`. |
+| `hand` | `C/HeldItem` | Slot og stak i hånden (C09/S09/S2F undervejs), item i brug, `StaleUse`. Sværdets slid, der venter på blokkens slutning: `C/self/SwordWear`, `P/WornSword`. Slag, der sikkert har Knockback: `C/self/KnockbackSlots`. |
 | `digs` | `C/DigState` | Blokken der graves (`isHittingBlock`), `ResumedDig`, umulige ABORT/FINISH. |
 | `clicks` | `C/Clicks` | Armsving, klik og angreb pr. tick, angreb uden sving. |
 | `keys` | `C/KeyInput` | Taster fra 1.21.2+ (`clientInput`). |

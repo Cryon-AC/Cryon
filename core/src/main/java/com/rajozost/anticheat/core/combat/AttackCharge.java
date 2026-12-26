@@ -455,7 +455,8 @@ public final class AttackCharge {
         return named ? otherItem[h] : -1L;
     }
 
-    private static boolean keptOnUse(int item) {
+    /** {@code item} ({@code serverSlotItem}'s) stays in the hand when used. */
+    public static boolean keptOnUse(int item) {
         if (item == ITEM_UNKNOWN) {
             return false;
         }

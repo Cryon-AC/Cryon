@@ -515,6 +515,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSlotKnockback(long nanos, int slot) {
+        first.serverSlotKnockback(nanos, slot);
+        second.serverSlotKnockback(nanos, slot);
+    }
+
+    @Override
     public void serverViaAttackSpeed(long nanos, float speed) {
         first.serverViaAttackSpeed(nanos, speed);
         second.serverViaAttackSpeed(nanos, speed);

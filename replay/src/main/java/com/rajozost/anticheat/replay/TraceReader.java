@@ -403,6 +403,9 @@ public final class TraceReader {
             case TraceFormat.SERVER_SLOT_ITEM:
                 sink.serverSlotItem(nanos, in.readByte(), in.readShort(), in.readInt());
                 break;
+            case TraceFormat.SERVER_SLOT_KNOCKBACK:
+                sink.serverSlotKnockback(nanos, in.readByte());
+                break;
             case TraceFormat.SERVER_VIA_ATTACK_SPEED:
                 sink.serverViaAttackSpeed(nanos, in.readFloat());
                 break;
