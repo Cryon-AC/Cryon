@@ -13,16 +13,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { what: PhaseA room 23102, only: room, from: 23102, to: 23103 }
-          - { what: PhaseD shapes-sneak 23131, only: shapes-sneak, from: 23131, to: 23132 }
-          - { what: PhaseD shapes-sneak 24002, only: shapes-sneak, from: 24002, to: 24003 }
-          - { what: PhaseC mixed 23022, only: mixed, from: 23022, to: 23023 }
-          - { what: room 23000-23599, only: room, from: 23000, to: 23600 }
-          - { what: shapes-sneak 23000-23599, only: shapes-sneak, from: 23000, to: 23600 }
+          - { what: main PhaseA room 23102, only: room, from: 23102, to: 23103, ref: '' }
+          - { what: main PhaseD shapes-sneak 23131, only: shapes-sneak, from: 23131, to: 23132, ref: '' }
+          - { what: main PhaseD shapes-sneak 24002, only: shapes-sneak, from: 24002, to: 24003, ref: '' }
+          - { what: main PhaseC mixed 23022, only: mixed, from: 23022, to: 23023, ref: '' }
+          - { what: main room 23000-23599, only: room, from: 23000, to: 23600, ref: '' }
+          - { what: main shapes-sneak 23000-23599, only: shapes-sneak, from: 23000, to: 23600, ref: '' }
+          - { what: 23 December PhaseA room 23102, only: room, from: 23102, to: 23103, ref:  }
+          - { what: 23 December PhaseD shapes-sneak 23131, only: shapes-sneak, from: 23131, to: 23132, ref:  }
+          - { what: 23 December PhaseD shapes-sneak 24002, only: shapes-sneak, from: 24002, to: 24003, ref:  }
+          - { what: 23 December PhaseC mixed 23022, only: mixed, from: 23022, to: 23023, ref:  }
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a8f96ed
+          ref: ${{ matrix.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
