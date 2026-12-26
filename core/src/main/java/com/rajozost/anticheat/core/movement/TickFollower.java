@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 final class TickFollower {
 
     private final DigView dig;
+    private final EitherBlocks blocks;
     private final Choice chosen;
     private final ClientState client;
     private final InputSearch search;
@@ -53,9 +54,10 @@ final class TickFollower {
     private double clipY;
     private double clipZ;
 
-    TickFollower(DigView dig, Choice chosen, ClientState client, InputSearch search, ShiftedStart shifts,
-            Verdict verdict, TickStart from) {
+    TickFollower(DigView dig, EitherBlocks blocks, Choice chosen, ClientState client, InputSearch search,
+            ShiftedStart shifts, Verdict verdict, TickStart from) {
         this.dig = dig;
+        this.blocks = blocks;
         this.chosen = chosen;
         this.client = client;
         this.search = search;
@@ -349,7 +351,7 @@ final class TickFollower {
                 || !verdict.strict && leaps && Math.abs(dy) > Margins.LANDED
                         && verdict.offset <= verdict.tolerance) ? Margins.MAX_SLACK : 0.08D;
         if (verdict.offset > Margins.LANDED && Protocols.newerThan18(w.protocol())
-                && (search.trial.onLadder || search.trial.around.endsOnLadder(w))) {
+                && (search.trial.onLadder || blocks.endsOnLadder(search.trial))) {
             // 1.9+ on a ladder or vine (idle ticks before made the start loose): the lift after the move
             // replaced the corrected vertical motion, so it is still not known.
             vertical = Math.max(vertical, Margins.CLIMB_SLACK);
@@ -390,9 +392,11 @@ final class TickFollower {
             client.motionSlack = Margins.MAX_SLACK;
         }
         if (!verdict.strict && !pinned
-                && (chosen.end.movedInLiquid() || chosen.end.onLadder || chosen.end.around.endsOnLadder(w))
-                && chosen.end.walls.touchedWall(w, search.start)) {
-            // The closest input was lifted at a wall, or was not: the client may have done the other.
+                && (chosen.end.movedInLiquid() || chosen.end.onLadder || blocks.endsOnLadder(chosen.end))
+                && (from.posSlack > 0.0D && verdict.offset > Margins.LANDED
+                        || chosen.end.walls.touchedWall(w, search.start))) {
+            // The closest input was lifted at a wall, or was not: the client may have done the other, also at a wall
+            // that one stayed clear of from a start whose position was not sent.
             client.otherStart = ClientState.OTHER_LIFT;
             client.liftedY = chosen.end.otherMotionY;
         } else if (!verdict.strict && !pinned) {
@@ -411,7 +415,7 @@ final class TickFollower {
             // lifted by it in a liquid or on a ladder.
             client.otherStart = sides;
             if (search.start.inWater || search.start.inLava || chosen.end.movedInLiquid() || chosen.end.onLadder
-                    || chosen.end.around.endsOnLadder(w)) {
+                    || blocks.endsOnLadder(chosen.end)) {
                 client.otherStart |= ClientState.OTHER_LIFT;
                 client.liftedY = chosen.end.otherMotionY;
             }
@@ -536,7 +540,7 @@ final class TickFollower {
     private void wallUnsure(BlockStates w) {
         client.otherStart = search.trial.walls.wallsAhead(w, search.start);
         if ((search.start.inWater || search.start.inLava || search.trial.movedInLiquid() || search.trial.onLadder
-                || search.trial.around.endsOnLadder(w))
+                || blocks.endsOnLadder(search.trial))
                 && search.trial.walls.touchedWall(w, search.start)) {
             client.otherStart |= ClientState.OTHER_LIFT;
             client.liftedY = search.trial.otherMotionY;
@@ -553,7 +557,7 @@ final class TickFollower {
         if (rise <= 0.0D || beside == 0.0D || chosen.end.flying || search.start.flying || search.start.inWeb
                 || chosen.end.inWeb || search.start.inWater
                 || search.start.inLava || chosen.end.inWater || chosen.end.inLava || chosen.end.onLadder
-                        || chosen.end.around.endsOnLadder(w)
+                        || blocks.endsOnLadder(chosen.end)
                 || !search.start.walls.ceilingEdge(w, rise, beside + Margins.LANDED)) {
             return;
         }
@@ -574,7 +578,7 @@ final class TickFollower {
                         || search.trial.flying || search.start.flying
                 || search.start.inWeb || search.trial.inWeb || search.start.inWater || search.start.inLava
                         || search.trial.inWater || search.trial.inLava
-                || search.trial.onLadder || search.trial.around.endsOnLadder(w)
+                || search.trial.onLadder || blocks.endsOnLadder(search.trial)
                         || Surroundings.liquidWithin(w, search.start, client.posSlack)
                 || client.liftsNear(w, client.posSlack) || search.trial.walls.wallsAhead(w, search.start) != 0
                 || search.start.sneaking

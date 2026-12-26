@@ -5,6 +5,8 @@ import com.rajozost.anticheat.core.version.Protocols;
 /** A tick that landed, but by an input the client's own code does not allow in it ({@link InputRule}). */
 final class InputJudge {
 
+    private final DigView dig;
+    private final EitherBlocks blocks;
     private final Choice chosen;
     private final ClientState client;
     private final InputSearch search;
@@ -48,7 +50,10 @@ final class InputJudge {
      */
     private static final double WALL_CLIP = 1.0E-6D;
 
-    InputJudge(Choice chosen, ClientState client, InputSearch search, Verdict verdict, TickStart from) {
+    InputJudge(DigView dig, EitherBlocks blocks, Choice chosen, ClientState client, InputSearch search,
+            Verdict verdict, TickStart from) {
+        this.dig = dig;
+        this.blocks = blocks;
         this.chosen = chosen;
         this.client = client;
         this.search = search;
@@ -142,6 +147,24 @@ final class InputJudge {
         if (first == null) {
             return;
         }
+        double closest = allowedFromAny(w, t);
+        if (closest > verdict.tolerance && dig.touched > 0) {
+            // An allowed input may land with the blocks as their other state. In a mix of them: not played, no proof.
+            if (dig.groups > 1) {
+                return;
+            }
+            dig.air = !dig.air;
+            closest = Math.min(closest, allowedFromAny(w, t));
+            dig.air = !dig.air;
+        }
+        if (closest > verdict.tolerance) {
+            broken = first;
+            brokenBy = Math.min(closest, 1.0D);
+        }
+    }
+
+    /** {@link #allowedOnly} from every start the tick may have; {@link InputSearch#start} is left as it was. */
+    private double allowedFromAny(BlockStates w, ClientTick t) {
         double closest = allowedOnly(w, t, from.options);
         if (from.others > 0 && closest > verdict.tolerance) {
             chosenStart.copyFrom(search.start);
@@ -150,15 +173,12 @@ final class InputJudge {
                     continue;
                 }
                 search.prepareStart(client.start(si), t);
-                search.options(w, t, Surroundings.nearLiquid(w, search.start), false, otherOptions);
+                search.options(w, t, blocks.nearLiquid(search.start), false, otherOptions);
                 closest = Math.min(closest, allowedOnly(w, t, otherOptions));
             }
             search.start.copyFrom(chosenStart);
         }
-        if (closest > verdict.tolerance) {
-            broken = first;
-            brokenBy = Math.min(closest, 1.0D);
-        }
+        return closest;
     }
 
     /**
@@ -257,7 +277,7 @@ final class InputJudge {
             return;
         }
         PlayerPhysics end = chosen.end;
-        boolean alone = verdict.spread == 0.0D && !from.mixedBlocks;
+        boolean alone = verdict.spread == 0.0D && dig.touched == 0;
         keysCertain = alone && !end.bumped && !end.inWater && !end.inLava && !end.onLadder;
         if (wallBefore && broken == null && t.ghosts == 0 && t.sprinting) {
             broken = InputRule.WALL;
@@ -273,8 +293,11 @@ final class InputJudge {
             // InputRule.STOP: isCollidedHorizontally for the next tick's stop test comes from this move. A clipped
             // input ends flush against a block inside the box swept from the start to where it ends (y, then x, then
             // z, each monotone; a step is only tried after a clip), so with no block there no input that ends here hit
-            // one.
-            wallFree = search.start.walls.sweepFree(w, t.x, t.y, t.z, WALL_MARGIN + from.posSlack + verdict.tolerance);
+            // one. But a step up around a block below another may end clear of both: not where the chosen input was
+            // clipped.
+            wallFree = !end.collidedHorizontally
+                    && search.start.walls.sweepFree(w, t.x, t.y, t.z, WALL_MARGIN + from.posSlack + verdict.tolerance)
+                    && dig.touched == 0;
         }
     }
 

@@ -1,0 +1,144 @@
+package com.rajozost.anticheat.core.movement;
+
+/**
+ * Questions whose answer hangs on blocks the client may have as either of two states ({@link DigView}): asked with
+ * both, by {@link MovementPredictor} and {@link StartSearch}.
+ */
+final class EitherBlocks {
+
+    private final DigView dig;
+    private final InputSearch search;
+    /** The chosen input as the search played it, and in another world. */
+    private final PlayerPhysics one = new PlayerPhysics();
+    private final PlayerPhysics other = new PlayerPhysics();
+
+    /** Ticks a client gets to land {@link #CLEAN} times in a row after an {@link #unsure} one, before it is judged as it is. */
+    private static final int LEARN_TICKS = 16;
+    private static final int CLEAN = 2;
+    private int learn;
+    private int clean;
+    /** How far the motion followed may be off, if it is that of the wrong blocks. */
+    private double wrongBy;
+    /** The last time to learn ended before the client landed {@link #CLEAN} times. */
+    private boolean spent;
+
+    EitherBlocks(DigView dig, InputSearch search) {
+        this.dig = dig;
+        this.search = search;
+    }
+
+    /** {@link Surroundings#nearLiquid} at {@code p}: where the client may swim, the jump key matters. */
+    boolean nearLiquid(PlayerPhysics p) {
+        boolean near = Surroundings.nearLiquid(dig, p);
+        if (!near && dig.touched > 0) {
+            dig.air = !dig.air;
+            near = Surroundings.nearLiquid(dig, p);
+            dig.air = !dig.air;
+        }
+        return near;
+    }
+
+    /** Whether there may be a ladder or vine where {@code p} ended: it lifts the player off a wall after the move. */
+    boolean endsOnLadder(PlayerPhysics p) {
+        boolean ladder = p.around.endsOnLadder(dig);
+        if (!ladder && dig.touched > 0) {
+            dig.air = !dig.air;
+            ladder = p.around.endsOnLadder(dig);
+            dig.air = !dig.air;
+        }
+        return ladder;
+    }
+
+    /** Whether {@code p} may have ended in a cobweb: with either state of the blocks there, or one is not known. */
+    boolean mayEndInWeb(PlayerPhysics p) {
+        boolean air = dig.air;
+        dig.air = false;
+        boolean web = p.inside.webAt(dig) != 0;
+        dig.air = true;
+        web |= p.inside.webAt(dig) != 0;
+        dig.air = air;
+        return web;
+    }
+
+    /**
+     * After the search: the tick met blocks that make a difference to it, and neither world it was played in need be the
+     * client's (they do not change together), or the position does not tell which one is: the client left it out, or
+     * its start is only known to within a slack ({@code fuzzy}).
+     */
+    boolean unsure(ClientTick t, boolean fuzzy) {
+        if (dig.touched == 0 || dig.groups < 2 && t.exact && !fuzzy) {
+            return false;
+        }
+        double before = learn > 0 ? wrongBy : 0.0D;
+        wrongBy = Margins.MAX_SLACK;
+        if (dig.groups > 1 && search.bestScore > Margins.LANDED || dig.groups > 2) {
+            // An input that was not the closest may land in a mix, or there are too many mixes to play.
+            return true;
+        }
+        wrongBy = before;
+        search.runChosen(dig, t, one);
+        boolean differs = differs(t, true, false);
+        if (dig.groups == 2) {
+            differs |= differs(t, false, true);
+            differs |= differs(t, true, true);
+        }
+        return differs;
+    }
+
+    /**
+     * After every tick. {@code unsure}: the motion followed after it may be that of the wrong blocks, and goes on being so
+     * until the client lands {@link #CLEAN} times in a row, for {@link #LEARN_TICKS} at most. A client that did not is
+     * judged as it is until it does: one that moves as it likes beside a block it digs is unsure in every tick.
+     * Returns whether the motion may be the wrong one now.
+     */
+    boolean follow(boolean unsure, Verdict verdict, ClientTick t) {
+        if (learn == 0 && unsure && !spent) {
+            learn = LEARN_TICKS;
+            clean = 0;
+            return true;
+        }
+        if (t.exact) {
+            clean = !unsure && verdict.offset <= Margins.LANDED ? clean + 1 : 0;
+        }
+        if (clean >= CLEAN) {
+            learn = 0;
+            spent = false;
+        } else if (learn > 0 && (t.exact || unsure) && --learn == 0) {
+            spent = true;
+        }
+        return learn > 0;
+    }
+
+    /** Whether the tick misses by more than the wrong blocks' motion explains. */
+    boolean missed(Verdict verdict) {
+        return verdict.judged && verdict.offset > verdict.tolerance + wrongBy;
+    }
+
+    double wrongBy() {
+        return wrongBy;
+    }
+
+    boolean learning() {
+        return learn > 0;
+    }
+
+    /** Whether the chosen input ends otherwise than {@link #one} in another of the worlds. */
+    private boolean differs(ClientTick t, boolean flip, boolean split) {
+        boolean air = dig.air;
+        dig.air = air != flip;
+        dig.split = split;
+        search.runChosen(dig, t, other);
+        dig.split = false;
+        dig.air = air;
+        if (one.uncertain || other.uncertain) {
+            wrongBy = Margins.MAX_SLACK;
+            return true;
+        }
+        double x = Math.abs(one.x - other.x) + Math.abs(one.motionX - other.motionX);
+        double y = Math.abs(one.y - other.y) + Math.abs(one.motionY - other.motionY);
+        double z = Math.abs(one.z - other.z) + Math.abs(one.motionZ - other.motionZ);
+        wrongBy = Math.min(Margins.MAX_SLACK, Math.max(wrongBy, Math.sqrt(x * x + y * y + z * z)));
+        return InputSearch.divergence(one, other) > 0.0D
+                || !InputSearch.within(one.x - other.x, one.y - other.y, one.z - other.z, Margins.LANDED);
+    }
+}

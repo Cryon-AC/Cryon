@@ -40,7 +40,8 @@ for everyone. `OpenHeight` follows the height alone where the rest is not known.
 
 `BlockStates` is the world as the client sees it: `PredictionWorld` on 1.8.8, `ModernBlocks` and `LegacyBlocks` for a client
 of another release, `BlockTable` on a modern server. A block that may be one of two is read through `DigView`, which
-answers with one of them at a time. The shapes are in `BlockShapes`, what a block is made of in `Materials`.
+answers with one of them at a time; `EitherBlocks` decides whether the tick can be judged when neither needs to be right (blocks that
+change in packets of their own, `BlockStates.decidedBy`) or the position does not show which one is. The shapes are in `BlockShapes`, what a block is made of in `Materials`.
 
 ## The check around it
 

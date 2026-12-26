@@ -91,6 +91,17 @@ final class ClientState {
         this.dig = dig;
     }
 
+    /** Whether the last tick ended, for all that is known, in a cobweb or a liquid or on slime: the next one shows it. */
+    boolean mayBeHeld() {
+        for (int i = 0; i <= altStartCount; i++) {
+            PlayerPhysics p = start(i);
+            if (p.inWeb || p.bounced || p.inWater || p.inLava) {
+                return true;
+            }
+        }
+        return webUnsure;
+    }
+
     /** The start {@code i} of a tick: 0 {@link #state}, from 1 {@link #altStarts}. */
     PlayerPhysics start(int i) {
         return i == 0 ? state : altStarts[i - 1];
