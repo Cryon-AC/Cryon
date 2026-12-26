@@ -19,10 +19,10 @@ jobs:
           - { what: main PhaseC mixed 23022, only: mixed, from: 23022, to: 23023, ref: '' }
           - { what: main room 23000-23599, only: room, from: 23000, to: 23600, ref: '' }
           - { what: main shapes-sneak 23000-23599, only: shapes-sneak, from: 23000, to: 23600, ref: '' }
-          - { what: 23 December PhaseA room 23102, only: room, from: 23102, to: 23103, ref:  }
-          - { what: 23 December PhaseD shapes-sneak 23131, only: shapes-sneak, from: 23131, to: 23132, ref:  }
-          - { what: 23 December PhaseD shapes-sneak 24002, only: shapes-sneak, from: 24002, to: 24003, ref:  }
-          - { what: 23 December PhaseC mixed 23022, only: mixed, from: 23022, to: 23023, ref:  }
+          - { what: 23 December PhaseA room 23102, only: room, from: 23102, to: 23103, ref: 5e863be39e17d666aa9a7447b87133f457f87a62 }
+          - { what: 23 December PhaseD shapes-sneak 23131, only: shapes-sneak, from: 23131, to: 23132, ref: 5e863be39e17d666aa9a7447b87133f457f87a62 }
+          - { what: 23 December PhaseD shapes-sneak 24002, only: shapes-sneak, from: 24002, to: 24003, ref: 5e863be39e17d666aa9a7447b87133f457f87a62 }
+          - { what: 23 December PhaseC mixed 23022, only: mixed, from: 23022, to: 23023, ref: 5e863be39e17d666aa9a7447b87133f457f87a62 }
     steps:
       - uses: actions/checkout@v4
         with:
