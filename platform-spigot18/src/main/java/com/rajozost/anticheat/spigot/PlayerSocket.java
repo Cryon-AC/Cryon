@@ -8,16 +8,18 @@ import io.netty.channel.Channel;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 
-/** One player's TCP socket: what was written to it, its row in the kernel's table, and whose machine it leads to. */
+/** One player's TCP socket: what was written to it and its row in the kernel's table. */
 final class PlayerSocket {
+
+    private static final int MISSES = 3;
 
     private final Session session;
     private final Channel channel;
     final TcpTable.Row row;
+    /** Reads of the kernel's table without this socket, before the first one with it; negative after that. */
+    private volatile int misses;
     /** Set on the event loop once the bytes are counted. */
     private volatile WireBytes wire;
-    /** One of the {@code ConnectionEvents.PEER_*}. */
-    private volatile int peer = ConnectionEvents.PEER_UNKNOWN;
 
     // The sampler's thread only.
     long sampledNanos = Stamps.NEVER;
@@ -74,17 +76,23 @@ final class PlayerSocket {
         return wire != null && channel.isOpen();
     }
 
-    int peer() {
-        return peer;
-    }
-
-    /** Whose machine is at the other end ({@link TcpQueueProbe} finds out). */
-    void peer(int peer) {
-        this.peer = peer;
+    /** The kernel's table was read and has no connection to this address. Any thread. */
+    boolean missing() {
+        return misses >= MISSES;
     }
 
     LatencyTracker latency() {
         return session.context().latency();
+    }
+
+    /** After the table is read, by its thread. */
+    void afterRead() {
+        int before = misses;
+        if (row.queuedBytes >= 0L) {
+            misses = -1;
+        } else if (before >= 0) {
+            misses = before + 1;
+        }
     }
 
     /** Before the table is read. */
@@ -95,11 +103,12 @@ final class PlayerSocket {
 
     /** Hands a sample to the connection's network thread. {@code acknowledged}: bytes, or -1 if the row was not read. */
     void report(long readNanos, long acknowledged, long inOrderSince, int rttMicros, int queuedBytes) {
-        int whose = peer;
+        NetRoute route = session.route();
+        int rtt = route.peer != ConnectionEvents.PEER_PROXY || route.measuresProxy() ? rttMicros : -1;
         onEventLoop(() -> {
             WireBytes w = wire;
             long written = w == null || acknowledged < 0L ? Stamps.NEVER : w.writtenNanos(acknowledged);
-            session.sink().socketSample(System.nanoTime(), readNanos, whose, written, inOrderSince, rttMicros,
+            session.sink().socketSample(System.nanoTime(), readNanos, route.peer, written, inOrderSince, rtt,
                     queuedBytes);
         });
     }

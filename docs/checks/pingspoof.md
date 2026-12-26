@@ -94,7 +94,7 @@ native code and without `ss`: the `rto` column of `/proc/net/tcp`. Linux sets `R
 at most ~10 ms above the real ping when the connection is calm. Jitter, retransmission and a new socket only make it
 bigger, and that can only hide a cheat, never give a false alarm.
 
-`TcpQueueProbe` (which BlinkG already uses) decides which players have
+`TcpQueueProbe` (`NetRoute`, which BlinkG already uses) decides which players have
 their own socket: not loopback, the same IP as the player's game address (not TCPShield/HAProxy with IP forwarding in
 front) and not two players on one IP. The table is read once a second, and more often while an answer is late ("The
 socket samples" below).
@@ -209,7 +209,8 @@ connection was only filtered out when two players were online from the same IP a
 player online (e.g. a test) was read as direct, and PingSpoofC could then fail on ordinary ping.
 
 **Rule (`PeerGuard`, shared by server and proxy).** A connection is only read when all of this holds:
-- the game address is the socket's address (otherwise IP forwarding: TCPShield/HAProxy);
+- the game address is the socket's address (otherwise IP forwarding: TCPShield/HAProxy), and the kernel has a connection
+  with that address at its other end (otherwise a proxy changed it; from 2026-12-26);
 - the address is not loopback, private (10/8, 172.16/12, 192.168/16, fc00::/7), link-local or CGNAT (100.64/10);
 - the address has not been seen with two different accounts, now or earlier. That is remembered across restarts in
   `plugins/Cryon/shared-addresses.txt` as salted SHA-256 hashes (no IPs in the file, at most 4,096);
@@ -229,8 +230,7 @@ test.
 **Remaining risk.** A host with several proxy addresses where two players land on different ones looks like direct
 connections until an address gets its second account. A TCP-terminating "gaming accelerator" (WTFast-like) with one
 user on a node looks like a direct player until another user of the same node joins. Standalone, the RTO bound only
-gives ~10 ms resolution, so the 1 ms rule only works on the proxy. `/ac net` shows for every player whether the
-connection is read, and why not. Which setup keeps which check (direct, own proxy, classic TCPShield, TCPShield Sentry Tunnel):
+gives ~10 ms resolution, so the 1 ms rule only works on the proxy. `/cryon net` shows every player's route. Which setup keeps which check (direct, own proxy, classic TCPShield, TCPShield Sentry Tunnel):
 `docs/NETWORK.md`. If an admin sees "direct" for a player who goes through a host, set `kernel-tcp: off`.
 
 **Cost.** One lookup in a `HashMap` per player every 5 seconds (proxy: per question, at most ~1/s). An address is only

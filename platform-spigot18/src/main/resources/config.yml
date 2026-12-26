@@ -297,8 +297,10 @@ anti-esp:
 # are found automatically and not judged: IP forwarding (classic TCPShield/HAProxy), private addresses, one IP used by two
 # accounts (remembered as salted hashes in shared-addresses.txt), under 1 ms away (proxy side). Nobody is judged until
 # two players were online together from their own public addresses (proof that sockets are the players' own; also
-# remembered). TCPShield Sentry Tunnel keeps the player's own connection and is judged (docs/NETWORK.md).
-# /cryon net shows the result per player. off: never read (the checks stay silent; every other check is unaffected). Read at startup.
+# remembered). TCPShield Sentry Tunnel keeps the player's own connection and is judged (docs/NETWORK.md). Behind a proxy
+# with IP forwarding it also tells how far away the proxy is, so the other lag checks judge the player's own part of the
+# route. /cryon net shows it per player. off: never read (those checks stay silent, and a proxy's distance is not known).
+# Read at startup.
 kernel-tcp: auto
 
 # PredictionA, the motion checks (Velocity, KeepSprint, NoSlow), Phase, WallA and InteractA read the

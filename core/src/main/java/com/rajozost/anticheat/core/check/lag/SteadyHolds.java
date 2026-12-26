@@ -179,7 +179,7 @@ final class SteadyHolds {
             atOnce += span[k] <= AT_ONCE_MS * MS ? 1 : 0;
         }
         long mean = mean();
-        return 2 * atOnce > ROW && mean >= floor
+        return 2 * atOnce > ROW && mean >= line.resendLeast
                 && mean <= floor + Math.round(2.0D * line.usualExcess) + TICK_NANOS + RESEND_SLACK_MS * MS;
     }
 

@@ -18,8 +18,10 @@ final class BlinkStall {
     int proven;
     long floor;
     boolean floorKnown;
-    /** The floor is known and at most {@value LagLine#MAX_FLOOR_MS} ms. */
-    boolean floorLow;
+    /** What a lost packet costs ({@link LagLine#resendMost}): the floor, or the player's part of it behind a proxy. */
+    long resend;
+    /** That is known and at most {@value LagLine#MAX_FLOOR_MS} ms. */
+    boolean resendLow;
     /** When the last answered packet that proved the silence was sent (see BlinkB), or -1. */
     long proofSent;
     /** The game answered a transaction sent a tick or more into the stall before the burst: it was not held back. */
@@ -27,12 +29,14 @@ final class BlinkStall {
     /** How long the server itself stood still in the stall: the client's ticks waited unread on the server. */
     long paused;
 
-    void begin(long start, long end, long floor, long proofSent, boolean gameAnswered) {
-        this.start = start;
+    /** {@code line}: {@link LagLine#onFloor} has read {@code floor}. */
+    void begin(LagLine line, long end, long floor, long proofSent, boolean gameAnswered) {
+        this.start = line.lastFlying;
         this.end = end;
         this.floor = Math.max(0L, floor);
         this.floorKnown = floor >= 0;
-        this.floorLow = LagLine.judged(floor);
+        this.resend = Math.max(0L, line.resendMost);
+        this.resendLow = line.judged();
         this.proofSent = proofSent;
         this.gameAnswered = gameAnswered;
         ticks = 1;

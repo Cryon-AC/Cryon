@@ -172,6 +172,7 @@ final class SocketSampler implements Runnable {
         readLoss();
         for (PlayerSocket socket : asked) {
             TcpTable.Row row = socket.row;
+            socket.afterRead();
             long acknowledged = row.queuedBytes < 0L ? -1L : Math.max(0L, socket.sentBytes - row.queuedBytes);
             socket.late |= late(socket, read);
             socket.sampledNanos = read;

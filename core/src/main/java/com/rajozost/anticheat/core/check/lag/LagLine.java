@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.lag;
 
+import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.util.RecentTimes;
 import com.rajozost.anticheat.core.util.Stamps;
 
@@ -55,6 +56,23 @@ final class LagLine {
     /** The same over the last {@link #MEAN_ANSWERS} answers. */
     double meanExcess;
     private int meanCount;
+
+    /**
+     * The round trip a lost packet costs, at least and at most: of the player's own leg when a proxy sends it again
+     * ({@link com.rajozost.anticheat.core.latency.ProxyLeg}), else the floor. Negative while the floor is not known.
+     */
+    long resendLeast = -1L;
+    long resendMost = -1L;
+
+    void onFloor(PlayerContext player, long floor) {
+        resendLeast = player.leg().leastNanos(floor);
+        resendMost = player.leg().mostNanos(floor);
+    }
+
+    /** True if the floor is known and the player's own line short enough to judge holds against. */
+    boolean judged() {
+        return judged(resendMost);
+    }
 
     void onAttack(long nanos) {
         lastAttack = Math.max(lastAttack, nanos);

@@ -82,12 +82,13 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         overtaken.onAnswer(player, sequence, nanos);
         long floor = player.latency().floorNanos(nanos);
+        line.onFloor(player, floor);
         blinks.onProof(nanos - rttNanos);
         blinks.onAnswer(player, nanos, rttNanos);
         inbound.onFrame(nanos);
         line.onAnswer(nanos, rttNanos);
         stalls.onAnswer(player, nanos, rttNanos, floor);
-        if (!LagLine.judged(floor)) {
+        if (!line.judged()) {
             inbound.abort();
             return;
         }
@@ -104,10 +105,11 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         long floor = player.latency().floorNanos(nanos);
+        line.onFloor(player, floor);
         stalls.onTick(player, nanos, floor);
         blinks.onTick(player, nanos, floor);
         overtaken.onTick(nanos);
-        if (line.lastFlying >= 0 && LagLine.judged(floor)) {
+        if (line.lastFlying >= 0 && line.judged()) {
             long gap = nanos - line.lastFlying;
             accountTime(nanos, gap, player.skipsTicks());
         }
@@ -165,7 +167,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
      */
     public boolean laggedHit(PlayerContext player, long nanos) {
         long floor = player.latency().floorNanos(nanos);
-        return LagLine.judged(floor) && line.lastFlying >= 0 && confirmed()
+        return line.judged() && line.lastFlying >= 0 && confirmed()
                 && (player.latency().oldestPendingAgeNanos(nanos) > floor + InboundHolds.INBOUND_EXCESS_MS * MS
                 || stalls.inBurst(nanos));
     }
