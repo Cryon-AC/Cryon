@@ -536,6 +536,16 @@ public final class PistonMotion implements BlockStates {
     }
 
     @Override
+    public long decidedBy(int x, int y, int z) {
+        return world.decidedBy(x, y, z);
+    }
+
+    @Override
+    public long columnDecidedBy(int x, int z) {
+        return world.columnDecidedBy(x, z);
+    }
+
+    @Override
     public boolean columnLoaded(int x, int z) {
         return world.columnLoaded(x, z);
     }

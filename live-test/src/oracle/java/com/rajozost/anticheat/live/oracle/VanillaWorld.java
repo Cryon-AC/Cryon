@@ -5,6 +5,7 @@ import net.minecraft.server.Block;
 import net.minecraft.server.BlockPosition;
 import net.minecraft.server.Chunk;
 import net.minecraft.server.ChunkSection;
+import net.minecraft.server.EmptyChunk;
 import net.minecraft.server.EnumCreatureType;
 import net.minecraft.server.IBlockData;
 import net.minecraft.server.IChunkProvider;
@@ -37,6 +38,22 @@ final class VanillaWorld extends World {
                 WorldType.FLAT), "oracle"), WorldProvider.byDimension(0), new MethodProfiler(), true);
         worldProvider.a(this);
         chunkProvider = k();
+    }
+
+    private Chunk blank;
+
+    /**
+     * The client's world without that column, or with an empty one of its own. All it does not have are the same
+     * {@code ChunkProviderClient.blankChunk}, which keeps what is set in any of them.
+     */
+    void column(int x, int z, boolean loaded) {
+        long key = (long) x << 32 ^ (z & 0xFFFFFFFFL);
+        if (loaded) {
+            chunks.remove(key);
+        } else {
+            blank = blank == null ? new EmptyChunk(this, 0, 0) : blank;
+            chunks.put(key, blank);
+        }
     }
 
     /**

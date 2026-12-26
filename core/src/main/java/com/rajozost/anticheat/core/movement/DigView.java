@@ -73,7 +73,13 @@ final class DigView implements BlockStates {
 
     @Override
     public boolean columnLoaded(int x, int z) {
-        return world.columnLoaded(x, z);
+        long group = world.columnDecidedBy(x, z);
+        return group == 0L || either ? world.columnLoaded(x, z) : !second(x, Integer.MIN_VALUE, z, group);
+    }
+
+    @Override
+    public long columnDecidedBy(int x, int z) {
+        return world.columnDecidedBy(x, z);
     }
 
     @Override
@@ -102,6 +108,11 @@ final class DigView implements BlockStates {
         if (either) {
             return UNKNOWN;
         }
+        return second(x, y, z, world.decidedBy(x, y, z)) ? BlockStates.second(s) : BlockStates.first(s);
+    }
+
+    /** Whether a two-state block, changed by {@code group}, is its second state now. */
+    private boolean second(int x, int y, int z, long group) {
         if (touched == 0) {
             firstX = x;
             firstY = y;
@@ -110,7 +121,6 @@ final class DigView implements BlockStates {
         } else if (touched == 1 && (x != firstX || y != firstY || z != firstZ)) {
             touched = 2;
         }
-        long group = world.decidedBy(x, y, z);
         if (groups == 0) {
             firstGroup = group;
             groups = 1;
@@ -120,7 +130,7 @@ final class DigView implements BlockStates {
         } else if (groups == 2 && group != firstGroup && group != secondGroup) {
             groups = 3;
         }
-        return air != (split && group != firstGroup) ? BlockStates.second(s) : BlockStates.first(s);
+        return air != (split && group != firstGroup);
     }
 
     @Override
@@ -157,7 +167,7 @@ final class DigView implements BlockStates {
 
         @Override
         public boolean columnLoaded(int x, int z) {
-            return DigView.this.columnLoaded(x, z);
+            return world.columnLoaded(x, z);
         }
 
         @Override

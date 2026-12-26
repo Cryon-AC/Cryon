@@ -1,0 +1,47 @@
+# The blocks each client has
+
+A client's world is not the server's: its packets are on their way, and what it digs or places itself changes at once,
+before the server agrees. `core/blocks/` keeps that per player without a world per player: one copy of the blocks as the
+server has sent them, shared by everyone in the world, and per player only the cells where the client may hold something
+else.
+
+| Class | What it does |
+|---|---|
+| `WorldBlocks` | The shared copy: the sections within 12 blocks beside a player, 16 below and 8 above. Once a tick it is compared with the world's own; what changed goes to `TickChanges`, kept for 40 ticks. |
+| `PlayerBlocks` | One player: takes over what the network thread noted, answers `state` and `decidedBy` for a client tick. |
+| `BlockLog` | The notes, in the client's order: packets, digs, clicks. |
+| `CellHistory` | One cell: what it may have been, and the packets and own actions since, played up to a tick. |
+| `OwnClicks` | What a dig, a click or a placed item leaves of a block. |
+| `SentSections`, `LostSections` | Whole sections sent, noted once each and not per block (a cell gets its own history only from its own packet or action); and those the server changed so much after that it no longer knows what it sent. |
+| `SentColumns` | Which chunk columns the client has: a column it has yet to be sent, or that was taken from it, is air to it. |
+| `WaitingClicks` | Block clicks until the flying packet that says where the client looked. |
+
+## Rules
+
+- A packet written after transaction `n` is handled once a later one is answered (certain), and may be once exactly `n`
+  is (both states). An own action comes after the packets that had been handled when it was sent.
+- An own action may not have happened (a block refused by the client itself, a dig cancelled), so the state before it
+  stays possible until the server answers. A finished dig has.
+- Up to two states go to the movement engine, the older first. `decidedBy` says which cells change together: the same
+  packet, the same action. More than two states: not known, and the tick is not judged.
+- A block changed on the server but not sent yet is not in the copy. If 64 or more are waiting in a chunk, the server
+  only remembers that there are many: the copy waits for the next tick.
+- A missing column is vanilla's one empty chunk, shared by all of them: what the client sets in one shows in every
+  other. In the one tick that may have the column or not, the engine plays both.
+- A reader may keep a block for the other ticks with the same answer only if `timed()` says it is the same in them.
+- `state` is what the movement engine reads (data only where it shapes the collision); `exact` is the one block with its
+  data, for the ray traces, or not known.
+- A cell is forgotten when every tick still to be read is after its last event and it holds what the world holds.
+
+## Order in a server tick
+
+1. `WorldBlocks.harvest(T - 1)`: before anything changes in tick `T`, so it holds what tick `T - 1` sent.
+2. `PlayerBlocks.drain()`, then the checks read, then `settle` and `near`.
+3. The tick's transaction is written, then `tickBegins(T, its sequence)` on the network thread.
+
+A player whose packets are written late reads the shared copy as it was at its own last finished tick.
+
+## Status
+
+Experimental: no check reads it yet. Tested against the vanilla client (`docs/PHYSICS-ORACLE.md`, "Blocks changing on the
+client's time").
