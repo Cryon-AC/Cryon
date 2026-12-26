@@ -28,7 +28,7 @@ backtrack-drip-delay100.actrace	cheat	AutoClickerH=1 AutoClickerJ=2
 backtrack-drip-delay250.actrace	cheat	AimP=1 AutoClickerJ=7
 lagrange-drip-delay300-crashed.actrace	cheat	AutoClickerH=1 BacktrackE=9
 fakelag-vape-latency300.actrace	pending	AutoClickerH=1
-fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 CriticalsC=7 CriticalsD=7 FakeLagC=32
+fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 CriticalsC=7 FakeLagC=32
 fakelag-drip-static200.actrace	pending	AutoClickerH=1
 fakelag-drip-static200-legit-flush.actrace	cheat	AimP=1 CriticalsC=1
 timer-drip-5.0-steps-200ms.actrace	cheat	TimerA=4713 TimerB=200

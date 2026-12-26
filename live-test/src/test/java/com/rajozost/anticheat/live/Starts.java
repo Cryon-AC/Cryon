@@ -6,10 +6,12 @@ import com.rajozost.anticheat.live.script.Fighter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Puts the bots of {@link LiveHumansTest} where they start, builds their courses and waits until each one is ready. On a
@@ -27,6 +29,8 @@ final class Starts {
     private final List<Human> humans;
     /** For the report: every bot that was not ready and why, one line each. */
     private final StringBuilder late;
+    /** The respawns each bot had when it got its items. */
+    private final Map<Human, Integer> lives = new HashMap<>();
 
     Starts(TestServer server, List<Human> humans, StringBuilder late) {
         this.server = server;
@@ -38,11 +42,10 @@ final class Starts {
     List<String> place() throws IOException, InterruptedException {
         for (Human x : humans) {
             toCourse(x);
-            server.command("effect " + x.name + " 11 100000 255 true");
         }
         // Courses are built once a bot stands next to them (the chunks are loaded), then the items.
         Thread.sleep(4000);
-        build(humans, true);
+        build(humans);
         Thread.sleep(3000);
         for (Human x : humans) {
             move(x, x.x);
@@ -67,8 +70,8 @@ final class Starts {
             toCourse(x);
         }
         Thread.sleep(3000);
-        // The course again (it is not there if its chunks were not), never the items.
-        build(astray, false);
+        // The course again: it is not there if its chunks were not.
+        build(astray);
         Thread.sleep(1000);
         for (Human x : astray) {
             move(x, x.x);
@@ -78,14 +81,18 @@ final class Starts {
 
     private void toCourse(Human x) throws IOException {
         move(x, Double.isNaN(x.setupX) ? x.x : x.setupX);
+        server.command("effect " + x.name + " 11 100000 255 true");
     }
 
     private void move(Human x, double toX) throws IOException {
         server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", x.name, toX, x.y, x.z, x.yaw));
     }
 
-    private void build(Collection<Human> bots, boolean items) throws IOException {
+    /** The courses, and the items of every bot that has none yet or lost them when it died. */
+    private void build(Collection<Human> bots) throws IOException {
         for (Human x : bots) {
+            Integer life = lives.put(x, x.bot.respawns);
+            boolean items = life == null || life != x.bot.respawns;
             for (String cmd : x.setup) {
                 if (items || !cmd.startsWith("give ")) {
                     server.command(cmd);
@@ -105,10 +112,17 @@ final class Starts {
             String why = astray(x);
             if (why != null) {
                 astray.put(x, why);
-                late.append("- ").append(x.name).append(": ").append(why).append('\n');
+                late.append("- ").append(x.name).append(": ").append(why).append(deaths(x)).append('\n');
             }
         }
         return astray;
+    }
+
+    /** Every death of the bot so far, as LiveHelper logs it. */
+    private String deaths(Human x) {
+        String death = "LIVEDEATH " + x.name + " ";
+        return server.output(0).stream().filter(l -> l.contains(death))
+                .map(l -> "; died: " + l.substring(l.indexOf(death) + death.length())).collect(Collectors.joining());
     }
 
     /**
