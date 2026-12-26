@@ -10,7 +10,8 @@ import com.rajozost.anticheat.core.util.Chance;
  * BacktrackA's equal holds: a cheat holds for its delay every time, a bad connection for whatever the loss costs. When
  * the last {@value #ROW} combat holds had {@value #MIN_ANSWERS}+ answers each and about the same excess, they only need
  * to come {@value #RATIO} times as often as such holds do at rest. A stream on the same line holds as evenly, but it does
- * not stop with the fight. O({@value #REMEMBERED}) per hold of such a row, no allocation.
+ * not stop with the fight. At rest the window may be in the background, and answers in slow frames say less about how long
+ * a hold was. O({@value #REMEMBERED}) per hold of such a row, no allocation.
  */
 final class SteadyHolds {
 
@@ -29,6 +30,8 @@ final class SteadyHolds {
     /** The last seconds of fighting, and of rest, that count, however long ago. */
     static final int WINDOW_SECONDS = 120;
     static final long RESEND_SLACK_MS = 3L;
+    /** Answers this much later than in the fight: slower frames. */
+    static final long SLOWER_NANOS = 5L * MS;
     /** A hold let go at once: its answers arrive within this (a frame, and what the line splits). */
     static final long AT_ONCE_MS = 25L;
     private static final int REMEMBERED = 128;
@@ -37,14 +40,19 @@ final class SteadyHolds {
     private static final class Kind {
         final double[] at = new double[REMEMBERED];
         final long[] excess = new long[REMEMBERED];
+        final double[] usual = new double[REMEMBERED];
+        final boolean[] coarse = new boolean[REMEMBERED];
         final long[] start = new long[REMEMBERED];
         double seconds;
         int added;
 
-        void add(long began, long held) {
+        /** {@code usually}: how late the answers that nothing held came then. {@code inTicks}: every frame ran a tick. */
+        void add(long began, long held, double usually, boolean inTicks) {
             int slot = added++ % REMEMBERED;
             at[slot] = seconds;
             excess[slot] = held;
+            usual[slot] = usually;
+            coarse[slot] = inTicks;
             start[slot] = began;
         }
 
@@ -59,11 +67,16 @@ final class SteadyHolds {
             return Math.min(seconds, WINDOW_SECONDS);
         }
 
-        /** How many of the last seconds' holds were at most {@code spread} longer or shorter. */
-        int like(long held, long spread) {
+        /**
+         * How many of the last seconds' holds were at most {@code spread} longer or shorter. One from frames slower than
+         * now, whose other answers came later than {@code usually}, may be a tick off, and one from frames that all ran a
+         * tick may have been of any length.
+         */
+        int like(long held, long spread, double usually) {
             int n = 0;
             for (int k = 0; k < Math.min(added, REMEMBERED); k++) {
-                n += seconds - at[k] <= WINDOW_SECONDS && Math.abs(excess[k] - held) <= spread ? 1 : 0;
+                long off = Math.abs(excess[k] - held) - (usual[k] - usually > SLOWER_NANOS ? TICK_NANOS : 0L);
+                n += seconds - at[k] <= WINDOW_SECONDS && (coarse[k] || off <= spread) ? 1 : 0;
             }
             return n;
         }
@@ -102,10 +115,10 @@ final class SteadyHolds {
         }
     }
 
-    /** A hold that began at {@code start}, out of combat. */
-    void addCalm(long start, long held) {
+    /** A hold that began at {@code start}, out of combat. {@code inTicks}: every frame of the client ran a tick. */
+    void addCalm(long start, long held, boolean inTicks) {
         if (!line.attackedSince(start - REST_NANOS)) {
-            rest.add(start, held);
+            rest.add(start, held, line.usualExcess, inTicks);
         }
     }
 
@@ -115,7 +128,7 @@ final class SteadyHolds {
         excess[slot] = held;
         answers[slot] = heldAnswers;
         span[slot] = spanNanos;
-        fight.add(start, held);
+        fight.add(start, held, 0.0D, false);
     }
 
     /** True if the last {@link #ROW} combat holds were long and equal, and neither lost packets nor jitter give that. */
@@ -138,12 +151,12 @@ final class SteadyHolds {
      */
     boolean tooOften() {
         long usual = mean();
-        int count = fight.like(usual, SPREAD_MS * MS);
-        int atRest = rest.like(usual, SPREAD_MS * MS);
+        int count = fight.like(usual, SPREAD_MS * MS, 0.0D);
+        int atRest = rest.like(usual, SPREAD_MS * MS, line.usualExcess);
         double restSeconds = rest.known() + PRIOR_SECONDS;
         double fightSeconds = RATIO * fight.known();
         if (atRest == 0 && rest.known() < MIN_REST_SECONDS) {
-            return count >= fightSeconds / restSeconds && 3 * count > fight.like(usual, Long.MAX_VALUE);
+            return count >= fightSeconds / restSeconds && 3 * count > fight.like(usual, Long.MAX_VALUE, 0.0D);
         }
         return Chance.negativeBinomial(count, atRest + 1.0D, restSeconds / (restSeconds + fightSeconds))
                 < FightHolds.CHANCE;
@@ -166,7 +179,7 @@ final class SteadyHolds {
             atOnce += span[k] <= AT_ONCE_MS * MS ? 1 : 0;
         }
         long mean = mean();
-        return 2 * atOnce > ROW && mean >= floor
+        return 2 * atOnce > ROW && mean >= line.resendLeast
                 && mean <= floor + Math.round(2.0D * line.usualExcess) + TICK_NANOS + RESEND_SLACK_MS * MS;
     }
 

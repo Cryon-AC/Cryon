@@ -380,15 +380,15 @@ public final class Session {
         statusPath = verdict;
     }
 
-    /** {@code /ac net}: why kernel TCP data is or is not read for this player (Danish), or null before the first look. */
-    private volatile String netPath;
+    private volatile NetRoute route = NetRoute.NOT_ASSESSED;
 
-    String netPath() {
-        return netPath;
+    /** What stands between the player and this server ({@link TcpQueueProbe}). */
+    NetRoute route() {
+        return route;
     }
 
-    void setNetPath(String path) {
-        netPath = path;
+    void route(NetRoute route) {
+        this.route = route;
     }
 
     public PlayerContext context() {

@@ -109,7 +109,7 @@ final class BlinkStalls {
         if (line.lastFlying >= 0 && (gap >= EqualStalls.MIN_STALL_MS * MS
                 || gap >= PROVEN_MIN_STALL_MS * MS && proofSent >= 0)) {
             reading = true;
-            stall.begin(line.lastFlying, nanos, floor, proofSent, gameAnswered);
+            stall.begin(line, nanos, floor, proofSent, gameAnswered);
         }
         proofSent = -1;
         gameAnswered = false;

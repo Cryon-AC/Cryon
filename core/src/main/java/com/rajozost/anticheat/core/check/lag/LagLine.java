@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.lag;
 
+import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.util.RecentTimes;
 import com.rajozost.anticheat.core.util.Stamps;
 
@@ -22,6 +23,11 @@ final class LagLine {
     private static final double USUAL_WEIGHT = 1.0D / 64.0D;
     /** Answers {@link #meanExcess} averages over: 9 s of three per tick, so that it does not follow single spikes. */
     private static final int MEAN_ANSWERS = 512;
+    /** A gap over this is not the line's jitter between two ticks. */
+    private static final long LONG_GAP_NANOS = 75L * MS;
+    private static final double GAP_WINDOW_NANOS = 500.0D * MS;
+    /** Of the last half second, this much in such gaps: frames of two ticks or more. Lost packets make a third at most. */
+    private static final double SLOW_SHARE = 0.6D;
     private static final int REMEMBERED = 128;
     /** Answers of a burst read for its longest round trip. */
     private static final int BURST_ANSWERS = 32;
@@ -37,6 +43,8 @@ final class LagLine {
     private final boolean[] afterAnswer = new boolean[REMEMBERED];
     private boolean answerSinceFlying;
     long lastFlying = -1;
+    /** How much of the last time went by in gaps over {@link #LONG_GAP_NANOS}. */
+    private double longGaps;
 
     final RecentTimes attacks = new RecentTimes(REMEMBERED);
     long lastAttack = Stamps.NEVER;
@@ -48,6 +56,23 @@ final class LagLine {
     /** The same over the last {@link #MEAN_ANSWERS} answers. */
     double meanExcess;
     private int meanCount;
+
+    /**
+     * The round trip a lost packet costs, at least and at most: of the player's own leg when a proxy sends it again
+     * ({@link com.rajozost.anticheat.core.latency.ProxyLeg}), else the floor. Negative while the floor is not known.
+     */
+    long resendLeast = -1L;
+    long resendMost = -1L;
+
+    void onFloor(PlayerContext player, long floor) {
+        resendLeast = player.leg().leastNanos(floor);
+        resendMost = player.leg().mostNanos(floor);
+    }
+
+    /** True if the floor is known and the player's own line short enough to judge holds against. */
+    boolean judged() {
+        return judged(resendMost);
+    }
 
     void onAttack(long nanos) {
         lastAttack = Math.max(lastAttack, nanos);
@@ -75,6 +100,10 @@ final class LagLine {
     }
 
     void onTick(long nanos) {
+        if (lastFlying >= 0) {
+            long gap = nanos - lastFlying;
+            longGaps += ((gap > LONG_GAP_NANOS ? 1.0D : 0.0D) - longGaps) * Math.min(1.0D, gap / GAP_WINDOW_NANOS);
+        }
         lastFlying = nanos;
         afterAnswer[flyings.add(nanos)] = answerSinceFlying;
         answerSinceFlying = false;
@@ -83,6 +112,11 @@ final class LagLine {
     /** True if an answer came between the {@code k}th newest flying packet and the one before it. */
     boolean answeredBefore(int k) {
         return afterAnswer[flyings.slot(k)];
+    }
+
+    /** True while the client draws a frame for every two ticks or more, as one with its window in the background may. */
+    boolean slowFrames() {
+        return longGaps > SLOW_SHARE;
     }
 
     /** True if a floor is known and low enough to judge holds against. */

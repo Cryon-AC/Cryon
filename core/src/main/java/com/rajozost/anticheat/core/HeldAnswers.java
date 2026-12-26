@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.HoldRate;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.latency.ProxyLeg;
 import com.rajozost.anticheat.core.latency.UplinkClock;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
@@ -15,6 +16,7 @@ final class HeldAnswers {
     private static final long TICK_NANOS = 50_000_000L;
 
     private final LatencyTracker latency;
+    private final ProxyLeg leg;
     private final CalmJitter calmJitter = new CalmJitter();
     private final UplinkClock uplink = new UplinkClock();
     /** The attack that just arrived and the latest flying packet, dated by {@link #uplink}. */
@@ -27,8 +29,9 @@ final class HeldAnswers {
     private final HoldRate holdRate = new HoldRate();
     private boolean pausedTick;
 
-    HeldAnswers(LatencyTracker latency) {
+    HeldAnswers(LatencyTracker latency, ProxyLeg leg) {
         this.latency = latency;
+        this.leg = leg;
     }
 
     /** An attack arrived. {@code everyTick}: a flying packet ends every tick; only such a client keeps the tick clock. */
@@ -47,7 +50,8 @@ final class HeldAnswers {
             onWait(nanos, rttNanos, true);
         }
         calmJitter.onAnswer(rttNanos, nanos);
-        uplink.onAnswer(nanos, nanos - rttNanos, latency.floorNanos(nanos));
+        long floor = latency.floorNanos(nanos);
+        uplink.onAnswer(nanos, nanos - rttNanos, floor, leg.mostNanos(floor));
     }
 
     /** A keep-alive answer arrived: the uplink is not silent. */
@@ -63,6 +67,10 @@ final class HeldAnswers {
     /** The client hit something it was sent: this second is a fighting one. */
     void onFight(long nanos) {
         calmJitter.onAttack(nanos);
+    }
+
+    private long window(long nanos, long floor) {
+        return FreshWindow.nanos(latency, calmJitter, nanos, floor, leg.mostNanos(floor));
     }
 
     /** {@link CalmJitter#allowanceNanos}. */
@@ -90,7 +98,7 @@ final class HeldAnswers {
         boolean paused = false;
         // Most ticks end here: nothing has waited longer than the smallest window.
         if (floor >= 0 && latency.oldestPendingAgeNanos(nanos) > floor + FreshWindow.freshToleranceNanos) {
-            long window = FreshWindow.nanos(latency, calmJitter, nanos, floor);
+            long window = window(nanos, floor);
             long dated = dated(tickDated, nanos, floor + window);
             fresh = Math.max(acked, latency.sequenceSentBy(dated - floor - window));
             // A bad line's window forgets its calm in a long fight and falls back to the unknown one: its calm pauses
@@ -116,7 +124,7 @@ final class HeldAnswers {
         boolean held = false;
         boolean paused = false;
         if (floor >= 0 && waited > floor + FreshWindow.freshToleranceNanos) {
-            long window = FreshWindow.nanos(latency, calmJitter, nanos, floor);
+            long window = window(nanos, floor);
             held = waited >= floor + window;
             paused = held || calm && window > FreshWindow.unknownWindowNanos
                     && waited >= floor + FreshWindow.unknownWindowNanos;
@@ -155,7 +163,7 @@ final class HeldAnswers {
         if (floor < 0) {
             return a.nanos;
         }
-        long window = FreshWindow.nanos(latency, calmJitter, a.nanos, floor);
+        long window = window(a.nanos, floor);
         long dated = dated(Math.min(a.nanos, arrivalDated), a.nanos, floor + window);
         a.held = Math.max(0L, latency.oldestPendingAgeNanos(dated) - floor - TICK_NANOS);
         long cutoff = dated - floor - window;

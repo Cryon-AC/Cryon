@@ -79,7 +79,7 @@ final class HitHolds {
         if (gap < 0 || gap > SMOOTH_GAP_MS * MS || excess <= gap - TICK_NANOS + FLUSH_SMOOTH_MS * MS) {
             return;
         }
-        boolean resent = oneResend(excess, floor);
+        boolean resent = oneResend(excess);
         double byItself = byItself(due, nanos, resent);
         if (byItself != byItself) {
             return;
@@ -142,10 +142,11 @@ final class HitHolds {
      * True if TCP sending one lost packet again holds for as long: a round trip after a later packet was written, which is
      * at once or a server tick later, and as late as this player's answers usually are.
      */
-    private boolean oneResend(long excess, long floor) {
-        long beyond = excess - floor;
+    private boolean oneResend(long excess) {
+        long least = excess - line.resendLeast;
+        long most = excess - line.resendMost;
         long late = Math.round(2.0D * line.usualExcess) + RESEND_SLACK_MS * MS;
-        return beyond >= -RESEND_SLACK_MS * MS && beyond <= late
-                || beyond >= TICK_NANOS - RESEND_SLACK_MS * MS && beyond <= TICK_NANOS + late;
+        return least >= -RESEND_SLACK_MS * MS && most <= late
+                || least >= TICK_NANOS - RESEND_SLACK_MS * MS && most <= TICK_NANOS + late;
     }
 }

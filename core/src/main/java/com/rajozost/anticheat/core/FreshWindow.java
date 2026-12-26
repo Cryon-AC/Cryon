@@ -52,16 +52,19 @@ final class FreshWindow {
     private FreshWindow() {
     }
 
-    /** How far beyond its floor round trip {@code floor} this client may answer {@code now}. */
-    static long nanos(LatencyTracker latency, CalmJitter calmJitter, long now, long floor) {
-        boolean slowLine = floor > highFloorNanos;
+    /**
+     * How far beyond its floor round trip {@code floor} this client may answer {@code now}. {@code own}: the player's
+     * own part of that ({@link com.rajozost.anticheat.core.latency.ProxyLeg}), which is what a lost segment holds for.
+     */
+    static long nanos(LatencyTracker latency, CalmJitter calmJitter, long now, long floor, long own) {
+        boolean slowLine = own > highFloorNanos;
         long calm = calmJitter.allowanceNanos(now, floor);
         if (calm < 0 && !latency.stepped(now, floor, slowLine)) {
             // Holds grow with the round trip, and more so while the line's own jitter is unknown.
             return slowLine ? Math.min(maxCalmAllowanceNanos, unknownWindowNanos
-                    + (long) ((floor - highFloorNanos) * highFloorUnknownWindowPerFloor)) : unknownWindowNanos;
+                    + (long) ((own - highFloorNanos) * highFloorUnknownWindowPerFloor)) : unknownWindowNanos;
         }
         long window = Math.max(freshToleranceNanos, Math.min(maxCalmAllowanceNanos, calm));
-        return slowLine ? Math.max(window, (long) (floor * highFloorWindowPerFloor)) : window;
+        return slowLine ? Math.max(window, (long) (own * highFloorWindowPerFloor)) : window;
     }
 }

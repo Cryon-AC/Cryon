@@ -135,7 +135,7 @@ final class LeftOutFollower {
             // not: within the 0.03 the client may have done either. Only from a start that may have been in one
             // (EntityLivingBase.moveEntityWithHeading tests isInWater before the move), not merely beside one.
             client.otherStart = ClientState.OTHER_LIFT;
-            client.liftedY = search.start.inWater || search.start.inLava ? chosen.end.otherMotionY : PlayerPhysics.LIFT;
+            client.liftedY = chosen.end.movedInLiquid() ? chosen.end.otherMotionY : PlayerPhysics.LIFT;
         } else if ((chosen.end.onLadder || blocks.endsOnLadder(chosen.end))
                 && !search.start.walls.sweepFree(w, chosen.end.x, chosen.end.y, chosen.end.z, startSlack
                         + 2.0D * client.omit)) {

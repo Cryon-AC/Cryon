@@ -284,6 +284,24 @@ paused (own transactions 150+ ms apart, `LatencyTracker.serverPausedNanos`, the 
 is not judged and starts the run over. Red team: no flag up to 5 s stalls every 10 s, with and without catch-up, every
 other hole unchanged. Simulator: `killaura-vape-2targets` loses its one H flag (A, Hitbox and KillAura still flag it).
 
+**Swallowed clicks and slow ones (2026-12-26, #469).** Two bounds were none of the clicker's own:
+
+- After a click at nothing the game takes none for 10 ticks. A hand on a beat of 500 ms then has gaps of 9-11 and of 19-21
+  ticks, and every block runs "from 9 to 20". A run whose longest gap is 10 ticks or more and that never had some length in
+  between is two rhythms and passes; one drawn delay comes out at every length between its bounds.
+- H leaves out gaps over 20 ticks as pauses, so clicks slower than that always end at 20. A block that reaches 20 ticks and
+  had a gap of 21-40 left out of it has no upper bound.
+
+| `CrystalSimulation`, 2 clicks a second, off by 8-20 ms, 10 minutes each | Before | After |
+|---|---|---|
+| Hand on a beat that never drifts, 72 fights | 27 with a failure, 6 confirmed | 0 |
+| Hand that keeps its own time, 72 fights | 42 with a failure, 7 confirmed | 0 |
+| Corpus, archive and simulator, 563 traces | | unchanged |
+| Every attack and honest player of the red team, 4,574 runs | | unchanged but for three honest players on a slow PC, who no longer fail H |
+
+**Known false-positive risk:** a hand below 5 clicks a second that never misses and is off by less than about 30 ms. No
+legit trace clicks that slowly.
+
 ## AutoClickerI (clicker held down for moments; 2026-12-16)
 
 A clicker that is only held for half a second at a time (a last hit, a combo) never reaches AutoClickerD's 100

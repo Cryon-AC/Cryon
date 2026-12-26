@@ -48,7 +48,7 @@ final class EqualStalls {
             return;
         }
         long stalled = stall.length();
-        boolean spaced = !stall.floorLow || stalled >= SPACED_MIN_STALL_MS * MS;
+        boolean spaced = !stall.resendLow || stalled >= SPACED_MIN_STALL_MS * MS;
         int recent = starts.within(stall.start, (spaced ? SPACED_WINDOW_SECONDS : WINDOW_SECONDS) * SECOND);
         int matches = 0;
         int recentEqual = 1;
@@ -71,7 +71,7 @@ final class EqualStalls {
         }
         lengths[starts.add(stall.start)] = stalled;
         // Above the low floors the equal ones must also stand out from all recent full-burst stalls (as in BlinkF).
-        if (matches >= MATCHES && (stall.floorLow || series.beyondChance(recentEqual))) {
+        if (matches >= MATCHES && (stall.resendLow || series.beyondChance(recentEqual))) {
             series.fail(player, check, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once; %d earlier stalls %s lasted the same (%.0f-%.0fms)",
                     stalled / 1e6, stall.ticks, matches, spaced ? "of the last " + SPACED_WINDOW_SECONDS + "s"
@@ -81,12 +81,14 @@ final class EqualStalls {
 
     /**
      * Not one that an answer proved (BlinkB): a frozen game, or one at a few frames per second while tabbed out, answers
-     * during the silence; a short blink that holds everything, or a lost uplink segment, never gives a proof.
+     * during the silence; a short blink that holds everything, or a lost uplink segment, never gives a proof. Nor one
+     * without an answer among the burst's ticks: such a game writes them all before its frame's ticks, a hold keeps the
+     * order.
      */
     private static boolean counts(BlinkStall stall) {
-        long least = !stall.floorKnown || stall.floor <= NEAR_FLOOR_MS * MS ? MIN_STALL_MS * MS
-                : stall.floor + (stall.floorLow ? ABOVE_FLOOR_MS : BlinkSeries.ABOVE_FLOOR_MS) * MS;
+        long least = !stall.floorKnown || stall.resend <= NEAR_FLOOR_MS * MS ? MIN_STALL_MS * MS
+                : stall.resend + (stall.resendLow ? ABOVE_FLOOR_MS : BlinkSeries.ABOVE_FLOOR_MS) * MS;
         return stall.length() >= least && stall.length() < MAX_STALL_MS * MS && stall.floorKnown
-                && stall.proofSent < 0 && stall.brought(BlinkStalls.FULL_BURST_SHARE);
+                && stall.answers > 0 && stall.proofSent < 0 && stall.brought(BlinkStalls.FULL_BURST_SHARE);
     }
 }

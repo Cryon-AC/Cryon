@@ -136,6 +136,7 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
 
     /** A pause of {@code pause} ticks since the last click. Every window and run without a word here goes on. */
     private void pause(long pause) {
+        bound.onPause(pause);
         if (pause >= IntervalWindow.BREAK_TICKS) {
             rhythm.onBreak();
             even.window.onBreak();

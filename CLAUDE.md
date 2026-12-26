@@ -89,6 +89,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 |---|---|---|
 | `latency` | `C/latency/LatencyTracker` | Transaction/KeepAlive-ping, acked sekvens, jitter (`CalmJitter`, `KernelRto`). Vanillas langsomme timer efter et frys: `FreezeDip`. |
 | `socket` | `C/latency/SocketAcks` | Hvad serverens kerne ved om spillerens TCP-forbindelse: hvilke af vores transaktioner klientens maskine har, hvilke ticks spillet kørte uden dem (`TickDue`: hvornår et tick skulle køre efter klientens eget ur), og om noget ventede bag en tabt pakke (`P/SocketSampler`, Linux, ikke bag proxy). |
+| `leg` | `C/latency/ProxyLeg` | Spillerens egen del af ping bag en proxy, der afslutter TCP (TCPShield): floor minus vejen til proxyen. Hvem der har en: `P/NetRoute` via `P/TcpQueueProbe`, `docs/NETWORK.md`. |
 | `self` | `C/self/SelfState` | Egen position, rotation, onGround, sprint/sneak. |
 | `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |

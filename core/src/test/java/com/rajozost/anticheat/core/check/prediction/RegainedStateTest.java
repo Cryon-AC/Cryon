@@ -129,4 +129,49 @@ class RegainedStateTest {
         stand(TickQueue.MAX_QUEUED, 0.5D);
         assertEquals(judged + TickQueue.MAX_QUEUED / 2 + TickQueue.LOOKAHEAD + 1L, prediction.ticksJudged());
     }
+
+    @Test
+    void aKnockbackReplacesWhatWasNotKnown() {
+        long judged = prediction.judged();
+        assertEquals(0L, knocked(1.0D, 1.0D));
+        // From the second tick of the four it stood on, the first whose blocks were known again.
+        assertEquals(judged + 8L, prediction.judged());
+    }
+
+    @Test
+    void aLowerKnockbackFailsInItsTick() {
+        assertEquals(1L, knocked(1.0D, 0.99D));
+    }
+
+    @Test
+    void aShorterKnockbackFailsInTheNextTick() {
+        assertEquals(1L, knocked(0.99D, 1.0D));
+    }
+
+    /** A hit on the player, who has pressed no key and keeps as much of it; returns how many of its first ticks fail. */
+    private long knocked(double sideways, double up) {
+        stand(4, 0.5D);
+        long before = prediction.failures();
+        int vx = 3200;
+        int vy = 2880;
+        player.serverEntityVelocity(nanos, 1, vx, vy, 0);
+        double mx = vx / 8000.0D * sideways;
+        double my = vy / 8000.0D * up;
+        double x = 0.5D;
+        double y = 0.0D;
+        float friction = 0.6F * 0.91F;
+        for (int i = 0; i < 3 + TickQueue.LOOKAHEAD; i++) {
+            nanos += 50 * MS;
+            player.serverTransaction(nanos - 40 * MS, 0, transaction, false);
+            player.clientTransaction(nanos, 0, transaction, true);
+            transaction--;
+            x += mx;
+            y += my;
+            player.clientFlying(nanos, true, x, y, 0.5D, false, 0.0F, 0.0F, false);
+            mx *= friction;
+            my = (my - 0.08D) * 0.9800000190734863D;
+            friction = 0.91F;
+        }
+        return Math.min(1L, prediction.failures() - before);
+    }
 }

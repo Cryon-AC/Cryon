@@ -109,6 +109,12 @@ final class EitherBlocks {
         return learn > 0;
     }
 
+    /** The motion is known, whichever blocks the client had. */
+    void known() {
+        learn = 0;
+        spent = false;
+    }
+
     /** Whether the tick misses by more than the wrong blocks' motion explains. */
     boolean missed(Verdict verdict) {
         return verdict.judged && verdict.offset > verdict.tolerance + wrongBy;

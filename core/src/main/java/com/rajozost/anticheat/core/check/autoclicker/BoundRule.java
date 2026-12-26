@@ -20,6 +20,13 @@ final class BoundRule {
      */
     private static final int TAIL_TICKS = 4;
     private static final int TAIL_MIN = 3;
+    /**
+     * A gap up to this long (ticks) belongs to the clicks, a longer one is a pause: a block whose longest gap is the
+     * longest one counted ({@link ClickInterval#MAX_TICKS}) has no upper bound when such a gap was left out of it.
+     */
+    private static final int LEFT_OUT_TICKS = 2 * ClickInterval.MAX_TICKS;
+    /** After a click at nothing the game takes none for this many ticks ({@code Minecraft.leftClickCounter}). */
+    private static final int MISS_TICKS = 10;
     /** Times {@code margin} blocks in a row with {@link ClickInterval#mixed} clicks, and over a break. */
     private static final double MIXED_FACTOR = 2.0D;
     private static final double LONG_FACTOR = 3.0D;
@@ -30,6 +37,9 @@ final class BoundRule {
     private int shortest;
     private int longest;
     private int longestCount;
+    /** Bit {@code k}: an interval of {@code k} ticks; one just too long to count. */
+    private int seen;
+    private boolean leftOut;
     private boolean mixed;
     private boolean broken;
     private boolean stalled;
@@ -42,6 +52,7 @@ final class BoundRule {
     private int run;
     private int fightRun;
     private int cleanRun;
+    private int runSeen;
     int longestRun;
     /** Blocks not judged: the server paused, or an interval of unknown length may lie outside their bounds. */
     long paused;
@@ -57,6 +68,8 @@ final class BoundRule {
         shortest = Integer.MAX_VALUE;
         longest = 0;
         longestCount = 0;
+        seen = 0;
+        leftOut = false;
         unknownFewest = Integer.MAX_VALUE;
         unknownMost = -1;
     }
@@ -64,6 +77,11 @@ final class BoundRule {
     /** The server paused before this click, whatever its interval. */
     void onStall() {
         stalled = true;
+    }
+
+    /** A gap too long to count, of {@code ticks} at most. */
+    void onPause(long ticks) {
+        leftOut |= ticks <= LEFT_OUT_TICKS;
     }
 
     void onBreak() {
@@ -87,6 +105,7 @@ final class BoundRule {
         shortest = Math.min(shortest, i.ticks);
         longestCount = i.ticks > longest ? 1 : i.ticks == longest ? longestCount + 1 : longestCount;
         longest = Math.max(longest, i.ticks);
+        seen |= 1 << i.ticks;
         if (++count == BLOCK) {
             closeBlock(player);
             openBlock();
@@ -108,20 +127,32 @@ final class BoundRule {
             lastLongest = -1;
             return;
         }
-        boolean bounded = longest - shortest >= MIN_SPREAD && (longest <= TAIL_TICKS || longestCount >= TAIL_MIN);
+        boolean bounded = longest - shortest >= MIN_SPREAD && (longest <= TAIL_TICKS || longestCount >= TAIL_MIN)
+                && !(leftOut && longest == ClickInterval.MAX_TICKS);
         run = !bounded ? 0 : shortest == lastShortest && longest == lastLongest ? run + 1 : 1;
         fightRun = broken ? 0 : Math.min(run, fightRun + 1);
         cleanRun = broken || mixed ? 0 : Math.min(run, cleanRun + 1);
+        runSeen = run > 1 ? runSeen | seen : seen;
         longestRun = Math.max(longestRun, run);
         lastShortest = shortest;
         lastLongest = longest;
         CheckSettings s = rule.settings();
-        if (cleanRun >= s.margin || fightRun >= MIXED_FACTOR * s.margin || run >= LONG_FACTOR * s.margin) {
+        if (run < s.margin || twoRhythms()) {
+            rule.pass();
+        } else if (cleanRun >= s.margin || fightRun >= MIXED_FACTOR * s.margin || run >= LONG_FACTOR * s.margin) {
             rule.failWeighted(player, 1.0D, run - s.margin + 1, String.format(
                     "%d blocks of %d click intervals in a row all between %d and %d ticks, both reached in each", run,
                     BLOCK, shortest, longest));
-        } else if (run < s.margin) {
-            rule.pass();
         }
+    }
+
+    /**
+     * No interval of the run had some length between its bounds, and the longest are long enough for a click the game
+     * swallowed after a miss: they are two rhythms, a hand's beat and the same beat without those clicks. One delay drawn
+     * between two bounds comes out at every length.
+     */
+    private boolean twoRhythms() {
+        int lengths = (runSeen >> shortest) + 1;
+        return longest >= MISS_TICKS && (lengths & lengths - 1) != 0;
     }
 }

@@ -72,7 +72,7 @@ final class OutboundStalls {
             rows += lateSinceFlying ? 1 : 0;
         }
         if (!stall && line.lastFlying >= 0 && gap >= STALL_GAP_MS * MS && gap <= MAX_STALL_GAP_MS * MS
-                && LagLine.judged(lineFloor)) {
+                && line.judged()) {
             stall = true;
             ticks = 1;
             skips = player.skipsTicks();

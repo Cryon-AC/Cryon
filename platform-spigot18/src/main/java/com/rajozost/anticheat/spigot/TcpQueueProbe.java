@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
-import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.util.Stamps;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -13,29 +13,28 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.Executor;
 
 /**
- * Which players' sockets the kernel's TCP data ({@link SocketSampler}, Linux only) says something about the player for:
- * those connected directly. Not with {@code bungeecord: true} in spigot.yml, not from a loopback address, not when the
- * game address differs from the socket's (IP forwarding by a proxy), and not when {@link PeerGuard} says the peer is not
- * the player's own (a private address, or an IP seen with two accounts now or before: a proxy without forwarding). A
- * proxy acknowledges for the client, which would make lag behind it look like Blink In. {@code kernel-tcp: off} in
- * config.yml turns all of it off. {@link #describe} tells {@code /ac net} why.
+ * What stands between each player and this server ({@link NetRoute}), and so what the kernel's TCP data
+ * ({@link SocketSampler}, Linux only) is about: the player's own machine, or a proxy that ends TCP and acknowledges for
+ * the client, which would make lag behind it look like Blink In. A proxy is known by {@code bungeecord: true} in spigot.yml, by
+ * a game address that differs from the socket's (IP forwarding), or by a socket the kernel has no row for (PROXY protocol
+ * that changes the channel's address); {@link PeerGuard} finds those that do not forward. The lag checks need it on every
+ * system: a packet lost behind a proxy costs the player's own part of the route ({@code latency.ProxyLeg}).
+ * {@code kernel-tcp: off} in config.yml turns the reading off, not this. {@link NetCommand} shows it.
  */
 final class TcpQueueProbe {
 
-    static final String FORWARDED_PATH = "IP forwarding (TCPShield/HAProxy in front): not measured";
-    /**
-     * Logged once per start when a player's socket belongs to a proxy that forwards the player's IP. Such a proxy
-     * terminates TCP and acknowledges for the client, so nothing on this server can see the client's own TCP.
-     */
+    /** Logged once per start when a player comes through a proxy that forwards the player's IP. */
     static final String FORWARD_WARNING = "A TCP proxy with IP forwarding stands in front of this server (classic"
             + " TCPShield, HAProxy/PROXY protocol, a host's DDoS proxy). It acknowledges TCP for the players, so"
-            + " BlinkG, PingSpoofC and PingSpoofD cannot judge them, and PingSpoofE only sees server list pings the"
-            + " proxy passes on (TCPShield answers them from its cache). All other lag checks still run. A tunnel"
-            + " that does not terminate TCP (TCPShield Sentry Tunnel) or a direct connection keeps all of them."
-            + " /cryon net shows it per player; see docs/NETWORK.md.";
-    private static final long CLASSIFY_NANOS = 5_000_000_000L;
+            + " BlinkG, PingSpoofC and PingSpoofD cannot judge them. %s A tunnel that does not end TCP (TCPShield Sentry"
+            + " Tunnel) or a direct connection keeps all checks. /cryon net shows it per player; see docs/NETWORK.md.";
+    private static final String OWN_PART = "The other lag checks judge the player's own part of the route.";
+    private static final String WHOLE_ROUTE = "The other lag checks judge the whole route: the way to the proxy is only"
+            + " measured on Linux with kernel-tcp: auto.";
+    private static final long CLASSIFY_TICKS = 100L;
 
     private final JavaPlugin plugin;
     private final SessionRegistry sessions;
@@ -44,9 +43,9 @@ final class TcpQueueProbe {
     private BukkitTask classifier;
     private final GuardFile guardFile;
     private PeerGuard guard;
-    /** Server-wide: why nobody is judged by kernel data, or null when sockets are classified per player. */
+    /** Server-wide: why the kernel's TCP data is read for nobody, or null. */
     private volatile String serverMode;
-    /** Players online at the last classification whose socket is a TCP proxy's (IP forwarding). */
+    /** Players behind a TCP proxy with IP forwarding at the last classification. */
     private volatile int forwarded;
     private boolean forwardWarned;
 
@@ -58,20 +57,33 @@ final class TcpQueueProbe {
     }
 
     void start() {
+        serverMode = notMeasured();
+        if (serverMode == null) {
+            startSampler();
+        }
+        if (serverMode != null) {
+            plugin.getLogger().info("BlinkG, PingSpoofC and PingSpoofD do not judge: " + serverMode);
+        }
+        classifier = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::classify), 20L,
+                CLASSIFY_TICKS);
+    }
+
+    /** Why the kernel's TCP data is not read on this server, or null. */
+    private String notMeasured() {
         if ("off".equalsIgnoreCase(plugin.getConfig().getString("kernel-tcp", "auto").trim())) {
-            serverMode = "disabled (kernel-tcp: off in config.yml)";
-            plugin.getLogger().info("BlinkG/PingSpoofC/PingSpoofD: kernel-tcp is off in config.yml, not judged");
-            return;
+            return "kernel-tcp is off in config.yml";
         }
         if (!new File(TcpTable.FILES[0]).canRead()) {
-            serverMode = "no " + TcpTable.FILES[0] + " (not Linux)";
-            plugin.getLogger().info("BlinkG: no " + TcpTable.FILES[0] + " (not Linux), Blink In is not judged");
-            return;
+            return "no " + TcpTable.FILES[0] + " (not Linux)";
         }
-        if (bungee) {
-            serverMode = "behind BungeeCord/Velocity: not measured";
-            plugin.getLogger().info("BlinkG: bungeecord is on in spigot.yml: the proxy acknowledges TCP for the players,"
-                    + " so Blink In is not judged.");
+        return bungee ? "behind BungeeCord/Velocity, which acknowledges TCP for the players" : null;
+    }
+
+    private void startSampler() {
+        try {
+            sampler = SocketSampler.open(sessions, plugin.getLogger());
+        } catch (IOException e) {
+            serverMode = "cannot read " + TcpTable.FILES[0] + " (" + e + ")";
             return;
         }
         guard = guardFile.load();
@@ -79,14 +91,6 @@ final class TcpQueueProbe {
             guard.setTestLocal(true);
             plugin.getLogger().warning("BlinkG/PingSpoofC/PingSpoofD: local-network-test is on: private addresses and"
                     + " proxies are judged as direct connections. Test servers only.");
-        }
-        classifier = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::classify), 20L, CLASSIFY_NANOS / 50_000_000L);
-        try {
-            sampler = SocketSampler.open(sessions, plugin.getLogger());
-        } catch (IOException e) {
-            serverMode = "cannot read " + TcpTable.FILES[0] + " (" + e + ")";
-            plugin.getLogger().warning("BlinkG, PingSpoofC and PingSpoofD: " + serverMode + ", not judged");
-            return;
         }
         sessions.onCreate(PlayerSocket::install);
         sampler.start();
@@ -107,16 +111,6 @@ final class TcpQueueProbe {
         }
     }
 
-    /** {@code /ac net}: whether this player's kernel TCP data is read, and why not. */
-    String describe(Session session) {
-        String mode = serverMode;
-        if (mode != null) {
-            return mode;
-        }
-        String path = session.netPath();
-        return path == null ? "not assessed yet (happens every 5 seconds)" : path;
-    }
-
     /** {@code /ac net}: the server-wide mode, or null when players are classified one by one. */
     String serverMode() {
         return serverMode;
@@ -133,59 +127,73 @@ final class TcpQueueProbe {
         return g == null ? -1 : g.sharedCount();
     }
 
-    /** Main thread: decides per session whether its socket is the client's own ({@link PlayerSocket#peer}). */
+    /** Main thread, every 5 s. */
     private void classify() {
         long now = System.nanoTime();
-        Map<InetAddress, Integer> sharedNow = new HashMap<>();
-        for (Session session : sessions.all()) {
-            InetSocketAddress raw = socketAddress(session);
-            if (raw != null && raw.getAddress() != null) {
-                sharedNow.merge(raw.getAddress(), 1, Integer::sum);
-            }
+        if (guard != null) {
+            markShared();
         }
         int forwardedNow = 0;
         for (Session session : sessions.all()) {
-            InetSocketAddress raw = socketAddress(session);
-            int peer = ConnectionEvents.PEER_UNKNOWN;
-            String path;
-            if (raw == null || raw.getAddress() == null) {
-                path = "unknown socket address: not measured";
-            } else {
-                Player player = Bukkit.getPlayer(session.context().uuid());
-                InetSocketAddress game = player == null ? null : player.getAddress();
-                if (sharedNow.get(raw.getAddress()) > 1) {
-                    guard.markShared(raw.getAddress());
-                }
-                PeerGuard.Verdict verdict = guard.judge(raw.getAddress(), session.context().uuid(), now);
-                if (game == null || !raw.getAddress().equals(game.getAddress())) {
-                    path = FORWARDED_PATH;
-                    if (game != null) {
-                        forwardedNow++;
-                    }
-                } else if (verdict != PeerGuard.Verdict.OWN) {
-                    path = verdict.text + ": not measured";
-                } else {
-                    peer = ConnectionEvents.PEER_PLAYER;
-                    path = PeerGuard.Verdict.OWN.text + ": the kernel is measured from " + TcpTable.FILES[0];
-                }
+            NetRoute route = route(session, now);
+            forwardedNow += route == NetRoute.FORWARDED || route == NetRoute.REWRITTEN ? 1 : 0;
+            session.route(route);
+            if (sampler == null) {
+                tell(session, route);
             }
-            PlayerSocket socket = session.socket;
-            if (socket != null) {
-                socket.peer(peer);
-            }
-            session.setNetPath(path);
         }
         forwarded = forwardedNow;
         if (forwardedNow > 0 && !forwardWarned) {
             forwardWarned = true;
-            plugin.getLogger().warning(FORWARD_WARNING);
+            plugin.getLogger().warning(String.format(FORWARD_WARNING, sampler == null ? WHOLE_ROUTE : OWN_PART));
         }
-        guardFile.save(guard);
+        if (guard != null) {
+            guardFile.save(guard);
+        }
     }
 
-    private static InetSocketAddress socketAddress(Session session) {
+    /** Two players online from one address. */
+    private void markShared() {
+        Map<InetAddress, Integer> players = new HashMap<>();
+        for (Session session : sessions.all()) {
+            InetAddress address = socketAddress(session);
+            if (address != null && players.merge(address, 1, Integer::sum) == 2) {
+                guard.markShared(address);
+            }
+        }
+    }
+
+    private NetRoute route(Session session, long now) {
+        InetAddress socket = socketAddress(session);
+        Player player = Bukkit.getPlayer(session.context().uuid());
+        InetSocketAddress game = player == null ? null : player.getAddress();
+        PeerGuard.Verdict verdict = guard == null || socket == null ? null
+                : guard.judge(socket, session.context().uuid(), now);
+        PlayerSocket kernel = session.socket;
+        return NetRoute.of(bungee, socket, game == null ? null : game.getAddress(), verdict,
+                kernel != null && kernel.missing());
+    }
+
+    /** Without a {@link SocketSampler} nothing else brings the route to the checks, and to a trace that starts later. */
+    private static void tell(Session session, NetRoute route) {
+        Executor loop = session.packets.eventLoop();
+        if (loop == null) {
+            return;
+        }
         try {
-            return session.user().getAddress();
+            loop.execute(() -> {
+                long now = System.nanoTime();
+                session.sink().socketSample(now, now, route.peer, Stamps.NEVER, Long.MAX_VALUE, -1, -1);
+            });
+        } catch (RuntimeException e) {
+            // The event loop is shutting down (the server stops).
+        }
+    }
+
+    private static InetAddress socketAddress(Session session) {
+        try {
+            InetSocketAddress address = session.user().getAddress();
+            return address == null ? null : address.getAddress();
         } catch (Throwable t) {
             return null;
         }

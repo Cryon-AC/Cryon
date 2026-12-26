@@ -13,7 +13,7 @@ class UplinkClockTest {
     /** Ticks every 50 ms from 0 to {@code untilMs}, each with an answer to a transaction written a floor earlier. */
     private static void calm(UplinkClock clock, long untilMs) {
         for (long t = 0; t <= untilMs; t += 50) {
-            clock.onAnswer(t * MS, t * MS - FLOOR, FLOOR);
+            clock.onAnswer(t * MS, t * MS - FLOOR, FLOOR, FLOOR);
             clock.onTick(t * MS + 2 * MS);
         }
     }
@@ -36,7 +36,7 @@ class UplinkClockTest {
         long burst = 1500 * MS;
         for (int k = 1; k <= 4; k++) {
             // The answer sent in tick k: a transaction that reached the client by then (written a floor earlier).
-            clock.onAnswer(burst, (1000 + 50 * k) * MS - FLOOR, FLOOR);
+            clock.onAnswer(burst, (1000 + 50 * k) * MS - FLOOR, FLOOR, FLOOR);
             clock.onTick(burst);
         }
         assertEquals(1252 * MS, clock.onPacketInTick(burst));
@@ -52,7 +52,7 @@ class UplinkClockTest {
         calm(clock, 1000);
         long burst = 1500 * MS;
         for (long w = 1050; w <= 1450; w += 50) {
-            clock.onAnswer(burst, w * MS - FLOOR + 50 * MS, FLOOR);
+            clock.onAnswer(burst, w * MS - FLOOR + 50 * MS, FLOOR, FLOOR);
         }
         clock.onTick(burst);
         assertEquals(burst, clock.onPacketInTick(burst));
@@ -62,12 +62,12 @@ class UplinkClockTest {
     private static long hitAfterSilence(UplinkClock clock, long from, long silentMs) {
         long floor = 20 * MS;
         for (long t = from; t <= from + 1000; t += 50) {
-            clock.onAnswer(t * MS, t * MS - floor, floor);
+            clock.onAnswer(t * MS, t * MS - floor, floor, floor);
             clock.onTick(t * MS + 2 * MS);
         }
         long burst = (from + 1002 + silentMs) * MS;
         for (long t = 50; t + 100 <= silentMs; t += 50) {
-            clock.onAnswer(burst, (from + 1000 + t) * MS - floor, floor);
+            clock.onAnswer(burst, (from + 1000 + t) * MS - floor, floor, floor);
             clock.onTick(burst);
         }
         return burst - clock.onPacketInTick(burst);
