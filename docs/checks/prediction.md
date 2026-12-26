@@ -839,28 +839,34 @@ minecart, which pushes only on the server. So minecarts are not looked at for 1.
 moves each boat as the client does: 8 ticks towards every place it is sent to, then on with the last velocity sent, one
 branch per order in which its packets may have met the client's ticks. A boat all branches have in one place is solid
 for the tick like a block (`ClientTick.solids`); where that is not certain, a tick that may touch it is followed, not
-compared (`BoatTicks`).
+compared (`BoatTicks`). The 8 boats nearest to the player are kept for each tick (`BoatTicksTest`); a tick that may reach
+one more is not compared.
 
 1.7 clients keep the earlier rule for both, 1.9+ clients too (they are pushed by them). Proof: `BoatOracleTest`
-(`docs/PHYSICS-ORACLE.md`), `BoatsTest`; `LegitBoater` in the live test. Requires more testing.
+(`docs/PHYSICS-ORACLE.md`), `BoatsTest`, `BoatTicksTest`; `LegitBoater` in the live test. Requires more testing.
 
 ### Round 7: exact again at once (2026-12-26)
 
 What the engine does not know of a 1.8 client for some ticks (blocks not told yet) it learned again over three sent
-positions. Three things give it all at once:
+positions. Four things give it all at once:
 
 - **A teleport** clears the position and the motion. The on-ground is the one last reported; the sprint and the cobweb of
   the tick before are tried both ways where they may be either (`TeleportStart.fewStates`).
 - **The position repeated every 20 ticks** while the player stands: on open flat ground, exactly the last one sent means
-  that no motion is left (`ClientState.stood`).
+  that no motion is left (`ClientState.stood`), also beside a block the client dug or placed itself.
 - **A tick that came in after the drain took over the client's blocks** waits for the next drain
   (`PredictionWorld.noted`).
+- **A knockback** (`S12`) replaces the motion, so what was not known of it is gone. In the open each input that ends as far
+  from the sent position as the start may be off leaves one exact state, and the next tick starts from all of them
+  (`KnockbackStates`, up to 27). On flat ground the height it started from is known, so the knockback's own tick is judged
+  by its height exactly.
 
-Live scenario `pvp`: 94 % of all ticks are compared exactly (85 % before), 98.2 % of those with a position.
+Live scenario `pvp`: 96 % of all ticks are compared exactly (85 % before), 98.4 % of those with a position.
 
 Single misses of legit clients found with it, both older: a teleport to a wall leaves the box an ulp inside it, which the
 client then walks through, but not once it has moved away and back (`PlayerBox.unsure`); and from a motion not known at
-all, every waiting knockback may have been taken or not, however far the closest tick is (`TickJudge`).
+all, every waiting knockback may have been taken or not, however far the closest tick is (`TickJudge`). After a small move
+that lifted the player out of lava, the next tick was only tried with that lift, not without it (`LeftOutFollower`).
 
 Proof: `VanillaClientTest` with `blind` (`docs/PHYSICS-ORACLE.md`), `RegainedStateTest`.
 
