@@ -303,6 +303,8 @@ AimAssist trace; on every other legit trace after 200-250 ms. The clients used t
 known whether it was on, so **AimP only alerts until legit traces without a cheat client settle it**; those now hold 36
 windows, too few to tell.
 
+The score of every window also goes into the player's long-term profile (`profile.md`): shown to staff, never a flag.
+
 **Cost.** Per fight tick three `atan2`, one `atan` and a write to a ring of floats; per 400 rows four 14 x 14 solves.
 About 18 KB per player, allocated at the first fight. JMH (`ReplayBench -p family=KillAura`, two
 runs each): time within the noise (3.8-4.2 against 3.7-4.1 microseconds per client tick with the bare context), 4 B per

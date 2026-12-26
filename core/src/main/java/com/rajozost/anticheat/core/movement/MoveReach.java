@@ -59,6 +59,17 @@ final class MoveReach {
                 ? Math.min(d, leastFrom(p, client.answerX, client.answerY, client.answerZ, faces)) : d;
     }
 
+    /** {@link #leastFromSent} of an input whose position was left out, where walls may be known to be out of reach. */
+    double leastLeftOut(PlayerPhysics p) {
+        double least = leastFromSent(p, WallProbe.ALL_FACES);
+        if (!search.leftOut.openSides()) {
+            return least;
+        }
+        double dx = start.x + p.wantedX - client.sentX;
+        double dz = start.z + p.wantedZ - client.sentZ;
+        return Math.max(least, Math.sqrt(dx * dx + dz * dz));
+    }
+
     /** How far {@code v} is outside the span of {@code a}, {@code b} and {@code c}. */
     private static double outside(double v, double a, double b, double c) {
         double low = Math.min(a, Math.min(b, c));

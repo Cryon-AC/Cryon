@@ -20,6 +20,7 @@ final class ProfileCommand {
     /** Measured on the corpus (docs/checks/profile.md). */
     static final String CENTRE_NOTE = "(does not separate alone: legit 11-27 %, Vape KillAura 360 6 %; a target standing still"
             + " gives up to 99 %)";
+    static final String REFLEX_NOTE = "(Aim (P)'s score over all fights: an aim assist raises it, compare it with the others)";
     static final String KNOCKBACK_NOTE = "(legit in our traces 60-73 %, standing still ~100 %; velocity cheats 1-28 %)";
 
     private final CheckService checks;
@@ -105,6 +106,13 @@ final class ProfileCommand {
             lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Hits under 1 degree from centre: %s%.1f%%%s%s", shareColor(view.centre),
                     100.0D * t.centreShare(), ChatColor.WHITE, rankText(view.centre, "share")));
             lines.add(ChatColor.GRAY + " " + CENTRE_NOTE);
+        }
+        if (t.reflexWindows > 0) {
+            lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Aim faster than the eye: %s%.1f%s (%d windows)%s",
+                    shareColor(view.reflexes), t.reflexMean(), ChatColor.WHITE, t.reflexWindows,
+                    t.reflexWindows < ProfileStore.MIN_REFLEX_WINDOWS ? " (too few to compare)"
+                            : rankText(view.reflexes, "score")));
+            lines.add(ChatColor.GRAY + " " + REFLEX_NOTE);
         }
         if (t.combatTicks > 0) {
             lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Clicks in combat: %s%.1f CPS%s%s", shareColor(view.cps), t.combatCps(),

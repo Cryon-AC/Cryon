@@ -259,6 +259,16 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         return reflex.maxScore();
     }
 
+    /** AimP: windows of this session whose reflexes were judged (long-term profile; any thread). */
+    public long reflexWindows() {
+        return reflex.judgedWindows();
+    }
+
+    /** AimP: the sum of their scores (long-term profile; any thread). */
+    public double reflexScores() {
+        return reflex.scoreSum();
+    }
+
     FrozenPitchCheck frozenPitch() {
         return frozenPitch;
     }

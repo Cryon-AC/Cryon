@@ -200,7 +200,8 @@ public final class MovementPredictor {
             return;
         }
         choose(t);
-        blocksUnsure = blocks.unsure(t, from.fuzzy);
+        boolean kept = search.leftOut.open() && search.leftOut.complete(search.capped);
+        blocksUnsure = !kept && blocks.unsure(t, from.fuzzy);
         judge.open(dig, t);
         inputs.judgeInput(dig, t);
         if (t.exact) {
@@ -212,6 +213,10 @@ public final class MovementPredictor {
             besideIce(dig, t);
         } else {
             leftOut.follow(dig, t);
+        }
+        if (kept) {
+            search.leftOut.follow();
+        } else if (!t.exact) {
             // The client may have ended in a cobweb this near, which can be gone before its next tick, or out of it.
             client.webUnsure |= client.state.inside.webNear(dig, client.posSlack + Margins.LANDED);
         }

@@ -42,6 +42,7 @@ final class StartSearch {
     boolean run(BlockStates world, BlockStates w, ClientTick t) {
         begin(world, t);
         search.begin(t, from);
+        search.leftOut.begin(t, from, blocks.learning());
         dig.touched = 0;
         dig.groups = 0;
         dig.shared = 0;
@@ -125,10 +126,13 @@ final class StartSearch {
 
     /** Every input from {@link InputSearch#start}, and from what else it may be while none lands. */
     private void searchStart(BlockStates w, ClientTick t) {
+        if (search.leftOut.open() && search.start.box.slips() != 0) {
+            search.leftOut.fail();
+        }
         for (int f = 0; f < (t.eitherFlight() ? 2 : 1); f++) {
             search.start.flying = search.flyFirst == (f == 0);
             search.trigFrom = 0;
-            search.trigTo = 1;
+            search.trigTo = search.leftOut.open() ? 2 : 1;
             boolean here = search.search(w, t, from.options);
             landed |= here;
             if (!here && search.bestScore > Margins.EPSILON

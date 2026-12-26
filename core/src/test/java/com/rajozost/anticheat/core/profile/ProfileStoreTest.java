@@ -175,6 +175,34 @@ class ProfileStoreTest {
     }
 
     @Test
+    void versionSevenKeepsAndRanksTheReflexes(@TempDir File dir) throws Exception {
+        File f = new File(dir, "profiles.dat");
+        ProfileStore store = new ProfileStore(f);
+        UUID assisted = UUID.randomUUID();
+        store.add(assisted, "Aim", 1000L, reflexes(30, 12.0D));
+        store.add(assisted, "Aim", 2000L, reflexes(30, 18.0D));
+        for (int i = 0; i < 12; i++) {
+            store.add(UUID.randomUUID(), "h" + i, 1000L, reflexes(60, -30.0D + i));
+        }
+        store.add(UUID.randomUUID(), "New", 1000L, reflexes(ProfileStore.MIN_REFLEX_WINDOWS - 1, 90.0D));
+        store.save();
+        ProfileStore again = new ProfileStore(f);
+        again.load();
+        ProfileTotals t = again.find("aim");
+        assertEquals(0.5D, t.reflexMean(), 1e-9);
+        ProfileStore.Rank r = again.rankReflexes(assisted, t.reflexMean());
+        assertEquals(12, r.players);
+        assertEquals(12, r.below);
+    }
+
+    private static ProfileTotals reflexes(long windows, double scores) {
+        ProfileTotals t = session(0, 0, 0, 0);
+        t.reflexWindows = windows;
+        t.reflexScores = scores;
+        return t;
+    }
+
+    @Test
     void readsVersionOneFiles(@TempDir File dir) throws Exception {
         File f = new File(dir, "profiles.dat");
         UUID id = UUID.randomUUID();

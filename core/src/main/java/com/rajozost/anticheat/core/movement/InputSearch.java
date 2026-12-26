@@ -16,6 +16,8 @@ final class InputSearch {
     private final ClientState client;
     /** How far the inputs get from {@link #start}, and what that rules out. */
     final MoveReach reach;
+    /** What a tick without a position may have left. */
+    final LeftOutStates leftOut;
 
     /**
      * Hits in one tick that may each have cut the motion: every hit with knockback (sprint or a Knockback sword) runs
@@ -135,6 +137,7 @@ final class InputSearch {
         this.chosen = chosen;
         this.client = client;
         reach = new MoveReach(dig, client, this);
+        leftOut = new LeftOutStates(dig, client);
     }
 
     /** Nothing tried yet, for a tick that starts as {@code from} tells. */
@@ -380,6 +383,7 @@ final class InputSearch {
         told = Math.max(looseSlack, Margins.TRIG_GAP) + CUT_MARGIN;
         left = t.exact ? 0.0D : client.omit + client.answerGap;
         aim(trial, t, Double.MAX_VALUE);
+        leftOut.from();
         boolean over = false;
         for (int ds = open.striderFrom; ds <= open.striderTo && !over; ds++) {
             if (otherStrider(t, ds)) {
@@ -408,7 +412,12 @@ final class InputSearch {
 
     /** {@link #searchAll} for one start, velocity and number of hits. True if nothing more is to be tried. */
     private boolean searchKeys(BlockStates w, ClientTick t, StartOptions open) {
+        leftOut.keyed = false;
         for (int m = trigFrom; m <= trigTo; m++) {
+            if (m > trigFrom && leftOut.explained && !leftOut.keyed) {
+                // No key keeps the client this near, and the sine tables differ in nothing else.
+                break;
+            }
             now.trig = m == 0 ? client.preferTrig : (m <= client.preferTrig ? m - 1 : m);
             for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
                 now.sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
@@ -439,6 +448,10 @@ final class InputSearch {
 
     /** Plays {@link #now} and keeps it if it is the closest. True if no other input can matter any more. */
     private boolean play(BlockStates w, ClientTick t, StartOptions open) {
+        if (leftOut.skips(w, start, t, now.jump)) {
+            return false;
+        }
+        trial.limit.openSides = leftOut.openSides();
         trial.limit.aimReach = cuts ? Math.max(bestScore + 2.0D * Margins.LANDED, told) + left : Double.MAX_VALUE;
         run(w, t, trial, now.velocity, now.slowdowns, now.trig, now.sprintSpeed, now.item, now.jump, now.keys, 0.0D, 0.0D,
                 0.0D);
@@ -451,6 +464,15 @@ final class InputSearch {
         if (trial.flying && !trial.onGround && (t.fly & ClientFlight.FLYING) == 0) {
             // A C13 stop: a flying move must have landed (the stop is sent after it).
             return false;
+        }
+        if (leftOut.open()) {
+            leftOut.note(trial, t, trial.uncertain ? reach.leastLeftOut(trial) : 0.0D);
+            leftOut.keyed |= now.keys != 0;
+            if (leftOut.explained) {
+                // The rest is only played for the other states the tick may have left.
+                return !leftOut.open();
+            }
+            leftOut.explained = score(t, trial) == 0.0D;
         }
         double score = score(t, trial);
         note(t, score);
@@ -579,7 +601,7 @@ final class InputSearch {
                 && (!trial.bumped || !open.eitherGround && reach.floorDecides(w, t))
                 && !trial.inWater && !trial.inLava && !trial.onLadder && !trial.around.endsOnLadder(w)
                 && !reach.edgeMayHold(w, t) && !reach.cornerMayKeep(w, t)
-                : score == 0.0D)
+                : score == 0.0D && !leftOut.open())
                 && !knockbackMayTie(w, t);
     }
 

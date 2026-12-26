@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.profile.ProfileTotals;
@@ -77,6 +78,11 @@ final class SessionProfiles {
         if (pot != null) {
             t.heals = pot.heals();
             t.reflexHeals = pot.reflexHeals();
+        }
+        KillAuraChecks aim = session.check(KillAuraChecks.class);
+        if (aim != null) {
+            t.reflexWindows = aim.reflexWindows();
+            t.reflexScores = aim.reflexScores();
         }
         return t;
     }

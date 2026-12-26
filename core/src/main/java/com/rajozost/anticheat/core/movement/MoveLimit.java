@@ -20,6 +20,8 @@ final class MoveLimit {
     double aimY;
     double aimZ;
     double aimReach = Double.MAX_VALUE;
+    /** No block can stop the move sideways anywhere near {@link #aimX}: it ends where its motion leads. */
+    boolean openSides;
     /** The tick ended before its move ({@link #aimReach}): only {@link PlayerPhysics#freeH} is known of it. */
     boolean cut;
 
@@ -51,9 +53,9 @@ final class MoveLimit {
         if (aimReach == Double.MAX_VALUE || p.uncertain) {
             return false;
         }
-        double ox = outside(aimX - p.x, dx, 0.0D);
+        double ox = openSides ? aimX - p.x - dx : outside(aimX - p.x, dx, 0.0D);
         double oy = outside(aimY - p.y, dy, PlayerPhysics.STEP_HEIGHT);
-        double oz = outside(aimZ - p.z, dz, 0.0D);
+        double oz = openSides ? aimZ - p.z - dz : outside(aimZ - p.z, dz, 0.0D);
         if (ox * ox + oy * oy + oz * oz <= aimReach * aimReach) {
             return false;
         }

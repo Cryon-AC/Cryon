@@ -25,6 +25,9 @@ public final class ProfileTotals {
     /** AutoPotC: heals timed to a health drop, and those within 2 ticks of it. */
     public long heals;
     public long reflexHeals;
+    /** AimP: windows of 400 fight ticks whose reflexes were judged, and the sum of their scores. */
+    public long reflexWindows;
+    public double reflexScores;
     /**
      * Outcome (F7, version 6): fight clicks on a player and the attacks among them, by the opponent's distance
      * ({@link CombatProfile#OUT_DISTANCE}), speed (slow, fast) and the angle off the crosshair (narrow, wide).
@@ -56,6 +59,8 @@ public final class ProfileTotals {
         nearTightClickWindows += o.nearTightClickWindows;
         heals += o.heals;
         reflexHeals += o.reflexHeals;
+        reflexWindows += o.reflexWindows;
+        reflexScores += o.reflexScores;
         for (int i = 0; i < CombatProfile.DISTANCES; i++) {
             distanceClicks[i] += o.distanceClicks[i];
             distanceHits[i] += o.distanceHits[i];
@@ -141,6 +146,14 @@ public final class ProfileTotals {
     /** Average share of the horizontal knockback taken, about 1 for vanilla (NaN without knockbacks). */
     public double knockbackShare() {
         return knockbacks == 0 ? Double.NaN : knockbackTaken / knockbacks;
+    }
+
+    /**
+     * AimP's mean score: how surely the aim answered the opponent's moves faster than they can be seen (NaN without
+     * windows). It depends on the hand and its opponents (fitted hands -1.1 to 0.6), so only a comparison tells.
+     */
+    public double reflexMean() {
+        return reflexWindows == 0 ? Double.NaN : reflexScores / reflexWindows;
     }
 
     /** Share of hits whose shortest legitimate ray was 2.9-3.0 blocks, 0-1 (NaN without hits). */

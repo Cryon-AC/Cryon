@@ -67,7 +67,7 @@ final class ClientState {
      * The other states the last tick may have left (it ended alike with inputs that leave different states, from an
      * exact start): the next tick is searched from each of them besides {@link #state}, and judged as strictly.
      */
-    final PlayerPhysics[] altStarts = new PlayerPhysics[MAX_LEVEL_STARTS];
+    final PlayerPhysics[] altStarts = new PlayerPhysics[LeftOutStates.MAX - 1];
     int altStartCount;
     /** {@link #altStarts} are the other Depth Strider levels of a motion still being learned: judged as loosely. */
     boolean altLearning;

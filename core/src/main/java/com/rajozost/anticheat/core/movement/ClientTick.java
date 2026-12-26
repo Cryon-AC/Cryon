@@ -72,6 +72,8 @@ public final class ClientTick {
     public int setbackGround;
     /** Follow the client but do not judge this tick (a push from an entity, an effect in transition, ...). */
     public boolean noJudge;
+    /** Without a position: a boat or minecart may have pushed the client. */
+    public boolean besideVehicle;
     /** The flying packet held a position. */
     public boolean exact;
     public double x;

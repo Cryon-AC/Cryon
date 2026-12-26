@@ -18,7 +18,7 @@ moves its shares away from the rest of the server over time.
   along it in the best-fitting tick (0-150 %). The average over all knockbacks.
 
 When the session ends, the numbers are added to the player's totals in `plugins/Cryon/profiles.dat` (one file,
-about 160 bytes per player, version 3 since 2026-11-23; version 1 and 2 files are still read, written by the history
+about 400 bytes per player; files of every earlier version are still read, written by the history
 thread every 30 s and on stop). Players older than `history.retention-days` are deleted.
 
 **Normal ping (from 2026-11-23):** every session with at least 600 transaction answers (about a minute) stores its
@@ -49,6 +49,12 @@ Measured per trace (178 traces; single traces are short, so these are rough):
 | far / close | 0.08-0.24 (0.73 at 200 ms ping, hence the ping bands) | Hitbox 2x / lag75 0.68-0.79, KillAura 360 1.00, Reach 4.0 0.29 |
 | wide / narrow | 0.19-0.77 | KillAura 2 targets / low angle 0.8-1.37, Reach 3.25-4.09 0.66-1.67 |
 | fast / slow | 0.67-1.28 | 0.25-1.43: does not separate on single traces, kept for the long-term profile |
+
+**Reflexes (from 2026-12-26, version 7):** the score of every AimP window (400 fight ticks, `aim.md`), added up over all
+sessions, each at most 5 either way. `/ac profile` shows the mean and, from 50 windows (about an hour of fights), how many
+of the other players are lower. An aim assist too weak for AimP in any one fight lifts it: a tenth of the angle a tick by
+0.2 to 2.0, on 14 fitted hands that lie between -1.1 and 0.6 without one. No flag comes from it: where real players lie is
+not known yet, the legit traces hold too few windows.
 
 ## Comparison
 

@@ -157,6 +157,31 @@ class AimReflexTest {
         assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
+    /** An assist too weak for any one session lifts the mean score over many of them. */
+    @Test
+    void weakAssistLiftsTheMeanOverSessions() {
+        for (int hand : new int[]{0, 4, 8}) {
+            double alone = mean(hand, 0.0D);
+            double assisted = mean(hand, 0.1D);
+            assertTrue(assisted > alone + 0.4D, "hand " + hand + ": " + alone + ", assisted " + assisted);
+        }
+    }
+
+    private static double mean(int hand, double share) {
+        double scores = 0.0D;
+        long windows = 0L;
+        for (int n = 1; n <= 6; n++) {
+            AimReflexTest x = new AimReflexTest();
+            PlayerContext player = new PlayerContext(UUID.randomUUID(), "sim");
+            player.addListeners(x.checks);
+            new KillAuraSimulation(hand(hand, share, n, 5), n).run(player);
+            assertTrue(!x.confirmed(), "hand " + hand + " assist " + share + " confirmed in session " + n);
+            scores += x.checks.reflexScores();
+            windows += x.checks.reflexWindows();
+        }
+        return scores / windows;
+    }
+
     private boolean confirmed() {
         return raised.stream().anyMatch(v -> v.check == CheckType.AIM_P && v.confirmed);
     }

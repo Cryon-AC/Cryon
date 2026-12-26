@@ -158,6 +158,7 @@ public final class HistoryService {
         public final ProfileStore.Rank centre;
         public final ProfileStore.Rank cps;
         public final ProfileStore.Rank knockback;
+        public final ProfileStore.Rank reflexes;
         /** F7: the outcome score against players of a similar ping. */
         public final OutcomeScore outcome;
 
@@ -168,6 +169,7 @@ public final class HistoryService {
             this.centre = store.rankCentre(player, totals.centreShare());
             this.cps = store.rankCps(player, totals.combatCps());
             this.knockback = store.rankKnockback(player, totals.knockbackShare());
+            this.reflexes = store.rankReflexes(player, totals.reflexMean());
             this.outcome = store.outcome(player, totals);
         }
     }

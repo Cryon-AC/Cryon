@@ -26,16 +26,19 @@ import java.util.UUID;
  * the reach buckets, combat clicks and combat attacks; from version 2 combat ticks, aim buckets and knockbacks; from
  * version 3 the sessions with a ping and their summed median ping in ms; from version 4 the fast and near-tight click
  * windows (no longer counted); from version 5 the timed heals (AutoPotC); from version 6 the outcome counters (F7: fight
- * clicks and attacks by distance, speed and angle).
+ * clicks and attacks by distance, speed and angle); from version 7 AimP's reflex windows and scores.
  */
 public final class ProfileStore {
 
     static final int MAGIC = 0x41435052; // "ACPR"
-    static final int VERSION = 6;
+    static final int VERSION = 7;
     /** Fewest hits before a player's shares are compared with others. */
     public static final long MIN_HITS = 300L;
     /** Knockbacks a player needs before its knockback share is compared. */
     public static final long MIN_KNOCKBACKS = 50L;
+
+    /** Reflex windows a player needs before its mean score is compared: about an hour of fights. */
+    public static final long MIN_REFLEX_WINDOWS = 50L;
 
     private final File file;
     private final Map<UUID, ProfileTotals> players = new HashMap<>();
@@ -106,6 +109,10 @@ public final class ProfileStore {
                     readBuckets(in, t.distanceClicks, t.distanceHits);
                     readBuckets(in, t.speedClicks, t.speedHits);
                     readBuckets(in, t.angleClicks, t.angleHits);
+                }
+                if (version >= 7) {
+                    t.reflexWindows = in.readLong();
+                    t.reflexScores = in.readDouble();
                 }
                 put(id, t);
             }
@@ -229,7 +236,12 @@ public final class ProfileStore {
         return rank(self, share, Metric.KNOCKBACK);
     }
 
-    private enum Metric { FAR, ACCURACY, CENTRE, CPS, KNOCKBACK }
+    /** Rank of a mean reflex score among players with at least {@link #MIN_REFLEX_WINDOWS} windows. */
+    public Rank rankReflexes(UUID self, double mean) {
+        return rank(self, mean, Metric.REFLEXES);
+    }
+
+    private enum Metric { FAR, ACCURACY, CENTRE, CPS, KNOCKBACK, REFLEXES }
 
     private static double value(ProfileTotals t, Metric m) {
         switch (m) {
@@ -241,6 +253,8 @@ public final class ProfileStore {
                 return t.aimed() < MIN_HITS ? Double.NaN : t.centreShare();
             case CPS:
                 return t.hits < MIN_HITS ? Double.NaN : t.combatCps();
+            case REFLEXES:
+                return t.reflexWindows < MIN_REFLEX_WINDOWS ? Double.NaN : t.reflexMean();
             default:
                 return t.knockbacks < MIN_KNOCKBACKS ? Double.NaN : t.knockbackShare();
         }
@@ -326,6 +340,8 @@ public final class ProfileStore {
                 writeBuckets(out, t.distanceClicks, t.distanceHits);
                 writeBuckets(out, t.speedClicks, t.speedHits);
                 writeBuckets(out, t.angleClicks, t.angleHits);
+                out.writeLong(t.reflexWindows);
+                out.writeDouble(t.reflexScores);
             }
         }
         try {

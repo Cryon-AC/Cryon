@@ -90,7 +90,7 @@ legit jump failed there once in 159,377 judged ticks of `OmittedStartTest`, now 
 
 | Source | Slack |
 |---|---|
-| Position not sent (within 0.03 of the last sent one) | 0.03 + distance of the prediction from the last sent position; motion 0.06 + 0.08 + the move |
+| Position not sent (within 0.03 of the last sent one) | none from a settled 1.8 start: every state the tick may have left is a start of the next one ("Round 5", below); otherwise 0.03 + distance of the prediction from the last sent position; motion 0.06 + 0.08 + the move |
 | Correction from a start that was not exact | friction gap 0.364 x the move + 0.08; 0.5 (not judged) if a jump may have been hidden |
 | Sneaking held at an edge | 0.15 (the motion keeps growing behind a position that does not move) |
 | Two inputs that end in the same place but leave different states (keys against a wall in water, a jump onto a step) | none from a settled start (2026-12-20): each state is a start of the next tick, judged at 1E-5 ("Skipped windows", below); otherwise their difference, on-ground differs: not judged |
@@ -758,6 +758,21 @@ walked there; in a cobweb the moves are too short to tell).
 
 Known and left: the arrows a bow needs are the server's count (an arrow on its way changes the kind); a plugin that takes
 a meal back in the tick the client starts it, without an `S06`.
+
+### Round 5: exact through left-out positions (2026-12-26)
+
+From a settled start only a few inputs keep a 1.8 client within 0.03 of the last position it sent with the on-ground it
+reports: standing still, a key while sneaking or using an item, a key into a wall. `LeftOutStates` plays all of them and
+keeps each end (at most nine), and the next tick starts from every one of them, judged at 1E-5. So a player who stops and
+walks on is judged exactly the whole way; before, the first positions after a stop had a slack and the state had to
+settle again. It falls back to the slack of round 4 after an unknown block, a piston, a knockback, a teleport or a
+vehicle in that tick, with more than nine ends, and for 1.9+ (idle ticks without a packet).
+
+Where no wall is within 0.06 a pressed key cannot stay near, so those inputs end before their move is played
+(`MoveLimit.openSides`): a player who walks and stops costs about 3 microseconds a tick.
+
+Measured: ticks with a position judged at 1E-5 on the live server, bots in PvP and walking players, 93 % before and 97 %
+now; 0 failures in 1.8 million ticks of the vanilla client (`VanillaClientTest`, seeds 600-639 and 700-744).
 
 ### Round 4: the tick after a left-out position (2026-12-23)
 

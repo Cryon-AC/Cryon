@@ -47,6 +47,7 @@ final class ReflexCheck {
     private static final double FORESIGHT = 3.0D;
     /** The in-tick score is this much stricter: a hand's scatters less (at most 2.5 in 37 hours, the later one 3.9). */
     private static final double IN_TICK = 1.25D;
+    private static final double MOST = 5.0D;
     private static final double SQRT_2 = Math.sqrt(2.0D);
     private static final double RIDGE = 1.0e-3D;
 
@@ -73,6 +74,12 @@ final class ReflexCheck {
     private final double[] within = new double[SCORES];
     private int scoreCount;
     private int scoreNext;
+    /**
+     * Every judged window and the sum of their later scores, for the player's long-term profile: an assist too weak for
+     * any fight lifts the mean over many. Written on the network thread, read by any.
+     */
+    private volatile long judgedWindows;
+    private volatile double scoreSum;
     /** Of the last {@link #value}: degrees turned per degree the opponent moved. */
     private double coefficient;
     private double maxScore = Double.NEGATIVE_INFINITY;
@@ -154,6 +161,7 @@ final class ReflexCheck {
         }
         check.judged++;
         after[scoreNext] = late - Math.max(0.0D, foreseen);
+        remember(after[scoreNext]);
         within[scoreNext] = IN_TICK * (same - early);
         scoreNext = (scoreNext + 1) % SCORES;
         scoreCount = Math.min(SCORES, scoreCount + 1);
@@ -184,6 +192,20 @@ final class ReflexCheck {
                 "aim turned %.2f deg per deg the target had newly moved %s (score %.1f over %d x %d fight ticks, a"
                         + " hand: under 4)", inTick ? coefficient : lateCoefficient,
                 inTick ? "in that same tick" : "within 100 ms of seeing it", best, windows, WINDOW));
+    }
+
+    /** One window counts at most {@value #MOST}: a mean over hours must not come from a few of them. */
+    private void remember(double score) {
+        scoreSum += Math.max(-MOST, Math.min(MOST, score));
+        judgedWindows++;
+    }
+
+    long judgedWindows() {
+        return judgedWindows;
+    }
+
+    double scoreSum() {
+        return scoreSum;
     }
 
     /**
