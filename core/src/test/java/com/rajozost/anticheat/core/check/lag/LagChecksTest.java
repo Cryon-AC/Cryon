@@ -33,6 +33,11 @@ class LagChecksTest {
         final List<long[]> inboundDelays = new ArrayList<>();
         final List<long[]> outboundHolds = new ArrayList<>();
         final List<long[]> hitches = new ArrayList<>();
+        /**
+         * {from, answers, ticks}: a frozen frame that answers what waited at {answers} and writes its ticks at {ticks};
+         * what arrives in between is answered in the next frame, 2 ms after them.
+         */
+        final List<long[]> slowFrames = new ArrayList<>();
         final List<long[]> blinks = new ArrayList<>();
         final List<long[]> tickBlinks = new ArrayList<>();
         final List<long[]> noTicks = new ArrayList<>();
@@ -90,6 +95,16 @@ class LagChecksTest {
             return at;
         }
 
+        /** When the game answers a transaction it could handle at {@code t}. */
+        long answered(long t) {
+            for (long[] f : slowFrames) {
+                if (t >= f[0] && t < f[2]) {
+                    return t < f[1] ? f[1] : f[2] + 2;
+                }
+            }
+            return release(hitches, t);
+        }
+
         /** When a packet the game wrote at {@code client} leaves the client. */
         long up(long client) {
             return release(outboundHolds, release(blinks, client));
@@ -122,7 +137,7 @@ class LagChecksTest {
                     continue;
                 }
                 events.add(new long[]{s, order++, 3, id});
-                long processed = release(hitches, handled(s + downMs));
+                long processed = answered(handled(s + downMs));
                 events.add(new long[]{up(processed) + upMs, processed * 4 + (answersFirst ? 0 : 3), 1, id});
                 id = (short) (id == Short.MIN_VALUE ? -1 : id - 1);
             }
@@ -801,6 +816,26 @@ class LagChecksTest {
             w.holds(w.hitches, 2_000, 1_500, 300, 15, false);
             w.holds(w.hitches, 2_700, 1_500, 520, 15, false);
             assertEquals(0, w.run(30_000).failures(CheckType.BLINK_B), "ping " + ping);
+        }
+    }
+
+    @Test
+    void aFrozenFrameThatAnswersBeforeItsTicksIsNotBlinkB() {
+        // Tabbing out froze a game for 246 ms. Its frame answered 9 transactions and then wrote its ticks; the next
+        // three came in between with a keep-alive, so the next frame answered them within the burst, on time.
+        for (long ping : new long[]{8, 60, 150}) {
+            for (long length : new long[]{200, 250, 300, 400, 500}) {
+                for (long between : new long[]{5, 15, 30, 60}) {
+                    Wire w = probed(ping, ping);
+                    for (int i = 0; i < 30; i++) {
+                        long a = 2_000 + i * 907L;
+                        w.hitches.add(new long[]{a, a + length});
+                        w.slowFrames.add(new long[]{a, a + length - between, a + length});
+                    }
+                    assertEquals(0, w.run(30_000).failures(CheckType.BLINK_B),
+                            "ping " + ping + " freeze " + length + " between " + between);
+                }
+            }
         }
     }
 

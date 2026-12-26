@@ -939,6 +939,18 @@ a full tick of margin.
 Known false-positive risks: none measured. In theory: a client whose game keeps running but skips ticks and then
 replays all of them at once (no vanilla 1.8.9 behaviour); a proxy that does not keep the order of one connection.
 
+### BlinkB: a frozen frame that answers before its ticks (2026-12-26)
+
+A legit player who tabbed out failed BlinkB once: a 246 ms freeze, 9 transactions answered, then the ticks, with 3 more
+answers among them. A frame answers what waited and then runs its ticks. A keep-alive that arrives in between is
+answered at once by the network thread (the proof), and the transactions next to it wait for the next frame, which comes
+right after the first: they sit between the burst's ticks, on time, like held ones.
+
+What tells them apart is the first 9: a client that holds its packets holds those too. So the interleaved proof is void
+when the game answered, before the burst, a transaction sent a tick (50 ms) or more into the silence. A hold starts
+before the next tick is due, so it never lets such an answer pass. The bound on the ticks of a release (below) is
+unchanged.
+
 ### BlinkB: proof of an oversized movement release (outgoing audit)
 
 When a transaction or keep-alive answer reaches the server during the silence, TCP order proves every flying packet

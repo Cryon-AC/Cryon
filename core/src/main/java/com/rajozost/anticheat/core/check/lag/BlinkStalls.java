@@ -57,6 +57,8 @@ final class BlinkStalls {
     private boolean reading;
     /** When the newest packet that proves the current silence was sent, or -1. */
     private long proofSent = -1;
+    /** The game itself answered a transaction in the current silence. */
+    private boolean gameAnswered;
 
     /** {@code proven}: BlinkB. {@code longSilence}: BlinkE. */
     BlinkStalls(SubCheck proven, SubCheck longSilence, LagLine line, EqualStalls equal, BlinkSeries series) {
@@ -90,9 +92,10 @@ final class BlinkStalls {
         if (line.lastFlying >= 0 && (gap >= EqualStalls.MIN_STALL_MS * MS
                 || gap >= PROVEN_MIN_STALL_MS * MS && proofSent >= 0)) {
             reading = true;
-            stall.begin(line.lastFlying, nanos, floor, proofSent);
+            stall.begin(line.lastFlying, nanos, floor, proofSent, gameAnswered);
         }
         proofSent = -1;
+        gameAnswered = false;
     }
 
     /**
@@ -102,6 +105,8 @@ final class BlinkStalls {
      */
     void onAnswer(long nanos, long rttNanos) {
         long sent = nanos - rttNanos;
+        // A hold starts before the next tick is due, so it lets no answer to a transaction sent after that pass.
+        gameAnswered |= line.lastFlying >= 0 && sent - line.lastFlying >= TICK_NANOS;
         if (!reading || nanos - line.lastFlying > BURST_NANOS || sent - stall.start < 0 || sent - stall.end > 0) {
             return;
         }
@@ -152,7 +157,9 @@ final class BlinkStalls {
                     stalled / 1e6, stall.ticks, possibleTicks));
             return true;
         }
-        if (!stall.handledOnTime() || stall.proven < MIN_PROVEN_ANSWERS) {
+        // A frozen frame answers what waited, then writes its ticks. What reaches the client in between is answered in the
+        // next frame, among the burst's ticks and on time, like a held answer. A hold keeps the first ones back too.
+        if (stall.gameAnswered || !stall.handledOnTime() || stall.proven < MIN_PROVEN_ANSWERS) {
             return false;
         }
         series.fail(player, proven, stalled, String.format("%.0fms without ticks while answers still came through"

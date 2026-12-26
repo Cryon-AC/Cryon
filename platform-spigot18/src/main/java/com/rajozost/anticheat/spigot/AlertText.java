@@ -50,7 +50,8 @@ final class AlertText {
     }
 
     private static String caution(Alerts.Flag f) {
-        String lag = f.link == null || f.link == LinkQuality.State.STABLE ? "" : " Their connection is unstable right now.";
+        String lag = f.link == null || f.link == LinkQuality.State.STABLE ? ""
+                : " Their connection is unstable right now, so this is less sure.";
         return lag + (f.trust < UNSURE_PERCENT || f.severity == Severity.BORDER
                 ? " This can be a mistake, so keep an eye on them first." : "");
     }
