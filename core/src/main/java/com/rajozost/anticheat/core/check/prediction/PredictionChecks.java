@@ -48,8 +48,6 @@ import java.util.function.Supplier;
 public final class PredictionChecks implements RuleSource, PlayerContext.TickListener, PlayerContext.MotionListener,
         PlayerContext.ItemUseListener, PlayerContext.HealthListener, PlayerContext.FlagListener, AttackListener {
 
-    /** What a knockback taken whole takes off {@link #knockbacks}, in passed ticks. */
-    static final int KNOCKBACK_PASSES = 5;
     /** Buffer added per failure: 1 plus up to 1 more at {@link #FULL_WEIGHT_AT}. */
     static final double FULL_WEIGHT_AT = 0.1D;
     /** {@link #groundSpoof}: the client's on-ground is the prediction's (or not judged). */
@@ -116,16 +114,10 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     volatile String name;
     volatile long pingNanos;
     final SubCheck predictionA = new SubCheck(CheckType.PREDICTION_A);
-    /**
-     * PredictionA's misses in the tick that takes a knockback and those that cut or refuse one, which come once per
-     * knockback and not every tick: only the knockbacks taken whole count as passes, so what the ticks between two of
-     * them take off does not hide a cheat that changes some of them.
-     */
-    private final SubCheck knockbacks = new SubCheck(CheckType.PREDICTION_A);
+    private final KnockbackMisses knockbacks = new KnockbackMisses();
     /** The check that names a move PredictionA also fails (Phase); null: none. Main thread. */
     private MoveOwner moveOwner;
     private long judged;
-    private long knockbacksTaken;
     private double maxOffset;
     private double maxPassed;
     /**
@@ -606,8 +598,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             maxPassed = Math.max(maxPassed, predictor.offset());
             predictionA.pass(s);
             if (velocities.takenAt == ring.read - 1) {
-                knockbacksTaken++;
-                knockbacks.pass(s, KNOCKBACK_PASSES);
+                knockbacks.taken(s);
             }
         } else if (excess > s.margin) {
             fail(s, excess);
@@ -739,8 +730,9 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             return;
         }
         if (predictor.knockbackFound() || predictor.usedVelocity()) {
-            predictionA.atLeast(knockbacks);
-            knockbacks.failQuietly(s, weight);
+            predictionA.atLeast(knockbacks.rule);
+            weight = knockbacks.miss(s, weight, excess, predictor.knockbackFound() && !predictor.knockbackIgnored(),
+                    velocities.takenAt);
         }
         predictionA.failWeighted(uuid, name, pingNanos, s, sink, weight, excess, detail);
     }
@@ -827,7 +819,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
 
     /** Velocities the client surely took whole, in a judged tick. */
     public long knockbacksTaken() {
-        return knockbacksTaken;
+        return knockbacks.taken();
     }
 
     /** Ticks judged with the state fully known (the strict tolerance). */
@@ -882,7 +874,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     @Override
     public void rules(Consumer<SubCheck> each) {
         each.accept(predictionA);
-        each.accept(knockbacks);
+        each.accept(knockbacks.rule);
         each.accept(killAuraH);
         each.accept(ground.groundA);
         each.accept(ground.groundB);

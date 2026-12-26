@@ -114,6 +114,8 @@ public final class MovementSimulation {
     public boolean velocitySneakTap;
     /** Velocity cheat: the share above only when the knockback finds the client in the air. */
     public boolean velocityAirOnly;
+    /** Knockbacks the client cut. */
+    public int knockbacksCut;
     /**
      * Velocity cheat, delayed (Vape "Ticks", Drip "Delay", hurt-time modes): the knockback tick takes the whole
      * knockback, and the share above is taken off the motion at the start of the tick this many ticks after it (0: in
@@ -1015,6 +1017,7 @@ public final class MovementSimulation {
                     boolean cut = (velocityHorizontal != 1.0D || velocityVertical != 1.0D || velocityTurn != 0.0D)
                             && (velocityChance >= 1.0D || cr.nextDouble() < velocityChance)
                             && (!velocityGroundOnly || p.onGround) && (!velocityAirOnly || !p.onGround) && there;
+                    knockbacksCut += cut ? 1 : 0;
                     if (txHoldMs > 0.0D && (txHoldChance >= 1.0D || cr.nextDouble() < txHoldChance)) {
                         txHoldUntil = now + txHoldMs * 1_000_000.0D;
                     }
