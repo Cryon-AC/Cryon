@@ -847,7 +847,7 @@ compared (`BoatTicks`).
 ### Round 7: exact again at once (2026-12-26)
 
 What the engine does not know of a 1.8 client for some ticks (blocks not told yet) it learned again over three sent
-positions. Three things give it all at once:
+positions. Four things give it all at once:
 
 - **A teleport** clears the position and the motion. The on-ground is the one last reported; the sprint and the cobweb of
   the tick before are tried both ways where they may be either (`TeleportStart.fewStates`).
@@ -855,6 +855,10 @@ positions. Three things give it all at once:
   that no motion is left (`ClientState.stood`).
 - **A tick that came in after the drain took over the client's blocks** waits for the next drain
   (`PredictionWorld.noted`).
+- **A knockback** (`S12`) replaces the motion, so what was not known of it is gone. In the open each input that ends as far
+  from the sent position as the start may be off leaves one exact state, and the next tick starts from all of them
+  (`KnockbackStates`, up to 27). On flat ground the height it started from is known, so the knockback's own tick is judged
+  by its height exactly.
 
 Live scenario `pvp`: 94 % of all ticks are compared exactly (85 % before), 98.2 % of those with a position.
 
