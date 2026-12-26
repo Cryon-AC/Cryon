@@ -290,6 +290,10 @@ public final class TraceReader {
                 sink.clientUseRotation(nanos, in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(),
                         in.readFloat(), in.readBoolean());
                 break;
+            case TraceFormat.SOCKET_SAMPLE:
+                sink.socketSample(nanos, in.readLong(), in.readByte(), in.readLong(), in.readLong(), in.readInt(),
+                        in.readInt());
+                break;
             case TraceFormat.CLIENT_TICK_END:
                 sink.clientTickEnd(nanos);
                 break;

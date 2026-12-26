@@ -85,6 +85,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | Felt | Klasse | Indhold |
 |---|---|---|
 | `latency` | `C/latency/LatencyTracker` | Transaction/KeepAlive-ping, acked sekvens, jitter (`CalmJitter`, `KernelRto`). Vanillas langsomme timer efter et frys: `FreezeDip`. |
+| `socket` | `C/latency/SocketAcks` | Hvad serverens kerne ved om spillerens TCP-forbindelse: hvilke af vores transaktioner klientens maskine har, hvilke ticks spillet kørte uden dem (`TickDue`: hvornår et tick skulle køre efter klientens eget ur), og om noget ventede bag en tabt pakke (`P/SocketSampler`, Linux, ikke bag proxy). |
 | `self` | `C/self/SelfState` | Egen position, rotation, onGround, sprint/sneak. |
 | `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |

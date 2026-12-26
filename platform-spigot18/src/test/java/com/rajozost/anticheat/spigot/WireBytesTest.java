@@ -1,0 +1,129 @@
+package com.rajozost.anticheat.spigot;
+
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.util.Stamps;
+import io.netty.bootstrap.ServerBootstrap;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.ChannelInitializer;
+import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.channel.socket.nio.NioServerSocketChannel;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.util.Collections;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** A real connection on Netty 4.0.23, the version the 1.8.8 server bundles, and the kernel's own table. */
+@EnabledOnOs(OS.LINUX)
+class WireBytesTest {
+
+    private final NioEventLoopGroup group = new NioEventLoopGroup(1);
+    private final LatencyTracker latency = new LatencyTracker();
+    private Socket client;
+    private Channel server;
+    private WireBytes wire;
+    private TcpTable table;
+    private TcpTable.Row row;
+    private short id;
+
+    @BeforeEach
+    void connect() throws Exception {
+        CompletableFuture<Channel> accepted = new CompletableFuture<>();
+        Channel listener = new ServerBootstrap().group(group).channel(NioServerSocketChannel.class)
+                .childHandler(new ChannelInitializer<Channel>() {
+                    @Override
+                    protected void initChannel(Channel ch) {
+                        ch.pipeline().addLast(new ChannelInboundHandlerAdapter());
+                        accepted.complete(ch);
+                    }
+                }).bind(InetAddress.getLoopbackAddress(), 0).sync().channel();
+        client = new Socket();
+        client.setReceiveBufferSize(4_096);
+        client.connect(listener.localAddress());
+        server = accepted.get(5, TimeUnit.SECONDS);
+        wire = server.eventLoop().submit(() -> WireBytes.add(server, latency)).get();
+        table = new TcpTable(TcpTable.FILES);
+        row = new TcpTable.Row((InetSocketAddress) server.remoteAddress());
+    }
+
+    @AfterEach
+    void close() throws Exception {
+        table.close();
+        client.close();
+        group.shutdownGracefully(0L, 1L, TimeUnit.SECONDS);
+    }
+
+    /** Writes an own transaction of three bytes, stamped {@code nanos}, and {@code more} bytes after it. */
+    private void transaction(long nanos, int more) throws Exception {
+        server.eventLoop().submit(() -> {
+            latency.onTransactionSent(--id, nanos);
+            server.write(Unpooled.wrappedBuffer(new byte[3]));
+            ByteBuf rest = Unpooled.wrappedBuffer(new byte[more]);
+            server.writeAndFlush(rest);
+        }).get();
+    }
+
+    /** What {@link SocketSampler} reports: when the last acknowledged transaction was written. */
+    private long acknowledged() throws Exception {
+        long sent = wire.sentBytes();
+        table.read(Collections.singletonList(row));
+        assertTrue(row.queuedBytes >= 0, "the connection is in the table");
+        assertTrue(row.rtoTicks >= 20, "RTO " + row.rtoTicks);
+        long bytes = Math.max(0L, sent - row.queuedBytes);
+        return server.eventLoop().submit(() -> wire.writtenNanos(bytes)).get();
+    }
+
+    private void awaitAcknowledged(long nanos) throws Exception {
+        long give = System.nanoTime() + 5_000_000_000L;
+        long at;
+        while ((at = acknowledged()) != nanos && System.nanoTime() - give < 0) {
+            Thread.sleep(5);
+        }
+        assertEquals(nanos, at);
+    }
+
+    @Test
+    void whatTheOtherMachineHasIsKnownWhetherItsProgramReadsOrNot() throws Exception {
+        assertEquals(Stamps.NEVER, acknowledged());
+        transaction(100, 0);
+        transaction(200, 500);
+        // The client's program has read nothing; its machine has both.
+        awaitAcknowledged(200);
+        // More than its machine takes: the rest waits in this one, in the socket and in Netty.
+        transaction(300, 8_000_000);
+        transaction(400, 10);
+        Thread.sleep(50);
+        long at = acknowledged();
+        assertTrue(at == 200 || at == 300, "acknowledged " + at + " of 400");
+        byte[] read = new byte[65_536];
+        for (int left = 4 * 3 + 500 + 8_000_000 + 10; left > 0; ) {
+            left -= client.getInputStream().read(read);
+        }
+        awaitAcknowledged(400);
+    }
+
+    @Test
+    void oneCounterPerConnectionAndOldTransactionsAreForgotten() throws Exception {
+        assertNull(server.eventLoop().submit(() -> WireBytes.add(server, latency)).get());
+        for (int i = 1; i <= 1_000; i++) {
+            transaction(i, 1);
+        }
+        awaitAcknowledged(1_000);
+        server.eventLoop().submit(() -> wire.remove()).get();
+        assertNull(server.pipeline().get(WireBytes.NAME));
+    }
+}

@@ -18,7 +18,7 @@ value and who it came from are stored in `plugins/Cryon/margins.properties` (`Ma
 | `knockback.hold` longest hold after knockback | KnockbackDelayB | 8 ms + `margin` |
 | `cps.5s` / `cps.1s` highest click rate over 5 s / clicks in one second | AutoClickerA | `margin` (5 s) |
 | `ping.excess` game ping above network ping | PingSpoofC | `margin` |
-| `ping.hold` longest hold after kernel ACK | PingSpoofD | `margin` |
+| `ping.hold` longest time a due tick ran without a transaction the machine had | PingSpoofD | `margin` |
 | `movefix.window` most MoveFix key switches of 16 | KillAuraH | 9 |
 | `steal.1s` most clicks on a new slot in 20 ticks (any window) | ChestStealerC | 15 + `margin` |
 

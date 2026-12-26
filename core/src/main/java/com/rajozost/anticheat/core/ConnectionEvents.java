@@ -701,6 +701,30 @@ public interface ConnectionEvents {
     default void serverViaAttackSpeed(long nanos, float speed) {
     }
 
+    /** {@link #socketSample}'s {@code peer}: whose machine is at the other end is not known, ... */
+    int PEER_UNKNOWN = 0;
+    /** ... the player's own, so what it has acknowledged has reached the client, ... */
+    int PEER_PLAYER = 1;
+    /** ... or a proxy's: it acknowledges for the player, and the sample is about the way to the proxy only. */
+    int PEER_PROXY = 2;
+
+    /**
+     * Not a packet: what the server's kernel knew about this connection's socket at {@code readNanos} (Linux only, from
+     * 2026-12-26). Sent about once a second, and often while an own transaction's answer is late.
+     *
+     * @param nanos         when the sample reached this thread
+     * @param peer          one of the {@code PEER_*}
+     * @param writtenNanos  every own transaction written at or before this time was acknowledged by the machine at the
+     *                      other end, at {@code readNanos} at the latest; {@link Long#MIN_VALUE} if none is known to be
+     * @param inOrderSince  no segment of any connection to this server had to wait behind a lost one from then until
+     *                      {@code readNanos}; {@link Long#MAX_VALUE} if not known
+     * @param rttMicros     an upper bound of the kernel's smoothed round trip ({@code latency.KernelRto}), -1 if unknown
+     * @param queuedBytes   bytes written to the socket and not acknowledged, -1 if not read
+     */
+    default void socketSample(long nanos, long readNanos, int peer, long writtenNanos, long inOrderSince, int rttMicros,
+                              int queuedBytes) {
+    }
+
     /** {@link #serverSlotItem}'s {@code item} for an empty slot. */
     int ITEM_EMPTY = -1;
 

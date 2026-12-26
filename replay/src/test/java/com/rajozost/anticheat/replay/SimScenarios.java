@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.sim.CrystalSimulation.Hand;
 import com.rajozost.anticheat.core.sim.HumanClicks;
 import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
+import com.rajozost.anticheat.core.sim.SimSocket;
 import com.rajozost.anticheat.core.sim.TotemSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -1504,6 +1505,7 @@ final class SimScenarios {
                                   Consumer<NetworkSimulation.Config> tweak) {
         return new Scenario(name, label, expected, "-", notes, WALL_SCOPE, sink -> {
             NetworkSimulation.Config c = new NetworkSimulation.Config();
+            c.socket = new SimSocket();
             c.seed = seed;
             c.movingTarget = true;
             tweak.accept(c);
@@ -1801,6 +1803,7 @@ final class SimScenarios {
                                    Consumer<NetworkSimulation.Config> tweak) {
         return new Scenario(name, label, expected, "-", notes, SWORD_SCOPE, sink -> {
             NetworkSimulation.Config c = new NetworkSimulation.Config();
+            c.socket = new SimSocket();
             c.seed = seed;
             c.movingTarget = true;
             longFights(c);
@@ -1820,6 +1823,7 @@ final class SimScenarios {
                                     Consumer<NetworkSimulation.Config> tweak) {
         return new Scenario(name, label, expected, known, notes, NETWORK_SCOPE, sink -> {
             NetworkSimulation.Config c = new NetworkSimulation.Config();
+            c.socket = new SimSocket();
             c.seed = seed;
             c.movingTarget = true;
             tweak.accept(c);

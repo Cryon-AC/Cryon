@@ -445,7 +445,9 @@ class LiveServerTest {
             if (helper != null) {
                 server.helper(Paths.get(helper));
             }
-            server.start(null);
+            // Bots join from this machine: without this their sockets are not taken for the players' own (BlinkG,
+            // PingSpoofC/D and every rule that needs the client machine's acknowledgements would see nothing).
+            server.start("local-network-test: true\n");
             // Every bot is traced from its join (the trace is armed while it is offline).
             for (Role role : roles) {
                 server.command("ac trace " + role.name);

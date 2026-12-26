@@ -220,7 +220,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 : "main thread + " + walls.drainThreads() + " worker threads"));
         velocityProbe = new VelocityProbe(this, sessions, checks);
         velocityProbe.start();
-        tcpProbe = new TcpQueueProbe(this, sessions, checks);
+        tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();
         versions.logSetup();
         statusProbe = new StatusPingProbe(this, sessions, checks);

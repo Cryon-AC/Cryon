@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
+import com.rajozost.anticheat.core.sim.SimSocket;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Cheat;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Config;
 import com.rajozost.anticheat.core.util.Chance;
@@ -87,6 +88,8 @@ class LagNetworkSimulationTest {
         Config config(long seed) {
             Config c = new Config();
             c.seed = seed;
+            // The kernel's data only adds what the rules that read it may fail; the other rules do not look at it.
+            c.socket = new SimSocket();
             setup.accept(c);
             return c;
         }

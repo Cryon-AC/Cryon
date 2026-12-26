@@ -314,6 +314,13 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void socketSample(long nanos, long readNanos, int peer, long writtenNanos, long inOrderSince, int rttMicros,
+                             int queuedBytes) {
+        first.socketSample(nanos, readNanos, peer, writtenNanos, inOrderSince, rttMicros, queuedBytes);
+        second.socketSample(nanos, readNanos, peer, writtenNanos, inOrderSince, rttMicros, queuedBytes);
+    }
+
+    @Override
     public void clientInput(long nanos, int flags) {
         first.clientInput(nanos, flags);
         second.clientInput(nanos, flags);

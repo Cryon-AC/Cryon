@@ -166,6 +166,8 @@ final class ConfigMigrations {
             {CheckType.BADPACKETS_G, "decay", 0.05D},
             // 2026-12-26: 1.9+ clients may join by default, so a newer version is no longer worth an alert.
             {CheckType.CLIENT_E, "alerts", true},
+            // 2026-12-26: the hold is measured to the last tick before the answer, without the frame it waited for.
+            {CheckType.PINGSPOOF_D, "margin", 100.0D},
     };
 
     private ConfigMigrations() {

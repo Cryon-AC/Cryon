@@ -493,12 +493,12 @@ public enum CheckType {
     /**
      * Transactions answered long after the client's machine acknowledged them, again and again (dynamic FakeLag).
      *
-     * <p>PingSpoofD: margin = ms a transaction may wait after the kernel ACK (a 10 fps frame plus uplink jitter).
+     * <p>PingSpoofD: margin = ms a client's machine may have had a transaction when a tick was due that ran without it.
      */
     PINGSPOOF_D("PingSpoof", "D", "answers held after the client's machine had acknowledged them",
             "Transaction answers held back long after the client's machine had received them, again and "
-                    + "again (FakeLag only in fights). Low ping only.",
-            Rule.of(2.5D, 0.1D, 100.0D).clearAt(300.0D).statistical()),
+                    + "again (FakeLag only in fights).",
+            Rule.of(2.5D, 0.1D, 50.0D).clearAt(300.0D).statistical()),
     /**
      * Game ping far above the server-list ping measured just before the join (constant FakeLag/Backtrack).
      *

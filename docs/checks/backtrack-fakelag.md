@@ -1246,10 +1246,9 @@ and keep-alives are held too (no TCP-order proof like BlinkB's).
 
 **The proof is one layer down.** When the network holds the server's packets, they have not reached the client's
 machine, which acknowledges nothing: the server's kernel keeps them in the socket's send queue. When Slinky holds them,
-the client's kernel received and acknowledged them at once; only the game sits on them. So the plugin reads the
-kernel's TCP table (`/proc/net/tcp`, `tcp6`; Linux) every 100 ms while a player has a transaction unanswered for 400
-ms or more, and calls `LagChecks.kernelAcked` when that player's send queue is empty. BlinkG fails when, at two such
-samples at least 150 ms apart for the same unanswered transaction:
+the client's kernel received and acknowledged them at once; only the game sits on them. So the plugin reads from the
+kernel which transactions the client's machine has acknowledged ("The socket samples" in `pingspoof.md`; Linux). BlinkG
+fails when, at two such samples at least 150 ms apart, an acknowledged transaction is unanswered and:
 
 - it has been unanswered at least **500 ms beyond the floor** (so holds from ~0.8 s on),
 - the client's ticks are still coming (last one within 150 ms: a frozen game handles nothing, ticks included),
@@ -1269,7 +1268,7 @@ forwarding), or that shares its IP with another online player's socket. Not on W
 **Not behind BungeeCord/Velocity:** the proxy owns the client's socket. TCPShield Sentry Tunnel keeps the player's own
 socket (`docs/NETWORK.md`).
 
-**Measured:** traces carry no kernel samples, so BlinkG is 0 on every trace by construction; the unit tests
+**Measured:** traces from before 2026-12-26 carry no kernel samples, so BlinkG is 0 on them by construction; the unit tests
 (`serverPacketsHeldAfterTheClientAcknowledgedThemFailBlinkG`, `downlinkLagFreezesAndShortHoldsAreNotBlinkG`) model
 both sides. It requires more testing. Known false-positive risks: a proxy the detection above misses (e.g. TCPShield
 without IP forwarding and only one player online); a client whose network thread is stuck for half a second while
