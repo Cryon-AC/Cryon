@@ -49,7 +49,7 @@ aimassist-vape-adaptive-closest.actrace	pending	AimP=1
 killaura-vape-angle25-aimassist.actrace	cheat	AutoClickerD=49 AutoClickerI=31 HitboxA=4
 backtrack-drip-delay100-alfa-03.actrace	cheat	AimP=1 AutoClickerJ=9 BacktrackA=25
 backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27
-backtrack-india-delay100-range2.01-3.25.actrace	cheat	AimP=1 BacktrackC=7 RefillB=2
+backtrack-india-delay100-range2.01-3.25.actrace	cheat	AimP=1 BacktrackC=3 RefillB=2
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagC=5
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkB=9 BlinkF=1 FakeLagC=9
 lagrange-drip-delay100-alfa.actrace	cheat	AimP=1 AutoClickerD=74 AutoClickerI=42 KnockbackDelayE=35

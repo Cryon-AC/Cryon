@@ -303,8 +303,9 @@ class LagChecksTest {
     @Test
     void holdsFromOneHitToTheNextFailBacktrackC() {
         LagChecks checks = hitTriggered(95).run(30_000);
-        assertEquals(14, checks.combatHolds(CheckType.BACKTRACK_C));
-        assertEquals(12, checks.failures(CheckType.BACKTRACK_C));
+        // One of the 14 comes before enough of the player's clicks are known.
+        assertEquals(13, checks.combatHolds(CheckType.BACKTRACK_C));
+        assertEquals(10, checks.failures(CheckType.BACKTRACK_C));
         assertTrue(checks.violations(CheckType.BACKTRACK_C) > 0);
         assertEquals(0, checks.failures(CheckType.BACKTRACK_B));
     }
