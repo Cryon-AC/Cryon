@@ -3,7 +3,8 @@
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
 BacktrackA-C, FakeLagA, FakeLagC and Blink live behind `core/.../check/lag/LagChecks.java`, one class per kind of hold (`InboundHolds`,
-`OutboundStalls`, `BlinkStalls`, ...; `LagLine` is what they read, `FightHolds` the holds in combat against the calm ones), and judge *hold episodes*, not single packets. They read every
+`OutboundStalls`, `BlinkStalls`, ...; `LagLine` is what they read, `FightHolds` the holds in combat against the calm ones,
+`SteadyHolds` BacktrackA's equal ones), and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
 attack. Only native 1.8.x clients are checked.
 
@@ -74,6 +75,34 @@ chunk, so its holds are equal, but it comes in calm play as often as in fights.
 |---|---|---|
 | Legit, a stream on the same line, 20 and 100 ms, fights with calm play between: settings with a flag | 1 of 32 | 0 |
 | Backtrack that opens for 70-230 ms every 3 s, fights of 3 minutes, 20 ms: runs with a BacktrackA flag | 0 of 16 | 16 |
+
+**A fight without a pause (BacktrackA, 2026-12-26, #604).** Calm time is forgotten with τ = 120 s, so after a few minutes
+of fighting, or with a pause of a few seconds now and then, less than 10 s of it was left. Equal holds were then judged by
+the prior alone, which a stream passes at once. `SteadyHolds` now keeps its own count:
+
+- **Rest** is time more than 5 s after an own attack and more than 2 s before the next fight's first one: a cheat goes on
+  for a moment after the last hit, and starts as soon as a target is near. The last 120 s of rest count, however long
+  ago, until new rest replaces them.
+- Only holds **as long as the row's** (within 15 ms) are compared, in fights and at rest. Other holds say nothing about
+  one of a fixed length.
+- How often they come at rest is known from a few holds only, so the number in a fight is judged as **negative binomial**
+  (chance under 0.5 % at 1.5 times the rate at rest). Little rest proves little.
+- With less than 10 s of rest and no such hold in it, the prior stands in as before (Drip Backtrack 100 above), but the
+  row's length must be that of more than a third of the fight's holds: among very many of any length, six in a row are
+  alike by chance.
+
+And a hold only counts when it lies more than 40 ms above the fastest answer since a second before it. A route that gets
+40-50 ms longer lifts every answer to the limit, and its jitter then looked like hold after hold.
+
+| Simulated: sessions with a BacktrackA failure | Before | Now |
+|---|---|---|
+| Legit, a stream on the line at 20 and 60 ms, 15 / 40 / 100 s of rest, then one fight to the 10th minute | 64 of 64 each | 0 of 320 each |
+| Legit, a route that drifts by 45-50 ms, 32-52 ms, seven fights (4 lines) | 51 of 800 | 0 |
+| Legit, mixed bad lines (loss 0-2 %, drift, bursts, 30-145 fps), fights with short pauses, seeds not used to choose the numbers: failed / confirmed | 31 / 13 of 8,000 | 7 / 2 |
+| Backtrack that opens for 70-230 ms every 1.5 s, fights of 3 minutes: confirmed, median time | 192 of 192, 16-40 s | 192, 16-35 s |
+| The same every 3 s, 5 s / 20 s before the first fight | 192 of 192, 26-47 s / 95-104 s | 191, 26-47 s / 242-260 s |
+
+Requires more testing: a recording of a fight without a pause next to a real stream.
 
 Every judged combat hold fails. Each failure adds `1 + min(1, excess / 200 ms)` to the buffer, each client tick
 removes `decay` (0.002, so 0.04 per second), and a failure that leaves the buffer at or above `threshold` (2.5) is

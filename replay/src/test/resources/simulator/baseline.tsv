@@ -47,7 +47,7 @@ legit-lag75-delta002-02.actrace	legit	-
 legit-drop4-delta002.actrace	legit	-
 aimassist-vape-adaptive-closest.actrace	pending	AimP=1
 killaura-vape-angle25-aimassist.actrace	cheat	AutoClickerD=49 AutoClickerI=31 HitboxA=4
-backtrack-drip-delay100-alfa-03.actrace	cheat	AimP=1 AutoClickerJ=9 BacktrackA=25
+backtrack-drip-delay100-alfa-03.actrace	cheat	AimP=1 AutoClickerJ=9 BacktrackA=43
 backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27
 backtrack-india-delay100-range2.01-3.25.actrace	cheat	AimP=1 BacktrackC=3 RefillB=2
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagC=5
@@ -220,7 +220,7 @@ sim-legit-net-fights-heavy-ticks	legit	-
 sim-legit-net-tcp-loss	legit	-
 sim-legit-net-tcp-loss-proxy	legit	-
 sim-backtrack-30-long	cheat	BacktrackG=5
-sim-backtrack-50-long	cheat	BacktrackA=1 BacktrackG=5
+sim-backtrack-50-long	cheat	BacktrackG=5
 sim-backtrack-on-hit-300	cheat	BacktrackA=31 BacktrackB=7 BacktrackE=79
 sim-fakelag-300	cheat	BlinkD=184 FakeLagA=194
 sim-blink-600	cheat	BlinkD=22 BlinkF=25
@@ -236,7 +236,7 @@ sim-timer-1.1	cheat	TimerA=236
 sim-timer-0.8	cheat	TimerB=436
 sim-autoclicker-20cps	cheat	AutoClickerD=108 AutoClickerE=104 AutoClickerI=58
 sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=3
-sim-bypass-smart-backtrack-always	cheat	BacktrackA=200 BacktrackB=2 BacktrackE=7 BacktrackF=3 BacktrackG=1
+sim-bypass-smart-backtrack-always	cheat	BacktrackA=199 BacktrackB=2 BacktrackE=7 BacktrackF=3 BacktrackG=1
 sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=8 BacktrackE=2 BacktrackF=3
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=3
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=2

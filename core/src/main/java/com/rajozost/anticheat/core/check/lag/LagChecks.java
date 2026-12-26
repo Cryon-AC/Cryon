@@ -39,9 +39,10 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     private final HeldHits heldHits = new HeldHits();
     private final FightHolds inboundRate = new FightHolds(line, InboundHolds.BACKTRACK_RATIO);
     private final FightHolds outboundRate = new FightHolds(line, OutboundStalls.FAKELAG_RATIO);
+    private final SteadyHolds equalHolds = new SteadyHolds(line);
     private final HeldShare share = new HeldShare(sub(CheckType.BACKTRACK_B), line, heldHits);
     private final InboundHolds inbound =
-            new InboundHolds(sub(CheckType.BACKTRACK_A), line, inboundRate, share, heldHits);
+            new InboundHolds(sub(CheckType.BACKTRACK_A), line, inboundRate, equalHolds, share, heldHits);
     private final HitHolds hitHolds = new HitHolds(sub(CheckType.BACKTRACK_C), line, heldHits);
     private final OutboundStalls stalls = new OutboundStalls(sub(CheckType.FAKELAG_A), line, outboundRate);
     private final OvertakenAnswer overtaken = new OvertakenAnswer(sub(CheckType.FAKELAG_C));
@@ -127,6 +128,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         boolean fighting = line.attackedSince(nanos - FightHolds.COMBAT_LEAD_NANOS);
         inboundRate.addTime(keep, seconds, fighting);
         outboundRate.addTime(keep, seconds, fighting);
+        equalHolds.addTime(nanos, seconds);
         share.addTime(nanos, keep, seconds);
     }
 
