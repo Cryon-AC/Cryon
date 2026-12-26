@@ -91,8 +91,8 @@ public enum CheckType {
     BACKTRACK_C("Backtrack", "C", "incoming packets held from one hit to the next",
             "Incoming packets held back briefly from one hit to the next.",
             Rule.of(Rule.LAG).validated().clearAt(200.0D).lagSensitive().mitigates().bans().statistical()),
-    // BacktrackD ("ping rises while fighting") was retired 2026-12-20: BacktrackE and BacktrackG caught every trace
-    // and red team attack it caught. The ID is never reused.
+    // BacktrackD ("ping rises while fighting") was retired 2026-12-20: BacktrackE and BacktrackG caught every
+    // trace and red team attack it caught. The ID is never reused.
     /**
      * The hit connects only on positions the target had already left longer ago than the attacker's own connection
      * explains (floor round trip, its calm jitter, interpolation).
@@ -115,11 +115,18 @@ public enum CheckType {
                     + "answer sent after others moved was held back and the one before it not: the client claims to "
                     + "see others later (smart Backtrack), at any ping.",
             Rule.of(2.5D, 0.002D, 0.0D).noMitigation()),
-    /** The fastest answer rises by the same amount in fight after fight (a constant Backtrack while fighting). */
-    BACKTRACK_G("Backtrack", "G", "fastest answer slower in fight after fight",
-            "The fastest answer is slower in fight after fight than out of combat: a fixed Backtrack, from "
-                    + "a few milliseconds in 3 fights to 60 ms+ in 2, at any ping.",
-            Rule.of(Rule.LAG).clearAt(50.0D).lagSensitive().noMitigation()),
+    // BacktrackG ("fastest answer slower in fight after fight") was retired 2026-12-27: BacktrackI does its job.
+    // The ID is never reused.
+    /**
+     * Packets come back later while the player fights or around its hits than in the same seconds without, by however
+     * little: every fight adds to one body of evidence ({@code LiftEvidence}).
+     *
+     * <p>BacktrackI: margin = ms more than what honest fights and hits may add.
+     */
+    BACKTRACK_I("Backtrack", "I", "packets later in fight after fight, by however little",
+            "The server's packets answered later in the player's fights, or right around its hits, than in between, by a "
+                    + "few milliseconds or more, added up over many fights, at any ping.",
+            Rule.of(Rule.LAG)),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting",
             "Own packets held back during combat.",
@@ -136,6 +143,11 @@ public enum CheckType {
             "Own packets held, or the whole client stopped, until the player attacks or the target is in "
                     + "reach, stall after stall (FakeLag with flush on attack, LagRange), at any ping.",
             Rule.of(Rule.LAG).clearAt(500.0D)),
+    /** As BacktrackI, where the player's own ticks come later too. */
+    FAKELAG_E("FakeLag", "E", "own packets later in fight after fight, by however little",
+            "The player's own packets later in its fights, or right before its hits, than in between, by a few "
+                    + "milliseconds or more, added up over many fights, at any ping.",
+            Rule.of(Rule.LAG)),
     BLINK_B("Blink", "B", "own packets held back while the connection was proven to work",
             "Ticks held back while the connection provably worked.",
             Rule.of(Rule.LAG).validated().clearAt(2000.0D).mitigates().bans().statistical().setsBack()),

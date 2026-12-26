@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.lag;
+package com.rajozost.anticheat.core.check.lag.lift;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -15,8 +15,8 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
-/** BacktrackG over five minutes with seven fights: legit lines never fail, a small constant Backtrack always does. */
-class BacktrackStepChecksTest {
+/** Five minutes with seven fights: legit lines never fail, a small constant Backtrack always does. */
+class FightLiftChecksTest {
 
     private static final long[] SEEDS = {1, 2, 3};
 
@@ -46,7 +46,11 @@ class BacktrackStepChecksTest {
         }
     }
 
-    private static BacktrackStepChecks run(Client client, long seed, double lineMs,
+    private static long failures(FightLiftChecks checks) {
+        return checks.failures(CheckType.BACKTRACK_I) + checks.failures(CheckType.FAKELAG_E);
+    }
+
+    private static FightLiftChecks run(Client client, long seed, double lineMs,
                                            Consumer<NetworkSimulation.Config> tweak) {
         NetworkSimulation.Config c = new NetworkSimulation.Config();
         c.seed = seed;
@@ -59,9 +63,7 @@ class BacktrackStepChecksTest {
         client.configure(c);
         tweak.accept(c);
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-        BacktrackStepChecks checks = new BacktrackStepChecks(CheckConfig::defaults, v -> {
-            assertEquals(CheckType.BACKTRACK_G, v.check);
-        });
+        FightLiftChecks checks = new FightLiftChecks(CheckConfig::defaults, v -> { });
         ctx.addListeners(checks);
         new NetworkSimulation(c, ctx).run();
         return checks;
@@ -71,9 +73,9 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (double line : new double[]{20, 80}) {
                 for (long seed : SEEDS) {
-                    BacktrackStepChecks g = run(client, seed, line, tweak);
-                    assertEquals(0, g.failures(), client + ", " + name + " at " + line + " ms, seed " + seed + ": "
-                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                    FightLiftChecks g = run(client, seed, line, tweak);
+                    assertEquals(0, failures(g), client + ", " + name + " at " + line + " ms, seed " + seed + ": "
+                            + g.evidence());
                 }
             }
         }
@@ -115,20 +117,20 @@ class BacktrackStepChecksTest {
     void aLowFrameRateDoesNotHideTheBacktrack() {
         for (Client client : Client.values()) {
             for (long seed : SEEDS) {
-                BacktrackStepChecks always = run(client, seed, 20, c -> {
+                FightLiftChecks always = run(client, seed, 20, c -> {
                     c.fps = 15;
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 30;
                 });
-                assertTrue(always.failures() > 0, client + ", 15 fps, seed " + seed + ": " + always.steppedFights()
-                        + " stepped");
-                BacktrackStepChecks inFights = run(client, seed, 20, c -> {
+                assertTrue(failures(always) > 0, client + ", 15 fps, seed " + seed + ": " + always.evidence());
+                FightLiftChecks inFights = run(client, seed, 20, c -> {
                     c.fps = 173;
                     c.fightFps = 15;
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 80;
                 });
-                assertTrue(inFights.failures() > 0, client + ", 15 fps in fights, seed " + seed);
+                assertTrue(failures(inFights) > 0, client + ", 15 fps in fights, seed " + seed + ": "
+                        + inFights.evidence());
             }
         }
     }
@@ -138,13 +140,12 @@ class BacktrackStepChecksTest {
         for (int ms : new int[]{20, 30, 50, 70, 100}) {
             for (Client client : Client.values()) {
                 for (long seed : SEEDS) {
-                    BacktrackStepChecks g = run(client, seed, 20, c -> {
+                    FightLiftChecks g = run(client, seed, 20, c -> {
                         c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                         c.cheatMs = ms;
                     });
-                    assertTrue(g.failures() > 0, client + ", Backtrack " + ms + " ms, seed " + seed + ": "
-                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
-                    assertTrue(g.lastStepMs() >= ms - 10, "step " + g.lastStepMs() + " ms");
+                    assertTrue(failures(g) > 0, client + ", Backtrack " + ms + " ms, seed " + seed + ": "
+                            + g.evidence());
                 }
             }
         }
@@ -168,13 +169,12 @@ class BacktrackStepChecksTest {
     void aFreezeEverySecondDoesNotHideTheBacktrack() {
         for (Client client : Client.values()) {
             for (long seed : SEEDS) {
-                BacktrackStepChecks g = run(client, seed, 20, c -> {
+                FightLiftChecks g = run(client, seed, 20, c -> {
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 50;
                     c.freezes = freezes(1_000);
                 });
-                assertTrue(g.failures() > 0, client + ", seed " + seed + ": " + g.steppedFights() + " of "
-                        + g.judgedFights() + " fights stepped, " + g.droppedAnswers() + " answers left out");
+                assertTrue(failures(g) > 0, client + ", seed " + seed + ": " + g.evidence());
             }
         }
     }
@@ -191,13 +191,13 @@ class BacktrackStepChecksTest {
 
     @Test
     void oneFightIsNotEnough() {
-        BacktrackStepChecks g = run(Client.V1_8, 1, 20, c -> {
+        FightLiftChecks g = run(Client.V1_8, 1, 20, c -> {
             c.durationMs = 120_000;
             c.fights = new long[][]{{20_000, 110_000}};
             c.cheat = NetworkSimulation.Cheat.BACKTRACK;
             c.cheatMs = 50;
         });
-        assertEquals(0, g.failures());
+        assertEquals(0, failures(g));
     }
 
     /**
@@ -211,7 +211,7 @@ class BacktrackStepChecksTest {
                 for (long seed : SEEDS) {
                     for (int k = 0; k < 6; k++) {
                         final int v = k;
-                        BacktrackStepChecks g = run(client, seed, line, c -> {
+                        FightLiftChecks g = run(client, seed, line, c -> {
                             if (v == 1) {
                                 c.down.jitterMs = c.up.jitterMs = 40;
                             } else if (v == 2) {
@@ -225,8 +225,8 @@ class BacktrackStepChecksTest {
                                 c.fps = 15;
                             }
                         });
-                        assertEquals(0, g.failures(), client + ", variant " + v + " at " + line + " ms, seed "
-                                + seed + ": " + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                        assertEquals(0, failures(g), client + ", variant " + v + " at " + line + " ms, seed "
+                                + seed + ": " + g.evidence());
                     }
                 }
             }
@@ -246,9 +246,8 @@ class BacktrackStepChecksTest {
     @Test
     void quickClicksOnAJitteryLineNeverFail() {
         for (long seed = 1; seed <= 60; seed++) {
-            BacktrackStepChecks g = run(Client.V1_8, seed, 80, c -> quickClicks(c, 40));
-            assertEquals(0, g.failures(), "seed " + seed + ": " + g.steppedFights() + " of " + g.judgedFights()
-                    + " fights stepped");
+            FightLiftChecks g = run(Client.V1_8, seed, 80, c -> quickClicks(c, 40));
+            assertEquals(0, failures(g), "seed " + seed + ": " + g.evidence());
         }
     }
 
@@ -256,13 +255,13 @@ class BacktrackStepChecksTest {
     void quickClicksDoNotHideTheBacktrack() {
         for (double line : new double[]{80, 190, 300}) {
             for (long seed : SEEDS) {
-                BacktrackStepChecks g = run(Client.V1_8, seed, line, c -> {
+                FightLiftChecks g = run(Client.V1_8, seed, line, c -> {
                     quickClicks(c, 20);
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 25;
                 });
-                assertTrue(g.failures() > 0, "Backtrack 25 ms at " + line + " ms, seed " + seed + ": "
-                        + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                assertTrue(failures(g) > 0, "Backtrack 25 ms at " + line + " ms, seed " + seed + ": "
+                        + g.evidence());
             }
         }
     }
@@ -274,13 +273,13 @@ class BacktrackStepChecksTest {
             for (int ms : new int[]{30, 50}) {
                 for (Client client : Client.values()) {
                     for (long seed : SEEDS) {
-                        BacktrackStepChecks g = run(client, seed, line, c -> {
+                        FightLiftChecks g = run(client, seed, line, c -> {
                             c.down.jitterMs = c.up.jitterMs = 10;
                             c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                             c.cheatMs = ms;
                         });
-                        assertTrue(g.failures() > 0, client + ", Backtrack " + ms + " ms at " + line + " ms, seed "
-                                + seed + ": " + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                        assertTrue(failures(g) > 0, client + ", Backtrack " + ms + " ms at " + line + " ms, seed "
+                                + seed + ": " + g.evidence());
                     }
                 }
             }
@@ -296,9 +295,9 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (long seed : new long[]{1, 10, 15, 20, 43, 46}) {
                 for (int jitter : new int[]{40, 80}) {
-                    BacktrackStepChecks g = run(client, seed, 150, c -> c.down.jitterMs = c.up.jitterMs = jitter);
-                    assertEquals(0, g.failures(), client + ", jitter " + jitter + ", seed " + seed + ": "
-                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                    FightLiftChecks g = run(client, seed, 150, c -> c.down.jitterMs = c.up.jitterMs = jitter);
+                    assertEquals(0, failures(g), client + ", jitter " + jitter + ", seed " + seed + ": "
+                            + g.evidence());
                 }
             }
         }
@@ -313,9 +312,9 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (double line : new double[]{20, 60, 150}) {
                 for (long seed = 1; seed <= 20; seed++) {
-                    BacktrackStepChecks g = run(client, seed, line, fewHits(seed, 20));
-                    assertEquals(0, g.failures(), client + " at " + line + " ms, seed " + seed + ": "
-                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                    FightLiftChecks g = run(client, seed, line, fewHits(seed, 20));
+                    assertEquals(0, failures(g), client + " at " + line + " ms, seed " + seed + ": "
+                            + g.evidence());
                 }
             }
         }
@@ -326,13 +325,12 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (long seed : SEEDS) {
                 Consumer<NetworkSimulation.Config> legit = fewHits(seed, 60);
-                BacktrackStepChecks g = run(client, seed, 60, c -> {
+                FightLiftChecks g = run(client, seed, 60, c -> {
                     legit.accept(c);
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 40;
                 });
-                assertTrue(g.failures() > 0, client + ", seed " + seed + ": " + g.steppedFights() + " of "
-                        + g.judgedFights() + " fights stepped");
+                assertTrue(failures(g) > 0, client + ", seed " + seed + ": " + g.evidence());
             }
         }
     }
@@ -344,13 +342,12 @@ class BacktrackStepChecksTest {
                 NetworkSimulation.Cheat.PULSE_BACKTRACK, NetworkSimulation.Cheat.FAKELAG}) {
             for (Client client : new Client[]{Client.V1_8, Client.V1_12}) {
                 for (long seed : SEEDS) {
-                    BacktrackStepChecks g = run(client, seed, 20, c -> {
+                    FightLiftChecks g = run(client, seed, 20, c -> {
                         c.movingTarget = true;
                         c.cheat = cheat;
                         c.cheatMs = 100;
                     });
-                    assertTrue(g.failures() > 0, client + ", " + cheat + ", seed " + seed + ": " + g.steppedFights()
-                            + " of " + g.judgedFights() + " fights stepped");
+                    assertTrue(failures(g) > 0, client + ", " + cheat + ", seed " + seed + ": " + g.evidence());
                 }
             }
         }
@@ -371,9 +368,9 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (double chance : new double[]{0.1, 0.35}) {
                 for (long seed = 1; seed <= 20; seed++) {
-                    BacktrackStepChecks g = run(client, seed, 150, lossy(seed, chance));
-                    assertEquals(0, g.failures(), client + ", chance " + chance + ", seed " + seed + ": "
-                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                    FightLiftChecks g = run(client, seed, 150, lossy(seed, chance));
+                    assertEquals(0, failures(g), client + ", chance " + chance + ", seed " + seed + ": "
+                            + g.evidence());
                 }
             }
         }
@@ -384,13 +381,12 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (long seed : SEEDS) {
                 Consumer<NetworkSimulation.Config> line = lossy(seed, 0.35);
-                BacktrackStepChecks g = run(client, seed, 150, c -> {
+                FightLiftChecks g = run(client, seed, 150, c -> {
                     line.accept(c);
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 25;
                 });
-                assertTrue(g.failures() > 0, client + ", seed " + seed + ": " + g.steppedFights() + " of "
-                        + g.judgedFights() + " fights stepped");
+                assertTrue(failures(g) > 0, client + ", seed " + seed + ": " + g.evidence());
             }
         }
     }
@@ -401,13 +397,13 @@ class BacktrackStepChecksTest {
         for (Client client : new Client[]{Client.V1_8, Client.V1_12}) {
             for (int fps : new int[]{22, 28, 40}) {
                 for (long seed = 1; seed <= 10; seed++) {
-                    BacktrackStepChecks g = run(client, seed, 80, c -> {
+                    FightLiftChecks g = run(client, seed, 80, c -> {
                         c.fps = 173;
                         c.fightFps = fps;
                         c.down.jitterMs = c.up.jitterMs = 15;
                     });
-                    assertEquals(0, g.failures(), client + ", " + fps + " fps, seed " + seed + ": "
-                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                    assertEquals(0, failures(g), client + ", " + fps + " fps, seed " + seed + ": "
+                            + g.evidence());
                 }
             }
         }
@@ -419,12 +415,11 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (double drift : new double[]{10, 20, 40}) {
                 for (long seed = 1; seed <= 12; seed++) {
-                    BacktrackStepChecks g = run(client, seed, 60, c -> {
+                    FightLiftChecks g = run(client, seed, 60, c -> {
                         c.down.jitterMs = c.up.jitterMs = 10;
                         drift(c, drift, 40_000);
                     });
-                    assertEquals(0, g.failures(), client + ", " + drift + " ms, seed " + seed + ": " + g.steppedFights()
-                            + " of " + g.judgedFights() + " fights stepped");
+                    assertEquals(0, failures(g), client + ", " + drift + " ms, seed " + seed + ": " + g.evidence());
                 }
             }
         }
@@ -434,13 +429,12 @@ class BacktrackStepChecksTest {
     void aLineThatMovesDoesNotHideTheBacktrack() {
         for (Client client : Client.values()) {
             for (long seed : SEEDS) {
-                BacktrackStepChecks g = run(client, seed, 60, c -> {
+                FightLiftChecks g = run(client, seed, 60, c -> {
                     drift(c, 10, 15_000);
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 20;
                 });
-                assertTrue(g.failures() > 0, client + ", seed " + seed + ": " + g.steppedFights() + " of "
-                        + g.judgedFights() + " fights stepped");
+                assertTrue(failures(g) > 0, client + ", seed " + seed + ": " + g.evidence());
             }
         }
     }
@@ -451,13 +445,13 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (long afterMs : new long[]{4_000, 8_000}) {
                 for (long seed : SEEDS) {
-                    BacktrackStepChecks g = run(client, seed, 60, c -> {
+                    FightLiftChecks g = run(client, seed, 60, c -> {
                         c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                         c.cheatMs = 20;
                         c.cheatAfterMs = afterMs;
                     });
-                    assertTrue(g.failures() > 0, client + ", " + afterMs + " ms on, seed " + seed + ": "
-                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                    assertTrue(failures(g) > 0, client + ", " + afterMs + " ms on, seed " + seed + ": "
+                            + g.evidence());
                 }
             }
         }
@@ -469,14 +463,14 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (long everyMs : new long[]{2_000, 3_000, 8_000}) {
                 for (long seed : SEEDS) {
-                    BacktrackStepChecks g = run(client, seed, 60, c -> {
+                    FightLiftChecks g = run(client, seed, 60, c -> {
                         c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                         c.cheatMinMs = 20;
                         c.cheatMs = 80;
                         c.cheatRedrawMs = everyMs;
                     });
-                    assertTrue(g.failures() > 0, client + ", every " + everyMs + " ms, seed " + seed + ": "
-                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                    assertTrue(failures(g) > 0, client + ", every " + everyMs + " ms, seed " + seed + ": "
+                            + g.evidence());
                 }
             }
         }
@@ -492,13 +486,13 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (long holdMs : new long[]{30, 100}) {
                 for (long seed : SEEDS) {
-                    BacktrackStepChecks g = run(client, seed, 60, c -> {
+                    FightLiftChecks g = run(client, seed, 60, c -> {
                         c.fights = fights;
                         c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                         c.cheatMs = holdMs;
                     });
-                    assertTrue(g.failures() > 0, client + ", " + holdMs + " ms, seed " + seed + ": "
-                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                    assertTrue(failures(g) > 0, client + ", " + holdMs + " ms, seed " + seed + ": "
+                            + g.evidence());
                 }
             }
         }
@@ -510,12 +504,11 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (long seed = 1; seed <= 60; seed++) {
                 Consumer<NetworkSimulation.Config> line = fewHits(seed, 20);
-                BacktrackStepChecks g = run(client, seed, 60, c -> {
+                FightLiftChecks g = run(client, seed, 60, c -> {
                     line.accept(c);
                     c.frameJitter = 0.08;
                 });
-                assertEquals(0, g.failures(), client + ", seed " + seed + ": " + g.steppedFights() + " of "
-                        + g.judgedFights() + " fights stepped");
+                assertEquals(0, failures(g), client + ", seed " + seed + ": " + g.evidence());
             }
         }
     }
@@ -535,9 +528,9 @@ class BacktrackStepChecksTest {
         for (Client client : Client.values()) {
             for (double jitterMs : new double[]{3, 30}) {
                 for (long seed = 1; seed <= 20; seed++) {
-                    BacktrackStepChecks g = run(client, seed, 80, fightsAt(20, jitterMs));
-                    assertEquals(0, g.failures(), client + ", jitter " + jitterMs + ", seed " + seed + ": "
-                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                    FightLiftChecks g = run(client, seed, 80, fightsAt(20, jitterMs));
+                    assertEquals(0, failures(g), client + ", jitter " + jitterMs + ", seed " + seed + ": "
+                            + g.evidence());
                 }
             }
         }
@@ -549,13 +542,12 @@ class BacktrackStepChecksTest {
         for (int fps : new int[]{12, 15, 20}) {
             for (long seed = 1; seed <= 6; seed++) {
                 Consumer<NetworkSimulation.Config> line = fightsAt(fps, 5);
-                BacktrackStepChecks g = run(Client.V1_8, seed, 40, c -> {
+                FightLiftChecks g = run(Client.V1_8, seed, 40, c -> {
                     line.accept(c);
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 20;
                 });
-                assertTrue(g.failures() > 0, fps + " fps, seed " + seed + ": " + g.steppedFights() + " of "
-                        + g.judgedFights() + " fights stepped");
+                assertTrue(failures(g) > 0, fps + " fps, seed " + seed + ": " + g.evidence());
             }
         }
     }

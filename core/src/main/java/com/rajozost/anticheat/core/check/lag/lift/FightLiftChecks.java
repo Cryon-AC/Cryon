@@ -1,0 +1,246 @@
+package com.rajozost.anticheat.core.check.lag.lift;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.lag.AnswerFrames;
+import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.util.RecentTimes;
+import com.rajozost.anticheat.core.util.Stamps;
+
+import java.util.function.Supplier;
+
+/**
+ * BacktrackI and FakeLagE: packets that come later in the player's fights than in the calm play around them, by however
+ * little, fight after fight. Measures two kinds, for a cheat may let one of them pass:
+ *
+ * <ul>
+ * <li><b>Keep-alives.</b> The client answers them on its network thread, so its frames have no part in it.
+ * <li><b>Transactions.</b> They wait for the client's next frame, and so do its ticks: what the ticks were later by
+ * ({@link OwnClock}) is taken off.
+ * </ul>
+ *
+ * {@link LiftEvidence} adds the fights up. See {@code docs/design/lag-evidence.md}.
+ */
+public final class FightLiftChecks extends CheckFamily implements PlayerContext.TransactionListener,
+        PlayerContext.KeepAliveListener, PlayerContext.TickListener, AttackListener {
+
+    /** What honest fights may add (ms): a computer and a line that have more to do. */
+    static final double HONEST_MS = 4.0D;
+    /** What honest hits may add: what the line and the computer do in the same seconds is taken off already. */
+    static final double HONEST_HIT_MS = 2.0D;
+    /** One honest fight in a billion. */
+    static final double SIGMAS = 6.0D;
+    private static final long MS = 1_000_000L;
+    /** Sent at most this long after an own hit: in the fight. */
+    private static final long FIGHTING_NANOS = 1_000L * MS;
+    /** Sent this long after the last own hit: calm. */
+    private static final long CALM_NANOS = 3_000L * MS;
+    /** The answers to what was sent in the fight are here by now. */
+    private static final long OVER_NANOS = 5_000L * MS;
+    /** A client that stands still sends a flying packet, and with it its hits, at least once a second. */
+    private static final long REPORTED_NANOS = 1_200L * MS;
+    private static final long HALF_TICK_NANOS = 25L * MS;
+    /** The line may bring what one frame wrote this far apart. */
+    private static final long SAME_FRAME_NANOS = 8L * MS;
+    /** Keep-alives (four a second) after which the calm play after a fight is known well enough. */
+    private static final int SETTLED = 60;
+
+    private final SubCheck backtrack = sub(CheckType.BACKTRACK_I);
+    private final SubCheck fakeLag = sub(CheckType.FAKELAG_E);
+
+    private final FightLift keepAlives = new FightLift(240, 120, 1.0D, 12, 6);
+    private final FightLift answers = new FightLift(480, 240, 12.0D, 60, 40);
+    private final FightLift ticks = new FightLift(480, 240, 12.0D, 60, 40);
+    private final BandEvidence fast = new BandEvidence(Samples.FAST);
+    private final BandEvidence middle = new BandEvidence(Samples.MIDDLE);
+    private final HitPhases phases = new HitPhases();
+    private final PhaseEvidence after = new PhaseEvidence(HitPhases.AFTER);
+    private final PhaseEvidence before = new PhaseEvidence(HitPhases.BEFORE);
+    private final PhaseEvidence during = new PhaseEvidence(HitPhases.DURING);
+
+    /** The last keep-alives, and how many of them are not filed yet. */
+    private final RecentTimes heldSent = new RecentTimes(16);
+    private final float[] heldMs = new float[16];
+    private int unfiled;
+    private final AnswerFrames frames = new AnswerFrames();
+    private final OwnClock clock = new OwnClock();
+    private final RecentTimes attacks = new RecentTimes(32);
+    private long lastAttack = Stamps.NEVER;
+    private boolean fighting;
+    /** The last fight waits for the calm play after it. */
+    private boolean unsettled;
+    /** When the last answer that counts was written: one per server tick, they are written in pairs. */
+    private long answeredSent = Stamps.NEVER;
+
+    public FightLiftChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        super(config, sink, CheckType.BACKTRACK_I, CheckType.FAKELAG_E);
+    }
+
+    @Override
+    public boolean acceptsMobs() {
+        return true;
+    }
+
+    @Override
+    public void onAttack(PlayerContext player, AttackResult attack) {
+        if (attack.status == AttackResult.Status.UNKNOWN_TARGET) {
+            return;
+        }
+        long nanos = attack.arrivalNanos;
+        // Without enough calm play in between it is the same fight.
+        if (!fighting && keepAlives.knowsCalm()) {
+            settle(player);
+            keepAlives.start();
+            answers.start();
+            ticks.start();
+        }
+        fighting = true;
+        unsettled = false;
+        lastAttack = nanos;
+        attacks.add(nanos);
+        phases.hit(nanos);
+    }
+
+    private boolean calm(long sent) {
+        return lastAttack == Stamps.NEVER || sent - lastAttack > CALM_NANOS;
+    }
+
+    private boolean fought(long sent) {
+        long attack = attacks.atOrBefore(sent);
+        return attack != Stamps.NEVER && sent - attack <= FIGHTING_NANOS;
+    }
+
+    private void file(FightLift lift, long sent, float ms) {
+        if (calm(sent)) {
+            lift.addCalm(ms);
+        } else if (fighting && fought(sent)) {
+            lift.addFight(ms);
+        }
+    }
+
+    /** Filed once the client's ticks up to it are here: one that stands still reports its hits up to a second late. */
+    @Override
+    public void onKeepAliveAck(PlayerContext player, long rttNanos, long nanos) {
+        phases.answer(HitPhases.KEEP_ALIVES, nanos - rttNanos, rttNanos / (float) MS);
+        int slot = heldSent.add(nanos - rttNanos);
+        heldMs[slot] = rttNanos / (float) MS;
+        unfiled = Math.min(unfiled + 1, heldSent.size());
+        while (unfiled > 0 && nanos - heldSent.get(unfiled) > REPORTED_NANOS) {
+            file(keepAlives, heldSent.get(unfiled), heldMs[heldSent.slot(unfiled)]);
+            unfiled--;
+        }
+    }
+
+    @Override
+    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        long sent = nanos - rttNanos;
+        frames.onAnswer(nanos);
+        if (answeredSent != Stamps.NEVER && sent - answeredSent < HALF_TICK_NANOS) {
+            return;
+        }
+        answeredSent = sent;
+        // In frames of a tick or more every answer waits for the ticks, and how long shows nowhere.
+        if (frames.betweenTicks(SAME_FRAME_NANOS, player.skipsTicks())) {
+            file(answers, sent, rttNanos / (float) MS);
+            phases.answer(HitPhases.ANSWERS, sent, rttNanos / (float) MS);
+        }
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        frames.onTick(nanos);
+        boolean runs = clock.onTick(player, nanos);
+        if (!runs) {
+            ticks.forget();
+        }
+        phases.tick(nanos, clock.late(), runs);
+        file(ticks, nanos, clock.late());
+        if (fighting && nanos - lastAttack > OVER_NANOS) {
+            fighting = false;
+            unsettled = true;
+        }
+        if (unsettled && keepAlives.calmSize() >= SETTLED) {
+            settle(player);
+        }
+        if (phases.full(nanos)) {
+            phases.settle();
+            settle(player, after, HONEST_HIT_MS);
+            settle(player, before, HONEST_HIT_MS);
+            settle(player, during, HONEST_MS);
+        }
+    }
+
+    /** Adds the last fight to the evidence and judges it. */
+    private void settle(PlayerContext player) {
+        if (!unsettled) {
+            return;
+        }
+        unsettled = false;
+        boolean framesKnown = ticks.settle() & answers.settle();
+        boolean keepAlivesKnown = keepAlives.settle();
+        file(fast, keepAlivesKnown, framesKnown);
+        file(middle, keepAlivesKnown, framesKnown);
+        if ((keepAlivesKnown || framesKnown) && !judge(player, middle) && !judge(player, fast)) {
+            backtrack.pass();
+            fakeLag.pass();
+        }
+    }
+
+    private void file(BandEvidence band, boolean keepAlivesKnown, boolean framesKnown) {
+        if (keepAlivesKnown) {
+            band.addKeepAlives(keepAlives);
+        }
+        if (framesKnown) {
+            band.addAnswers(answers, ticks);
+        }
+        if (keepAlivesKnown && framesKnown) {
+            band.addFrames(keepAlives, answers, ticks);
+        }
+    }
+
+    private boolean judge(PlayerContext player, BandEvidence band) {
+        double limit = HONEST_MS + backtrack.settings().margin;
+        LiftEvidence evidence = band.best(limit);
+        return judge(player, evidence, limit, band.heldItsOwn(evidence), band.name(evidence),
+                "in %.0f fights than in the calm play around them");
+    }
+
+    /** Adds the last seconds with hits to the evidence of one phase and judges it. */
+    private void settle(PlayerContext player, PhaseEvidence phase, double honest) {
+        double limit = honest + backtrack.settings().margin;
+        if (!phase.add(phases)) {
+            return;
+        }
+        LiftEvidence evidence = phase.best(limit);
+        boolean own = phase.heldItsOwn(evidence);
+        if (!judge(player, evidence, limit, own, phase.name(evidence),
+                phase.when() + " in %.0f stretches")) {
+            (own ? fakeLag : backtrack).pass();
+        }
+    }
+
+    /** True if the evidence is enough: everything further then fails, for it is new evidence. */
+    private boolean judge(PlayerContext player, LiftEvidence evidence, double limit, boolean own, String what,
+                          String where) {
+        SubCheck check = own ? fakeLag : backtrack;
+        check.judged++;
+        double sigmas = evidence.sigmasAbove(limit);
+        if (sigmas < SIGMAS) {
+            return false;
+        }
+        check.failWeighted(player, check.settings().threshold, evidence.mean(), String.format(
+                "%s %.1fms later " + where + " (error %.1fms, %.0f sigma above %.0fms)", what, evidence.mean(),
+                evidence.fights(), evidence.error(), sigmas, limit));
+        return true;
+    }
+
+    /** What the fights have shown so far, for tests and diagnostics. */
+    String evidence() {
+        return fast + "; " + middle + "; " + after + "; " + before + "; " + during;
+    }
+}
