@@ -22,16 +22,19 @@ final class BlinkStall {
     boolean floorLow;
     /** When the last answered packet that proved the silence was sent (see BlinkB), or -1. */
     long proofSent;
+    /** The game answered a transaction sent a tick or more into the stall before the burst: it was not held back. */
+    boolean gameAnswered;
     /** How long the server itself stood still in the stall: the client's ticks waited unread on the server. */
     long paused;
 
-    void begin(long start, long end, long floor, long proofSent) {
+    void begin(long start, long end, long floor, long proofSent, boolean gameAnswered) {
         this.start = start;
         this.end = end;
         this.floor = Math.max(0L, floor);
         this.floorKnown = floor >= 0;
         this.floorLow = LagLine.judged(floor);
         this.proofSent = proofSent;
+        this.gameAnswered = gameAnswered;
         ticks = 1;
         answers = 0;
         onTime = 0;
