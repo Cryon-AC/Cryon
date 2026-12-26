@@ -44,6 +44,7 @@ public final class MovementPredictor {
     private final KnockbackShare knockback = new KnockbackShare(chosen, client, search, verdict, from.options);
     private final TickFollower follower =
             new TickFollower(dig, blocks, chosen, client, search, shifts, verdict, from);
+    private final KnockbackStates pushed = new KnockbackStates(chosen, client, search, verdict, from);
     private final LeftOutFollower leftOut =
             new LeftOutFollower(dig, blocks, chosen, client, search, teleports, verdict, from);
 
@@ -211,7 +212,9 @@ public final class MovementPredictor {
         judge.open(dig, t);
         inputs.judgeInput(dig, t);
         if (t.exact) {
+            pushed.find(dig, t, dig.touched);
             follower.follow(dig, t);
+            pushed.follow(t);
             if (judge.maybeTaken) {
                 // Followed as taken, which it may not be.
                 client.motionSlack = Margins.MAX_SLACK;

@@ -12,8 +12,8 @@ import com.rajozost.anticheat.core.tracking.Boats;
  */
 final class BoatTicks {
 
-    /** Boats kept for a tick: beyond them, only where the server has them counts. */
-    private static final int PER_TICK = 4;
+    /** Boats kept for a tick, the nearest ones; of the others only how near the first one is. */
+    static final int PER_TICK = 8;
     /** How near a boat's place counts: half its width and the player's, a tick's move, and room. */
     private static final double NEAR = 6.0D;
     /** How far one whose place is lost may be from the server's. */
@@ -30,11 +30,16 @@ final class BoatTicks {
     private int[] ids;
     private int[] kind;
     private double[] boxes;
+    /** How near the nearest boat not kept was. */
+    private double[] others;
+    private final double[] far = new double[PER_TICK];
+    private final double[] box = new double[6];
 
     // Of the tick read last.
     private int read;
     private final int[] near = new int[PER_TICK];
     private final int[] nearKind = new int[PER_TICK];
+    private double nearOther;
     private final double[] nearBox = new double[PER_TICK * BOX];
     /** Of those, the ones whose place on the client is known. */
     private final int[] placed = new int[PER_TICK];
@@ -47,25 +52,55 @@ final class BoatTicks {
                 return;
             }
             count = new int[TickQueue.MAX_QUEUED];
+            others = new double[TickQueue.MAX_QUEUED];
             ids = new int[TickQueue.MAX_QUEUED * PER_TICK];
             kind = new int[TickQueue.MAX_QUEUED * PER_TICK];
             boxes = new double[TickQueue.MAX_QUEUED * PER_TICK * BOX];
         }
         int n = 0;
-        for (int s = boats.next(0, x, y, z, NEAR); s >= 0 && n < PER_TICK; s = boats.next(s + 1, x, y, z, NEAR)) {
-            int at = i * PER_TICK + n++;
+        double other = Double.POSITIVE_INFINITY;
+        for (int s = boats.next(0, x, y, z, NEAR); s >= 0; s = boats.next(s + 1, x, y, z, NEAR)) {
+            boats.copyBox(s, box, 0);
+            double d = Math.max(Math.max(gap(x, 0), gap(y, 1)), gap(z, 2));
+            int k = n;
+            if (n == PER_TICK) {
+                k = farthest();
+                other = Math.min(other, Math.max(d, far[k]));
+                if (d >= far[k]) {
+                    continue;
+                }
+            } else {
+                n++;
+            }
+            far[k] = d;
+            int at = i * PER_TICK + k;
             ids[at] = boats.id(s);
             kind[at] = boats.exact(s) ? boats.moves(s) ? MOVING : EXACT : boats.lost(s) ? LOST : 0;
-            boats.copyBox(s, boxes, at * BOX);
+            System.arraycopy(box, 0, boxes, at * BOX, 6);
             boats.copyPath(s, boxes, at * BOX + 6);
         }
         count[i] = n;
+        others[i] = other;
+    }
+
+    /** How far {@code at} is from {@link #box} along an axis. */
+    private double gap(double at, int axis) {
+        return Math.max(0.0D, Math.max(box[axis] - at, at - box[axis + 3]));
+    }
+
+    private int farthest() {
+        int last = 0;
+        for (int k = 1; k < PER_TICK; k++) {
+            last = far[k] > far[last] ? k : last;
+        }
+        return last;
     }
 
     /** Takes the tick in slot {@code i} over to the main thread. */
     void load(int i) {
         read = count == null ? 0 : count[i];
         if (read > 0) {
+            nearOther = others[i];
             System.arraycopy(ids, i * PER_TICK, near, 0, read);
             System.arraycopy(kind, i * PER_TICK, nearKind, 0, read);
             System.arraycopy(boxes, i * PER_TICK * BOX, nearBox, 0, read * BOX);
@@ -80,7 +115,8 @@ final class BoatTicks {
                   double maxZ) {
         t.solids = null;
         int known = 0;
-        boolean meets = false;
+        // Both hold the tick's place, so a boat this far from it is out of the box; one that is lost may be nearer.
+        boolean meets = read > 0 && nearOther - LOST_REACH < Math.max(maxX - minX, Math.max(maxY - minY, maxZ - minZ));
         for (int k = 0; k < read; k++) {
             int b = k * BOX;
             double[] v = nearBox;
