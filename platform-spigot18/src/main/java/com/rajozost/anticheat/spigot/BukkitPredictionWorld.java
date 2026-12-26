@@ -567,6 +567,11 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     }
 
     @Override
+    public boolean noted(long ackedSequence, long tickNanos) {
+        return own == null || ownWorld.noted(ackedSequence, tickNanos);
+    }
+
+    @Override
     public boolean columnInFlight(int x, int z) {
         return own != null && own.column(x, z, acked, tickNanos) == PlayerBlocks.MAYBE;
     }

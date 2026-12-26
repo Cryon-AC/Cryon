@@ -19,6 +19,10 @@ final class ClientState {
     int settle;
     /** This tick starts from a teleport answer with an on-ground and a cobweb not exactly known. */
     boolean resetUnsure;
+    /** This tick starts from a teleport answer, and what the client's last tick sprinted is not known. */
+    boolean sprintUnsure;
+    /** Since the client was last known it played ticks that were not followed: it is no new player entity. */
+    boolean lost;
     /** The last tick ended in a cobweb the client may not have had ({@link BlockStates#twoStates}). */
     boolean webUnsure;
     /**
@@ -217,6 +221,16 @@ final class ClientState {
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
         lastSneaking = t.sneaking;
+    }
+
+    /**
+     * Whether the client, whose positions were left out before this tick, stood the whole time: on open flat ground it
+     * is exactly where it last sent, and any motion it had left would have moved it from there. It has none, then,
+     * whatever was not known before (a 1.8 client sends its position every 20 ticks while it stands).
+     */
+    boolean stood(BlockStates w, ClientTick t) {
+        return t.x == sentX && t.y == sentY && t.z == sentZ && t.onGround && lastReportedGround && t.velocity == 0
+                && t.ghosts == 0 && !t.reset && !t.mayFly() && !Protocols.newerThan18(t.protocol) && plainFloorUnder(w);
     }
 
     /** What the last tick was is not known: neither is the motion it left. */

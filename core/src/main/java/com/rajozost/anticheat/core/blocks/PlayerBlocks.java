@@ -442,6 +442,11 @@ public final class PlayerBlocks {
                 && acked >= settledAcked && acked <= newest;
     }
 
+    /** Whether what the client had done and been sent in such a tick was taken over by the last {@link #drain}. */
+    public boolean noted(long acked, long nanos) {
+        return nanos <= log.takenLooked && acked <= newest;
+    }
+
     /** Whether the last {@link #state} may be another in a client tick that had answered the same. */
     public boolean timed() {
         return timed;

@@ -26,6 +26,14 @@ public interface PredictionWorld extends BlockStates {
     }
 
     /**
+     * False while the blocks of a tick that came in after they were taken over are not told yet: the tick can wait for
+     * the next drain.
+     */
+    default boolean noted(long ackedSequence, long tickNanos) {
+        return true;
+    }
+
+    /**
      * The state the server's own world holds at the block ({@code id << 4 | data}, 0 air, {@link #UNKNOWN} not
      * loaded), whatever the client may hold. For the Phase glitch guard; {@link #UNKNOWN} where the platform cannot
      * read it.
