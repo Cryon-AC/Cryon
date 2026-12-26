@@ -50,6 +50,7 @@ class LiveApiTest {
             server.command("tp " + BOT + " 400.5 4 300.5 0 0");
             server.command("effect " + BOT + " 11 100000 255 true");
             show(server);
+            notCryons(server);
             Thread.sleep(3000);
             bot.go = true;
             play(server);
@@ -76,6 +77,14 @@ class LiveApiTest {
         System.out.println(first);
         assertTrue(first != null && first.contains("\"hoverEvent\"") && first.contains("For developers: ")
                 && first.contains("Movement (PredictionA)"), () -> "alert to staff: " + first);
+    }
+
+    /** A teleport another plugin makes, with a setback's cause, is not counted as Cryon's. */
+    private static void notCryons(TestServer server) throws Exception {
+        int from = server.lines();
+        server.command("liveapi teleport " + BOT);
+        Seen made = new Seen(server.output(server.waitFor(Pattern.compile("LIVEAPI teleport"), 20, from)).get(0));
+        assertTrue(made.of("others") == 1 && made.of("teleports") == 0, made.line);
     }
 
     private static void play(TestServer server) throws Exception {

@@ -345,7 +345,8 @@ Profiling the server: async-profiler (`asprof -d 28 -e itimer -i 1ms -t -o colla
 and set back; exempt from `Movement` it is neither; afterwards it is flagged again, and the plugin stops its setbacks and
 then its ban. Every event must come on the main thread, and every setback told is one teleport by Cryon. The server puts
 the bot back a few times too, with the same cause: those are told apart by the code that called, are not counted and stand in
-the console as `LIVEAPI other teleport`. A failure shows the console since the step began.
+the console as `LIVEAPI other teleport`; a teleport by the helper itself (`liveapi teleport`) checks that before the flight. A
+failure shows the console since the step began.
 
 ## Shaded PacketEvents (`LivePacketEventsTest`)
 

@@ -39,7 +39,10 @@ final class LiveApi implements Listener {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
-    /** {@code show <player>}, {@code exempt <player> <check> <ticks>}, {@code stop on|off} (setbacks and bans). */
+    /**
+     * {@code show <player>}, {@code exempt <player> <check> <ticks>}, {@code stop on|off} (setbacks and bans),
+     * {@code teleport <player>} (to where they stand, with the cause a setback has: what that one was counted as).
+     */
     void command(String[] args) {
         switch (args[0]) {
             case "exempt":
@@ -49,6 +52,14 @@ final class LiveApi implements Listener {
             case "stop":
                 stop = args[1].equals("on");
                 plugin.getLogger().info("LIVEAPI stop " + stop);
+                break;
+            case "teleport":
+                Player moved = Bukkit.getPlayerExact(args[1]);
+                int cryons = teleports;
+                int another = others;
+                moved.teleport(moved.getLocation(), PlayerTeleportEvent.TeleportCause.UNKNOWN);
+                plugin.getLogger().info("LIVEAPI teleport teleports=" + (teleports - cryons) + " others="
+                        + (others - another));
                 break;
             default:
                 Player p = Bukkit.getPlayerExact(args[1]);
