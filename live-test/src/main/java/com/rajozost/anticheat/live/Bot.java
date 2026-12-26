@@ -2,7 +2,9 @@ package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BoxList;
+import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.tracking.Boats;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
@@ -658,6 +660,7 @@ public class Bot {
         for (RemotePlayer r : players.values()) {
             r.tick();
         }
+        world.boats.tick();
         afterTick();
     }
 
@@ -1250,6 +1253,18 @@ public class Bot {
 
     // ---- packets ------------------------------------------------------------------------------------------------
 
+    /** It stands on a boat, or leans against one. */
+    public boolean atBoat() {
+        BoxList boxes = world.solids();
+        for (int i = 0; boxes != null && i < boxes.size(); i++) {
+            if (boxes.maxX(i) > p.x - 0.31D && boxes.minX(i) < p.x + 0.31D && boxes.maxY(i) > p.y - 0.01D
+                    && boxes.minY(i) < p.y + 1.81D && boxes.maxZ(i) > p.z - 0.31D && boxes.minZ(i) < p.z + 0.31D) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public Collection<RemotePlayer> players() {
         return players.values();
     }
@@ -1346,19 +1361,30 @@ public class Bot {
                 players.put(eid, r);
                 break;
             }
+            case 0x0E: { // Spawn Object
+                int eid = in.readVarInt();
+                if (in.readByte() == Boats.TYPE && world.protocol() == Protocols.V1_8) {
+                    world.boats.spawn(eid, in.readInt(), in.readInt(), in.readInt());
+                }
+                break;
+            }
             case 0x12: { // Entity Velocity
                 int eid = in.readVarInt();
                 if (eid == entityId && !ignoreVelocity) {
                     p.motionX = in.readShort() / 8000.0D;
                     p.motionY = in.readShort() / 8000.0D;
                     p.motionZ = in.readShort() / 8000.0D;
+                } else if (eid != entityId) {
+                    world.boats.velocity(eid, in.readShort(), in.readShort(), in.readShort());
                 }
                 break;
             }
             case 0x13: { // Destroy Entities
                 int n = in.readVarInt();
                 for (int i = 0; i < n; i++) {
-                    players.remove(in.readVarInt());
+                    int eid = in.readVarInt();
+                    players.remove(eid);
+                    world.boats.remove(eid);
                 }
                 break;
             }
@@ -1378,6 +1404,8 @@ public class Bot {
                         }
                         r.walked |= in.readBoolean();
                     }
+                } else {
+                    world.boats.move(id, eid, in);
                 }
                 break;
             }
@@ -1386,6 +1414,8 @@ public class Bot {
                 RemotePlayer r = players.get(eid);
                 if (r != null) {
                     r.teleport(in.readInt(), in.readInt(), in.readInt());
+                } else {
+                    world.boats.move(id, eid, in);
                 }
                 break;
             }

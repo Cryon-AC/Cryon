@@ -167,12 +167,19 @@ final class VanillaWorld extends World {
      * excluded, no spectators.
      */
     Entity pushable;
+    /** Found as well: the boats and minecarts near the oracle's player. */
+    final List<Entity> vehicles = new ArrayList<>();
 
     @Override
     public List<Entity> getEntities(Entity except, AxisAlignedBB box) {
         List<Entity> out = new ArrayList<>(1);
         if (pushable != null && pushable != except && pushable.getBoundingBox().b(box)) {
             out.add(pushable);
+        }
+        for (Entity e : vehicles) {
+            if (e != except && e.getBoundingBox().b(box)) {
+                out.add(e);
+            }
         }
         return out;
     }

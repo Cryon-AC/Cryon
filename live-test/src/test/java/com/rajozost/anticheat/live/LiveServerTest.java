@@ -39,6 +39,37 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 class LiveServerTest {
 
+    /** Walks and jumps among boats, onto them and off them, while the server moves them; and through minecarts. */
+    private static Role boater() {
+        int[] atBoat = new int[1];
+        Role role = new Role("LegitBoater", true, 720.5, GROUND, 500.5, 0.0F, new Dummy() {
+            @Override
+            public void tick(Bot b) {
+                b.forward = 1;
+                b.sprintKey = b.random.nextInt(8) > 0;
+                b.jump = b.random.nextInt(12) == 0;
+                double dx = 720.5D - b.p.x;
+                double dz = 500.5D - b.p.z;
+                b.yaw = dx * dx + dz * dz > 25.0D ? (float) Math.toDegrees(Math.atan2(-dx, dz))
+                        : b.yaw + (float) (b.random.nextGaussian() * 12.0D);
+                atBoat[0] += b.atBoat() ? 1 : 0;
+            }
+        });
+        for (int k = 0; k < 9; k++) {
+            role.setup.add("summon Boat " + (717 + k % 3 * 3) + ".5 " + GROUND + " " + (497 + k / 3 * 3) + ".5");
+        }
+        role.setup.add("summon MinecartRideable 722.0 " + GROUND + " 502.0");
+        role.setup.add("summon MinecartRideable 719.0 " + GROUND + " 499.0");
+        String one = "tp @e[type=Boat,x=720,y=" + GROUND + ",z=500,r=14,c=" ;
+        role.rounds.add(one + "1] ~1.3 ~ ~0.4");
+        role.rounds.add(one + "-1] 721.2 " + GROUND + " 499.3");
+        role.rounds.add(one + "3] ~-0.7 ~0.5 ~-0.2");
+        role.activity = "ticks at a boat";
+        role.activityCount = () -> atBoat[0];
+        role.activityMin = 30;
+        return role;
+    }
+
     /** One bot: where it starts, what it holds, what it does and which checks must (or must not) flag it. */
     /** {@link Role#rounds}: seconds from one to the next. */
     static final int ROUND_SECONDS = 2;
@@ -287,6 +318,7 @@ class LiveServerTest {
         floorless.activityCount = () -> floorless.round;
         floorless.activityMin = 12;
         r.add(floorless);
+        r.add(boater());
         Role phase = new Role("CheatPhase", false, 500.5, GROUND, 0.5, -90.0F, Cheats.phase(503, 0.5),
                 "PhaseA", "PhaseB", "PredictionA");
         phase.setup.add("fill 503 " + GROUND + " -3 503 " + (GROUND + 2) + " 4 stone");

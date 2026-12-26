@@ -405,7 +405,8 @@ final class WallService implements Listener {
                 // PhaseC/D read every collision shape through PredictionA's world (set up again for PredictionA below).
                 session.blockSync().legacyClient(session.context().legacyClient());
                 session.blockSync().predicts(Protocols.putsBack(session.protocol()), session.versionMisjudged());
-                lane.predictionWorld.use(online, session.blockSync(), session.ownWorld(), session.context().border(), now);
+                lane.predictionWorld.use(online, session.protocol(), session.blockSync(), session.ownWorld(),
+                        session.context().border(), now);
             }
             long p0 = perf == null ? 0L : System.nanoTime();
             // The glitch guard sets back (no alert) as PhaseC would, so it follows PhaseC's mitigation.
@@ -428,7 +429,8 @@ final class WallService implements Listener {
         }
         if (phase != null && online != null && phase.glitchPending()) {
             // Decided on the server's world only (also while the player stands still and sends nothing new).
-            lane.predictionWorld.use(online, session.blockSync(), session.ownWorld(), session.context().border(), now);
+            lane.predictionWorld.use(online, session.protocol(), session.blockSync(), session.ownWorld(),
+                    session.context().border(), now);
             if (phase.glitchConfirmed(lane.predictionWorld, now)) {
                 session.setback.markMoveFail(now);
                 session.setback.request(CheckType.PHASE_C);
@@ -442,7 +444,8 @@ final class WallService implements Listener {
         if (prediction != null && prediction.hasQueued()) {
             session.blockSync().legacyClient(session.context().legacyClient());
             session.blockSync().predicts(Protocols.putsBack(session.protocol()), session.versionMisjudged());
-            lane.predictionWorld.use(online, session.blockSync(), session.ownWorld(), session.context().border(), now);
+            lane.predictionWorld.use(online, session.protocol(), session.blockSync(), session.ownWorld(),
+                    session.context().border(), now);
             long p0 = perf == null ? 0L : System.nanoTime();
             prediction.drain(lane.predictionWorld, now);
             if (perf != null) {

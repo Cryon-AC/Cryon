@@ -10,6 +10,8 @@ final class DigView implements BlockStates {
     static final int[] VARIANTS = {BlockShapes.CHEST_VARIANTS, BlockShapes.CHEST_VARIANTS,
             BlockShapes.ANVIL_VARIANTS};
     BlockStates world;
+    /** {@link ClientTick#solids}. */
+    BoxList solids;
     /** Blocks read since the tick began ({@link InputSearch#MAX_READS}). */
     int reads;
     boolean air;
@@ -85,6 +87,11 @@ final class DigView implements BlockStates {
     @Override
     public boolean ultraWarm() {
         return world.ultraWarm();
+    }
+
+    @Override
+    public BoxList solids() {
+        return solids;
     }
 
     @Override
@@ -173,6 +180,11 @@ final class DigView implements BlockStates {
         @Override
         public boolean ultraWarm() {
             return DigView.this.ultraWarm();
+        }
+
+        @Override
+        public BoxList solids() {
+            return solids;
         }
 
         @Override

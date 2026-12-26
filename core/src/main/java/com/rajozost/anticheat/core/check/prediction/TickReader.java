@@ -29,10 +29,13 @@ final class TickReader {
     private double lastY;
     private double lastZ;
 
-    /** Sideways reach of a boat or minecart: its push (0.2) plus a left-out position's 0.03 and rounding. */
+    /** Sideways reach of a boat or minecart of a 1.9+ client: its push (0.2) plus a left-out position's 0.03 and rounding. */
     static final double VEHICLE_REACH = 0.25D;
     /** Above and below: standing on one or hitting it from below (a left-out position's 0.03 and rounding). */
     static final double VEHICLE_CONTACT = 0.05D;
+    /** A sneaking 1.8 client looks for ground this far down before it moves, and a step this far up. */
+    private static final double SNEAK_DOWN = 1.0D;
+    private static final double STEP_UP = 0.6D;
 
     /** Ticks after a Depth Strider change on the server in which the client may still have the other armor. */
     static final int STRIDER_SETTLE = 40;
@@ -153,6 +156,8 @@ final class TickReader {
         checks.mayFly = ClientFlight.mayFly(t.fly);
         boots(t, world.depthStrider(), acked);
         boolean answer = setback.answers(t);
+        ring.boats.load(i);
+        t.solids = null;
         t.noJudge = (flags & (TickQueue.EFFECT_UNSURE | TickQueue.FLY_SPEED_UNSURE)) != 0;
         meets(t, world);
         velocities.receive();
@@ -194,20 +199,22 @@ final class TickReader {
 
     /** A move beside a vehicle, or (1.9+) through a player or a mob, is not judged: they push it. */
     private void meets(ClientTick t, PredictionWorld world) {
+        t.besideVehicle = false;
         if (!t.unknown && t.exact) {
             // A boat or minecart the move may have touched: the box swept from the last sent position to this one
             // (the platform grows each entity's box by how far the client's copy of it may be). Its box only matters
-            // where the player's box meets it, and its push (EntityLivingBase.collideWithNearbyEntities) within 0.2
+            // where the player's box meets it, and from 1.9 on its push (LivingEntity.pushEntities) within 0.2
             // sideways of it; plus the 0.03 a left-out position may have strayed.
-            double h = PlayerPhysics.HALF_WIDTH + VEHICLE_REACH;
-            double v = VEHICLE_CONTACT;
+            double h = PlayerPhysics.HALF_WIDTH + reach(t);
+            boolean legacy = !Protocols.newerThan18(t.protocol);
+            double down = legacy ? SNEAK_DOWN : VEHICLE_CONTACT;
+            double up = legacy ? STEP_UP : VEHICLE_CONTACT;
             double px = Double.isNaN(lastX) ? t.x : lastX;
             double py = Double.isNaN(lastX) ? t.y : lastY;
             double pz = Double.isNaN(lastX) ? t.z : lastZ;
-            if (!world.alone(Math.min(px, t.x) - h, Math.min(py, t.y) - v, Math.min(pz, t.z) - h,
-                    Math.max(px, t.x) + h, Math.max(py, t.y) + PlayerPhysics.HEIGHT + v, Math.max(pz, t.z) + h)) {
-                t.noJudge = true;
-            }
+            t.besideVehicle = vehicle(t, world, Math.min(px, t.x) - h, Math.min(py, t.y) - down, Math.min(pz, t.z) - h,
+                    Math.max(px, t.x) + h, Math.max(py, t.y) + PlayerPhysics.HEIGHT + up, Math.max(pz, t.z) + h);
+            t.noJudge |= t.besideVehicle;
             // 1.9+ pushes itself away from the players and mobs its box meets (LivingEntity.pushEntities), within
             // the threshold a left-out position may have strayed by.
             double m = PlayerPhysics.HALF_WIDTH + Protocols.movementThreshold(t.protocol);
@@ -217,10 +224,13 @@ final class TickReader {
                 t.noJudge = true;
             }
         }
-        t.besideVehicle = !t.unknown && !t.exact && !Double.isNaN(lastX) && !world.alone(
-                lastX - PlayerPhysics.HALF_WIDTH - VEHICLE_REACH, lastY - VEHICLE_CONTACT,
-                lastZ - PlayerPhysics.HALF_WIDTH - VEHICLE_REACH, lastX + PlayerPhysics.HALF_WIDTH + VEHICLE_REACH,
-                lastY + PlayerPhysics.HEIGHT + VEHICLE_CONTACT, lastZ + PlayerPhysics.HALF_WIDTH + VEHICLE_REACH);
+        if (!t.unknown && !t.exact && !Double.isNaN(lastX)) {
+            double h = PlayerPhysics.HALF_WIDTH + reach(t);
+            boolean legacy = !Protocols.newerThan18(t.protocol);
+            t.besideVehicle = vehicle(t, world, lastX - h, lastY - (legacy ? SNEAK_DOWN : VEHICLE_CONTACT), lastZ - h,
+                    lastX + h, lastY + PlayerPhysics.HEIGHT + (legacy ? STEP_UP : VEHICLE_CONTACT), lastZ + h);
+            t.noJudge |= t.besideVehicle;
+        }
         if (t.exact) {
             lastX = t.x;
             lastY = t.y;
@@ -228,5 +238,17 @@ final class TickReader {
         } else if (t.unknown) {
             lastX = Double.NaN;
         }
+    }
+
+    /** A 1.8 client's vehicles only stop its player ({@link com.rajozost.anticheat.core.tracking.Boats}). */
+    private static double reach(ClientTick t) {
+        return Protocols.newerThan18(t.protocol) ? VEHICLE_REACH : VEHICLE_CONTACT;
+    }
+
+    /** A boat or minecart whose place on the client is not known may be there; the known ones are the tick's. */
+    private boolean vehicle(ClientTick t, PredictionWorld world, double minX, double minY, double minZ, double maxX,
+                            double maxY, double maxZ) {
+        return ring.boats.meets(t, world, minX, minY, minZ, maxX, maxY, maxZ)
+                || !world.alone(minX, minY, minZ, maxX, maxY, maxZ);
     }
 }

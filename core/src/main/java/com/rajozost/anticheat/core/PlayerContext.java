@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.Boats;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.Hangings;
@@ -338,6 +339,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         attacks.held.onTick(nanos);
         // The fireballs as the frame's packets left them (before its ticks), for this tick's mouse-over.
         fireballs().beforePick(latency.ackedSequence(), spans.covered(), skipAllowance);
+        boats().packets(latency.ackedSequence());
         attacks.resolve(tickYaw, tickPitch, spans.oneTick());
         fireballs().advance();
         if (teleports.maybeAnswer()) {
@@ -380,6 +382,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             tickRate.onTick(latency.ackedSequence());
         }
         listeners.onClientTick(nanos);
+        // The boats move after the player, who joined the client's world before them.
+        boats().tick(teleports.maybeAnswer());
         clicks.nextTick();
         digs.nextTick();
         uses.nextTick();
@@ -985,17 +989,17 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
-        world.relativeMove(nanos, entityId, deltaX, deltaY, deltaZ);
+        world.relativeMove(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
     }
 
     @Override
     public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
-        world.rotation(nanos, entityId);
+        world.rotation(nanos, entityId, onGround);
     }
 
     @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
-        world.teleport(nanos, entityId, fixedX, fixedY, fixedZ);
+        world.teleport(nanos, entityId, fixedX, fixedY, fixedZ, onGround);
     }
 
     @Override
@@ -1190,6 +1194,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         hand.newPlayerWritten();
         charge.newPlayer(latency.sentSequence());
         fireballs().clear();
+        boats().clear();
         respawns.joinWritten();
         life.join(latency.sentSequence());
         border.join(latency.sentSequence());
@@ -1238,6 +1243,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
         if (selfEntityId == -1 || entityId != selfEntityId) {
             fireballs().onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
+            boats().onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
             return;
         }
         serverMotionSeq = latency.sentSequence();
@@ -1514,6 +1520,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** Mobs beyond the full model's cap ({@link MobHulls}). */
     public MobHulls mobHulls() {
         return world.mobHulls();
+    }
+
+    /** The boats a 1.8 client shows ({@link Boats}). */
+    public Boats boats() {
+        return world.boats();
     }
 
     /** The fireballs this client shows ({@link Fireballs}). */

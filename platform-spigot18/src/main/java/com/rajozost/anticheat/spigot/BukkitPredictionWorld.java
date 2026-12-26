@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.util.BoxSet;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.bukkit.Location;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
@@ -126,6 +127,11 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private int parkedUsed;
     /** Boxes of the boats and minecarts near the player, grown by their margin. Read once per drain. */
     private final BoxSet obstacles = new BoxSet();
+    private int[] obstacleIds = new int[16];
+    private int clientProtocol;
+    /** {@link #knownBoats}. */
+    private int[] knownIds;
+    private int knownBoats;
     /** Filled by {@code getLocation(Location)} instead of a new Location per drain. */
     private final Location here = new Location(null, 0, 0, 0);
 
@@ -152,7 +158,8 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         this.outsideBorder = outsideBorder;
     }
 
-    void use(Player player, BlockSync sync, OwnBlocks ownWorld, ClientBorder clientBorder, long now) {
+    void use(Player player, int protocol, BlockSync sync, OwnBlocks ownWorld, ClientBorder clientBorder, long now) {
+        clientProtocol = protocol;
         this.ownWorld = ownWorld;
         this.own = ownWorld != null && ownWorld.used ? ownWorld.blocks : null;
         this.clientBorder = clientBorder;
@@ -336,7 +343,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
                 if (e instanceof Boat) {
                     half = 0.75D;
                     height = 0.6D;
-                } else if (e instanceof Minecart) {
+                } else if (e instanceof Minecart && Protocols.newerThan18(clientProtocol)) {
+                    // Before 1.9 the client's player walks through it: getCollisionBoundingBox is null, and only the
+                    // server pushes.
                     half = 0.49D;
                     height = 0.7D;
                 } else {
@@ -347,11 +356,35 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
                 double speed = Math.sqrt(v.getX() * v.getX() + v.getY() * v.getY() + v.getZ() * v.getZ());
                 double m = (parked(e.getEntityId(), l) ? PARKED_MARGIN : OBSTACLE_MARGIN)
                         + OBSTACLE_SPEED_TICKS * speed;
+                if (obstacles.size() == obstacleIds.length) {
+                    obstacleIds = java.util.Arrays.copyOf(obstacleIds, 2 * obstacles.size());
+                }
+                obstacleIds[obstacles.size()] = e.getEntityId();
                 obstacles.add(l.getX() - half - m, l.getY() - m, l.getZ() - half - m,
                         l.getX() + half + m, l.getY() + height + m, l.getZ() + half + m);
             }
         }
-        return !obstacles.overlaps(minX, minY, minZ, maxX, maxY, maxZ);
+        for (int i = 0; i < obstacles.size(); i++) {
+            if (!known(obstacleIds[i]) && obstacles.overlaps(i, minX, minY, minZ, maxX, maxY, maxZ)) {
+                return false;
+            }
+        }
+        return !obstacles.merged();
+    }
+
+    private boolean known(int id) {
+        for (int i = 0; i < knownBoats; i++) {
+            if (knownIds[i] == id) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void knownBoats(int[] ids, int n) {
+        knownIds = ids;
+        knownBoats = n;
     }
 
     /**

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.Boats;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.Generation;
@@ -42,6 +43,9 @@ final class EntityUpdates {
     private final MobHulls mobHulls = new MobHulls(MAX_MOB_HULLS);
     /** Fireballs as the client moves them (AntiFireball); empty storage until one is spawned. */
     private final Fireballs fireballs = new Fireballs();
+    /** The boats of a 1.8 client, which its player cannot move through (PredictionA). */
+    private final Boats boats = new Boats();
+    private boolean followsBoats = true;
     /** Paintings and item frames. */
     private final Hangings hangings = new Hangings();
     private final RidingTracker riding = new RidingTracker();
@@ -124,6 +128,9 @@ final class EntityUpdates {
             return;
         }
         entitySpawned(entityId, nanos);
+        if (type == Boats.TYPE && followsBoats) {
+            boats.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+        }
         if (Fireballs.isFireball(type)) {
             fireballs.onSpawn(entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ,
                     latency.sentSequence(), floor);
@@ -186,7 +193,8 @@ final class EntityUpdates {
         }
     }
 
-    void relativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ) {
+    void relativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        boats.onMove(entityId, deltaX, deltaY, deltaZ, onGround, latency.sentSequence());
         if (fireballs.any()) {
             fireballs.onMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         }
@@ -202,7 +210,8 @@ final class EntityUpdates {
         }
     }
 
-    void rotation(long nanos, int entityId) {
+    void rotation(long nanos, int entityId, boolean onGround) {
+        boats.onMove(entityId, 0, 0, 0, onGround, latency.sentSequence());
         if (fireballs.any()) {
             fireballs.onRotation(entityId, latency.sentSequence());
         }
@@ -218,7 +227,8 @@ final class EntityUpdates {
         }
     }
 
-    void teleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
+    void teleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
+        boats.onTeleport(entityId, fixedX, fixedY, fixedZ, onGround, latency.sentSequence());
         if (fireballs.any()) {
             fireballs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         }
@@ -273,6 +283,7 @@ final class EntityUpdates {
         mobs.onDestroy(entityId, seq);
         mobHulls.onDestroy(entityId, seq);
         fireballs.onDestroy(entityId, seq);
+        boats.onDestroy(entityId, seq);
         hangings.onDestroy(entityId, seq);
         unspawned.destroyed(entityId);
     }
@@ -291,6 +302,7 @@ final class EntityUpdates {
      */
     void destroyAll() {
         fireballs.clear();
+        boats.clear();
         hangings.clear();
         entities.destroyAll(latency.sentSequence());
         mobs.destroyAll(latency.sentSequence());
@@ -301,6 +313,7 @@ final class EntityUpdates {
     /** {@code S1B}; {@code vehicleId} -1 when it only gets off. */
     void attach(int entityId, int vehicleId, RidingReach seats) {
         int from = riding.vehicle(entityId);
+        boats.onAttach(from, vehicleId, entityId == player.selfEntityId(), latency.sentSequence());
         riding.onAttach(entityId, vehicleId, latency.sentSequence(), player.pickAcked());
         if (vehicleId != -1 || from == -1) {
             return;
@@ -404,6 +417,10 @@ final class EntityUpdates {
         entities.setVersion(protocol, serverProtocol);
         mobs.setVersion(protocol, serverProtocol);
         fireballs.setVersion(protocol);
+        followsBoats = protocol == Protocols.V1_8;
+        if (!followsBoats) {
+            boats.clear();
+        }
         hangings.setVersion(protocol, serverProtocol);
     }
 
@@ -421,6 +438,10 @@ final class EntityUpdates {
 
     Fireballs fireballs() {
         return fireballs;
+    }
+
+    Boats boats() {
+        return boats;
     }
 
     Hangings hangings() {

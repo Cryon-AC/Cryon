@@ -61,6 +61,7 @@ final class ShiftedStart {
         if (boxes.uncertain()) {
             return true;
         }
+        boxes.addMeeting(w.solids(), minX - slack, minY - slack, minZ - slack, maxX + slack, maxY + slack, maxZ + slack);
         for (int i = 0; i < boxes.size(); i++) {
             // Per axis: the gap between the boxes (negative: how deep they overlap).
             double gx = Math.max(boxes.minX(i) - maxX, minX - boxes.maxX(i));
@@ -121,7 +122,7 @@ final class ShiftedStart {
         int y1 = PlayerPhysics.floor(Math.max(search.start.y + Math.max(chosen.end.wantedY, 0.0D),
                 Math.max(chosen.end.y, ty)) + m
                 + PlayerPhysics.HEIGHT);
-        if (x1 - x0 > 7 || z1 - z0 > 7 || y1 - y0 > 7 || (x1 - x0 + 1) * (z1 - z0 + 1) > 16) {
+        if (w.solids() != null || x1 - x0 > 7 || z1 - z0 > 7 || y1 - y0 > 7 || (x1 - x0 + 1) * (z1 - z0 + 1) > 16) {
             return false;
         }
         for (int y = y0; y <= y1; y++) {

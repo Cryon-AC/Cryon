@@ -89,6 +89,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |
 | `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
+| `boats()` | `C/tracking/Boats` | Både, som 1.8-klienten flytter dem (de eneste entities, der stopper dens spiller), pr. transaction. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
 | `hand` | `C/HeldItem` | Slot og stak i hånden (C09/S09/S2F undervejs), item i brug, `StaleUse`. Sværdets slid, der venter på blokkens slutning: `C/self/SwordWear`, `P/WornSword`. |
 | `digs` | `C/DigState` | Blokken der graves (`isHittingBlock`), `ResumedDig`, umulige ABORT/FINISH. |
@@ -98,7 +99,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `uses` | `C/UseTicks` | Flying-pakker for item-brug (1.17+). |
 | `order` | `C/ActionOrder` | Pakkeordenen i et tick (`ORDER_*`), handlinger som død eller med åben skærm. |
 | `abilities`, `camera`, `fireballHits` | `C/Abilities`, `CameraView`, `FireballHits` | Må flyve; ser gennem anden entity; tickets slag på ildkugler. |
-| `world` | `C/EntityUpdates` | Serverens pakker om andre entities → trackerne `entities`, `mobs`, `fireballs`, `riding`, `hangings` (malerier og item frames: `C/tracking/Hangings`). |
+| `world` | `C/EntityUpdates` | Serverens pakker om andre entities → trackerne `entities`, `mobs`, `fireballs`, `boats`, `riding`, `hangings` (malerier og item frames: `C/tracking/Hangings`). |
 | `respawns` | `C/RespawnState` | S07 undervejs, og om klienten stadig indlæser verdenen. |
 | `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. Angriberens øje, look og rækkevidde: `Attacker`; tilbageholdte svar: `HeldAnswers`; højreklik med trefpunkt: `HitPointQueue`; grænser ved ankomst: `PickBounds`. |
 | `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |
