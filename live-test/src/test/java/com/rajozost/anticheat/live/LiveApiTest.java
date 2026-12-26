@@ -50,6 +50,7 @@ class LiveApiTest {
             server.command("tp " + BOT + " 400.5 4 300.5 0 0");
             server.command("effect " + BOT + " 11 100000 255 true");
             show(server);
+            notCryons(server);
             Thread.sleep(3000);
             bot.go = true;
             play(server);
@@ -58,6 +59,7 @@ class LiveApiTest {
             staff.disconnect();
             alerted(staff.chat);
             server.close();
+            server.output(0).stream().filter(l -> l.contains("LIVEAPI other")).forEach(System.out::println);
             List<String> errors = LiveServerTest.pluginErrors(server.output(0));
             assertTrue(errors.isEmpty(), () -> String.join("\n", errors));
         }
@@ -77,46 +79,67 @@ class LiveApiTest {
                 && first.contains("Movement (PredictionA)"), () -> "alert to staff: " + first);
     }
 
+    /** A teleport another plugin makes, with a setback's cause, is not counted as Cryon's. */
+    private static void notCryons(TestServer server) throws Exception {
+        int from = server.lines();
+        server.command("liveapi teleport " + BOT);
+        Seen made = new Seen(server.output(server.waitFor(Pattern.compile("LIVEAPI teleport"), 20, from)).get(0));
+        assertTrue(made.of("others") == 1 && made.of("teleports") == 0, made.line);
+    }
+
     private static void play(TestServer server) throws Exception {
+        int from = server.lines();
         Thread.sleep(8000);
         Seen flying = show(server);
-        assertTrue(flying.of("flags") > 0 && flying.of("confirmed") > 0, flying.line);
-        assertTrue(flying.of("setbacks") > 0 && flying.of("teleports") > 0, flying.line);
-        assertTrue(flying.of("total") >= flying.of("confirmed") && flying.of("ping") >= 0, flying.line);
-        assertFalse(flying.line.contains("OFF-THREAD"), flying.line);
+        String log = console(server, from);
+        assertTrue(flying.of("flags") > 0 && flying.of("confirmed") > 0, log);
+        // Every setback was told first, and every one told was made.
+        assertTrue(flying.of("setbacks") > 0, log);
+        assertEquals(flying.of("setbacks"), flying.of("teleports"), log);
+        assertTrue(flying.of("total") >= flying.of("confirmed") && flying.of("ping") >= 0, log);
+        assertFalse(flying.line.contains("OFF-THREAD"), log);
 
         // Exempt: the same flying is neither flagged nor set back. 8 s of it, looked at for 6 of them.
-        int from = server.lines();
+        from = server.lines();
         server.command("liveapi exempt " + BOT + " Movement 160");
         server.waitFor(Pattern.compile("LIVEAPI exempt true"), 10, from);
         Thread.sleep(1000);
         Seen exempt = show(server);
         Thread.sleep(6000);
         Seen still = show(server);
+        log = console(server, from);
         for (String count : new String[] {"flags", "setbacks", "teleports", "total"}) {
-            assertEquals(exempt.of(count), still.of(count), count + ": " + exempt.line + " / " + still.line);
+            assertEquals(exempt.of(count), still.of(count), count + ":\n" + log);
         }
 
         // Over, and the plugin stops every setback: flagged again, asked for, never teleported.
+        from = server.lines();
         server.command("liveapi stop on");
         Thread.sleep(10_000);
         Seen stopped = show(server);
-        assertTrue(stopped.of("flags") > still.of("flags"), stopped.line);
-        assertTrue(stopped.of("setbacks") > still.of("setbacks"), stopped.line);
-        assertEquals(still.of("teleports"), stopped.of("teleports"), stopped.line);
+        log = console(server, from);
+        assertTrue(stopped.of("flags") > still.of("flags"), log);
+        assertTrue(stopped.of("setbacks") > still.of("setbacks"), log);
+        assertEquals(still.of("teleports"), stopped.of("teleports"), log);
 
         // A ban the plugin stops, then the same one it lets through.
+        from = server.lines();
         server.command("cryon banwave add " + BOT + " test");
         server.command("cryon banwave run");
         Thread.sleep(1500);
         Seen kept = show(server);
-        assertTrue(kept.of("bans") == 1 && kept.of("online") == 1, kept.line);
+        assertTrue(kept.of("bans") == 1 && kept.of("online") == 1, console(server, from));
         server.command("liveapi stop off");
         server.command("cryon banwave add " + BOT + " test");
         server.command("cryon banwave run");
         Thread.sleep(3000);
         Seen banned = show(server);
-        assertTrue(banned.of("bans") == 2 && banned.of("online") == 0, banned.line);
+        assertTrue(banned.of("bans") == 2 && banned.of("online") == 0, console(server, from));
+    }
+
+    /** For the failure's text: the server's console from line {@code from} up to now, the helper's counts last. */
+    private static String console(TestServer server, int from) {
+        return String.join("\n", server.output(from));
     }
 
     /** What the helper plugin has seen so far. */
