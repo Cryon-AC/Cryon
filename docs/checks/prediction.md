@@ -839,10 +839,11 @@ minecart, which pushes only on the server. So minecarts are not looked at for 1.
 moves each boat as the client does: 8 ticks towards every place it is sent to, then on with the last velocity sent, one
 branch per order in which its packets may have met the client's ticks. A boat all branches have in one place is solid
 for the tick like a block (`ClientTick.solids`); where that is not certain, a tick that may touch it is followed, not
-compared (`BoatTicks`).
+compared (`BoatTicks`). The 8 boats nearest to the player are kept for each tick (`BoatTicksTest`); a tick that may reach
+one more is not compared.
 
 1.7 clients keep the earlier rule for both, 1.9+ clients too (they are pushed by them). Proof: `BoatOracleTest`
-(`docs/PHYSICS-ORACLE.md`), `BoatsTest`; `LegitBoater` in the live test. Requires more testing.
+(`docs/PHYSICS-ORACLE.md`), `BoatsTest`, `BoatTicksTest`; `LegitBoater` in the live test. Requires more testing.
 
 ### Round 7: exact again at once (2026-12-26)
 

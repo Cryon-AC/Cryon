@@ -50,8 +50,10 @@ class LiveServerTest {
                 b.jump = b.random.nextInt(12) == 0;
                 double dx = 720.5D - b.p.x;
                 double dz = 500.5D - b.p.z;
-                b.yaw = dx * dx + dz * dz > 25.0D ? (float) Math.toDegrees(Math.atan2(-dx, dz))
-                        : b.yaw + (float) (b.random.nextGaussian() * 12.0D);
+                // Turned to, as a mouse does: the client never wraps its yaw.
+                b.yaw += dx * dx + dz * dz > 25.0D
+                        ? (float) Math.IEEEremainder(Math.toDegrees(Math.atan2(-dx, dz)) - b.yaw, 360.0D)
+                        : (float) (b.random.nextGaussian() * 12.0D);
                 atBoat[0] += b.atBoat() ? 1 : 0;
             }
         });
