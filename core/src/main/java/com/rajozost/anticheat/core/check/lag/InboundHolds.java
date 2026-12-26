@@ -141,7 +141,7 @@ final class InboundHolds {
     private void ended(PlayerContext player, long nanos, long floor, boolean proven) {
         if (!rate.inCombat(start)) {
             rate.addCalm();
-            equal.addCalm(start, maxExcess);
+            equal.addCalm(start, maxExcess, !frames.betweenTicks(lineJitter / 2, player.skipsTicks()));
             return;
         }
         equal.addCombat(start, maxExcess, answers, span);

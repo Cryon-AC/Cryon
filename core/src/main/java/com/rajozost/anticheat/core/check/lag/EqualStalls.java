@@ -81,12 +81,14 @@ final class EqualStalls {
 
     /**
      * Not one that an answer proved (BlinkB): a frozen game, or one at a few frames per second while tabbed out, answers
-     * during the silence; a short blink that holds everything, or a lost uplink segment, never gives a proof.
+     * during the silence; a short blink that holds everything, or a lost uplink segment, never gives a proof. Nor one
+     * without an answer among the burst's ticks: such a game writes them all before its frame's ticks, a hold keeps the
+     * order.
      */
     private static boolean counts(BlinkStall stall) {
         long least = !stall.floorKnown || stall.floor <= NEAR_FLOOR_MS * MS ? MIN_STALL_MS * MS
                 : stall.floor + (stall.floorLow ? ABOVE_FLOOR_MS : BlinkSeries.ABOVE_FLOOR_MS) * MS;
         return stall.length() >= least && stall.length() < MAX_STALL_MS * MS && stall.floorKnown
-                && stall.proofSent < 0 && stall.brought(BlinkStalls.FULL_BURST_SHARE);
+                && stall.answers > 0 && stall.proofSent < 0 && stall.brought(BlinkStalls.FULL_BURST_SHARE);
     }
 }

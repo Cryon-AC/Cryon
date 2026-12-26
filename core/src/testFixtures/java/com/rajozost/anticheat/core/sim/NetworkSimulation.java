@@ -308,6 +308,8 @@ public final class NetworkSimulation {
         /** Windows [from, to) ms with this frame interval instead (tabbed out, a slow PC). */
         public long[][] slowFrames = new long[0][];
         public long slowFrameMs = 250;
+        /** Those frames are {@link #steadyFrames}, the others not: a client that caps the window in the background. */
+        public boolean slowSteady;
         /** Windows [from, to) ms without frames (a freeze: window dragged, GC pause, loading). */
         public long[][] freezes = new long[0][];
         /** Fights: [from, to) ms. Outside them the player walks around alone. */
@@ -1449,7 +1451,7 @@ public final class NetworkSimulation {
                         && random.nextDouble() < cfg.longFramesPerSecond * interval / 1000.0) {
                     interval = cfg.longFrameMinMs + random.nextInt((int) (cfg.longFrameMaxMs - cfg.longFrameMinMs + 1));
                 }
-                frameAt = cfg.steadyFrames ? Math.max(frameAt + interval, t + 1)
+                frameAt = cfg.steadyFrames || cfg.slowSteady && inside(cfg.slowFrames, t) ? Math.max(frameAt + interval, t + 1)
                         : t + interval * (1.0 - cfg.frameJitter + 2.0 * cfg.frameJitter * random.nextDouble());
                 if (releasesOnTick() && t - tickBase >= tickMs) {
                     gateRelease(t);
