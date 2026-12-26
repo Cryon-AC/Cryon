@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 
+import java.io.DataInputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -119,8 +120,11 @@ class WireBytesTest {
     @Test
     void oneCounterPerConnectionAndOldTransactionsAreForgotten() throws Exception {
         assertNull(server.eventLoop().submit(() -> WireBytes.add(server, latency)).get());
+        byte[] read = new byte[4];
         for (int i = 1; i <= 1_000; i++) {
             transaction(i, 1);
+            // Its small buffer must not be what the last ones wait for.
+            new DataInputStream(client.getInputStream()).readFully(read);
         }
         awaitAcknowledged(1_000);
         server.eventLoop().submit(() -> wire.remove()).get();

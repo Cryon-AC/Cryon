@@ -82,12 +82,13 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         overtaken.onAnswer(player, sequence, nanos);
         long floor = player.latency().floorNanos(nanos);
+        line.onFloor(player, floor);
         blinks.onProof(nanos - rttNanos);
         blinks.onAnswer(player, nanos, rttNanos);
         inbound.onFrame(nanos);
         line.onAnswer(nanos, rttNanos);
         stalls.onAnswer(player, nanos, rttNanos, floor);
-        if (!LagLine.judged(floor)) {
+        if (!line.judged()) {
             inbound.abort();
             return;
         }
@@ -104,14 +105,13 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         long floor = player.latency().floorNanos(nanos);
+        line.onFloor(player, floor);
         stalls.onTick(player, nanos, floor);
         blinks.onTick(player, nanos, floor);
         overtaken.onTick(nanos);
-        if (line.lastFlying >= 0 && LagLine.judged(floor)) {
+        if (line.lastFlying >= 0 && line.judged()) {
             long gap = nanos - line.lastFlying;
-            // A client that skips idle ticks shows nothing of a hold over a gap longer than a smooth one (an idle
-            // span): that time is neither fighting nor calm time of the baselines, it only decays them.
-            accountTime(nanos, gap, !player.skipsTicks() || gap <= SMOOTH_GAP_MS * MS);
+            accountTime(nanos, gap, player.skipsTicks());
         }
         inbound.onTick(nanos);
         line.onTick(nanos);
@@ -121,15 +121,20 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         }
     }
 
-    /** Decays the baselines over {@code gap}; adds it to fighting or calm time if a hold in it could have been seen. */
-    private void accountTime(long nanos, long gap, boolean observed) {
+    /**
+     * Decays the baselines over {@code gap}; adds it to fighting or calm time if a hold in it could have been seen. An
+     * inbound one must last longer than the client's own gaps: a window in the background at a few fps would only add calm
+     * time without holds. A client that skips idle ticks shows neither kind in a gap longer than a smooth one.
+     */
+    private void accountTime(long nanos, long gap, boolean skips) {
         double keep = FightHolds.keep(gap);
-        double seconds = observed ? FightHolds.seconds(gap) : 0.0D;
+        double inbound = line.slowFrames() || skips && gap > SMOOTH_GAP_MS * MS ? 0.0D : FightHolds.seconds(gap);
+        double outbound = skips && gap > SMOOTH_GAP_MS * MS ? 0.0D : FightHolds.seconds(gap);
         boolean fighting = line.attackedSince(nanos - FightHolds.COMBAT_LEAD_NANOS);
-        inboundRate.addTime(keep, seconds, fighting);
-        outboundRate.addTime(keep, seconds, fighting);
-        equalHolds.addTime(nanos, seconds);
-        share.addTime(nanos, keep, seconds);
+        inboundRate.addTime(keep, inbound, fighting);
+        outboundRate.addTime(keep, outbound, fighting);
+        equalHolds.addTime(nanos, inbound);
+        share.addTime(nanos, keep, inbound);
     }
 
     @Override
@@ -162,7 +167,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
      */
     public boolean laggedHit(PlayerContext player, long nanos) {
         long floor = player.latency().floorNanos(nanos);
-        return LagLine.judged(floor) && line.lastFlying >= 0 && confirmed()
+        return line.judged() && line.lastFlying >= 0 && confirmed()
                 && (player.latency().oldestPendingAgeNanos(nanos) > floor + InboundHolds.INBOUND_EXCESS_MS * MS
                 || stalls.inBurst(nanos));
     }

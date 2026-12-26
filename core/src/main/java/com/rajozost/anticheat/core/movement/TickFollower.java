@@ -285,6 +285,9 @@ final class TickFollower {
             client.state.box.clear();
             client.settle = Margins.SETTLED;
             client.motionSlack = 0.0D;
+            if (dig.touched == 0) {
+                blocks.known();
+            }
             return;
         }
         boolean shown = client.settle < Margins.SETTLED && verdict.offset <= verdict.tolerance && !mayFly

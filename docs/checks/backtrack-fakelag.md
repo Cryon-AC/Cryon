@@ -19,7 +19,10 @@ attack. Only native 1.8.x clients are checked.
 ## Model
 
 **Floor.** The fastest transaction round trip answered in the last 30 s. It is what the connection can do when
-nothing holds packets back. Both checks abstain while the floor is above 80 ms (see Limitations).
+nothing holds packets back. Both checks abstain while the floor is above 80 ms (see Limitations). Behind a proxy that ends
+TCP (TCPShield, HAProxy) the player's own part of it counts for that, for what a lost packet costs, and for the lengths of
+BlinkD and BlinkF: the floor less the way to the proxy (`latency/ProxyLeg`, from 2026-12-26; measurements in
+[`../NETWORK.md`](../NETWORK.md), "The detour").
 
 **Inbound hold (BacktrackA).** A run of answers more than 50 ms (+ `margin`) above the floor, during which the
 client's flying packets kept arriving with no gap over 110 ms, and where the hold exceeds the longest tick gap since it
@@ -479,6 +482,10 @@ Known false positives (hits lost, never a ban): a legit player whose downlink st
 the first second on a bad line and stalls more than 200 ms, or whose downlink freezes for more than a second; in each
 case the target was not where they hit any more. Raise `margin` (blocks; 0.28 is one tick of sprinting) or disable
 BacktrackE to give them the hit.
+
+**Behind a proxy (2026-12-26).** The floor in the next section is the player's own part of it behind TCPShield, HAProxy and
+other proxies that end TCP (`latency/ProxyLeg`): a lost segment is sent again over that part only, so a detour does not
+widen the window, nor the silence the uplink clock dates (below). Measured in `../NETWORK.md`.
 
 **Slow lines (floor above 80 ms, 2026-12-06, review B4).** Until now BacktrackE did not judge them: Clumsy lag on a
 160-340 ms floor holds 250-650 ms in fights, and lifting the gate alone refused 88 legit hits in 4 traces
@@ -1341,7 +1348,8 @@ every lag cheat caught before is caught again.
   Static) is indistinguishable from a player who really has that ping: the server cannot measure one-way delay.
   PingSpoofC (`pingspoof.md`) compares it with the kernel's TCP round trip on a direct connection. Reach
   still judges every hit against what the client had been sent, so the gain is limited to what real ping gives.
-- **Slow connections are not judged by BacktrackA/B and FakeLagA/B.** Above an 80 ms floor, real jitter (and Clumsy)
+- **Slow connections are not judged by BacktrackA/B and FakeLagA/B.** Above an 80 ms floor (behind a proxy whose distance
+  is known: 80 ms of the player's own part), real jitter (and Clumsy)
   produces holds of hundreds of milliseconds in every fight, so a hold cannot be told apart from it. BacktrackE-H,
   FakeLagD and BlinkB-F judge at any floor (BlinkD and BlinkF since 2026-12-22).
 - **Low-ping packet loss.** One real bad-wifi trace (delta002) is covered by the baseline. A Clumsy trace with Drop only
@@ -1793,6 +1801,27 @@ The `LagNetworkSimulationTest.matrix` includes jitter up to 150 ms, loss, Wi-Fi 
 All asserted network profiles remained free of new confirmed flags in the run; raw failures on unchanged checks
 and the deliberately indistinguishable connection profiles are not zero by design. Actual client traces and the
 server network path remain important controls. No incoming Backtrack or Timer changes in this audit.
+
+## Tabbed out between fights (2026-12-26)
+
+Many clients cap a window in the background at 5 to 30 fps. A player who leaves the window whenever nothing happens is
+slow exactly in the calm time that the lag checks compare the fights with, and on a poor line that looked like lag in the
+fights only. Three rules now know it:
+
+- **BacktrackA and B, at 5 to 10 fps:** every answer waits for a frame longer than the holds they count, so calm time
+  went by without holds that the line did have. Time in frames of two ticks or more (`LagLine.slowFrames`) counts neither
+  as fighting nor as calm.
+- **BacktrackA's equal holds, at 20 to 30 fps:** a calm hold is only seen to the nearest frame, so it did not look like
+  the equal ones of the fight. One from slower frames may now be a tick longer or shorter, and one from frames that all
+  ran a tick counts whatever its length.
+- **BlinkD, at 5 fps:** equal gaps of 200 ms with four ticks at once. Such a frame writes all its answers before its
+  ticks; a client that holds everything lets go in order. Without an answer among the ticks it is no hold.
+
+Simulated: ten kinds of line, 20 and 60 ms, 1.8.9 and 1.12.2, tabbed out in all calm time, half of it, or 4 s before or
+after each fight, 1,680 sessions of 12 min. Sessions with a confirmed flag, before and after: BacktrackA 134 and 9 (all
+on one line, an upload that fills it in even waves), BacktrackB 18 and 2, BlinkD 27 and 0. Holds of 60
+to 120 ms, constant, on hits, smart or outgoing: BacktrackA caught 361 of 1,008 sessions before and 369 now. Corpus and
+simulator are unchanged. `TabbedOutTest`.
 
 ## 1.9+ clients (2026-12-22)
 

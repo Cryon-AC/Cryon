@@ -86,8 +86,9 @@ final class BlinkSeries {
             return;
         }
         long own = stall.own();
-        boolean isOver = own >= MIN_STALL_MS * MS + STALL_PER_FLOOR * Math.max(0L, stall.floor - MAX_FLOOR_MS * MS);
-        boolean isSteady = own >= stall.floor + ABOVE_FLOOR_MS * MS && stall.handledOnTime() && stall.answers >= ANSWERS;
+        boolean isOver = own >= MIN_STALL_MS * MS + STALL_PER_FLOOR * Math.max(0L, stall.resend - MAX_FLOOR_MS * MS);
+        boolean isSteady = own >= stall.resend + ABOVE_FLOOR_MS * MS && stall.handledOnTime()
+                && stall.answers >= ANSWERS;
         int slot = starts.add(stall.start);
         over[slot] = isOver;
         steady[slot] = isSteady;
@@ -95,8 +96,8 @@ final class BlinkSeries {
         recentSteady = count(steady, recent);
         if (isOver) {
             repeated = lastOver >= 0 && stall.start - lastOver <= WINDOW_SECONDS * SECOND
-                    && (stall.floorLow || overBeyondChance(stall.start));
-            boolean sure = own >= THRICE_MS * MS + THRICE_PER_FLOOR * stall.floor;
+                    && (stall.resendLow || overBeyondChance(stall.start));
+            boolean sure = own >= THRICE_MS * MS + THRICE_PER_FLOOR * stall.resend;
             onlyPair = firstPair == null && !(sure && lastSure) && !failedSince;
             if (!repeated) {
                 firstPair = null;
@@ -124,9 +125,9 @@ final class BlinkSeries {
         } else if (steadyBlinks) {
             fail(player, check, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once (%d of %d transactions on time); %d of the last %d"
-                            + " stalls lasted over %.0fms, longer than a lost packet at a %.0fms floor%s",
+                            + " stalls lasted over %.0fms, longer than a lost packet over %.0fms%s",
                     stalled / 1e6, stall.ticks, stall.onTime, stall.answers, recentSteady, recent,
-                    stall.floor / 1e6 + ABOVE_FLOOR_MS, stall.floor / 1e6, stall.pausedNote()));
+                    stall.resend / 1e6 + ABOVE_FLOOR_MS, stall.resend / 1e6, stall.pausedNote()));
         }
     }
 
