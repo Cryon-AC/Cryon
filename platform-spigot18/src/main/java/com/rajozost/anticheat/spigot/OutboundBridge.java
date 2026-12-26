@@ -54,6 +54,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWi
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWorldBorder;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.version.Protocols;
 import io.netty.buffer.ByteBuf;
@@ -198,6 +199,7 @@ final class OutboundBridge implements PacketListener {
             if (session.followsBlocks()) {
                 WrapperPlayServerBlockChange change = new WrapperPlayServerBlockChange(event);
                 Vector3i p = change.getBlockPosition();
+                blocksPacket(session, now);
                 blockSent(session, p.getX(), p.getY(), p.getZ(), change.getBlockId(), now);
             }
         } else if (type == PacketType.Play.Server.BLOCK_ACTION) {
@@ -219,6 +221,7 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.MULTI_BLOCK_CHANGE) {
             if (session.followsBlocks()) {
+                blocksPacket(session, now);
                 for (WrapperPlayServerMultiBlockChange.EncodedBlock b
                         : new WrapperPlayServerMultiBlockChange(event).getBlocks()) {
                     blockSent(session, b.getX(), b.getY(), b.getZ(), b.getBlockId(), now);
@@ -228,6 +231,7 @@ final class OutboundBridge implements PacketListener {
             WrapperPlayServerExplosion explosion = new WrapperPlayServerExplosion(event);
             if (session.followsBlocks()) {
                 // The client removes these blocks itself when it handles the explosion.
+                blocksPacket(session, now);
                 for (Vector3i p : explosion.getRecords()) {
                     blockSent(session, p.getX(), p.getY(), p.getZ(), 0, now);
                 }
@@ -516,6 +520,7 @@ final class OutboundBridge implements PacketListener {
      * own record (a trace starts with the join).
      */
     private static int newWorld(Session session) {
+        session.newOwnWorld(session.followsBlocks());
         if (session.followsBlocks()) {
             session.blockSync().clear(session.context().latency().sentSequence());
             return ConnectionEvents.CHUNK_NEW_WORLD;
@@ -528,6 +533,32 @@ final class OutboundBridge implements PacketListener {
     private static void blockSent(Session session, int x, int y, int z, int state, long now) {
         session.blockSync().blockSent(x, y, z, state, session.context().latency().sentSequence(), now,
                 session.context().latency().ackedSequence());
+        PlayerBlocks own = session.ownBlocks();
+        if (own != null) {
+            own.sent(x, y, z, state, session.context().latency().sentSequence());
+        }
+    }
+
+    /** Before a packet's {@link #blockSent}: those blocks change together. */
+    private static void blocksPacket(Session session, long now) {
+        PlayerBlocks own = session.ownBlocks();
+        if (own != null) {
+            own.packet(now);
+        }
+    }
+
+    private static void columnSent(Session session, int x, int z, boolean load, long sequence, long now) {
+        PlayerBlocks own = session.ownBlocks();
+        if (own != null) {
+            own.columnSent(x, z, load, sequence, now);
+        }
+    }
+
+    private static void sectionsSent(Session session, int x, int z, int mask, long sequence, long now) {
+        PlayerBlocks own = session.ownBlocks();
+        if (own != null) {
+            own.sectionsSent(x, z, mask, sequence, now);
+        }
     }
 
     /** Watcher index 0 (the flag byte) of a spawn's data watcher, or -1 without one. */
@@ -630,12 +661,15 @@ final class OutboundBridge implements PacketListener {
             if (groundUp && sections == 0) {
                 // How 1.8 unloads a chunk on the client.
                 sync.chunkUnloaded(x, z, sequence, session.context().latency().ackedSequence());
+                columnSent(session, x, z, false, sequence, now);
                 session.sink().traceChunk(now, ConnectionEvents.CHUNK_UNLOAD, x, z);
             } else if (groundUp) {
                 sync.chunkLoaded(x, z, sequence, now);
+                columnSent(session, x, z, true, sequence, now);
                 session.sink().traceChunk(now, ConnectionEvents.CHUNK_LOAD, x, z);
             } else {
                 sync.chunkUpdated(x, z, sections, sequence, now);
+                sectionsSent(session, x, z, sections, sequence, now);
                 session.sink().traceChunk(now, ConnectionEvents.CHUNK_UPDATE, x, z);
             }
         } finally {
@@ -658,6 +692,7 @@ final class OutboundBridge implements PacketListener {
                 int z = ByteBufHelper.readInt(buf);
                 ByteBufHelper.readUnsignedShort(buf);
                 sync.chunkLoaded(x, z, sequence, now);
+                columnSent(session, x, z, true, sequence, now);
                 sink.traceChunk(now, ConnectionEvents.CHUNK_LOAD, x, z);
             }
         } finally {

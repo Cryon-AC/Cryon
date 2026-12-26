@@ -13,6 +13,13 @@ public interface BlockView {
     boolean solid(int x, int y, int z, long ackedSequence);
 
     /**
+     * What is asked from here on is for an action whose packet was read at {@code nanos}: among the ticks that had
+     * answered the same, that tells which of the client's own digs and clicks came before it.
+     */
+    default void readAt(long nanos) {
+    }
+
+    /**
      * The 1.8.9 ray shape ({@link RayShapes}) of a block that is not {@link #solid}, under the same rules: the client
      * certainly had this state at the attack (for a door, both halves), else {@link RayShapes#NONE}. Asked only by
      * proofs through a view whose {@link #shapes} is true (WallD).

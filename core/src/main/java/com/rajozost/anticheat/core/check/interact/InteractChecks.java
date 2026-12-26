@@ -781,7 +781,7 @@ public final class InteractChecks extends ClickFamily
     }
 
     private BlockView view(BlockView blocks, Query q) {
-        without.view = cache.reset(blocks);
+        without.view = cache.reset(blocks, q.nanos);
         without.x = q.x;
         without.y = q.y;
         without.z = q.z;

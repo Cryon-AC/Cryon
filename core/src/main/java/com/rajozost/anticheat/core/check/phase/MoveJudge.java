@@ -114,6 +114,7 @@ final class MoveJudge {
         if (tabled) {
             world.peek(move.acked, move.nanos); // the view as well
         }
+        view.readAt(move.nanos);
         cubes.in(view, move.acked);
         if (settings[INTO_CUBE].enabled && cubes.into(x, y, z, settings[INTO_CUBE].margin)) {
             return INTO_CUBE;
@@ -172,6 +173,7 @@ final class MoveJudge {
         keptHit.set(hit);
         double slack = omitted + Sweep.EPSILON;
         boolean step = move.has(SentMove.STEP);
+        view.readAt(move.nanos);
         cubes.in(view, move.acked);
         shapes.in(view, world, move.acked);
         for (int i = world.returns(returns) - 1; i >= 0; i--) {

@@ -68,6 +68,9 @@ final class WallService implements Listener {
     private World[] unsentWorlds = new World[4];
     private int unsentCount;
     private final SentMarks sentMarks = new SentMarks();
+    private final WorldCopies copies;
+    /** Only with {@link BlocksShadow#ON}. */
+    private final BlocksShadow shadow;
     private Runnable endOfTickEnd;
     private volatile int viaLinks = RayShapes.LINKS_NONE;
     private final BooleanSupplier validateHits;
@@ -81,7 +84,9 @@ final class WallService implements Listener {
 
     WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, BooleanSupplier validateHits,
                 Supplier<SetbackRules> setbackRules, Supplier<Punishments> punishments, ParallelDrain pool,
-                FailureLog failures, PistonMoveLog pistonMoves) {
+                FailureLog failures, PistonMoveLog pistonMoves, WorldCopies copies) {
+        this.shadow = BlocksShadow.ON ? new BlocksShadow(plugin.getLogger()) : null;
+        this.copies = copies;
         this.plugin = plugin;
         this.setbacks = new Setbacks(plugin, setbackRules);
         this.punishments = punishments;
@@ -148,7 +153,8 @@ final class WallService implements Listener {
             return;
         }
         long now = System.nanoTime();
-        view.use(attacker.getWorld(), session.blockSync(), session.protocol(), links(session), now);
+        // The hit may be newer than what the last drain took over of the client's own blocks.
+        view.use(attacker.getWorld(), session.blockSync(), null, session.protocol(), links(session), now);
         int verdict;
         try {
             verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverNewWorldNanos());
@@ -224,6 +230,9 @@ final class WallService implements Listener {
         }
         Arrays.fill(unsentWorlds, 0, unsentCount, null);
         unsentCount = 0;
+        if (OwnBlocks.ON) {
+            prepareBlocks(n);
+        }
         // The drains read the world and their own session only: in parallel while this thread waits (and helps).
         tickNow = now;
         tickPerf = perf;
@@ -245,6 +254,31 @@ final class WallService implements Listener {
                     }
                 }
             }
+        }
+    }
+
+    /** The copies of the worlds as the last tick sent them, for the first {@code n} of {@link #tickSessions}. */
+    private void prepareBlocks(int n) {
+        long start = System.nanoTime();
+        boolean all = false;
+        for (int i = 0; i < n; i++) {
+            OwnBlocks own = tickPlayers[i] == null ? null : tickSessions[i].ownWorld();
+            if (own != null) {
+                SentMarks.Marks marks = tickSessions[i].sentMarks;
+                // Asked first: what is written between the two is noted too late for this tick.
+                boolean behind = marks == null || SentMarks.behind(marks);
+                all |= !own.take() || behind;
+            }
+        }
+        copies.harvest(all);
+        for (int i = 0; i < n; i++) {
+            OwnBlocks own = tickPlayers[i] == null ? null : tickSessions[i].ownWorld();
+            if (own != null) {
+                own.prepare(copies, tickPlayers[i]);
+            }
+        }
+        if (shadow != null) {
+            shadow.tick(System.nanoTime() - start);
         }
     }
 
@@ -309,6 +343,10 @@ final class WallService implements Listener {
         // Block packets of the last tick not recorded yet: the ticks wait for the next drain. Phase and Wall fail nothing
         // before a mark of their own has run.
         boolean known = online != null && !SentMarks.behind(session.sentMarks);
+        OwnBlocks own = session.ownWorld();
+        if (own != null && online != null) {
+            own.drain(session.context().latency().ackedSequence(), now);
+        }
         if (known) {
             drainMotion(lane, session, online, now, perf);
         }
@@ -362,11 +400,12 @@ final class WallService implements Listener {
             long bed = session.bedNanos();
             boolean frozen = online == null || (bed != Long.MIN_VALUE && now - bed < BED_GRACE_NANOS);
             if (!frozen) {
-                lane.view.use(online.getWorld(), session.blockSync(), session.protocol(), links(session), now);
+                lane.view.use(online.getWorld(), session.blockSync(), session.ownWorld(), session.protocol(),
+                        links(session), now);
                 // PhaseC/D read every collision shape through PredictionA's world (set up again for PredictionA below).
                 session.blockSync().legacyClient(session.context().legacyClient());
                 session.blockSync().predicts(Protocols.putsBack(session.protocol()), session.versionMisjudged());
-                lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
+                lane.predictionWorld.use(online, session.blockSync(), session.ownWorld(), session.context().border(), now);
             }
             long p0 = perf == null ? 0L : System.nanoTime();
             // The glitch guard sets back (no alert) as PhaseC would, so it follows PhaseC's mitigation.
@@ -389,7 +428,7 @@ final class WallService implements Listener {
         }
         if (phase != null && online != null && phase.glitchPending()) {
             // Decided on the server's world only (also while the player stands still and sends nothing new).
-            lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
+            lane.predictionWorld.use(online, session.blockSync(), session.ownWorld(), session.context().border(), now);
             if (phase.glitchConfirmed(lane.predictionWorld, now)) {
                 session.setback.markMoveFail(now);
                 session.setback.request(CheckType.PHASE_C);
@@ -403,7 +442,7 @@ final class WallService implements Listener {
         if (prediction != null && prediction.hasQueued()) {
             session.blockSync().legacyClient(session.context().legacyClient());
             session.blockSync().predicts(Protocols.putsBack(session.protocol()), session.versionMisjudged());
-            lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
+            lane.predictionWorld.use(online, session.blockSync(), session.ownWorld(), session.context().border(), now);
             long p0 = perf == null ? 0L : System.nanoTime();
             prediction.drain(lane.predictionWorld, now);
             if (perf != null) {
@@ -433,7 +472,8 @@ final class WallService implements Listener {
         // One mark for both: it tells when every block packet written so far has been recorded.
         long mark = session.queueMark();
         long markDone = session.markDone();
-        lane.view.use(online.getWorld(), session.blockSync(), session.protocol(), links(session), now);
+        lane.view.use(online.getWorld(), session.blockSync(), session.ownWorld(), session.protocol(), links(session),
+                now);
         long p0 = perf == null ? 0L : System.nanoTime();
         if (walls) {
             checks.drain(lane.view, now, session.serverNewWorldNanos(), mark, markDone);

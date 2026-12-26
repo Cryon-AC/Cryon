@@ -5,6 +5,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.Exemptions;
@@ -82,6 +83,8 @@ public final class Session {
     /** The checks of {@link #checks} the main thread asks for every tick. */
     final DrainedChecks drained = new DrainedChecks();
     private final BlockSync blockSync = new BlockSync();
+    /** For a 1.8 client, with {@link OwnBlocks#ON}. */
+    private volatile OwnBlocks ownBlocks;
     private final CameraWatch camera = new CameraWatch();
     /** The server's packets to this client that Cryon failed to read. */
     final MissedPackets missed = new MissedPackets();
@@ -149,6 +152,8 @@ public final class Session {
         this.fullChecks = nativeClient || context.legacyClient();
         this.blocks = BlockFeed.of(engine, context);
         this.viaHere = Protocols.newerThan18(protocol);
+        // The join may have gone out before the session began (InboundBridge.followJoin).
+        newOwnWorld(false);
     }
 
     /**
@@ -594,6 +599,26 @@ public final class Session {
      */
     boolean followsBlocks() {
         return check(PredictionChecks.class) != null || check(WallChecks.class) != null;
+    }
+
+    /** Network thread: the client starts over with an empty world; {@code all}: and is told all it gets from here on. */
+    void newOwnWorld(boolean all) {
+        if (OwnBlocks.ON && protocol() == Protocols.V1_8) {
+            OwnBlocks own = ownBlocks == null ? new OwnBlocks() : ownBlocks;
+            own.blocks.newWorld(context.latency().sentSequence(), all);
+            ownBlocks = own;
+        }
+    }
+
+    /** This client's own blocks, or null where they are not followed that way. */
+    PlayerBlocks ownBlocks() {
+        OwnBlocks own = ownBlocks;
+        return own == null ? null : own.blocks;
+    }
+
+    /** {@link #ownBlocks} with what the main thread keeps of them. */
+    OwnBlocks ownWorld() {
+        return ownBlocks;
     }
 
     /** What this client was sent about blocks; written on the network thread, read by WallA on the main thread. */

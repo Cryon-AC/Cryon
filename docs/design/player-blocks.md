@@ -41,7 +41,13 @@ else.
 
 A player whose packets are written late reads the shared copy as it was at its own last finished tick.
 
+## In the plugin
+
+`OwnBlocks` holds one 1.8 client's blocks from tick to tick and `WorldCopies` the shared copies. Other clients (1.7, 1.9+)
+place and open blocks by other rules and still read `BlockSync`.
+
 ## Status
 
-Experimental: no check reads it yet. Tested against the vanilla client (`docs/PHYSICS-ORACLE.md`, "Blocks changing on the
-client's time").
+Experimental, off by default. `-Dcryon.blocks.shadow=true` runs it beside `BlockSync` and logs every block the two
+disagree on; `-Dcryon.blocks.own=true` lets PredictionA, Phase, Wall and Interact read it. Tested against the vanilla
+client (`docs/PHYSICS-ORACLE.md`, "Blocks changing on the client's time").

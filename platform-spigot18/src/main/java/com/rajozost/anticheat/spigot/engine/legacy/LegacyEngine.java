@@ -5,6 +5,7 @@ import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.blocks.WorldBlocks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.UnsentBlocks;
@@ -78,6 +79,11 @@ public final class LegacyEngine implements ServerEngine {
     @Override
     public void unsentBlocks(World world, UnsentBlocks into) {
         dirty.read(world, into);
+    }
+
+    @Override
+    public WorldBlocks.Source sections(World world) {
+        return NmsSections.of(world, dirty);
     }
 
     @Override
