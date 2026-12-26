@@ -12,6 +12,7 @@ import com.github.retrooper.packetevents.protocol.player.UserProfile;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.shield.ShieldSettings;
 import com.rajozost.anticheat.core.version.Protocols;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
@@ -26,7 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /** What a 1.8.8 server writes to one 1.8.9 client, byte for byte through {@link OutboundBridge}, slot 0 in its hand. */
@@ -79,9 +79,8 @@ final class SlotWire {
             throw new IllegalStateException(e);
         }
         Logger logger = Logger.getAnonymousLogger();
-        logger.setLevel(Level.OFF); // the shield has no settings here
-        bridge = new OutboundBridge(sessions, new EspShield(sessions, null, logger), new PistonMoveLog(),
-                new FailureLog(logger));
+        bridge = new OutboundBridge(sessions, new EspShield(sessions, ShieldSettings::defaults, logger),
+                new PistonMoveLog(), new FailureLog(logger));
         session.packets.markInWorld();
         session.sink().serverJoinGame(now, 1);
         session.sink().clientHeldItemChange(now, 0);
