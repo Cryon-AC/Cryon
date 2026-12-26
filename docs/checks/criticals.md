@@ -11,7 +11,7 @@ from the attacker's own movement packets. Criticals cheats fake that state.
 | Check | Fails | Targets |
 |---|---|---|
 | CriticalsC | while fighting, the median of the last 10 falls (way down after a jump) runs `margin` slower than real time and than the ground | Timer mode (Slinky slows the game on the way down after a jump, optional boost on the ground) |
-| CriticalsD | while falling, next to an attack: an attack and its tick's movement arrive apart, or the client answered without ticking, in at least 20 % of the last 40 such ticks, 1.5x as often as in the rest and 3 deviations above it | Packets mode as Slinky documents it: "entirely lag based", holds the packets while falling so hits count as criticals |
+| CriticalsD | on the way down, next to an attack: an attack and its tick's movement arrive apart, or the client answered without ticking, far more often than in the other ticks of the same half minute (4.5 deviations) | Packets mode as Slinky documents it: "entirely lag based", holds the packets while falling so hits count as criticals |
 
 Packet criticals (0.0625, NCP 0.11, 1E-5 offsets) send a second position in one tick, or one a client keeps to itself:
 BadPacketsL (which drops the hit) and TimerA. A mini jump, LowHop or packet hop is PredictionA's, and a changed ground
@@ -163,54 +163,32 @@ Two 1.8.9 facts:
 
 A frozen client answers in the frame that runs its late ticks, and a stalled uplink delivers the answer and the tick
 behind it together. Lost packets do not: TCP holds everything after a lost segment until it is resent, which splits
-ticks too (legit Clumsy Drop 4 %: 15 failures; delta002 bad wifi: 20 failures with a per-tick rule). So CriticalsD
-compares: a tick in the air with a split or silent answer is "held"; the last 40 judged ticks in the air and the last
-120 on the ground are kept (the ground starts from 1 in 10). A held tick in the air next to an attack (8 ticks, as A and
-B) fails when at least 20 % of the air ticks were held, that is at least 1.5x the ground's share `g`, and the held ticks
-are at least `n g + 3.5 n sqrt(g (1 - g) (1/n + 1/m))` of the `n` in the air (`m` on the ground), and, under 45 % held,
-4 deviations at the share of all ticks together (below). Packet loss holds in the air and on the ground alike; a
-lag critical only in the air. Not judged around teleports or riding. Attack evidence weight 2, threshold 2.5; an
-attack without evidence removes `decay` (0.05).
+ticks too, at any time; a lag critical only on the way down, the only part of a jump the server gives a critical in. So
+`HeldTicks` compares the two: of the last 600 judged ticks (half a minute), how many more of those on the way down were
+held than chance gives them of all held ones. The way up counts with the ground. A held tick on the way down next to an
+attack (8 ticks) fails from 4.5 deviations and 6 held ticks on. Not judged around teleports or riding, nor a tick that
+arrives right behind the one before it. Attack evidence weight 2, threshold 2.5; an attack without evidence removes
+`decay` (0.05).
 
-**Falling, not in the air (2026-12-22).** The server only gives a critical on the way down, so a tick counts as "in the
-air" above only from the first packet that came down until the landing; the way up is measured with the ground. Simulated
-(40 runs of 60 s, held from the first falling packet the server got, confirmed before and after): half the falls held for
-100 ms with the answers 2 and 27, a third of the falls 100 ms 10 and 37, 300 ms with the answers 12 and 34. Losses behind
-the attack's segment (400 legit runs each), confirmed: 5 % 5 and 1, 8 % 24 and 18, 12 % 76 and 55. FakeLag traces that hold
-in the whole jump weigh less here (Dynamic 300: 20 and 9 flags, LagRange 300: 3 and 1); the lag checks name them.
+**Like with like (2026-12-26).** On a line with jitter or loss a tick without an attack shows a hold much more often than
+one with an attack. Until then only ticks with an attack or a late answer counted, all in one share, the last 40 on the
+way down against the last 120 others. A legit player who mostly hits from the ground compared ground ticks with attacks
+to falls without any, which are held several times as often on any bad line: two legit bots of the live test were
+confirmed that way (1.20.1 and 1.8.9, 300 ms with jitter and 3 % loss), "64 % of 14 ticks in the air, 9 % on the ground".
+Now every tick counts, those with an attack and those without are each compared with their own kind (the
+Cochran-Mantel-Haenszel statistic), and all are of the same time, because a line changes.
 
-**Packet loss (2026-12-22).** Until then 20 ticks in the air, 25 % and the 1.5x alone. On a line that loses 5-8 % of
-its packets 4-5 of 20 ticks in the air are split by chance while the last 40 on the ground hold less, which confirmed a
-legit fighter (the live test's human bots; a loss per packet here splits a tick twice as often as Clumsy's). Simulated,
-400 sessions of 60 s of jumping and hitting each, 1.12.2 and 1.21.4, confirmed: at 5 % loss 6 before, 3 after; at 8 %
-49 before, 12-20 after; at 3 % and less 0. The window doubles and the deviations bound what chance can hold; the lower
-share keeps the holds of 100 ms of the simulated cheat. Lag cheats without criticals (below), flags before and after:
-Vape FakeLag Dynamic 300 18 and 20, Latency 300 11 and 1, Drip FakeLag Static 200 with Flush 6 and 1, LagRange 300 2
-and 3; the other lag checks name them as before (`simulator/baseline.tsv`).
+Measured, before and after:
 
-**The ground's share is a sample too (2026-12-22).** The deviations took `g` as the line's exact rate, from at most 40
-ticks. On an unsteady line (the live test's PvP bots on `jitter` and `300ms`) it read 6-10 % by chance while the air read
-28-35 %. The deviation is now that of the difference of two samples, 3.5 of them, over 120 ground ticks, and at
-least 6 held ticks in the air. 297 legit bot traces on those lines, sessions with a failure: 6, none confirmed (before,
-on 222 of them: 20, 7 confirmed). Simulated Slinky Packets, 100
-fights each: holding everything for 100 ms with 3 % stalls is caught in 88 (before 90); 200 ms, and 100-300 ms by a 1.9
-client, in all 100 as before.
-With the way up counted as ground (above) a legit bot was confirmed again, twice in 340 traces: the ground read 7-9 %, the
-fall 28-30 %. A ground share that is low by chance makes its own deviation too small as well. So a share under 45 % must
-also be 4 deviations up at the rate of all ticks together (`LINE_SIGMAS`). The 297 traces: 0 failures, the highest 3.9
-at 30 %. From 45 % on the first rule is enough: a 1.9+ client that holds every fall reaches 45-90 % but has hardly any
-judged tick on the ground, so the second one missed all of its 100 ms holds. Simulated (400 runs of 60 s), confirmed
-before and after: legit with 5, 8 and 12 % losses behind the attack 0.25, 1.5 and 2 %, now 0, 0 and 0.25; half the falls
-held for 100 ms with the answers 63 and 58 %, with 3 % stalls 55 and 51 %, a third of the falls 100 ms 80 and 75 %; every
-fall held, 1.9-1.21 clients included: as before.
+| | Before | After |
+|---|---|---|
+| Legit, 9,000 simulated fights of 2 minutes on lines with jitter and loss, confirmed | 80 | 1 |
+| Legit, as many on lines that turn bad and good again, confirmed | 2 | 4 |
+| 93 legit bots of the live test, most on such lines, and the corpus's legit traces, failed | 0 | 0, highest 4.0 deviations |
+| Movement held on every fall, 1.8.9 to 1.21.4, confirmed | all | all |
 
-Measured (2026-10-28):
-- **Legit traces:** 0 failures. Closest: Clumsy Drop 4 % (alfa) fails at 20 % / 3x, delta002 bad wifi at 20 % / 2x.
-- **Lag cheats without criticals** also hold more in the air in fights: Vape FakeLag Dynamic 300 (21 flags), Vape
-  FakeLag Latency 300 (10), Drip FakeLag Static 200 with Flush (4), before the deviations of 2026-12-22.
-- **Simulated Slinky Packets** (`CriticalsChecksTest.lagFight`, 60 s jump-and-hit, hold from the first falling tick):
-  holding only the movement for 50-300 ms fails ~60 times a minute; holding answers too fails from 100 ms on (Max
-  delay 50 is mostly invisible when everything is held). Uplink stalls on 8-20 % of ticks: 0 failures.
+Vape's FakeLag Dynamic trace held as much on the ground as in its falls and no longer fails here; the lag checks and
+CriticalsC name it as before. Requires more testing against a real lag criticals client.
 
 Idea: the frame-order argument is the same one BlinkA uses (an answer's place between flying packets dates it).
 
