@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.sim.CrystalSimulation;
 import com.rajozost.anticheat.core.sim.HumanClicks;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.IntConsumer;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -885,6 +887,74 @@ class AutoClickerChecksTest {
     void slowBoundedClickerReachesItsLongBoundOften() {
         // Uniform 100-300 ms: the 6-tick bound is reached several times in every block, so it stays judged.
         randomDelayClicker(new Random(55), 100, 300, 600);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0, "run " + checks.bound.longestRun);
+    }
+
+    /** Clicks at {@code times} (ms), one packet of a swing each. */
+    private void clicksAt(double[] times) {
+        int lastTick = 0;
+        for (double t : times) {
+            int tick = (int) (t / 50.0D);
+            click(new int[]{0}, tick - lastTick);
+            ctx.clientSwing(nanos);
+            lastTick = tick;
+        }
+        tick();
+    }
+
+    /** A click the game swallows makes a gap of two beats: a second rhythm, no upper bound of the first one. */
+    @Test
+    void beatWithSwallowedClicksPassesH() {
+        for (int beat : new int[]{350, 400, 450, 500}) {
+            Random r = new Random(beat);
+            clicksAt(IntStream.range(1, 4_000).filter(k -> r.nextInt(3) > 0)
+                    .mapToDouble(k -> k * beat + 12.0D * r.nextGaussian()).toArray());
+        }
+        assertTrue(checks.bound.longestRun >= 3, "run " + checks.bound.longestRun);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
+    }
+
+    /** Gaps over 20 ticks are left out as pauses, so 20 is where the count ends, not where the clicks do. */
+    @Test
+    void clicksAsSlowAsTheLongestGapHaveNoUpperBound() {
+        Random r = new Random(56);
+        double[] times = new double[3_000];
+        for (int k = 1; k < times.length; k++) {
+            times[k] = times[k - 1] + 950.0D + 60.0D * r.nextGaussian();
+        }
+        clicksAt(times);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H), "run " + checks.bound.longestRun);
+    }
+
+    /** The hand of #469: the use button held, crystals hit to a beat of 500 ms that never drifts, off by 12 ms. */
+    @Test
+    void beatOnCrystalsPassesH() {
+        for (int seed = 0; seed < 8; seed++) {
+            CrystalSimulation.Config c = new CrystalSimulation.Config();
+            c.seed = seed;
+            c.hand = CrystalSimulation.Hand.BEAT;
+            c.cps = 2.0D;
+            c.spread = 12.0D;
+            c.ticks = 12_000;
+            PlayerContext player = new PlayerContext(new UUID(0L, seed), "p");
+            AutoClickerChecks beat = new AutoClickerChecks(CheckConfig::defaults, v -> { });
+            player.addListeners(beat);
+            new CrystalSimulation(c, player).run();
+            assertTrue(beat.clicks() > 700, "clicks " + beat.clicks());
+            assertEquals(0, beat.failures(CheckType.AUTOCLICKER_H), "seed " + seed);
+        }
+    }
+
+    /** Uniform 500-750 ms in combos of 25 clicks, 1.5-2.5 s apart: every length between its bounds comes up. */
+    @Test
+    void slowBoundedClickerWithPausesFailsH() {
+        Random r = new Random(57);
+        double[] times = new double[1_000];
+        for (int k = 1; k < times.length; k++) {
+            times[k] = times[k - 1] + (k % 25 == 0 ? 1500.0D + 1000.0D * r.nextDouble()
+                    : 500.0D + 250.0D * r.nextDouble());
+        }
+        clicksAt(times);
         assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0, "run " + checks.bound.longestRun);
     }
 
