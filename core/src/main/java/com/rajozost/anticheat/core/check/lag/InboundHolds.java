@@ -10,12 +10,8 @@ import com.rajozost.anticheat.core.check.SubCheck;
 
 /**
  * BacktrackA: the server's packets held back while fighting, on a client that ticks smoothly. A hold is a run of answers
- * more than {@value #INBOUND_EXCESS_MS} ms above the floor; {@link FightHolds} says if there are too many in combat.
- *
- * <p><b>Steady holds.</b> A cheat holds for its delay every time, a bad connection for whatever the loss costs. When the
- * last {@value #STEADY_HOLDS} combat holds had {@value #STEADY_MIN_ANSWERS}+ answers each and about the same excess, the
- * baseline only needs {@value #STEADY_RATIO}x, unless lost packets ({@link #lostPackets}) or the line's jitter
- * ({@link #jitterHolds}) alone give such a row.
+ * more than {@value #INBOUND_EXCESS_MS} ms above the floor; {@link FightHolds} says if there are too many in combat, and
+ * {@link SteadyHolds} if there are too many equal ones.
  *
  * <p><b>Frames.</b> A client answers at the start of a frame, before the frame's ticks, so an answer can wait for a whole
  * frame, on top of the line's jitter ({@link #lineJitter}): that is no hold. What proves one is a tick that came after the
@@ -27,14 +23,6 @@ final class InboundHolds {
 
     static final int INBOUND_EXCESS_MS = 50;
     static final double BACKTRACK_RATIO = 3.0D;
-    static final int STEADY_HOLDS = 6;
-    static final int STEADY_MIN_ANSWERS = 3;
-    static final long STEADY_SPREAD_MS = 15L;
-    static final double STEADY_RATIO = 1.5D;
-    static final double STEADY_PRIOR_SECONDS = 10.0D;
-    static final long RESEND_SLACK_MS = 3L;
-    /** A hold let go at once: its answers arrive within this (a frame, and what the line splits). */
-    static final long AT_ONCE_MS = 25L;
     /**
      * Bounds of the line's jitter: what {@link #INBOUND_EXCESS_MS} leaves beyond a frame of half a tick, and what it is
      * while this player's calm answers are not known.
@@ -47,10 +35,16 @@ final class InboundHolds {
     /** How long a client that ran two ticks in a frame counts as slow. */
     private static final long CATCH_UP_NANOS = 5L * SECOND;
     private static final long LONGEST_FRAME_NANOS = 100_000_000L;
+    /**
+     * A route that got longer lifts every answer to about {@link #INBOUND_EXCESS_MS}, and its jitter some of them over it:
+     * a hold is also this much above the fastest answer since a second before it.
+     */
+    static final int ABOVE_RECENT_MS = 40;
 
     private final SubCheck check;
     private final LagLine line;
     private final FightHolds rate;
+    private final SteadyHolds equal;
     private final HeldShare share;
     private final HeldHits heldHits;
 
@@ -58,6 +52,7 @@ final class InboundHolds {
     private boolean holding;
     private long start;
     private long maxExcess;
+    private long excessBefore;
     private int answers;
     /** Arrival of this hold's first answer, and how long after it the last one came. */
     private long first;
@@ -68,16 +63,12 @@ final class InboundHolds {
     /** The last flying packet that came as close behind another as the ticks of one frame do. */
     private long lastCatchUp = -1;
     private final AnswerFrames frames = new AnswerFrames();
-    // The last combat holds.
-    private final long[] steadyExcess = new long[STEADY_HOLDS];
-    private final int[] steadyAnswers = new int[STEADY_HOLDS];
-    private final long[] steadySpan = new long[STEADY_HOLDS];
-    private int combatHolds;
 
-    InboundHolds(SubCheck check, LagLine line, FightHolds rate, HeldShare share, HeldHits heldHits) {
+    InboundHolds(SubCheck check, LagLine line, FightHolds rate, SteadyHolds equal, HeldShare share, HeldHits heldHits) {
         this.check = check;
         this.line = line;
         this.rate = rate;
+        this.equal = equal;
         this.share = share;
         this.heldHits = heldHits;
     }
@@ -116,7 +107,9 @@ final class InboundHolds {
         long gap = line.maxGapSince(start, nanos, skips);
         if (gap >= 0 && gap <= SMOOTH_GAP_MS * MS && maxExcess > gap - TICK_NANOS + INBOUND_EXCESS_MS * MS) {
             share.onHold(player, start, maxExcess, floor);
-            ended(player, nanos, floor, heldBeyondFrame(nanos, gap, skips));
+            if (maxExcess - excessBefore > ABOVE_RECENT_MS * MS) {
+                ended(player, nanos, floor, heldBeyondFrame(nanos, gap, skips));
+            }
         }
     }
 
@@ -125,6 +118,7 @@ final class InboundHolds {
             holding = true;
             start = nanos - rttNanos;
             maxExcess = 0;
+            excessBefore = line.lowestRtt(start - SECOND) - floor;
             answers = 0;
             first = nanos;
             overdue = Long.MIN_VALUE;
@@ -147,19 +141,17 @@ final class InboundHolds {
     private void ended(PlayerContext player, long nanos, long floor, boolean proven) {
         if (!rate.inCombat(start)) {
             rate.addCalm();
+            equal.addCalm(start, maxExcess);
             return;
         }
-        int slot = combatHolds++ % STEADY_HOLDS;
-        steadyExcess[slot] = maxExcess;
-        steadyAnswers[slot] = answers;
-        steadySpan[slot] = span;
-        boolean steady = steady() && !jitterHolds() && !lostPackets(floor);
+        equal.addCombat(start, maxExcess, answers, span);
         check.judged++;
         if (!proven) {
             return;
         }
         int recent = rate.addCombat(nanos);
-        if (rate.tooOften(recent, steady)) {
+        boolean steady = equal.row(floor) && equal.tooOften();
+        if (recent >= FightHolds.HOLDS_TO_FAIL && steady || rate.tooOften(recent)) {
             // Every failed hold is reported; only confirmed ones count as violations for punishment.
             check.failWeighted(player, FightHolds.weight(maxExcess), maxExcess / 1e6, String.format(
                     "answers held %.0fms above the %.0fms floor with smooth ticks, %d combat holds in %ds%s",
@@ -206,42 +198,5 @@ final class InboundHolds {
             }
         }
         return start;
-    }
-
-    /** True if the last {@link #STEADY_HOLDS} combat holds were long and all of about the same excess. */
-    private boolean steady() {
-        long min = Long.MAX_VALUE;
-        long max = Long.MIN_VALUE;
-        for (int k = 0; k < STEADY_HOLDS; k++) {
-            if (steadyAnswers[k] < STEADY_MIN_ANSWERS) {
-                return false;
-            }
-            min = Math.min(min, steadyExcess[k]);
-            max = Math.max(max, steadyExcess[k]);
-        }
-        return max - min <= STEADY_SPREAD_MS * MS;
-    }
-
-    /** True if the usual answer comes nearer to a hold than to the floor: the longest of many then hold by themselves. */
-    private boolean jitterHolds() {
-        return 2.0D * line.meanExcess > INBOUND_EXCESS_MS * MS;
-    }
-
-    /**
-     * True if one lost packet per hold explains a row of steady ones. TCP sends it again a round trip after a later one
-     * was written, at once or a tick later, so every loss holds for about the same time and then lets everything go at
-     * once. The resend took the line's round trip (at least the floor, usually {@link LagLine#usualExcess} more), and its
-     * answer came as late as this player's usually do.
-     */
-    private boolean lostPackets(long floor) {
-        long sum = 0;
-        int atOnce = 0;
-        for (int k = 0; k < STEADY_HOLDS; k++) {
-            sum += steadyExcess[k];
-            atOnce += steadySpan[k] <= AT_ONCE_MS * MS ? 1 : 0;
-        }
-        long mean = sum / STEADY_HOLDS;
-        return 2 * atOnce > STEADY_HOLDS && mean >= floor
-                && mean <= floor + Math.round(2.0D * line.usualExcess) + TICK_NANOS + RESEND_SLACK_MS * MS;
     }
 }

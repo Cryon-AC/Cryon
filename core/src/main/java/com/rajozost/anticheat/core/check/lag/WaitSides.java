@@ -1,23 +1,26 @@
 package com.rajozost.anticheat.core.check.lag;
 
+import static com.rajozost.anticheat.core.check.lag.LagLine.MS;
+
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.util.Stamps;
 
 /**
  * BacktrackF's comparison: the answers before a target's move that went away against those before one that came closer,
  * for each direction of the move before (the target's motion carries on). A t-test per direction, over a weighted window
- * of about {@value #WINDOW} pairs, with a variance over causes: all pairs that share their first one's burst or its move.
- * A failure empties the window, so the one that confirms it has pairs of its own. O(1) per pair, no allocation.
+ * of about {@value #WINDOW} pairs, with a variance over causes: all pairs within {@value #CAUSE_MS} ms, for one lost packet
+ * delays them for about a second. A failure empties the window, so the one that confirms it has pairs of its own. O(1)
+ * per pair, no allocation.
  */
 final class WaitSides {
 
     static final int WINDOW = 600;
     static final double Z_LIMIT = 3.5D;
-    static final double REPEAT_Z_LIMIT = 2.5D;
-    static final double MIN_DIFF_MS = 12.0D;
-    /** That much of it must show in the client's ticks: a slow frame delays an answer without one. */
-    static final double MIN_SKIPPED_MS = 6.0D;
+    static final double REPEAT_Z_LIMIT = 2.75D;
+    static final double MIN_DIFF_MS = 8.0D;
+    static final int CAUSE_MS = 1500;
     static final int MIN_PAIRS = 30;
     /** Causes per side, where each weighs the same (Kish's effective sample size). */
     static final double MIN_CAUSES = 7.0D;
@@ -30,7 +33,6 @@ final class WaitSides {
     private static final class Side {
         double n;
         double sum;
-        double skipped;
         /** Per closed cause the square of its deviations' sum, and of its count. */
         double causeSq;
         double sizeSq;
@@ -40,17 +42,15 @@ final class WaitSides {
         void decay() {
             n *= LAMBDA;
             sum *= LAMBDA;
-            skipped *= LAMBDA;
             causeSq *= LAMBDA;
             sizeSq *= LAMBDA;
         }
 
-        void add(double excess, double skippedMs) {
+        void add(double waited) {
             n += 1.0D;
-            sum += excess;
-            skipped += skippedMs;
+            sum += waited;
             openN += 1.0D;
-            openSum += excess;
+            openSum += waited;
         }
 
         /** What the open cause's pairs stray from the mean together. */
@@ -82,7 +82,6 @@ final class WaitSides {
         void clear() {
             n = 0.0D;
             sum = 0.0D;
-            skipped = 0.0D;
             causeSq = 0.0D;
             sizeSq = 0.0D;
             openN = 0.0D;
@@ -93,9 +92,8 @@ final class WaitSides {
     private final SubCheck check;
     /** By the direction before and the next one: 0 farther, 1 closer. */
     private final Side[][] sides = {{new Side(), new Side()}, {new Side(), new Side()}};
-    /** The open cause: its first pair's burst and move. */
-    private long openBurst = -1L;
-    private long openMove = -1L;
+    /** When the open cause began. */
+    private long openSince = Stamps.NEVER;
     private long pairs;
     /** {@link #pairs} when the window was last emptied. */
     private long windowStart;
@@ -108,11 +106,11 @@ final class WaitSides {
         return pairs;
     }
 
-    void add(PlayerContext player, int before, int next, double excess, double skipped, long burst, long move) {
-        boolean closes = burst != openBurst && move != openMove;
+    /** An answer that waited {@code waited} ms, and the moves before and after it. */
+    void add(PlayerContext player, int before, int next, double waited, long nanos) {
+        boolean closes = openSince == Stamps.NEVER || nanos - openSince >= CAUSE_MS * MS;
         if (closes) {
-            openBurst = burst;
-            openMove = move;
+            openSince = nanos;
         }
         for (Side[] pair : sides) {
             for (Side side : pair) {
@@ -122,7 +120,7 @@ final class WaitSides {
                 side.decay();
             }
         }
-        sides[before][next].add(excess, skipped);
+        sides[before][next].add(waited);
         pairs++;
         judge(player);
     }
@@ -130,7 +128,6 @@ final class WaitSides {
     private void judge(PlayerContext player) {
         double tSum = 0.0D;
         double diffSum = 0.0D;
-        double skippedDiff = 0.0D;
         int strata = 0;
         for (Side[] pair : sides) {
             Side farther = pair[0];
@@ -139,7 +136,6 @@ final class WaitSides {
                 double diff = farther.sum / farther.n - closer.sum / closer.n;
                 tSum += diff / Math.sqrt(farther.variance() + closer.variance() + 1.0D);
                 diffSum += diff;
-                skippedDiff += farther.skipped / farther.n - closer.skipped / closer.n;
                 strata++;
             }
         }
@@ -150,8 +146,7 @@ final class WaitSides {
         CheckSettings s = check.settings();
         double z = tSum / Math.sqrt(strata);
         double diff = diffSum / strata;
-        if (z >= (repeat ? REPEAT_Z_LIMIT : Z_LIMIT) + s.margin && diff >= MIN_DIFF_MS
-                && skippedDiff / strata >= MIN_SKIPPED_MS && s.enabled) {
+        if (z >= (repeat ? REPEAT_Z_LIMIT : Z_LIMIT) + s.margin && diff >= MIN_DIFF_MS && s.enabled) {
             for (Side[] pair : sides) {
                 pair[0].clear();
                 pair[1].clear();
