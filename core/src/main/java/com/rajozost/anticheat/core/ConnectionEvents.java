@@ -740,6 +740,14 @@ public interface ConnectionEvents {
     }
 
     /**
+     * Not a packet: the hotbar stack (window 0's {@code slot}, 36-44) in the {@link #serverSetSlot} or {@link
+     * #serverWindowItems} that follows has Knockback, no use takes it from the hand, and it is far from breaking. Written
+     * by the platform for those stacks only (from 2026-12-26): a hit with one slows the client, sprinting or not.
+     */
+    default void serverSlotKnockback(long nanos, int slot) {
+    }
+
+    /**
      * A {@code C06} a 1.21+ client did not send: ViaVersion writes the last position with the rotation of the use-item
      * packet right before that {@code C08} ({@code BlockItemPacketRewriter1_21}, {@code fix-1_21-placement-rotation}).
      * Told apart by the C08 that follows it at once (from 2026-12-20). Not a tick: the client's own flying packet

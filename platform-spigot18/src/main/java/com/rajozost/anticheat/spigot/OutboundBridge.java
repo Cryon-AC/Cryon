@@ -11,7 +11,6 @@ import com.github.retrooper.packetevents.event.UserDisconnectEvent;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
-import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -52,7 +51,6 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSp
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowItems;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWorldBorder;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
@@ -741,13 +739,7 @@ final class OutboundBridge implements PacketListener {
             int windowId = ByteBufHelper.readByte(buf);
             int slot = ByteBufHelper.readShort(buf);
             if (windowId == 0 && slot >= ItemKeys.HOTBAR_FIRST_SLOT && slot <= ItemKeys.HOTBAR_LAST_SLOT) {
-                int id = ByteBufHelper.readShort(buf);
-                int data = 0;
-                if (id >= 0) {
-                    ByteBufHelper.readByte(buf);
-                    data = ByteBufHelper.readShort(buf);
-                }
-                sink.serverSlotItem(now, windowId, slot, ItemKeys.key(id, data));
+                hotbarStack(buf, new WireStack(), sink, now, slot, true);
             }
             sink.serverSetSlot(now, windowId, slot);
             return windowId == 0 && slot == ItemKeys.HOTBAR_FIRST_SLOT + player.hand().heldSlot()
@@ -758,8 +750,8 @@ final class OutboundBridge implements PacketListener {
     }
 
     /**
-     * 1.8 S30: unsigned byte window id, then the stacks. With {@code items} (a 1.9+ client) window 0's hotbar items come
-     * first (rare packet: the wrapper's list is fine).
+     * 1.8 S30: unsigned byte window id, short count, then the stacks. What window 0's hotbar holds comes first, with
+     * {@code items} (a 1.9+ client) also the items themselves.
      */
     private static void windowItems(PacketSendEvent event, ConnectionEvents sink, long now, boolean items) {
         Object buf = event.getByteBuf();
@@ -767,24 +759,37 @@ final class OutboundBridge implements PacketListener {
         int windowId;
         try {
             windowId = ByteBufHelper.readUnsignedByte(buf);
+            if (windowId == 0) {
+                int slots = Math.min(ByteBufHelper.readShort(buf), ItemKeys.HOTBAR_LAST_SLOT + 1);
+                WireStack stack = new WireStack();
+                boolean readable = true;
+                for (int slot = 0; slot < slots && readable; slot++) {
+                    readable = slot < ItemKeys.HOTBAR_FIRST_SLOT ? stack.readable(buf)
+                            : hotbarStack(buf, stack, sink, now, slot, items);
+                }
+            }
         } finally {
             ByteBufHelper.readerIndex(buf, start);
         }
-        if (items && windowId == 0) {
-            List<ItemStack> stacks;
-            try {
-                stacks = new WrapperPlayServerWindowItems(event).getItems();
-            } catch (RuntimeException unreadable) {
-                // Without the items the hotbar counts as unknown, which only judges fewer attacks.
-                stacks = java.util.Collections.emptyList();
-            }
-            for (int slot = ItemKeys.HOTBAR_FIRST_SLOT; slot <= ItemKeys.HOTBAR_LAST_SLOT && slot < stacks.size(); slot++) {
-                ItemStack item = stacks.get(slot);
-                sink.serverSlotItem(now, 0, slot, item == null || item.isEmpty() ? ConnectionEvents.ITEM_EMPTY
-                        : ItemKeys.key(item.getType().getId(ClientVersion.V_1_8), item.getLegacyData()));
-            }
-        }
         sink.serverWindowItems(now, windowId);
+    }
+
+    /**
+     * The hotbar stack at the reader index, before the packet it is in: its item (with {@code item}) and its Knockback.
+     * False if its NBT cannot be read, nor then what follows: those slots count as unknown, which only judges less.
+     */
+    private static boolean hotbarStack(Object buf, WireStack stack, ConnectionEvents sink, long now, int slot,
+                                       boolean item) {
+        if (!stack.readable(buf)) {
+            return false;
+        }
+        if (item) {
+            sink.serverSlotItem(now, 0, slot, ItemKeys.key(stack.id, stack.damage));
+        }
+        if (ItemKeys.hitsWithKnockback(stack)) {
+            sink.serverSlotKnockback(now, slot);
+        }
+        return true;
     }
 
     /**

@@ -252,11 +252,11 @@ final class VanillaPlayer extends EntityHuman {
     }
 
     /**
-     * {@code EntityPlayer.attackTargetEntityWithCurrentItem} on another player without a Knockback item: a sprinting
-     * client slows to 0.6 and stops its sprint ({@code setSprinting(false)}), before its tick.
+     * {@code EntityPlayer.attackTargetEntityWithCurrentItem} on another player: a client that sprints or has a Knockback
+     * item in its hand slows to 0.6 and stops its sprint ({@code setSprinting(false)}), before its tick.
      */
-    void hit() {
-        if (isSprinting()) {
+    void hit(boolean knockbackItem) {
+        if (knockbackItem || isSprinting()) {
             motX *= 0.6D;
             motZ *= 0.6D;
             setSprinting(false);

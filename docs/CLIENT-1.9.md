@@ -1370,6 +1370,8 @@ Measured: `docs/checks/antifireball.md`.
 - KeepSprint for 1.9+ judges only charged hits: with ViaVersion's speed nearly all; without it (or before the own
   `S20` is answered) only hits 5 ticks after the last one.
   Sessions with ViaVersion on the proxy get no KeepSprint (the speed there is not known).
+  A hit with a Knockback item needs no charge (up to 1.20.6), but like the others a tick no idle one hides before: a sprint
+  proves that by its distance, a walk (0.216 a tick, where one after a skipped tick can move 0.237) hardly ever.
 - WTapD, WTapE and HitSelectA need proven ticks: an idle 1.9-1.21.1 client is judged less than a 1.8.9 one. No legit 1.9+
   trace has confirmed WTapA-E, HitSelectA, B, BlockHitA and ShiftA yet; their numbers come from simulated clients and
   1.8 traces replayed as 1.9+.

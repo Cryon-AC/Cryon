@@ -92,6 +92,7 @@ class VanillaClientTest {
     static class World implements PredictionWorld {
         final PhysicsOracleTest.States states;
         final int depthStrider;
+        boolean knockbackItem;
         final boolean hasBorder;
         ClientBorder border;
         int inside = ClientBorder.NOT_KNOWN;
@@ -134,7 +135,7 @@ class VanillaClientTest {
 
         @Override
         public boolean knockbackItem() {
-            return false;
+            return knockbackItem;
         }
 
         @Override
@@ -158,6 +159,8 @@ class VanillaClientTest {
         /** Setbacks after which the client's next move ended inside a block (its box an ulp inside a wall). */
         long intoWall;
         double maxOffset;
+        /** Hits with a Knockback item by a client that did not sprint. */
+        long walkingHits;
         /** Places of boats compared, those known exactly, and the furthest one was from the client's. */
         long boats;
         long exactBoats;
@@ -421,11 +424,15 @@ class VanillaClientTest {
     static final int IGNORES = 1024;
     /** No block is known for 1-8 ticks now and then, half the times with a setback meanwhile: what it knew is lost. */
     static final int BLIND = 2048;
+    /** With {@link #ITEMS}: sword and bow have Knockback, which the server takes off and puts back now and then. */
+    static final int KNOCKBACK_ITEM = 4096;
+    /** Not the server's: hits with a Knockback item slow the client only while it sprints. */
+    static final int KEEPS_SPEED = 8192;
     private static final Map<Integer, List<Result>> EVENTS = new LinkedHashMap<>();
 
     private static String eventNames(int events) {
         String[] names = {"setback", "knockback", "explosion", "hits", "effects", "hunger", "jitter", "relative",
-            "items", "noslow", "ignores", "blind"};
+            "items", "noslow", "ignores", "blind", "knockbackitem", "keepsspeed"};
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < names.length; i++) {
             if ((events & 1 << i) != 0) {
@@ -442,7 +449,8 @@ class VanillaClientTest {
                 SETBACK | KNOCK | EXPLODE | HITS | EFFECTS | HUNGER | JITTER,
                 SETBACK | KNOCK | EXPLODE | JITTER | RELATIVE, ITEMS, HUNGER | ITEMS, HITS | JITTER | ITEMS,
                 SETBACK | KNOCK | EXPLODE | HITS | EFFECTS | HUNGER | JITTER | ITEMS, SETBACK | BLIND,
-                SETBACK | KNOCK | HITS | EFFECTS | JITTER | RELATIVE | BLIND};
+                SETBACK | KNOCK | HITS | EFFECTS | JITTER | RELATIVE | BLIND, HITS | JITTER | ITEMS | KNOCKBACK_ITEM,
+                SETBACK | KNOCK | EXPLODE | HITS | EFFECTS | HUNGER | JITTER | ITEMS | KNOCKBACK_ITEM};
         return Stream.of("stone", "ice", "room", "terrain", "terrain-sneak", "shapes-sneak", "slime", "water", "web",
                         "ladders", "steps", "mixed", "speed-jump-boost")
                 .filter(n -> Scenario.all().stream().anyMatch(x -> x.name.equals(n)))
@@ -480,6 +488,21 @@ class VanillaClientTest {
                         runWithServer(scenario(n), seed, r, ITEMS | NO_SLOW);
                     }
                     System.out.println(r.name + " " + r.flags);
+                    assertTrue(r.flags.containsKey(CheckType.PREDICTION_A), n + " " + r.flags);
+                }));
+    }
+
+    /** Nor this one: it hits with a Knockback item without sprinting and keeps its speed. */
+    @TestFactory
+    Stream<DynamicTest> fullSpeedAfterAKnockbackHitIsFlagged() {
+        return Stream.of("stone", "ice", "terrain")
+                .filter(n -> ONLY.isEmpty() || n.equals(ONLY) || ONLY.equals("keepsspeed"))
+                .map(n -> DynamicTest.dynamicTest(n, () -> {
+                    Result r = new Result(n + " (keeps its speed)");
+                    for (int seed = 0; seed < 4; seed++) {
+                        runWithServer(scenario(n), seed, r, HITS | ITEMS | KNOCKBACK_ITEM | KEEPS_SPEED);
+                    }
+                    System.out.println(r.name + " " + r.failures + " of " + r.walkingHits);
                     assertTrue(r.flags.containsKey(CheckType.PREDICTION_A), n + " " + r.flags);
                 }));
     }
@@ -691,7 +714,8 @@ class VanillaClientTest {
         int bowLeft = 1 + r.nextInt(6);
         int sprintUp = 0;
         ClientItems items = (events & ITEMS) == 0 ? null
-                : new ClientItems(new Random(seed * 4391L + s.name.hashCode()), v, ctx);
+                : new ClientItems(new Random(seed * 4391L + s.name.hashCode()), v, ctx, (events & KNOCKBACK_ITEM) != 0);
+        world.knockbackItem = (events & KNOCKBACK_ITEM) != 0;
         if (items != null) {
             items.join(0L);
         }
@@ -793,7 +817,12 @@ class VanillaClientTest {
                 Scenario.Input in = keys.next(v.locX, v.locZ);
                 if ((events & HITS) != 0 && !drawing && ev.nextInt(6) == 0 && (items == null || !items.using())) {
                     // Minecraft.clickMouse: the swing, the attack, its slowdown; before the tick.
-                    v.hit();
+                    if (items != null) {
+                        items.syncSlot(out);
+                    }
+                    boolean knockback = items != null && items.knockback();
+                    result.walkingHits += knockback && !v.isSprinting() ? 1 : 0;
+                    v.hit(knockback && (events & KEEPS_SPEED) == 0);
                     boolean counts = ev.nextBoolean();
                     got.append(" HIT");
                     out.add(n -> {

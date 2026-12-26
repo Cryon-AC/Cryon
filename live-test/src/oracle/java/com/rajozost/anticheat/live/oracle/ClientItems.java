@@ -59,11 +59,16 @@ final class ClientItems {
     private int foodSent = 20;
     private boolean finished;
 
+    // Knockback on the stack in each slot, the client's and the server's; null: none ever.
+    private final Random enchants;
+    private final boolean[] knockback = new boolean[SLOTS];
+    private final boolean[] hasKnockback = new boolean[SLOTS];
+
     /** Ticks the client used each kind of item. */
     final long[] ticks = new long[SLOTS];
     long finishes;
 
-    ClientItems(Random r, VanillaPlayer v, PlayerContext ctx) {
+    ClientItems(Random r, VanillaPlayer v, PlayerContext ctx, boolean knockbackItems) {
         this.r = r;
         this.v = v;
         this.ctx = ctx;
@@ -72,6 +77,13 @@ final class ClientItems {
             stack[i] = ++stacks;
         }
         keyLeft = 1 + r.nextInt(6);
+        enchants = knockbackItems ? new Random(r.nextLong()) : null;
+        knockback[SWORD] = knockback[BOW] = hasKnockback[SWORD] = hasKnockback[BOW] = knockbackItems;
+    }
+
+    /** The client's stack in hand has Knockback. */
+    boolean knockback() {
+        return count[slot] > 0 && knockback[slot];
     }
 
     /** {@code PlayerList.initializeConnectionToPlayer} tells the client its slot. */
@@ -95,11 +107,11 @@ final class ClientItems {
     boolean receive(double[] p, StringBuilder got) {
         int kind = (int) p[0];
         if (kind == S2F) {
-            replace((int) p[1], (int) p[2]);
+            replace((int) p[1], (int) p[2], p[3] != 0.0D);
             got.append(" S2F ").append((int) p[1]).append('x').append((int) p[2]);
         } else if (kind == S30) {
             for (int i = 0; i < SLOTS; i++) {
-                replace(i, (int) p[1 + i]);
+                replace(i, (int) p[1 + i], p[1 + SLOTS + i] != 0.0D);
             }
             got.append(" S30");
         } else if (kind == S09) {
@@ -121,9 +133,10 @@ final class ClientItems {
         return true;
     }
 
-    private void replace(int i, int n) {
+    private void replace(int i, int n, boolean enchanted) {
         stack[i] = ++stacks;
         count[i] = n;
+        knockback[i] = enchanted;
     }
 
     /** {@code Minecraft.runTick} up to the player's tick, and {@code EntityPlayer.onUpdate}'s look at the stack. */
@@ -180,7 +193,8 @@ final class ClientItems {
         }
     }
 
-    private void syncSlot(List<LongConsumer> out) {
+    /** {@code PlayerControllerMP.syncCurrentPlayItem}: every tick, before an attack and before a use. */
+    void syncSlot(List<LongConsumer> out) {
         if (slot != sentSlot) {
             sentSlot = slot;
             int s = slot;
@@ -294,23 +308,32 @@ final class ClientItems {
             has[i] = i == SWORD || i == BOW ? 1 : 1 + r.nextInt(8);
             dirty[i] = true;
         }
+        if (enchants != null && enchants.nextInt(20) == 0) {
+            // A plugin's sword for another, or only its wear.
+            int i = enchants.nextBoolean() ? SWORD : BOW;
+            hasKnockback[i] = enchants.nextInt(3) > 0;
+            dirty[i] = true;
+        }
         for (int i = 0; i < SLOTS; i++) {
             if (dirty[i]) {
                 dirty[i] = false;
                 ctx.serverSlotItem(n, 0, 36 + i, has[i] > 0 ? ITEM[i] << 16 : ConnectionEvents.ITEM_EMPTY);
+                nameKnockback(n, i);
                 ctx.serverSetSlot(n, 0, 36 + i);
                 debug("S2F " + i + 'x' + has[i]);
-                back.add(new double[] {S2F, i, has[i]});
+                back.add(new double[] {S2F, i, has[i], hasKnockback[i] ? 1 : 0});
             }
         }
         if (r.nextInt(150) == 0) {
-            ctx.serverWindowItems(n, 0);
-            debug("S30");
-            double[] p = new double[1 + SLOTS];
+            double[] p = new double[1 + 2 * SLOTS];
             p[0] = S30;
             for (int i = 0; i < SLOTS; i++) {
                 p[1 + i] = has[i];
+                p[1 + SLOTS + i] = hasKnockback[i] ? 1 : 0;
+                nameKnockback(n, i);
             }
+            ctx.serverWindowItems(n, 0);
+            debug("S30");
             back.add(p);
         }
         if (r.nextInt(150) == 0) {
@@ -318,6 +341,12 @@ final class ClientItems {
             ctx.serverHeldItemChange(n, serverSlot);
             debug("S09 " + serverSlot);
             back.add(new double[] {S09, serverSlot});
+        }
+    }
+
+    private void nameKnockback(long n, int i) {
+        if (has[i] > 0 && hasKnockback[i]) {
+            ctx.serverSlotKnockback(n, 36 + i);
         }
     }
 }

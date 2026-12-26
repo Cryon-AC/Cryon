@@ -84,8 +84,13 @@ class SprintEchoLagTest {
 
         /** Moves with the sprint modifier while it reports the stop after its hits (KeepSprint). */
         private boolean keepModifier;
-        /** The share of its sideways motion the client keeps in a sprinting hit. */
+        /** Every hit is made with a Knockback item. */
+        private boolean knockbackItem;
+        /** Walks from its first hit on. */
+        private boolean walks;
+        /** The share of its sideways motion the client keeps in a sprinting hit, and in one with a Knockback item. */
         private double kept = 0.6D;
+        private double keptWalking = 0.6D;
         private int slowedHits;
         /** Transactions the server writes each tick before its tracker does. */
         private int early;
@@ -176,6 +181,11 @@ class SprintEchoLagTest {
          */
         private void run(int ticks, long seed) {
             Random r = new Random(seed);
+            if (knockbackItem) {
+                ctx.serverHeldItemChange(nanos, 0);
+                ctx.serverSlotKnockback(nanos, 36);
+                ctx.serverSetSlot(nanos, 0, 36);
+            }
             int nextHit = 10;
             int keyBack = 0;
             for (int i = 0; i < ticks; i++) {
@@ -195,16 +205,17 @@ class SprintEchoLagTest {
                     nextHit = i + 6 + r.nextInt(9);
                     keyBack = i + r.nextInt(9);
                 }
-                boolean sprintKey = i >= keyBack;
+                boolean sprintKey = i >= keyBack && (!walks || i < 10);
                 // Minecraft.runTick: the hit before the player's tick. A sprinting hit slows and stops the sprint, here
                 // and on the server.
                 if (attack) {
                     ctx.clientSwing(nanos);
                     ctx.clientAttack(nanos, TARGET);
                     unseenStops += client.serverSprintState && !client.sprint ? 1 : 0;
-                    if (client.sprint) {
-                        client.p.motionX *= kept;
-                        client.p.motionZ *= kept;
+                    if (client.sprint || knockbackItem) {
+                        double left = client.sprint ? kept : keptWalking;
+                        client.p.motionX *= left;
+                        client.p.motionZ *= left;
                         slowedHits++;
                         client.setSprinting(false);
                     }
@@ -293,6 +304,49 @@ class SprintEchoLagTest {
             long prediction = t.failures.stream().filter(f -> f.startsWith("PredictionA")).count();
             assertTrue(prediction > 20, "delay " + delay + ": PredictionA " + prediction);
         }
+    }
+
+    /**
+     * An item with Knockback slows every hit, sprinting or not and at any charge, up to 1.20.6. A 1.9+ client is held to it
+     * while it sprints: a walk is too slow to prove that no tick without a packet hides before it.
+     */
+    @Test
+    void everyHitWithAKnockbackItemSlows() {
+        for (int version : new int[]{0, 340, 758, 766}) {
+            for (int delay = 0; delay <= 6; delay += 3) {
+                Sim legit = knockbackSwings(version, delay, 0.6D);
+                assertEquals(0, legit.failures.size(), version + ", delay " + delay + ": " + legit.failures);
+                assertTrue(legit.prediction.judged() > 600, version + " judged " + legit.prediction.judged());
+                Sim keeps = knockbackSwings(version, delay, 1.0D);
+                String what = version + ", delay " + delay + ": " + keeps.failures.size() + " of " + keeps.slowedHits;
+                assertTrue(keeps.failures.size() * 10 >= keeps.slowedHits * (version == 0 ? 9 : 5), what);
+                assertTrue(keeps.failures.stream().allMatch(f -> f.contains(InputRule.HIT.cheat)), what);
+            }
+        }
+    }
+
+    private static Sim knockbackSwings(int version, int delay, double kept) {
+        Sim t = new Sim(delay, 1, 1, version);
+        t.knockbackItem = true;
+        t.walks = version == 0;
+        t.kept = version == 0 ? 0.6D : kept;
+        t.keptWalking = kept;
+        t.run(800, 5 + delay);
+        return t;
+    }
+
+    /** Nor may it slow for an item 1.21 leaves to the server, nor for one without Knockback while it walks. */
+    @Test
+    void noOtherHitHasToSlow() {
+        Sim modern = new Sim(2, 1, 1, 767);
+        modern.knockbackItem = true;
+        modern.keptWalking = 1.0D;
+        modern.run(800, 5);
+        assertEquals(0, modern.failures.size(), modern.failures.toString());
+        Sim walker = new Sim(2, 1, 1);
+        walker.walks = true;
+        walker.run(800, 5);
+        assertEquals(0, walker.failures.size(), walker.failures.toString());
     }
 
     /** KeepSprint: more or less kept than vanilla's 60 % is no slowdown the client can have, and neither is none. */

@@ -223,6 +223,76 @@ class HandOnItsWayTest {
         assertFalse(ctx.hand().handItemMayDiffer());
     }
 
+    private void sword(boolean knockback) {
+        if (knockback) {
+            ctx.serverSlotKnockback(++now, HOTBAR);
+        }
+        ctx.serverSetSlot(now, 0, HOTBAR);
+        transaction();
+    }
+
+    @Test
+    void aKnockbackItemIsKnownFromTheAnswerOn() {
+        held(0);
+        assertFalse(ctx.hand().surelyKnockback());
+        sword(true);
+        assertFalse(ctx.hand().surelyKnockback());
+        answerAll();
+        assertTrue(ctx.hand().surelyKnockback());
+        // The same sword with more wear leaves no gap, one without ends it as it is written.
+        sword(true);
+        assertTrue(ctx.hand().surelyKnockback());
+        sword(false);
+        assertFalse(ctx.hand().surelyKnockback());
+        sword(true);
+        assertFalse(ctx.hand().surelyKnockback());
+        answerAll();
+        assertTrue(ctx.hand().surelyKnockback());
+        ctx.clientHeldItemChange(++now, 1);
+        assertFalse(ctx.hand().surelyKnockback());
+        ctx.clientHeldItemChange(++now, 0);
+        assertTrue(ctx.hand().surelyKnockback());
+    }
+
+    /** The slot the server gave it is the client's once its {@code C09} says so: it reports it before it attacks. */
+    @Test
+    void theSlotOfAKnockbackItemIsTheLastOneReported() {
+        held(0);
+        sword(true);
+        answerAll();
+        ctx.serverHeldItemChange(++now, 1);
+        transaction();
+        assertTrue(ctx.hand().surelyKnockback());
+        answerAll();
+        ctx.clientHeldItemChange(++now, 1);
+        assertFalse(ctx.hand().surelyKnockback());
+    }
+
+    /** A click, a drop, a respawn, another window: the client may have moved or lost the stack itself. */
+    @Test
+    void aKnockbackItemTheClientMayHaveMovedIsNotKnown() {
+        Runnable[] moves = {() -> ctx.clientWindowClick(++now, 0, HOTBAR, 0, 0),
+                () -> ctx.clientDigging(++now, ConnectionEvents.DIG_DROP_ITEM), () -> ctx.serverRespawn(++now),
+                () -> ctx.serverSetSlot(++now, 5, 40), () -> ctx.serverWindowItems(++now, 5),
+                () -> ctx.serverWindowItems(++now, 0)};
+        for (Runnable move : moves) {
+            held(0);
+            sword(true);
+            answerAll();
+            assertTrue(ctx.hand().surelyKnockback());
+            move.run();
+            assertFalse(ctx.hand().surelyKnockback());
+            transaction();
+            answerAll();
+            assertFalse(ctx.hand().surelyKnockback());
+        }
+        ctx.serverSlotKnockback(++now, HOTBAR);
+        ctx.serverWindowItems(now, 0);
+        transaction();
+        answerAll();
+        assertTrue(ctx.hand().surelyKnockback());
+    }
+
     /**
      * The client's own switch was on its way when the server wrote its S09: the client reports the server's slot after
      * that switch, and its key takes it back in the same tick (physics oracle, stone with items, seed 161).

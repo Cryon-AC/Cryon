@@ -455,6 +455,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverSlotKnockback(long nanos, int slot) {
+        record(TraceFormat.SERVER_SLOT_KNOCKBACK, nanos).i8(slot).end();
+    }
+
+    @Override
     public void serverViaAttackSpeed(long nanos, float speed) {
         record(TraceFormat.SERVER_VIA_ATTACK_SPEED, nanos).f32(speed).end();
     }

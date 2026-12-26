@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
 import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -41,6 +42,9 @@ final class SprintFacts {
     private boolean attacked;
     private boolean firstCharged;
     private boolean unclearHit;
+    // This tick's attacks as they arrived: with an item that surely has Knockback, any other.
+    private boolean knockbackHit;
+    private boolean otherHit;
 
     SprintFacts(GivenState given) {
         this.given = given;
@@ -52,6 +56,11 @@ final class SprintFacts {
 
     void flagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
         echoes.onFlagPacket(cause, target, player.latency().sentSequence());
+        if (cause == PlayerContext.FlagCause.ATTACK) {
+            boolean knockback = player.hand().surelyKnockback() && !player.gameMode().possibly(GameModeTracker.CREATIVE);
+            knockbackHit |= knockback;
+            otherHit |= !knockback;
+        }
     }
 
     void attack(AttackResult attack) {
@@ -76,13 +85,18 @@ final class SprintFacts {
      * lands, which it always does on another player's entity ({@code EntityOtherPlayerMP.attackEntityFrom}) and never
      * on a mob's. The hit is made before the move and before the tick's own sprint report, so with the sprint of the
      * tick before, unless the server's echo of the flags may have stopped that unseen ({@link SprintEchoes}). 1.9+:
-     * only with a charge above 0.9, which an attack earlier in the tick resets.
+     * only with a charge above 0.9, which an attack earlier in the tick resets. An item with Knockback has a level of its
+     * own: every hit slows, sprinting or not and at any charge, up to 1.20.6 (1.21 asks the server for its knockback). In
+     * creative the client fills its slots itself.
      */
     boolean surelySlowed(PlayerContext player, int protocol, long acked, int ghosts) {
         boolean modern = Protocols.newerThan18(protocol);
-        boolean slowed = playerHits > 0 && !unclearHit && lastSprint && (!modern || firstCharged && ghosts == 0)
-                && given.surelyNotWeak() && !maybeStopEcho(player, acked);
+        boolean sprintHit = lastSprint && (!modern || firstCharged) && !maybeStopEcho(player, acked);
+        boolean slowed = playerHits > 0 && !unclearHit && (!modern || ghosts == 0) && given.surelyNotWeak()
+                && (sprintHit || knockbackHit && !otherHit && protocol < Protocols.V1_21);
         playerHits = 0;
+        knockbackHit = false;
+        otherHit = false;
         attacked = false;
         firstCharged = false;
         unclearHit = false;
