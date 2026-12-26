@@ -11,13 +11,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TickDueTest {
 
     private static final long MS = 1_000_000L;
+    private static final long PING = 40 * MS;
 
     private final TickDue due = new TickDue();
 
     /** Tick {@code n} of a client whose clock began at 0: it arrives {@code lateMs} after its turn. */
     private void tick(int n, double lateMs) {
         double at = n * 50 + lateMs;
-        due.onAnswer((long) ((at - 1) * MS));
+        due.onAnswer((long) ((at - 1) * MS), PING);
         due.onTick((long) (at * MS), true, false);
     }
 
@@ -53,6 +54,24 @@ class TickDueTest {
         assertEquals(Stamps.NEVER, due.dueNanos(), "ticks that were not sent");
     }
 
+    /** An upload that starts while a 1.9+ client stands still keeps every tick after it waiting, and the answers too. */
+    @Test
+    void aClockLostWhileTheLineFillsWaitsForAFastAnswer() {
+        for (int n = 1; n <= 100; n++) {
+            tick(n, 20);
+        }
+        long at = 6_000 * MS;
+        due.onTick(at, false, false);
+        for (int n = 1; n <= 100; n++) {
+            due.onAnswer(at + (n * 50 - 1) * MS, PING + 130 * MS);
+            due.onTick(at + n * 50 * MS, true, false);
+            assertEquals(Stamps.NEVER, due.dueNanos(), "nothing shows how long the ticks wait");
+        }
+        due.onAnswer(at + 5_049 * MS, PING);
+        due.onTick(at + 5_050 * MS, true, false);
+        assertTrue(due.dueNanos() != Stamps.NEVER);
+    }
+
     /** Two ticks in every frame of 100 ms: the second is in time by the server's clock and late by the client's. */
     @Test
     void aFrameWithTwoTicksDoesNotShowTheClock() {
@@ -62,7 +81,7 @@ class TickDueTest {
         }
         for (; n <= 120; n += 2) {
             double frame = (n + 1) * 50 + 20 + 15; // both run in a frame that began 15 ms late
-            due.onAnswer((long) ((frame - 1) * MS));
+            due.onAnswer((long) ((frame - 1) * MS), PING);
             due.onTick((long) (frame * MS), true, false);
             due.onTick((long) ((frame + 1) * MS), true, false);
             assertEquals(19, errorMs(n + 1), 1.5);

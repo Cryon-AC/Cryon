@@ -42,6 +42,7 @@ final class StartSearch {
     boolean run(BlockStates world, BlockStates w, ClientTick t) {
         begin(world, t);
         search.begin(t, from);
+        search.leftOut.begin(t, from, blocks.learning());
         dig.touched = 0;
         dig.groups = 0;
         dig.shared = 0;
@@ -125,10 +126,13 @@ final class StartSearch {
 
     /** Every input from {@link InputSearch#start}, and from what else it may be while none lands. */
     private void searchStart(BlockStates w, ClientTick t) {
+        if (search.leftOut.open() && search.start.box.slips() != 0) {
+            search.leftOut.fail();
+        }
         for (int f = 0; f < (t.eitherFlight() ? 2 : 1); f++) {
             search.start.flying = search.flyFirst == (f == 0);
             search.trigFrom = 0;
-            search.trigTo = 1;
+            search.trigTo = search.leftOut.open() ? 2 : 1;
             boolean here = search.search(w, t, from.options);
             landed |= here;
             if (!here && search.bestScore > Margins.EPSILON
@@ -155,13 +159,13 @@ final class StartSearch {
             // An idle tick between two teleport answers: the last one cleared its move, not the sprint or the pose.
             landed = idle.afterHiddenTick(w, t, from.options);
         }
-        boolean eitherWeb = !landed && (from.webUnsure || from.fuzzy && (client.resetUnsure
+        boolean eitherWeb = !landed && (from.webUnsure && !chosen.end.uncertain || from.fuzzy && (client.resetUnsure
                 || client.posSlack > 0.0D && search.start.inside.webNear(w, client.posSlack + Margins.LANDED)));
         if (eitherWeb) {
             // The start is only known to within the slack and a cobweb is that near: the client's own position may
             // have been in it or out of it (Entity.isInWeb comes from where the last move ended). A teleport keeps
             // the cobweb of the move before it, wherever that ended. The last move may also have ended in a cobweb
-            // the client may not have had.
+            // the client may not have had: no use where the closest input met an unknown block, which proves nothing.
             boolean web = search.start.inWeb;
             search.start.inWeb = !web;
             searchFlights(w, t);

@@ -217,6 +217,10 @@ final class TickReader {
                 t.noJudge = true;
             }
         }
+        t.besideVehicle = !t.unknown && !t.exact && !Double.isNaN(lastX) && !world.alone(
+                lastX - PlayerPhysics.HALF_WIDTH - VEHICLE_REACH, lastY - VEHICLE_CONTACT,
+                lastZ - PlayerPhysics.HALF_WIDTH - VEHICLE_REACH, lastX + PlayerPhysics.HALF_WIDTH + VEHICLE_REACH,
+                lastY + PlayerPhysics.HEIGHT + VEHICLE_CONTACT, lastZ + PlayerPhysics.HALF_WIDTH + VEHICLE_REACH);
         if (t.exact) {
             lastX = t.x;
             lastY = t.y;

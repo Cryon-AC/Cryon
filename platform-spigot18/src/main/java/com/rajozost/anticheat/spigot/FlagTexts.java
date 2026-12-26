@@ -53,13 +53,17 @@ final class FlagTexts {
     }
 
     Text of(Violation v) {
-        if (v.check == CheckType.PREDICTION_A) {
-            Text kind = texts.get("PredictionA." + kind(v.detail));
+        return of(v.check, v.detail);
+    }
+
+    Text of(CheckType check, String detail) {
+        if (check == CheckType.PREDICTION_A) {
+            Text kind = texts.get("PredictionA." + kind(detail));
             if (kind != null) {
                 return kind;
             }
         }
-        return texts.get(v.check.id());
+        return texts.get(check.id());
     }
 
     /** PredictionA's evidence starts with the kind of miss ("Slow, off ..."), or with the input rule ("NoStop: ..."). */

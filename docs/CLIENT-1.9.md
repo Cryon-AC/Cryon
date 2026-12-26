@@ -31,7 +31,6 @@ Reach, Hitbox and Misplace only flagged. Requires more testing with real 1.9+ cl
 - The CPS cap counts the clicks of a span without a flying packet for themselves, never together with the second before.
 - Nothing acts before a proxy has named the client's version (at most a few seconds after the join), nor on a modern
   server (`docs/design/multi-server-version.md`).
-- KillAuraH and CriticalsC are not judged.
 
 ## Sources
 
@@ -406,7 +405,7 @@ knockback moves the client past the threshold in the tick it takes it, so a refu
 still a miss.
 
 From 2026-12-22 the input rules (`docs/checks/input-rules.md`), GroundSpoofA/B and PhaseA-D
-judge 1.9+ too (below); KillAuraH still reads 1.8.9 rules the branches do not have.
+judge 1.9+ too (below), and from 2026-12-26 KillAuraH, by the keys PredictionA proves (`docs/checks/killaura.md`).
 
 Setbacks (#370): the checks that set a 1.8 client back do the same to 1.9+ clients. What differs:
 - The blocks a client holds were only followed on a real server for a session with `WallChecks` (1.8), so PredictionA,
@@ -1341,8 +1340,7 @@ Measured: `docs/checks/antifireball.md`.
 
 ## Known gaps
 
-- CriticalsC does not judge 1.9+ (a fall's length is only known in ticks proven adjacent). Small steps from
-  1.18.2 on are PredictionA's, by the movement.
+- Small steps from 1.18.2 on are PredictionA's, by the movement.
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerB judges such a client only over ticks a free fall or the size of the move proves adjacent.
 - KnockbackDelayD for 1.9-1.21.1 judges only windows in free flight (knockbacks, jumps) and only after about 100
   reference windows from the fight's jumps; the first tick after the answer is not judged.

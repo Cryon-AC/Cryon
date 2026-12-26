@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
+import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
 import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
@@ -122,6 +123,13 @@ public final class ModernMovementSimulation {
      * back, a double click that collects the food, the off hand, a middle click without effect.
      */
     public boolean screens;
+    /** Hits a player every half second it does not sprint (a sprint hit would slow it), for the checks of a fight. */
+    public boolean fights;
+    /** A silent aura: the sent yaw walks away from the camera's by a Gaussian of this many degrees a tick, and jumps. */
+    public double auraTurn;
+    /** With {@link #auraTurn}: Movement fix, the keys nearest to where the camera's would walk. */
+    public boolean moveFix;
+    private float auraOffset;
     /** With {@link #itemUse}: ViaVersion on the server gives the client sword blocks ({@code SwordBlocking} bits). */
     public int swordBlocks = SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM;
     /** Ticks that ended with an item in use, uses sent, and uses the flag byte stopped or started. */
@@ -345,7 +353,7 @@ public final class ModernMovementSimulation {
             sink.clientHeldItemChange(nanos, slot);
             sink.serverSelfFlags(nanos, -1);
         }
-        if (clicks) {
+        if (clicks || fights) {
             sink.serverSpawnPlayer(nanos, TARGET, 15 * 32, 32, 15 * 32);
         }
         ModernBlocks w = new ModernBlocks().of(arena, protocol, via);
@@ -568,6 +576,18 @@ public final class ModernMovementSimulation {
                 jump = true;
                 sprintKey = true;
             }
+            // The attack comes before the tick: what slows it is the sprint of the tick before.
+            boolean hits = fights && ticks % 10 == 0 && !prevSprint;
+            if (auraTurn > 0.0D) {
+                float turn = (float) (cr.nextGaussian() * (cr.nextInt(12) == 0 ? 120.0D : auraTurn));
+                auraOffset += turn;
+                yaw += turn;
+                if (moveFix && (forward != 0 || strafe != 0)) {
+                    int keys = MovementSimulation.nearestKeys(MoveFixTracker.keyAngle(forward, strafe) - auraOffset);
+                    forward = keys / 3 - 1;
+                    strafe = keys % 3 - 1;
+                }
+            }
             boolean fed = food > 6;
             if (!fed) {
                 hungryTicks++;
@@ -716,6 +736,10 @@ public final class ModernMovementSimulation {
             }
             minorLast = client.collidedHorizontally
                     && minor(yaw, strafe, forward, client.x - bx, client.z - bz);
+            if (moveFix) {
+                forward = keptForward;
+                strafe = keptStrafe;
+            }
             if (resetNow) {
                 // Only now: the wall is minor or not by the keys of the move it took.
                 forward = keptForward;
@@ -750,6 +774,10 @@ public final class ModernMovementSimulation {
                     sink.clientDigging(at, ConnectionEvents.DIG_RELEASE_USE_ITEM);
                 }
                 sentItem = item;
+            }
+            if (hits) {
+                sink.clientAttack(at, TARGET);
+                sink.clientSwing(at);
             }
             // LocalPlayer.tick/sendPosition: the shift key and the sprint, then the movement packet.
             if (shiftFirst) {

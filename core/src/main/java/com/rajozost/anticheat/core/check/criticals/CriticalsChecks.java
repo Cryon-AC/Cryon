@@ -3,18 +3,14 @@ package com.rajozost.anticheat.core.check.criticals;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
-import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
-import com.rajozost.anticheat.core.latency.FreezeDip;
-import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.TickGaps;
 
-import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
@@ -25,36 +21,10 @@ import java.util.function.Supplier;
 public final class CriticalsChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.TransactionListener, AttackListener {
 
-    static final double TICK_MS = 50.0D;
+    private static final double TICK_MS = FallTimer.TICK_MS;
     static final int ATTACK_WINDOW_TICKS = 8;
-    /** CriticalsC: the last falls and ground stretches whose medians are compared. */
-    static final int PHASES = 10;
-    /** CriticalsC: falls the line's noise is read from, the oldest dropped. */
-    static final int NOISE_PHASES = 40;
-    /** CriticalsC: with fewer falls than this, the ways up of the last jumps are read too. */
-    static final int NOISE_LEAST = 16;
-    /** CriticalsC: the share of a jittery line's falls that lie one deviation or more below real time. */
-    static final double NOISE_SHARE = 0.16D;
-    /** CriticalsC: how many times one fall's noise the median of {@link #PHASES} must be off: about five deviations. */
-    static final double NOISE_FACTOR = 2.0D;
-    /** Fewest ticks in a phase for CriticalsC: shorter ones are mostly clock quantization. */
-    static final int MIN_PHASE_TICKS = 5;
-    /** A jump is about 12 ticks; longer air phases are falls, not criticals. */
-    static final int MAX_AIR_TICKS = 40;
-    /** Ground stretches longer than this are cut: the end is what matters, right before the next jump. */
-    static final int MAX_GROUND_TICKS = 40;
     /** Ticks after an attack that still count as combat for CriticalsC. */
     static final int COMBAT_TICKS = 40;
-    /** Most clock progress credited per tick of a phase, so one stall moves a phase but not the median. */
-    static final double MAX_RATIO = 3.0D;
-    /** A jump falls for about 6 ticks plus the landing tick; shorter falls are mostly clock quantization. */
-    static final int MIN_FALL_TICKS = 4;
-    private static final long NO_FALL = Long.MIN_VALUE;
-    private static final long NO_CLOCK = Long.MIN_VALUE;
-    /** The clock moves in steps of one transaction (one per server tick), so it may be short by up to one step. */
-    static final long CLOCK_STEP_NANOS = 50_000_000L;
-    /** Fewest ground stretches before their median replaces real time (1.0) as the baseline. */
-    static final int MIN_GROUND_PHASES = 3;
     /** CriticalsD: least time (ms) between an attack and its tick's flying packet that is a split. */
     static final double SPLIT_MS = 25.0D;
     /** CriticalsD: least time (ms) an answer stands alone, a tick after the last flying packet, that is silent. */
@@ -82,9 +52,6 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     static final double MOST_AIR_RATE = 0.45D;
     /** CriticalsD: fewest held ticks in the air: at a ground share near 0 the deviations say nothing of three or four. */
     static final int MIN_AIR_HELD_D = 6;
-    private static final int C = 0;
-    private static final int D = 1;
-    private static final CheckType[] TYPES = {CheckType.CRITICALS_C, CheckType.CRITICALS_D};
     private static final long MS = 1_000_000L;
 
     private long tick;
@@ -121,45 +88,11 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     private double maxHeldRatio = Double.NaN;
     private final TickGaps gaps = new TickGaps();
 
-    // C.
-    private boolean clockStarted;
-    private boolean wasOnGround = true;
-    private long phaseStartClock;
-    private long phaseStartNanos;
-    private int phaseTicks;
-    private boolean phaseAttacked;
-    private boolean phaseUsable;
-    private final double[] sorted = new double[NOISE_PHASES];
-    private final double[] air = new double[NOISE_PHASES];
-    private int airCount;
-    private int airNext;
-    private final double[] rises = new double[NOISE_LEAST - PHASES];
-    private int riseCount;
-    private int riseNext;
-    private final double[] ground = new double[PHASES];
-    private int groundCount;
-    private int groundNext;
-    private long airPhases;
-    /** The value of {@link #airPhases} when CriticalsC last failed one. */
-    private long lastJudgedFall;
-    private double lastAirMedian = Double.NaN;
-    private double maxExcess = Double.NaN;
-    private boolean hasLastY;
-    private double lastY;
-    private long lastClock;
-    private long lastNanos;
-    private long fallStartNanos;
-    private long fallStartClock = NO_FALL;
-    private int fallTicks;
-    private double lastGroundMedian = Double.NaN;
-    private final FallFrames frames = new FallFrames();
-    /** What vanilla's timer loses after a freeze, and the longest tick (ms) it explains in this phase and its fall. */
-    private final FreezeDip dip = new FreezeDip(FreezeDip.HELD_NANOS);
-    private double phaseTickMs = TICK_MS;
-    private double fallTickMs = TICK_MS;
+    private final SubCheck lagCriticals = sub(CheckType.CRITICALS_D);
+    private final FallTimer timer = new FallTimer(sub(CheckType.CRITICALS_C));
 
     public CriticalsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, TYPES);
+        super(config, sink, CheckType.CRITICALS_C, CheckType.CRITICALS_D);
     }
 
     @Override
@@ -192,8 +125,9 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
                 judgeEvidence(player);
             }
         }
-        if (!Protocols.newerThan18(player.protocol())) {
-            timer(player, nanos, attacked);
+        if (!skips || !player.tickStatusOnly()) {
+            timer.onTick(player, nanos, attacked, tick - lastAttackTick <= COMBAT_TICKS,
+                    !skips || player.spans().skippedBeforeTick() == 0);
         }
     }
 
@@ -252,7 +186,7 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         if (unsure || previous == Long.MIN_VALUE || !(adjacent || likely && !falling)) {
             return;
         }
-        double margin = settings(CheckType.CRITICALS_D).margin;
+        double margin = lagCriticals.settings().margin;
         boolean judged = false;
         boolean split = false;
         boolean silent = false;
@@ -326,7 +260,7 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
             return;
         }
         if (evidenceTick - lastJudgedAttack <= ATTACK_WINDOW_TICKS && !counted) {
-            judge(player, D, 2.0D, 1.0D, evidence);
+            lagCriticals.failWeighted(player, 2.0D, 1.0D, evidence);
             counted = true;
         }
         evidence = null;
@@ -337,209 +271,24 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         lastJudgedAttack = tick;
         counted = evidence != null;
         if (counted) {
-            judge(player, D, 2.0D, 1.0D, evidence);
+            lagCriticals.failWeighted(player, 2.0D, 1.0D, evidence);
             evidence = null;
         } else {
-            decay(D);
+            lagCriticals.pass();
         }
-    }
-
-    // ---- C -----------------------------------------------------------------------------------------------------
-
-    private void timer(PlayerContext player, long nanos, boolean attacked) {
-        LatencyTracker latency = player.latency();
-        boolean onGround = player.self().onGround();
-        if (latency.ackedSequence() == 0) {
-            return;
-        }
-        long clock = latency.lastAckNanos() - latency.lastRttNanos();
-        boolean usable = player.pendingTeleports() == 0
-                && !player.riding().possiblyRiding(player.selfEntityId(), latency.ackedSequence());
-        SelfState self = player.self();
-        boolean descending = self.positionExact() && hasLastY && self.y() < lastY;
-        if (self.positionExact()) {
-            lastY = self.y();
-            hasLastY = true;
-        }
-        long previousClock = lastClock;
-        long previousNanos = lastNanos;
-        lastClock = clock;
-        lastNanos = nanos;
-        double step = clockStarted ? (nanos - previousNanos) / 1e6D : TICK_MS;
-        frames.tick(step);
-        if (step * MS > FreezeDip.GAP_NANOS) {
-            dip.froze(nanos, nanos - previousNanos);
-        }
-        if (!clockStarted) {
-            clockStarted = true;
-            startPhase(clock, nanos, onGround);
-            return;
-        }
-        if (onGround != wasOnGround) {
-            frames.late(step);
-            endPhase(player, clock, nanos);
-            startPhase(clock, nanos, onGround);
-            return;
-        }
-        if (!onGround && descending && fallTicks == 0) {
-            // The fall starts after the previous tick (the top of the jump): only the way down is measured.
-            fallStartClock = previousClock;
-            fallStartNanos = previousNanos;
-            fallTickMs = longestTick(previousNanos);
-            frames.fallStarts(fallTickMs);
-        }
-        if (!onGround && fallStartClock != NO_FALL) {
-            fallTicks++;
-            frames.late(step);
-        }
-        phaseTicks++;
-        phaseAttacked |= attacked;
-        phaseUsable &= usable;
-        if (onGround && phaseTicks > MAX_GROUND_TICKS) {
-            // Keep only the ground ticks right before the next jump.
-            startPhase(clock, nanos, true);
-        }
-    }
-
-    /** The longest a tick of a client without a timer takes (ms): 50, and up to a quarter more after a freeze. */
-    private double longestTick(long nanos) {
-        return TICK_MS / (1.0D - dip.share(nanos));
-    }
-
-    private void startPhase(long clock, long nanos, boolean onGround) {
-        wasOnGround = onGround;
-        phaseStartClock = clock;
-        phaseStartNanos = nanos;
-        phaseTickMs = longestTick(nanos);
-        phaseTicks = 0;
-        phaseAttacked = false;
-        phaseUsable = true;
-        fallStartClock = NO_FALL;
-        fallTicks = 0;
-    }
-
-    private void endPhase(PlayerContext player, long clock, long nanos) {
-        // The phase ends with this tick: its ticks are the ones since the start, this one included.
-        int ticks = phaseTicks + 1;
-        boolean combat = phaseAttacked || tick - lastAttackTick <= COMBAT_TICKS;
-        if (!phaseUsable || !combat || ticks < MIN_PHASE_TICKS) {
-            return;
-        }
-        double ratio = slowness(clock - phaseStartClock, nanos - phaseStartNanos, ticks, phaseTickMs);
-        if (wasOnGround) {
-            ground[groundNext] = ratio;
-            groundNext = (groundNext + 1) % PHASES;
-            groundCount = Math.min(PHASES, groundCount + 1);
-            return;
-        }
-        // The way down: from the top of the jump to the landing tick, which is one more tick.
-        int falling = fallTicks + 1;
-        if (ticks > MAX_AIR_TICKS || !phaseAttacked || fallStartClock == NO_FALL || falling < MIN_FALL_TICKS) {
-            return;
-        }
-        if (ticks > falling) {
-            rises[riseNext] = slowness(fallStartClock - phaseStartClock, fallStartNanos - phaseStartNanos,
-                    ticks - falling, phaseTickMs);
-            riseNext = (riseNext + 1) % rises.length;
-            riseCount = Math.min(rises.length, riseCount + 1);
-        }
-        ratio = slowness(clock - fallStartClock, nanos - fallStartNanos, falling, fallTickMs);
-        if (ratio > 1.0D && frames.explainFall()) {
-            // Ticks on time that waited for the client's next frame look like this too.
-            ratio = 1.0D;
-        }
-        air[airNext] = ratio;
-        airNext = (airNext + 1) % NOISE_PHASES;
-        airCount = Math.min(NOISE_PHASES, airCount + 1);
-        airPhases++;
-        if (airCount < PHASES) {
-            return;
-        }
-        double airMedian = median(air, airNext, PHASES);
-        double groundMedian = groundCount >= MIN_GROUND_PHASES ? median(ground, groundNext, groundCount) : 1.0D;
-        lastAirMedian = airMedian;
-        lastGroundMedian = groundMedian;
-        CheckSettings s = settings(CheckType.CRITICALS_C);
-        double excess = Math.min(airMedian - 1.0D, airMedian - groundMedian);
-        maxExcess = Double.isNaN(maxExcess) ? excess : Math.max(maxExcess, excess);
-        double least = excess < s.margin ? s.margin : Math.max(s.margin, NOISE_FACTOR * noise());
-        if (excess >= least || excess >= s.margin && airPhases - lastJudgedFall >= PHASES) {
-            lastJudgedFall = airPhases;
-            double weight = 1.0D + Math.min(1.0D, Math.max(0.0D, excess - least) / Math.max(0.05D, s.margin));
-            judge(player, C, weight, excess * 100.0D, String.format(
-                    "ticks on the way down %.0f%% slower (median of %d jumps), ground %.0f%%",
-                    (airMedian - 1.0D) * 100.0D, PHASES, (groundMedian - 1.0D) * 100.0D));
-        } else if (excess < s.margin) {
-            decay(C);
-        }
-    }
-
-    /**
-     * Arrival time, capped by the clock lower bound plus one transaction step. Arrival times are exact but follow
-     * uplink holds and clumps; the clock is not affected by those, but moves in steps of one transaction and jumps
-     * ahead when the server writes an extra transaction after a burst (a hit), which legit falls with attacks hit
-     * often. A slow timer stretches both, network effects rarely both at once. Up to {@code tickMs} a tick is real time:
-     * vanilla's own timer after a freeze.
-     */
-    private static double slowness(long clockNanos, long arrivalNanos, int ticks, double tickMs) {
-        double ms = Math.min(clockNanos + CLOCK_STEP_NANOS, arrivalNanos) / 1e6;
-        double ratio = ms / (ticks * TICK_MS);
-        if (ratio > 1.0D) {
-            ratio = Math.max(1.0D, ms / (ticks * tickMs));
-        }
-        return Math.min(MAX_RATIO, Math.max(0.0D, ratio));
-    }
-
-    /**
-     * How much the line's jitter moves one fall (share of its time). A fall of 6 ticks is timed by its first and last
-     * packet, so 20 ms of jitter moves it by 7 %. It makes as many falls faster than real time as slower, so the falls
-     * below real time measure it. A timer that catches up in some falls makes those too: what this noise explains still
-     * fails, once per {@link #PHASES} falls.
-     */
-    private double noise() {
-        int count = airCount;
-        System.arraycopy(air, 0, sorted, 0, count);
-        for (int i = 1; i <= riseCount && count < NOISE_LEAST; i++) {
-            sorted[count++] = rises[(riseNext - i + rises.length) % rises.length];
-        }
-        Arrays.sort(sorted, 0, count);
-        return Math.max(0.0D, 1.0D - sorted[(int) (NOISE_SHARE * count)]);
-    }
-
-    /** The median of the last {@code count} values of a ring whose next slot is {@code next}. */
-    private double median(double[] ring, int next, int count) {
-        for (int i = 0; i < count; i++) {
-            sorted[i] = ring[(next - 1 - i + ring.length) % ring.length];
-        }
-        Arrays.sort(sorted, 0, count);
-        return count % 2 == 1 ? sorted[count / 2] : (sorted[count / 2 - 1] + sorted[count / 2]) / 2.0D;
-    }
-
-    // ---- buffers -----------------------------------------------------------------------------------------------
-
-    private void decay(int i) {
-        checks[i].pass(settings(TYPES[i]));
-    }
-
-    private void judge(PlayerContext player, int i, double weight, double magnitude, String detail) {
-        CheckSettings s = settings(TYPES[i]);
-        if (!s.enabled) {
-            return;
-        }
-        checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
     }
 
     /** Air phases with an attack measured by CriticalsC. */
     public long airPhases() {
-        return airPhases;
+        return timer.falls();
     }
 
-    /** Latest median slowness of air phases (1.0 = real time), NaN before {@link #PHASES} were measured. */
+    /** Latest median slowness of air phases (1.0 = real time), NaN before the first were judged. */
     public double airMedian() {
-        return lastAirMedian;
+        return timer.airMedian();
     }
 
     public double groundMedian() {
-        return lastGroundMedian;
+        return timer.groundMedian();
     }
 }

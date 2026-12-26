@@ -1,6 +1,8 @@
 package com.rajozost.anticheat.core.blocks;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
 import org.junit.jupiter.api.Test;
@@ -125,5 +127,23 @@ class WorldBlocksTest {
             world.harvest(t);
         }
         assertEquals(0, world.sections());
+    }
+
+    @Test
+    void theCopyStaysWhileAPlayerWaitsForItsChunk() {
+        WorldBlocks world = server.copy(0);
+        server.loaded = false;
+        int t = 1;
+        for (; t <= 200; t++) {
+            // Teleported far away: the server loads the chunk when the client answers, at a high ping much later.
+            world.harvest(t);
+            world.near(3000, 64, 5);
+        }
+        assertEquals(0, world.sections());
+        assertFalse(world.left(), "its client's blocks are read from this copy");
+        for (; t <= 400; t++) {
+            world.harvest(t);
+        }
+        assertTrue(world.left());
     }
 }

@@ -459,6 +459,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void clientSwing(long nanos) {
         clientPackets++;
         if (fightsOnDead(nanos)) {
+            clicks.ignoredSwing();
             return;
         }
         boolean ofAttack = clicks.swing();
@@ -623,7 +624,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             listeners.onTransactionAnomaly(anomaly, actionId, nanos);
         }
         if (latency.ackedSequence() != ackedBefore) {
-            socket.onAnswer(nanos);
+            socket.onAnswer(nanos, latency.lastRttNanos());
             attacks.held.onAnswer(latency.lastRttNanos(), nanos, !skipsTicks());
             listeners.onTransactionAck(latency.ackedSequence(), latency.lastRttNanos(), nanos);
         }

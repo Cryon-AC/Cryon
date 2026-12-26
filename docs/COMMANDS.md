@@ -26,7 +26,7 @@ and `cryon.report` (default: operators). The names from before the rename (`anti
 | `/cryon info <player>` | Live check statistics. |
 | `/cryon debug <player>` | Toggle live combat diagnostic output. |
 | `/cryon trace <player>` | Toggle a trace; offline players can be armed for their next join. |
-| `/cryon lookup <player> [entries]` | Stored flag history, including offline players. |
+| `/cryon lookup <player> [page]` | The player's flags with date and time, newest first, also for offline players. Flags of the same kind within 5 minutes of each other share a line (the newest 100 lines are kept); the mouse over it shows the explanation and the evidence, over the name the totals. The console prints both. |
 | `/cryon profile <player>` | Long-term combat profile. |
 | `/cryon alts <player>` | Informational account similarity, not a ban verdict. Alias: `alt`. |
 | `/cryon replays [player]` or `/cryon replays keep <nr>` | List or retain a replay. Alias: `replay`. |

@@ -30,13 +30,13 @@ final class FallFrames {
     private final double[] steps = new double[FRAME_TICKS];
     private int stepNext;
     /** What a tick of this fall takes on time (ms). */
-    private double tickMs = CriticalsChecks.TICK_MS;
+    private double tickMs = FallTimer.TICK_MS;
     /** How late the fall's last tick came against the least late one before it, and the most it was (ms). */
     private double late;
     private double rise;
 
     FallFrames() {
-        Arrays.fill(steps, CriticalsChecks.TICK_MS);
+        Arrays.fill(steps, FallTimer.TICK_MS);
     }
 
     /** Every tick, {@code step} ms after the one before it. */

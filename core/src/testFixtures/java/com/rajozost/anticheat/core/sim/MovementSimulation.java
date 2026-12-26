@@ -1640,7 +1640,7 @@ public final class MovementSimulation {
     }
 
     /** The keys (forward and strafe, -1 to 1, as {@code (forward + 1) * 3 + strafe + 1}) nearest to an angle. */
-    private static int nearestKeys(double angle) {
+    static int nearestKeys(double angle) {
         int nearest = 0;
         double best = Double.MAX_VALUE;
         for (int keys = 0; keys < 9; keys++) {

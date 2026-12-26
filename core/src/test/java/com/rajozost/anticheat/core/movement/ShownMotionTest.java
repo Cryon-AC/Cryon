@@ -19,17 +19,14 @@ class ShownMotionTest {
     private final ClientTick t = new ClientTick();
 
     @Test
-    void theThirdPositionAfterAStopIsJudgedStrictly() {
+    void theFirstPositionAfterAStopIsJudgedStrictly() {
         stop();
-        tick(1, false);
-        assertFalse(predictor.strict());
-        tick(1, false);
-        assertFalse(predictor.strict());
-        assertTrue(predictor.judged());
-        assertTrue(predictor.tolerance() < 0.041D, "0.03 and the loose margin, was 0.18: " + predictor.tolerance());
-        tick(1, false);
-        assertTrue(predictor.strict());
-        assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+        for (int i = 0; i < 3; i++) {
+            tick(1, false);
+            assertTrue(predictor.strict(), "tick " + i);
+            assertTrue(predictor.judged());
+            assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+        }
     }
 
     @Test

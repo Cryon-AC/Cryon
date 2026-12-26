@@ -1,19 +1,20 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.rajozost.anticheat.core.history.PlayerHistory;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-/** {@code /ac lookup <player>}: the stored violation history. */
+/** {@code /cryon lookup <player> [page]}: the stored flags, also for offline players. */
 final class LookupCommand {
-
-    private static final int DEFAULT_ENTRIES = 10;
 
     private final CheckService checks;
     private final SessionRegistry sessions;
@@ -25,29 +26,28 @@ final class LookupCommand {
         this.info = info;
     }
 
-    /** {@code /ac lookup <player> [entries]}: the stored history, also for offline players. */
     void lookup(CommandSender sender, String[] args) {
         if (args.length < 2) {
-            sender.sendMessage(ChatColor.WHITE + "/cryon lookup <player> [number of latest, 1-" + PlayerHistory.RECENT + "]");
+            sender.sendMessage(ChatColor.WHITE + "/cryon lookup <player> [page]");
             return;
         }
         if (!checks.history().enabled()) {
             sender.sendMessage(ChatColor.RED + "History is disabled (history.enabled in config.yml).");
             return;
         }
-        int entries = DEFAULT_ENTRIES;
+        int page = 1;
         if (args.length >= 3) {
             try {
-                entries = Math.max(1, Math.min(PlayerHistory.RECENT, Integer.parseInt(args[2])));
+                page = Integer.parseInt(args[2]);
             } catch (NumberFormatException e) {
-                sender.sendMessage(ChatColor.RED + "The count must be a number.");
+                sender.sendMessage(ChatColor.RED + "The page must be a number.");
                 return;
             }
         }
         String query = args[1];
         // An online player's current name finds the history even if it was stored under an older name.
         Player online = Bukkit.getPlayerExact(query);
-        int shown = entries;
+        int wanted = page;
         UUID self = sender instanceof Player ? ((Player) sender).getUniqueId() : null;
         Consumer<PlayerHistory> done = h -> {
             CommandSender to = self == null ? sender : Bukkit.getPlayer(self);
@@ -59,23 +59,33 @@ final class LookupCommand {
                         + ChatColor.WHITE + ".");
                 return;
             }
-            Player onlineNow = Bukkit.getPlayer(h.player);
-            List<String> lines = HistoryText.lookup(h, shown, onlineNow != null);
-            if (onlineNow != null) {
-                Session live = sessions.get(onlineNow.getUniqueId());
-                lines.add(1, info.ratingLine(h.player));
-                if (live != null) {
-                    lines.add(2, InfoCommand.linkLine(live.context().latency()));
-                }
-            }
-            for (String line : lines) {
-                to.sendMessage(line);
-            }
+            show(to, h, wanted);
         };
         if (online != null) {
             checks.history().find(online.getUniqueId(), done);
         } else {
             checks.history().find(query, done);
+        }
+    }
+
+    private void show(CommandSender to, PlayerHistory h, int page) {
+        boolean online = Bukkit.getPlayer(h.player) != null;
+        List<String> live = new ArrayList<>(2);
+        if (online) {
+            live.add(info.ratingLine(h.player));
+            Session session = sessions.get(h.player);
+            if (session != null) {
+                live.add(InfoCommand.linkLine(session.context().latency()));
+            }
+        }
+        // Without a connection PacketEvents knows (the console), the hover texts are written out.
+        User user = to instanceof Player ? PacketEvents.getAPI().getPlayerManager().getUser(to) : null;
+        for (HistoryText.Line line : HistoryText.page(h, checks.history().texts(), page, online, live)) {
+            if (user == null) {
+                to.sendMessage(line.plain.split("\n"));
+            } else {
+                user.sendMessage(line.component);
+            }
         }
     }
 }

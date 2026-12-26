@@ -31,6 +31,7 @@ public final class HistoryService {
     private static final long PURGE_HOURS = 6L;
 
     private final Plugin plugin;
+    private final FlagTexts texts;
     private final HistoryStore store;
     /** Long-term combat profiles of every player ({@code profiles.dat}), owned by the history thread. */
     private final ProfileStore profiles;
@@ -42,8 +43,9 @@ public final class HistoryService {
     private volatile long retentionMillis = TimeUnit.DAYS.toMillis(30);
     private volatile List<String> names = Collections.emptyList();
 
-    HistoryService(Plugin plugin) {
+    HistoryService(Plugin plugin, FlagTexts texts) {
         this.plugin = plugin;
+        this.texts = texts;
         this.io = new Background(plugin, "Cryon-history", "History");
         this.store = new HistoryStore(new File(plugin.getDataFolder(), "history"));
         this.profiles = new ProfileStore(new File(plugin.getDataFolder(), "profiles.dat"));
@@ -84,6 +86,10 @@ public final class HistoryService {
         this.retentionMillis = TimeUnit.DAYS.toMillis(Math.max(1, retentionDays));
     }
 
+    FlagTexts texts() {
+        return texts;
+    }
+
     public boolean enabled() {
         return enabled;
     }
@@ -94,7 +100,7 @@ public final class HistoryService {
             long now = System.currentTimeMillis();
             io.run(() -> {
                 pending.decrementAndGet();
-                store.record(v, now, note, rating);
+                store.record(v, now, note, rating, texts.of(v).title);
             });
         } else if (enabled) {
             pending.decrementAndGet();

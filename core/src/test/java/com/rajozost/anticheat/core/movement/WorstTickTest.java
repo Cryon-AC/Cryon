@@ -211,7 +211,8 @@ class WorstTickTest {
         return "judged " + p.judged() + " offset " + p.offset() + " tolerance " + p.tolerance() + " ties "
                 + p.velocityTies() + " used " + p.usedVelocity() + p.usedCandidate() + " kept " + p.keptStarts()
                 + " broken " + p.broken() + p.wallFree()
-                + " ground " + (p.groundOffset() < 1.0E-9D ? 0.0D : Math.min(p.groundOffset(), 0.05D))
+                // An input held at an edge of an unknown block says nothing when played: a cut one is proved out of reach.
+                + " ground " + (!p.judged() ? 0.0D : p.groundOffset() < 1.0E-9D ? 0.0D : Math.min(p.groundOffset(), 0.05D))
                 + " share " + p.knockbackFound() + " at " + s.x + " " + s.y + " " + s.z + " motion " + s.motionX + " " + s.motionY + " " + s.motionZ + " " + s.onGround;
     }
 

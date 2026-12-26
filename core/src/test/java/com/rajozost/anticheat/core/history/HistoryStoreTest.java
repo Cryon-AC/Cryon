@@ -68,9 +68,9 @@ class HistoryStoreTest {
     void keepsCheatRatingAndNote() throws IOException {
         HistoryStore store = new HistoryStore(dir);
         store.load(new ArrayList<>());
-        store.record(reach(1, false, 0.21), 1000L, "high, stable, 40%", 40);
-        store.record(reach(2, true, 0.47), 2000L, "high, stable, 91%", 91);
-        store.record(reach(3, false, 0.01), 3000L, "border, lagging now, 88%", 88);
+        store.record(reach(1, false, 0.21), 1000L, "high, stable, 40%", 40, null);
+        store.record(reach(2, true, 0.47), 2000L, "high, stable, 91%", 91, null);
+        store.record(reach(3, false, 0.01), 3000L, "border, lagging now, 88%", 88, null);
         store.flush(3000L, 0L);
         HistoryStore restarted = new HistoryStore(dir);
         restarted.load(new ArrayList<>());
@@ -160,5 +160,36 @@ class HistoryStoreTest {
         HistoryStore store = new HistoryStore(dir);
         assertEquals(0, store.load(problems));
         assertEquals(1, problems.size());
+    }
+
+    @Test
+    void flagsOfOneKindInAFightShareAnEntry() throws IOException {
+        HistoryStore store = new HistoryStore(dir);
+        store.load(new ArrayList<>());
+        long gap = PlayerHistory.SAME_FIGHT_MILLIS;
+        store.record(reach(1, false, 0.1), 1000L, null, 5, "Reach");
+        store.record(reach(2, false, 0.1), 2000L, null, 5, "Fly");
+        for (int i = 0; i < 3 * PlayerHistory.RECENT; i++) {
+            store.record(reach(3 + i, i == 0, 0.1), 3000L + i, null, 5, "Reach");
+        }
+        long last = 3000L + 3 * PlayerHistory.RECENT - 1;
+        store.record(reach(900, false, 0.1), last + gap + 1, null, 5, "Reach");
+        store.recordBan(ALICE, "Alice", "x", last + gap + 2);
+        store.record(reach(901, false, 0.1), last + gap + 3, null, 5, "Reach");
+        store.flush(last, 0L);
+
+        HistoryStore restarted = new HistoryStore(dir);
+        restarted.load(new ArrayList<>());
+        List<PlayerHistory.Entry> recent = restarted.find("Alice").recent();
+        assertEquals(5, recent.size());
+        assertEquals(901, recent.get(0).count);
+        assertTrue(recent.get(1).ban());
+        assertEquals(1, recent.get(2).times);
+        PlayerHistory.Entry fight = recent.get(3);
+        assertEquals(3 * PlayerHistory.RECENT + 1, fight.times);
+        assertEquals(1000L, fight.firstMillis);
+        assertEquals(last, fight.millis);
+        assertTrue(fight.confirmed, "one of them was");
+        assertEquals(2, recent.get(4).count);
     }
 }

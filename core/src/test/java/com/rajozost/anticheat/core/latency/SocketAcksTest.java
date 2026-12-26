@@ -43,7 +43,7 @@ class SocketAcksTest {
     void aLegacyClientsMarginHoldsItsRoundTrip() {
         for (int i = 1; i <= 60; i++) {
             long at = i * 50 * MS;
-            acks.onAnswer(at - MS);
+            acks.onAnswer(at - MS, 40 * MS);
             acks.onTick(at, true, true);
         }
         assertFalse(acks.seesHolds(), "no sample");

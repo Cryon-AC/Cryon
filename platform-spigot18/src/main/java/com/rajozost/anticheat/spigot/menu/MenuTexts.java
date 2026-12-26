@@ -3,17 +3,12 @@ package com.rajozost.anticheat.spigot.menu;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 
-/** What each Anti-ESP switch is called and does, and a rule's text with how 1.9+ clients are judged. */
+/** What each Anti-ESP switch is called and does, and a rule's text. */
 final class MenuTexts {
 
+    /** A 1.9+ client (ViaVersion) is judged by the rule's version branch ({@code CheckRegistry.attachVia}). */
     static String ruleText(CheckType type) {
-        return type.text() + " " + viaText(type);
-    }
-
-    /** How a 1.9+ client (ViaVersion) is judged by this rule: its version branch ({@code CheckRegistry.attachVia}). */
-    static String viaText(CheckType type) {
-        return type == CheckType.CRITICALS_C || type == CheckType.KILLAURA_H ? "1.9+ clients: not judged."
-                : "1.9+ clients: judged with their version's rules.";
+        return type.text() + " 1.9+ clients: judged with their version's rules.";
     }
 
     static String shieldName(ShieldOption option) {

@@ -70,7 +70,7 @@ class FlagTextsTest {
     }
 
     private static String number(CheckType type, String detail) {
-        return FlagNumber.of(violation(type, detail), 1.04D);
+        return FlagNumber.of(type, detail, 1.04D);
     }
 
     @Test

@@ -288,6 +288,7 @@ class StandingStartTest {
                     if (i % 100 == 50) {
                         motion = 1.6D;
                     }
+                    motion = Math.abs(motion) < (Protocols.newerThan18(client[0]) ? 0.003D : 0.005D) ? 0.0D : motion;
                     double move = Math.max(-y, Math.min(motion, top - y));
                     boolean blocked = move != motion;
                     boolean ground = blocked && motion < 0.0D;

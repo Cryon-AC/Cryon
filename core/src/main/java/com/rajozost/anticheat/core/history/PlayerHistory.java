@@ -12,20 +12,24 @@ import java.util.UUID;
 
 /**
  * Everything one player was flagged for across sessions: totals per check and the most recent {@link #RECENT}
- * failed attacks (plus bans). Bounded: one stat per check ID and a fixed ring of entries. Not thread-safe; owned by
+ * entries (flags, those of one kind in a fight together, and bans). Bounded: one stat per check ID and a fixed ring of entries. Not thread-safe; owned by
  * {@link HistoryStore}'s thread, which hands other threads a {@link #copy()}.
  */
 public final class PlayerHistory {
 
     /** Recent entries kept per player. */
-    public static final int RECENT = 50;
+    public static final int RECENT = 100;
+    /** Flags of one kind share an entry until none came for this long. */
+    public static final long SAME_FIGHT_MILLIS = 5 * 60_000L;
     /** Pseudo check ID of a ban entry. */
     public static final String BAN = "BAN";
     static final int MAGIC = 0x41434849; // "ACHI"
-    static final int VERSION = 2;
+    static final int VERSION = 3;
+    /** Up to version 2 every flag had its own entry. */
+    static final int VERSION_SINGLE = 2;
     /** Version 1 files (no cheat rating) are still read. */
     static final int VERSION_NO_RATING = 1;
-    private static final int DETAIL_MAX = 128;
+    private static final int DETAIL_MAX = 256;
 
     /** Totals of one check for this player. */
     public static final class CheckStat {
@@ -48,9 +52,13 @@ public final class PlayerHistory {
         }
     }
 
-    /** One failed attack or ban. Immutable. */
+    /** Failed attacks of one kind, with the newest one's evidence, or a ban. Immutable. */
     public static final class Entry {
+        /** When the newest and the first of its flags came. */
         public final long millis;
+        public final long firstMillis;
+        /** How many flags it stands for. */
+        public final int times;
         public final String check;
         public final int count;
         public final boolean confirmed;
@@ -59,9 +67,15 @@ public final class PlayerHistory {
         /** Round trip in ms, or -1 if unknown. */
         public final int pingMs;
         public final String detail;
+        /** What staff read it as; null for one read from a file, which takes no more flags. */
+        final String kind;
 
-        Entry(long millis, String check, int count, boolean confirmed, double magnitude, int pingMs, String detail) {
+        Entry(long millis, long firstMillis, int times, String kind, String check, int count, boolean confirmed, double magnitude,
+              int pingMs, String detail) {
             this.millis = millis;
+            this.firstMillis = firstMillis;
+            this.times = times;
+            this.kind = kind;
             this.check = check;
             this.count = count;
             this.confirmed = confirmed;
@@ -98,9 +112,12 @@ public final class PlayerHistory {
         this.name = name;
     }
 
-    /** As above, with the cheat rating (percent) after this flag, or -1 if unknown. */
+    /**
+     * @param rating the cheat rating (percent) after this flag, or -1 if unknown
+     * @param kind   flags of the same kind in one fight share an entry; null for an entry of its own
+     */
     void record(long millis, String name, String check, int count, boolean confirmed, double magnitude, int pingMs,
-                String detail, int rating) {
+                String detail, int rating, String kind) {
         touch(millis, name);
         if (rating >= 0) {
             lastRating = rating;
@@ -123,13 +140,35 @@ public final class PlayerHistory {
         stat.maxCount = Math.max(stat.maxCount, count);
         stat.maxMagnitude = Math.max(stat.maxMagnitude, magnitude);
         stat.lastMillis = millis;
-        add(new Entry(millis, check, count, confirmed, magnitude, pingMs, clip(detail)));
+        Entry same = kind == null ? null : takeOut(kind, millis);
+        add(new Entry(millis, same == null ? millis : same.firstMillis, same == null ? 1 : same.times + 1, kind, check,
+                count, confirmed || same != null && same.confirmed, magnitude, pingMs, clip(detail)));
+    }
+
+    /** Removes and returns the entry of this kind in the fight going on, or null. Newest first, so the scan is short. */
+    private Entry takeOut(String kind, long millis) {
+        for (int i = 1; i <= size; i++) {
+            Entry e = recent[(head - i + RECENT) % RECENT];
+            if (e.ban() || millis - e.millis > SAME_FIGHT_MILLIS) {
+                return null;
+            }
+            if (kind.equals(e.kind)) {
+                for (int j = i; j > 1; j--) {
+                    recent[(head - j + RECENT) % RECENT] = recent[(head - j + 1 + RECENT) % RECENT];
+                }
+                head = (head - 1 + RECENT) % RECENT;
+                recent[head] = null;
+                size--;
+                return e;
+            }
+        }
+        return null;
     }
 
     void recordBan(long millis, String name, String reason) {
         touch(millis, name);
         bans++;
-        add(new Entry(millis, BAN, 0, true, 0.0D, -1, clip(reason)));
+        add(new Entry(millis, millis, 1, null, BAN, 0, true, 0.0D, -1, clip(reason)));
     }
 
     private void touch(long millis, String name) {
@@ -253,6 +292,8 @@ public final class PlayerHistory {
             out.writeFloat((float) e.magnitude);
             out.writeInt(e.pingMs);
             out.writeUTF(e.detail);
+            out.writeLong(e.firstMillis);
+            out.writeInt(e.times);
         }
         out.writeByte(peakRating);
         out.writeLong(peakRatingMillis);
@@ -278,7 +319,7 @@ public final class PlayerHistory {
             throw new IOException("not a history file");
         }
         int version = in.readUnsignedByte();
-        if (version != VERSION && version != VERSION_NO_RATING) {
+        if (version < VERSION_NO_RATING || version > VERSION) {
             throw new IOException("unknown history version " + version);
         }
         PlayerHistory h = new PlayerHistory(new UUID(in.readLong(), in.readLong()), in.readUTF());
@@ -307,14 +348,27 @@ public final class PlayerHistory {
         }
         int entries = in.readUnsignedShort();
         for (int i = 0; i < entries; i++) {
-            h.add(new Entry(in.readLong(), in.readUTF(), in.readInt(), in.readBoolean(), in.readFloat(), in.readInt(),
-                    in.readUTF()));
+            h.add(readEntry(in, version));
         }
-        if (version >= VERSION) {
+        if (version > VERSION_NO_RATING) {
             h.peakRating = in.readUnsignedByte();
             h.peakRatingMillis = in.readLong();
             h.lastRating = in.readUnsignedByte();
         }
         return h;
+    }
+
+    private static Entry readEntry(DataInputStream in, int version) throws IOException {
+        long millis = in.readLong();
+        String check = in.readUTF();
+        int count = in.readInt();
+        boolean confirmed = in.readBoolean();
+        double magnitude = in.readFloat();
+        int pingMs = in.readInt();
+        String detail = in.readUTF();
+        boolean single = version <= VERSION_SINGLE;
+        long firstMillis = single ? millis : in.readLong();
+        int times = single ? 1 : in.readInt();
+        return new Entry(millis, firstMillis, times, null, check, count, confirmed, magnitude, pingMs, detail);
     }
 }

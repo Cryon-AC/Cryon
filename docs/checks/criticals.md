@@ -1,7 +1,7 @@
 # Criticals: CriticalsC, CriticalsD
 
-Code: `core/.../check/criticals/CriticalsChecks` (tick, attack and transaction listener), `FallFrames` (the client's
-frame rate, CriticalsC).
+Code: `core/.../check/criticals/CriticalsChecks` (tick, attack and transaction listener, CriticalsD), `FallTimer`
+(CriticalsC) and `FallFrames` (the client's frame rate).
 [1.7 clients via ViaRewind](../CLIENT-1.7.md) use the same position send rule as 1.8.9.
 New checks only send alerts and write to `violations.log`.
 
@@ -220,7 +220,11 @@ The critical is still the 1.8 server's: in the air with a fall above 0, both fro
 1.9+ client's own rule (charge above 0.9, not sprinting) only draws particles, so the attack charge plays no part. What
 changes is what a vanilla client of the release sends (`docs/CLIENT-1.9.md`).
 
-- **C**: not judged. A fall of a client that skips ticks has no exact length, and its timer is TimerA-C's.
+- **C** (from 2026-12-26): as for 1.8.9 where every tick ends with a packet. A client that skips idle ticks (up to
+  1.21.1, or without ViaVersion's tick end) can leave out only the top of a jump: after a tick that fell 0.07 or more the
+  next one falls at least as far or lands, so its packet is always sent. When the tick before the first one down may be
+  missing, the fall is measured from that first one instead, a tick shorter. Ground stretches, ways up and the frame rate
+  come only from ticks proven adjacent, and ViaVersion's idle filler is no tick. The margin is the same.
 - **D**: the same frame order (answers at the start of a frame, clicks before the tick's movement). An attack's
   movement packet may belong to a later tick after a skipped one, and an answer may be followed by skipped ticks: a tick
   on the way down is judged only where it is proven adjacent to the one before (`TickGaps`, a fall), and ViaVersion's idle
@@ -231,6 +235,17 @@ Measured: `ModernCriticalsTest` (1.9, 1.12.2, 1.18.1, 1.18.2, 1.20.4, 1.21.1 and
 idle packets, 1.21.4 also with the tick end): legit fights with idle spells at 0 and 3 % loss, 10 seeds: 0 failures of
 D; movement held for 100-300 ms while falling is confirmed by it on every release. Real trace (`ViaTraceTest`, a 1.21.9+
 reach client): 0 failures.
+
+C there: falls slowed to 0.95x, 0.8x and 0.5x are confirmed on every release. Legit fights of 1.9, 1.18.2 and 1.21.4 with
+the tick end, the last judged as 1.8.9 is, 400 of each a line, failed / confirmed:
+
+| Loss | 1.9 | 1.18.2 | 1.21.4, tick end |
+|---|---|---|---|
+| 0.5 % | 0 / 0 | 0 / 0 | 0 / 0 |
+| 1 % | 4 / 2 | 4 / 3 | 3 / 2 |
+| 3 % | 97 / 35 | 99 / 32 | 106 / 37 |
+
+So a line that loses packets costs a skipping client no more than one that sends every tick. C only alerts.
 
 ## TimerA / TimerB overlap
 

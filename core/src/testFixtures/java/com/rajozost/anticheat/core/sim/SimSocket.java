@@ -21,6 +21,11 @@ public final class SimSocket {
 
     /** Linux waits 40 ms, Windows 40 to 200. */
     public long delayedAckMs = 40;
+    /**
+     * The worst line for a rule that takes an acknowledgement for the game's: each packet is acknowledged at once, and
+     * nothing on the way up loses or holds that (a router that sends bare acknowledgements before what waits in it).
+     */
+    public boolean acksPass;
     /** {@code SocketSampler}: an answer this late is looked for, this often. */
     public long lateMs = 20;
     public long everyMs = 25;
@@ -79,7 +84,9 @@ public final class SimSocket {
     /** A packet the server wrote at {@code written} reached the client's machine. */
     void clientReceived(long t, long written, long lineOpen) {
         received = Math.max(received, written);
-        if (++unacknowledged >= 2) {
+        if (acksPass) {
+            acks.add(new long[]{t + Math.round(up.baseMs), received});
+        } else if (++unacknowledged >= 2) {
             acknowledge(t, lineOpen);
         } else {
             ackDue = t + delayedAckMs;

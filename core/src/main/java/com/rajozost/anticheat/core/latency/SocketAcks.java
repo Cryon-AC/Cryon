@@ -69,8 +69,8 @@ public final class SocketAcks {
     }
 
     /** An answer to an own transaction arrived. */
-    public void onAnswer(long nanos) {
-        ticks.onAnswer(nanos);
+    public void onAnswer(long nanos, long roundTrip) {
+        ticks.onAnswer(nanos, roundTrip);
     }
 
     /** A tick's flying packet arrived: see {@link TickDue#onTick}. */

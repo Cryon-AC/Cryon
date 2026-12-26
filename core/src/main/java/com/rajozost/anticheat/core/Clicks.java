@@ -63,6 +63,9 @@ public final class Clicks {
     private boolean translatorWindowOpen;
     private boolean swingDropThisTick;
     private boolean swingDropInTick;
+    /** An arm swing that is not counted ({@link #ignoredSwing}): this tick, and the one that ended. */
+    private boolean swingIgnoredThisTick;
+    private boolean swingIgnoredInTick;
 
     Clicks(PlayerContext player, ContextListeners listeners, AttackQueue attacks, DigState digs) {
         this.player = player;
@@ -160,6 +163,11 @@ public final class Clicks {
         return ofAttack;
     }
 
+    /** A {@code C0A} that is not counted: the server had killed the player, whose ticks may not come any more. */
+    void ignoredSwing() {
+        swingIgnoredThisTick = true;
+    }
+
     /** Counts the {@code C0A} just taken by {@link #swing} as a click, unless something else swung. */
     void countSwing(boolean ofAttack, long nanos) {
         long packet = player.clientPackets();
@@ -247,6 +255,8 @@ public final class Clicks {
         swungInTick = swungThisTick;
         swingDropInTick = swingDropThisTick;
         swingDropThisTick = translatorWindowOpen;
+        swingIgnoredInTick = swingIgnoredThisTick;
+        swingIgnoredThisTick = false;
         // Not at an answer: it may come after the actions of an idle tick, and the span goes on.
         swungThisTick = false;
     }
@@ -333,10 +343,11 @@ public final class Clicks {
     /**
      * Valid during {@link PlayerEvents.TickListener} callbacks: ViaVersion may have dropped an arm swing of the tick
      * that just ended, because a window the server opened was open in its view
-     * ({@link Protocols#swingDroppedInWindow}).
+     * ({@link Protocols#swingDroppedInWindow}), or one was not counted ({@link #ignoredSwing}).
      */
     public boolean swingMayBeDroppedInTick() {
-        return swingDropInTick && player.modernSelf() == null && Protocols.swingDroppedInWindow(player.protocol());
+        return swingIgnoredInTick
+                || swingDropInTick && player.modernSelf() == null && Protocols.swingDroppedInWindow(player.protocol());
     }
 
     /**
@@ -344,6 +355,7 @@ public final class Clicks {
      * ({@link #swingMayBeDroppedInTick}).
      */
     public boolean swingMayBeDropped() {
-        return swingDropThisTick && player.modernSelf() == null && Protocols.swingDroppedInWindow(player.protocol());
+        return swingIgnoredThisTick
+                || swingDropThisTick && player.modernSelf() == null && Protocols.swingDroppedInWindow(player.protocol());
     }
 }

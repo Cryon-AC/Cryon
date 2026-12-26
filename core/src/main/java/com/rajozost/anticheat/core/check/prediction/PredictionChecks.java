@@ -107,8 +107,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     private volatile int protocol = Protocols.V1_8;
     /** What is known of the ViaVersion that translates for a 1.9+ client ({@link ModernBlocks#VIA_JOINS}, ...). */
     private volatile int via;
-    /** A check that does not run (the 1.8.9-only checks for a 1.9+ client). */
-    private static final CheckSettings OFF = new CheckSettings(false, false, 10.0D, 0.0D, 0.0D);
     /** Network thread: translator idle packets since the last tick of a client that skips idle ticks. */
     private int fillers;
     private int lastSneakChanges;
@@ -536,10 +534,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         CheckSettings groundB = config.get().get(CheckType.GROUNDSPOOF_B);
         boolean ground = groundA.enabled || groundB.enabled;
         CheckSettings fix = config.get().get(CheckType.KILLAURA_H);
-        if (modern) {
-            // The fight's move fix reads 1.8.9 rules the version branches do not have yet.
-            fix = OFF;
-        }
         if (setback.held && !setback.taken) {
             // Ticks that arrived since the last drain move the target on before this drain's ticks take their
             // velocities off the queue (a burst): the ghost applies each one when the client got it.

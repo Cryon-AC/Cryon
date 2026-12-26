@@ -22,12 +22,19 @@ final class TickDue {
     private static final long MS = 1_000_000L;
     private static final long TICK_NANOS = 50L * MS;
     private static final long WORK_WINDOW_NANOS = 1_500L * MS;
-    /** The clock is read from the last ticks that show it: 1.5 s when all do, longer for a client that falls behind. */
-    private static final int WINDOW_TICKS = 30;
+    /**
+     * The clock is read from the last ticks that show it: 20 s when all do, longer for a client that falls behind. While
+     * an upload fills the player's line every tick waits in it, for seconds, and a router may still send the bare
+     * acknowledgements past them. The clock itself does not move in that time.
+     */
+    private static final int WINDOW_TICKS = 400;
     /** Nothing is known before this many of them. */
     static final int MIN_TICKS = 40;
     /** Farther behind its clock the client may lose ticks (vanilla: over ten in a frame), and then its clock moves. */
     static final long MAX_BEHIND_NANOS = 250L * MS;
+    /** Answers this much slower than before the clock was lost: a line that now keeps the ticks waiting, too. */
+    private static final long SLOWER_NANOS = 25L * MS;
+    private static final long ROUND_TRIPS_NANOS = 20_000L * MS;
     /** The most the work before a flying packet is taken for. */
     private static final long MAX_WORK_NANOS = TICK_NANOS;
     static final long MIN_MARGIN_NANOS = 15L * MS;
@@ -46,6 +53,9 @@ final class TickDue {
     private final MinWindow offsets = new MinWindow(WINDOW_TICKS);
     /** From an answer to the next flying packet: at least the work a tick does before it sends one. */
     private final MinWindow work = new MinWindow(WORK_WINDOW_NANOS);
+    private final MinWindow roundTrips = new MinWindow(ROUND_TRIPS_NANOS);
+    /** The fastest answer before the clock was lost, or -1: ticks show the new one once an answer is as fast again. */
+    private long fastBefore = -1L;
     private long ticks;
     /** The ticks in {@link #offsets} so far. */
     private int shown;
@@ -59,9 +69,13 @@ final class TickDue {
     private boolean legacy;
     private long due = Stamps.NEVER;
 
-    void onAnswer(long nanos) {
+    void onAnswer(long nanos, long roundTrip) {
         lastAnswer = nanos;
         answered = true;
+        roundTrips.add(nanos, roundTrip);
+        if (roundTrip <= fastBefore + SLOWER_NANOS) {
+            fastBefore = -1L;
+        }
     }
 
     /**
@@ -71,7 +85,7 @@ final class TickDue {
     void onTick(long nanos, boolean next, boolean legacy) {
         this.legacy = legacy;
         if (!next) {
-            restart();
+            restart(nanos);
         }
         ticks++;
         long offset = nanos - ticks * TICK_NANOS;
@@ -86,12 +100,16 @@ final class TickDue {
         answered = false;
         long late = Math.max(0L, offset - offsets.min(shown));
         usuallyLate += (Math.min(late, MAX_BEHIND_NANOS) - usuallyLate) * LATE_WEIGHT;
-        due = shown < MIN_TICKS || late > MAX_BEHIND_NANOS
+        due = shown < MIN_TICKS || fastBefore >= 0L || late > MAX_BEHIND_NANOS
                 || usuallyLate > (legacy ? MAX_GATHERED_LATE_NANOS : MAX_LATE_NANOS) ? Stamps.NEVER
                 : nanos - late - Math.min(MAX_WORK_NANOS, work.min(nanos));
     }
 
-    private void restart() {
+    private void restart(long nanos) {
+        long fast = roundTrips.min(nanos);
+        if (fastBefore < 0L && fast > 0L) {
+            fastBefore = fast;
+        }
         ticks = 0;
         shown = 0;
         offsets.restart(WINDOW_TICKS);
