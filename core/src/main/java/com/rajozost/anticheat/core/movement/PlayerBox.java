@@ -85,6 +85,23 @@ final class PlayerBox {
         return (exactX || slipX ? 1 : 0) | (exactZ || slipZ ? 2 : 0);
     }
 
+    /**
+     * The client may have moved along the axes since a teleport built the box ({@link #exactX}), and come back: against
+     * a face it is past it as the teleport left it, or its own move ended on it.
+     */
+    void unsure() {
+        slipX |= exactX;
+        slipZ |= exactZ;
+        exactX = false;
+        exactZ = false;
+    }
+
+    /** No face is near the box. */
+    void clear() {
+        slipX = false;
+        slipZ = false;
+    }
+
     /** Whether a move of {@code d} that clipped the box to {@code edge} may have rounded past it. */
     static boolean slipped(double d, double edge) {
         return Math.abs(edge) > TOUCH && Math.getExponent(d) >= Math.getExponent(edge);

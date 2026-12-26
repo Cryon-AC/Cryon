@@ -8,6 +8,8 @@ import com.rajozost.anticheat.core.version.Protocols;
 final class LeftOutFollower {
 
     private static final double DRAG = TickFollower.DRAG;
+    /** A face this near the box is one it touches: a teleport's box may be an ulp past it. */
+    private static final double ROUNDING = 1.0E-6D;
 
     private final DigView dig;
     private final EitherBlocks blocks;
@@ -46,6 +48,10 @@ final class LeftOutFollower {
             shown(w, t, startSlack, unsure);
         } else {
             hidden(w, t, startSlack, unsure);
+        }
+        PlayerPhysics end = client.state;
+        if (end.box.overlaps() != 0 && !end.walls.sweepFree(w, end.x, end.y, end.z, ROUNDING)) {
+            end.box.unsure();
         }
     }
 

@@ -279,6 +279,14 @@ final class TickFollower {
         // (and slows the walk by the speed): not known unless the tick before was followed as well.
         boolean bounce = search.trial.bounced && client.settle <= 1 && !pinned;
         client.state.copyFrom(search.trial);
+        if (!verdict.strict && !pinned && client.stood(w, t)) {
+            client.state.motionX = 0.0D;
+            client.state.motionZ = 0.0D;
+            client.state.box.clear();
+            client.settle = Margins.SETTLED;
+            client.motionSlack = 0.0D;
+            return;
+        }
         boolean shown = client.settle < Margins.SETTLED && verdict.offset <= verdict.tolerance && !mayFly
                 && !from.mixedBlocks && dig.touched == 0
                 && movedFreely(w, t);
