@@ -48,6 +48,8 @@ so hours are an extrapolation.
 | legit-lag75-alfa-02 | 80 ms | 5.0 | 0.53 | 11 | 0 |
 | legit-lag75-delta002-02 | 105 ms | 6.2 | 0.97 | 6 | 0 |
 
+(2026-12-26: nobody knows whether an autoclicker was on in `keepsprint-slinky-trace6`; its row proves nothing.)
+
 AutoClickerG confirms the steadiest hand about 160 times an hour, I the fastest about three times. Both checks are log and
 alert only; whether real hands do it needs the long traces below. No margin was loosened for it: no legit trace fails.
 

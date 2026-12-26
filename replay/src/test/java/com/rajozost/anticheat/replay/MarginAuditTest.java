@@ -157,7 +157,7 @@ class MarginAuditTest {
                 List<Integer> judged = new ArrayList<>();
                 for (int i = 0; i < traces.size(); i++) {
                     String[] scope = traces.get(i).scope;
-                    if (scope == null || SimScenarios.inScope(t, scope)) {
+                    if ((scope == null || SimScenarios.inScope(t, scope)) && !def.get(i).unknownFor(t.id())) {
                         judged.add(i);
                     }
                 }
@@ -231,6 +231,9 @@ class MarginAuditTest {
         String id = t.id();
         for (int i = 0; i < res.size(); i++) {
             SimulatorTest.Result r = res.get(i);
+            if (r.unknownFor(id)) {
+                continue;
+            }
             int c = r.count(id);
             s.all += c;
             if (r.cheatFor(id)) {

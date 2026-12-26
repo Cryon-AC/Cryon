@@ -281,7 +281,8 @@ class GrimBenchmarkTest {
                     return;
                 }
                 String fam = family(v.check.family());
-                if (fam == null || CorpusTest.cheatFamily(expected, v.check)) {
+                if (fam == null || CorpusTest.cheatFamily(expected, v.check)
+                        || CorpusTest.unknownFamily(expected, v.check)) {
                     return;
                 }
                 r.oursCounts.merge(v.check.id(), 1, Integer::sum);
