@@ -357,6 +357,12 @@ detections, not false flags. That freed H (margin 3). D (`legit-sneak-ceiling-02
 stay until its clicking is known; with it marked too, D could go to about 0.74 (`legit-alfa-standing-downlink-lag`, 73)
 and I to 7. Hand traces at 11-16 CPS are still the missing reference for all of them.
 
+**Unknown clicks (2026-12-26).** Nobody knows whether an autoclicker was on in `keepsprint-slinky-trace1` to `trace6` and
+`legit-staircase-stack-1`/`-2`. They list `?AutoClicker`: what the AutoClicker family does there counts neither as a false
+flag nor as a detection (CorpusTest, SimulatorTest, the Grim benchmark, the margin audit), nor do the simulated fights with
+the clicks fitted to `trace6` (`HumanClicks.UNKNOWN`). Do not use them to tune an AutoClicker check. For every other
+family they are what they were.
+
 ## Red team
 
 What the clicker attacks in `RedTeam.java` changed here:
@@ -370,8 +376,9 @@ What the clicker attacks in `RedTeam.java` changed here:
   hesitations failed (Gaussian 140 ± 40 ms: 70 of 400 blocks, now 8 and never confirmed).
 - **Clicks around a dig (2026-12-22, #326).** Every swing within 6 ticks of any `C07` was left out, so a click on the
   ground or a sword block hid the clicks around it. A-H and J now count every left click (see "What counts as a click").
-  H asks for twice the blocks where a block has such a click, I does not count them, and G counts one as a gap twice as
-  long: `keepsprint-slinky-trace6`, `legit-staircase-stack-1` and crystal fights failed otherwise.
+  H asks for twice the blocks where a block has such a click, I does not count them (a button held on a block swings in
+  every tick), and G counts one as a gap twice as long. H's rule came from `keepsprint-slinky-trace6`, whose clicks are
+  unknown now (below): it stays until a trace of a known hand at that speed settles it.
 - **Short fights with long breaks (2026-12-22, #326).** Windows outlast a break of 30 s+, but a failure over a break needs
   a longer run, because a hand is rested in every fight. A shorter run neither fails nor passes:
 

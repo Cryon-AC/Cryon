@@ -1586,7 +1586,7 @@ final class SimScenarios {
             double fps = HUMAN_FPS[i % HUMAN_FPS.length];
             HumanClicks.Skill fitted = clicks;
             String name = "sim-legit-human-" + hand.trace.replaceFirst("^legit-", "");
-            s.add(human(name + suffix, humanKnown(name), "fitted hand of " + hand.trace
+            s.add(human(name + suffix, clickLabel(clicks), humanKnown(name), "fitted hand of " + hand.trace
                     + ", clicks of " + clicks.trace + ", " + (int) line[0] + " ms, jitter " + (int) line[1] + ", "
                     + (int) fps + " fps", 300 + i + offset, p -> {
                         p.human(hand, fitted);
@@ -1615,8 +1615,8 @@ final class SimScenarios {
         for (int i = 0; i < HumanClicks.CORPUS.length; i++) {
             HumanClicks.Skill clicks = HumanClicks.CORPUS[i];
             double[] line = HUMAN_LINES[i % HUMAN_LINES.length];
-            s.add(network("sim-legit-net-human-" + clicks.trace.replaceFirst("^legit-", "") + suffix, "legit", "-",
-                    "fitted clicks of " + clicks.trace + " for whole fights of 6-15 s, " + (int) line[0]
+            s.add(network("sim-legit-net-human-" + clicks.trace.replaceFirst("^legit-", "") + suffix, "legit",
+                    clickLabel(clicks), "fitted clicks of " + clicks.trace + " for whole fights of 6-15 s, " + (int) line[0]
                             + " ms, jitter " + (int) line[1], 330 + i + offset, c -> {
                         c.clicker = NetworkSimulation.Clicker.HUMAN;
                         c.humanClicks = clicks;
@@ -1681,9 +1681,14 @@ final class SimScenarios {
         });
     }
 
-    private static Scenario human(String name, String known, String notes, long seed,
+    /** The label's {@code expected} of a legit fight with these clicks ({@link HumanClicks#UNKNOWN}). */
+    private static String clickLabel(HumanClicks.Skill clicks) {
+        return clicks == HumanClicks.UNKNOWN ? "?AutoClicker" : "-";
+    }
+
+    private static Scenario human(String name, String expected, String known, String notes, long seed,
                                   Consumer<KillAuraSimulation.Profile> tweak) {
-        return new Scenario(name, "legit", "-", known, notes, HUMAN_SCOPE, sink -> {
+        return new Scenario(name, "legit", expected, known, notes, HUMAN_SCOPE, sink -> {
             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
             tweak.accept(p);
             new KillAuraSimulation(p, seed).run(sink);

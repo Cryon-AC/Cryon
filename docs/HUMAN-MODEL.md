@@ -35,6 +35,9 @@ Press times in ms; the client sends them at its next tick.
 | Bounce | a second press 15-40 ms after the first (two presses in one tick) | `doubleShare` |
 | Fatigue | the mean grows by `fatiguePer10s` per 10 s of clicking, recovers with 8 s while not clicking, and stops at `fatigueMax`: the most it grew while the fitted model clicked through the trace's own series, so longer sessions are not extrapolated | `fatiguePer10s`, `fatigueMax` |
 
+Nobody knows whether an autoclicker was on in `keepsprint-slinky-trace6` (2026-12-26): its clicks still fill the fights of
+the simulator, but prove nothing for or against an AutoClicker check (`HumanClicks.UNKNOWN`).
+
 `legit-drop4-alfa` is left out: its slow clicks come in fast pairs (a third of its intervals 0-2 ticks, the rest
 3-10), which one log-normal does not reproduce (total variation 0.30).
 

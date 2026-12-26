@@ -97,6 +97,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * raise violations in their expected checks, and fail no attack at all in a Reach/Hitbox check listed as {@code !ID}
  * (the hits must not be blamed on the wrong cheat). A legit trace listing {@code ~Family} was recorded with that
  * family's cheat on (an autoclicker in a legit fight): that family may fail it, every other may not. One listing
+ * {@code ?Family} is of no use for that family: nobody knows whether its cheat was on. One listing
  * {@code ?ID} is unclear for that check: it may fail the trace, but not confirm it. Only the timer traces used a
  * timer, so no other trace may fail a timer check. WallA and WallC (and the hit gate of server-side hit validation) replay only traces with blocks (from
  * 2026-11-17, {@link TraceBlockView}): legit ones may not fail or refuse a single attack. WallB
@@ -726,7 +727,7 @@ class CorpusTest {
             assertEquals(0, stalledHits[0], "a legit attack would have been cancelled while its answers stalled");
             assertEquals(0, wallGate[1] + wallGate[2], "the wall gate would have refused a legit hit");
             for (CheckType t : CheckType.values()) {
-                if (t.family().equals("Timer") || cheatFamily(expected, t)) {
+                if (t.family().equals("Timer") || cheatFamily(expected, t) || unknownFamily(expected, t)) {
                     continue;
                 }
                 if (mayFail(expected, t)) {
@@ -770,8 +771,20 @@ class CorpusTest {
      * otherwise legit fight), so that family may fail it and every other family may not.
      */
     static boolean cheatFamily(String expected, CheckType t) {
+        return lists(expected, '~', t.family());
+    }
+
+    /**
+     * {@code ?Family} in a legit or pending trace's expected column: nobody knows whether that family's cheat was on, so
+     * its flags there are neither false flags nor detections.
+     */
+    static boolean unknownFamily(String expected, CheckType t) {
+        return lists(expected, '?', t.family());
+    }
+
+    private static boolean lists(String expected, char mark, String family) {
         for (String id : expected.split(",")) {
-            if (id.length() == t.family().length() + 1 && id.charAt(0) == '~' && id.endsWith(t.family())) {
+            if (id.length() == family.length() + 1 && id.charAt(0) == mark && id.endsWith(family)) {
                 return true;
             }
         }

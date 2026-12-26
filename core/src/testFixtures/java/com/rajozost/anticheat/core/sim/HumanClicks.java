@@ -54,10 +54,10 @@ public final class HumanClicks {
     }
 
     /**
-     * The hand clickers of the legit corpus (traces recorded without an autoclicker; fitted 2026-12-22 to the tick
-     * intervals within click series and the rate over each third of the trace). Not here: legit-drop4-alfa, whose
-     * slow clicks come in fast pairs (a third of its intervals 0-2 ticks, the rest 3-10); one log-normal does not
-     * reproduce it (total variation 0.30).
+     * The hand clickers of the legit corpus (traces recorded without an autoclicker, but see {@link #UNKNOWN}; fitted
+     * 2026-12-22 to the tick intervals within click series and the rate over each third of the trace). Not here:
+     * legit-drop4-alfa, whose slow clicks come in fast pairs (a third of its intervals 0-2 ticks, the rest 3-10); one
+     * log-normal does not reproduce it (total variation 0.30).
      */
     public static final Skill[] CORPUS = {
             new Skill("velocity-LEGITCPS029", 68, 0.08, 0.02, 0.02, 200, 0.40, 0.70),
@@ -68,6 +68,12 @@ public final class HumanClicks {
             new Skill("legit-lag75-alfa-02", 80, 0.40, 0.04, 0.15, 200, 0.0, 0.0),
             new Skill("legit-lag75-delta002-02", 105, 0.12, 0.0, 0.15, 200, 0.0, 0.0),
     };
+
+    /**
+     * The one of whose trace nobody knows whether an autoclicker was on ({@code ?AutoClicker} in {@code corpus.tsv}): no
+     * evidence for or against an AutoClicker check.
+     */
+    public static final Skill UNKNOWN = CORPUS[2];
 
     private static final double RECOVERY_MS = 8000.0D;
 

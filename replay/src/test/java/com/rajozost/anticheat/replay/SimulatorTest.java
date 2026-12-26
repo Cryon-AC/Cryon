@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -33,7 +34,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * {@link CorpusTest#run} wires them, compared with the recorded flag counts in {@code simulator/baseline.tsv}.
  * <ul>
  *   <li>Legit and pending traces: a check raising more violations than the baseline is a new false flag, except in a
- *   family the trace was recorded with ({@code ~Family}, {@link CorpusTest#cheatFamily}).</li>
+ *   family the trace was recorded with ({@code ~Family}, {@link CorpusTest#cheatFamily}) or whose cheat may have been
+ *   on ({@code ?Family}, {@link CorpusTest#unknownFamily}).</li>
  *   <li>Cheat traces: a check that flagged in the baseline must still flag, with at least half as many violations
  *   (a lost or weakened detection); a synthetic cheat must raise its expected checks and never one marked {@code -ID} (another family's).</li>
  *   <li>A synthetic legit pattern may not raise a single violation in any check it models, except a documented
@@ -79,6 +81,12 @@ class SimulatorTest {
         boolean cheatFor(String id) {
             CheckType t = CheckType.byId(id);
             return label.equals("cheat") || t != null && CorpusTest.cheatFamily(expected, t);
+        }
+
+        /** Nobody knows whether this check's cheat was on ({@code ?Family}): its flags here prove nothing. */
+        boolean unknownFor(String id) {
+            CheckType t = CheckType.byId(id);
+            return t != null && CorpusTest.unknownFamily(expected, t);
         }
     }
 
@@ -150,13 +158,31 @@ class SimulatorTest {
         }
     }
 
+    @Test
+    void aFamilyNobodyKnowsAboutProvesNothing() {
+        for (boolean synthetic : new boolean[]{false, true}) {
+            Result r = new Result("trace", "legit", "?AutoClicker", "-", synthetic);
+            r.counts.put("AutoClickerH", 3);
+            List<String> failures = new ArrayList<>();
+            judge(r, new TreeMap<>(), failures);
+            assertTrue(failures.isEmpty(), failures.toString());
+            TreeMap<String, TreeMap<String, Integer>> main = new TreeMap<>();
+            main.put("trace", new TreeMap<>());
+            assertFalse(againstMain(Arrays.asList(r), main).get(0).startsWith("⚠️"));
+            r.counts.put("ReachA", 1);
+            judge(r, new TreeMap<>(), failures);
+            assertFalse(failures.isEmpty());
+            assertTrue(failures.stream().allMatch(f -> f.contains("ReachA")), failures.toString());
+        }
+    }
+
     /** One report row (trace, label, status, flags, change); adds any problem to {@code failures}. */
     private static String[] judge(Result r, TreeMap<String, Integer> base, List<String> failures) {
         List<String> problems = new ArrayList<>();
         if (r.synthetic) {
             if (r.label.equals("legit")) {
                 for (Map.Entry<String, Integer> e : r.counts.entrySet()) {
-                    if (!Arrays.asList(r.known.split(",")).contains(e.getKey())) {
+                    if (!Arrays.asList(r.known.split(",")).contains(e.getKey()) && !r.unknownFor(e.getKey())) {
                         problems.add("synthetic legit flagged " + e.getKey() + " " + e.getValue());
                     }
                 }
@@ -195,6 +221,9 @@ class SimulatorTest {
                 }
                 change.append(change.length() == 0 ? "" : " ").append(id).append(' ').append(was).append("→")
                         .append(now);
+                if (r.unknownFor(id)) {
+                    continue;
+                }
                 if (!r.cheatFor(id) && now > was) {
                     problems.add(id + " new false flag: " + was + " → " + now);
                 } else if (r.label.equals("cheat") && was > 0 && now == 0) {
@@ -282,7 +311,8 @@ class SimulatorTest {
                 }
                 change.append(change.length() == 0 ? "" : ", ").append(id).append(' ').append(was).append(" → ")
                         .append(now);
-                worse |= r.label.equals("cheat") ? was > 0 && now * 2 < was : now > was && !r.cheatFor(id);
+                worse |= !r.unknownFor(id)
+                        && (r.label.equals("cheat") ? was > 0 && now * 2 < was : now > was && !r.cheatFor(id));
             }
             if (change.length() > 0) {
                 out.add((worse ? "⚠️ " : "") + "`" + r.name + "` (" + r.label + "): " + change);

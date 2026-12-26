@@ -580,8 +580,7 @@ class AutoClickerChecksTest {
     @Test
     void humanFightsWithLongBreaksPass() {
         // The corpus' steadiest hands (HumanClicks) in 60 short fights 31-60 s apart, 5 sessions each.
-        for (HumanClicks.Skill skill : new HumanClicks.Skill[]{HumanClicks.CORPUS[0], HumanClicks.CORPUS[1],
-                HumanClicks.CORPUS[2]}) {
+        for (HumanClicks.Skill skill : new HumanClicks.Skill[]{HumanClicks.CORPUS[0], HumanClicks.CORPUS[1]}) {
             for (int seed = 1; seed <= 5; seed++) {
                 AutoClickerChecksTest session = new AutoClickerChecksTest();
                 session.humanFights(new HumanClicks(skill, new Random(seed)), new Random(seed), 60);
@@ -654,8 +653,8 @@ class AutoClickerChecksTest {
 
     @Test
     void blocksWithClicksOnTheGroundNeedTwiceTheRun() {
-        // AutoClickerH: main judged no block with a hidden click in it, and a steady hand reaches both its bounds in four
-        // or five of them (keepsprint-slinky-trace6).
+        // AutoClickerH: main judged no block with a hidden click in it. Five of them alike prove nothing yet: a legit trace
+        // has them (keepsprint-slinky-trace6), but nobody knows whether a hand clicked there.
         clickerOnTheGround(new Random(65), 5 * BoundRule.BLOCK + 1);
         assertTrue(checks.bound.longestRun >= 4, "bound " + checks.bound.longestRun);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
