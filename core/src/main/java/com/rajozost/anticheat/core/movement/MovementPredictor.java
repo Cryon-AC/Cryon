@@ -67,6 +67,7 @@ public final class MovementPredictor {
     /** Forgets the player (world change, respawn): the next exact position starts a new prediction. */
     public void forget() {
         client.known = false;
+        client.lost = false;
         height.forget();
         pistons.forget();
         client.altStartCount = 0;
@@ -184,6 +185,7 @@ public final class MovementPredictor {
             return;
         }
         client.resetUnsure = false;
+        client.sprintUnsure = false;
         if (t.reset) {
             teleports.teleport(dig, t);
         }
@@ -270,6 +272,7 @@ public final class MovementPredictor {
         }
         client.lastReportedGround = t.onGround;
         client.known = false;
+        client.lost = true;
         pistons.lose(world);
         client.altStartCount = 0;
         client.sinceVelocity = Integer.MAX_VALUE;

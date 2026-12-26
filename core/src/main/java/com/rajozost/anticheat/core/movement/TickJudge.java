@@ -45,9 +45,10 @@ final class TickJudge {
                 : Margins.EPSILON + Margins.LOOSE + (client.posSlack + client.motionSlack);
         if (t.velocity != 0 && from.fuzzy) {
             // From a start known to within the slack, every choice that ends within it may be the client's (two
-            // knockbacks in a cobweb, which keeps a quarter of either).
+            // knockbacks in a cobweb, which keeps a quarter of either). From a motion not known at all, any.
+            boolean any = client.motionSlack >= Margins.MAX_SLACK;
             for (int v = 0; v <= 1 + t.velAlts; v++) {
-                if (search.velScores[v] <= verdict.tolerance) {
+                if (any || search.velScores[v] <= verdict.tolerance) {
                     chosen.tieMask |= 1 << v;
                 }
             }

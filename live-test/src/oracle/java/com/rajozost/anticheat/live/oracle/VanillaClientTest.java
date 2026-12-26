@@ -95,6 +95,8 @@ class VanillaClientTest {
         final boolean hasBorder;
         ClientBorder border;
         int inside = ClientBorder.NOT_KNOWN;
+        /** No block is known ({@link #BLIND}). */
+        boolean blind;
         final double[] bounds = new double[8];
 
         World(PhysicsOracleTest.States states, int depthStrider, boolean hasBorder) {
@@ -105,7 +107,7 @@ class VanillaClientTest {
 
         @Override
         public int state(int x, int y, int z) {
-            return states.state(x, y, z);
+            return blind ? UNKNOWN : states.state(x, y, z);
         }
 
         @Override
@@ -214,7 +216,8 @@ class VanillaClientTest {
             ctx.addTickListener(phase);
             ctx.addTickListener((p, n) -> {
                 prediction.drain(world);
-                phase.drain((x, y, z, acked) -> BlockShapes.fullCube(world.state(x, y, z) >>> 4), world, false);
+                phase.drain((x, y, z, acked) -> !world.blind && BlockShapes.fullCube(world.state(x, y, z) >>> 4), world,
+                        false);
             });
 
             ctx.serverJoinGame(nanos, SELF);
@@ -416,11 +419,13 @@ class VanillaClientTest {
     static final int NO_SLOW = 512;
     /** Nor this: the client answers a setback and goes on from where it was. */
     static final int IGNORES = 1024;
+    /** No block is known for 1-8 ticks now and then, half the times with a setback meanwhile: what it knew is lost. */
+    static final int BLIND = 2048;
     private static final Map<Integer, List<Result>> EVENTS = new LinkedHashMap<>();
 
     private static String eventNames(int events) {
         String[] names = {"setback", "knockback", "explosion", "hits", "effects", "hunger", "jitter", "relative",
-            "items", "noslow", "ignores"};
+            "items", "noslow", "ignores", "blind"};
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < names.length; i++) {
             if ((events & 1 << i) != 0) {
@@ -436,7 +441,8 @@ class VanillaClientTest {
                 KNOCK | EXPLODE | EFFECTS | HUNGER | JITTER,
                 SETBACK | KNOCK | EXPLODE | HITS | EFFECTS | HUNGER | JITTER,
                 SETBACK | KNOCK | EXPLODE | JITTER | RELATIVE, ITEMS, HUNGER | ITEMS, HITS | JITTER | ITEMS,
-                SETBACK | KNOCK | EXPLODE | HITS | EFFECTS | HUNGER | JITTER | ITEMS};
+                SETBACK | KNOCK | EXPLODE | HITS | EFFECTS | HUNGER | JITTER | ITEMS, SETBACK | BLIND,
+                SETBACK | KNOCK | HITS | EFFECTS | JITTER | RELATIVE | BLIND};
         return Stream.of("stone", "ice", "room", "terrain", "terrain-sneak", "shapes-sneak", "slime", "water", "web",
                         "ladders", "steps", "mixed", "speed-jump-boost")
                 .filter(n -> Scenario.all().stream().anyMatch(x -> x.name.equals(n)))
@@ -654,6 +660,8 @@ class VanillaClientTest {
         int down = 1 + r.nextInt(2);
         Random ev = new Random(seed * 7349L + events * 31L + s.name.hashCode());
         int[] due = {0};
+        Random blind = new Random(seed * 6997L + s.name.hashCode());
+        int blindLeft = 0;
 
         long start = 1_000_000_000L;
         Judge judge = new Judge(s, seed, result, v, world, start);
@@ -822,7 +830,8 @@ class VanillaClientTest {
                         sprintUp = r.nextInt(3);
                     }
                 }
-                v.yaw = in.yaw;
+                // A hand does not turn a teleport's look back to the last one sent to the bit.
+                v.yaw = teleported && in.yaw == lastYaw && v.yaw != lastYaw ? Math.nextUp(in.yaw) : in.yaw;
                 v.forwardKey = in.forward;
                 v.strafeKey = in.strafe;
                 v.jumpKey = in.jump;
@@ -951,6 +960,13 @@ class VanillaClientTest {
             // The server's tick: what came (netty), its transaction, then the tracker's echo and attributes.
             long n = start + (i + 1) * TICK;
             srv.tick = i;
+            if ((events & BLIND) != 0) {
+                if (--blindLeft < 0 && blind.nextInt(25) == 0) {
+                    blindLeft = 1 + blind.nextInt(8);
+                    srv.setbackIn = blind.nextBoolean() ? 1 : srv.setbackIn;
+                }
+                world.blind = blindLeft > 0;
+            }
             for (LongConsumer c : toServer.getOrDefault(i, Collections.emptyList())) {
                 c.accept(n);
                 n += 1_000L;
