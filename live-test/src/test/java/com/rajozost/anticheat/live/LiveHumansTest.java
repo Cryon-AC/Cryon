@@ -145,6 +145,8 @@ class LiveHumansTest {
 
         /** Stacks the server gives ({@code give}); a newer client holds them from the start (no slot decoding). */
         int dirtStacks;
+        /** The server gives it a sword with Knockback: {@link Bot#knockbackSword}. */
+        boolean knockbackSword;
 
         Human activity(String what, int min, IntSupplier count) {
             activity = what;
@@ -300,6 +302,8 @@ class LiveHumansTest {
                         String sword = " iron_sword 1 0" + (kb ? " {ench:[{id:19s,lvl:2s}]}" : "");
                         ha.setup.add("give " + ha.name + sword);
                         hb.setup.add("give " + hb.name + sword);
+                        ha.knockbackSword = kb;
+                        hb.knockbackSword = kb;
                     }
                     h.add(ha);
                     h.add(hb);
@@ -545,6 +549,7 @@ class LiveHumansTest {
                 }
                 x.bot.hitchPerSecond = x.hitches;
                 x.bot.carrySubCounts = true;
+                x.bot.knockbackSword = x.knockbackSword;
                 int port = server.port;
                 if (x.link.profile != null) {
                     x.proxy = new LagProxy(server.port, x.link.profile, x.seed * 7919L + x.name.hashCode());

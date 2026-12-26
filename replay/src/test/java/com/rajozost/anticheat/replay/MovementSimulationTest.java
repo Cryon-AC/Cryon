@@ -123,7 +123,7 @@ class MovementSimulationTest {
     /**
      * A sprint jump's push along the look, without the jump, on the knockbacks that lift the client to a jump's height:
      * one small miss in the tick that takes such a knockback. The ticks between them do not take it off again
-     * ({@code PredictionChecks.knockbacks}): before, 10 % of these misses were confirmed at the smallest push.
+     * ({@code KnockbackMisses}): before, 10 % of these misses were confirmed at the smallest push.
      */
     @Test
     void smallMissesInKnockbackTicksAddUp() {
@@ -145,6 +145,31 @@ class MovementSimulationTest {
                 assertTrue(flags.confirmed >= 0.9D * seen, "seed " + seed + ": " + flags.confirmed + " of " + seen);
             }
         }
+    }
+
+    /**
+     * 99 % of a few of the knockbacks, all others taken whole: the second such cut is confirmed, whatever lies between
+     * the two ({@code KnockbackMisses}). Before, 1 in 50 was never confirmed.
+     */
+    @Test
+    void aFewCutKnockbacksAreConfirmed() {
+        int confirmed = 0;
+        for (long seed = 11; seed <= 16; seed++) {
+            MovementSimulation[] ran = new MovementSimulation[1];
+            Flags flags = run(seed, Cheat.NONE, false, sim -> {
+                ran[0] = sim;
+                sim.hitMin = 14;
+                sim.hitRange = 12;
+                sim.bracketKnockback = true;
+                sim.velocityHorizontal = 0.99D;
+                sim.velocityVertical = 0.99D;
+                sim.velocityChance = 0.03D;
+            });
+            assertTrue(ran[0].knockbacksCut >= 3, "seed " + seed + ": too few cuts, " + ran[0].knockbacksCut);
+            assertTrue(flags.confirmed < ran[0].knockbacksCut, "seed " + seed + ": one cut alone was confirmed");
+            confirmed += flags.confirmed > 0 ? 1 : 0;
+        }
+        assertTrue(confirmed >= 5, "confirmed on " + confirmed + " of 6");
     }
 
     /**

@@ -153,6 +153,8 @@ public class Bot {
     public final int[][] inventory = new int[45][];
     public int heldSlot;
     private int sentHeldSlot;
+    /** The sword in hand has the Knockback enchantment (the bots skip an item's NBT). */
+    public boolean knockbackSword;
     public int openWindow;
     public int[][] windowSlots;
     /** The last opened window's title (chat JSON). */
@@ -825,8 +827,10 @@ public class Bot {
             attacksSent++;
             // EntityPlayer.attackTargetEntityWithCurrentItem: a sprint hit slows and stops the sprint (V5). 1.9+: only
             // with the sprint's knockback, which needs the attack charged above 0.9 (getCooledAttackStrength(0.5F)).
+            // A Knockback sword slows on every hit, sprinting or not; the 1.21+ client does not know the enchantment.
             boolean charged = !swingAfterAttack || attackStrength() > 0.9F;
-            if (sprinting && !keepSprint && charged) {
+            boolean sword = knockbackSword && world.protocol() < Protocols.V1_21;
+            if ((sprinting && charged || sword) && !keepSprint) {
                 p.motionX *= 0.6D;
                 p.motionZ *= 0.6D;
                 setSprinting(false);

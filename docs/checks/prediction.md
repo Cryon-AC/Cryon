@@ -950,6 +950,20 @@ counted as air before the dig (the plugin's `BlockSync` does not know it then, a
   `-vertical` (0.4 % cut caught, before 0.8 % by VelocityA, B and F) and `-chance`.
   Every miss in the tick that takes a knockback counts there, not only a share of it
   (`smallMissesInKnockbackTicksAddUp`). The jump reset is no movement a client cannot make: VelocityI judges it.
+- **The second cut knockback confirms** (`KnockbackMisses`, `aFewCutKnockbacksAreConfirmed`). A miss that one share of the
+  knockback explains to the tolerance weighs half the threshold, and the knockbacks taken whole leave that half for the
+  next 1,000 of them. One alone never confirms, nor does a share within 1.0E-4 of all of it (rounding). A simulated
+  client that takes 99 % of the knockback, sessions of 6,000 ticks with a confirmed flag of 60:
+
+  | Cut | Before | After |
+  |---|---|---|
+  | 1 in 10 | 55 | 60 |
+  | 1 in 20 | 15 | 59 |
+  | 1 in 50 | 0 | 52 |
+  | 1 in 100 | 0 | 22 |
+
+  No legit trace has such a share (194 recorded traces, also replayed against a wrong world to force misses: only those
+  with a velocity cheat), and none of 229,000 legit simulated knockbacks failed at all.
 
 - **Two sine tables at a wall** (fuzzer `versions` 3064109): an input with an item in use stopped short of the wall by less
   than 1.0E-5 with one table, which keeps its motion (1.18.2+), and was stopped with the other. The best input was then
