@@ -5,6 +5,7 @@ import com.rajozost.anticheat.api.CryonBanEvent;
 import com.rajozost.anticheat.api.CryonFlagEvent;
 import com.rajozost.anticheat.api.CryonSetbackEvent;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -17,13 +18,18 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 final class LiveApi implements Listener {
 
+    /** The plugin's own code: a teleport called from here is one of its setbacks. */
+    private static final String CRYON = "com.rajozost.anticheat.spigot.";
+
     private final JavaPlugin plugin;
     private final CryonApi cryon = Bukkit.getServicesManager().load(CryonApi.class);
     private boolean stop;
     private int flags;
     private int confirmed;
     private int setbacks;
+    /** Teleports the plugin made, and those of anybody else. */
     private int teleports;
+    private int others;
     private int bans;
     private String last = "-";
     private String offThread = "";
@@ -47,7 +53,8 @@ final class LiveApi implements Listener {
             default:
                 Player p = Bukkit.getPlayerExact(args[1]);
                 plugin.getLogger().info("LIVEAPI show flags=" + flags + " confirmed=" + confirmed + " setbacks="
-                        + setbacks + " teleports=" + teleports + " bans=" + bans + " online=" + (p == null ? 0 : 1)
+                        + setbacks + " teleports=" + teleports + " others=" + others + " bans=" + bans + " online="
+                        + (p == null ? 0 : 1)
                         + " total=" + (p == null ? -1 : cryon.getConfirmedFlags(p, "movement"))
                         + " ping=" + (p == null ? -1 : cryon.getPing(p)) + " last=" + last + offThread);
                 break;
@@ -77,9 +84,29 @@ final class LiveApi implements Listener {
         event.setCancelled(stop);
     }
 
+    /**
+     * Told apart by who called, not by the cause: the server puts a player back itself when it refuses a move, with the
+     * same cause as a setback and often without a word in its log.
+     */
     @EventHandler
     public void teleport(PlayerTeleportEvent event) {
-        teleports += event.getCause() == PlayerTeleportEvent.TeleportCause.UNKNOWN ? 1 : 0;
+        StringBuilder by = new StringBuilder();
+        for (StackTraceElement call : new Throwable().getStackTrace()) {
+            if (call.getClassName().startsWith(CRYON)) {
+                teleports++;
+                return;
+            }
+            if (call.getClassName().startsWith("net.minecraft.")) {
+                by.append(' ').append(call.getFileName()).append(':').append(call.getLineNumber());
+            }
+        }
+        others++;
+        plugin.getLogger().info("LIVEAPI other teleport of " + event.getPlayer().getName() + " " + place(event.getFrom())
+                + " -> " + place(event.getTo()) + " " + event.getCause() + by);
+    }
+
+    private static String place(Location l) {
+        return l.getX() + "," + l.getY() + "," + l.getZ();
     }
 
     @EventHandler
