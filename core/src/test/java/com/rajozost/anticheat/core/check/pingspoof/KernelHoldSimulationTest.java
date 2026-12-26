@@ -12,7 +12,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** PingSpoofD on simulated lines, with the kernel's data. */
+/** PingSpoofC and PingSpoofD on simulated lines, with the kernel's data. */
 class KernelHoldSimulationTest {
 
     private static final int[] PINGS = {20, 70, 150, 250};
@@ -40,11 +40,15 @@ class KernelHoldSimulationTest {
     }
 
     private static long failures(NetworkSimulation.Config c) {
+        return failures(c, CheckType.PINGSPOOF_D);
+    }
+
+    private static long failures(NetworkSimulation.Config c, CheckType type) {
         PlayerContext player = new PlayerContext(new UUID(1, 2), "alfa");
         PingSpoofChecks checks = new PingSpoofChecks(CheckConfig::defaults, v -> { });
         player.addListeners(checks);
         new NetworkSimulation(c, player).run();
-        return checks.failures(CheckType.PINGSPOOF_D);
+        return checks.failures(type);
     }
 
     @Test
@@ -72,6 +76,29 @@ class KernelHoldSimulationTest {
                 c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                 c.cheatMs = 200;
                 assertTrue(failures(c) > 0, ping + " ms, 1.7: " + v17);
+            }
+        }
+    }
+
+    /**
+     * Tabbed out, a client's frames can stay in step with the server's ticks for minutes, or with the transactions of a
+     * server that writes one every other tick: all of them wait alike, up to a whole frame.
+     */
+    @Test
+    void framesInStepWithTheServerPass() {
+        for (int fps : new int[]{5, 10, 20}) {
+            for (int serverTickMs : new int[]{50, 100}) {
+                for (long seed = 1; seed <= 12; seed++) {
+                    NetworkSimulation.Config c = line(seed, 4 + (int) seed * 5, false);
+                    c.down.jitterMs = c.up.jitterMs = 1;
+                    c.fights = new long[0][];
+                    c.fps = fps;
+                    c.steadyFrames = true;
+                    c.serverTickMs = serverTickMs;
+                    String name = fps + " fps, a server tick of " + serverTickMs + " ms, seed " + seed;
+                    assertEquals(0, failures(c, CheckType.PINGSPOOF_C), name);
+                    assertEquals(0, failures(c, CheckType.PINGSPOOF_D), name);
+                }
             }
         }
     }

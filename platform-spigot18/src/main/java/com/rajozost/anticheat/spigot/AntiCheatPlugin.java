@@ -290,7 +290,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 + checks.settings().setback() + ", timer drop: " + checks.settings().timerDrop() + ", velocity probe: "
                 + checks.settings().velocityProbe() + ", auto-replay: " + checks.settings().replayEnabled()
                 + ". Anti-ESP: " + checks.settings().shield() + ". Sword block fix: " + checks.settings().swordBlockFix() + ", item use fix: "
-                + checks.settings().itemUseFix() + ".");
+                + checks.settings().itemUseFix() + ", sword wear waits: " + checks.settings().swordWearWaits() + ".");
     }
 
     /** What other plugins use ({@code com.rajozost.anticheat.api}). */

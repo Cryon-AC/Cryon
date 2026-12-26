@@ -133,6 +133,8 @@ final class CheckRegistry {
             attachVia(session, cfg, sink);
             return;
         }
+        // No check: every sword block ends with the client's own release, so a missing one shows (NoItemRelease).
+        session.register(new WornSword(session.user(), settings::swordWearWaits));
         session.register(new CombatChecks(cfg, sink));
         // Server-side hit validation: the verdict HitHold waits for at the end of the attack's tick.
         session.register(new HitValidator(cfg));

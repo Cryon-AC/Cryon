@@ -94,7 +94,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |
 | `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
-| `hand` | `C/HeldItem` | Slot og stak i hånden (C09/S09/S2F undervejs), item i brug, `StaleUse`. |
+| `hand` | `C/HeldItem` | Slot og stak i hånden (C09/S09/S2F undervejs), item i brug, `StaleUse`. Sværdets slid, der venter på blokkens slutning: `C/self/SwordWear`, `P/WornSword`. |
 | `digs` | `C/DigState` | Blokken der graves (`isHittingBlock`), `ResumedDig`, umulige ABORT/FINISH. |
 | `clicks` | `C/Clicks` | Armsving, klik og angreb pr. tick, angreb uden sving. |
 | `keys` | `C/KeyInput` | Taster fra 1.21.2+ (`clientInput`). |

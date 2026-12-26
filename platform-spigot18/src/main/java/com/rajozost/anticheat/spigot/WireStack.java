@@ -1,0 +1,93 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
+
+/**
+ * One stack as a 1.8 server writes it into a slot packet: short item id (-1 for none), byte count, short damage, NBT. The
+ * NBT is only told apart from another one ({@link #tag}). Reused, so reading allocates nothing.
+ */
+final class WireStack {
+
+    /** The most nested tags {@code NBTTagCompound} reads. */
+    private static final int MAX_DEPTH = 512;
+
+    int id;
+    int count;
+    int damage;
+    /** A hash of the NBT's bytes. */
+    long tag;
+
+    /** Reads the stack at the reader index and leaves the index behind it. */
+    void read(Object buf) {
+        id = ByteBufHelper.readShort(buf);
+        count = id < 0 ? 0 : ByteBufHelper.readByte(buf);
+        damage = id < 0 ? 0 : ByteBufHelper.readShort(buf);
+        tag = 0L;
+        if (id >= 0) {
+            int from = ByteBufHelper.readerIndex(buf);
+            int type = ByteBufHelper.readByte(buf);
+            if (type != 0) {
+                skip(buf, ByteBufHelper.readUnsignedShort(buf));
+                skipTag(buf, type, 0);
+            }
+            tag = hash(buf, from, ByteBufHelper.readerIndex(buf));
+        }
+    }
+
+    private static long hash(Object buf, int from, int to) {
+        long hash = 0xCBF29CE484222325L; // FNV-1a
+        for (int i = from; i < to; i++) {
+            hash = (hash ^ ByteBufHelper.getUnsignedByte(buf, i)) * 0x100000001B3L;
+        }
+        return hash;
+    }
+
+    private static void skipTag(Object buf, int type, int depth) {
+        if (depth > MAX_DEPTH) {
+            throw new IllegalArgumentException("NBT nested too deep");
+        }
+        switch (type) {
+            case 1: // byte
+                skip(buf, 1);
+                break;
+            case 2: // short
+                skip(buf, 2);
+                break;
+            case 3: // int, float
+            case 5:
+                skip(buf, 4);
+                break;
+            case 4: // long, double
+            case 6:
+                skip(buf, 8);
+                break;
+            case 7: // byte array
+                skip(buf, ByteBufHelper.readInt(buf));
+                break;
+            case 8: // string
+                skip(buf, ByteBufHelper.readUnsignedShort(buf));
+                break;
+            case 9: // list
+                int each = ByteBufHelper.readByte(buf);
+                for (int n = ByteBufHelper.readInt(buf); n > 0; n--) {
+                    skipTag(buf, each, depth + 1);
+                }
+                break;
+            case 10: // compound
+                for (int next = ByteBufHelper.readByte(buf); next != 0; next = ByteBufHelper.readByte(buf)) {
+                    skip(buf, ByteBufHelper.readUnsignedShort(buf));
+                    skipTag(buf, next, depth + 1);
+                }
+                break;
+            case 11: // int array
+                skip(buf, Math.multiplyExact(ByteBufHelper.readInt(buf), 4));
+                break;
+            default:
+                throw new IllegalArgumentException("NBT type " + type);
+        }
+    }
+
+    private static void skip(Object buf, int bytes) {
+        ByteBufHelper.skipBytes(buf, bytes);
+    }
+}

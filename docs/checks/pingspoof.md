@@ -65,7 +65,9 @@ client, in either direction, shows only in the game's round trip.
 **Where it is read.** The `rto` column of `/proc/net/tcp`, once a second ("The kernel's bound" below). Not behind
 BungeeCord/Velocity or HAProxy/TCPShield: there the server's peer is the proxy.
 
-**The rule.** Each sample: `excess = fastest of the last 64 transaction round trips (~3 s) - kernel rtt`. A sample with excess over `margin` (40 ms) extends a run; under it, the run restarts and the
+**The rule.** Each sample: `excess = game ping - kernel rtt`, where the game ping is the fastest of the last 64
+transaction round trips (~3 s) and of the keep-alives of the last 5 s. A client that holds its transactions only is
+PingSpoofG's. A sample with excess over `margin` (40 ms) extends a run; under it, the run restarts and the
 buffer loses `decay`. A run of 20 samples (20 s) fails, then every 10 more; weight 1-2 (2 at 140 ms excess), threshold
 2.5, so a constant 200 ms FakeLag is confirmed after ~30 s. Not judged while a transaction is stalled.
 
@@ -74,8 +76,11 @@ value, never lower it; the game value is a minimum over ~60 answers, so frame wa
 
 **Known false-positive risks.** Anything that acknowledges TCP for the client: a TCP-terminating VPN/"gaming
 accelerator" or a satellite performance proxy between player and server (ExitLag-like services, if they terminate TCP;
-not verified). Then the kernel times the accelerator. A client stuck under ~10 fps for 20 s (frame wait over 40 ms in
-every answer) could come close. Alerts only, ban-vl 0, until a live test.
+not verified). Then the kernel times the accelerator. Alerts only, ban-vl 0, until a live test.
+
+**Frames in step with the server (2026-12-26).** A tabbed out client at 10 fps can keep every transaction waiting for its
+frame alike, up to 100 ms, and failed. It answers keep-alives on its network thread, without that wait, so they count too
+(`framesInStepWithTheServerPass`).
 
 **Measured.** Unit tests (`PingSpoofChecksTest`: constant 200 ms hold fails
 and confirms; 250 ms real ping, delayed ACKs, 30 fps and a 15 s hold pass). Requires more testing.

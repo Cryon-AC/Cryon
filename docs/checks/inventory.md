@@ -1,4 +1,4 @@
-# Inventory: InventoryWalkA-D and the sword block fix
+# Inventory: InventoryWalkA-D, the sword block fix and the sword's wear
 
 Code: `core/.../check/inventory/InventoryChecks`; window state in `PlayerContext` (`openWindow()`);
 sword fix in `platform-spigot18/.../ItemUseFix`.
@@ -120,6 +120,29 @@ next tick when the held stack is no longer the used one. Nothing is flagged; a l
 new `C08`.
 
 Not at thorns damage: its damager is the player who was hit and may be blocking (from 2026-12-22, both fixes).
+
+## Sword wear waits (`mitigation.sword-wear-waits`)
+
+Every hit that lands wears the sword, and the server writes the new stack to the client (`S2F`). `EntityPlayer.onUpdate`
+compares the stack in use by identity, so that packet ends a 1.7/1.8 client's block without a `C07`, while the server goes
+on blocking: the "sword bug" of a legit block-hitter, and the cover of a client that keeps its releases back
+([KillAuraE](killaura.md)). From 2026-12-26 it waits (`core/.../self/SwordWear`; the packet itself in `P/WornSword`) until
+
+- the client's `C07` RELEASE or another slot in hand,
+- 1 s after the hit without a block,
+- a window opens,
+
+and the next flying packet takes it along. At most one waits per player, the newest. Everything else goes out at once: any
+change of the item, its count or its NBT, a repaired sword, an equal copy (the sword block fix), a slot not in hand, a
+sword with fewer than 40 hits left (gold never waits), and everything outside a fight. An `S30`, an `S07` or a newer
+`S2F` for the slot replaces what waits. Only the client's durability bar is behind meanwhile: the 1.8.9 client wears its
+sword itself for every hit it sends (`attackTargetEntityWithCurrentItem`), so it had its own count between two hits
+before too. A legit player's block now lasts until the key is up, as with a sword that does not wear. 1.9+ clients
+compare the item, not the stack: nothing waits for them.
+
+Measured on the live Paper 1.8.8 (`LiveServerTest`, `LegitCritBlocker`: a crit and a block on every jump): 10 of 21
+blocks ended by a slot packet without it, 0 of 22 with it, 0 flags. Unit tests: `SwordWearTest`, `WornSwordTest`,
+`SwordFightTest`.
 
 ## Item use fix (`mitigation.item-use-fix`)
 

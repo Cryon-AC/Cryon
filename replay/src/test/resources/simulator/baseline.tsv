@@ -220,7 +220,7 @@ sim-legit-net-fights-heavy-ticks	legit	-
 sim-legit-net-tcp-loss	legit	-
 sim-legit-net-tcp-loss-proxy	legit	-
 sim-backtrack-30-long	cheat	BacktrackG=5
-sim-backtrack-50-long	cheat	BacktrackG=5 PingSpoofC=6
+sim-backtrack-50-long	cheat	BacktrackG=5 PingSpoofC=4
 sim-backtrack-on-hit-300	cheat	BacktrackA=31 BacktrackB=7 BacktrackE=79 PingSpoofD=58
 sim-fakelag-300	cheat	BlinkD=184 FakeLagA=194
 sim-blink-600	cheat	BlinkD=22 BlinkF=25
@@ -248,8 +248,8 @@ sim-bypass-lagrange-aura	cheat	FakeLagD=47
 sim-legit-net-strafing-stalls	legit	-
 sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 PingSpoofC=9 PingSpoofD=111
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478
-sim-bypass-transaction-delay-100	cheat	HitboxA=3 HitboxB=1 MisplaceB=1 PingSpoofC=9 PingSpoofD=5 PingSpoofG=22
-sim-bypass-transaction-delay-60-tick	cheat	PingSpoofC=10 PingSpoofG=22
+sim-bypass-transaction-delay-100	cheat	HitboxA=3 HitboxB=1 MisplaceB=1 PingSpoofD=5 PingSpoofG=22
+sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
 sim-disabler-transaction-drop	cheat	BadPacketsA=11
 sim-disabler-transaction-stop	cheat	BadPacketsB=12 BlinkG=1 HitboxA=72
 sim-disabler-keepalive-drop	cheat	PingSpoofA=432

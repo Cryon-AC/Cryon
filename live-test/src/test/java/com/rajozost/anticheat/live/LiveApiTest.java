@@ -70,12 +70,12 @@ class LiveApiTest {
         String alert = null;
         synchronized (chat) {
             for (String json : chat) {
-                alert = alert == null && json.contains("% sure") ? json : alert;
+                alert = alert == null && json.contains("For developers: ") ? json : alert;
             }
         }
         String first = alert;
         System.out.println(first);
-        assertTrue(first != null && first.contains("\"hoverEvent\"") && first.contains("For developers: ")
+        assertTrue(first != null && first.contains("\"hoverEvent\"") && !first.contains("% sure")
                 && first.contains("Movement (PredictionA)"), () -> "alert to staff: " + first);
     }
 

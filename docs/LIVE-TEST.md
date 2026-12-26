@@ -7,7 +7,7 @@ run once a day on `main` (`daily.yml`), and by hand on a branch that touches 1.9
 servers.
 
 ```
-LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 46 bots, 60 s
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 50 bots, 60 s
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=blinkin -Dlive.java=...       # BlinkG with the kernel's TCP data
@@ -83,6 +83,8 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatVelocity | ignores own S12 (hit by VeloHitter) | PredictionA |
 | CheatAura | swings at two players at once | KillAuraA, HitboxA |
 | CheatGhostEater | eats golden apples, flicks the slot out and back, hits meanwhile | KillAuraE, and no meal with a landed hit finished (`item-use-fix`) |
+| LegitCritBlocker | a crit on every jump and a sword block after it, with a sword that wears | 0 flags, 15+ blocks, and at most one in ten ended by a slot packet (`sword-wear-waits`) |
+| CheatNoRelease | the same, but never says that the use key is up again | PredictionA, BadPacketsG, KillAuraE or AutoBlockA, confirmed before the third release it keeps back |
 | LegitEater | a Fighter that eats a golden apple between two exchanges | 0 flags, 4+ apples eaten |
 | CheatWallAura | hits a dummy in a stone cell through the wall (2 s old at the start), and clicks the wall and starts and cancels digs at it in between (`Bot.dig`) | WallA |
 | CheatPaintAura | hits a dummy behind a painting that hangs over a doorway | WallB/E |
@@ -103,7 +105,7 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | LegitPlatform | no input, steady 19 fps; every 6 s a teleport and the platform under it in one server tick, then down again and the platform taken away | 0 flags, 12+ commands (#422) |
 | LegitFloor | walks in small circles; every 4 s to a new place, where the console then takes the ground away (`/fill`: no block event, sent to the client a server tick later) | 0 flags, 12+ commands |
 
-Dummies (ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B, WallDummy, PaintDummy, BaitDummy) are legit and must stay at 0 too. A
+Dummies (CritDummy, NoReleaseDummy, ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B, WallDummy, PaintDummy, BaitDummy) are legit and must stay at 0 too. A
 creeping phase (0.05 a tick into the wall) is no test: vanilla's own check already pulls any box deeper than 0.0625 back.
 
 **Sunken bots.** After its teleport a bot sinks until its chunk arrives, and the server puts it back. Now and then one

@@ -26,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A client that keeps its releases back (NoItemRelease) and one that block-hits by hand, in the same fight. In a crit
- * fight a block follows every hit, and the sword's durability packet ends most of them before the key is up: only the
- * others show that a release is missing.
+ * fight a block follows every hit, and the packet for the sword's wear ends most of them before the key is up, unless it
+ * waits for the end of the block ({@code SwordWear}): then the first missing release shows.
  */
 class SwordFightTest {
 
@@ -38,6 +38,8 @@ class SwordFightTest {
     private static final class Fight {
         final Map<CheckType, Double> confirmed = new EnumMap<>(CheckType.class);
         final List<String> failures = new ArrayList<>();
+        /** Releases kept back when the first rule was sure. */
+        int keptBack = Integer.MAX_VALUE;
         final SwordFightSimulation simulation;
         private long now;
 
@@ -68,6 +70,7 @@ class SwordFightTest {
         private void failed(Violation v) {
             failures.add(now / 1_000_000L + " ms " + v.check.id() + " " + v.detail);
             if (v.confirmed) {
+                keptBack = Math.min(keptBack, simulation.releases);
                 confirmed.putIfAbsent(v.check, now / 1e9D);
             }
         }
@@ -113,6 +116,7 @@ class SwordFightTest {
                     Fight fight = new Fight(seed, style, oneWayMs, c -> {
                         c.breakable = n % 2 == 0;
                         c.blockFix = n % 3 != 0;
+                        c.wearWaits = n % 8 > 3;
                         c.opponentMoves = n % 7 != 0;
                         c.jitterMs = n % 5 * 20;
                         c.fps = n % 4 == 0 ? 25 : 200;
@@ -128,14 +132,37 @@ class SwordFightTest {
         assertTrue(released > 10_000 && ended > 1_000, released + " blocks released, " + ended + " ended by the server");
     }
 
+    /** Whatever the ping, the frame rate and the jitter: one missing release in a crit fight is enough. */
     @Test
-    void noItemReleaseIsCaughtInTheFirstCrits() {
+    void noItemReleaseIsCaughtAtTheFirstReleaseItKeepsBack() {
+        for (Style style : Style.values()) {
+            for (double oneWayMs : new double[]{1, 5, 25, 50, 100}) {
+                for (int seed = 1; seed <= SEEDS * 2; seed++) {
+                    long n = seed;
+                    Fight fight = new Fight(seed, style, oneWayMs, c -> {
+                        c.noRelease = true;
+                        c.breakable = n % 4 != 0;
+                        c.opponentMoves = n % 2 == 0;
+                        c.jitterMs = n % 3 * 20;
+                        c.fps = n % 5 == 0 ? 25 : 200;
+                        c.durationMs = 5_000;
+                    });
+                    assertTrue(fight.keptBack <= (style == Style.CRITS ? 1 : 2), style + ", one way " + oneWayMs
+                            + " ms, seed " + seed + ": sure after " + fight.keptBack);
+                }
+            }
+        }
+    }
+
+    @Test
+    void noItemReleaseIsCaughtInTheFirstCritsWithoutTheWait() {
         for (double oneWayMs : ONE_WAY_MS) {
             double[] seconds = new double[SEEDS * 2];
             for (int seed = 1; seed <= seconds.length; seed++) {
                 boolean moves = seed % 2 == 0;
                 Fight fight = new Fight(seed, Style.CRITS, oneWayMs, c -> {
                     c.noRelease = true;
+                    c.wearWaits = false;
                     c.opponentMoves = moves;
                     c.durationMs = 20_000;
                 });

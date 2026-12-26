@@ -63,6 +63,7 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
             ignoredSeq = -1L;
         }
         gap.onKeepAlive(latency, rttNanos, nanos);
+        kernelPing.onKeepAlive(rttNanos, nanos);
         if (before <= 0 || latency.hasOverflowed()) {
             return;
         }

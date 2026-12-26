@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.locks.LockSupport;
 
 /**
@@ -266,6 +267,13 @@ public class Bot {
     public boolean ignoreVelocity;
     /** Keep full speed and sprint while using an item (NoSlow). */
     public boolean noSlow;
+    /** Never say that the use key is up again (NoItemRelease). */
+    public boolean noRelease;
+    /** Uses the key ended ({@code C07}, or with {@link #noRelease} none), and uses a slot packet ended under the key. */
+    public int usesReleased;
+    public int usesEndedByServer;
+    /** When each release was kept back, wall clock. */
+    public final List<Long> keptBack = new CopyOnWriteArrayList<>();
     /** No slowdown and no sprint stop on a sprint hit (KeepSprint). */
     public boolean keepSprint;
     /** Sprint without telling the server: it hears no START_SPRINTING (NoStop, silent sprint). */
@@ -993,8 +1001,13 @@ public class Bot {
 
     private void stopUsingItem() {
         syncHeldItem();
-        send(C_DIGGING, new Buf().writeByte(5).writePosition(0, 0, 0).writeByte(0));
         usingItem = false;
+        usesReleased++;
+        if (noRelease) {
+            keptBack.add(System.currentTimeMillis());
+            return;
+        }
+        send(C_DIGGING, new Buf().writeByte(5).writePosition(0, 0, 0).writeByte(0));
     }
 
     /**
@@ -1069,6 +1082,7 @@ public class Bot {
     private void playerUpdate() {
         if (usingItem && !stillInHand()) {
             usingItem = false; // EntityPlayer.onUpdate: clearItemInUse, no C07
+            usesEndedByServer++;
         }
         // isMovementBlocked: a dead player gets no input.
         boolean noInput = screenOpen || health <= 0.0F;

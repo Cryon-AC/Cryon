@@ -112,6 +112,7 @@ must follow the project migration policy.
 | `mitigation.cancel-impossible-hits` | `true` | Reject proven impossible hits; boolean. | `ServerSettings` |
 | `mitigation.cancel-lagged-hits` | `true` | Reject proven lagged hits; boolean. | `ServerSettings` |
 | `mitigation.sword-block-fix` | `true` | End stale sword blocks on relevant actions; boolean. | `ServerSettings` |
+| `mitigation.sword-wear-waits` | `true` | Send the wear of a 1.7/1.8 client's sword after its block instead of in it, so every block ends with the client's own release; boolean. | `ServerSettings` |
 | `mitigation.item-use-fix` | `true` | End a meal, drink or bow draw the server goes on with when the player attacks in it; boolean. | `ServerSettings` |
 | `mitigation.cancel-hits` | `true` | Allow configured combat-check hit cancellation; boolean. | `ServerSettings` |
 | `mitigation.cancel-hits-ms` | `2000` | Cancellation duration; nonnegative milliseconds. | `ServerSettings` |

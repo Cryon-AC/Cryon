@@ -29,7 +29,7 @@ final class AlertText {
     private AlertText() {
     }
 
-    /** {@code eejn: Reach 3.13 blocks (max 3.0) x4 - 64% sure}, and below it the sentence if {@code explain}. */
+    /** {@code eejn: Reach 3.13 blocks (max 3.0) x4}, and below it the sentence if {@code explain}. */
     static String simple(Violation v, Alerts.Flag f, FlagTexts.Text text, boolean explain) {
         String number = FlagNumber.of(v, f.speed);
         StringBuilder m = new StringBuilder(200).append(ChatTheme.PREFIX).append(ChatColor.AQUA).append(v.playerName)
@@ -41,7 +41,6 @@ final class AlertText {
         if (v.count > 1) {
             m.append(ChatColor.GRAY).append(" x").append(v.count);
         }
-        m.append(ChatColor.GRAY).append(" - ").append(Alerts.ratingColor(f.trust)).append(f.trust).append("% sure");
         if (explain) {
             m.append('\n').append(ChatColor.DARK_AQUA).append("  \u00bb ").append(ChatColor.WHITE).append(text.sentence)
                     .append(caution(f));

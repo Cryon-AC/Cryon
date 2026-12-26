@@ -228,13 +228,19 @@ What it catches: "vanilla" AutoBlock (block and keep attacking), "packet"/"inter
 attacks and blocks again within one tick, and a client that keeps its releases back (NoItemRelease).
 
 Crit fights (2026-12-25): a sword loses durability with each hit, and the `S2F` for it ends a block without a release,
-also for a legit client. Those blocks prove nothing, and in a crit fight a block follows every hit, so proven failures lie
-further apart than the 30 attacks one was remembered (decay 0.05). Now two within 300 attacks are confirmed (0.005).
+also for a legit client. Those blocks prove nothing, and in a crit fight a block follows every hit. So that packet now
+waits for the end of the block (`mitigation.sword-wear-waits`,
+[Inventory](inventory.md#sword-wear-waits-mitigationsword-wear-waits)), and the first release a client keeps back shows.
+Where blocks still end that way (a plugin that resends the inventory on every hit, a sword about to break, the option
+off), proven failures lie further apart than the 30 attacks one was remembered (decay 0.05): two within 300 attacks are
+confirmed (0.005).
 AutoBlockA/B and BadPacketsG remember as long and also judge a block that began while the packet was on its way
 ([AutoBlock](autoblock.md)). The plugin writes a transaction right behind each slot packet for the stack in hand (`S2F`,
 `S30`), so a use right after it is sure at once. `SwordFightTest` (`SwordFightSimulation`: a crit on every jump and a block
-after each, 10-200 ms ping, 20 fights each): the first rule confirms after 1.5-4 s in half of the fights and within 14 s
-in all of them; 240 fights by hand: 0 failures.
+after each, 2-200 ms ping, jitter up to 40 ms, 25 and 200 fps): NoItemRelease is confirmed at the first release it keeps
+back in every fight. Without the wait: after 1.5-4 s in half of the fights and within 14 s in all of them. 240 fights by
+hand, with and without it: 0 failures. A block whose release comes in the very tick that ends it anyway proves nothing,
+nor does one without a move, a sprint or a hit after it.
 
 Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces` (legit block-hitting included:
 570+ attack-then-block ticks, 300+ uses with item records): **0 failures**. No trace with AutoBlock exists yet. Exact,

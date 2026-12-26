@@ -30,6 +30,8 @@ public class Fighter implements Bot.Script {
     public double keepDistance = 2.4D;
     /** Center distance below which it backs off. */
     public double minDistance = 1.4D;
+    /** Never looks further down, where the ground is picked instead of the player. */
+    protected float maxPitch = 16.0F;
     /** Clicks per second around which the gaps are drawn. */
     public double cps = 9.0D;
     /** Chance per tick of a right click (block-hit) while the crosshair is on the target. */
@@ -170,12 +172,11 @@ public class Fighter implements Bot.Script {
         ax += -dz / Math.max(dist, 0.1D) * aimSide;
         az += dx / Math.max(dist, 0.1D) * aimSide;
         float[] rot = b.rotationTo(ax, ay, az);
-        // Never look so far down that the ground is picked instead of the player.
         if (hand != null) {
             float[] now = b.rotationTo(t.x, t.y + 1.2D, t.z);
             handTowards(b, now[0], Math.min(now[1], 14.0F));
         } else {
-            aim.toward(b, rot[0], Math.min(rot[1], 16.0F));
+            aim.toward(b, rot[0], Math.min(rot[1], maxPitch));
         }
         // Movement: close in, strafe, W-tap.
         if (wtap > 0) {

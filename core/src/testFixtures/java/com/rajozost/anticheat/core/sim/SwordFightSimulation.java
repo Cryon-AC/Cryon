@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.sim;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.self.SwordWear;
 
 import java.util.ArrayDeque;
 import java.util.PriorityQueue;
@@ -49,6 +50,8 @@ public final class SwordFightSimulation {
         public boolean opponentMoves = true;
         /** {@code mitigation.sword-block-fix}. */
         public boolean blockFix = true;
+        /** {@code mitigation.sword-wear-waits}. */
+        public boolean wearWaits = true;
         /** NoItemRelease: the release is never sent. */
         public boolean noRelease;
         /** Ticks between the opponent's hits, about (0: none). */
@@ -95,6 +98,8 @@ public final class SwordFightSimulation {
     // The server.
     private boolean serverBlocks;
     private boolean slotDirty;
+    private int damage;
+    private final SwordWear wear = new SwordWear();
     /** This tick wrote a packet the plugin writes a transaction behind ({@code schedulePostTransaction}). */
     private boolean burst;
     private int serverTick;
@@ -147,6 +152,7 @@ public final class SwordFightSimulation {
         sink.serverHeldItemChange(0L, 0);
         sink.serverSlotItem(0L, 0, SWORD_SLOT, SWORD);
         sink.serverSetSlot(0L, 0, SWORD_SLOT);
+        wear.holds(0, SWORD >> 16, 1, 0, 0L);
         p.x = 0.5D;
         p.y = GROUND;
         p.z = 0.5D;
@@ -209,8 +215,14 @@ public final class SwordFightSimulation {
                 case FLYING:
                     sink.clientFlying(nanos, a[2] != 0.0D, a[3], a[4], a[5], a[7] != 0.0D, 0.0F, (float) a[8],
                             a[6] != 0.0D);
+                    if (wear.due(nanos)) {
+                        wear.sent();
+                        setSlot(t);
+                        transaction(t); // schedulePostTransaction
+                    }
                     break;
                 case ATTACK:
+                    wear.attacked();
                     sink.clientAttack(nanos, TARGET);
                     read.add(kind);
                     break;
@@ -218,11 +230,13 @@ public final class SwordFightSimulation {
                     sink.clientSwing(nanos);
                     break;
                 case USE:
+                    wear.used();
                     sink.traceItemUse(nanos, ConnectionEvents.USE_BLOCK);
                     sink.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
                     read.add(kind);
                     break;
                 case RELEASE:
+                    wear.stopped();
                     sink.clientDigging(nanos, ConnectionEvents.DIG_RELEASE_USE_ITEM);
                     read.add(kind);
                     break;
@@ -251,7 +265,7 @@ public final class SwordFightSimulation {
         }
         if (slotDirty) {
             slotDirty = false;
-            setSlot(t);
+            stack(t);
         }
         if (serverBlocks) {
             serverBlockTicks++;
@@ -283,8 +297,16 @@ public final class SwordFightSimulation {
         write(t, TRANSACTION, id);
     }
 
+    /** The server has another stack for the client: sent, unless only its wear is new and may wait. */
+    private void stack(int t) {
+        if (!wear.waits(t * 1_000_000L, 0, 0, SWORD >> 16, 1, damage, 0L) || !cfg.wearWaits) {
+            wear.sent();
+            setSlot(t);
+            burst = true;
+        }
+    }
+
     private void setSlot(int t) {
-        burst = true;
         sink.serverSlotItem(t * 1_000_000L, 0, SWORD_SLOT, SWORD);
         sink.serverSetSlot(t * 1_000_000L, 0, SWORD_SLOT);
         write(t, SET_SLOT);
@@ -299,9 +321,12 @@ public final class SwordFightSimulation {
         if (serverBlocks && cfg.blockFix) {
             // ItemUseFix: an equal copy in the hand, which ends the use on both sides.
             serverBlocks = false;
-            setSlot(t);
+            stack(t);
         }
-        slotDirty = cfg.breakable;
+        if (cfg.breakable) {
+            slotDirty = true;
+            damage = (damage + 1) % 1500;
+        }
     }
 
     // ---- the client ------------------------------------------------------------------------------------------------

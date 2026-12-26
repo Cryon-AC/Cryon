@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -18,7 +20,7 @@ public final class Violations {
 
     /** {@code <date> <time> <player> <uuid> <Check>(<rule>) count=<n> ... <detail>}. */
     private static final Pattern LINE = Pattern.compile(
-            "^\\S+ \\S+ (\\S+) [0-9a-f-]{36} ([A-Z][A-Za-z]+\\([A-Za-z]+\\)) count=(\\d+) confirmed=(true|false) (.*)$");
+            "^(\\S+ \\S+) (\\S+) [0-9a-f-]{36} ([A-Z][A-Za-z]+\\([A-Za-z]+\\)) count=(\\d+) confirmed=(true|false) (.*)$");
 
     /** One violation line. */
     public static final class Entry {
@@ -27,12 +29,19 @@ public final class Violations {
         public final String check;
         public final boolean confirmed;
         public final String line;
+        private final String time;
 
-        Entry(String player, String check, boolean confirmed, String line) {
+        Entry(String time, String player, String check, boolean confirmed, String line) {
+            this.time = time;
             this.player = player;
             this.check = check;
             this.confirmed = confirmed;
             this.line = line;
+        }
+
+        /** Wall clock, in milliseconds. */
+        public long millis() {
+            return LocalDateTime.parse(time.replace(' ', 'T')).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         }
     }
 
@@ -46,7 +55,8 @@ public final class Violations {
         for (String line : Files.readAllLines(log, StandardCharsets.UTF_8)) {
             Matcher m = LINE.matcher(line);
             if (m.find()) {
-                v.entries.add(new Entry(m.group(1), Check.parseRule(m.group(2)).id(), m.group(4).equals("true"), line));
+                v.entries.add(new Entry(m.group(1), m.group(2), Check.parseRule(m.group(3)).id(),
+                        m.group(5).equals("true"), line));
             }
         }
         return v;

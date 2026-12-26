@@ -198,11 +198,14 @@ class PingSpoofChecksTest {
 
     /**
      * {@code seconds} of play: a transaction every tick answered after {@code network} ms plus a frame wait of 0-16 ms
-     * plus {@code held} ms the client holds it, and one kernel sample a second reading {@code kernel} ms.
+     * plus {@code held} ms the client holds it, a keep-alive every second answered without the wait, and one kernel sample
+     * a second reading {@code kernel} ms.
      */
     private long play(long t, int seconds, long network, long held, long kernel) {
         java.util.Random random = new java.util.Random(7);
         for (int s = 0; s < seconds; s++) {
+            player.serverKeepAlive(t, t / MS);
+            player.clientKeepAlive(t + (network + held) * MS, t / MS);
             for (int i = 0; i < 20; i++) {
                 transaction(t);
                 answerTransaction(t + (network + held + random.nextInt(17)) * MS);

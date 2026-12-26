@@ -136,12 +136,18 @@ final class InboundBridge implements PacketListener {
             org.bukkit.entity.Player p = (org.bukkit.entity.Player) player;
             int id = p.getEntityId();
             int mode = gameModeId(p.getGameMode());
+            // Its S09 went out with the join too; a client in slot 0 never names its slot before it changes it.
+            int hand = session.fullChecks() && session.engine().fullPlatform() ? p.getInventory().getHeldItemSlot() : -1;
             ChannelHelper.runInEventLoop(event.getUser().getChannel(), () -> {
                 if (session.context().selfEntityId() == -1) {
                     session.sink().serverJoinGame(System.nanoTime(), id);
                 }
                 if (mode != -1 && !session.context().gameMode().known()) {
                     session.sink().serverGameMode(System.nanoTime(), mode);
+                }
+                if (hand >= 0 && session.context().hand().heldSlot() < 0) {
+                    session.setHeldSlot(hand);
+                    session.sink().serverHeldItemChange(System.nanoTime(), hand);
                 }
                 followJoin(session, sessions.takeChunkUnseen(event.getUser()));
             });
@@ -398,6 +404,10 @@ final class InboundBridge implements PacketListener {
                 // regeneration or bow ticks. Judged and recorded above like any other.
                 event.setCancelled(true);
                 session.penalties.countDroppedTick();
+            }
+            WornSword sword = session.check(WornSword.class);
+            if (sword != null) {
+                sword.send(now);
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);

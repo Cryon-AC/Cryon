@@ -278,12 +278,22 @@ final class OutboundBridge implements PacketListener {
             session.setHeldSlot(slot);
             sink.serverHeldItemChange(now, slot);
         } else if (type == PacketType.Play.Server.SET_SLOT) {
+            WornSword sword = session.check(WornSword.class);
+            if (sword != null && sword.keeps(event, session.context(), now)) {
+                // Not written yet: it comes by again when the client has ended its block (WornSword.send).
+                event.setCancelled(true);
+                return;
+            }
             if (setSlot(event, sink, now, session.context())) {
                 // It ends an item use on the client: the answer right behind it tells whether a C08 was sent before it.
                 schedulePostTransaction(event, session);
             }
         } else if (type == PacketType.Play.Server.WINDOW_ITEMS) {
             boolean newer = Protocols.newerThan18(session.context().protocol());
+            WornSword sword = session.check(WornSword.class);
+            if (sword != null) {
+                sword.rewritten(event);
+            }
             windowItems(event, sink, now, newer);
             if (!newer) {
                 schedulePostTransaction(event, session);
@@ -320,6 +330,10 @@ final class OutboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Server.RESPAWN) {
             // The client builds a new world: none of its chunks survive.
             int followed = newWorld(session);
+            WornSword sword = session.check(WornSword.class);
+            if (sword != null) {
+                sword.respawned();
+            }
             sink.serverRespawn(now);
             sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
             sink.traceChunk(now, followed, 0, 0);

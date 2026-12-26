@@ -3,6 +3,7 @@ package com.rajozost.anticheat.live;
 import com.rajozost.anticheat.live.script.Builder;
 import com.rajozost.anticheat.live.script.ChestUser;
 import com.rajozost.anticheat.live.script.Cheats;
+import com.rajozost.anticheat.live.script.CritBlocker;
 import com.rajozost.anticheat.live.script.Dummy;
 import com.rajozost.anticheat.live.script.Eater;
 import com.rajozost.anticheat.live.script.Fighter;
@@ -300,6 +301,20 @@ class LiveServerTest {
         Role bh = new Role("LegitBlockHitter", true, -30.5, GROUND, 0.5, -90.0F, blockHitter);
         r.add(bh);
         r.add(new Role("BlockHitTarget", true, -27.5, GROUND, 0.5, 90.0F, target(-27.5, 0.5)));
+        // The wear of the sword waits for the end of the block: the server ends none of an honest client's, and the first
+        // release a client keeps back shows.
+        Role critBlocker = new Role("LegitCritBlocker", true, -30.5, GROUND, 100.5, -90.0F,
+                new CritBlocker("CritDummy", false)).give("diamond_sword", 1);
+        critBlocker.activity = "sword blocks released";
+        critBlocker.activityCount = () -> critBlocker.bot.usesReleased;
+        critBlocker.activityMin = 15;
+        critBlocker.never = "sword blocks ended by a slot packet (beyond one in ten)";
+        critBlocker.neverCount = () -> Math.max(0, critBlocker.bot.usesEndedByServer - critBlocker.bot.usesReleased / 10);
+        r.add(critBlocker);
+        r.add(new Role("CritDummy", true, -28.5, GROUND, 100.5, 90.0F, new Dummy()));
+        r.add(new Role("CheatNoRelease", false, -30.5, GROUND, 200.5, -90.0F, new CritBlocker("NoReleaseDummy", true),
+                "PredictionA", "BadPacketsG", "KillAuraE", "AutoBlockA").give("diamond_sword", 1));
+        r.add(new Role("NoReleaseDummy", true, -28.5, GROUND, 200.5, 90.0F, new Dummy()));
         Role misplace = new Role("CheatMisplace", false, 600.5, GROUND, 0.5, -90.0F, Cheats.misplace("MisplaceDummy"),
                 "MisplaceA");
         r.add(misplace);
@@ -519,6 +534,10 @@ class LiveServerTest {
                         caught |= flags.containsKey(c);
                     }
                     result = caught ? "OK (fanget)" : "FEJL: ikke fanget";
+                    int keptBack = keptBackUntilCaught(role, v);
+                    if (keptBack > 2) {
+                        problems.add(role.name + " kept back " + keptBack + " releases before it was caught");
+                    }
                     if (!caught) {
                         problems.add(role.name + " (cheat) was not caught by " + role.expected + "; flags: " + flags);
                     }
@@ -587,6 +606,13 @@ class LiveServerTest {
         if (!problems.isEmpty()) {
             fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
         }
+    }
+
+    /** NoItemRelease: how many releases the bot had kept back at its first confirmed violation. */
+    private static int keptBackUntilCaught(Role role, Violations v) {
+        long caught = v.of(role.name).stream().filter(e -> e.confirmed).mapToLong(Violations.Entry::millis).min()
+                .orElse(Long.MAX_VALUE);
+        return (int) role.bot.keptBack.stream().filter(at -> at <= caught).count();
     }
 
     /**
