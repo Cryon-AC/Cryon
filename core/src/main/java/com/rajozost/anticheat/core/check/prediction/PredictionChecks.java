@@ -540,7 +540,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             // velocities off the queue (a burst): the ghost applies each one when the client got it.
             run.project(world);
         }
-        while (next(world)) {
+        while (next(world, serverWorld)) {
             setback.tick();
             if (!s.enabled && !ground && !fix.enabled) {
                 predictor.forget();
@@ -565,9 +565,14 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     }
 
     /** Loads the next queued tick into {@link #tick}. False if none is ready ({@link TickQueue#LOOKAHEAD}). */
-    private boolean next(PredictionWorld world) {
+    private boolean next(PredictionWorld world, PredictionWorld serverWorld) {
         synchronized (ring.lock) {
-            if (ring.written - ring.read <= TickQueue.LOOKAHEAD) {
+            long waiting = ring.written - ring.read;
+            if (waiting <= TickQueue.LOOKAHEAD) {
+                return false;
+            }
+            int i = (int) (ring.read % TickQueue.MAX_QUEUED);
+            if (waiting < TickQueue.MAX_QUEUED / 2 && !serverWorld.noted(ring.acked[i], ring.nanos[i])) {
                 return false;
             }
             reader.load(world);

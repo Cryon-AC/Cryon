@@ -35,11 +35,16 @@ final class TeleportStart {
         // Settled, or one of a few exactly known states: so are the on-ground and the cobweb the client keeps.
         boolean exactBefore = client.known
                 && (client.settle >= Margins.SETTLED || client.altStartCount > 0 && !client.altLearning);
-        client.resetUnsure = !setback && !(client.known && t.resetKeeps != 0) && !exactBefore;
+        boolean eitherOf = !setback && !exactBefore && t.resetKeeps == 0 && t.depthStrider >= 0
+                && !Protocols.newerThan18(t.protocol) && !mayPass(t);
+        client.resetUnsure = !eitherOf && !setback && !(client.known && t.resetKeeps != 0) && !exactBefore;
         boolean doubt = exactBefore && t.resetDoubt != ClientTick.ANSWER_SURE;
         passingCount = 0;
         if (doubt && t.resetDoubt == ClientTick.ANSWER_OR_TICK) {
             passing(w, t);
+        }
+        if (eitherOf) {
+            fewStates(w);
         }
         client.sinceVelocity = Integer.MAX_VALUE;
         client.sentX = t.resetSentX;
@@ -89,7 +94,12 @@ final class TeleportStart {
             // Nothing is left to learn, so it is strict from its first tick: learning it loosely let a cheat keep up to
             // LOOSE + slack a tick for the first SETTLED ticks after every setback, and the next setback started from
             // there (#78).
-            client.settle = setback || exactBefore && kept == 0 ? Margins.SETTLED : 0;
+            client.settle = setback || (exactBefore || eitherOf && client.known) && kept == 0 ? Margins.SETTLED : 0;
+        }
+        if (eitherOf && !client.known) {
+            // Nothing told yet whether it stood on the ground.
+            client.altStart(client.altStartCount++).copyFrom(client.state);
+            client.altStarts[0].onGround = true;
         }
         client.known = true;
         if (doubt && t.resetDoubt == ClientTick.ANSWER_OR_NEXT_TICK) {
@@ -102,11 +112,40 @@ final class TeleportStart {
         for (int i = 0; i < passingCount; i++) {
             keepStart(passing[i]);
         }
-        if (t.resetDoubt != ClientTick.ANSWER_SURE && (!exactBefore || passingCount > 0)) {
+        if (t.resetDoubt != ClientTick.ANSWER_SURE && (!exactBefore && !eitherOf || passingCount > 0)) {
             client.answerX = t.resetX;
             client.answerY = t.resetY;
             client.answerZ = t.resetZ;
             client.answerGap = Math.sqrt(client.toAnswer(client.sentX, client.sentY, client.sentZ));
+        }
+    }
+
+    /**
+     * Whether the packet taken for the answer may have been a tick's that ended there, from a start not exactly known:
+     * only of a client that stood there already, since no key moves it there to the bit ({@link #passing}).
+     */
+    private boolean mayPass(ClientTick t) {
+        double near = client.posSlack + Margins.LANDED;
+        return t.resetDoubt == ClientTick.ANSWER_OR_NEXT_TICK || t.resetDoubt != ClientTick.ANSWER_SURE
+                && (client.known ? Math.abs(client.state.x - t.resetX) <= near
+                        && Math.abs(client.state.z - t.resetZ) <= near : client.lost);
+    }
+
+    /**
+     * The answer clears position and motion, so a 1.8 client whose last tick was not exactly known is in one of a few
+     * exact states after it: its on-ground is the one it last reported, and the cobweb and the sprint of its last tick
+     * are tried both ways where they may be either.
+     */
+    private void fewStates(BlockStates w) {
+        client.sprintUnsure = !client.known;
+        client.altStartCount = 0;
+        client.altLearning = false;
+        if (client.known) {
+            client.state.onGround = client.lastReportedGround;
+            client.webUnsure |= client.state.uncertain
+                    || client.state.inside.webNear(w, client.posSlack + Margins.LANDED);
+        } else {
+            client.webUnsure = client.lost;
         }
     }
 

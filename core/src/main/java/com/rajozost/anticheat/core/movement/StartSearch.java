@@ -151,7 +151,7 @@ final class StartSearch {
             searchFlights(w, t);
             dig.air = chosen.air;
         }
-        if (!landed && from.fuzzy && client.resetUnsure) {
+        if (!landed && (from.fuzzy && client.resetUnsure || client.sprintUnsure)) {
             // The first tick of a new player entity: the sprint its air speed comes from is not the last one's.
             landed = search.searchAfter(!search.start.airSprinting, search.start.crouched, w, t, from.options);
         }
