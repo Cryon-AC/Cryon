@@ -80,6 +80,19 @@ class KernelHoldSimulationTest {
         }
     }
 
+    /** Vanilla's clock may run 1 % slow, so TimerB lets it: over a fight it may not hide a hold. */
+    @Test
+    void aSlowTimerDoesNotHideHolds() {
+        for (int ping : PINGS) {
+            NetworkSimulation.Config c = line(5, ping, false);
+            c.down.jitterMs = c.up.jitterMs = 5;
+            c.cheat = NetworkSimulation.Cheat.BACKTRACK_ON_HIT;
+            c.cheatMs = 200;
+            c.timerSpeed = 0.995D;
+            assertTrue(failures(c) > 0, ping + " ms");
+        }
+    }
+
     /**
      * Tabbed out, a client's frames can stay in step with the server's ticks for minutes, or with the transactions of a
      * server that writes one every other tick: all of them wait alike, up to a whole frame.

@@ -13,7 +13,8 @@ import com.rajozost.anticheat.core.util.Stamps;
  *
  * <p>Only ticks alone in their frame show the clock: a frame runs a single tick when no other one was due. A slow computer
  * that needs 100 ms for a frame runs two in each, never the first one in time. An answer before and after a tick shows it
- * was alone, because answers are only written between frames. While no tick is, the last ones that were still count.
+ * was alone, because answers are only written between frames. Both answers must be fast ones, or the line may have kept
+ * the tick waiting as well. While no tick shows the clock, the last ones that did still count.
  *
  * <p>O(1) amortised per packet, no allocation. Not thread safe: only the connection's network thread.
  */
@@ -22,19 +23,24 @@ final class TickDue {
     private static final long MS = 1_000_000L;
     private static final long TICK_NANOS = 50L * MS;
     private static final long WORK_WINDOW_NANOS = 1_500L * MS;
-    /**
-     * The clock is read from the last ticks that show it: 20 s when all do, longer for a client that falls behind. While
-     * an upload fills the player's line every tick waits in it, for seconds, and a router may still send the bare
-     * acknowledgements past them. The clock itself does not move in that time.
-     */
-    private static final int WINDOW_TICKS = 400;
-    /** Nothing is known before this many of them. */
+    /** The clock is read from the last ticks that show it: 1.5 s when all do, longer for a client that falls behind. */
+    private static final int WINDOW_TICKS = 30;
+    /** Nothing is known before this many ticks alone in their frame, this many of them between fast answers. */
     static final int MIN_TICKS = 40;
+    private static final int MIN_FAST_TICKS = 3;
     /** Farther behind its clock the client may lose ticks (vanilla: over ten in a frame), and then its clock moves. */
     static final long MAX_BEHIND_NANOS = 250L * MS;
-    /** Answers this much slower than before the clock was lost: a line that now keeps the ticks waiting, too. */
+    /**
+     * An answer this much slower than the fastest of the last minute shows a line that keeps the ticks waiting, too: an
+     * upload fills it for seconds, and a router may still send the bare acknowledgements past them.
+     */
     private static final long SLOWER_NANOS = 25L * MS;
-    private static final long ROUND_TRIPS_NANOS = 20_000L * MS;
+    private static final long ROUND_TRIPS_NANOS = 60_000L * MS;
+    /**
+     * A tick no later than this shows the clock whatever the answers do: one that runs slow (vanilla's may, by 1 %) moves
+     * on by 15 ms in {@link #WINDOW_TICKS} while a client holds its answers. A line that fills does it faster.
+     */
+    private static final long NEAR_NANOS = 35L * MS;
     /** The most the work before a flying packet is taken for. */
     private static final long MAX_WORK_NANOS = TICK_NANOS;
     static final long MIN_MARGIN_NANOS = 15L * MS;
@@ -54,16 +60,17 @@ final class TickDue {
     /** From an answer to the next flying packet: at least the work a tick does before it sends one. */
     private final MinWindow work = new MinWindow(WORK_WINDOW_NANOS);
     private final MinWindow roundTrips = new MinWindow(ROUND_TRIPS_NANOS);
-    /** The fastest answer before the clock was lost, or -1: ticks show the new one once an answer is as fast again. */
-    private long fastBefore = -1L;
     private long ticks;
-    /** The ticks in {@link #offsets} so far. */
+    /** The ticks alone in their frame so far, and those of them in {@link #offsets}. */
+    private int alone;
     private int shown;
     private long lastAnswer;
     private boolean answered;
-    /** The last tick: its offset, and whether an answer came just before it. */
+    /** The last answer was as fast as they can be: nothing waited in the line in front of it. */
+    private boolean fast;
+    /** The last tick: its offset, and whether a fast answer came just before it. */
     private long lastOffset;
-    private boolean answeredBefore;
+    private boolean fastBefore;
     /** How late the ticks usually come, in ns. */
     private double usuallyLate;
     private boolean legacy;
@@ -73,9 +80,7 @@ final class TickDue {
         lastAnswer = nanos;
         answered = true;
         roundTrips.add(nanos, roundTrip);
-        if (roundTrip <= fastBefore + SLOWER_NANOS) {
-            fastBefore = -1L;
-        }
+        fast = roundTrip <= roundTrips.min(nanos) + SLOWER_NANOS;
     }
 
     /**
@@ -85,37 +90,36 @@ final class TickDue {
     void onTick(long nanos, boolean next, boolean legacy) {
         this.legacy = legacy;
         if (!next) {
-            restart(nanos);
+            restart();
         }
         ticks++;
         long offset = nanos - ticks * TICK_NANOS;
         if (answered) {
             work.add(nanos, nanos - lastAnswer);
-            if (answeredBefore) {
+            alone++;
+            boolean near = shown > 0 && lastOffset - offsets.min(shown) <= NEAR_NANOS;
+            if (fast && fastBefore || near) {
                 offsets.add(++shown, lastOffset);
             }
         }
         lastOffset = offset;
-        answeredBefore = answered;
+        fastBefore = answered && fast;
         answered = false;
-        long late = Math.max(0L, offset - offsets.min(shown));
+        long late = shown == 0 ? 0L : Math.max(0L, offset - offsets.min(shown));
         usuallyLate += (Math.min(late, MAX_BEHIND_NANOS) - usuallyLate) * LATE_WEIGHT;
-        due = shown < MIN_TICKS || fastBefore >= 0L || late > MAX_BEHIND_NANOS
+        due = alone < MIN_TICKS || shown < MIN_FAST_TICKS || late > MAX_BEHIND_NANOS
                 || usuallyLate > (legacy ? MAX_GATHERED_LATE_NANOS : MAX_LATE_NANOS) ? Stamps.NEVER
                 : nanos - late - Math.min(MAX_WORK_NANOS, work.min(nanos));
     }
 
-    private void restart(long nanos) {
-        long fast = roundTrips.min(nanos);
-        if (fastBefore < 0L && fast > 0L) {
-            fastBefore = fast;
-        }
+    private void restart() {
         ticks = 0;
+        alone = 0;
         shown = 0;
         offsets.restart(WINDOW_TICKS);
         work.restart(WORK_WINDOW_NANOS);
         answered = false;
-        answeredBefore = false;
+        fastBefore = false;
     }
 
     /**

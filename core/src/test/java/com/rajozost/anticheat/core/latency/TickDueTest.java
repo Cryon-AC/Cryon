@@ -67,8 +67,10 @@ class TickDueTest {
             due.onTick(at + n * 50 * MS, true, false);
             assertEquals(Stamps.NEVER, due.dueNanos(), "nothing shows how long the ticks wait");
         }
-        due.onAnswer(at + 5_049 * MS, PING);
-        due.onTick(at + 5_050 * MS, true, false);
+        for (int n = 101; n <= 105; n++) {
+            due.onAnswer(at + (n * 50 - 1) * MS, PING);
+            due.onTick(at + n * 50 * MS, true, false);
+        }
         assertTrue(due.dueNanos() != Stamps.NEVER);
     }
 

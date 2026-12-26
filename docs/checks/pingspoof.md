@@ -185,11 +185,11 @@ player. A sample carries since when the count has not moved: only then is it kno
 player's lost packet can hide a hold that way, never prove one.
 
 **An upload that fills the player's line** keeps every tick waiting for seconds, and some routers send the bare
-acknowledgements past it. The client's clock (`TickDue`) is therefore read from its last 400 ticks that show it (30 until
-2026-12-26), and a 1.9+ client that stood still shows a new one only once an answer is as fast as before. 24 kinds of
-upload, 8 to 250 ms, 1.8.9 and 1.12.2, 192 sessions of 4 min each: PingSpoofD failed honest players in 8 and 40 of them
-with 200 ticks and no wait for a fast answer, 0 and 0 now, and holds of 100-500 ms are caught as before. A player who
-joins in the middle of such an upload can still fail until it ends.
+acknowledgements past it. The answers wait in it as well, so only a tick between two answers as fast as the last minute's
+fastest (at most 25 ms slower) shows the client's clock, or one at most 35 ms late by it (`TickDue`, 2026-12-26). 20 kinds of upload, 8 to 250 ms, 1.8.9,
+1.12.2 and 1.17, 1,440 honest sessions of 4 min: no failure past the first 70 s. A player who joins in the middle of such
+an upload can still fail until it ends (23 sessions). Holds of 100 to 500 ms are caught as before, for a client whose
+clock runs up to 1 % slow too.
 
 **The record.** `ConnectionEvents.socketSample`: when it was read, whose connection it is (the player's, a proxy's or not
 known yet), when the newest acknowledged transaction was written, since when no packet has waited, the bound on the
