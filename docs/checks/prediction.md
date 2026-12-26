@@ -852,7 +852,7 @@ positions. Four things give it all at once:
 - **A teleport** clears the position and the motion. The on-ground is the one last reported; the sprint and the cobweb of
   the tick before are tried both ways where they may be either (`TeleportStart.fewStates`).
 - **The position repeated every 20 ticks** while the player stands: on open flat ground, exactly the last one sent means
-  that no motion is left (`ClientState.stood`).
+  that no motion is left (`ClientState.stood`), also beside a block the client dug or placed itself.
 - **A tick that came in after the drain took over the client's blocks** waits for the next drain
   (`PredictionWorld.noted`).
 - **A knockback** (`S12`) replaces the motion, so what was not known of it is gone. In the open each input that ends as far
@@ -860,11 +860,12 @@ positions. Four things give it all at once:
   (`KnockbackStates`, up to 27). On flat ground the height it started from is known, so the knockback's own tick is judged
   by its height exactly.
 
-Live scenario `pvp`: 94 % of all ticks are compared exactly (85 % before), 98.2 % of those with a position.
+Live scenario `pvp`: 96 % of all ticks are compared exactly (85 % before), 98.4 % of those with a position.
 
 Single misses of legit clients found with it, both older: a teleport to a wall leaves the box an ulp inside it, which the
 client then walks through, but not once it has moved away and back (`PlayerBox.unsure`); and from a motion not known at
-all, every waiting knockback may have been taken or not, however far the closest tick is (`TickJudge`).
+all, every waiting knockback may have been taken or not, however far the closest tick is (`TickJudge`). After a small move
+that lifted the player out of lava, the next tick was only tried with that lift, not without it (`LeftOutFollower`).
 
 Proof: `VanillaClientTest` with `blind` (`docs/PHYSICS-ORACLE.md`), `RegainedStateTest`.
 
