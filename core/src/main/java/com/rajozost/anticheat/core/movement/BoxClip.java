@@ -42,6 +42,13 @@ final class BoxClip {
                 }
             }
         }
+        BoxList solids = w.solids();
+        if (solids != null) {
+            boxes.addMeeting(solids, minX, minY, minZ, maxX, maxY, maxZ);
+            if (solids.grazes(p.x, box.minY, p.z)) {
+                boxes.markUncertain();
+            }
+        }
         if (boxes.uncertain()) {
             p.uncertain = true;
         }

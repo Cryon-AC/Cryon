@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.live.net.Buf;
 
 import java.util.HashMap;
@@ -19,6 +20,13 @@ public final class ClientWorld implements BlockStates {
     @Override
     public int protocol() {
         return protocol;
+    }
+
+    final ClientBoats boats = new ClientBoats();
+
+    @Override
+    public BoxList solids() {
+        return boats.boxes();
     }
 
     private static final int SECTION = 4096;
@@ -100,6 +108,7 @@ public final class ClientWorld implements BlockStates {
 
     public void clear() {
         chunks.clear();
+        boats.clear();
         lastKey = Long.MIN_VALUE;
         last = null;
     }

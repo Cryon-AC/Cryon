@@ -78,7 +78,7 @@ class EntityScansTest {
             BukkitPredictionWorld prediction = new BukkitPredictionWorld(null, null, new ConcurrentHashMap<>());
             for (int i = 0; i < ROUNDS; i++) {
                 long now = 1_000_000_000L + i * 50_000_000L;
-                prediction.use(player, null, null, null, now);
+                prediction.use(player, 47, null, null, null, now);
                 // A boat a block away blocks it: the scan's result is read as before.
                 if (!prediction.alone(0.2D, 64.0D, 0.2D, 0.8D, 65.8D, 0.8D)) {
                     blocked.incrementAndGet();

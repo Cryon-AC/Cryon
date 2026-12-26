@@ -89,7 +89,7 @@ class VanillaClientTest {
      * The predictor's view of the scenario's blocks: all known, no entities; the world border as the connection's
      * {@link ClientBorder} has it at the tick (as {@code BukkitPredictionWorld}).
      */
-    static final class World implements PredictionWorld {
+    static class World implements PredictionWorld {
         final PhysicsOracleTest.States states;
         final int depthStrider;
         final boolean hasBorder;
@@ -156,6 +156,10 @@ class VanillaClientTest {
         /** Setbacks after which the client's next move ended inside a block (its box an ulp inside a wall). */
         long intoWall;
         double maxOffset;
+        /** Places of boats compared, those known exactly, and the furthest one was from the client's. */
+        long boats;
+        long exactBoats;
+        double boatOff;
         final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
         final List<String> details = new ArrayList<>();
 

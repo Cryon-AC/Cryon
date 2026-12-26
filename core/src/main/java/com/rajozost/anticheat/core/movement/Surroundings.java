@@ -93,6 +93,9 @@ final class Surroundings {
 
     /** Plain full cubes at {@code floorY} in every column, and only air or plants above them up to {@code y1}. */
     static boolean openGround(BlockStates w, int floorY, int x0, int x1, int z0, int z1, int y1) {
+        if (w.solids() != null) {
+            return false;
+        }
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
                 if (w.borderWall(x, z) != 0) {
