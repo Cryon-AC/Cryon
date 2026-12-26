@@ -344,9 +344,7 @@ class LiveLagTest {
             double wallZ = 0.5 + 100.0D * k;
             Lagged phase = new Lagged("ViaPhase" + tags[k], false, 3000.5, wallZ, -90.0F, Cheats.phase(3003, wallZ),
                     worst, "PhaseA", "PhaseB", "PhaseC", "PhaseD", "PredictionA");
-            int bz = Bot.floor(wallZ);
-            phase.setup.add("fill 3003 " + GROUND + " " + (bz - 3) + " 3003 " + (GROUND + 2) + " " + (bz + 4)
-                    + " stone");
+            phase.setup.add(wall(Bot.floor(wallZ)));
             phase.measure = Measure.WALL;
             phase.wallX = 3003;
             phase.seed = seed++;
@@ -404,11 +402,19 @@ class LiveLagTest {
     private static Lagged phase(String name, int z, LagProxy.Profile line, long seed) {
         Lagged phase = new Lagged(name, false, 3000.5, z + 0.5, -90.0F, Cheats.phase(3003, z + 0.5), line,
                 "PhaseA", "PhaseB", "PredictionA");
-        phase.setup.add("fill 3003 " + GROUND + " " + (z - 3) + " 3003 " + (GROUND + 2) + " " + (z + 4) + " stone");
+        phase.setup.add(wall(z));
         phase.measure = Measure.WALL;
         phase.wallX = 3003;
         phase.seed = seed;
         return phase;
+    }
+
+    /**
+     * The wall at x 3003. On its way through and back a bot wanders along it, up to 5 blocks in a minute at 3 s: it must
+     * not come round the end.
+     */
+    private static String wall(int z) {
+        return "fill 3003 " + GROUND + " " + (z - 16) + " 3003 " + (GROUND + 2) + " " + (z + 16) + " stone";
     }
 
     private static final Pattern SETBACKS = Pattern.compile(

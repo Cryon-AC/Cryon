@@ -73,7 +73,7 @@ public final class CheckService implements ViolationSink {
         FlagTexts texts = FlagTexts.load();
         this.discord = new DiscordFlags(plugin, texts, plugin.getLogger()::warning);
         this.alerts = new Alerts(plugin, rules, settings, texts, discord);
-        this.history = new HistoryService(plugin);
+        this.history = new HistoryService(plugin, texts);
         this.alts = new AltService(plugin, this);
         this.bans = new BanService(plugin, this);
         this.punisher = new Punisher(rules, settings, bans);

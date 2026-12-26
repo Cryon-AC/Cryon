@@ -58,6 +58,7 @@ class LiveApiTest {
             bot.disconnect();
             staff.disconnect();
             alerted(staff.chat);
+            listed(server);
             server.close();
             server.output(0).stream().filter(l -> l.contains("LIVEAPI other")).forEach(System.out::println);
             List<String> errors = LiveServerTest.pluginErrors(server.output(0));
@@ -77,6 +78,15 @@ class LiveApiTest {
         System.out.println(first);
         assertTrue(first != null && first.contains("\"hoverEvent\"") && !first.contains("% sure")
                 && first.contains("Movement (PredictionA)"), () -> "alert to staff: " + first);
+    }
+
+    /** {@code /cryon lookup} of a player who has left: the flags with date and time, the ban on top. */
+    private static void listed(TestServer server) throws Exception {
+        int from = server.lines();
+        server.command("cryon lookup " + BOT);
+        server.waitFor(Pattern.compile("Flags for " + BOT + " \\(offline\\)"), 20, from);
+        server.waitFor(Pattern.compile("\\d\\d/\\d\\d \\d\\d:\\d\\d {2}Fly x\\d+ \\| Movement \\(PredictionA\\)"), 20, from);
+        server.output(from).forEach(System.out::println);
     }
 
     /** A teleport another plugin makes, with a setback's cause, is not counted as Cryon's. */

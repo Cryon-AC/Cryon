@@ -24,7 +24,7 @@ final class StaffCommands {
         INFO("info <player> [verbose]", "Show the player's client, ping, rating and VL; verbose adds every check's counters."),
         DEBUG("debug <player>", "Toggle live combat diagnostics (in game).", true),
         TRACE("trace <player>", "Start/stop a trace, or arm the next join."),
-        LOOKUP("lookup <player> [entries]", "Show stored flag history."),
+        LOOKUP("lookup <player> [page]", "List a player's flags, also offline."),
         PROFILE("profile <player>", "Show the long-term combat profile."),
         ALTS("alts <player>", "Show account similarity information."),
         REPLAYS("replays [player | keep <nr>]", "List or keep automatic replays."),

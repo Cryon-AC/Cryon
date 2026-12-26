@@ -3,9 +3,11 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.tracking.Boats;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.event.UserDisconnectEvent;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
@@ -96,6 +98,11 @@ final class OutboundBridge implements PacketListener {
     }
 
     @Override
+    public void onUserDisconnect(UserDisconnectEvent event) {
+        shield.forget(event.getUser());
+    }
+
+    @Override
     public void onPacketSend(PacketSendEvent event) {
         long t0 = System.nanoTime();
         try {
@@ -121,6 +128,8 @@ final class OutboundBridge implements PacketListener {
         if (session == null) {
             if (type == PacketType.Play.Server.CHUNK_DATA || type == PacketType.Play.Server.MAP_CHUNK_BULK) {
                 sessions.chunkUnseen(event.getUser());
+            } else {
+                shield.beforeSession(event, type);
             }
             return;
         }
@@ -215,6 +224,9 @@ final class OutboundBridge implements PacketListener {
                     PistonMove move = facing >= 0 && facing <= 5 && action.getActionId() <= 1
                             ? pistonMoves.find(p.getX(), p.getY(), p.getZ(), action.getActionId() == 0, facing, now)
                             : null;
+                    // Up to 12 blocks and the head: it pushes the boats beside them on the client as well.
+                    session.context().boats().onPiston(p.getX(), p.getY(), p.getZ(), 16.0D,
+                            session.context().latency().sentSequence());
                     session.blockSync().pistonSent(p.getX(), p.getY(), p.getZ(),
                             session.context().latency().sentSequence(), move, now);
                 }
@@ -256,8 +268,9 @@ final class OutboundBridge implements PacketListener {
                 sink.serverEntityVelocity(System.nanoTime(), velocity.getEntityId(), velocityShort(v.getX()),
                         velocityShort(v.getY()), velocityShort(v.getZ()));
                 schedulePostTransaction(event, session);
-            } else if (session.context().fireballs().get(velocity.getEntityId()) != null) {
-                // Another player hit it, or a plugin threw it: the client's copy flies on with this motion.
+            } else if (session.context().fireballs().get(velocity.getEntityId()) != null
+                    || session.context().boats().has(velocity.getEntityId())) {
+                // Another player hit it, or a plugin threw it, or a boat: the client's copy moves on with this motion.
                 Vector3d v = velocity.getVelocity();
                 sink.serverEntityVelocity(now, velocity.getEntityId(), velocityShort(v.getX()),
                         velocityShort(v.getY()), velocityShort(v.getZ()));
@@ -648,7 +661,8 @@ final class OutboundBridge implements PacketListener {
             HangingSpawns.itemFrame(buf, at, entityId, sink, now);
             return true;
         }
-        if (!Fireballs.isFireball(type) && !(crystals && type == ConnectionEvents.OBJECT_ENDER_CRYSTAL)) {
+        if (!Fireballs.isFireball(type) && !(crystals ? type == ConnectionEvents.OBJECT_ENDER_CRYSTAL
+                : type == Boats.TYPE)) {
             return false;
         }
         boolean speed = buf.getInt(at + 14) > 0;

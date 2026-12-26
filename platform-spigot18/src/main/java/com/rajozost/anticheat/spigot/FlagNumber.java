@@ -1,7 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
 
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -29,18 +28,18 @@ final class FlagNumber {
     }
 
     /** The number with its unit, or null. {@code speed} is the client's clock, for Timer only. */
-    static String of(Violation v, double speed) {
-        switch (v.check) {
+    static String of(CheckType check, String detail, double speed) {
+        switch (check) {
             case REACH_A:
             case REACH_B:
-                return reach(v.detail);
+                return reach(detail);
             case REACH_C:
             case MISPLACE_B:
-                return first(BEYOND, v.detail, "%.2f blocks too far");
+                return first(BEYOND, detail, "%.2f blocks too far");
             case HITBOX_A:
-                return first(GROW, v.detail, "missed by %.2f blocks");
+                return first(GROW, detail, "missed by %.2f blocks");
             case HITBOX_B:
-                return first(GROW, v.detail, "%.2f blocks bigger");
+                return first(GROW, detail, "%.2f blocks bigger");
             case TIMER_A:
             case TIMER_B:
                 return Math.abs(speed - 1.0D) < 0.005D ? null
@@ -49,14 +48,14 @@ final class FlagNumber {
             case AUTOCLICKER_C:
             case AUTOCLICKER_D:
             case AUTOCLICKER_G:
-                return first(CLICKS, v.detail, "%.0f clicks per second");
+                return first(CLICKS, detail, "%.0f clicks per second");
             case FASTBREAK_A:
-                return first(BREAK, v.detail, "%.2fx normal speed");
+                return first(BREAK, detail, "%.2fx normal speed");
             case BACKTRACK_A:
             case BACKTRACK_C:
-                return first(HELD, v.detail, "%.0f ms late");
+                return first(HELD, detail, "%.0f ms late");
             case PREDICTION_A:
-                return knockback(v.detail);
+                return knockback(detail);
             default:
                 return null;
         }

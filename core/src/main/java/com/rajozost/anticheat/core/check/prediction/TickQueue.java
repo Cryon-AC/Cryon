@@ -75,6 +75,8 @@ final class TickQueue {
     static final int STOP_FREE = 1 << 17;
 
     final Object lock = new Object();
+    /** The boats near the client in each tick. */
+    final BoatTicks boats = new BoatTicks();
     final int[] flags = new int[MAX_QUEUED];
     final double[] x = new double[MAX_QUEUED];
     final double[] y = new double[MAX_QUEUED];

@@ -305,7 +305,7 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 ## Not judged (followed, not compared)
 
-Creative, spectator, riding, dead, a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged; also from 2026-12-20 only where the player's box meets one or is within its 0.2 push, and one at rest for 3 s grown by 5/32 instead of 1 block),
+Creative, spectator, riding, dead, a 1.9+ client's boat or minecart whose box may be where the move went, and a 1.8 client's boat whose place on the client is not known ("Round 6: boats and minecarts" below; their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged; also from 2026-12-20 only where the player's box meets one or is within its 0.2 push, and one at rest for 3 s grown by 5/32 instead of 1 block),
 more than 4 distinct velocity prefixes in one tick (before 2026-12-20 any two velocities at once, see "Skipped windows"), several attribute snapshots that may each be the last one handled (an attribute snapshot and a Jump Boost change both maybe handled: the 4 combinations are tried from 2026-12-20; one alone both ways from 2026-12-05, `Tick.effectAlt`), a block that is not loaded or not
 settled on the client (`BlockSync`, recent block events), unknown block ids and a piston's moving blocks while
 the client may be moving them (3 ticks after it handled the `S24`, see below).
@@ -832,6 +832,38 @@ Legit knockbacks that still failed, from simulated players (seeds in
 in the air held back at an edge the closest start had passed (PredictionA, 1.16.2+), a start beside a vine, and
 VelocityA/B under a ceiling's edge (`docs/checks/velocity.md`).
 
+### Round 6: boats and minecarts (2026-12-26)
+
+A 1.8 client's player is stopped by one kind of entity, a boat (`Entity.getCollisionBoundingBox`); it walks through a
+minecart, which pushes only on the server. So minecarts are not looked at for 1.8 clients, and `core/.../tracking/Boats`
+moves each boat as the client does: 8 ticks towards every place it is sent to, then on with the last velocity sent, one
+branch per order in which its packets may have met the client's ticks. A boat all branches have in one place is solid
+for the tick like a block (`ClientTick.solids`); where that is not certain, a tick that may touch it is followed, not
+compared (`BoatTicks`).
+
+1.7 clients keep the earlier rule for both, 1.9+ clients too (they are pushed by them). Proof: `BoatOracleTest`
+(`docs/PHYSICS-ORACLE.md`), `BoatsTest`; `LegitBoater` in the live test. Requires more testing.
+
+### Round 7: exact again at once (2026-12-26)
+
+What the engine does not know of a 1.8 client for some ticks (blocks not told yet) it learned again over three sent
+positions. Three things give it all at once:
+
+- **A teleport** clears the position and the motion. The on-ground is the one last reported; the sprint and the cobweb of
+  the tick before are tried both ways where they may be either (`TeleportStart.fewStates`).
+- **The position repeated every 20 ticks** while the player stands: on open flat ground, exactly the last one sent means
+  that no motion is left (`ClientState.stood`).
+- **A tick that came in after the drain took over the client's blocks** waits for the next drain
+  (`PredictionWorld.noted`).
+
+Live scenario `pvp`: 94 % of all ticks are compared exactly (85 % before), 98.2 % of those with a position.
+
+Single misses of legit clients found with it, both older: a teleport to a wall leaves the box an ulp inside it, which the
+client then walks through, but not once it has moved away and back (`PlayerBox.unsure`); and from a motion not known at
+all, every waiting knockback may have been taken or not, however far the closest tick is (`TickJudge`).
+
+Proof: `VanillaClientTest` with `blind` (`docs/PHYSICS-ORACLE.md`), `RegainedStateTest`.
+
 ### Round 5: rare false flags of the oracle's seeds 142-369 (2026-12-23)
 
 The client handles a prefix of the waiting knockbacks and explosions in a tick, and each prefix is a result to try. With
@@ -1307,7 +1339,7 @@ stays ours; Grim was only a list of cases to compare against the 1.8.9 client so
 | Pistons: 1.8 heads always short, south/west arms on the wrong axes | Same shapes; moving blocks followed through the `S24` |
 | No entity pushing for 1.8 clients | Same (close combat judged) |
 | 0.005 motion cutoff for 1.8 | Same (E1) |
-| Boats near a 1.8 client (client-side boats) | Not judged near boats and minecarts (as Grim) |
+| Boats near a 1.8 client (client-side boats) | Followed as the client moves them, from 2026-12-26 ("Round 6: boats and minecarts") |
 | **Chests and anvils: the 1.8 client's bounds are shared ("glitchy" blocks; Grim gives 0.25 slack and no setback near them)** | **Was missing, now modelled exactly (below)** |
 
 **Chests and anvils.** In 1.7 and 1.8 `BlockChest` and `BlockAnvil` set their shape on the shared `Block` object
@@ -1371,7 +1403,7 @@ and head height with jumps, fences and walls, knockback at the edges of a raised
 stairs and slabs. Cheat side: the branch attacks (`<branch>-speed`) and the motion attacks (`docs/REDTEAM.md`) run in
 `MovementSimulation`'s world, which has ice, packed ice, soul sand, slime, cobwebs, slabs, stairs, fences, a ladder,
 a pool and head-hitters; all are closed at 0 except the left-out-position slack already listed above. Not covered:
-boats and minecarts (neither simulator spawns entities; ticks touching one stay unjudged by design).
+boats and minecarts (neither simulator spawns entities; `BoatOracleTest` does).
 
 ### Round 8: blocks that are gone, and ticks nobody saw (2026-12-23)
 

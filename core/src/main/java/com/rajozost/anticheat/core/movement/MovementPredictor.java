@@ -67,6 +67,7 @@ public final class MovementPredictor {
     /** Forgets the player (world change, respawn): the next exact position starts a new prediction. */
     public void forget() {
         client.known = false;
+        client.lost = false;
         height.forget();
         pistons.forget();
         client.altStartCount = 0;
@@ -95,8 +96,10 @@ public final class MovementPredictor {
         }
         // A miss in both worlds is one, unless the client may have a mix of them.
         boolean missed = dig.groups < 2 && verdict.judged && verdict.offset > verdict.tolerance;
-        if (search.capped || blocksUnsure && !missed) {
-            double slack = search.capped ? Margins.MAX_SLACK : Math.max(client.motionSlack, blocks.wrongBy());
+        // A boat that may have been there was: what the client kept of its motion is not known.
+        boolean stopped = t.besideVehicle && verdict.offset > Margins.LANDED;
+        if (search.capped || blocksUnsure && !missed || stopped) {
+            double slack = search.capped || stopped ? Margins.MAX_SLACK : Math.max(client.motionSlack, blocks.wrongBy());
             giveUp(t);
             client.motionSlack = slack;
         }
@@ -104,6 +107,7 @@ public final class MovementPredictor {
             client.webUnsure |= blocks.mayEndInWeb(client.state);
         }
         dig.world = world;
+        dig.solids = t.solids;
         boolean ladder = client.known && (client.state.onLadder || blocks.endsOnLadder(client.state));
         if (blocks.learning()) {
             // Not this height nor the one that follows from it.
@@ -173,6 +177,7 @@ public final class MovementPredictor {
     private void run(BlockStates world, ClientTick t) {
         blocksUnsure = false;
         dig.world = world;
+        dig.solids = t.solids;
         dig.air = false;
         begin(t);
         if (t.unknown) {
@@ -180,6 +185,7 @@ public final class MovementPredictor {
             return;
         }
         client.resetUnsure = false;
+        client.sprintUnsure = false;
         if (t.reset) {
             teleports.teleport(dig, t);
         }
@@ -266,6 +272,7 @@ public final class MovementPredictor {
         }
         client.lastReportedGround = t.onGround;
         client.known = false;
+        client.lost = true;
         pistons.lose(world);
         client.altStartCount = 0;
         client.sinceVelocity = Integer.MAX_VALUE;

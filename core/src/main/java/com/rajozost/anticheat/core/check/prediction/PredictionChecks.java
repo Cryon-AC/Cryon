@@ -107,8 +107,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     private volatile int protocol = Protocols.V1_8;
     /** What is known of the ViaVersion that translates for a 1.9+ client ({@link ModernBlocks#VIA_JOINS}, ...). */
     private volatile int via;
-    /** A check that does not run (the 1.8.9-only checks for a 1.9+ client). */
-    private static final CheckSettings OFF = new CheckSettings(false, false, 10.0D, 0.0D, 0.0D);
     /** Network thread: translator idle packets since the last tick of a client that skips idle ticks. */
     private int fillers;
     private int lastSneakChanges;
@@ -486,6 +484,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             ring.attacks[i] = player.clicks().movementAttacksThisTick();
             given.write(ring, i, acked);
             ring.ghosts[i] = ghosts;
+            ring.boats.write(i, player.boats(), self.x(), self.y(), self.z());
             ring.written++;
         }
     }
@@ -536,16 +535,12 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         CheckSettings groundB = config.get().get(CheckType.GROUNDSPOOF_B);
         boolean ground = groundA.enabled || groundB.enabled;
         CheckSettings fix = config.get().get(CheckType.KILLAURA_H);
-        if (modern) {
-            // The fight's move fix reads 1.8.9 rules the version branches do not have yet.
-            fix = OFF;
-        }
         if (setback.held && !setback.taken) {
             // Ticks that arrived since the last drain move the target on before this drain's ticks take their
             // velocities off the queue (a burst): the ghost applies each one when the client got it.
             run.project(world);
         }
-        while (next(world)) {
+        while (next(world, serverWorld)) {
             setback.tick();
             if (!s.enabled && !ground && !fix.enabled) {
                 predictor.forget();
@@ -570,9 +565,14 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     }
 
     /** Loads the next queued tick into {@link #tick}. False if none is ready ({@link TickQueue#LOOKAHEAD}). */
-    private boolean next(PredictionWorld world) {
+    private boolean next(PredictionWorld world, PredictionWorld serverWorld) {
         synchronized (ring.lock) {
-            if (ring.written - ring.read <= TickQueue.LOOKAHEAD) {
+            long waiting = ring.written - ring.read;
+            if (waiting <= TickQueue.LOOKAHEAD) {
+                return false;
+            }
+            int i = (int) (ring.read % TickQueue.MAX_QUEUED);
+            if (waiting < TickQueue.MAX_QUEUED / 2 && !serverWorld.noted(ring.acked[i], ring.nanos[i])) {
                 return false;
             }
             reader.load(world);

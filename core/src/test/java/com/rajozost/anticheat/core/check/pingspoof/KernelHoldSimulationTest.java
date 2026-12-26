@@ -80,6 +80,19 @@ class KernelHoldSimulationTest {
         }
     }
 
+    /** Vanilla's clock may run 1 % slow, so TimerB lets it: over a fight it may not hide a hold. */
+    @Test
+    void aSlowTimerDoesNotHideHolds() {
+        for (int ping : PINGS) {
+            NetworkSimulation.Config c = line(5, ping, false);
+            c.down.jitterMs = c.up.jitterMs = 5;
+            c.cheat = NetworkSimulation.Cheat.BACKTRACK_ON_HIT;
+            c.cheatMs = 200;
+            c.timerSpeed = 0.995D;
+            assertTrue(failures(c) > 0, ping + " ms");
+        }
+    }
+
     /**
      * Tabbed out, a client's frames can stay in step with the server's ticks for minutes, or with the transactions of a
      * server that writes one every other tick: all of them wait alike, up to a whole frame.
@@ -98,6 +111,32 @@ class KernelHoldSimulationTest {
                     String name = fps + " fps, a server tick of " + serverTickMs + " ms, seed " + seed;
                     assertEquals(0, failures(c, CheckType.PINGSPOOF_C), name);
                     assertEquals(0, failures(c, CheckType.PINGSPOOF_D), name);
+                }
+            }
+        }
+    }
+
+    /** A router that sends bare acknowledgements past an upload: the ticks wait in it for seconds, the kernel's do not. */
+    @Test
+    void uploadsThatAcknowledgementsPassPass() {
+        for (int ping : new int[]{8, 40, 120}) {
+            for (boolean rests : new boolean[]{false, true}) {
+                for (long seed = 1; seed <= 3; seed++) {
+                    NetworkSimulation.Config c = line(seed, ping, false);
+                    c.down.jitterMs = c.up.jitterMs = 5;
+                    c.socket.acksPass = true;
+                    c.durationMs = 120_000;
+                    c.fights = new long[][]{{15_000, 30_000}, {40_000, 60_000}, {70_000, 110_000}};
+                    c.up.shareDepthMs = 200;
+                    c.up.shareEveryMs = 15_000;
+                    c.up.shareOnMs = 6_000;
+                    if (rests) {
+                        c.protocol = 340;
+                        c.stepping = true;
+                        c.restsAim = true;
+                        c.fightIdleShare = 0.3D;
+                    }
+                    assertEquals(0, failures(c), ping + " ms, rests: " + rests + ", seed " + seed);
                 }
             }
         }

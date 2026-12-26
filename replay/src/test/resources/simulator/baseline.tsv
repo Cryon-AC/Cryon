@@ -230,7 +230,7 @@ sim-blink-2000	cheat	BlinkE=28
 sim-blink-vape-300	cheat	BlinkB=28
 sim-blink-random-150ms	cheat	BlinkF=25
 sim-blink-both-150ms	cheat	BlinkF=27
-sim-lagswitch-100ms	cheat	BacktrackE=16 PingSpoofD=4
+sim-lagswitch-100ms	cheat	BacktrackE=16 PingSpoofD=1
 sim-timer-1.03	cheat	TimerA=69
 sim-timer-1.1	cheat	TimerA=236
 sim-timer-0.8	cheat	TimerB=436

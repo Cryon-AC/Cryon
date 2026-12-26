@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
@@ -129,6 +130,27 @@ class RespawnTest {
         ctx.serverRespawn(t++);
         attack();
         assertEquals(1, statuses.size(), "its movement comes again");
+    }
+
+    /** A stall lets up more than half a second after the death: the ticks it held back still come, with their digs. */
+    @Test
+    void digsAfterTheDeathHaveTheirSwings() {
+        ctx.clientVersion(1, Protocols.V1_9);
+        PacketOrderChecks order = new PacketOrderChecks(CheckConfig::defaults, raised::add);
+        ctx.addListeners(order);
+        serverTx();
+        ctx.serverHealth(t++, 0.0F, 20);
+        ctx.serverSelfDeath(t++);
+        t += 600_000_000L;
+        for (int i = 0; i < 4; i++) {
+            ctx.clientDigging(t++, ConnectionEvents.DIG_START);
+            ctx.clientSwing(t++);
+            tick();
+        }
+        assertEquals(0, order.failures(CheckType.PACKETORDER_B));
+        ctx.clientDigging(t++, ConnectionEvents.DIG_START);
+        tick();
+        assertEquals(1, order.failures(CheckType.PACKETORDER_B), "a dig without its swing");
     }
 
     @Test

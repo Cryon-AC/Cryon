@@ -71,6 +71,14 @@ public final class BoxSet {
         count++;
     }
 
+    /** {@link #overlaps} of the box added as number {@code box}, one kept exactly. */
+    public boolean overlaps(int box, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        int i = box * 6;
+        double[] b = boxes;
+        return maxX > b[i] && minX < b[i + 3] && maxY > b[i + 1] && minY < b[i + 4] && maxZ > b[i + 2]
+                && minZ < b[i + 5];
+    }
+
     /** True if the open box overlaps any box added since the last {@link #clear()} (touching faces do not). */
     public boolean overlaps(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         if (merged && maxX > uMinX && minX < uMaxX && maxY > uMinY && minY < uMaxY && maxZ > uMinZ && minZ < uMaxZ) {

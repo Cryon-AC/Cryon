@@ -31,7 +31,7 @@ final class AlertText {
 
     /** {@code eejn: Reach 3.13 blocks (max 3.0) x4}, and below it the sentence if {@code explain}. */
     static String simple(Violation v, Alerts.Flag f, FlagTexts.Text text, boolean explain) {
-        String number = FlagNumber.of(v, f.speed);
+        String number = FlagNumber.of(v.check, v.detail, f.speed);
         StringBuilder m = new StringBuilder(200).append(ChatTheme.PREFIX).append(ChatColor.AQUA).append(v.playerName)
                 .append(ChatColor.WHITE).append(": ").append(v.confirmed ? ChatColor.RED : ChatColor.GOLD)
                 .append(text.title).append(ChatColor.WHITE);
@@ -72,7 +72,7 @@ final class AlertText {
     }
 
     /** Appends the text in lines of at most {@link #HOVER_WIDTH} characters where its spaces allow it. */
-    private static void wrap(StringBuilder out, ChatColor color, String text) {
+    static void wrap(StringBuilder out, ChatColor color, String text) {
         int width = 0;
         out.append(color);
         for (String word : text.split(" ")) {

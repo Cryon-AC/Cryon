@@ -74,6 +74,8 @@ public final class ClientTick {
     public boolean noJudge;
     /** Without a position: a boat or minecart may have pushed the client. */
     public boolean besideVehicle;
+    /** The boats near the client, each where it certainly has it: solid to its player. Null: none. */
+    public BoxList solids;
     /** The flying packet held a position. */
     public boolean exact;
     public double x;

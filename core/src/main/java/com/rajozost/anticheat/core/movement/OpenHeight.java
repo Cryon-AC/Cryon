@@ -239,6 +239,7 @@ final class OpenHeight {
                 }
             }
         }
+        boxes.addMeeting(w.solids(), minX, y - HAIR, minZ, maxX, y, maxZ);
         return boxes.size() > 0;
     }
 
@@ -315,7 +316,8 @@ final class OpenHeight {
                 }
             }
         }
-        return false;
+        boxes.addMeeting(w.solids(), minX + flushX, low, minZ + flushZ, maxX - flushX, y + HAIR, maxZ - flushZ);
+        return boxes.size() > 0;
     }
 
     /**
@@ -362,6 +364,7 @@ final class OpenHeight {
                 }
             }
         }
-        return true;
+        boxes.addMeeting(w.solids(), minX, minY, minZ, maxX, maxY, maxZ);
+        return boxes.size() == 0;
     }
 }

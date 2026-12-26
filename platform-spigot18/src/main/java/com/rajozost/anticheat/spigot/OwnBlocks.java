@@ -71,6 +71,11 @@ final class OwnBlocks {
         readNanos = Long.MAX_VALUE;
     }
 
+    /** Whether the last {@link #drain} had all there is to know for this client tick. */
+    boolean noted(long answered, long tickNanos) {
+        return copy == null || blocks.noted(answered, tickNanos);
+    }
+
     /** The next reads are for this client tick. */
     void read(long answered, long tickNanos) {
         if (tickNanos != Long.MIN_VALUE && tickNanos < readNanos) {

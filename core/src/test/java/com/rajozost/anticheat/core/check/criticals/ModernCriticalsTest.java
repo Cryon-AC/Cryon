@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * CriticalsD for 1.9+ clients through ViaVersion: the release's send rule ({@code LocalPlayer.sendPosition}:
+ * CriticalsC and D for 1.9+ clients through ViaVersion: the release's send rule ({@code LocalPlayer.sendPosition}:
  * a position past the release's move threshold or every 20 ticks, a status-only packet when onGround changes, nothing
  * in an idle tick unless the translator ends every tick), with and without the translator's idle packets.
  */
@@ -95,13 +95,43 @@ class ModernCriticalsTest {
                             seed);
                     String name = Protocols.name(protocol) + " seed " + seed + (fillers ? " with idle packets" : "");
                     assertEquals(0, c.failures(CheckType.CRITICALS_D), name);
-                    assertEquals(0, c.failures(CheckType.CRITICALS_C), name);
                 }
             }
         }
         for (int seed = 0; seed < 10; seed++) {
             CriticalsChecks c = fight(769, true, false, 0, 0.0D, false, seed < 5 ? 0.0D : 0.03D, seed);
             assertEquals(0, c.failures(CheckType.CRITICALS_D), "1.21.4 tick end seed " + seed);
+        }
+    }
+
+    // ---- C -------------------------------------------------------------------------------------------------------
+
+    /** The timer slowed on the way down only: half the jumps go straight up, whose top a 1.9-1.18.1 client leaves out. */
+    @Test
+    void timerCriticalsFailC() {
+        for (double speed : new double[]{0.95D, 0.8D, 0.5D}) {
+            for (int protocol : SKIPPING) {
+                for (boolean fillers : new boolean[]{false, true}) {
+                    CriticalsChecks c = fight(protocol, false, fillers, 0, 0.0D, false, 0.0D, 3, speed);
+                    assertTrue(c.violations(CheckType.CRITICALS_C) > 0, Protocols.name(protocol) + " at " + speed
+                            + (fillers ? " with idle packets" : "") + ": median " + c.airMedian());
+                }
+            }
+            CriticalsChecks c = fight(769, true, false, 0, 0.0D, false, 0.0D, 3, speed);
+            assertTrue(c.violations(CheckType.CRITICALS_C) > 0, "1.21.4 tick end at " + speed);
+        }
+    }
+
+    @Test
+    void legitFightsPassC() {
+        for (int protocol : SKIPPING) {
+            for (boolean fillers : new boolean[]{false, true}) {
+                for (int seed = 0; seed < 20; seed++) {
+                    CriticalsChecks c = fight(protocol, false, fillers, 0, 0.0D, false, seed < 10 ? 0.0D : 0.005D, seed);
+                    assertEquals(0, c.failures(CheckType.CRITICALS_C), Protocols.name(protocol) + " seed " + seed);
+                    assertTrue(c.airPhases() > 40, Protocols.name(protocol) + " falls " + c.airPhases());
+                }
+            }
         }
     }
 
@@ -117,6 +147,12 @@ class ModernCriticalsTest {
      */
     private static CriticalsChecks fight(int protocol, boolean tickEnd, boolean fillers, long holdMs, double share,
                                          boolean holdAll, double loss, long seed) {
+        return fight(protocol, tickEnd, fillers, holdMs, share, holdAll, loss, seed, 1.0D);
+    }
+
+    /** {@code fallSpeed}: the client's timer on the way down (timer criticals: under 1). */
+    private static CriticalsChecks fight(int protocol, boolean tickEnd, boolean fillers, long holdMs, double share,
+                                         boolean holdAll, double loss, long seed, double fallSpeed) {
         Random random = new Random(seed);
         double thresholdSq = Protocols.movementThresholdSquared(protocol);
         // {arrival, kind, a, b, c}: 0 tx sent, 1 answer, 2 position, 3 attack, 4 status-only, 5 no position (look)
@@ -171,7 +207,7 @@ class ModernCriticalsTest {
                 next++;
             }
             while (nextTick <= t) {
-                nextTick += 50;
+                nextTick += !onGround && motion < 0.0D ? Math.round(50.0D / fallSpeed) : 50;
                 if (onGround) {
                     groundTicks++;
                     if (groundTicks >= 4 + random.nextInt(8)) {

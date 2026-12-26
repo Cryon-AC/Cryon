@@ -102,6 +102,11 @@ public final class LegacyBlocks implements PredictionWorld {
     }
 
     @Override
+    public void knownBoats(int[] ids, int n) {
+        world.knownBoats(ids, n);
+    }
+
+    @Override
     public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         return world.alone(minX, minY, minZ, maxX, maxY, maxZ);
     }

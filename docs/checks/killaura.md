@@ -362,6 +362,11 @@ nothing it is meant for. The simulated legit 1.8.9 client (`MovementSimulationTe
 9 of 16 in 1 of 200 seeds (seed 133): W+strafe to W while turning the camera toward the walk, repeated. With the gate:
 0 of 200 (regression test `walkingWithoutFightsIsNoMoveFix`).
 
+**1.9+ clients (2026-12-26).** The same rule on the keys the version branches prove (`ModernMoveFixTest`). Simulated fights
+on ten releases from 1.9 to 1.21.11 (5 minutes each): a silent aura with Movement fix is confirmed in 4 of 4 on every
+release; legit fights (20 a release) and the same aura without Movement fix fail 0 times, at most 7 of 16. Requires more
+testing.
+
 ## KillAuraI: triggerbot (2026-11-22)
 
 A triggerbot (or an aura without rotations) clicks only while the crosshair is on a player. A human keeps clicking
@@ -597,7 +602,7 @@ fighting. `sim-aura-smooth-unrounded` (smoothed aim without whole mouse steps) i
   order) and KillAuraI (only on spans proven one tick) as version branches; from 2026-12-22 also KillAuraD, F, G
   and M with the tick gap of each flying packet (KillAuraG: a one-frame jump of a 1.11+ client at a low frame rate is not
   judged), and (#390) KillAuraE, J and KillAuraA's attack in the middle of a dig, with the use a 1.9+ client surely goes
-  on with (`SureUse`). Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker" and "Aim".
+  on with (`SureUse`); from 2026-12-26 also KillAuraH. Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker" and "Aim".
 
 ## Modern servers (from 2026-12-22)
 

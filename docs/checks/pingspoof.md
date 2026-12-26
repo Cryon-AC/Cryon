@@ -184,6 +184,13 @@ packets that had to wait like that (`TCPOFOQueue` in `/proc/net/netstat`, `Socke
 player. A sample carries since when the count has not moved: only then is it known that nothing waited. Another
 player's lost packet can hide a hold that way, never prove one.
 
+**An upload that fills the player's line** keeps every tick waiting for seconds, and some routers send the bare
+acknowledgements past it. The answers wait in it as well, so only a tick between two answers as fast as the last minute's
+fastest (at most 25 ms slower) shows the client's clock, or one at most 35 ms late by it (`TickDue`, 2026-12-26). 20 kinds of upload, 8 to 250 ms, 1.8.9,
+1.12.2 and 1.17, 1,440 honest sessions of 4 min: no failure past the first 70 s. A player who joins in the middle of such
+an upload can still fail until it ends (23 sessions). Holds of 100 to 500 ms are caught as before, for a client whose
+clock runs up to 1 % slow too.
+
 **The record.** `ConnectionEvents.socketSample`: when it was read, whose connection it is (the player's, a proxy's or not
 known yet), when the newest acknowledged transaction was written, since when no packet has waited, the bound on the
 round trip and the bytes in the queue. Only a sample of the player's own connection proves anything (`SocketAcks`). It

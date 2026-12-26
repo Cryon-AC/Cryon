@@ -40,7 +40,7 @@ final class LeftOutStates {
         sides = 0;
         open = !t.exact && !from.fuzzy && !learning && !from.webUnsure && !from.groundOpen && from.wallMotions == 0
                 && from.pistons == 0 && t.ghosts == 0 && t.velocity == 0 && !t.reset && !t.maybeAnswer && !t.noJudge
-                && !t.besideVehicle && t.setbackGround == 0 && t.depthStrider >= 0 && !t.mayFly() && !client.resetUnsure
+                && !t.besideVehicle && t.setbackGround == 0 && t.depthStrider >= 0 && !t.mayFly() && !client.resetUnsure && !client.sprintUnsure
                 && client.answerGap == 0.0D && client.posSlack == 0.0D && !Protocols.newerThan18(t.protocol);
     }
 

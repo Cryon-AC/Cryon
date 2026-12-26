@@ -159,7 +159,7 @@ final class DiscordGroups {
                 break;
             }
             Kind k = e.getValue();
-            String number = FlagNumber.of(k.clearest, k.speed);
+            String number = FlagNumber.of(k.clearest.check, k.clearest.detail, k.speed);
             m.append(m.length() == 0 ? "**" : "\n**").append(e.getKey().title).append("**");
             if (number != null) {
                 m.append(' ').append(number);

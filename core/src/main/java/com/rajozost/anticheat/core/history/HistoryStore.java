@@ -83,18 +83,19 @@ public final class HistoryStore {
     }
 
     public void record(Violation v, long millis) {
-        record(v, millis, null, -1);
+        record(v, millis, null, -1, null);
     }
 
     /**
      * As above, with a note put before the evidence (severity, connection, rating: what staff need to read it) and the
-     * cheat rating in percent after this flag (-1 if unknown).
+     * cheat rating in percent after this flag (-1 if unknown). Flags of the same {@code kind} (what staff read them as) in
+     * one fight share an entry; null for an entry of its own.
      */
-    public void record(Violation v, long millis, String note, int rating) {
+    public void record(Violation v, long millis, String note, int rating, String kind) {
         PlayerHistory h = loadOrCreate(v.player, v.playerName);
         h.record(millis, v.playerName, v.check.id(), v.count, v.confirmed, v.magnitude,
                 v.pingNanos < 0 ? -1 : (int) Math.min(Integer.MAX_VALUE, v.pingNanos / 1_000_000L),
-                note == null ? v.detail : "[" + note + "] " + v.detail, rating);
+                note == null ? v.detail : "[" + note + "] " + v.detail, rating, kind);
         changed(h, millis);
     }
 

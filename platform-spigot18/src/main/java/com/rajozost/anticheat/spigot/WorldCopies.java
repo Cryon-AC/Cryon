@@ -29,7 +29,7 @@ final class WorldCopies {
         for (Iterator<WorldBlocks> it = copies.values().iterator(); it.hasNext();) {
             WorldBlocks copy = it.next();
             copy.harvest(tick - 1, all);
-            if (copy.sections() == 0) {
+            if (copy.left()) {
                 it.remove();
             }
         }

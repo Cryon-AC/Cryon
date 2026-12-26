@@ -26,6 +26,14 @@ public interface PredictionWorld extends BlockStates {
     }
 
     /**
+     * False while the blocks of a tick that came in after they were taken over are not told yet: the tick can wait for
+     * the next drain.
+     */
+    default boolean noted(long ackedSequence, long tickNanos) {
+        return true;
+    }
+
+    /**
      * The state the server's own world holds at the block ({@code id << 4 | data}, 0 air, {@link #UNKNOWN} not
      * loaded), whatever the client may hold. For the Phase glitch guard; {@link #UNKNOWN} where the platform cannot
      * read it.
@@ -57,6 +65,10 @@ public interface PredictionWorld extends BlockStates {
 
     /** True if no entity other than a player can push a player in this box (mobs, boats, minecarts). */
     boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
+
+    /** The first {@code n} of {@code ids} are boats whose place on the client is known: {@link #alone} skips them. */
+    default void knownBoats(int[] ids, int n) {
+    }
 
     /**
      * True if no entity a 1.9+ client pushes its own player away from ({@code LivingEntity.pushEntities}: players and

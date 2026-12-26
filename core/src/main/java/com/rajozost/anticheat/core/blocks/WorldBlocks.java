@@ -89,12 +89,15 @@ public final class WorldBlocks {
     private long[] told = new long[64];
     private int toldCount;
     private int tick;
+    /** The last tick a player was in the world, also one whose chunk is not loaded yet. */
+    private int visited;
     /** The first tick {@link #history} holds. */
     private int from;
 
     public WorldBlocks(Source source, int tick) {
         this.source = source;
         this.tick = tick;
+        this.visited = tick;
         this.from = tick + 1;
         source.begin();
         for (int i = 0; i < HISTORY; i++) {
@@ -107,12 +110,18 @@ public final class WorldBlocks {
         return tick;
     }
 
-    public int sections() {
+    int sections() {
         return sections.size();
+    }
+
+    /** Nobody has been in the world for a while, so no {@link PlayerBlocks} reads this copy any more. */
+    public boolean left() {
+        return sections.size() == 0 && tick - visited > KEEP;
     }
 
     /** Copies the sections around the block, or keeps them. Main thread, right after {@link #harvest}. */
     public void near(int x, int y, int z) {
+        visited = tick;
         for (int sx = x - ASIDE >> 4; sx <= x + ASIDE >> 4; sx++) {
             for (int sz = z - ASIDE >> 4; sz <= z + ASIDE >> 4; sz++) {
                 for (int sy = Math.max(0, y - BELOW >> 4); sy <= Math.min(15, y + ABOVE >> 4); sy++) {
