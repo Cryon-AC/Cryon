@@ -24,8 +24,6 @@ import com.rajozost.anticheat.core.version.SwordBlocking;
  */
 public final class SureUse {
 
-    /** Server ends under way that are told apart; a use sent behind more of them is not sure. */
-    private static final int MAX_ENDS = 16;
     /**
      * Transactions past the one written before a food/potion {@code C08} that the client may answer while it surely
      * still uses it: the server handles the packet in the tick that wrote that transaction at the earliest, finishes
@@ -49,10 +47,8 @@ public final class SureUse {
     private boolean flagged;
     /** Transaction written before the flag byte that starts {@link #sent} again on the client, or -1. */
     private long restartSeq = -1;
-    /** Transactions written before the server ends the client has not certainly processed, oldest first. */
-    private final long[] ends = new long[MAX_ENDS];
-    private int endCount;
-    private boolean endsLost;
+    /** 1.7/1.8: the server ends on their way. */
+    private final ServerEnds ends = new ServerEnds();
     /** The server end that stops the current use, or -1: sure only before the client answered this transaction. */
     private long untilSeq = -1;
     /** {@code SelfState.tick} at the last {@code C08}, and at the last pick block click taken after one. */
@@ -74,21 +70,17 @@ public final class SureUse {
             // The kind is that of the server's item and hunger: the client still holds another item, or is full.
             itemKind = ConnectionEvents.USE_UNCLEAR;
         }
-        // Also one written before the client switched to this slot, which no end of the use in hand then told.
-        long handEnd = player.hand().handChangeSeq();
-        boolean raced = judged(itemKind) && (player.latency().ackedSequence() <= serverEndSeq
-                || handEnd != Long.MAX_VALUE);
         sent = judged(itemKind) ? itemKind : ConnectionEvents.USE_NONE;
         restartSeq = -1;
         protocol = player.protocol();
         startTick = player.self().tick();
         untilSeq = -1;
+        long end = Protocols.newerThan18(protocol) ? player.hand().handChangeSeq() : ends.first(player);
+        boolean raced = judged(itemKind) && (player.latency().ackedSequence() <= serverEndSeq
+                || end != Long.MAX_VALUE);
         if (raced && !Protocols.newerThan18(protocol)) {
-            settleEnds(player.latency().ackedSequence());
-            long first = Math.min(endCount == 0 ? Long.MAX_VALUE : ends[0], handEnd);
-            untilSeq = endsLost || first == Long.MAX_VALUE ? -1 : first;
-            raced = untilSeq < 0;
-            kind = raced ? ConnectionEvents.USE_UNCLEAR : itemKind;
+            untilSeq = end == Long.MAX_VALUE ? -1 : end;
+            kind = untilSeq < 0 ? ConnectionEvents.USE_UNCLEAR : itemKind;
             useSeq = player.latency().sentSequence();
             return false;
         }
@@ -108,12 +100,7 @@ public final class SureUse {
     public void end(PlayerContext player, boolean fromServer) {
         if (fromServer && !Protocols.newerThan18(player.protocol())) {
             serverEndSeq = player.latency().sentSequence();
-            settleEnds(player.latency().ackedSequence());
-            if (endCount == MAX_ENDS) {
-                endsLost = true;
-            } else if (endCount == 0 || ends[endCount - 1] != serverEndSeq) {
-                ends[endCount++] = serverEndSeq;
-            }
+            ends.add(player);
             if (judged(kind) && untilSeq < 0) {
                 untilSeq = serverEndSeq;
             }
@@ -137,19 +124,6 @@ public final class SureUse {
     public void slotSet() {
         kind = judged(kind) ? ConnectionEvents.USE_UNCLEAR : kind;
         untilSeq = -1;
-    }
-
-    /** Drops the ends the client has processed: it answered a transaction written after them. */
-    private void settleEnds(long acked) {
-        int done = 0;
-        while (done < endCount && acked > ends[done]) {
-            done++;
-        }
-        if (done > 0) {
-            System.arraycopy(ends, done, ends, 0, endCount - done);
-            endCount -= done;
-        }
-        endsLost &= acked <= serverEndSeq;
     }
 
     /**

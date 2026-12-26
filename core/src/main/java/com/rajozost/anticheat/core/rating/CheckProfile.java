@@ -51,6 +51,15 @@ public final class CheckProfile {
         return lagSensitive(type) ? t * LAG_BASE : t;
     }
 
+    /**
+     * Whether the check judges a hit by where the client showed the target. Reach, Hitbox and Misplace all do, so one
+     * wrong target position fails all three: together they are one proof, never several ({@code FaultInjectionTest}).
+     */
+    public static boolean judgesTargetPosition(CheckType type) {
+        String family = type.family();
+        return family.equals("Reach") || family.equals("Hitbox") || family.equals("Misplace");
+    }
+
     private CheckProfile() {
     }
 

@@ -49,14 +49,14 @@ public enum CheckType {
      */
     KILLAURA_E("KillAura", "E", "attacked while blocking or using an item",
             "Hit while the sword was blocking (AutoBlock) or in the same tick as a block.",
-            Rule.standard().mitigates().statistical()),
+            Rule.of(Rule.USE_ATTACK).mitigates().statistical()),
     /** Every part of the target box is hidden behind a layer of full blocks from every possible eye point. */
     WALL_A("Wall", "A", "attack through a solid wall",
             "Attack through a solid wall.",
             Rule.standard().mitigates().bans().statistical()),
     /** Every line of sight from every possible eye point to the target enters another player's box first. */
-    WALL_B("Wall", "B", "attack through another player",
-            "Attack through another player.",
+    WALL_B("Wall", "B", "attack through another player or a painting",
+            "Attack through another player, a painting or an item frame.",
             Rule.standard().mitigates().bans().statistical()),
     /** Every look ray the client may have aimed along that reaches the target hits full blocks first. */
     WALL_C("Wall", "C", "attack aimed through a solid wall",
@@ -665,7 +665,7 @@ public enum CheckType {
     /** Still sprinting a tick after it started blocking with a sword; 1.8.9 stops sprint while using an item. */
     BADPACKETS_G("BadPackets", "G", "kept sprinting while blocking with a sword",
             "Kept sprinting while blocking with the sword (NoSlow).",
-            Rule.standard().mitigates().statistical()),
+            Rule.of(Rule.EXACT_TICK).mitigates().statistical()),
     /** Attacked, swung, dug or clicked the world while a window was proven open (inventory KillAura). */
     BADPACKETS_H("BadPackets", "H", "attacked or clicked the world with a window open",
             "Hit, swung, dug or clicked with a window open (inventory aura).",
@@ -1129,9 +1129,9 @@ public enum CheckType {
     WALL_D("Wall", "D", "attack through slabs, stairs, fences, panes, doors, plants or cobwebs",
             "Attack through slabs, stairs, fences, panes, doors, plants or cobwebs, which stop a vanilla hit too.",
             Rule.standard().statistical()),
-    WALL_E("Wall", "E", "attack aimed through another player",
-            "Attack aimed through another player: the look ray reaches that player first, so a vanilla hit "
-                    + "lands on them.",
+    WALL_E("Wall", "E", "attack aimed through another player or a painting",
+            "Attack aimed through another player, a painting or an item frame: the look ray reaches it first, "
+                    + "so a vanilla hit lands on it.",
             Rule.standard().statistical()),
     /** A dig (START or FINISH) of a full cube on a face whose plane every possible eye point is behind. */
     INTERACT_E("Interact", "E", "dug a block face its eye was behind",

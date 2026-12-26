@@ -104,6 +104,15 @@ final class LagLine {
         return flyings.longestGap(start, now, skips ? answers : null);
     }
 
+    /** Smallest round trip among the remembered answers that arrived at or after {@code since}, one at least. */
+    long lowestRtt(long since) {
+        long min = Long.MAX_VALUE;
+        for (int k = 1; k <= answers.size() && answers.get(k) - since >= 0; k++) {
+            min = Math.min(min, rtts[answers.slot(k)]);
+        }
+        return min;
+    }
+
     /** Largest round trip among the recent answers that arrived at or after {@code since}, or 0. */
     long recentRtt(long since) {
         long max = 0;

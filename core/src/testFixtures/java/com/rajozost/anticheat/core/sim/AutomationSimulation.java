@@ -2063,8 +2063,8 @@ public final class AutomationSimulation {
         if (nearest <= target.clickAt && leftClickCounter == 0 && tick >= nextClickTick) {
             nextClickTick = tick + ticks(90, 170);
             pickLook();
-            if (cfg.activity == Activity.FIREBALLS && Intersections.rayEntryDistance(0.5D, EYE_Y, 0.5D, look.x, look.y,
-                    look.z, pickBox(target, 0.0D)) <= 3.0D) {
+            if (cfg.activity == Activity.FIREBALLS && look.length() * Intersections.rayEntryDistance(0.5D, EYE_Y, 0.5D,
+                    look.x, look.y, look.z, pickBox(target, 0.0D)) <= 3.0D) {
                 hit(t, target);
                 target.deflect(look);
             } else {

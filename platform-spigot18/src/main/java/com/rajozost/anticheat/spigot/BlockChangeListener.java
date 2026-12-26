@@ -91,10 +91,28 @@ final class BlockChangeListener implements Listener {
         // The breaker's own dig is tracked per client (BlockSync.blockDug): PredictionA still knows its two states.
         // Other players know the block before the break (the event comes first).
         Block block = event.getBlock();
-        int id = block.getTypeId();
-        int before = event.isCancelled() || id == 0 ? -1
-                : BlockShapes.dataMatters(id) ? id << 4 | (block.getData() & 0xF) : id << 4;
+        int before = event.isCancelled() || block.getTypeId() == 0 ? -1 : state(block);
         recent.markBy(block, event.getPlayer().getUniqueId(), System.nanoTime(), before);
+    }
+
+    /**
+     * Before any plugin acts on the click (some open iron doors): what the clicked block and the one below it (a door's
+     * lower half) held goes to the clicker's {@link BlockSync#activationSeen}. Its client keeps that until it handles
+     * the change, and PredictionA judges ticks from before the click after it.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void beforeInteract(PlayerInteractEvent event) {
+        Block block = event.getClickedBlock();
+        if (block == null || event.getAction() != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        Session session = sessions.get(event.getPlayer().getUniqueId());
+        if (session != null) {
+            BlockSync sync = session.blockSync();
+            sync.activationSeen(block.getX(), block.getY(), block.getZ(), state(block));
+            Block below = block.getRelative(BlockFace.DOWN);
+            sync.activationSeen(below.getX(), below.getY(), below.getZ(), state(below));
+        }
     }
 
     /**
@@ -105,8 +123,8 @@ final class BlockChangeListener implements Listener {
      *
      * <p>The server runs {@code onBlockActivated} right after this event (PlayerInteractManager.interact), unless it is
      * denied or the player sneaks with an item: the block it flips (a door's lower half also for a click on its upper
-     * half) still holds the state before. That state goes to the clicker's {@link BlockSync#activationSeen} and, for
-     * the other players, stays as the state they may still hold until they handled the change.
+     * half) still holds the state before. For the other players it stays as the state they may still hold until they
+     * handled the change; the clicker's own is {@link #beforeInteract}'s.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     @SuppressWarnings("deprecation") // 1.8 ids
@@ -131,10 +149,6 @@ final class BlockChangeListener implements Listener {
                 act = ClickEffects.activation(state, false, true);
             }
             if (act == ClickEffects.TOGGLES || act == ClickEffects.EATS) {
-                Session session = sessions.get(clicker);
-                if (session != null) {
-                    session.blockSync().activationSeen(target.getX(), target.getY(), target.getZ(), state);
-                }
                 recent.markBy(target, clicker, now, state);
                 return;
             }

@@ -128,7 +128,7 @@ final class OutboundStalls {
             return;
         }
         int recent = rate.addCombat(end);
-        if (rate.tooOften(recent, false)) {
+        if (rate.tooOften(recent)) {
             // Every failed hold is reported; only confirmed ones count as violations for punishment.
             check.failWeighted(player, FightHolds.weight(excess), excess / 1e6, String.format(
                     "%.0fms without ticks, then a burst with answers %.0fms above the %.0fms floor, %d combat holds in"

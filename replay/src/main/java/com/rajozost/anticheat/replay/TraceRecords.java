@@ -239,6 +239,12 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverSpawnHanging(long nanos, int entityId, int width, int height, int x, int y, int z, int facing) {
+        record(TraceFormat.SERVER_SPAWN_HANGING, nanos).i32(entityId).i8(width).i8(height).i32(x).i16(y).i32(z)
+                .i8(facing).end();
+    }
+
+    @Override
     public void clientClickPoint(long nanos, boolean offHand, int x, int y, int z, int face, float cursorX,
                                  float cursorY, float cursorZ) {
         record(TraceFormat.CLIENT_CLICK_POINT, nanos).bool(offHand).i32(x).i32(y).i32(z).i8(face).f32(cursorX)

@@ -202,6 +202,21 @@ class LiveServerTest {
         }
         r.add(wallAura);
         r.add(new Role("WallDummy", true, 603.5, GROUND, 300.5, 90.0F, new Dummy()));
+        // The same cell with a doorway in the wall, a painting (1 x 2) over it. Open trapdoors along its side hold the
+        // painting and leave the way free: no block stops the look.
+        Role paintAura = new Role("CheatPaintAura", false, 600.9, GROUND, 500.5, -90.0F, Cheats.paintingAura("PaintDummy"),
+                "WallB", "WallE");
+        for (String wall : new String[]{"602 %d 498 602 %d 502", "604 %d 498 604 %d 502", "603 %d 499 603 %d 499",
+                "603 %d 501 603 %d 501"}) {
+            paintAura.setup.add("fill " + String.format(Locale.ROOT, wall, GROUND, GROUND + 3) + " stone");
+        }
+        paintAura.setup.add("fill 602 " + GROUND + " 500 602 " + (GROUND + 1) + " 500 trapdoor 5");
+        // The summon's position is the painting's centre: 1/32 off the wall.
+        paintAura.setup.add("summon Painting 601.96875 " + (GROUND + 1)
+                + " 500.5 {Facing:1b,Motive:\"Graham\",TileX:601,TileY:"
+                + GROUND + ",TileZ:500}");
+        r.add(paintAura);
+        r.add(new Role("PaintDummy", true, 603.5, GROUND, 500.5, 90.0F, new Dummy()));
         r.add(new Role("CheatTimer", false, 400.5, GROUND, 0.5, 0.0F, Cheats.timer(400.5, 0.5, 1.05D),
                 "TimerA", "TimerB"));
         r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),

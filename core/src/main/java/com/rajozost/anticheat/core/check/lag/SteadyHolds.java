@@ -1,0 +1,180 @@
+package com.rajozost.anticheat.core.check.lag;
+
+import static com.rajozost.anticheat.core.check.lag.LagLine.MS;
+import static com.rajozost.anticheat.core.check.lag.LagLine.SECOND;
+import static com.rajozost.anticheat.core.check.lag.LagLine.TICK_NANOS;
+
+import com.rajozost.anticheat.core.util.Chance;
+
+/**
+ * BacktrackA's equal holds: a cheat holds for its delay every time, a bad connection for whatever the loss costs. When
+ * the last {@value #ROW} combat holds had {@value #MIN_ANSWERS}+ answers each and about the same excess, they only need
+ * to come {@value #RATIO} times as often as such holds do at rest. A stream on the same line holds as evenly, but it does
+ * not stop with the fight. O({@value #REMEMBERED}) per hold of such a row, no allocation.
+ */
+final class SteadyHolds {
+
+    static final int ROW = 6;
+    static final int MIN_ANSWERS = 3;
+    static final long SPREAD_MS = 15L;
+    static final double RATIO = 1.5D;
+    /** At rest counts as if there had been one such hold more, in this many seconds more. */
+    static final double PRIOR_SECONDS = 10.0D;
+    /** So long without an attack is a rest: a cheat may go on holding for a moment after the last hit. */
+    static final long REST_NANOS = 5L * SECOND;
+    /** And so long before the first hit is none: a cheat holds as soon as a target is near. */
+    static final long LEAD_NANOS = 2L * SECOND;
+    /** Rest needed before chance can be told; with less, and no such hold in it, the prior stands in for it. */
+    static final int MIN_REST_SECONDS = 10;
+    /** The last seconds of fighting, and of rest, that count, however long ago. */
+    static final int WINDOW_SECONDS = 120;
+    static final long RESEND_SLACK_MS = 3L;
+    /** A hold let go at once: its answers arrive within this (a frame, and what the line splits). */
+    static final long AT_ONCE_MS = 25L;
+    private static final int REMEMBERED = 128;
+
+    /** The holds of one kind of time, by how much of it had gone when they came. */
+    private static final class Kind {
+        final double[] at = new double[REMEMBERED];
+        final long[] excess = new long[REMEMBERED];
+        final long[] start = new long[REMEMBERED];
+        double seconds;
+        int added;
+
+        void add(long began, long held) {
+            int slot = added++ % REMEMBERED;
+            at[slot] = seconds;
+            excess[slot] = held;
+            start[slot] = began;
+        }
+
+        /** Forgets the holds that began at {@code from} or later. */
+        void dropSince(long from) {
+            for (int left = Math.min(added, REMEMBERED); left > 0 && start[(added - 1) % REMEMBERED] >= from; left--) {
+                at[--added % REMEMBERED] = Double.NEGATIVE_INFINITY;
+            }
+        }
+
+        double known() {
+            return Math.min(seconds, WINDOW_SECONDS);
+        }
+
+        /** How many of the last seconds' holds were at most {@code spread} longer or shorter. */
+        int like(long held, long spread) {
+            int n = 0;
+            for (int k = 0; k < Math.min(added, REMEMBERED); k++) {
+                n += seconds - at[k] <= WINDOW_SECONDS && Math.abs(excess[k] - held) <= spread ? 1 : 0;
+            }
+            return n;
+        }
+    }
+
+    private final LagLine line;
+    private final Kind fight = new Kind();
+    private final Kind rest = new Kind();
+    private final long[] excess = new long[ROW];
+    private final int[] answers = new int[ROW];
+    private final long[] span = new long[ROW];
+    private int combatHolds;
+    private boolean resting;
+    /** The rest known when this one began. */
+    private double restBefore;
+
+    SteadyHolds(LagLine line) {
+        this.line = line;
+    }
+
+    /** Time went by until {@code nanos}; {@code seconds} of it could have shown a hold. */
+    void addTime(long nanos, double seconds) {
+        if (line.attackedSince(nanos - FightHolds.COMBAT_LEAD_NANOS)) {
+            if (resting) {
+                resting = false;
+                rest.dropSince(line.lastAttack - LEAD_NANOS);
+                rest.seconds = Math.max(restBefore, rest.seconds - (double) LEAD_NANOS / SECOND);
+            }
+            fight.seconds += seconds;
+        } else if (!line.attackedSince(nanos - REST_NANOS)) {
+            if (!resting) {
+                resting = true;
+                restBefore = rest.seconds;
+            }
+            rest.seconds += seconds;
+        }
+    }
+
+    /** A hold that began at {@code start}, out of combat. */
+    void addCalm(long start, long held) {
+        if (!line.attackedSince(start - REST_NANOS)) {
+            rest.add(start, held);
+        }
+    }
+
+    /** A combat hold that began at {@code start}: its last answer came {@code spanNanos} after its first one. */
+    void addCombat(long start, long held, int heldAnswers, long spanNanos) {
+        int slot = combatHolds++ % ROW;
+        excess[slot] = held;
+        answers[slot] = heldAnswers;
+        span[slot] = spanNanos;
+        fight.add(start, held);
+    }
+
+    /** True if the last {@link #ROW} combat holds were long and equal, and neither lost packets nor jitter give that. */
+    boolean row(long floor) {
+        long min = Long.MAX_VALUE;
+        long max = Long.MIN_VALUE;
+        for (int k = 0; k < ROW; k++) {
+            if (answers[k] < MIN_ANSWERS) {
+                return false;
+            }
+            min = Math.min(min, excess[k]);
+            max = Math.max(max, excess[k]);
+        }
+        return max - min <= SPREAD_MS * MS && !jitterHolds() && !lostPackets(floor);
+    }
+
+    /**
+     * True if holds as long as those of the row come clearly more often while fighting than at rest. How often they come at
+     * rest is only known from a few, so their number in a fight is negative binomial: a short rest proves little.
+     */
+    boolean tooOften() {
+        long usual = mean();
+        int count = fight.like(usual, SPREAD_MS * MS);
+        int atRest = rest.like(usual, SPREAD_MS * MS);
+        double restSeconds = rest.known() + PRIOR_SECONDS;
+        double fightSeconds = RATIO * fight.known();
+        if (atRest == 0 && rest.known() < MIN_REST_SECONDS) {
+            return count >= fightSeconds / restSeconds && 3 * count > fight.like(usual, Long.MAX_VALUE);
+        }
+        return Chance.negativeBinomial(count, atRest + 1.0D, restSeconds / (restSeconds + fightSeconds))
+                < FightHolds.CHANCE;
+    }
+
+    /** True if the usual answer comes nearer to a hold than to the floor: the longest of many then hold by themselves. */
+    private boolean jitterHolds() {
+        return 2.0D * line.meanExcess > InboundHolds.INBOUND_EXCESS_MS * MS;
+    }
+
+    /**
+     * True if one lost packet per hold explains a row of steady ones. TCP sends it again a round trip after a later one
+     * was written, at once or a tick later, so every loss holds for about the same time and then lets everything go at
+     * once. The resend took the line's round trip (at least the floor, usually {@link LagLine#usualExcess} more), and its
+     * answer came as late as this player's usually do.
+     */
+    private boolean lostPackets(long floor) {
+        int atOnce = 0;
+        for (int k = 0; k < ROW; k++) {
+            atOnce += span[k] <= AT_ONCE_MS * MS ? 1 : 0;
+        }
+        long mean = mean();
+        return 2 * atOnce > ROW && mean >= floor
+                && mean <= floor + Math.round(2.0D * line.usualExcess) + TICK_NANOS + RESEND_SLACK_MS * MS;
+    }
+
+    private long mean() {
+        long sum = 0;
+        for (long held : excess) {
+            sum += held;
+        }
+        return sum / ROW;
+    }
+}

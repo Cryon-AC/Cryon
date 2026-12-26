@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.live.script.Cheats;
+import com.rajozost.anticheat.live.script.Dummy;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
@@ -40,6 +41,12 @@ class LiveApiTest {
                 Thread.sleep(100);
             }
             assertTrue(bot.spawned, () -> "the bot did not spawn: " + server.tail(30));
+            Bot staff = new Bot("Staff1", 77L, new Dummy());
+            staff.connect("127.0.0.1", server.port);
+            for (int i = 0; i < 300 && !staff.spawned; i++) {
+                Thread.sleep(100);
+            }
+            server.command("op Staff1");
             server.command("tp " + BOT + " 400.5 4 300.5 0 0");
             server.command("effect " + BOT + " 11 100000 255 true");
             show(server);
@@ -48,10 +55,26 @@ class LiveApiTest {
             play(server);
             bot.go = false;
             bot.disconnect();
+            staff.disconnect();
+            alerted(staff.chat);
             server.close();
             List<String> errors = LiveServerTest.pluginErrors(server.output(0));
             assertTrue(errors.isEmpty(), () -> String.join("\n", errors));
         }
+    }
+
+    /** Staff saw the flying in plain words, with the technical line as the hover text. */
+    private static void alerted(List<String> chat) {
+        String alert = null;
+        synchronized (chat) {
+            for (String json : chat) {
+                alert = alert == null && json.contains("% sure") ? json : alert;
+            }
+        }
+        String first = alert;
+        System.out.println(first);
+        assertTrue(first != null && first.contains("\"hoverEvent\"") && first.contains("For developers: ")
+                && first.contains("Movement (PredictionA)"), () -> "alert to staff: " + first);
     }
 
     private static void play(TestServer server) throws Exception {

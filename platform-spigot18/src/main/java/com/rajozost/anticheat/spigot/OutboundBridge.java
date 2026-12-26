@@ -53,6 +53,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWi
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowItems;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWorldBorder;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.version.Protocols;
 import io.netty.buffer.ByteBuf;
@@ -84,11 +85,13 @@ final class OutboundBridge implements PacketListener {
     private final SessionRegistry sessions;
     private final EspShield shield;
     private final PistonMoveLog pistonMoves;
+    private final FailureLog failures;
 
-    OutboundBridge(SessionRegistry sessions, EspShield shield, PistonMoveLog pistonMoves) {
+    OutboundBridge(SessionRegistry sessions, EspShield shield, PistonMoveLog pistonMoves, FailureLog failures) {
         this.sessions = sessions;
         this.shield = shield;
         this.pistonMoves = pistonMoves;
+        this.failures = failures;
     }
 
     @Override
@@ -96,6 +99,13 @@ final class OutboundBridge implements PacketListener {
         long t0 = System.nanoTime();
         try {
             handleSend(event);
+        } catch (RuntimeException e) {
+            // The packet goes on to the client all the same (PacketEvents only logs what a listener throws).
+            failures.failed("Reading the server's " + event.getPacketType().getName(), e);
+            Session session = sessions.get(event.getUser());
+            if (session != null) {
+                session.missed.missed(t0);
+            }
         } finally {
             Perf.record(Perf.Section.OUTBOUND, System.nanoTime() - t0);
         }
@@ -166,6 +176,9 @@ final class OutboundBridge implements PacketListener {
             if (spawnObject((ByteBuf) event.getByteBuf(), Protocols.newerThan18(session.protocol()), sink, now)) {
                 schedulePostTransaction(event, session);
             }
+        } else if (type == PacketType.Play.Server.SPAWN_PAINTING) {
+            HangingSpawns.painting((ByteBuf) event.getByteBuf(), sink, now);
+            schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
             sink.serverDestroyEntities(now, new WrapperPlayServerDestroyEntities(event).getEntityIds());
             schedulePostTransaction(event, session);
@@ -261,9 +274,16 @@ final class OutboundBridge implements PacketListener {
             session.setHeldSlot(slot);
             sink.serverHeldItemChange(now, slot);
         } else if (type == PacketType.Play.Server.SET_SLOT) {
-            setSlot(event, sink, now);
+            if (setSlot(event, sink, now, session.context())) {
+                // It ends an item use on the client: the answer right behind it tells whether a C08 was sent before it.
+                schedulePostTransaction(event, session);
+            }
         } else if (type == PacketType.Play.Server.WINDOW_ITEMS) {
-            windowItems(event, sink, now, Protocols.newerThan18(session.context().protocol()));
+            boolean newer = Protocols.newerThan18(session.context().protocol());
+            windowItems(event, sink, now, newer);
+            if (!newer) {
+                schedulePostTransaction(event, session);
+            }
         } else if (type == PacketType.Play.Server.ENTITY_EFFECT) {
             WrapperPlayServerEntityEffect effect = new WrapperPlayServerEntityEffect(event);
             if (effect.getEntityId() == session.context().selfEntityId()) {
@@ -564,9 +584,9 @@ final class OutboundBridge implements PacketListener {
 
     /**
      * 1.8 {@code S0E}: var-int entity id, byte type, int x, y, z (1/32), two angle bytes, int data, and the speed as
-     * three shorts if data is above 0. Reported, and then true: a fireball (AntiFireball) and, with {@code crystals}, an
-     * end crystal (Reach/Hitbox judge a 1.9+ client's hits on it). Read without moving the reader index and without
-     * allocating: dropped items and arrows come here too.
+     * three shorts if data is above 0. Reported, and then true: a fireball (AntiFireball), an item frame (WallB, WallE)
+     * and, with {@code crystals}, an end crystal (Reach/Hitbox judge a 1.9+ client's hits on it). Read without moving
+     * the reader index and without allocating: dropped items and arrows come here too.
      */
     static boolean spawnObject(ByteBuf buf, boolean crystals, ConnectionEvents sink, long now) {
         int at = buf.readerIndex();
@@ -579,6 +599,10 @@ final class OutboundBridge implements PacketListener {
             shift += 7;
         } while (part < 0 && shift < 35);
         int type = buf.getByte(at++);
+        if (type == HangingSpawns.ITEM_FRAME) {
+            HangingSpawns.itemFrame(buf, at, entityId, sink, now);
+            return true;
+        }
         if (!Fireballs.isFireball(type) && !(crystals && type == ConnectionEvents.OBJECT_ENDER_CRYSTAL)) {
             return false;
         }
@@ -645,8 +669,9 @@ final class OutboundBridge implements PacketListener {
      * 1.8 S2F: byte window id, short slot, then the stack (short id, -1 for none; byte count, short damage, NBT). A
      * replaced held stack ends item use. A hotbar stack's item comes first: a 1.9+ client's attack charge survives the
      * same item ({@code AttackCharge}), and a use sent before the client has another one is not of it ({@code SureUse}).
+     * True if it replaces the stack in hand of a client up to 1.8.9.
      */
-    private static void setSlot(PacketSendEvent event, ConnectionEvents sink, long now) {
+    private static boolean setSlot(PacketSendEvent event, ConnectionEvents sink, long now, PlayerContext player) {
         Object buf = event.getByteBuf();
         int start = ByteBufHelper.readerIndex(buf);
         try {
@@ -662,6 +687,8 @@ final class OutboundBridge implements PacketListener {
                 sink.serverSlotItem(now, windowId, slot, ItemKeys.key(id, data));
             }
             sink.serverSetSlot(now, windowId, slot);
+            return windowId == 0 && slot == ItemKeys.HOTBAR_FIRST_SLOT + player.hand().heldSlot()
+                    && !Protocols.newerThan18(player.protocol());
         } finally {
             ByteBufHelper.readerIndex(buf, start);
         }

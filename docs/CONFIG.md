@@ -75,6 +75,7 @@ must follow the project migration policy.
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
 | `alerts.cooldown-ms` | `0` | Minimum interval for the same player/check staff alert; nonnegative milliseconds; log retains failures. | `ServerSettings` |
+| `alerts.technical` | `false` | `false`: alerts in plain words, technical details on hover. `true`: one technical line in chat; boolean. The console always has the technical line. | `ServerSettings` |
 
 ## `rating`
 

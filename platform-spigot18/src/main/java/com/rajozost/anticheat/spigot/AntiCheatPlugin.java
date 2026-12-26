@@ -189,7 +189,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         sessions.onCreate(versions::onCreate);
         // 1.21.2+ keys, before this server's ViaVersion cancels them (none behind a proxy-side ViaVersion).
         sessions.onCreate(session -> ViaInputTap.install(session, getLogger()));
-        InboundBridge inboundBridge = new InboundBridge(sessions, checks);
+        InboundBridge inboundBridge = new InboundBridge(sessions, checks, mainTick.failures());
         inboundBridge.setVersions(versions);
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(inboundBridge, PacketListenerPriority.LOWEST);
@@ -198,7 +198,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 .registerListener(new HitHoldBridge(sessions, checks), PacketListenerPriority.MONITOR);
         outbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new OutboundBridge(sessions, new EspShield(sessions, checks, getLogger()),
-                                pistonMoves),
+                                pistonMoves, mainTick.failures()),
                         PacketListenerPriority.MONITOR);
 
         // One transaction per tick at the start of the tick (the scheduler runs before world and tracker updates).

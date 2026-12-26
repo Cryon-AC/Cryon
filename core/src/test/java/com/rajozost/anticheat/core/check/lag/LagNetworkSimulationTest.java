@@ -326,7 +326,7 @@ class LagNetworkSimulationTest {
     }
 
     /** Five minutes with seven fights. */
-    private static void longFights(Config c) {
+    static void longFights(Config c) {
         c.durationMs = 300_000;
         c.fights = new long[][]{{30_000, 50_000}, {65_000, 90_000}, {105_000, 125_000}, {145_000, 170_000},
                 {185_000, 205_000}, {225_000, 250_000}, {265_000, 290_000}};
@@ -440,7 +440,7 @@ class LagNetworkSimulationTest {
         }
     }
 
-    private static Config longFight(long seed, int ping) {
+    static Config longFight(long seed, int ping) {
         Config c = new Config();
         c.seed = seed;
         c.clicker = NetworkSimulation.Clicker.HUMAN;

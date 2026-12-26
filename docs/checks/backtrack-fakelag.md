@@ -3,7 +3,8 @@
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
 BacktrackA-C, FakeLagA, FakeLagC and Blink live behind `core/.../check/lag/LagChecks.java`, one class per kind of hold (`InboundHolds`,
-`OutboundStalls`, `BlinkStalls`, ...; `LagLine` is what they read, `FightHolds` the holds in combat against the calm ones), and judge *hold episodes*, not single packets. They read every
+`OutboundStalls`, `BlinkStalls`, ...; `LagLine` is what they read, `FightHolds` the holds in combat against the calm ones,
+`SteadyHolds` BacktrackA's equal ones), and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
 attack. Only native 1.8.x clients are checked.
 
@@ -74,6 +75,34 @@ chunk, so its holds are equal, but it comes in calm play as often as in fights.
 |---|---|---|
 | Legit, a stream on the same line, 20 and 100 ms, fights with calm play between: settings with a flag | 1 of 32 | 0 |
 | Backtrack that opens for 70-230 ms every 3 s, fights of 3 minutes, 20 ms: runs with a BacktrackA flag | 0 of 16 | 16 |
+
+**A fight without a pause (BacktrackA, 2026-12-26, #604).** Calm time is forgotten with τ = 120 s, so after a few minutes
+of fighting, or with a pause of a few seconds now and then, less than 10 s of it was left. Equal holds were then judged by
+the prior alone, which a stream passes at once. `SteadyHolds` now keeps its own count:
+
+- **Rest** is time more than 5 s after an own attack and more than 2 s before the next fight's first one: a cheat goes on
+  for a moment after the last hit, and starts as soon as a target is near. The last 120 s of rest count, however long
+  ago, until new rest replaces them.
+- Only holds **as long as the row's** (within 15 ms) are compared, in fights and at rest. Other holds say nothing about
+  one of a fixed length.
+- How often they come at rest is known from a few holds only, so the number in a fight is judged as **negative binomial**
+  (chance under 0.5 % at 1.5 times the rate at rest). Little rest proves little.
+- With less than 10 s of rest and no such hold in it, the prior stands in as before (Drip Backtrack 100 above), but the
+  row's length must be that of more than a third of the fight's holds: among very many of any length, six in a row are
+  alike by chance.
+
+And a hold only counts when it lies more than 40 ms above the fastest answer since a second before it. A route that gets
+40-50 ms longer lifts every answer to the limit, and its jitter then looked like hold after hold.
+
+| Simulated: sessions with a BacktrackA failure | Before | Now |
+|---|---|---|
+| Legit, a stream on the line at 20 and 60 ms, 15 / 40 / 100 s of rest, then one fight to the 10th minute | 64 of 64 each | 0 of 320 each |
+| Legit, a route that drifts by 45-50 ms, 32-52 ms, seven fights (4 lines) | 51 of 800 | 0 |
+| Legit, mixed bad lines (loss 0-2 %, drift, bursts, 30-145 fps), fights with short pauses, seeds not used to choose the numbers: failed / confirmed | 31 / 13 of 8,000 | 7 / 2 |
+| Backtrack that opens for 70-230 ms every 1.5 s, fights of 3 minutes: confirmed, median time | 192 of 192, 16-40 s | 192, 16-35 s |
+| The same every 3 s, 5 s / 20 s before the first fight | 192 of 192, 26-47 s / 95-104 s | 191, 26-47 s / 242-260 s |
+
+Requires more testing: a recording of a fight without a pause next to a real stream.
 
 Every judged combat hold fails. Each failure adds `1 + min(1, excess / 200 ms)` to the buffer, each client tick
 removes `decay` (0.002, so 0.04 per second), and a failure that leaves the buffer at or above `threshold` (2.5) is
@@ -348,33 +377,36 @@ one batch of transactions answered 40-105 ms above an 8 ms floor. BacktrackB nee
 - the held answers arrive 1-6 ms after the flying packet of a tick with an attack (it lets go when it hits again):
   9 of 14 held batches, against 15% of all answers in combat.
 
-**Hit-triggered hold.** The first answer of a batch (answers to transactions sent within 10 ms) more than 40 ms
-(+ `margin`) above the floor, sent at most 100 ms after an attack, arriving at most 10 ms after the flying packet of a
-tick that carried an attack, with the ticks since it was sent at most 110 ms apart and the hold more than 20 ms longer
-than the longest tick gap minus one tick (a frame hitch delays answers and ticks alike). Batches of the same flush (less
-than one tick apart) count once.
+**Hit-triggered hold.** The first late answer after one in time: more than 40 ms (+ `margin`) above the floor, due (sent
+plus the floor) at most 100 ms after an attack, arriving at most 10 ms after the flying packet of a tick that carried an
+attack, with the ticks since it was sent at most 110 ms apart and the hold more than 20 ms longer than the longest tick
+gap minus one tick (a frame hitch delays answers and ticks alike). Later answers of the same hold count for nothing.
 
-**Fails when** the 3rd hit-triggered hold arrives within 30 s and they are at least 25% of all held batches (40 ms+)
-in that time. A bad connection spikes at random: its holds rarely start after a hit and end on the next one, and the
-share keeps a connection that is held all the time from adding up coincidences (delta002 bad wifi: 4 in 150 s among
-286 held batches; Clumsy Drop 4%: 1). Each failure adds 1.5 (threshold 2.5), so the second within ~25 s confirms. No
-calm baseline is needed. Counts in `heldPerSecond` (30 ints) and two 16-slot rings; no allocation.
+**Its chance.** A bad line holds packets as long, and a fast clicker has a hit near both ends of most holds. So every hold
+in a row of hits is also laid over the player's own clicks of the last 5 s, one tick earlier at a time: the share of the
+places where hits begin and end it too is the chance that this one did by itself (2026-12-25, #604). A lost packet that
+TCP sends again takes a round trip, at once or one server tick later: such a hold ends a fixed time after the server's
+tick, so it may end right behind the client's tick every time. Any other hold ends anywhere in the tick, and the 10 ms
+after it count as a quarter of one.
 
-| Trace | BacktrackC | First failure | First confirmed | BacktrackA |
-|---|---|---|---|---|
-| india, Backtrack Delay 100, range 2.01-3.25 (63 s, 289 hits) | 7 / 6 | 14.8 s | 24.8 s | 8 / 7, confirmed 24.8 s |
-| every other trace (232: all legit incl. bad wifi, Clumsy lag/drop, high ping; all cheats) | 0 | | | |
+**Fails when** chance gives so many hit-triggered holds of the last 32 holds at most 10^-5 of the time (a binomial tail at
+their average chance), from the 3rd on. Holds more than 120 s apart start over. Each failure adds 1.5 (threshold 2.5), so
+the second within ~25 s confirms. No calm baseline is needed. At most 100 shifts over two rings per hold; no allocation.
 
-Looser settings tried for headroom: 3 holds at a 10% share and a 25 ms release window still give 0 on every legit trace
-(the most any legit trace reaches is 1 hit-triggered hold in 30 s). The window of 100 ms after the attack matches the
-server's player tracker (positions every 2 ticks, so one batch per 100 ms).
+| Trace | BacktrackC | First failure | First confirmed |
+|---|---|---|---|
+| india, Backtrack Delay 100, range 2.01-3.25 (63 s, 289 hits) | 3 / 2 | 40.6 s | 46.0 s |
+| every other recording (all legit incl. bad wifi, Clumsy lag/drop, high ping; all cheats) | 0 | | |
 
-Known false-positive risks: none measured. In theory a client whose own hits make it stall its network reading for
-40 ms+ while its ticks stay smooth, and whose next hit makes it read again.
+**Before.** Until 2026-12-25 it failed at the 3rd hit-triggered hold in 30 s when those were 25% of all held batches. That
+said nothing about how often this player hits: at 36 ms ping a packet sent again comes a little more than 40 ms late.
 
-Offline BacktrackA also fails this trace (8 / 7, confirmed at 24.8 s, the 3-hold rule over its baseline), yet the owner
-saw no alert live. BacktrackC does not need the calm baseline, so it does not depend on what the player did before
-the trace started.
+| Simulated legit sessions with a failure (fights of 20-100 s, 40-145 fps) | Before | Now |
+|---|---|---|
+| 25-70 ms, 0.3-1% of the packets lost, 720 sessions | 6 | 0 |
+| 20-44 ms, 0-1% lost, a route that drifts by 40-64 ms, 2,400 sessions | 2 | 0 |
+
+`HitHoldsTest` keeps the seeds that failed.
 
 ## BacktrackE (server-side Backtrack window, 2026-12-05)
 
@@ -936,6 +968,18 @@ a full tick of margin.
 Known false-positive risks: none measured. In theory: a client whose game keeps running but skips ticks and then
 replays all of them at once (no vanilla 1.8.9 behaviour); a proxy that does not keep the order of one connection.
 
+### BlinkB: a frozen frame that answers before its ticks (2026-12-26)
+
+A legit player who tabbed out failed BlinkB once: a 246 ms freeze, 9 transactions answered, then the ticks, with 3 more
+answers among them. A frame answers what waited and then runs its ticks. A keep-alive that arrives in between is
+answered at once by the network thread (the proof), and the transactions next to it wait for the next frame, which comes
+right after the first: they sit between the burst's ticks, on time, like held ones.
+
+What tells them apart is the first 9: a client that holds its packets holds those too. So the interleaved proof is void
+when the game answered, before the burst, a transaction sent a tick (50 ms) or more into the silence. A hold starts
+before the next tick is due, so it never lets such an answer pass. The bound on the ticks of a release (below) is
+unchanged.
+
 ### BlinkB: proof of an oversized movement release (outgoing audit)
 
 When a transaction or keep-alive answer reaches the server during the silence, TCP order proves every flying packet
@@ -1327,9 +1371,9 @@ ping, jitter or loss, produces that; only a client that decides when to process 
 between "next farther" and "next closer", separately for the direction of the move before (the target's motion
 carries on, so this keeps the current direction, which the 2026-12-08 attempt was confounded by, out of the
 comparison). Welch t per stratum, combined (Stouffer), over an exponentially weighted window of ~600 pairs. Fails
-from the 400th pair at t ≥ 3.5 (+ `margin`; 4.0 before 2026-12-23) with a mean difference of at least 12 ms, of which at least 6 ms must show
-in the client's ticks (2026-12-22, below; before: 20 ms and no ticks). A failure empties the window; while the buffer
-holds it, the next one needs t ≥ 2.5 from 300 new pairs. Buffer threshold 2.5, so the second failure confirms. O(1) per packet, a ring of 128 transactions, no allocation.
+from the 400th pair at t ≥ 3.5 (+ `margin`; 4.0 before 2026-12-23) with a mean difference of at least 8 ms. The delay is
+the part that the client's ticks prove, and all pairs of 1.5 s are one cause (2026-12-25, below). A failure empties the
+window; while the buffer holds it, the next one needs t ≥ 2.75 from 300 new pairs. Buffer threshold 2.5, so the second failure confirms. O(1) per packet, a ring of 128 transactions, no allocation.
 
 | Traces | Largest t / difference | BacktrackF |
 |---|---|---|
@@ -1412,8 +1456,29 @@ failure now empties the window, and the one that confirms it needs t 2.5 from 30
 A t of 2.5 from an empty window comes up in one of 12 legit fights (17 of 207), so alone it proves nothing: it only counts
 right after a failure at 3.5, which one in 70 has.
 
-Every cheat is still confirmed. Tried and dropped: one pair per burst (fewer pairs, but three times the false failures on
+Every cheat is still confirmed. Tried and dropped then: one pair per burst (fewer pairs, but three times the false failures on
 the simulated lines), one pair per move (loses the smart Backtrack), blocks of 250-2,000 ms (no better).
+
+**Only what the client's ticks prove, and a loss is one cause (2026-12-25, #604).** The live test confirmed two legit
+fights at 150 ms with 1 % loss (#469). To measure how often chance does that, the answers of a recorded fight are paired
+with moves 4-80 s away from them: both keep their own rhythm, and no link is left. Two things made chance too likely:
+
+- *A stall on the way up counted as waiting.* The delay is now how long after the answer was due a tick still came in an
+  earlier burst (packets more than 5 ms apart). A line that holds the client's packets holds its ticks too, and a slow
+  frame sends its ticks with the answers; both give 0. The separate 6 ms of ticks are not needed any more.
+- *One lost packet delays answers for about a second*, on the player's line and on the target's, over several bursts and
+  moves. A cause is now everything within 1.5 s (`CAUSE_MS`).
+
+| | Before | Now |
+|---|---|---|
+| Legit bot fights with 1 % loss, 29 million shifted pairs: fail | 21 | 7 |
+| Of these, how often a second failure follows within 1,000 pairs | 2.6 % | 0.15 % |
+| 900 simulated legit sessions of 5 minutes, 60-300 ms, 0.5-5 % loss: fail | 2 | 0 |
+| Simulated smart Backtrack at 20-150 ms, 0-1 % loss, 120 sessions: confirmed | 44 | 48 |
+| Vape Backtrack Latency 100 / 0-100 (failures) | 5 / 2 | 2 / 0 |
+
+The 56 s of Vape 0-100 hold too few causes: its t is 2.9 at the end. That Backtrack holds at random instead of waiting for
+the target's next move, which is the other Backtrack checks' job.
 
 ### BacktrackF's second rule: only what comes after the moves is held (2026-12-22, #336)
 
@@ -1484,6 +1549,13 @@ cheat switching on and off.
   blocks may happen to stray less. From 3 blocks beyond the first of each fight, the blocks' own spread within the
   fights counts where it is wider than the calm one, up to twice its standard deviation: a hold that lets go within a
   fight spreads them more.
+- *Frames of exactly a tick (2026-12-25, #595).* VSync holds a game too heavy for 30 fps at 20, in step with the server's
+  20 ticks: every answer then comes with a tick and those of a whole fight wait alike, up to 50 ms, while the ticks stay
+  even. The client answers keep-alives on its network thread, not in a frame (`KeepAliveLine`: the middle one of the fight
+  above that of the calm play, less one standard error). So a fight in which under 25 % of the answered ticks had their
+  answer in an earlier frame counts only as far as its keep-alives rose too, and 50 ms less when there were too few
+  (`StepFight.framesLastTicks`). The other way round, a lift the keep-alives share is no frame's, at any frame rate: the
+  allowance for slower frames is at most what the answers rose above the keep-alives.
 - *FakeLag* flushes its own packets every few ticks, which spreads ticks and answers alike. It shows by ticks that
   arrive together with an answer between them (a slow frame answers everything before its first tick) in 14 %+ of the
   fight's ticks and at most 4 % of the calm ones; such a fight gets no allowance for frames or lost segments.
@@ -1500,6 +1572,17 @@ O(1) per answer and tick, a sort of 24 per block and of at most 144 per fight, n
 | Legit, always 18-22 fps, fights of some seconds, 10,800 sessions of 130 s | 11 | 4 |
 
 Backtrack of 10-100 ms, pulsed and on hit, is caught as much as before.
+
+| Simulator, 2026-12-25, six lines of 2-200 ms with jitter 0.5-30 ms: sessions with a failure | before | with keep-alives |
+|---|---|---|
+| Legit, 144 fps and exactly 20 in fights | 348 of 360 | 0 |
+| Legit, always exactly 20 fps, with hitches | 3 of 360 | 0 |
+| Legit, 144 fps and 10-45 in fights | 1 of 360 | 0 |
+| Legit, 60-144 fps, and a ping that wanders by 10-40 ms | 0 of 720 | 0 |
+| Backtrack 15 / 20 / 30 ms by a client at 10-20 fps in fights | 8 / 19 / 50 of 72 | 59 / 68 / 71 |
+| Backtrack 15 / 20 / 30 ms at 60-144 fps | 72 / 72 / 72 of 72 | 65 / 71 / 72 |
+
+The 15 ms lost at 60 fps and more are on lines with 15-30 ms of jitter each way. Requires more testing.
 
 | Simulator (300 s; 8 lines of 20-200 ms with jitter 3-30 ms, clean and 1 % loss) | per-second rule | blocks |
 |---|---|---|
@@ -1595,8 +1678,7 @@ no answer left without a tick for 15 ms counts for the 60 ms rule only, unless m
 | Backtrack 80 ms | fails every seed | fails every seed (big step) |
 | 15 fps all the time: legit / Backtrack 30 ms | 0 / fails every seed | 0 / fails every seed |
 
-Known false positive: a client at exactly 20 fps in its fights and faster outside them (every frame runs one tick, as a
-cheat that flushes its queue on the tick does).
+A client at exactly 20 fps in its fights and faster outside them failed until 2026-12-25 (above).
 
 **Seconds with few answers (2026-12-22, #336).** The narrow filing keeps the answers sent after the newest hit, so at 12
 CPS some 5-8 of a second's 20-40 are left. The fastest of 8 draws from a jittery line is slower than the fastest of 40

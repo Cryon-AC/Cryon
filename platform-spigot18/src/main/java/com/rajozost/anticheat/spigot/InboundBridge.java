@@ -58,6 +58,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class InboundBridge implements PacketListener {
 
     private final SessionRegistry sessions;
+    private final FailureLog failures;
 
     private final CheckService checks;
     /** The server engine (item lookups, dig targets): one implementation per server, inlined by the JIT. */
@@ -98,9 +99,10 @@ final class InboundBridge implements PacketListener {
         }
     }
 
-    InboundBridge(SessionRegistry sessions, CheckService checks) {
+    InboundBridge(SessionRegistry sessions, CheckService checks, FailureLog failures) {
         this.sessions = sessions;
         this.checks = checks;
+        this.failures = failures;
         this.engine = sessions.engine();
     }
 
@@ -256,6 +258,9 @@ final class InboundBridge implements PacketListener {
         long t0 = System.nanoTime();
         try {
             handleReceive(event);
+        } catch (RuntimeException e) {
+            // Goes on to the server, as before. No MissedPackets: the client may have caused it.
+            failures.failed("Reading a client's " + event.getPacketType().getName(), e);
         } finally {
             Perf.record(Perf.Section.INBOUND, System.nanoTime() - t0);
         }

@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.sim.MiningSimulation;
 import com.rajozost.anticheat.core.sim.MiningSimulation.Digger;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
+import com.rajozost.anticheat.core.sim.SwordFightSimulation;
 import com.rajozost.anticheat.replay.SimScenarios.Scenario;
 
 import java.util.ArrayList;
@@ -179,6 +180,37 @@ final class CoverageScenarios {
                 + " blocks", 463, Activity.SPARRING, Module.BLINK_BLOCK, c -> { }));
         s.add(cheat("sim-aura-three-targets-200ms", "KillAuraM", "switch aura over three players, a hit every 4 ticks", 464,
                 Activity.IDLE, Module.AURA_THREE_TARGETS, c -> c.moduleDelayMs = 200));
+        // A crit fight: the sword's durability packet after each hit ends most blocks before the key is up.
+        s.add(swords("sim-legit-crit-blockhit-50ms", "legit", "-", "a crit every jump and a block after each, 50 ms", 465,
+                c -> { }));
+        s.add(swords("sim-legit-crit-blockhit-200ms", "legit", "-", "the same on a 200 ms line, jitter 60, 30 fps", 466,
+                c -> {
+            c.latencyMs = 100;
+            c.jitterMs = 60;
+            c.fps = 30;
+        }));
+        s.add(swords("sim-noitemrelease-crits-50ms", "cheat", "AutoBlockA,BadPacketsG,KillAuraE", "NoItemRelease in that"
+                + " fight, 50 ms", 467, c -> c.noRelease = true));
+        s.add(swords("sim-noitemrelease-crits-200ms", "cheat", "AutoBlockA,BadPacketsG,KillAuraE", "the same on a 200 ms"
+                + " line, jitter 60, 30 fps", 468, c -> {
+            c.noRelease = true;
+            c.latencyMs = 100;
+            c.jitterMs = 60;
+            c.fps = 30;
+        }));
+    }
+
+    /** {@link SwordFightSimulation} for 5 minutes: the opponent has no position, so only clicks, blocks and sprint count. */
+    private static Scenario swords(String name, String label, String expected, String notes, long seed,
+                                   Consumer<SwordFightSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, new String[]{"AutoBlock", "BlockHit", "KillAuraE",
+                "KillAuraJ", "BadPackets", "Timer"}, sink -> {
+            SwordFightSimulation.Config c = new SwordFightSimulation.Config();
+            c.seed = seed;
+            c.durationMs = 300_000;
+            tweak.accept(c);
+            new SwordFightSimulation(c, sink).run();
+        });
     }
 
     /** {@code C07} packets that name a block or a face the client could not have dug: NukerB and InteractE. */

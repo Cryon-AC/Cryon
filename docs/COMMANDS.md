@@ -1,11 +1,12 @@
 # Staff commands
 
-The command is `/cryon`; `/ac` is its alias, used below. `/cryon report [reason]` is the testers' command
+The command is `/cryon`. `/ac` is a short alias, but another plugin may already own it on your server; `/cryon` always
+works. `/cryon report [reason]` is the testers' command
 (`cryon.report`, [REPORT.md](REPORT.md)); everything else is staff.
 
-`/ac` opens the menu in game and shows help in the console. `/ac help` lists commands, and `/ac help <command>`
+`/cryon` opens the menu in game and shows help in the console. `/cryon help` lists commands, and `/cryon help <command>`
 shows usage for one command. Tab completion recognizes command names, check IDs, supported subcommands and applicable
-player or replay arguments. `/ac` commands require `cryon.admin` (default: operators); receiving alerts also requires
+player or replay arguments. `/cryon` commands require `cryon.admin` (default: operators); receiving alerts also requires
 `cryon.alerts`. The menu, personal alerts and live debug output are in-game only.
 
 Permissions: `cryon.admin`, `cryon.alerts` (default: operators), `cryon.bypass`
@@ -14,30 +15,30 @@ and `cryon.report` (default: operators). The names from before the rename (`anti
 
 | Command | Purpose |
 | --- | --- |
-| `/ac help [command]` | Command guide. |
-| `/ac menu` | Open settings and check menu. |
-| `/ac checks [check]` | List the [22 checks](CHECKS.md), or one check's rules with their settings. |
-| `/ac toggle <check>` | Toggle a check (`Reach`) or one of its rules (`ReachA`) and persist it. |
-| `/ac alerts` | Toggle your own chat alerts. |
-| `/ac reload` | Reload configuration; a failed reload retains current settings. |
-| `/ac version` | Show installed build. |
-| `/ac preset ClaudeConfig` | Apply the named preset (changes configuration). |
-| `/ac info <player>` | Live check statistics. |
-| `/ac debug <player>` | Toggle live combat diagnostic output. |
-| `/ac trace <player>` | Toggle a trace; offline players can be armed for their next join. |
-| `/ac lookup <player> [entries]` | Stored flag history, including offline players. |
-| `/ac profile <player>` | Long-term combat profile. |
-| `/ac alts <player>` | Informational account similarity, not a ban verdict. Alias: `alt`. |
-| `/ac replays [player]` or `/ac replays keep <nr>` | List or retain a replay. Alias: `replay`. |
-| `/ac view <nr>` or `/ac view trace <nr>` | Generate a staff replay/trace viewer page. |
-| `/ac test [on\|off\|list [player]\|zip\|clear]` | Manage test capture. `clear` deletes test replay files. |
-| `/ac probe <player> <autofish\|velocity>` | Force one authorized diagnostic probe; `autofish` accepts a variant. |
-| `/ac banwave [run\|cancel <player>\|add <player> [reason]\|clear\|on\|off]` | Manage the ban queue. `run` executes queued bans; `clear` empties the queue. Alias: `bw`. |
-| `/ac perf [reset\|detail [seconds]]` | Inspect total or per-check performance. |
-| `/ac margins [reset]` | Inspect measured check margins. Alias: `margin`. |
-| `/ac net [player]` | Network measurement status. |
-| `/ac telemetry` | Daily aggregate check statistics. |
-| `/ac upload [now]` | Inspect private uploader; `now` requests a scan. |
+| `/cryon help [command]` | Command guide. |
+| `/cryon menu` | Open settings and check menu. |
+| `/cryon checks [check]` | List the [22 checks](CHECKS.md), or one check's rules with their settings. |
+| `/cryon toggle <check>` | Toggle a check (`Reach`) or one of its rules (`ReachA`) and persist it. |
+| `/cryon alerts` | Toggle your own chat alerts. |
+| `/cryon reload` | Reload configuration; a failed reload retains current settings. |
+| `/cryon version` | Show installed build. |
+| `/cryon preset ClaudeConfig` | Apply the named preset (changes configuration). |
+| `/cryon info <player>` | Live check statistics. |
+| `/cryon debug <player>` | Toggle live combat diagnostic output. |
+| `/cryon trace <player>` | Toggle a trace; offline players can be armed for their next join. |
+| `/cryon lookup <player> [entries]` | Stored flag history, including offline players. |
+| `/cryon profile <player>` | Long-term combat profile. |
+| `/cryon alts <player>` | Informational account similarity, not a ban verdict. Alias: `alt`. |
+| `/cryon replays [player]` or `/cryon replays keep <nr>` | List or retain a replay. Alias: `replay`. |
+| `/cryon view <nr>` or `/cryon view trace <nr>` | Generate a staff replay/trace viewer page. |
+| `/cryon test [on\|off\|list [player]\|zip\|clear]` | Manage test capture. `clear` deletes test replay files. |
+| `/cryon probe <player> <autofish\|velocity>` | Force one authorized diagnostic probe; `autofish` accepts a variant. |
+| `/cryon banwave [run\|cancel <player>\|add <player> [reason]\|clear\|on\|off]` | Manage the ban queue. `run` executes queued bans; `clear` empties the queue. Alias: `bw`. |
+| `/cryon perf [reset\|detail [seconds]]` | Inspect total or per-check performance. |
+| `/cryon margins [reset]` | Inspect measured check margins. Alias: `margin`. |
+| `/cryon net [player]` | Network measurement status. |
+| `/cryon telemetry` | Daily aggregate check statistics. |
+| `/cryon upload [now]` | Inspect private uploader; `now` requests a scan. |
 
 Testers with `cryon.report` can use `/cryon report [reason]` to save a pseudonymized self-report. Do not share raw traces,
 player details, credentials or unpatched bypass reports publicly. See [tracing](TRACING.md), [viewer](VIEWER.md),

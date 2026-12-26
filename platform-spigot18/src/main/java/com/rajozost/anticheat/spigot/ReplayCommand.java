@@ -37,7 +37,7 @@ final class ReplayCommand {
                         : ChatColor.WHITE + "Kept for good: " + ChatColor.AQUA + "replays/" + ReplayService.SAVED
                         + "/" + kept.getName());
             } catch (NumberFormatException e) {
-                sender.sendMessage(ChatColor.RED + "/ac replays gem <nr>");
+                sender.sendMessage(ChatColor.RED + "/cryon replays keep <nr>");
             } catch (IOException e) {
                 sender.sendMessage(ChatColor.RED + "Could not move: " + e.getMessage());
             }
@@ -48,7 +48,7 @@ final class ReplayCommand {
         show(sender, files, "Auto-replay " + (checks.settings().replayEnabled() ? "on" : "off") + ", "
                 + files.size() + " saved" + (player == null ? "" : " for " + player) + " in plugins/"
                 + plugin.getName() + "/replays (newest first):");
-        sender.sendMessage(ChatColor.GRAY + " /ac replays keep <nr> moves one to replays/" + ReplayService.SAVED
+        sender.sendMessage(ChatColor.GRAY + " /cryon replays keep <nr> moves one to replays/" + ReplayService.SAVED
                 + " (never deleted automatically). The files are ordinary traces.");
     }
 
@@ -63,7 +63,7 @@ final class ReplayCommand {
         try {
             number = Integer.parseInt(nr.startsWith("#") ? nr.substring(1) : nr);
         } catch (NumberFormatException e) {
-            sender.sendMessage(ChatColor.WHITE + "/ac view <replay nr> or /ac view trace <trace nr>: a web page that replays"
+            sender.sendMessage(ChatColor.WHITE + "/cryon view <replay nr> or /cryon view trace <trace nr>: a web page that replays"
                     + " it in 3D (plain viewer: plugins/" + plugin.getName() + "/viewer/viewer.html)");
             return;
         }
@@ -138,8 +138,8 @@ final class ReplayCommand {
                 sender.sendMessage(ChatColor.WHITE + "Test mode " + (s.testMode ? ChatColor.GREEN + "on"
                         : ChatColor.RED + "off") + ChatColor.WHITE + ", " + count + " test replays in " + folder
                         + " (cooldown " + s.testCooldownSeconds + " s per player, at most " + s.testMaxFiles + ").");
-                sender.sendMessage(ChatColor.GRAY + " /ac test on|off, /ac test list [player], /ac test zip,"
-                        + " /ac test clear");
+                sender.sendMessage(ChatColor.GRAY + " /cryon test on|off, /cryon test list [player], /cryon test zip,"
+                        + " /cryon test clear");
         }
     }
 }

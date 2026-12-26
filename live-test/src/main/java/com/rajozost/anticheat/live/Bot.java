@@ -707,7 +707,7 @@ public class Bot {
         }
         if (best != null) {
             double cut = gameMode == 1 ? 6.0D : entityReach;
-            if (bestD > cut) {
+            if (bestD * look.length() > cut) {
                 // A pointed entity beyond 3.0 leaves a miss, not the block behind it.
                 hitBlock[0] = Integer.MIN_VALUE;
                 return;

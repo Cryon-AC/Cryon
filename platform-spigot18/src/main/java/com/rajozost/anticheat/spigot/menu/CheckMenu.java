@@ -30,7 +30,6 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,8 +37,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * {@code /ac menu}: chest GUI over {@link CheckService} (design §5.J), in Cryon's blue theme: light-blue glass top
  * row, white glass bottom row with the back button (cyan glass) first, page turning (blue glass) and the page's help
- * last; icons spaced out between them, names in Cryon blue. Main page: detections, players (stored history, also
- * offline; loaded off the main thread by {@code HistoryService}), settings, info. Detections: one icon per category
+ * last; icons spaced out between them, names in Cryon blue. Main page: detections, settings, info. A player's stored
+ * flags are in {@code /ac lookup}, not here. Detections: one icon per category
  * (Combat, Movement, Lag, Player); a category page has one icon per family. A family page has a column per sub-check:
  * the check itself (green/red, click on/off, strictness and ban VL), alerts and mitigation. Settings: one icon per
  * group (Combat, Setbacks, Alerts, Punishment) and Strictness for all checks at once; Anti-ESP has one toggle per
@@ -56,15 +55,12 @@ public final class CheckMenu implements Listener {
     private final CheckService checks;
     /** Players whose next chat message is the new ban command. Written from the async chat thread. */
     private final Set<UUID> awaitingBanCommand = ConcurrentHashMap.newKeySet();
-    /** Players whose next chat message is a player name to look up. Written from the async chat thread. */
-    private final Set<UUID> awaitingLookup = ConcurrentHashMap.newKeySet();
     private final long startedAt = System.currentTimeMillis();
     private BukkitTask refresher;
     private final CheckPages checkPages;
     private final BulkPage bulkPage;
     private final ShieldPage shieldPage;
     private final SettingsPages settingsPages;
-    private final PlayerPages playerPages;
 
     public CheckMenu(Plugin plugin, CheckService checks) {
         this.plugin = plugin;
@@ -73,7 +69,6 @@ public final class CheckMenu implements Listener {
         this.bulkPage = new BulkPage(checks);
         this.shieldPage = new ShieldPage(checks);
         this.settingsPages = new SettingsPages(this, checks);
-        this.playerPages = new PlayerPages(this, checks);
     }
 
     public void start() {
@@ -101,7 +96,6 @@ public final class CheckMenu implements Listener {
             }
         }
         awaitingBanCommand.clear();
-        awaitingLookup.clear();
     }
 
     public void open(Player player) {
@@ -114,13 +108,12 @@ public final class CheckMenu implements Listener {
     // slot, page turning (blue glass) beside the middle and the page's help in its last slot. Icons sit spaced out
     // between them.
 
-    private static final int MAIN_DETECTIONS = 19;
-    private static final int MAIN_PLAYERS = 21;
-    private static final int MAIN_SETTINGS = 23;
-    private static final int MAIN_INFO = 25;
+    private static final int SIZE = 45;
+    private static final int MAIN_DETECTIONS = 20;
+    private static final int MAIN_SETTINGS = 22;
+    private static final int MAIN_INFO = 24;
 
     void show(Player player, Page page) {
-        int size = page.kind == Page.Kind.PLAYERS || page.kind == Page.Kind.PLAYER ? 54 : 45;
         String title;
         switch (page.kind) {
             case MAIN:
@@ -144,17 +137,11 @@ public final class CheckMenu implements Listener {
             case SHIELD:
                 title = title("Anti-ESP");
                 break;
-            case PLAYERS:
-                title = title("Players");
-                break;
-            case PLAYER:
-                title = title(page.history.name());
-                break;
             default:
                 title = title(page.check.label());
                 break;
         }
-        page.inventory = Bukkit.createInventory(page, size, title);
+        page.inventory = Bukkit.createInventory(page, SIZE, title);
         render(page);
         player.openInventory(page.inventory);
     }
@@ -188,12 +175,6 @@ public final class CheckMenu implements Listener {
                 break;
             case SHIELD:
                 shieldPage.render(inv);
-                break;
-            case PLAYERS:
-                playerPages.renderPlayers(inv, page);
-                break;
-            case PLAYER:
-                playerPages.renderPlayer(inv, page.history);
                 break;
             case SECTION:
                 settingsPages.renderSection(inv, page.section);
@@ -231,9 +212,6 @@ public final class CheckMenu implements Listener {
         inv.setItem(MAIN_SETTINGS, button(Material.REDSTONE_COMPARATOR, 0, "Settings", "Combat, setbacks, alerts,"
                 + " punishment and strictness for all checks. Changes are saved to config.yml at once.",
                 "Click to open", stat("Auto-ban", onOff(checks.settings().autoBan()))));
-        inv.setItem(MAIN_PLAYERS, button(Material.SKULL_ITEM, 3, "Players", "What players have been flagged for,"
-                + " also while offline. Kept for " + checks.history().retentionDays() + " days.",
-                "Click to open"));
     }
 
     // ---- clicks ---------------------------------------------------------------------------------------------------
@@ -258,11 +236,7 @@ public final class CheckMenu implements Listener {
         }
         Page page = (Page) top.getHolder();
         if (page.kind != Page.Kind.MAIN && slot == top.getSize() - 9) {
-            if (page.kind == Page.Kind.PLAYERS) {
-                later(() -> show(player, new Page(Page.Kind.MAIN, null)));
-            } else if (page.kind == Page.Kind.PLAYER) {
-                later(() -> playerPages.openPlayers(player));
-            } else if (page.kind == Page.Kind.CHECK || page.kind == Page.Kind.SHIELD) {
+            if (page.kind == Page.Kind.CHECK || page.kind == Page.Kind.SHIELD) {
                 Category category = Category.of(page.check);
                 later(() -> show(player, category == null ? new Page(Page.Kind.DETECTIONS, null)
                         : new Page(Page.Kind.CATEGORY, null, category)));
@@ -294,11 +268,6 @@ public final class CheckMenu implements Listener {
             case SHIELD:
                 shieldPage.click(player, slot);
                 break;
-            case PLAYERS:
-                playerPages.clickPlayers(player, page, slot);
-                break;
-            case PLAYER:
-                break;
             case SECTION:
                 int setting = page.section.settingAt(slot);
                 if (setting >= 0) {
@@ -324,43 +293,17 @@ public final class CheckMenu implements Listener {
             later(() -> show(player, new Page(Page.Kind.DETECTIONS, null)));
         } else if (slot == MAIN_SETTINGS) {
             later(() -> show(player, new Page(Page.Kind.SETTINGS, null)));
-        } else if (slot == MAIN_PLAYERS) {
-            later(() -> playerPages.openPlayers(player));
         }
     }
 
     /** The player's next chat message is the new ban command. */
     void askBanCommand(Player player) {
         awaitingBanCommand.add(player.getUniqueId());
-        awaitingLookup.remove(player.getUniqueId());
-    }
-
-    /** The player's next chat message is a player to look up. */
-    void askPlayer(Player player) {
-        awaitingLookup.add(player.getUniqueId());
-        awaitingBanCommand.remove(player.getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onChat(AsyncPlayerChatEvent event) {
         UUID id = event.getPlayer().getUniqueId();
-        if (awaitingLookup.remove(id)) {
-            event.setCancelled(true);
-            String name = event.getMessage().trim();
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                Player player = Bukkit.getPlayer(id);
-                if (player == null || !player.hasPermission(PERMISSION)) {
-                    return;
-                }
-                if (name.isEmpty() || name.equalsIgnoreCase("cancel")) {
-                    playerPages.openPlayers(player);
-                    return;
-                }
-                Player online = Bukkit.getPlayerExact(name);
-                playerPages.openPlayer(player, online != null ? online.getUniqueId().toString() : name);
-            });
-            return;
-        }
         if (!awaitingBanCommand.remove(id)) {
             return;
         }
@@ -390,7 +333,6 @@ public final class CheckMenu implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         awaitingBanCommand.remove(event.getPlayer().getUniqueId());
-        awaitingLookup.remove(event.getPlayer().getUniqueId());
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------------

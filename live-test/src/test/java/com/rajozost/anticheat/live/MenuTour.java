@@ -22,7 +22,7 @@ final class MenuTour {
 
     /** The categories on the detections page. */
     private static final int[] CATEGORIES = {19, 21, 23, 25};
-    private static final int DETECTIONS = 19;
+    private static final int DETECTIONS = 20;
     private static final int BACK = 36;
     /** The whole check's on/off button on a check's page. */
     private static final int CHECK_ENABLED = 1;

@@ -38,21 +38,15 @@ public final class HistoryStore {
     static final int CACHE_MAX = 256;
 
     /** One indexed player, without checks and entries. */
-    public static final class Summary {
-        public final UUID player;
-        public final String name;
-        public final long lastMillis;
-        public final long failed;
-        public final long confirmed;
-        public final int bans;
+    private static final class Summary {
+        final UUID player;
+        final String name;
+        final long lastMillis;
 
         Summary(PlayerHistory h) {
             player = h.player;
             name = h.name;
             lastMillis = h.lastMillis;
-            failed = h.failed;
-            confirmed = h.confirmed;
-            bans = h.bans;
         }
     }
 
@@ -146,13 +140,6 @@ public final class HistoryStore {
             h = readFile(id);
         }
         return h.copy();
-    }
-
-    /** Indexed players, most recently flagged first. */
-    public List<Summary> recent(int limit) {
-        List<Summary> all = new ArrayList<>(index.values());
-        all.sort((a, b) -> Long.compare(b.lastMillis, a.lastMillis));
-        return all.size() <= limit ? all : new ArrayList<>(all.subList(0, limit));
     }
 
     /** Names starting with {@code prefix} (any case), for tab completion. */

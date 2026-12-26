@@ -10,15 +10,16 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.util.RecentTimes;
 import com.rajozost.anticheat.core.util.Stamps;
 
-import java.util.Arrays;
-
 /**
  * BacktrackC: short inbound holds from one hit to the next. A Backtrack that only holds for a short delay right after its
- * own hit, and lets go when it hits again, shows as one batch of transactions written at most
- * {@value #FLUSH_AFTER_ATTACK_MS} ms after an attack and answered {@value #FLUSH_EXCESS_MS}+ ms above the floor, at most
- * {@value #FLUSH_RELEASE_MS} ms after a tick with an attack, with ticks smooth. A bad connection spikes at random: its
- * holds rarely start after a hit and end on one. The {@value #FLUSH_HOLDS}th in {@value #FLUSH_WINDOW_SECONDS} s fails
- * when they are {@value #FLUSH_SHARE} or more of all held batches in that time. O(capacity), no allocation.
+ * own hit, and lets go when it hits again, shows as a batch of transactions whose answer was due at most
+ * {@value #FLUSH_AFTER_ATTACK_MS} ms after an attack and came {@value #FLUSH_EXCESS_MS}+ ms late, at most
+ * {@value #FLUSH_RELEASE_MS} ms after a tick with an attack, with ticks smooth.
+ *
+ * <p>A bad line holds as long, and a fast clicker always has a hit near both ends. So each hold is also laid over the
+ * player's own clicks of the last {@value #SHIFTS} ticks, one tick earlier at a time: the share of them that hits begin
+ * and end is the chance that this one did by itself. It fails when chance gives so many of the last holds at most
+ * 10^-{@value #MIN_LOG} of the time. O({@value #SHIFTS} ticks) per hold, no allocation.
  */
 final class HitHolds {
 
@@ -30,31 +31,32 @@ final class HitHolds {
     /** Answers to transactions sent this close together are one batch (the server writes them in the same tick). */
     static final long FLUSH_BATCH_NANOS = 10_000_000L;
     static final int FLUSH_HOLDS = 3;
-    static final int FLUSH_WINDOW_SECONDS = 30;
-    static final double FLUSH_SHARE = 0.25D;
+    static final int REMEMBERED = 32;
+    /** Holds this long apart are not of the same fights. */
+    static final int FORGET_SECONDS = 120;
+    static final int SHIFTS = 100;
+    static final int MIN_SHIFTS = 10;
+    /** A hold belongs to a row of hits, where its chance is known, this long after one. */
+    static final int ROW_MS = 500;
+    /** How much of a tick {@link #FLUSH_RELEASE_MS} is, and a little more. */
+    static final double RELEASE_SHARE = 0.25D;
+    static final int RESEND_SLACK_MS = 3;
+    static final double MIN_LOG = 5.0D;
     private static final double FLUSH_WEIGHT = 1.5D;
 
     private final SubCheck check;
     private final LagLine line;
     private final HeldHits heldHits;
-    private boolean tickAttacked;
-    /** When the batch being read was sent. */
+    /** When the batch being read was sent, and whether it was answered in time: only the first late one is a hold. */
     private long batch = Stamps.NEVER;
-    private final RecentTimes holds = new RecentTimes(16);
-    /** Held batches of each of the last seconds. */
-    private final int[] heldPerSecond = new int[FLUSH_WINDOW_SECONDS];
-    private final long[] heldSecond = new long[FLUSH_WINDOW_SECONDS];
+    private boolean inTime;
+    private long lastHold = Stamps.NEVER;
+    private final StallOdds odds = new StallOdds(REMEMBERED);
 
     HitHolds(SubCheck check, LagLine line, HeldHits heldHits) {
         this.check = check;
         this.line = line;
         this.heldHits = heldHits;
-        Arrays.fill(heldSecond, Stamps.NEVER);
-    }
-
-    /** Before {@link LagLine#onTick}. */
-    void onTick() {
-        tickAttacked = line.lastFlying >= 0 && line.lastAttack != Stamps.NEVER && line.lastAttack - line.lastFlying > 0;
     }
 
     /** Reads the first answer of each batch of transactions. */
@@ -65,44 +67,85 @@ final class HitHolds {
         }
         batch = sent;
         long excess = rtt - floor;
-        if (excess <= FLUSH_EXCESS_MS * MS + Math.round(check.settings().margin * MS)) {
-            return;
-        }
-        int held = addHeldBatch(Math.floorDiv(nanos, SECOND));
-        long attack = line.attacks.atOrBefore(sent);
-        if (attack == Stamps.NEVER || sent - attack > FLUSH_AFTER_ATTACK_MS * MS
-                || !tickAttacked || nanos - line.lastFlying > FLUSH_RELEASE_MS * MS) {
+        boolean inTimeBefore = inTime;
+        inTime = excess <= FLUSH_EXCESS_MS * MS + Math.round(check.settings().margin * MS);
+        // When its answer would have come: what the server wrote just before a hit reached it is held by that hit too.
+        long due = sent + floor;
+        long attack = line.attacks.atOrBefore(due);
+        if (inTime || !inTimeBefore || attack == Stamps.NEVER || due - attack > ROW_MS * MS) {
             return;
         }
         long gap = line.maxGapSince(sent, nanos, player.skipsTicks());
-        if (gap < 0 || gap > SMOOTH_GAP_MS * MS || excess <= gap - TICK_NANOS + FLUSH_SMOOTH_MS * MS
-                || holds.size() > 0 && nanos - holds.get(1) < TICK_NANOS) {
-            return; // the last: another batch of the same flush
+        if (gap < 0 || gap > SMOOTH_GAP_MS * MS || excess <= gap - TICK_NANOS + FLUSH_SMOOTH_MS * MS) {
+            return;
         }
-        holds.add(nanos);
-        int recent = holds.within(nanos, FLUSH_WINDOW_SECONDS * SECOND);
+        boolean resent = oneResend(excess, floor);
+        double byItself = byItself(due, nanos, resent);
+        if (byItself != byItself) {
+            return;
+        }
+        if (lastHold != Stamps.NEVER && nanos - lastHold > FORGET_SECONDS * SECOND) {
+            odds.clear();
+        }
+        lastHold = nanos;
+        boolean onHits = betweenHits(due, nanos, FLUSH_RELEASE_MS * MS);
+        odds.add(onHits, byItself);
+        if (!onHits) {
+            return;
+        }
         check.judged++;
-        if (recent >= FLUSH_HOLDS && recent >= FLUSH_SHARE * held) {
-            // Holds are short (the cheat's delay), so a flat weight: the second failure within ~25 s is confirmed.
+        double log = odds.log10(odds.size());
+        if (odds.hits >= FLUSH_HOLDS && log <= -MIN_LOG) {
             check.failWeighted(player, FLUSH_WEIGHT, excess / 1e6, String.format(
                     "incoming packets held %.0fms above the %.0fms floor from %.0fms after a hit until the next hit;"
-                            + " %d such holds in %ds, %d held batches in all", excess / 1e6, floor / 1e6,
-                    (sent - attack) / 1e6, recent, FLUSH_WINDOW_SECONDS, held) + heldHits.note());
+                            + " %d of %d holds did, %.1f expected (chance 10^%.1f)", excess / 1e6, floor / 1e6,
+                    (due - attack) / 1e6, odds.hits, odds.size(), odds.expected, log) + heldHits.note());
         }
     }
 
-    /** Returns how many the window has. */
-    private int addHeldBatch(long second) {
-        int slot = (int) Math.floorMod(second, (long) FLUSH_WINDOW_SECONDS);
-        if (heldSecond[slot] != second) {
-            heldSecond[slot] = second;
-            heldPerSecond[slot] = 0;
+    /** True if hits begin a hold from {@code due} to {@code until}, and end it at most {@code release} before. */
+    private boolean betweenHits(long due, long until, long release) {
+        long hit = line.attacks.atOrBefore(due);
+        if (hit == Stamps.NEVER || due - hit > FLUSH_AFTER_ATTACK_MS * MS) {
+            return false;
         }
-        heldPerSecond[slot]++;
-        int held = 0;
-        for (int k = 0; k < FLUSH_WINDOW_SECONDS; k++) {
-            held += heldSecond[k] != Stamps.NEVER && second - heldSecond[k] < FLUSH_WINDOW_SECONDS ? heldPerSecond[k] : 0;
+        long tick = line.flyings.atOrBefore(until);
+        if (tick == Stamps.NEVER || until - tick > release) {
+            return false;
         }
-        return held;
+        long before = line.flyings.atOrBefore(tick - 1);
+        long last = line.attacks.atOrBefore(tick);
+        return before != Stamps.NEVER && last != Stamps.NEVER && last - before > 0;
+    }
+
+    /**
+     * The chance that hits begin and end a hold like this by themselves, or NaN if too few clicks tell. A resend comes a
+     * fixed time after the server's tick, so for minutes it may end right behind the client's; other holds end anywhere.
+     */
+    private double byItself(long due, long until, boolean resent) {
+        int shifts = 0;
+        int between = 0;
+        for (int k = 1; k <= SHIFTS; k++) {
+            long shift = k * TICK_NANOS;
+            long hit = line.attacks.atOrBefore(due - shift);
+            if (hit != Stamps.NEVER && due - shift - hit <= ROW_MS * MS) {
+                shifts++;
+                between += betweenHits(due - shift, until - shift, resent ? FLUSH_RELEASE_MS * MS : SMOOTH_GAP_MS * MS)
+                        ? 1 : 0;
+            }
+        }
+        double share = shifts < MIN_SHIFTS ? Double.NaN : (between + 0.5D) / (shifts + 1.0D);
+        return resent ? share : share * RELEASE_SHARE;
+    }
+
+    /**
+     * True if TCP sending one lost packet again holds for as long: a round trip after a later packet was written, which is
+     * at once or a server tick later, and as late as this player's answers usually are.
+     */
+    private boolean oneResend(long excess, long floor) {
+        long beyond = excess - floor;
+        long late = Math.round(2.0D * line.usualExcess) + RESEND_SLACK_MS * MS;
+        return beyond >= -RESEND_SLACK_MS * MS && beyond <= late
+                || beyond >= TICK_NANOS - RESEND_SLACK_MS * MS && beyond <= TICK_NANOS + late;
     }
 }

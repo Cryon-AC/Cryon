@@ -35,7 +35,7 @@ block is gone, GhostHand). Exact.
 (network thread, before the main thread handles it). Only when that is air/liquid/fire is the dig queued, and only if
 the chunk and the block were settled (no change sent or made by the client in the last 3 s, all acknowledged). The main
 thread then confirms: the block's record started with this dig, nothing but the dig and the server's echo of the same
-state touched it, no ghost, no block event by anyone else, and the world still holds the same block. Otherwise the dig
+state touched it, no ghost, no block event by anyone else, no change the server had not sent yet, and the world still holds the same block. Otherwise the dig
 is not judged. A FINISH is judged only when its START is older than 3 s (the START unsettles the block).
 
 **Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Not judged in spectator. Replay: traces from

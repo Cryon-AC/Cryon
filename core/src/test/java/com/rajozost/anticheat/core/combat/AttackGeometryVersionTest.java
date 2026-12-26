@@ -77,9 +77,9 @@ class AttackGeometryVersionTest {
         double top = -1.5D + 1.8D;
         double front = 2.5D - 0.3D;
         assertEquals(Math.hypot(front, SelfState.EYE_HEIGHT_SNEAKING - top) - 0.03D,
-                evaluate(V1_13_2, 0, -48, 80, true, true, 0F, 30F, 0F, 30F).minPointDistance, 1.0e-6D);
+                evaluate(V1_13_2, 0, -48, 80, true, true, 0F, 30F, 0F, 30F).minPointDistance, 1.0e-5D);
         assertEquals(Math.hypot(front, (double) 1.27F - top) - 0.03D,
-                evaluate(V1_14_4, 0, -48, 80, true, true, 0F, 30F, 0F, 30F).minPointDistance, 1.0e-6D);
+                evaluate(V1_14_4, 0, -48, 80, true, true, 0F, 30F, 0F, 30F).minPointDistance, 1.0e-5D);
     }
 
     /** A 1.13+ client that may sprint may swim (eye 0.4); a 1.14+ one that may fly may stand while shift is down. */

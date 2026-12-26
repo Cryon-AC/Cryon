@@ -2,7 +2,8 @@
 
 An owner sees 22 checks: in `/ac menu`, `/ac checks`, alerts, bans, `violations.log` and `config.yml`. Each is made of
 rules, which look at the same cheat from different sides. A rule judges on its own, with its own buffer and limits, and
-an alert names it in brackets: `Reach (A)`, `Backtrack (BlinkG)`. `violations.log` writes the same without the space:
+an alert's hover text and the console name it in brackets: `Reach (A)`, `Backtrack (BlinkG)`. The alert in chat says in
+plain words what the player did (`flags.properties`). `violations.log` writes the same without the space:
 `Reach(A)`.
 
 - A rule keeps its ID (`ReachA`) in traces, replays, telemetry, the player history and the documents in
@@ -18,7 +19,7 @@ an alert names it in brackets: `Reach (A)`, `Backtrack (BlinkG)`. `violations.lo
 | Hitbox | Hits that only land because the target's hitbox was made bigger. | HitboxA, HitboxB, HitboxD |
 | KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraM; AnchorAuraA; AutoBlockA, AutoBlockB; AutoToolB; BadPacketsG; CrystalAuraA; KnockbackDisplaceB, KnockbackDisplaceC |
 | Aim | Rotations made by an aimbot or aim assist instead of a mouse. | AimH, AimM, AimP; KillAuraD |
-| Wall | Hits through blocks or through another player. | WallA, WallB, WallC, WallD, WallE |
+| Wall | Hits through blocks, another player, a painting or an item frame. | WallA, WallB, WallC, WallD, WallE |
 | AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |
 | Velocity | Takes less knockback than the server sent, or takes it late. | VelocityE, VelocityG, VelocityI; KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
 | HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA; HitSelectA, HitSelectB; WTapA, WTapB, WTapD, WTapE |
