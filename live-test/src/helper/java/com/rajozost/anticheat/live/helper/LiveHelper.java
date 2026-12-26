@@ -10,6 +10,8 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -387,6 +389,15 @@ public final class LiveHelper extends JavaPlugin implements Listener {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** {@code LIVEDEATH <player> <cause> at <x> <y> <z>}: why a bot lost its items and effects. */
+    @EventHandler
+    public void death(PlayerDeathEvent event) {
+        Location at = event.getEntity().getLocation();
+        EntityDamageEvent last = event.getEntity().getLastDamageCause();
+        getLogger().info(String.format(Locale.ROOT, "LIVEDEATH %s %s at %.2f %.2f %.2f", event.getEntity().getName(),
+                last == null ? "?" : last.getCause(), at.getX(), at.getY(), at.getZ()));
     }
 
     @EventHandler
