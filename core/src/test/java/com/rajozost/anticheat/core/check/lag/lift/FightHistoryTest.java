@@ -94,7 +94,8 @@ class FightHistoryTest {
             set(0);
             PlayerContext player = new PlayerContext(UUID.randomUUID(), "sim");
             player.addTickListener(this);
-            checks = new FightLiftChecks(CheckConfig::defaults, this::failed, () -> earlier);
+            checks = new FightLiftChecks(CheckConfig::defaults, this::failed);
+            checks.goOnFrom(earlier);
             player.addListeners(checks);
             new NetworkSimulation(config, player).run();
             return this;

@@ -37,14 +37,16 @@ final class SessionProfiles {
     void load(Session session) {
         UUID id = session.context().uuid();
         if (id != null) {
-            long joined = System.currentTimeMillis();
-            session.setJoinedMillis(joined);
             checks.history().profile(id, t -> {
                 if (t != null) {
                     session.setNormalPingMillis(t.normalPingMillis());
-                    session.setLongTermHeals(t.heals, t.reflexHeals);
-                    if (t.suspicion != null) {
-                        session.setEarlierFights(t.suspicion.at(joined));
+                    AutoPotChecks pot = session.check(AutoPotChecks.class);
+                    if (pot != null) {
+                        pot.setLongTermHeals(t.heals, t.reflexHeals);
+                    }
+                    FightLiftChecks fights = session.check(FightLiftChecks.class);
+                    if (fights != null && t.suspicion != null) {
+                        fights.goOnFrom(t.suspicion.at(session.joinedMillis));
                     }
                 }
                 long sessions = t == null ? 0L : t.sessions;
@@ -92,7 +94,7 @@ final class SessionProfiles {
         }
         FightLiftChecks fights = session.check(FightLiftChecks.class);
         if (fights != null) {
-            t.fights = fights.session(session.joinedMillis(), System.currentTimeMillis());
+            t.fights = fights.session(session.joinedMillis, System.currentTimeMillis());
         }
         return t;
     }

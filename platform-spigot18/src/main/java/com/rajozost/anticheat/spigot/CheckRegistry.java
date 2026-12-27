@@ -149,7 +149,7 @@ final class CheckRegistry {
         session.register(new BacktrackWaitChecks(cfg, sink));
         // BacktrackI, FakeLagE: answers later in the fights and around own hits than in between, however little, over
         // many fights.
-        session.register(new FightLiftChecks(cfg, sink, session::earlierFights));
+        session.register(new FightLiftChecks(cfg, sink));
         // FakeLagD: stalls that end with the player's only attack, or during which the target comes into reach, more often
         // than chance; attacks behind the first tick of a frame.
         session.register(new FlushChecks(cfg, sink));
@@ -206,7 +206,7 @@ final class CheckRegistry {
         session.register(new AutoBlockChecks(cfg, sink));
         // First click after a container opened, shift-click bursts; O(1) per packet.
         session.register(new ChestStealerChecks(cfg, sink));
-        session.registerAutoPot(new AutoPotChecks(cfg, sink));
+        session.register(new AutoPotChecks(cfg, sink));
         session.register(new RefillChecks(cfg, sink));
         // FastBow: a bow release from a yaw the camera never had; O(1) per tick.
         session.register(new FastBowChecks(cfg, sink));
@@ -265,7 +265,7 @@ final class CheckRegistry {
         session.register(new TimerChecks(cfg, sink));
         session.register(new TickBaseChecks(cfg, sink));
         session.register(new BacktrackWaitChecks(cfg, sink));
-        session.register(new FightLiftChecks(cfg, sink, session::earlierFights));
+        session.register(new FightLiftChecks(cfg, sink));
         session.register(new FlushChecks(cfg, sink));
         session.register(new JumpResetChecks(cfg, sink));
         session.register(new VelocityHitChecks(cfg, sink));
@@ -325,7 +325,7 @@ final class CheckRegistry {
         session.register(new PacketOrderChecks(cfg, sink));
         session.register(new InventoryChecks(cfg, sink));
         session.register(new ChestStealerChecks(cfg, sink));
-        session.registerAutoPot(new AutoPotChecks(cfg, sink));
+        session.register(new AutoPotChecks(cfg, sink));
         if (Protocols.announcesInventory(session.protocol())) {
             session.register(new RefillChecks(cfg, sink));
         } else {
