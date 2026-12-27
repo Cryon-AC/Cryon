@@ -36,7 +36,7 @@ final class OvertakenAnswer {
 
     void onKeepAlive(PlayerContext player, long nanos) {
         LatencyTracker latency = player.latency();
-        long before = latency.lastKeepAliveSequence();
+        long before = latency.keepAlives().lastSequence();
         if (sequence < 0 && before > 0 && !latency.hasOverflowed() && latency.ackedSequence() < before) {
             sequence = before;
             ticks = 0;

@@ -139,7 +139,7 @@ The same server, plugin and bots, but every bot plays through its own `net/LagPr
 holds each read for the one-way delay plus jitter, and 2 % of reads for a retransmission on top (200-400 ms, the Linux
 minimum RTO and up). The jitter is a matter of when a read left, not of what else did: one delay for every 50 ms, also
 for those in which nothing was sent. Drawn for the reads (until 2026-12-23), a tick of many packets arrived later than
-one of few, so the line got slower in every fight and BacktrackG took legit bots for a lag switch (#478). TCP stays in
+one of few, so the line got slower in every fight and BacktrackG (now BacktrackI) took legit bots for a lag switch (#478). TCP stays in
 order: a held read holds everything behind it, so a loss is a stall and then a burst, never a reorder or a drop.
 Profiles: 100 ms (50 +-10 each way), 200 ms (100 +-20), 300 ms (150 +-30), all 2 % loss.
 Checked with an echo client at 300 ms, 400 messages: 0 out of order, RTT min 247, median 310, p95 576, max 729 ms.
@@ -334,7 +334,7 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | CriticalsD compared ground ticks with attacks to falls without any, which a bad line holds more often | CriticalsD confirmed on unsteady lines again |
 | KnockbackDelayA (removed since) and B took 3 of 10 held knockbacks for a cheat where jitter holds 5 % of all answers (#441) | KnockbackDelayA confirmed on an unsteady line |
 | TimerA forgot how long a 1.9+ client's frame was once it answered more than about two transactions a tick | TimerA confirmed after a freeze of 0.3 s in a fight |
-| Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`AnswerFrames.floor`, #428) | TimerA confirmed for low-fps players another check had flagged |
+| Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`FrameLengths.floor`, #428) | TimerA confirmed for low-fps players another check had flagged |
 
 `LiveHumansTest` has no list of known false flags: any confirmed flag on a legit bot fails the run. The report then
 holds what the bot's trace has around its first confirmed flags (`FlagWindow`): moves, transactions, own velocities,

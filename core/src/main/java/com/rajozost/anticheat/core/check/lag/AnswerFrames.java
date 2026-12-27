@@ -11,7 +11,7 @@ package com.rajozost.anticheat.core.check.lag;
  *
  * <p>O(1) per packet, no allocation. Not thread safe: only the connection's network thread.
  */
-final class AnswerFrames {
+public final class AnswerFrames {
 
     /** Answered ticks remembered (flying packets with an answer since the one before): the client's last 0.4 s. */
     static final int TICKS = 8;
@@ -28,12 +28,12 @@ final class AnswerFrames {
     private long lastAnswer;
     private boolean answered;
 
-    void onAnswer(long nanos) {
+    public void onAnswer(long nanos) {
         lastAnswer = nanos;
         answered = true;
     }
 
-    void onTick(long nanos) {
+    public void onTick(long nanos) {
         if (answered) {
             answered = false;
             delays = delays << 8 | Math.max(0L, Math.min(0xFFL, (nanos - lastAnswer) / MS));
@@ -47,7 +47,7 @@ final class AnswerFrames {
      * ({@link com.rajozost.anticheat.core.PlayerContext#skipsTicks}), so only a tick less than one after the answer
      * shows that the answer's frame ran none.
      */
-    boolean betweenTicks(long jitterNanos, boolean skips) {
+    public boolean betweenTicks(long jitterNanos, boolean skips) {
         long jitter = jitterNanos / MS;
         long most = skips ? TICK_MS - jitter : Long.MAX_VALUE;
         int between = 0;

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
 import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.profile.ProfileTotals;
@@ -9,7 +10,7 @@ import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 
 import java.util.UUID;
 
-/** Carries a player's combat profile, usual ping and heals from one session to the next. */
+/** Carries a player's combat profile, usual ping, heals and lag evidence from one session to the next. */
 final class SessionProfiles {
 
     /** Transaction answers a session needs before its median ping goes into the profile (about a minute). */
@@ -36,10 +37,15 @@ final class SessionProfiles {
     void load(Session session) {
         UUID id = session.context().uuid();
         if (id != null) {
+            long joined = System.currentTimeMillis();
+            session.setJoinedMillis(joined);
             checks.history().profile(id, t -> {
                 if (t != null) {
                     session.setNormalPingMillis(t.normalPingMillis());
                     session.setLongTermHeals(t.heals, t.reflexHeals);
+                    if (t.suspicion != null) {
+                        session.setEarlierFights(t.suspicion.at(joined));
+                    }
                 }
                 long sessions = t == null ? 0L : t.sessions;
                 // Adaptive strictness (F9): the highest earlier rating, and whether the history is long and clean.
@@ -83,6 +89,10 @@ final class SessionProfiles {
         if (aim != null) {
             t.reflexWindows = aim.reflexWindows();
             t.reflexScores = aim.reflexScores();
+        }
+        FightLiftChecks fights = session.check(FightLiftChecks.class);
+        if (fights != null) {
+            t.fights = fights.session(session.joinedMillis(), System.currentTimeMillis());
         }
         return t;
     }

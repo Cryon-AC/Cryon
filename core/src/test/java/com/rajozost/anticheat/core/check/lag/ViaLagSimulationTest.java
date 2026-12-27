@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Cheat;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Config;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -44,6 +45,12 @@ class ViaLagSimulationTest {
      * branch, docs/CLIENT-1.9.md). Asserted for 1.21.2+ with the tick end.
      */
     private static final java.util.Set<String> SKIPPING_MISSES = java.util.Collections.singleton("aimed: TimerRange");
+    /**
+     * BacktrackH has no ticks to judge a client by that skips the idle ones, so BacktrackI is left, and that takes more
+     * fights than there are in two minutes: such a client gets five.
+     */
+    private static final java.util.Set<String> LONGER = new java.util.HashSet<>(java.util.Arrays.asList(
+            "Backtrack 100 ms", "Backtrack 200 ms on bad wifi"));
     /**
      * Seeds a 1.9+ client may trail 1.8.9 by in one scenario: the luck of four seeds, not a weaker check. Smart Backtrack
      * on an 80 ms line, the one scenario that trails (3/4 against 4/4), is 51/60 against 49/60 over 60 seeds.
@@ -105,7 +112,7 @@ class ViaLagSimulationTest {
         ctx.addListeners(new TimerChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new TickBaseChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new BacktrackWaitChecks(CheckConfig::defaults, count::accept));
-        ctx.addListeners(new BacktrackStepChecks(CheckConfig::defaults, count::accept));
+        ctx.addListeners(new FightLiftChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new FlushChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new LagChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new PingSpoofChecks(CheckConfig::defaults, count::accept));
@@ -279,6 +286,11 @@ class ViaLagSimulationTest {
                     // A cheater who fights moves or turns in most ticks; one standing still with the mouse untouched
                     // gives the inbound checks no ticks to prove its connection by.
                     c.fightIdleShare = FIGHT_IDLE_SHARE;
+                    if (Protocols.skipsTicks(client.protocol, client.tickEnd) && LONGER.contains(s.name)) {
+                        c.durationMs = 300_000;
+                        c.fights = new long[][]{{20_000, 45_000}, {65_000, 90_000}, {105_000, 115_000},
+                                {140_000, 170_000}, {190_000, 205_000}, {230_000, 260_000}, {275_000, 290_000}};
+                    }
                     run(c, confirmed).forEach((k, v) -> total.merge(k, v, Integer::sum));
                     if (!confirmed.isEmpty()) {
                         caught++;

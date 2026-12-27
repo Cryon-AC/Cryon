@@ -26,6 +26,11 @@ median ping. The average over the player's sessions is loaded on join and shown 
 Blink, PingSpoof and KnockbackDelay as `ping 240ms ±12 (normally 45ms)`: a player suddenly far above their own normal is
 suspicious; one who always has high ping is not. Sessions without combat are now stored too (only the ping).
 
+**Fights a little late (from 2026-12-27, version 8, 25 bytes):** what the player's fights showed of small holds over its
+sessions, for BacktrackJ. Suspicion only, no ping and no address: see "Between sessions" in
+[lag-evidence.md](../design/lag-evidence.md). `/ac profile` shows it in points: one is ten times as likely with a hold as
+without.
+
 **Even fast clicks (from 2026-11-23, version 4):** the number of click windows (100 intervals) at 12.5+ CPS and how
 many of them have at most 2 deviating gaps. AutoClickerF judges the share over all sessions (see `autoclicker.md`);
 `/ac profile` shows it red above the limit (from 600 windows).

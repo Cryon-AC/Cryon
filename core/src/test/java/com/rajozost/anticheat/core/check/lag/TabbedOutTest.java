@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.lag;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import org.junit.jupiter.api.Test;
 
@@ -13,6 +14,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Honest players on poor lines who leave the window between their fights: a frame cap in the background makes the game
@@ -61,6 +63,7 @@ class TabbedOutTest {
                 PlayerContext player = new PlayerContext(new UUID(1, 2), "alfa");
                 player.addListeners(new LagChecks(CheckConfig::defaults, sink));
                 player.addListeners(new BacktrackWaitChecks(CheckConfig::defaults, sink));
+                player.addListeners(new FightLiftChecks(CheckConfig::defaults, sink));
                 new NetworkSimulation(session(seed, fps, line), player).run();
                 assertEquals(new ArrayList<String>(), flags, name + ", " + fps + " fps, seed " + seed);
             }
@@ -82,5 +85,22 @@ class TabbedOutTest {
             c.down.shareDepthMs = 120;
             c.down.jitterMs = c.up.jitterMs = 5;
         });
+    }
+
+    /** Slow frames in all the calm play around the fights do not hide a Backtrack in them. */
+    @Test
+    void aBacktrackIsCaught() {
+        for (int fps : BACKGROUND_FPS) {
+            for (long seed = 1; seed <= 4; seed++) {
+                int[] flags = new int[1];
+                PlayerContext player = new PlayerContext(new UUID(1, 2), "bravo");
+                player.addListeners(new FightLiftChecks(CheckConfig::defaults, v -> flags[0]++));
+                new NetworkSimulation(session(seed, fps, c -> {
+                    c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = 20;
+                }), player).run();
+                assertTrue(flags[0] > 0, fps + " fps, seed " + seed);
+            }
+        }
     }
 }

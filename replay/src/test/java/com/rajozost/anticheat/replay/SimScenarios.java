@@ -237,7 +237,7 @@ final class SimScenarios {
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 150;
                 }));
-        // Five minutes with seven fights: BacktrackG judges the fastest answer per fight against the calm before it.
+        // Five minutes with seven fights: BacktrackI adds up how much later the answers come per fight.
         s.add(network("sim-legit-net-long-fights", "legit", "-", "300 s, seven fights, 40 ms, jitter 20, 2 % loss", 27,
                 c -> {
                     longFights(c);
@@ -278,17 +278,34 @@ final class SimScenarios {
                     tcpLoss(c, 20, 0.01);
                     c.down.oneSegment = c.up.oneSegment = true;
                 }));
-        s.add(network("sim-backtrack-30-long", "cheat", "BacktrackG",
+        s.add(network("sim-backtrack-30-long", "cheat", "BacktrackI",
                 "holds incoming packets 30 ms while fighting, 300 s with seven fights", 28, c -> {
                     longFights(c);
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 30;
                 }));
-        s.add(network("sim-backtrack-50-long", "cheat", "BacktrackG",
+        s.add(network("sim-backtrack-50-long", "cheat", "BacktrackI",
                 "holds incoming packets 50 ms while fighting, 300 s with seven fights", 29, c -> {
                     longFights(c);
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 50;
+                }));
+        s.add(network("sim-backtrack-onhit-50-long", "cheat", "BacktrackI",
+                "holds incoming packets 50 ms from each hit, 300 s with seven fights", 30, c -> {
+                    longFights(c);
+                    c.cheat = NetworkSimulation.Cheat.BACKTRACK_ON_HIT;
+                    c.cheatMs = 50;
+                }));
+        s.add(network("sim-fakelag-random-60-long", "cheat", "FakeLagE",
+                "holds own packets 30-60 ms and lets go at each hit, 900 s with 21 fights of 20 s", 31, c -> {
+                    c.durationMs = 900_000;
+                    c.fights = new long[21][];
+                    for (int i = 0; i < c.fights.length; i++) {
+                        c.fights[i] = new long[]{20_000 + i * 41_000L, 40_000 + i * 41_000L};
+                    }
+                    c.cheat = NetworkSimulation.Cheat.RANDOM_FAKELAG;
+                    c.cheatMinMs = 30;
+                    c.cheatMs = 60;
                 }));
         s.add(network("sim-backtrack-on-hit-300", "cheat", "BacktrackA,BacktrackE",
                 "holds incoming packets from a hit to the next, max 300 ms",

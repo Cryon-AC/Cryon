@@ -7,7 +7,7 @@ import com.rajozost.anticheat.core.util.MinWindow;
  * frame's ticks. {@link #floor}: how late a tick can be because it waits for the next frame. {@link #longest}: the
  * longest frame that may just have ended.
  */
-final class AnswerFrames {
+final class FrameLengths {
 
     /** The frames of a client are judged over this much arrival time. */
     static final long WINDOW_NANOS = 8_000_000_000L;
@@ -60,7 +60,7 @@ final class AnswerFrames {
     private long longFrame;
     private long longFrameAnswer;
 
-    AnswerFrames(TickLength length) {
+    FrameLengths(TickLength length) {
         this.length = length;
     }
 

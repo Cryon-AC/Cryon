@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.hitselect;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
@@ -70,6 +71,8 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
 
     // HitSelectB state.
     private boolean usingItem;
+    /** A right click with an item came in this tick, kept in use or not. */
+    private boolean usedItem;
     private int silent;
     private boolean kbPending;
     private long kbSeq;
@@ -225,6 +228,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
         // The next tick's click is tested against the target while it could still be an early one.
         player.probePick(sampleOpen && tick + 1 - sampleStart < RESIST_TICKS ? sampleTarget : -1);
         firstHit(player, usable, clicked);
+        usedItem = false;
     }
 
     private void firstHit(PlayerContext player, boolean usable, boolean clicked) {
@@ -262,7 +266,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
                 silent = 0;
             }
         }
-        if (clicked || usingItem) {
+        if (clicked || usingItem || usedItem) {
             if (silent >= enough && kbTick < 0) {
                 ended(clicked ? silent : -silent);
             }
@@ -375,7 +379,9 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
 
     @Override
     public void onItemUse(PlayerContext player, int kind) {
-        usingItem = true;
+        usedItem = true;
+        // A snowball or a rod is not kept in use, so no end of it ever comes.
+        usingItem = kind != ConnectionEvents.USE_NONE;
     }
 
     @Override

@@ -16,8 +16,8 @@ import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
- * Packets held back on purpose: the server's (BacktrackA-C, BlinkG) and the client's own (FakeLagA and C, BlinkB and
- * D-F). A hold shows as own transactions answered later than the connection's floor
+ * Packets held back on purpose: the server's (BacktrackA-C, H, BlinkG) and the client's own (FakeLagA and C, BlinkB, D-F
+ * and H). A hold shows as own transactions answered later than the connection's floor
  * ({@link com.rajozost.anticheat.core.latency.LatencyTracker#floorNanos}). One late answer proves nothing, networks have
  * spikes; what they do not do is hold packets again and again exactly while the player attacks, on a line that otherwise
  * answers fast. The checks abstain while the floor is above {@value LagLine#MAX_FLOOR_MS} ms, where a hold cannot be told
@@ -30,7 +30,8 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
 
     private static final CheckType[] TYPES = {CheckType.BACKTRACK_A, CheckType.FAKELAG_A, CheckType.BLINK_B,
             CheckType.BACKTRACK_C, CheckType.BLINK_D, CheckType.FAKELAG_C, CheckType.BLINK_E, CheckType.BLINK_F,
-            CheckType.BLINK_G, CheckType.BACKTRACK_B};
+            CheckType.BLINK_G, CheckType.BACKTRACK_B, CheckType.BACKTRACK_H,
+            CheckType.BLINK_H};
     /** The rules that say this player holds packets in a fight. */
     private static final CheckType[] COMBAT = {CheckType.BACKTRACK_A, CheckType.BACKTRACK_B, CheckType.BACKTRACK_C,
             CheckType.FAKELAG_A, CheckType.FAKELAG_C};
@@ -47,8 +48,10 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     private final OutboundStalls stalls = new OutboundStalls(sub(CheckType.FAKELAG_A), line, outboundRate);
     private final OvertakenAnswer overtaken = new OvertakenAnswer(sub(CheckType.FAKELAG_C));
     private final BlinkSeries series = new BlinkSeries(sub(CheckType.BLINK_F), line);
-    private final BlinkStalls blinks = new BlinkStalls(sub(CheckType.BLINK_B), sub(CheckType.BLINK_E), line,
-            new EqualStalls(sub(CheckType.BLINK_D), series), series);
+    private final BlinkStalls blinks = new BlinkStalls(sub(CheckType.BLINK_B), sub(CheckType.BLINK_E),
+            sub(CheckType.BLINK_H), line, new EqualStalls(sub(CheckType.BLINK_D), series), series);
+    private final FightHolds unreadRate = new FightHolds(line, InboundHolds.BACKTRACK_RATIO);
+    private final UnreadTicks unreadTicks = new UnreadTicks(sub(CheckType.BACKTRACK_H), unreadRate);
     private final UnreadPackets unread = new UnreadPackets(sub(CheckType.BLINK_G), line, series);
 
     public LagChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -87,6 +90,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         blinks.onAnswer(player, nanos, rttNanos);
         inbound.onFrame(nanos);
         line.onAnswer(nanos, rttNanos);
+        unreadTicks.onAnswer(player, sequence, nanos);
         stalls.onAnswer(player, nanos, rttNanos, floor);
         if (!line.judged()) {
             inbound.abort();
@@ -113,6 +117,11 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         if (line.lastFlying >= 0 && line.judged()) {
             long gap = nanos - line.lastFlying;
             accountTime(nanos, gap, player.skipsTicks());
+        }
+        if (line.lastFlying >= 0) {
+            long gap = nanos - line.lastFlying;
+            unreadRate.addTime(FightHolds.keep(gap), player.socket().seesHolds() ? FightHolds.seconds(gap) : 0.0D,
+                    line.attackedSince(nanos - FightHolds.COMBAT_LEAD_NANOS));
         }
         inbound.onTick(nanos);
         line.onTick(nanos);
@@ -141,6 +150,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     @Override
     public void onSocketSample(PlayerContext player, long nanos) {
         unread.onSample(player, nanos);
+        blinks.onSample(player);
     }
 
     /**

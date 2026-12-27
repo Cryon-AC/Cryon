@@ -28,7 +28,6 @@ import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
-import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
@@ -45,6 +44,7 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
@@ -134,7 +134,7 @@ class CorpusTest {
     private static final Set<CheckType> NEVER_WITHOUT_CHEAT = EnumSet.of(CheckType.ANTIFIREBALL_A,
             CheckType.ANTIFIREBALL_B, CheckType.BADPACKETS_K, CheckType.REFILL_B);
     /** Pending traces hold cheats too (an AimAssist, which KillAuraI fails). */
-    private static final Set<CheckType> NEVER_LEGIT = EnumSet.of(CheckType.BACKTRACK_F, CheckType.BACKTRACK_G,
+    private static final Set<CheckType> NEVER_LEGIT = EnumSet.of(CheckType.BACKTRACK_F, CheckType.BACKTRACK_I,
             CheckType.FAKELAG_D, CheckType.KILLAURA_I);
 
     static final StrictnessSettings STRICTNESS = Boolean.getBoolean("adaptive.off") ? StrictnessSettings.OFF
@@ -414,7 +414,7 @@ class CorpusTest {
         FastBowChecks fastBow = new FastBowChecks(cfg, rate);
         TickBaseChecks tickBase = new TickBaseChecks(cfg, rate);
         BacktrackWaitChecks backtrackWait = new BacktrackWaitChecks(cfg, rate);
-        BacktrackStepChecks backtrackStep = new BacktrackStepChecks(cfg, rate);
+        FightLiftChecks fightLift = new FightLiftChecks(cfg, rate);
         FlushChecks flush = new FlushChecks(cfg, rate);
         CrasherChecks crasher = new CrasherChecks(cfg, rate);
         WTapChecks wtap = new WTapChecks(cfg, rate);
@@ -575,7 +575,7 @@ class CorpusTest {
             ctx.addListeners(fastBow);
             ctx.addListeners(tickBase);
             ctx.addListeners(backtrackWait);
-            ctx.addListeners(backtrackStep);
+            ctx.addListeners(fightLift);
             ctx.addListeners(flush);
             ctx.addListeners(wtap);
             ctx.addListeners(hitSelect);
@@ -660,7 +660,7 @@ class CorpusTest {
                 knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, interact, pingSpoof,
                 knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, packetOrder,
                 autoBlock, stealer, autoPot, refill, fastBow, tickBase, backtrackWait,
-                backtrackStep, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,
+                fightLift, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,
                 modernRefill, inventory, blockHit, entityWalls, walls}) {
             check.rules(rule -> {
                 failed[rule.type.ordinal()] += rule.failures();
@@ -708,11 +708,11 @@ class CorpusTest {
                 "an attack cancelled at arrival must also fail ReachB");
         // The lag checks once more, after 40 s of walking alone first, as in a live session (see LagWarmup).
         LagChecks warm = new LagChecks(cfg, v -> { });
-        BacktrackStepChecks warmStep = new BacktrackStepChecks(cfg, v -> { });
+        FightLiftChecks warmLift = new FightLiftChecks(cfg, v -> { });
         try {
             LagWarmup.replay(() -> new BufferedInputStream(resource(file)), 40, ctx -> {
                 ctx.addListeners(warm);
-                ctx.addListeners(warmStep);
+                ctx.addListeners(warmLift);
             });
         } catch (Exception e) {
             throw new IOException(e);
@@ -723,7 +723,7 @@ class CorpusTest {
                     assertEquals(0, warm.failures(t), t.id() + " failed legit play after a calm start");
                 }
             }
-            assertEquals(0, warmStep.failures(), "BacktrackG failed legit play after a calm start");
+            assertEquals(0, warmLift.failures(), "BacktrackI or FakeLagE failed legit play after a calm start");
         }
         if (label.equals("legit")) {
             assertTrue(peak[0] <= 20, "a legit player rated " + peak[0] + "%");

@@ -229,6 +229,9 @@ public final class HistoryStore {
         for (Iterator<Map.Entry<UUID, PlayerHistory>> it = cache.entrySet().iterator();
              it.hasNext() && cache.size() > CACHE_MAX; ) {
             Map.Entry<UUID, PlayerHistory> e = it.next();
+            if (!it.hasNext()) {
+                return; // The one just asked for, about to be changed: nothing older could be written.
+            }
             if (dirty.contains(e.getKey())) {
                 try {
                     writeFile(e.getValue());

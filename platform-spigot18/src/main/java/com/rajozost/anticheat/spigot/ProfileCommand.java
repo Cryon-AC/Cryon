@@ -114,6 +114,12 @@ final class ProfileCommand {
                             : rankText(view.reflexes, "score")));
             lines.add(ChatColor.GRAY + " " + REFLEX_NOTE);
         }
+        if (t.suspicion != null) {
+            lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Packets later in fights: %s%.1f%s points last session, "
+                    + "%.1f from the ones before", ChatColor.AQUA, Math.max(0.0D, t.suspicion.last), ChatColor.WHITE,
+                    t.suspicion.earlier));
+            lines.add(ChatColor.GRAY + " (BacktrackJ logs from 9 together)");
+        }
         if (t.combatTicks > 0) {
             lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Clicks in combat: %s%.1f CPS%s%s", shareColor(view.cps), t.combatCps(),
                     ChatColor.WHITE, rankText(view.cps, "CPS")));

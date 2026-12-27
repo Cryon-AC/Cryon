@@ -292,7 +292,7 @@ anti-esp:
   # The shared name: 1-16 letters, digits or _.
   fake-name: ANTICHEAT
 
-# BlinkG and PingSpoofC/D read the kernel's TCP data for the player's connection (send queue, network ping). auto:
+# BacktrackH, BlinkG/H and PingSpoofC/D read the kernel's TCP data for the player's connection (send queue, network ping). auto:
 # only for connections that are the player's own. Players behind a proxy or a host's DDoS proxy in front of this server
 # are found automatically and not judged: IP forwarding (classic TCPShield/HAProxy), private addresses, one IP used by two
 # accounts (remembered as salted hashes in shared-addresses.txt), under 1 ms away (proxy side). Nobody is judged until
@@ -317,7 +317,7 @@ drain-threads: auto
 client-blocks: true
 
 # Test servers only (e.g. one person on a local/WSL server): true judges every connection as the player's own, so
-# BlinkG, PingSpoofC/D (kernel data) and PingSpoofE/F (server-list and login ping) also measure private addresses
+# BacktrackH, BlinkG/H, PingSpoofC/D (kernel data) and PingSpoofE/F (server-list and login ping) also measure private addresses
 # (10/8, 172.16/12, 192.168/16, localhost) and do not wait for two players online from different IPs. Never on a
 # public server: behind a proxy or host DDoS protection every player then looks like lag. Nothing is remembered from
 # the test. /cryon net shows it. Read at startup.

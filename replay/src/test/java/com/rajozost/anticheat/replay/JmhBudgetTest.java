@@ -20,7 +20,7 @@ class JmhBudgetTest {
 
     private static final String JAVA = "17";
     private static final String[] ROWS = {"none", "all", "Prediction", "Combat", "HitValidator", "BacktrackWait",
-            "BacktrackStep", "Lag", "Wall", "KillAura", "lag=0", "lag=1"};
+            "FightLift", "Lag", "Wall", "KillAura", "lag=0", "lag=1"};
     private static final double[] BASE = {86.275, 702.165, 495.541, 81.649, 79.473, 87.713, 85.519, 86.995, 86.520,
             128.337, 22.998, 1614.323};
     private static final double[] BASE_ERROR = {1.411, 30.973, 8.025, 0.885, 1.454, 2.069, 1.436, 0.942, 1.913, 2.073,
@@ -51,7 +51,7 @@ class JmhBudgetTest {
 
     @Test
     void aFamilyTwelvePercentSlowerFails() {
-        for (String row : new String[] {"Prediction", "Combat", "HitValidator", "BacktrackStep", "Wall", "KillAura",
+        for (String row : new String[] {"Prediction", "Combat", "HitValidator", "FightLift", "Wall", "KillAura",
                 "lag=0"}) {
             List<String> first = over(HEAD, HEAD_ERROR, row, 1.12);
             assertEquals(Collections.singletonList(row + " time"), first);

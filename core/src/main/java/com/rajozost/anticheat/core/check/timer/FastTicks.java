@@ -37,7 +37,7 @@ final class FastTicks {
 
     private final SubCheck rule;
     private final TickLength length;
-    final AnswerFrames frames;
+    final FrameLengths frames;
 
     private long tickTime;
     /** What the frame that answered transaction {@link #frame} may still catch up, the clock it proved, its ticks. */
@@ -53,7 +53,7 @@ final class FastTicks {
     FastTicks(SubCheck rule, TickLength length) {
         this.rule = rule;
         this.length = length;
-        this.frames = new AnswerFrames(length);
+        this.frames = new FrameLengths(length);
     }
 
     /** Joining is a stall like any other: the first frame may catch up. */
@@ -69,7 +69,7 @@ final class FastTicks {
         frameTicks = 0;
     }
 
-    /** {@code room}: how late a tick can be because it waits for the next frame ({@link AnswerFrames#floor}). */
+    /** {@code room}: how late a tick can be because it waits for the next frame ({@link FrameLengths#floor}). */
     void onTick(PlayerContext player, long nanos, long clock, long lowestRtt, long room) {
         long cost = Math.round(length.shortest * (1.0D - DRIFT_ALLOWANCE));
         long answer = player.latency().ackedSequence();

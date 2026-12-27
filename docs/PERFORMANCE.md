@@ -302,7 +302,7 @@ below.
 **CI budget** (`./gradlew :replay:jmhBudget`, job `JMH-budget` in `daily.yml`, once a day on `main` and by hand on a
 branch): the packet path as the plugin wires it (`all`),
 PredictionA's tick (`Prediction`), reach and hitbox (`Combat`, `HitValidator`), the backtrack and lag history
-(`BacktrackWait`, `BacktrackStep`, `Lag`), `Wall`, `KillAura`, `TrackedPlayerBench` and `ModernMovementBench`
+(`BacktrackWait`, `FightLift`, `Lag`), `Wall`, `KillAura`, `TrackedPlayerBench` and `ModernMovementBench`
 (`protocol=340,767 client=legit,worst`) against
 `replay/src/jmh/resources/jmh-budget.properties`, per Java major version. The build fails if a time rises more than
 10 % or an allocation more than 10 % + 2 B. Times are compared as measured, against the base commit on the same machine;

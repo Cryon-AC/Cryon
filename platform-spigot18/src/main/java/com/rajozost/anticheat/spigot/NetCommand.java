@@ -39,13 +39,13 @@ final class NetCommand {
         String p = ChatColor.WHITE.toString();
         TcpQueueProbe probe = tcpProbe;
         String mode = probe == null ? "not started" : probe.serverMode();
-        sender.sendMessage(ChatTheme.PREFIX + "Network (BlinkG, PingSpoofC/D): " + p
+        sender.sendMessage(ChatTheme.PREFIX + "Network (BacktrackH, BlinkG/H, PingSpoofC/D): " + p
                 + (mode != null ? mode : "each player is assessed on its own"));
         if (probe != null && probe.forwarded() > 0) {
             sender.sendMessage(ChatColor.RED + " " + probe.forwarded() + " player(s) behind a TCP proxy with IP"
-                    + " forwarding (classic TCPShield/HAProxy): it acknowledges TCP for them, so BlinkG and"
-                    + " PingSpoofC/D/E cannot judge them; the other lag checks can. TCPShield Sentry Tunnel or a direct"
-                    + " connection keeps them all.");
+                    + " forwarding (classic TCPShield/HAProxy): it acknowledges TCP for them, so BacktrackH,"
+                    + " BlinkG/H and PingSpoofC/D/E cannot judge them; the other lag checks can. TCPShield Sentry Tunnel"
+                    + " or a direct connection keeps them all.");
         }
         StatusPingProbe status = statusProbe;
         sender.sendMessage(ChatTheme.PREFIX + "Server list ping (PingSpoofE): " + p

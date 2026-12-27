@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.locks.LockSupport;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
@@ -33,6 +34,10 @@ final class SocketSampler implements Runnable {
     /** An answer later than this is looked for once a second only: that connection is dead, or as good as. */
     private static final long GIVE_UP_NANOS = 10_000L * MS;
     private static final int REST = 25;
+    /** Looks that failed one after the other before it says so: one may be a player that left in the middle of it. */
+    static final int MAX_FAILURES = 20;
+    /** Then it looks again this often. */
+    private static final long RETRY_NANOS = 5_000L * MS;
     private static final String RTO_MIN_FILE = "/proc/sys/net/ipv4/tcp_rto_min_us";
 
     private final SessionRegistry sessions;
@@ -51,7 +56,7 @@ final class SocketSampler implements Runnable {
     private long nextTable = System.nanoTime();
     private long nextLoss = nextTable;
 
-    private SocketSampler(SessionRegistry sessions, Logger log, TcpTable table, SocketLoss loss, long rtoMinNanos) {
+    SocketSampler(SessionRegistry sessions, Logger log, TcpTable table, SocketLoss loss, long rtoMinNanos) {
         this.sessions = sessions;
         this.log = log;
         this.table = table;
@@ -107,14 +112,41 @@ final class SocketSampler implements Runnable {
     @Override
     public void run() {
         try {
-            while (!stopped) {
-                LockSupport.parkNanos(pass() ? PASS_NANOS : IDLE_NANOS);
-            }
-        } catch (IOException | RuntimeException e) {
-            log.warning("The kernel's TCP data cannot be read (" + e + "): BlinkG, PingSpoofC and PingSpoofD do not judge"
-                    + " until the next restart");
+            look(this::pass);
         } finally {
             close();
+        }
+    }
+
+    interface Look {
+        /** False if there is no connection. */
+        boolean pass() throws IOException;
+    }
+
+    /** Until {@link #stop}. A look that fails is no reason to end it for every player: the next one may work. */
+    void look(Look look) {
+        int failures = 0;
+        boolean told = false;
+        while (!stopped) {
+            long wait;
+            try {
+                wait = look.pass() ? PASS_NANOS : IDLE_NANOS;
+                if (failures >= MAX_FAILURES) {
+                    log.info("The kernel's TCP data can be read again");
+                }
+                failures = 0;
+            } catch (IOException | RuntimeException e) {
+                if (!told) {
+                    log.log(Level.INFO, "A look at the kernel's TCP data failed, it is tried again", e);
+                    told = true;
+                }
+                if (++failures == MAX_FAILURES) {
+                    log.warning("The kernel's TCP data cannot be read (" + e + "): BacktrackH, BlinkG/H and PingSpoofC/D"
+                            + " do not judge until it can");
+                }
+                wait = failures < MAX_FAILURES ? IDLE_NANOS : RETRY_NANOS;
+            }
+            LockSupport.parkNanos(wait);
         }
     }
 
