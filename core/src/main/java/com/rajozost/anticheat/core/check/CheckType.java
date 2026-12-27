@@ -1170,6 +1170,10 @@ public enum CheckType {
     CRASHER_F("Crasher", "F", "creative action outside creative or a tab completion longer than the chat field",
             "A creative inventory packet outside creative, or a tab completion longer than the chat field holds.",
             Rule.standard().noMitigation()),
+    /** More item data (block place, window click, creative action) a second than a hand sends. */
+    CRASHER_G("Crasher", "G", "more item data a second than a hand sends",
+            "Sent more item data (in block places, window clicks or creative actions) a second than a hand does.",
+            Rule.standard().noMitigation()),
     BADPACKETS_W("BadPackets", "W", "spectated (C18) outside spectator mode",
             "Sent a spectate packet outside spectator mode (only the spectator menu sends it).",
             Rule.standard()),
