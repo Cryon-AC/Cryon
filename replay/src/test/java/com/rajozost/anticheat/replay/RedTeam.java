@@ -1350,6 +1350,24 @@ final class RedTeam {
                         }));
             }
         }
+        // Seven fights in five minutes: BacktrackI goes by what the fights have in common.
+        for (Object[] kind : new Object[][]{
+                {"", NetworkSimulation.Cheat.BACKTRACK, "alle indgående pakker holdt i kamp"},
+                {"flush-", NetworkSimulation.Cheat.FLUSH_ON_HIT, "alt slippes løs lige før slaget"},
+                {"pulse-", NetworkSimulation.Cheat.PULSE_BACKTRACK, "åbnet kort igen og igen"}}) {
+            NetworkSimulation.Cheat cheat = (NetworkSimulation.Cheat) kind[1];
+            for (int ping : new int[]{20, 80}) {
+                list.add(lag(network(kind[0] + "backtrack-5min-" + ping + "ms", "Backtrack i fem minutter, " + kind[2],
+                        "ms", ping, new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                        x -> x[0], (c, x) -> {
+                            c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : cheat;
+                            c.cheatMs = (long) x[0];
+                            c.durationMs = 300_000;
+                            c.fights = new long[][]{{20_000, 45_000}, {65_000, 90_000}, {105_000, 115_000},
+                                    {140_000, 170_000}, {190_000, 205_000}, {230_000, 260_000}, {275_000, 290_000}};
+                        })));
+            }
+        }
         // Review 2026-12-20 (BacktrackF/G): Smart Backtrack over 80 ms against one or two opponents, Backtrack in short
         // fights. (A client that freezes 160 ms every second while fighting does not blind BacktrackI: its test
         // aFreezeEverySecondDoesNotHideTheBacktrack.)
