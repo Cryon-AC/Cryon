@@ -19,7 +19,7 @@ class SlimeWallTest {
         return (x, y, z) -> y < 0 ? floor : x == 0 && y <= 10 ? wall : 0;
     }
 
-    /** Failures of ten jumps from a stand at the wall; the tick after each rises by {@code second} (below 0: vanilla). */
+    /** Failures of ten jumps from a stand; the tick after each rises by {@code second}, below 0 as vanilla. */
     private static int failures(BlockStates w, double second) {
         PlayerPhysics client = new PlayerPhysics();
         MovementPredictor predictor = new MovementPredictor();
