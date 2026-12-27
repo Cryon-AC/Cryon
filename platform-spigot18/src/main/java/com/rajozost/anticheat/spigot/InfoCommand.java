@@ -11,16 +11,14 @@ import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
-import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 
-/** {@code /ac info <player>}: every check's live numbers for one session, and the rating and connection lines. */
+/** {@code /ac info <player>}: every check's live numbers for one session, and the connection line. */
 final class InfoCommand {
 
     private final CheckService checks;
@@ -39,7 +37,7 @@ final class InfoCommand {
     }
 
     /**
-     * Main thread. The short view: client, ping, rating, link, counters and VL; {@code verbose} adds every check
+     * Main thread. The short view: client, ping, link, counters and VL; {@code verbose} adds every check
      * family's counters below it.
      */
     void show(CommandSender sender, Session session, boolean verbose) {
@@ -73,7 +71,6 @@ final class InfoCommand {
                 + ms(lat.medianRttNanos()) + " ms, pending " + lat.pendingCount()
                 + ", anomalies " + lat.anomalyCount());
         sender.sendMessage(ChatColor.WHITE + " keep-alive RTT: " + ms(lat.keepAlives().lastRttNanos()) + " ms");
-        sender.sendMessage(ratingLine(ctx.uuid()));
         sender.sendMessage(linkLine(lat));
         sender.sendMessage(ChatColor.WHITE + " client tick " + ctx.self().tick() + ", tracked players "
                 + ctx.entities().size() + ", pending teleports " + ctx.pendingTeleports()
@@ -128,9 +125,8 @@ final class InfoCommand {
                 + ": " + session.penalties.droppedTicks() + " movement packets dropped (ticks beyond real time)");
         AdaptiveStrictness adaptive = session.strictness();
         if (adaptive != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Adaptive strictness: step %d/%d at most (rating %.0f%%,"
-                    + " history %.0f%%%s)", adaptive.maxStep(), AdaptiveStrictness.STEPS, adaptive.rating() * 100.0D,
-                    adaptive.prior() * 100.0D, adaptive.clean() ? ", clean history" : ""));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Adaptive strictness: step %d/%d at most%s",
+                    adaptive.maxStep(), AdaptiveStrictness.STEPS, adaptive.clean() ? " (clean history)" : ""));
         }
         rules(sender, session);
         blocksRead(sender, session);
@@ -179,19 +175,7 @@ final class InfoCommand {
                 : " (" + prediction.ticksLost() + " ticks lost while the server hung)"));
     }
 
-    /** The live cheat rating: percent, verdict and the families behind it. Any thread. */
-    String ratingLine(UUID player) {
-        CheatRating r = checks.cheatRating(player);
-        long now = System.nanoTime();
-        long halfLife = checks.settings().ratingHalfLifeNanos();
-        int p = r == null ? 0 : r.percent(now, halfLife);
-        String reasons = r == null ? "" : r.breakdown(now, halfLife);
-        return ChatColor.WHITE + " Cheat rating now: " + Alerts.ratingColor(p) + p + "% " + ChatColor.WHITE + "("
-                + CheatRating.verdict(p) + ")" + (reasons.isEmpty() ? "" : ": " + ChatColor.AQUA + reasons)
-                + (r == null || r.peak() <= p ? "" : ChatColor.GRAY + ", peak " + r.peak() + "%");
-    }
-
-    /** The connection as the rating sees it: lagging now or unstable, round trip, jitter and recent spikes. */
+    /** The connection: lagging now or unstable, round trip, jitter and recent spikes. */
     static String linkLine(LatencyTracker lat) {
         long now = System.nanoTime();
         LinkQuality.State state = LinkQuality.state(lat, now);

@@ -71,7 +71,6 @@ public final class ServerSettings {
     /** Adaptive strictness (F9): the settings and the per-step variants of the current config, shared by all players. */
     private final StrictnessPolicy strictness = new StrictnessPolicy(StrictnessSettings.DEFAULTS);
     private volatile long ratingHalfLifeNanos = (long) (DEFAULT_RATING_HALF_LIFE_MINUTES * 60e9);
-    private volatile boolean ratingAlerts = true;
 
     ServerSettings(JavaPlugin plugin, ConfigFile file, Runnable replayChanged) {
         this.plugin = plugin;
@@ -125,7 +124,6 @@ public final class ServerSettings {
         technicalAlerts = values.getBoolean("alerts.technical", false);
         ratingHalfLifeNanos = (long) (Math.max(0.5D, values.getDouble("rating.half-life-minutes",
                 DEFAULT_RATING_HALF_LIFE_MINUTES)) * 60e9);
-        ratingAlerts = values.getBoolean("rating.alerts", true);
         strictness.setSettings(readStrictness(values));
         autoBan = values.getBoolean("punishment.auto-ban", false);
         cancelImpossibleHits = values.getBoolean("mitigation.cancel-impossible-hits", true);
@@ -415,10 +413,6 @@ public final class ServerSettings {
     /** How strict a player's rating makes the checks (its settings are replaced by a reload). */
     StrictnessPolicy strictness() {
         return strictness;
-    }
-
-    boolean ratingAlerts() {
-        return ratingAlerts;
     }
 
     /** Alerts in chat as one technical line, as the console has them, instead of plain words. */

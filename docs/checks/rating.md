@@ -1,33 +1,35 @@
 # Cheat rating
 
-How sure the anticheat is that a player is cheating, 0-100 %. Staff only: shown in every alert, in `/ac info`,
-`/ac lookup` and written to `violations.log` and the history. **Never** used for punishment (auto-ban has its own
-`BanTracker`). Code: `core/.../rating/` (`CheatRating`, `Severity`, `LinkQuality`, `CheckProfile`) and
-`CheckService.onViolation`.
+How much a player's flags say together, 0-100 %. Internal: adaptive strictness ([adaptive.md](adaptive.md)) and
+`replay.min-rating` ([REPLAY.md](../REPLAY.md)) use it, and staff see no percentages. **Never** used for punishment
+(auto-ban has its own `BanTracker`). Code: `core/.../rating/` (`CheatRating`, `Severity`, `LinkQuality`,
+`CheckProfile`) and `CheckService.judge`.
 
-## Two numbers in every alert
+## An alert
 
 In chat, in plain words (`flags.properties` has the name and the sentence of every rule; the sentence comes along once
 a minute per player and kind of flag):
 
 ```
-[Cryon] Player: Reach 3.13 blocks (max 3.0) x4 - 64% sure
+[Cryon] Player: Reach 3.13 blocks (max 3.0) x4
   » Hit something further away than the game allows.
 ```
 
-The hover text adds the player's rating and the technical line below. The console always has that line, and
-`alerts.technical: true` puts it in chat instead:
+The hover text has the technical line. The console always has it, and `alerts.technical: true` puts it in chat instead:
 
 ```
-[AC] Player failed ReachA x6 ! high (...) ping 40ms ±3 | flag 95% certain, player 77%
-[AC] alfa failed KillAuraE x95 ! [test] medium (...) ping 16ms ±10 lagging now (7 spikes) | flag 32% certain, player 24%
-[AC] Player failed TimerA x2 border 1.02x (possible measurement error) (...) | flag 15% certain, player 3%
+[Cryon] Player failed Reach (A) x6 ! high (...) ping 40ms ±3
+[Cryon] alfa failed KillAura (E) x95 ! [test] medium (...) ping 16ms ±10 lagging now (7 spikes)
+[Cryon] Player failed Timer (A) x2 border 1.02x (possible measurement error) (...)
 ```
 
-- **Flag X % certain**: how likely it is that this very flag is real cheating and not lag, a measurement error or a
+## Two numbers behind it
+
+- **Flag trust**: how likely it is that this very flag is real cheating and not lag, a measurement error or a
   bug in the check (`CheckProfile.flagTrust`):
-  `tier × severity × (confirmed ? 1 : 0.6) × connection × (lag-sensitive ? 0.8 : 1)`.
-- **Player Y %**: all flags added up over time (see Model). High only when several independent, validated checks
+  `tier × severity × (confirmed ? 1 : 0.6) × connection × (lag-sensitive ? 0.8 : 1)`. Under 30 % the alert says "This
+  can be a mistake".
+- **Player rating**: all flags added up over time (see Model). High only when several independent, validated checks
   agree.
 
 | Tier | Flag cap | Family cap | Checks |
@@ -41,8 +43,7 @@ Severity: border 0.4, low 0.75, medium 0.9, high 1.0. Pattern checks in the test
 ## Alert fields
 
 ```
-[AC] Player failed TimerA x40 ! high 2.02x (tick 61ms ahead of real time) ping 80ms ±12 | flag 95% certain, player 75%
-[Cryon] Player now has a cheat rating of 94% (likely cheat): Reach 75%, Hitbox 75%
+[Cryon] Player failed Timer (A) x40 ! high 2.02x (tick 61ms ahead of real time) ping 80ms ±12
 ```
 
 - **Severity** per flag: `border` / `low` / `medium` / `high`, measured against the size at which the check itself
@@ -55,12 +56,10 @@ Severity: border 0.4, low 0.75, medium 0.9, high 1.0. Pattern checks in the test
   an answer more than `max(75 ms, RTT/2)` above the smoothed RTT; answers within 1 s are the same spike. TCP never
   loses packets, so packet loss shows up as exactly such a spike (retransmit). `lagging now` = a spike within 3 s or a
   transaction waiting longer than normal; `unstable` = earlier spikes in the last 1-2 min or jitter > 40 ms.
-- Colours: green < 20 %, gold < 50 %, red < 80 %, dark red above. When the player % rises past 50/80/95 % an extra line
-  comes with the families carrying it (`rating.alerts`).
 
-## Model (player %)
+## Model (player rating)
 
-Every flag adds its flag certainty (confirmed 1, unconfirmed 0.3 of it) to its family, kept separate for validated
+Every flag adds its trust (confirmed 1, unconfirmed 0.3 of it) to its family, kept separate for validated
 checks and test checks. The family's share = `family cap × (1 − e^(−evidence/3))`. Validated families are combined as
 independent evidence `1 − ∏(1 − share)`; test families together give at most 50 %. Above 85 % needs at least two
 validated families at 40 %+ each. All evidence halves every `rating.half-life-minutes` (default 5).
@@ -91,8 +90,8 @@ lag-sensitive because bad Wi-Fi holds the server's packets in the same way (legi
 
 - A blink that holds packets repeatedly itself counts as lag spikes, so FakeLagA is weighted down after a few
   repeats. BlinkB/C/D and FakeLagC carry the rating in those cases.
-- The rating only knows this session (and rejoins before it has decayed); `/ac lookup` shows the latest and highest
-  saved rating for offline players.
+- The rating only knows this session (and rejoins before it has decayed); adaptive strictness also gets the highest
+  one saved in the history.
 - Live false flags from situations the corpus does not have (e.g. KillAuraE in creative with the sword bug) are kept
   down by the test tier.
 - The connection weight has not been measured live yet: needs legit traces from a player with really unstable Wi-Fi.

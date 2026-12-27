@@ -18,12 +18,10 @@ final class LookupCommand {
 
     private final CheckService checks;
     private final SessionRegistry sessions;
-    private final InfoCommand info;
 
-    LookupCommand(CheckService checks, SessionRegistry sessions, InfoCommand info) {
+    LookupCommand(CheckService checks, SessionRegistry sessions) {
         this.checks = checks;
         this.sessions = sessions;
-        this.info = info;
     }
 
     void lookup(CommandSender sender, String[] args) {
@@ -72,7 +70,6 @@ final class LookupCommand {
         boolean online = Bukkit.getPlayer(h.player) != null;
         List<String> live = new ArrayList<>(2);
         if (online) {
-            live.add(info.ratingLine(h.player));
             Session session = sessions.get(h.player);
             if (session != null) {
                 live.add(InfoCommand.linkLine(session.context().latency()));

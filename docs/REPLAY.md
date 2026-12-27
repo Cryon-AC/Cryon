@@ -1,6 +1,6 @@
 # Auto-replay on flag
 
-When a player flags **confirmed** (red `!`) and the player's cheat rating is at least `replay.min-rating` (default
+When a player flags **confirmed** (red `!`) and the player's internal [cheat rating](checks/rating.md) is at least `replay.min-rating` (default
 50 %), the plugin automatically saves a trace of the time before and after the flag. The file is an ordinary
 `.actrace`, so it can be replayed in the corpus and sent to Claude just like `/ac trace`.
 

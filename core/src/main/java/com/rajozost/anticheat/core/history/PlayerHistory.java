@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Everything one player was flagged for across sessions: totals per check and the most recent {@link #RECENT}
@@ -30,6 +31,8 @@ public final class PlayerHistory {
     /** Version 1 files (no cheat rating) are still read. */
     static final int VERSION_NO_RATING = 1;
     private static final int DETAIL_MAX = 256;
+    /** Percentages that notes had until 2026-12-27 ("flag 95% certain, player 77%"); left out when read. */
+    private static final Pattern CHANCES = Pattern.compile(", (?:flag \\d+% certain|player \\d+%)");
 
     /** Totals of one check for this player. */
     public static final class CheckStat {
@@ -96,10 +99,9 @@ public final class PlayerHistory {
     long failed;
     long confirmed;
     int bans;
-    /** Highest cheat rating (percent) at any flag, when it was reached, and the rating at the last flag. */
+    /** Highest cheat rating (percent) at any flag, and when it was reached. */
     int peakRating;
     long peakRatingMillis;
-    int lastRating;
     /** Format version this was read from (rest of the file follows it); {@link #VERSION} for a new one. */
     private int fileVersion = VERSION;
     private final Map<String, CheckStat> checks = new LinkedHashMap<>();
@@ -119,12 +121,9 @@ public final class PlayerHistory {
     void record(long millis, String name, String check, int count, boolean confirmed, double magnitude, int pingMs,
                 String detail, int rating, String kind) {
         touch(millis, name);
-        if (rating >= 0) {
-            lastRating = rating;
-            if (rating >= peakRating) {
-                peakRating = rating;
-                peakRatingMillis = millis;
-            }
+        if (rating >= 0 && rating >= peakRating) {
+            peakRating = rating;
+            peakRatingMillis = millis;
         }
         failed++;
         CheckStat stat = checks.get(check);
@@ -219,11 +218,6 @@ public final class PlayerHistory {
         return peakRatingMillis;
     }
 
-    /** Cheat rating in percent at the last flag (0 if none). */
-    public int lastRating() {
-        return lastRating;
-    }
-
     public long confirmed() {
         return confirmed;
     }
@@ -258,7 +252,6 @@ public final class PlayerHistory {
         c.bans = bans;
         c.peakRating = peakRating;
         c.peakRatingMillis = peakRatingMillis;
-        c.lastRating = lastRating;
         for (Map.Entry<String, CheckStat> e : checks.entrySet()) {
             c.checks.put(e.getKey(), e.getValue().copy());
         }
@@ -297,7 +290,7 @@ public final class PlayerHistory {
         }
         out.writeByte(peakRating);
         out.writeLong(peakRatingMillis);
-        out.writeByte(lastRating);
+        out.writeByte(0); // was the rating at the last flag
     }
 
     private void writeHeader(DataOutputStream out) throws IOException {
@@ -353,7 +346,7 @@ public final class PlayerHistory {
         if (version > VERSION_NO_RATING) {
             h.peakRating = in.readUnsignedByte();
             h.peakRatingMillis = in.readLong();
-            h.lastRating = in.readUnsignedByte();
+            in.readUnsignedByte(); // was the rating at the last flag
         }
         return h;
     }
@@ -365,7 +358,7 @@ public final class PlayerHistory {
         boolean confirmed = in.readBoolean();
         double magnitude = in.readFloat();
         int pingMs = in.readInt();
-        String detail = in.readUTF();
+        String detail = CHANCES.matcher(in.readUTF()).replaceAll("");
         boolean single = version <= VERSION_SINGLE;
         long firstMillis = single ? millis : in.readLong();
         int times = single ? 1 : in.readInt();
