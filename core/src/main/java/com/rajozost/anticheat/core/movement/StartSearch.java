@@ -13,6 +13,7 @@ final class StartSearch {
     private final ClientState client;
     private final InputSearch search;
     private final EitherBlocks blocks;
+    private final WebHold webs;
     private final IdleTicks idle;
     private final TickStart from;
 
@@ -24,13 +25,14 @@ final class StartSearch {
     private boolean mixedShared;
 
     StartSearch(DigView dig, PistonHypotheses pistons, Choice chosen, ClientState client, InputSearch search,
-            EitherBlocks blocks, IdleTicks idle, TickStart from) {
+            EitherBlocks blocks, WebHold webs, IdleTicks idle, TickStart from) {
         this.dig = dig;
         this.pistons = pistons;
         this.chosen = chosen;
         this.client = client;
         this.search = search;
         this.blocks = blocks;
+        this.webs = webs;
         this.idle = idle;
         this.from = from;
     }
@@ -160,7 +162,7 @@ final class StartSearch {
             landed = idle.afterHiddenTick(w, t, from.options);
         }
         boolean eitherWeb = !landed && (from.webUnsure && !chosen.end.uncertain || from.fuzzy && (client.resetUnsure
-                || client.posSlack > 0.0D && search.start.inside.webNear(w, client.posSlack + Margins.LANDED)));
+                || client.posSlack > 0.0D && !webs.held() && search.start.inside.webNear(w, client.posSlack + Margins.LANDED)));
         if (eitherWeb) {
             // The start is only known to within the slack and a cobweb is that near: the client's own position may
             // have been in it or out of it (Entity.isInWeb comes from where the last move ended). A teleport keeps

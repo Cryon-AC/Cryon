@@ -7,6 +7,7 @@ final class TickFollower {
 
     private final DigView dig;
     private final EitherBlocks blocks;
+    private final WebHold webs;
     private final Choice chosen;
     private final ClientState client;
     private final InputSearch search;
@@ -54,10 +55,11 @@ final class TickFollower {
     private double clipY;
     private double clipZ;
 
-    TickFollower(DigView dig, EitherBlocks blocks, Choice chosen, ClientState client, InputSearch search,
+    TickFollower(DigView dig, EitherBlocks blocks, WebHold webs, Choice chosen, ClientState client, InputSearch search,
             ShiftedStart shifts, Verdict verdict, TickStart from) {
         this.dig = dig;
         this.blocks = blocks;
+        this.webs = webs;
         this.chosen = chosen;
         this.client = client;
         this.search = search;
@@ -100,6 +102,7 @@ final class TickFollower {
         }
         besideWalls(w, t, slack);
         keepTies(t);
+        webs.settle(w, client, t, search.start, chosen.end);
         boots(w, t);
         if (chosen.end.uncertain || search.otherUncertain || search.tieUncertain
                 && Protocols.cornerKeepsX(t.protocol)) {
@@ -276,8 +279,9 @@ final class TickFollower {
             retry(w, t);
         }
         // Slime turns a fall around with its whole speed, of which the sent position hides what the floor took
-        // (and slows the walk by the speed): not known unless the tick before was followed as well.
-        boolean bounce = search.trial.bounced && client.settle <= 1 && !pinned;
+        // (and slows the walk by the speed): not known unless the tick before was followed as well, and hid no jump.
+        boolean bounce = search.trial.bounced && !pinned
+                && (client.settle <= 1 || from.motionSlack >= Margins.MAX_SLACK);
         client.state.copyFrom(search.trial);
         if (!verdict.strict && !pinned && client.stood(w, t)) {
             client.state.motionX = 0.0D;

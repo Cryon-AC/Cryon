@@ -1,0 +1,100 @@
+package com.rajozost.anticheat.core.movement;
+
+import com.rajozost.anticheat.core.version.Protocols;
+
+/**
+ * A tick that certainly starts in a cobweb leaves no motion of its own ({@code Entity.moveEntity} clears it once the web
+ * has shortened the move), so the motion after it is known however little is known of the move: 1.8 clients and older.
+ */
+final class WebHold {
+
+    private static final int WEB = 30;
+
+    private final DigView dig;
+    private final EitherBlocks blocks;
+    /** The start of the tick being run is certainly in a cobweb. */
+    private boolean held;
+    /** The height after a tick whose position was left out is known, as is the one the next such tick starts at. */
+    private boolean height;
+    private boolean heightBefore;
+
+    WebHold(DigView dig, EitherBlocks blocks) {
+        this.dig = dig;
+        this.blocks = blocks;
+    }
+
+    /** Before the tick: {@code client} is what the last one left. */
+    void begin(ClientState client, ClientTick t) {
+        heightBefore = height;
+        height = false;
+        held = client.known && client.state.inWeb && !client.webUnsure && !client.resetUnsure && client.altStartCount == 0
+                && !t.reset && !t.back && !t.maybeAnswer && !t.mayFly() && !Protocols.newerThan18(t.protocol);
+    }
+
+    boolean held() {
+        return held;
+    }
+
+    /** Whether the tick from {@code start} to {@code end} left no motion but gravity's. */
+    boolean clears(BlockStates w, PlayerPhysics start, PlayerPhysics end, double slack) {
+        return held && start.inWeb && !end.uncertain && !end.flying && !end.bounced && !start.inWater && !start.inLava
+                && !end.inWater && !end.inLava && !blocks.endsOnLadder(end)
+                && !Surroundings.liquidWithin(w, start, slack);
+    }
+
+    /**
+     * After a tick whose position was left out: the client sinks the same whatever its keys are, unless it left the floor
+     * (over an edge or by a jump) or was knocked up.
+     */
+    void sink(ClientState client, ClientTick t, PlayerPhysics start, PlayerPhysics end, double startSlack) {
+        height = (startSlack == 0.0D || heightBefore) && t.velocity == 0 && end.onGround == t.onGround
+                && (end.onGround || !start.onGround);
+        if (height) {
+            client.state.y = end.y;
+        }
+    }
+
+    /** After a tick followed to a sent position: the client's motion is known again. */
+    void settle(BlockStates w, ClientState client, ClientTick t, PlayerPhysics start, PlayerPhysics end) {
+        if (client.altStartCount == 0 && client.state.onGround == t.onGround && clears(w, start, end, client.posSlack)) {
+            client.settle = Margins.SETTLED;
+            client.motionSlack = 0.0D;
+            client.otherStart = 0;
+        }
+    }
+
+    /**
+     * Whether {@code p} is in a cobweb wherever within {@code m} of it the client is: one of the blocks there reaches
+     * that far into the box, whichever state a block that may be either has.
+     */
+    boolean sure(PlayerPhysics p, double m) {
+        if (Protocols.newerThan18(p.protocol) || p.flying) {
+            return false;
+        }
+        boolean air = dig.air;
+        dig.air = false;
+        boolean sure = webInside(p, m);
+        dig.air = true;
+        sure &= webInside(p, m);
+        dig.air = air;
+        return sure;
+    }
+
+    private boolean webInside(PlayerPhysics p, double m) {
+        double in = 0.001D + m;
+        int x1 = PlayerPhysics.floor(p.x + PlayerPhysics.HALF_WIDTH - in);
+        int y1 = PlayerPhysics.floor(p.y + p.box.height() - in);
+        int z1 = PlayerPhysics.floor(p.z + PlayerPhysics.HALF_WIDTH - in);
+        for (int x = PlayerPhysics.floor(p.x - PlayerPhysics.HALF_WIDTH + in); x <= x1; x++) {
+            for (int y = PlayerPhysics.floor(p.y + in); y <= y1; y++) {
+                for (int z = PlayerPhysics.floor(p.z - PlayerPhysics.HALF_WIDTH + in); z <= z1; z++) {
+                    int s = dig.state(x, y, z);
+                    if (s != BlockStates.UNKNOWN && (s & BlockStates.OR_AIR) == 0 && s >>> 4 == WEB) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+}
