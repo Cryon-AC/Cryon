@@ -38,7 +38,8 @@ final class FightOdds {
      * Adds a fight.
      *
      * @param later what both the fast and the middle keep-alives were later by at least (ms)
-     * @param own   what the player's own ticks were later by, beyond what its frames kept the answers waiting
+     * @param own   what the player's own ticks were later by, beyond what its frames kept the answers waiting; NaN if not
+     *              known
      */
     void add(double later, double own) {
         for (int level = 0; level < LEVELS; level++) {
@@ -83,6 +84,8 @@ final class FightOdds {
         int late;
         private double lateMs;
         private double ownMs;
+        /** Of {@link #lateMs}, what is of the fights whose own ticks are known. */
+        private double ownOfMs;
 
         void add(double log10, boolean isLate, double ms, double own) {
             this.log10 += log10;
@@ -98,7 +101,10 @@ final class FightOdds {
             if (isLate) {
                 late++;
                 lateMs += ms;
-                ownMs += own;
+                if (!Double.isNaN(own)) {
+                    ownMs += own;
+                    ownOfMs += ms;
+                }
             }
         }
 
@@ -108,6 +114,7 @@ final class FightOdds {
             late = 0;
             lateMs = 0.0D;
             ownMs = 0.0D;
+            ownOfMs = 0.0D;
         }
 
         /** What the late ones were later by. */
@@ -115,9 +122,9 @@ final class FightOdds {
             return late == 0 ? 0.0D : lateMs / late;
         }
 
-        /** The player's own ticks were later in the same fights: it held those. */
-        boolean heldItsOwn() {
-            return ownMs >= BandEvidence.OWN_SHARE * lateMs;
+        /** The share of it by which the player's own ticks were later too, in the same fights; NaN if none is known. */
+        double ownShare() {
+            return ownMs / ownOfMs;
         }
     }
 }

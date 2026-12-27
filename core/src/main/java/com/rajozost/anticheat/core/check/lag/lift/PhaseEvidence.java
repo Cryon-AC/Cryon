@@ -3,11 +3,9 @@ package com.rajozost.anticheat.core.check.lag.lift;
 /** All the blocks of {@link HitPhases} in one of its phases: how much later its keep-alives, answers and ticks came. */
 final class PhaseEvidence {
 
-    /** The player's own packets came later by this share of it too: it held those. */
-    private static final double OWN_SHARE = 0.5D;
     /**
-     * For the answers to count the keep-alives must show a lift of this many of their errors, and each kind this share of
-     * the other's.
+     * For the answers to count the keep-alives must be above the limit by this many of their errors, and each kind must
+     * show this share of the other's lift.
      */
     private static final double AGREED_ERRORS = 3.0D;
     private static final double AGREED_SHARE = 0.5D;
@@ -79,11 +77,12 @@ final class PhaseEvidence {
     /**
      * The kind that shows the most above {@code limit} ms. The answers wait for the client's frames, and a slow computer
      * takes longer over them in a fight, longest over one with a hit. Its network thread does not, and it answers the
-     * keep-alives: they must agree. So must the answers, of which there are five times as many: a few keep-alives that
-     * came late together are the line.
+     * keep-alives: they must be above the limit too. Where the ticks are not known the answers still have all of the
+     * frames' time in them. And the answers must agree, of which there are five times as many: a few keep-alives that came
+     * late together are the line.
      */
     LiftEvidence best(double limit) {
-        boolean agreed = keepAlives.mean() > AGREED_ERRORS * keepAlives.error()
+        boolean agreed = keepAlives.mean() > limit + AGREED_ERRORS * keepAlives.error()
                 && keepAlives.mean() > AGREED_SHARE * answers.mean();
         boolean denied = whole.fights() > 0.0D && whole.mean() < AGREED_SHARE * keepAlives.mean();
         return denied || agreed && answers.sigmasAbove(limit) > keepAlives.sigmasAbove(limit) ? answers : keepAlives;
@@ -99,10 +98,12 @@ final class PhaseEvidence {
                 : "among own hits than in the breaks";
     }
 
-    /** The player's own ticks came later by as much, beyond what its frames kept both waiting. */
-    boolean heldItsOwn(LiftEvidence evidence) {
-        double frames = Math.max(0.0D, whole.mean() - keepAlives.mean());
-        return ticks.mean() - frames >= OWN_SHARE * evidence.mean();
+    /** As {@link BandEvidence#ownShare}. */
+    double ownShare(LiftEvidence evidence) {
+        if (ticks.fights() == 0.0D || whole.fights() == 0.0D) {
+            return Double.NaN;
+        }
+        return (ticks.mean() - Math.max(0.0D, whole.mean() - keepAlives.mean())) / evidence.mean();
     }
 
     @Override
