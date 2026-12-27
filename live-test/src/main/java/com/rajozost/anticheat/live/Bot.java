@@ -871,6 +871,17 @@ public class Bot {
         send(C_ANIMATION, new Buf());
     }
 
+    /** A swing and an attack on any entity in the order of this client's release, without the pick (cheats). */
+    public void hit(RemotePlayer r) {
+        if (!swingAfterAttack) {
+            swing();
+        }
+        attack(r);
+        if (swingAfterAttack) {
+            swing();
+        }
+    }
+
     /** A {@code C02} ATTACK on any entity, without the pick (cheats). */
     public void attack(RemotePlayer r) {
         send(C_USE_ENTITY, new Buf().writeVarInt(r.entityId).writeVarInt(1));
@@ -1367,8 +1378,10 @@ public class Bot {
                 RemotePlayer r = new RemotePlayer(eid, world.protocol(), in.readInt(), in.readInt(), in.readInt());
                 r.name = tabNames.get(uuid);
                 r.ping = tabPings.getOrDefault(uuid, -1);
-                in.skip(1 + 1 + 2);
-                r.metadata(in.readMetadata());
+                if (in.readable() > 0) { // a newer client's bot hands on only the place
+                    in.skip(1 + 1 + 2);
+                    r.metadata(in.readMetadata());
+                }
                 entityUuids.put(eid, uuid);
                 players.put(eid, r);
                 break;

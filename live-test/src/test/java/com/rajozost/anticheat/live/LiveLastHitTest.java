@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The last-hit trap (KillAuraL) on a real server: two guards, one killed again and again by a player's hand, one by an
  * aura that goes for the weakest player. The aura is caught, the hand kills its guard as if nothing were there. Then the
- * same two in {@code /cryon probe <player> lasthit}. {@code -Dlive.scenario=lasthit}.
+ * same two in {@code /cryon probe <player> lasthit}. {@code -Dlive.scenario=lasthit}; {@code -Dlive.lasthit.client=340}
+ * (a protocol {@link ModernBot} speaks): both on that release, through ViaVersion on {@code live.java17}.
  */
 class LiveLastHitTest {
 
@@ -30,21 +31,26 @@ class LiveLastHitTest {
         }
         Path dir = Paths.get(System.getProperty("live.dir"));
         Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.java",
+        int client = Integer.getInteger("live.lasthit.client", 47);
+        boolean via = client != 47;
+        Path java = Paths.get(System.getProperty(via ? "live.java17" : "live.java",
                 Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        Bot hand = new Bot("Hand", 1L, new Fighter("GuardOne") {
+        Bot hand = bot("Hand", 1L, client, new Fighter("GuardOne") {
             @Override
             protected RemotePlayer target(Bot b) {
                 return nearest(b);
             }
         });
-        Bot aura = new Bot("Aura", 2L, new WeakestAura());
+        Bot aura = bot("Aura", 2L, client, new WeakestAura(!via));
         Bot guardOne = new Bot("GuardOne", 3L, new Dummy());
         Bot guardTwo = new Bot("GuardTwo", 4L, new Dummy());
         List<Bot> bots = Arrays.asList(guardOne, guardTwo, hand, aura);
         try (TestServer server = new TestServer(dir.resolve("server-lasthit"), cache, java,
                 Paths.get(System.getProperty("live.plugin")))) {
             server.helper(Paths.get(System.getProperty("live.helper")));
+            if (via) {
+                server.via(cache);
+            }
             // Only the guards are ops, and vanilla's own permission tells them apart without a permission plugin.
             server.start("last-hit:\n  guard-permissions:\n    - minecraft.command.gamemode\n");
             for (Bot bot : bots) {
@@ -102,6 +108,10 @@ class LiveLastHitTest {
         }
     }
 
+    private static Bot bot(String name, long seed, int client, Bot.Script script) {
+        return client == 47 ? new Bot(name, seed, script) : new ModernBot(name, seed, script, client);
+    }
+
     /** A guard that has just come back stands in front of its player again. */
     private static void place(TestServer server, Bot guard, int arena, int[] deaths) throws Exception {
         if (guard.respawns != deaths[arena]) {
@@ -113,7 +123,7 @@ class LiveLastHitTest {
 
     private static RemotePlayer nearest(Bot b) {
         RemotePlayer best = null;
-        double least = Double.POSITIVE_INFINITY;
+        double least = 20.0D; // the other arena is 60 away
         for (RemotePlayer r : b.players()) {
             double d = Math.hypot(r.x - b.p.x, r.z - b.p.z);
             if (d < least && Math.abs(r.y - b.p.y) < 3.0D) {

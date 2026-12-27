@@ -95,6 +95,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |
 | `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
 | `boats()` | `C/tracking/Boats` | Både, som 1.8-klienten flytter dem (de eneste entities, der stopper dens spiller), pr. transaction. |
+| `decoys()` | `C/EntityUpdates`, `C/DecoyHits` | Kopien af en vagt, som kun én klient ser (KillAuraL, `serverDecoy`), og dens slag på den; i pluginnet `P/LastHitService`, `P/LastHitCopy`. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
 | `hand` | `C/HeldItem` | Slot og stak i hånden (C09/S09/S2F undervejs), item i brug, `StaleUse`. Sværdets slid, der venter på blokkens slutning: `C/self/SwordWear`, `P/WornSword`. Slag, der sikkert har Knockback: `C/self/KnockbackSlots`. |
 | `digs` | `C/DigState` | Blokken der graves (`isHittingBlock`), `ResumedDig`, umulige ABORT/FINISH. |
