@@ -89,13 +89,15 @@ the first day would teach it.
 | When | What happens |
 |---|---|
 | A session ends | its fights are added. A cheat may be on in three of ten sessions, so an honest one takes off at most 0.15, and it never goes below 0 |
-| The player comes back within ten minutes | the same session goes on, so a relog hides nothing |
+| The player comes back within ten minutes | the same session goes on, so a relog does not start it over |
 | Time passes | half is left after 14 days, nothing after 35 |
 | A check fails for the fights | all of it is used up, here and in the store |
 | It is judged | the session itself has to show a hold (one in 10^3), and at most 10^6 comes from earlier ones, so old suspicion alone never fails |
 
 Within a session `SessionOdds` expects a cheat to be turned on and off now and then. The start over at 0 that `FightOdds`
-does is not right here: over many sessions it would add up chances.
+does is not right here: over many sessions it would add up chances. Whoever comes back again and again is on
+a line that is not known yet each time, so until a minute of its calm play is seen it counts as one that a download makes
+slower in three of ten fights (`Moods.movedOverSessions`).
 
 It fails at one in 10^9 and only logs until real players have shown that this holds. `FightSessionsTest` has a cheat too
 seldom for one session, relogs, honest players over many sessions and one that stopped.

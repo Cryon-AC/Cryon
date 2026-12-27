@@ -45,15 +45,19 @@ final class FightOdds {
             // The first level is as near to what an honest player may have as the fights are known.
             boolean late = later >= Moods.SLOWER[level + 1];
             double usual = moods.moved(level + 1);
+            double usualOverSessions = moods.movedOverSessions(level + 1);
             for (int share = 0; share < SHARES.length; share++) {
-                double held = SHARES[share];
-                double odds = late ? SEEN / usual : (1.0D - SEEN) / (1.0D - usual);
-                double log10 = Math.min(MOST, Math.log10(1.0D - held + held * odds));
                 int row = level * SHARES.length + share;
-                rows[row].add(log10, late, later, own);
-                session.add(row, log10, late, later, own);
+                rows[row].add(log10(late, usual, SHARES[share]), late, later, own);
+                session.add(row, log10(late, usualOverSessions, SHARES[share]), late, later, own);
             }
         }
+    }
+
+    /** How many times as likely the fight is if a share {@code held} of them are held (log10). */
+    private static double log10(boolean late, double usual, double held) {
+        double odds = late ? SEEN / usual : (1.0D - SEEN) / (1.0D - usual);
+        return Math.min(MOST, Math.log10(1.0D - held + held * odds));
     }
 
     /** The fights that say enough together, or null. */
