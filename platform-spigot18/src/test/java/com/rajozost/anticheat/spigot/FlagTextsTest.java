@@ -79,20 +79,19 @@ class FlagTextsTest {
         Violation v = violation(CheckType.REACH_A, "ray 3.134 > 3.0 (vanilla rotation 3.140)");
         Alerts.Flag f = new Alerts.Flag();
         f.severity = Severity.MEDIUM;
-        f.trust = 64;
         FlagTexts.Text text = texts.of(v);
         String chat = AlertText.simple(v, f, text, true);
         assertEquals("[Cryon] alfa: Reach 3.13 blocks (max 3.0) x4\n  \u00bb Hit something further away than the"
                 + " game allows.", ChatColor.stripColor(chat));
         assertFalse(AlertText.simple(v, f, text, false).contains("\n"));
 
-        f.trust = 22;
+        f.unsure = true;
         assertTrue(AlertText.simple(v, f, text, true).contains("This can be a mistake"));
 
         String hover = AlertText.hover(v, f, text, AlertText.technical(null, v, f, 0L));
         String plain = ChatColor.stripColor(hover).replace('\n', ' ');
         assertTrue(plain.contains("Reach (A)") && plain.contains(v.detail), plain);
-        assertTrue(plain.contains("about this flag: 22%"), plain);
+        assertFalse(plain.contains("%"), plain);
         for (String line : ChatColor.stripColor(hover).split("\n")) {
             assertTrue(line.length() <= 55, line);
         }

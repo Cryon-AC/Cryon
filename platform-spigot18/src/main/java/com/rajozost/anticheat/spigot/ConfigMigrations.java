@@ -244,6 +244,12 @@ final class ConfigMigrations {
             file.set(CANCEL_HITS_MIGRATION, true);
             migrated = true;
         }
+        // Staff no longer see how sure Cryon is about a player (2026-12-27), so nothing tells them that it rose.
+        if (file.isSet("rating.alerts")) {
+            file.set("rating.alerts", null);
+            migrated = true;
+            log.accept("config.yml: rating.alerts removed (the cheat rating is no longer shown)");
+        }
         // The owner, 2026-12-20: names (the shared fake name) on and equipment off by default; show-real-name-in-tab
         // is gone (the real name is always in the tab list now). Once, so an owner who switches them back keeps that.
         if (!file.getBoolean(ANTI_ESP_DEFAULTS_MIGRATION, false)) {

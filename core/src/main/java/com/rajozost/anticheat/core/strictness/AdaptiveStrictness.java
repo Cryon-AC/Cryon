@@ -33,7 +33,6 @@ public final class AdaptiveStrictness {
     private double prior;
     private boolean clean;
     private volatile int maxStep;
-    private volatile double rating;
 
     private static final class View {
         final CheckConfig base;
@@ -95,7 +94,7 @@ public final class AdaptiveStrictness {
         }
         boolean changed;
         synchronized (this) {
-            this.rating = rating.withoutEach(now, halfLifeNanos, without);
+            rating.withoutEach(now, halfLifeNanos, without);
             double start = s.start + (clean ? s.cleanBonus : 0.0D);
             double span = s.full - start;
             double floor = prior;
@@ -149,16 +148,6 @@ public final class AdaptiveStrictness {
     /** The step a check's family is judged at. */
     public synchronized int step(CheckType type) {
         return familyStep[CheatRating.family(type)];
-    }
-
-    /** The rating (0-1) at the last {@link #update}. */
-    public double rating() {
-        return rating;
-    }
-
-    /** Suspicion from the stored history (0-1). */
-    public synchronized double prior() {
-        return prior;
     }
 
     public synchronized boolean clean() {

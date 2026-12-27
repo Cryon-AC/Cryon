@@ -83,8 +83,7 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `rating.half-life-minutes` | `5` | Evidence half-life; minimum 0.5 minutes. | `ServerSettings` |
-| `rating.alerts` | `true` | Notify staff on rating milestones; boolean. | `ServerSettings` |
+| `rating.half-life-minutes` | `5` | Evidence half-life of the internal cheat rating ([rating](checks/rating.md)); minimum 0.5 minutes. | `ServerSettings` |
 
 ## `adaptive`
 
@@ -157,7 +156,7 @@ The last-hit trap, [KillAuraL](checks/killaura.md).
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
 | `replay.enabled` | `true` | Save automatic replays; boolean. | `ReplaySettings` |
-| `replay.min-rating` | `50` | Minimum staff rating for saving; 0–100 percent. | `ReplaySettings` |
+| `replay.min-rating` | `50` | Minimum internal cheat rating for saving; 0–100 percent. | `ReplaySettings` |
 | `replay.before-seconds` | `20` | Pre-event buffer target; 2–120 seconds. | `ReplaySettings` |
 | `replay.after-seconds` | `10` | Post-event capture; 0–60 seconds. | `ReplaySettings` |
 | `replay.cooldown-seconds` | `60` | Per-player replay cooldown; 0–3600 seconds. | `ReplaySettings` |

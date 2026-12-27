@@ -54,7 +54,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.banWaves = new BanWaveCommand(plugin, checks);
         this.traces = new TraceCommand(plugin, sessions, traceDir);
         this.checkList = new ChecksCommand(checks);
-        this.lookup = new LookupCommand(checks, sessions, info);
+        this.lookup = new LookupCommand(checks, sessions);
         this.profile = new ProfileCommand(checks, sessions);
         this.profiles = new SessionProfiles(checks);
         this.replay = new ReplayCommand(plugin, checks, replays, traceDir);

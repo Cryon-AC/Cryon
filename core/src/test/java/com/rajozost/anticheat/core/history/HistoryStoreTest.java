@@ -65,20 +65,19 @@ class HistoryStoreTest {
     }
 
     @Test
-    void keepsCheatRatingAndNote() throws IOException {
+    void keepsPeakRatingAndNoteWithoutOldChances() throws IOException {
         HistoryStore store = new HistoryStore(dir);
         store.load(new ArrayList<>());
         store.record(reach(1, false, 0.21), 1000L, "high, stable, 40%", 40, null);
         store.record(reach(2, true, 0.47), 2000L, "high, stable, 91%", 91, null);
-        store.record(reach(3, false, 0.01), 3000L, "border, lagging now, 88%", 88, null);
+        store.record(reach(3, false, 0.01), 3000L, "border, net lagging now, flag 12% certain (test check), player 88%", 88, null);
         store.flush(3000L, 0L);
         HistoryStore restarted = new HistoryStore(dir);
         restarted.load(new ArrayList<>());
         PlayerHistory h = restarted.find(ALICE);
         assertEquals(91, h.peakRating());
         assertEquals(2000L, h.peakRatingMillis());
-        assertEquals(88, h.lastRating());
-        assertEquals("[border, lagging now, 88%] ray 3.010 > 3.0", h.recent().get(0).detail);
+        assertEquals("[border, net lagging now (test check)] ray 3.010 > 3.0", h.recent().get(0).detail);
     }
 
     @Test

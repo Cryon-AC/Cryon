@@ -21,8 +21,6 @@ final class AlertText {
     /** Families whose alerts also show the player's usual ping from earlier sessions. */
     private static final Set<String> LAG_FAMILIES = new HashSet<>(Arrays.asList("Backtrack", "FakeLag", "Blink",
             "PingSpoof", "KnockbackDelay"));
-    /** Below this a flag alone says little, and the alert says so. */
-    private static final int UNSURE_PERCENT = 30;
     /** A 1.8 client never wraps a hover text by itself. */
     private static final int HOVER_WIDTH = 55;
 
@@ -52,7 +50,7 @@ final class AlertText {
     static String caution(Alerts.Flag f) {
         String lag = f.link == null || f.link == LinkQuality.State.STABLE ? ""
                 : " Their connection is unstable right now, so this is less sure.";
-        return lag + (f.trust < UNSURE_PERCENT || f.severity == Severity.BORDER
+        return lag + (f.unsure || f.severity == Severity.BORDER
                 ? " This can be a mistake, so keep an eye on them first." : "");
     }
 
@@ -60,10 +58,8 @@ final class AlertText {
     static String hover(Violation v, Alerts.Flag f, FlagTexts.Text text, String technical) {
         StringBuilder m = new StringBuilder(600);
         wrap(m, ChatColor.WHITE, text.sentence + caution(f));
-        m.append('\n');
-        wrap(m, ChatColor.GRAY, "How sure Cryon is about this flag: " + f.trust + "%. About the player, all flags"
-                + " together: " + f.rating + "%.");
         if (f.test) {
+            m.append('\n');
             wrap(m, ChatColor.GRAY, "This check is still being tested.");
         }
         m.append('\n').append(ChatColor.AQUA).append("For developers: ").append(Check.label(v.check)).append('\n');
@@ -94,7 +90,7 @@ final class AlertText {
                 .hoverEvent(HoverEvent.showText(AdventureSerializer.fromLegacyFormat(hover)));
     }
 
-    /** Everything about the flag in one line: check and rule, evidence, connection, how sure. */
+    /** Everything about the flag in one line: check and rule, evidence, connection. */
     static String technical(Session session, Violation v, Alerts.Flag f, long now) {
         StringBuilder m = new StringBuilder(160);
         m.append(ChatTheme.PREFIX).append(ChatColor.AQUA).append(v.playerName).append(ChatColor.WHITE)
@@ -128,10 +124,6 @@ final class AlertText {
                 m.append(String.format(Locale.ROOT, " (%.0f spikes)", spikes));
             }
         }
-        // How likely this flag is real, then the player's combined rating.
-        m.append(ChatColor.GRAY).append(" | ").append(Alerts.ratingColor(f.trust)).append("flag ").append(f.trust)
-                .append("% certain").append(ChatColor.WHITE).append(", player ").append(Alerts.ratingColor(f.rating))
-                .append(f.rating).append('%');
         return m.toString();
     }
 }
