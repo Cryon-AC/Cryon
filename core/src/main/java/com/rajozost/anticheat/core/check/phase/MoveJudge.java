@@ -87,6 +87,12 @@ final class MoveJudge {
         return (flags & SentMove.AFTER_OMITTED) != 0 ? omitted + Sweep.EPSILON : Sweep.EPSILON;
     }
 
+    /** Before {@code move} becomes the reference. */
+    void left(SentMove move) {
+        cubes.in(view, move.acked);
+        reference.pushed(move.x, move.z, cubes);
+    }
+
     /** The client stood at the reference, as far as is known. */
     void stood() {
         if (remembers) {
