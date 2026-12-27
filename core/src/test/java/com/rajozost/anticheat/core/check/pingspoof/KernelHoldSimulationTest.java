@@ -116,6 +116,20 @@ class KernelHoldSimulationTest {
         }
     }
 
+    /** A proxy or an accelerator acknowledges for the player, and the line behind it stops now and then. */
+    @Test
+    void linesBehindAnotherMachinePass() {
+        for (int behindMs : new int[]{13, 35, 100}) {
+            for (long seed = 1; seed <= 3; seed++) {
+                NetworkSimulation.Config c = line(seed, behindMs + 10, false);
+                c.socket.relayMs = 10;
+                c.down.burstsPerSecond = 0.8;
+                c.down.burstMaxMs = 900;
+                assertEquals(0, failures(c), behindMs + " ms, seed " + seed);
+            }
+        }
+    }
+
     /** A router that sends bare acknowledgements past an upload: the ticks wait in it for seconds, the kernel's do not. */
     @Test
     void uploadsThatAcknowledgementsPassPass() {
