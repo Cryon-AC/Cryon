@@ -265,6 +265,21 @@ class HandOnItsWayTest {
         assertFalse(use.surely(ctx, ctx.latency().ackedSequence()));
     }
 
+    /** It eats, a sword came for the next slot before, and it switches there: the end of the meal is still on its way. */
+    @Test
+    void aMealsEndOnItsWayIsNotProvenByAnotherSlot() {
+        window(ConnectionEvents.ITEM_EMPTY);
+        held(1);
+        ctx.serverSlotItem(++now, 0, HOTBAR, SWORD << 16);
+        ctx.serverSetSlot(now, 0, HOTBAR);
+        transaction();
+        ctx.serverSlotItem(++now, 0, HOTBAR + 1, 364 << 16);
+        ctx.serverSetSlot(now, 0, HOTBAR + 1);
+        ctx.clientHeldItemChange(++now, 0);
+        ctx.clientUsedStack(++now, SWORD << 16);
+        assertFalse(ctx.hand().handProven());
+    }
+
     /** A kit: every slot anew, or slot by slot. The other slots' packets say nothing of the one in hand. */
     @Test
     void theItemAUseNamesProvesAKit() {

@@ -208,6 +208,7 @@ public final class HeldItem {
         }
         if (offhandUse && slot == OFFHAND_SLOT || windowId == 0 && heldSlot >= 0
                 && slot == HOTBAR_FIRST_SLOT + heldSlot) {
+            proof.ended(heldSlot);
             useEnded(true);
         } else if (windowId != 0 || heldSlot < 0 && slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT) {
             // Another window holds the hotbar at other indices: any change may replace the stack in hand.

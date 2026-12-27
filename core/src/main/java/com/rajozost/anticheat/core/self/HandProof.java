@@ -69,6 +69,17 @@ public final class HandProof {
         seqs[h] = seq;
     }
 
+    /**
+     * The packet just written is for slot {@code held}, in hand on the server, and ends its use. A finished meal is one,
+     * and the {@code S19} before it ends whatever the client uses by then: no older packet of another slot shows whether
+     * that came (physics oracle, shapes with items, seed 41049).
+     */
+    public void ended(int held) {
+        int mask = held >= 0 && held < HOTBAR ? 1 << held : 0;
+        shows &= mask;
+        proven &= mask;
+    }
+
     /** The server takes another slot into the client's hand: which one it uses is not known. */
     public void changed() {
         shows = 0;

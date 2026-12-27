@@ -17,9 +17,10 @@ final class RiseEnd {
 
     /**
      * Whether something may have changed a rise of {@code rise} from {@code x, y, z}, known to within {@code slack}
-     * sideways. {@code inside}: {@link PlayerBox#overlaps()}.
+     * sideways. {@code inside}: {@link PlayerBox#overlaps()}. {@code ground}: it rises off a floor, which may bounce.
      */
-    boolean near(BlockStates w, double x, double y, double z, double slack, double rise, int inside) {
+    boolean near(BlockStates w, double x, double y, double z, double slack, double rise, int inside,
+            boolean ground) {
         double reach = PlayerPhysics.HALF_WIDTH + NEAR;
         double top = y + PlayerPhysics.HEIGHT;
         int x0 = PlayerPhysics.floor(x - reach);
@@ -33,6 +34,7 @@ final class RiseEnd {
         }
         double side = PlayerPhysics.HALF_WIDTH + slack - FLUSH;
         int head = PlayerPhysics.floor(top - HAIR);
+        int feet = PlayerPhysics.floor(y);
         boxes.clear();
         for (int bx = x0; bx <= x1; bx++) {
             for (int bz = z0; bz <= z1; bz++) {
@@ -47,7 +49,8 @@ final class RiseEnd {
                     if (state == 0) {
                         continue;
                     }
-                    if (state < 0 || state >>> 12 != 0 || OpenHeight.moves(state >>> 4)) {
+                    if (state < 0 || state >>> 12 != 0 || OpenHeight.moves(state >>> 4)
+                            && (ground && by < feet || !OpenHeight.bounces(state >>> 4))) {
                         return true;
                     }
                     wall |= beside && by == head && BlockShapes.fullCube(state >>> 4, w.protocol());
