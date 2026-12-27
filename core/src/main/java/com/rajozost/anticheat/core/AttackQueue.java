@@ -31,6 +31,8 @@ final class AttackQueue {
     final PickBounds bounds;
     /** Right clicks on players with a hit point, resolved with the attacks. */
     final HitPointQueue hitPoints;
+    /** Hits on players only this client is shown, resolved with the attacks. */
+    final DecoyHits decoys;
     final RidingReach riding;
 
     private final PlayerContext owner;
@@ -79,6 +81,7 @@ final class AttackQueue {
         riding = new RidingReach(owner, self, entities, mobs, geometry);
         bounds = new PickBounds(owner, attacker, self, entities, mobs, riding);
         hitPoints = new HitPointQueue(owner, attacker, self, entities, gameMode, listeners);
+        decoys = new DecoyHits(owner, attacker, bounds, listeners);
     }
 
     /** A {@code C02} attack arrived: numbers and dates it. */
@@ -142,7 +145,7 @@ final class AttackQueue {
 
     /** An attack or a right click's hit point waits for the look of its tick ({@link #resolve}). */
     boolean waiting() {
-        return count > 0 || !hitPoints.isEmpty();
+        return count > 0 || !hitPoints.isEmpty() || decoys.waiting();
     }
 
     /** True if the next attack would not fit the queue ({@link #MAX_PENDING_ATTACKS}). */
@@ -175,6 +178,7 @@ final class AttackQueue {
         attacker.noSpear();
         attacksSettledThrough = attackSerial;
         hitPoints.resolve();
+        decoys.resolve();
         attacker.endSpan();
     }
 

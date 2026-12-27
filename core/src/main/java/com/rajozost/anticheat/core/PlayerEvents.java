@@ -64,6 +64,27 @@ public interface PlayerEvents {
         void onEntityMove(PlayerContext player, int entityId, long seqBefore, long nanos);
     }
 
+    /** What happens to a player only this client is shown ({@link PlayerContext#decoys}), and its hits on it. */
+    interface DecoyListener {
+        /** {@link ConnectionEvents#serverDecoy}. */
+        void onDecoy(PlayerContext player, int action, int decoyId, int realId, int value, long nanos);
+
+        /**
+         * It attacked the decoy; its look comes with the tick's flying packet. {@code pick} has its eye and reach, or is
+         * null while they are not known; {@code excess} is how far the decoy is beyond its reach in any direction
+         * (NaN: not known).
+         */
+        void onDecoyHit(PlayerContext player, int decoyId, com.rajozost.anticheat.core.combat.AttackResult pick,
+                        double excess, long nanos);
+
+        /**
+         * The tick with a hit on the decoy ended, before the entities move: {@code pick} now has its looks too, or is null
+         * while something about it is not known.
+         */
+        void onDecoyLook(PlayerContext player, int decoyId, com.rajozost.anticheat.core.combat.AttackResult pick,
+                         long nanos);
+    }
+
     /** Called with every {@link ConnectionEvents#socketSample}, after {@link PlayerContext#socket()} has taken it. */
     interface SocketListener {
         void onSocketSample(PlayerContext player, long nanos);

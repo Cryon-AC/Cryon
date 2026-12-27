@@ -37,6 +37,8 @@ final class EntityUpdates {
     /** Both trackers are ticked one after the other on the connection thread, so they build branches in one place. */
     private final Generation branchScratch = new Generation();
     private final EntityTracker entities = new EntityTracker(branchScratch);
+    /** Players only this client is shown ({@link PlayerContext#decoys}). */
+    private final EntityTracker decoys = new EntityTracker(branchScratch);
     /** Mobs of a {@link MobSizes#tracked} type, for Reach/Hitbox on mobs (players stay in {@link #entities}). */
     private final EntityTracker mobs = new EntityTracker(branchScratch);
     /** Mobs of a tracked type beyond {@link #MAX_MOBS}: the box of their server positions only (ReachB). */
@@ -306,6 +308,7 @@ final class EntityUpdates {
         hangings.clear();
         entities.destroyAll(latency.sentSequence());
         mobs.destroyAll(latency.sentSequence());
+        decoys.destroyAll(latency.sentSequence());
         mobHulls.destroyAll(latency.sentSequence());
         riding.clear();
     }
@@ -367,24 +370,34 @@ final class EntityUpdates {
     void tick(long fresh) {
         entities.tick(latency.ackedSequence(), viewerX(), viewerZ(), fresh);
         mobs.tick(latency.ackedSequence(), viewerX(), viewerZ(), fresh);
+        tickDecoys();
     }
 
     /** The client's tick, on a line where nothing tells how fresh its view must be. */
     void tick() {
         entities.tick(latency.ackedSequence(), viewerX(), viewerZ());
         mobs.tick(latency.ackedSequence(), viewerX(), viewerZ());
+        tickDecoys();
+    }
+
+    private void tickDecoys() {
+        if (decoys.size() > 0) {
+            decoys.tick(latency.ackedSequence(), viewerX(), viewerZ());
+        }
     }
 
     /** The packet may have ended a tick or not. */
     void optionalTick() {
         entities.optionalTick(latency.ackedSequence(), viewerX(), viewerZ());
         mobs.optionalTick(latency.ackedSequence(), viewerX(), viewerZ());
+        decoys.optionalTick(latency.ackedSequence(), viewerX(), viewerZ());
     }
 
     /** As above, for a client whose ticks are held to a skip clock. */
     void optionalTick(double allowance) {
         entities.optionalTick(latency.ackedSequence(), viewerX(), viewerZ(), allowance);
         mobs.optionalTick(latency.ackedSequence(), viewerX(), viewerZ(), allowance);
+        decoys.optionalTick(latency.ackedSequence(), viewerX(), viewerZ(), allowance);
     }
 
     void skippedTicks(long from, long acked, int count, double allowance) {
@@ -392,6 +405,7 @@ final class EntityUpdates {
         double viewerZ = viewerZ();
         entities.skippedTicks(from, acked, count, allowance, viewerX, viewerZ);
         mobs.skippedTicks(from, acked, count, allowance, viewerX, viewerZ);
+        decoys.skippedTicks(from, acked, count, allowance, viewerX, viewerZ);
     }
 
     void hiddenTicks(long from, long acked, int count) {
@@ -399,12 +413,14 @@ final class EntityUpdates {
         double viewerZ = viewerZ();
         entities.hiddenTicks(from, acked, count, viewerX, viewerZ);
         mobs.hiddenTicks(from, acked, count, viewerX, viewerZ);
+        decoys.hiddenTicks(from, acked, count, viewerX, viewerZ);
     }
 
     void settleClock(double now, double floor) {
         fireballs.settleClock(now, floor);
         entities.settleClock(now, floor);
         mobs.settleClock(now, floor);
+        decoys.settleClock(now, floor);
     }
 
     // ---- parts -------------------------------------------------------------------------------------------------
@@ -415,6 +431,9 @@ final class EntityUpdates {
         entities.setSneakBoxes(flagPoses && Protocols.othersCrouch(protocol),
                 flagPoses && Protocols.othersShrink(protocol));
         entities.setVersion(protocol, serverProtocol);
+        decoys.setSneakBoxes(flagPoses && Protocols.othersCrouch(protocol),
+                flagPoses && Protocols.othersShrink(protocol));
+        decoys.setVersion(protocol, serverProtocol);
         mobs.setVersion(protocol, serverProtocol);
         fireballs.setVersion(protocol);
         followsBoats = protocol == Protocols.V1_8;
@@ -426,6 +445,10 @@ final class EntityUpdates {
 
     EntityTracker entities() {
         return entities;
+    }
+
+    EntityTracker decoys() {
+        return decoys;
     }
 
     EntityTracker mobs() {

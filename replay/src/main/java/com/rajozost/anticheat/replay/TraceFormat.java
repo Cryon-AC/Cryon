@@ -305,6 +305,12 @@ public final class TraceFormat {
      */
     public static final byte SERVER_SLOT_KNOCKBACK = 104;
 
+    /**
+     * {@code byte action, int decoyId, int realId, int value}: a copy of a player only this client is shown (from
+     * 2026-12-27). See {@code ConnectionEvents.serverDecoy}.
+     */
+    public static final byte SERVER_DECOY = 105;
+
     private TraceFormat() {
     }
 }

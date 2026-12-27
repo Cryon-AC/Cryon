@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.PlayerEvents.CrystalListener;
 import com.rajozost.anticheat.core.PlayerEvents.DeathListener;
+import com.rajozost.anticheat.core.PlayerEvents.DecoyListener;
 import com.rajozost.anticheat.core.PlayerEvents.DigListener;
 import com.rajozost.anticheat.core.PlayerEvents.EntityMoveListener;
 import com.rajozost.anticheat.core.PlayerEvents.FishListener;
@@ -73,6 +74,7 @@ final class ContextListeners {
     final CopyOnWriteArrayList<PacketFieldListener> packetField = list(PacketFieldListener.class);
     final CopyOnWriteArrayList<EntityMoveListener> entityMove = list(EntityMoveListener.class);
     final CopyOnWriteArrayList<CrystalListener> crystal = list(CrystalListener.class);
+    final CopyOnWriteArrayList<DecoyListener> decoy = list(DecoyListener.class);
     final CopyOnWriteArrayList<OffhandListener> offhand = list(OffhandListener.class);
     final CopyOnWriteArrayList<LeftClickListener> leftClick = list(LeftClickListener.class);
     final CopyOnWriteArrayList<BlockClickListener> blockClick = list(BlockClickListener.class);
@@ -494,6 +496,18 @@ final class ContextListeners {
     /** A right click's hit point, at the end of its tick. */
     void onHitPoint(HitPointResult r) {
         each(interact, l -> l.onHitPoint(player, r));
+    }
+
+    void onDecoy(int action, int decoyId, int realId, int value, long nanos) {
+        each(decoy, l -> l.onDecoy(player, action, decoyId, realId, value, nanos));
+    }
+
+    void onDecoyHit(int decoyId, AttackResult pick, double excess, long nanos) {
+        each(decoy, l -> l.onDecoyHit(player, decoyId, pick, excess, nanos));
+    }
+
+    void onDecoyLook(int decoyId, AttackResult pick, long nanos) {
+        each(decoy, l -> l.onDecoyLook(player, decoyId, pick, nanos));
     }
 
     /** A tracked player moved. Indexed: the most frequent event, so it takes no iterator. */

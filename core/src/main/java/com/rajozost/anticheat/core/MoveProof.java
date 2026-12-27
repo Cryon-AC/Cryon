@@ -65,7 +65,8 @@ final class MoveProof {
         // Entities close enough to push the player: boxes overlapping, the client's view lagging the server's.
         int pushers = player.entities().near(x, z, Aabb.PLAYER_HALF_WIDTH, PUSH_LAG)
                 + player.mobs().near(x, z, Aabb.PLAYER_HALF_WIDTH,
-                PUSH_LAG);
+                PUSH_LAG)
+                + player.decoys().near(x, z, Aabb.PLAYER_HALF_WIDTH, PUSH_LAG);
         // The sprint action of a tick comes right before its flying packet: not sprinting now, the tick walked.
         boolean maySprint = !self.sprintKnown() || self.sprinting();
         double most = IdleSkips.maxMoveAfterSkip(Protocols.movementThresholdSquared(player.protocol()),
