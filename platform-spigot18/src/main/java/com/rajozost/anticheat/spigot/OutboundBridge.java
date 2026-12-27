@@ -140,6 +140,10 @@ final class OutboundBridge implements PacketListener {
             sink.serverJoinGame(now, ((org.bukkit.entity.Player) event.getPlayer()).getEntityId());
         }
 
+        LastHitCopy copy = session.lastHitCopy();
+        if (copy != null) {
+            copy.before(event, type);
+        }
         if (type == PacketType.Play.Server.WINDOW_CONFIRMATION) {
             WrapperPlayServerWindowConfirmation tx = new WrapperPlayServerWindowConfirmation(event);
             sink.serverTransaction(now, tx.getWindowId(), tx.getActionId(), tx.isAccepted());
@@ -448,6 +452,9 @@ final class OutboundBridge implements PacketListener {
             worldBorder(new WrapperPlayServerWorldBorder(event), sink, now);
         }
         shield.onPacketSend(event, session, type);
+        if (copy != null && !event.isCancelled()) {
+            copy.after(event, type);
+        }
     }
 
     /**

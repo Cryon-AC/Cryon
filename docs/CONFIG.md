@@ -137,6 +137,18 @@ must follow the project migration policy.
 | `velocity-probe.interval-seconds` | `60` | Nominal randomized probe interval; minimum 10 seconds. | `ServerSettings` |
 | `velocity-probe.vertical` | `0.15` | Vertical probe velocity; 0.1–0.42 blocks/tick, clamped. | `ServerSettings` |
 
+## `last-hit`
+
+The last-hit trap, [KillAuraL](checks/killaura.md).
+
+| Key | Shipped default | Meaning and range | Runtime reader |
+| --- | --- | --- | --- |
+| `last-hit.players` | `chosen` | `chosen`: only the players of `/cryon lasthit`; `everyone`: all who fight a guard. | `LastHitSettings` |
+| `last-hit.guard-permissions` | `[cryon.lasthit]` | Players with one of these are guards; list. | `LastHitSettings` |
+| `last-hit.low-health` | `4.0` | The guard's health at which the copy comes up; sooner if a hit in the fight did more. | `LastHitSettings` |
+| `last-hit.max-copies` | `32` | Copies shown at once on the server. | `LastHitSettings` |
+| `last-hit.staff-messages` | `true` | The result per tested player to staff with alerts on when a guard dies; boolean. | `LastHitSettings` |
+
 ## `replay`
 
 [Tracing](TRACING.md) and [Viewer](VIEWER.md).

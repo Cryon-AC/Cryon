@@ -15,13 +15,15 @@ final class ProbeCommand {
 
     private FishBaitService fishBaits;
     private VelocityProbe velocityProbe;
+    private LastHitService lastHits;
     /** Per target and probe: when it may be forced again (nanos). Main thread. */
     private final Map<String, Long> probeCooldown = new HashMap<>();
     static final long PROBE_COOLDOWN_SECONDS = 15L;
-    static final List<String> PROBES = Arrays.asList("autofish", "velocity");
+    static final List<String> PROBES = Arrays.asList("autofish", "lasthit", "velocity");
 
     /** The decoy probes {@code /ac probe} can force. */
-    void setDecoys(FishBaitService fish, VelocityProbe velocity) {
+    void setDecoys(FishBaitService fish, VelocityProbe velocity, LastHitService lastHit) {
+        this.lastHits = lastHit;
         this.fishBaits = fish;
         this.velocityProbe = velocity;
     }
@@ -33,8 +35,8 @@ final class ProbeCommand {
     void probe(CommandSender sender, Player target, Session session, String[] args) {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
-            sender.sendMessage(ChatColor.WHITE + "/cryon probe <player> autofish|velocity: autofish [levels|silent|move|"
-                    + "dip|splash|particles|real|pulse [size [ticks]]] = fake bite (silent and move are invisible, the others are tests; pulse without a size tries 0.01-0.12; silent = pulse 0.06 + silent splash), velocity = small hop"
+            sender.sendMessage(ChatColor.WHITE + "/cryon probe <player> autofish|lasthit|velocity: autofish [levels|silent|move|"
+                    + "dip|splash|particles|real|pulse [size [ticks]]] = fake bite (silent and move are invisible, the others are tests; pulse without a size tries 0.01-0.12; silent = pulse 0.06 + silent splash), lasthit = a fake guard in front of the player for 14 s, velocity = small hop"
                     + " (visible, ~0.2 block)");
             return;
         }
@@ -80,6 +82,12 @@ final class ProbeCommand {
                         ? fishBaits.forcePulses(target, session, sender)
                         : fishBaits.force(target, session, sender, variant, Math.max(pulse, 0.0D), ticks);
                 sender.sendMessage(ChatTheme.PREFIX + "AutoFish bait on " + target.getName() + ": " + plan);
+            }
+        } else if (kind.equals("lasthit")) {
+            problem = lastHits == null ? "not ready" : lastHits.probe(target, session, sender);
+            if (problem == null) {
+                sender.sendMessage(ChatTheme.PREFIX + "Last-hit test started on " + target.getName()
+                        + ": it sees a guard in front of it that is about to die (result in 15 s).");
             }
         } else {
             problem = velocityProbe == null ? "not ready" : velocityProbe.force(target, sender);

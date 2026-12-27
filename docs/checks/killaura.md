@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraM
+# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM
 
 Some checks named in the measurements below are gone: [removed.md](removed.md).
 
@@ -14,6 +14,7 @@ only).
 | KillAuraA | an attack sits where a 1.8.9 client never puts one: no arm swing directly before it, after a sprint/sneak change of its own tick, after its tick's flying packet ("post"), or in the middle of a dig | attack | 1 |
 | KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
 | KillAuraE | an attack while an item is in use (sword block, bow, eating, drinking), in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
+| KillAuraL | a hit on a copy of a guard that is hidden straight behind the guard, when the guard is about to die (last-hit trap; only players staff chose) | hit on the copy | 1 |
 | KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing, by a player who turns from one to the next for longer than a hand keeps it up (switch aura) | client tick with attacks | 1 |
 | KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
 
@@ -513,6 +514,38 @@ a release tick fail. A property test casts 200,000 random rays (eyes outside and
 trace (nothing to judge). Traces now record `C02` INTERACT/INTERACT_AT, so the next legit block-hit trace checks it on
 real traffic. Wanted: a legit trace with lots of block-hitting while the crosshair is on the opponent, and AutoBlock
 traces (Vape, Slinky, Drip, Raven/LiquidBounce-style clients) with the "interact" or "packet" modes.
+
+## KillAuraL: the last-hit trap (2026-12-27, experimental)
+
+A KillAura that goes for the weakest player steals the last hit on a guard. A tested player who fights a guard is
+shown a copy of the guard that no other player and no plugin sees. It has a tab line, a ping, armor and the guard's
+skin, moves with the guard, and waits 10 blocks below it. When the guard's next hit may kill it, the copy comes up
+0.4-0.6 blocks straight behind the guard as the player sees it, with a little less health than the guard. A player
+sees and hits the guard; a KillAura that sorts by health turns to the copy. When the guard is dead, staff gets a line per
+tested player: KILLAURA, SUSPICIOUS, CLEAN or NOT TESTED with the reason.
+
+- **Who is tested.** `/cryon lasthit add <player>`, `remove <player>`, `list`, `clear` (kept across restarts in
+  `last-hit-players.txt`), or everyone with `last-hit.players: everyone`. A chosen player gets a copy when it comes within 8
+  blocks of a guard, so the copy is no newcomer to an AntiBot when the fight starts (with `everyone`: when it hits a guard, or
+  is near one in a fight). A guard that dies within 2.5 s of that gives NOT TESTED, not CLEAN. Guards have a permission of `last-hit.guard-permissions`
+  (`cryon.lasthit`; ops do not have it unless given) and are never tested. Nobody is chosen at first.
+- **Proof.** A client attacks what its crosshair meets first. A hit on the copy fails only if, for every place the
+  client can have both players at and every look it can have had, the guard's box is met before the copy's
+  (`LastHitProof`, exact, no margin). A client that turned past the guard and met the copy where it sticks out is never
+  a failure. Two proven hits confirm (weight 2, threshold 2.5, decay 0.05). Alerts only, no ban, no mitigation.
+- **No hit is lost.** A hit on the copy that a normal player can have made goes to the guard; a hit that no client can make
+  is dropped.
+- **Without a guard.** `/cryon probe <player> lasthit` shows the player a guard of its own for 14 s (iron armor, the
+  player's skin, moving from side to side), first healthy, then about to die, and tells the staff member who asked the result.
+  No hit reaches the server.
+
+Code: `LastHitChecks` (where the copy stands, the verdicts), `LastHitPlace`, `LastHitProof`, `DecoyHits`; in the plugin
+`LastHitService` (fights), `LastHitCopy` (packets), `LastHitDummy` (the probe). The trace record `SERVER_DECOY` keeps it,
+so a replay judges the same hits.
+
+Simulated (`LastHitSimulationTest`): legit 0 failures and 0 lost hits in 36,026 clicks on 1.8.9 (341 on the copy) and
+about 14,300 on each of ten releases from 1.9 to 1.21.11; on 1.8.9 a weakest-first aura is confirmed at the first or second
+guard kill, on newer clients it takes more. Requires more testing with real players.
 
 ## Alerts, buffer and confirmation
 

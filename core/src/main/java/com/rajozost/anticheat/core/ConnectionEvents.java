@@ -654,7 +654,7 @@ public interface ConnectionEvents {
     }
 
     /**
-     * A {@code C02} attack on an entity only this client has (recorded by older builds, which showed fake players):
+     * A {@code C02} attack on an entity only this client has ({@link #serverDecoy}, and the fake players of older builds):
      * cancelled and kept from every check, but the client slowed its sprint for it as for any hit
      * ({@code attackTargetEntityWithCurrentItem}), so the movement engine counts it (from 2026-11-29). The packet-order
      * facts count it too: {@code PlayerContext.clientPackets()}, the swing before it, the slot sync before it. Target
@@ -666,6 +666,25 @@ public interface ConnectionEvents {
 
     /** No entity's id. */
     int STAB = Integer.MIN_VALUE;
+
+    /** {@link #serverDecoy}: spawned out of sight below the guard, where it waits. */
+    int DECOY_WAITS = 0;
+    /** {@link #serverDecoy}: as {@link #DECOY_WAITS}, for a test by staff: judged, never reported. */
+    int DECOY_TEST = 1;
+    /** {@link #serverDecoy}: moved up to {@code value} / 32 blocks behind the guard. */
+    int DECOY_BEHIND = 2;
+    /** {@link #serverDecoy}: moved back down (the guard has healed). */
+    int DECOY_BELOW = 3;
+    /** {@link #serverDecoy}: destroyed. */
+    int DECOY_GONE = 4;
+
+    /**
+     * Not a packet: what the platform does with a copy of player {@code realId} that only this client is shown, entity id
+     * {@code decoyId} (KillAuraL, from 2026-12-27). Where the copy stands follows from the client's and the guard's
+     * positions (the check moves it), so a trace needs no more than this.
+     */
+    default void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
+    }
 
     /**
      * {@code S1C EntityMetadata} for the own entity with watcher index 0, the flag byte (2 sneaking, 8 sprinting, 16

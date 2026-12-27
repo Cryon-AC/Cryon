@@ -35,6 +35,7 @@ import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.killaura.LastHitChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -164,6 +165,8 @@ final class CheckRegistry {
         // Judged at the attack; WallService tells it which players and entities the server knows more about.
         session.register(new EntityWallChecks(cfg, sink, session.camera(),
                 obstacles.view(session)));
+        // KillAuraL: judges only while the last-hit trap shows this client a copy (LastHitService).
+        session.register(new LastHitChecks(cfg, sink, obstacles.view(session)));
         session.register(new JumpResetChecks(cfg, sink));
         session.register(new KnockbackDelayChecks(cfg, sink));
         session.register(new KnockbackDisplaceChecks(cfg, sink));
@@ -304,6 +307,7 @@ final class CheckRegistry {
         session.register(new WallChecks(cfg, sink, session.camera()));
         session.register(new EntityWallChecks(cfg, sink, session.camera(),
                 obstacles.view(session)));
+        session.register(new LastHitChecks(cfg, sink, obstacles.view(session)));
         // KnockbackDisplace: A and B where the release aims with the yaw the server knocks back with (up to 1.10),
         // C on every release's mouse; holds counted in the ticks they may span.
         session.register(new KnockbackDisplaceChecks(cfg, sink));

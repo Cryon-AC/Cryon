@@ -39,7 +39,7 @@ final class PickBounds {
     }
 
     /** Whether the client's eye is known now, and that it picks what it hits. */
-    private boolean eyeKnown() {
+    boolean eyeKnown() {
         return self.hasPosition() && owner.pendingTeleports() == 0
                 && !owner.teleportedAfterPick(owner.teleportAnswers()) && !attacker.mayBe(GameModeTracker.SPECTATOR, -1L);
     }

@@ -15,6 +15,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=vialag -Dlive.java17=...  
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=api -Dlive.java=...           # the API for other plugins
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...      # the same on every newer release
@@ -40,6 +41,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.perf.via` | false | perf scenario: that server for 1.8.9 bots too |
 | `live.perf.baseline` | true | perf scenario: `false` skips the plain-Paper run (when profiling the plugin) |
 | `live.lag.seconds` | 60 | lag scenario: play time |
+| `live.lasthit.client` | 47 | lasthit scenario: the players' protocol; 340, 754, 763, 769 join through ViaVersion on `live.java17` |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
 | `live.humans.seconds` | 120 | play time of the `humans`, `via`, `pvp` and `viapvp` scenarios (CI: 100 for the last two) |
 | `live.java17` | the test JVM | Java 17+ for the `via` and `viapvp` scenarios' server (ViaVersion 5) |

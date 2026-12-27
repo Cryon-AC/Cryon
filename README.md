@@ -140,7 +140,9 @@ alias; if another plugin already owns `/ac` on your server, use `/cryon`.
 | `/cryon alts <player>` | Accounts most like this one (client, settings, sensitivity, ping, hashed IP) ([`docs/checks/alts.md`](docs/checks/alts.md)). |
 | `/cryon replays [player\|keep <nr>]` | Automatic replays saved around confirmed flags; `keep` stores one for good. |
 | `/cryon test [on\|off\|list [player]\|zip\|clear]` | Test mode: every flag of every player saves a replay. |
-| `/cryon probe <player> autofish\|velocity` | Forces one decoy probe on a suspect, also with its check off. |
+| `/cryon lasthit [add <player>\|remove <player>\|list\|clear]` | Choose who is tested with the last-hit trap at the next guard kill. |
+| `/cryon lasthit [add <player>\|remove <player>\|list\|clear]` | Chooses who is tested with the last-hit trap (KillAuraL, experimental) at the next guard kill. |
+| `/cryon probe <player> autofish\|lasthit\|velocity` | Forces one decoy probe on a suspect, also with its check off; `lasthit` needs no guard. |
 | `/cryon banwave [run\|cancel <player>\|add <player> [reason]\|clear\|on\|off]` | The ban wave queue ([`docs/checks/punishment.md`](docs/checks/punishment.md)). |
 | `/cryon perf [reset\|detail [seconds]]` | CPU and memory the anticheat uses, in total or per check. |
 | `/cryon margins [reset]` | The closest any legit player came to each limit. |
@@ -153,6 +155,7 @@ alias; if another plugin already owns `/ac` on your server, use `/cryon`.
 | `cryon.admin` | op | All `/cryon` commands. |
 | `cryon.alerts` | op | Receive alerts in chat. |
 | `cryon.bypass` | false | Never auto-banned or set back (hits are still cancelled). |
+| `cryon.lasthit` | false | A guard of the last-hit trap ([KillAuraL](docs/checks/killaura.md)). |
 | `cryon.report` | op | `/cryon report [reason]`: sends the last minutes of one's own trace, pseudonymized ([`docs/REPORT.md`](docs/REPORT.md)). |
 
 ## API
@@ -177,6 +180,7 @@ main sections:
 | `alerts`, `rating` | Alert cooldown in chat; how long a flag counts towards adaptive strictness and auto-replay. |
 | `mitigation` | Server-side hit validation (experimental), hit cancelling, Timer packet dropping, CPS cap. |
 | `anti-esp` | Hides other players' health, effects, gear details and (optionally) names from cheat clients. |
+| `last-hit` | The last-hit trap (KillAuraL): who is tested, who is a guard. |
 | `velocity-probe` | Decoy probe for Velocity. |
 | `kernel-tcp` | Kernel TCP reading for BacktrackH, BlinkG/H and PingSpoofC/D. |
 | `replay`, `history`, `alts` | Automatic replays, flag history and alt tracking storage. |

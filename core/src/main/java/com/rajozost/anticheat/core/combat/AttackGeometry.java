@@ -258,7 +258,7 @@ public final class AttackGeometry {
     }
 
     /**
-     * Fills the eye and pick facts of {@code out} ({@link AttackResult#eyeX} and on), for proofs about a pick from this
+     * Fills the eye, look and pick facts of {@code out} ({@link AttackResult#eyeX} and on), for proofs about a pick from this
      * eye. Returns how many eye heights are possible.
      */
     public int eyeFacts(PickView view, AttackResult out) {
@@ -271,6 +271,12 @@ public final class AttackGeometry {
         out.pickBorder = border;
         out.itemPick = item.active();
         out.lookFormula = looks.formula();
+        out.prevYaw = view.prevYaw;
+        out.prevPitch = view.prevPitch;
+        out.curYaw = view.curYaw;
+        out.curPitch = view.curPitch;
+        out.tickYaw = view.tickYaw;
+        out.tickPitch = view.tickPitch;
         return eyeCount;
     }
 
@@ -292,12 +298,6 @@ public final class AttackGeometry {
         out.reachLimit = reachLimit;
         out.attackerPositionApproximate = !exact(view.exact);
         out.lowResolution = target.lowResolution();
-        out.prevYaw = view.prevYaw;
-        out.prevPitch = view.prevPitch;
-        out.curYaw = view.curYaw;
-        out.curPitch = view.curPitch;
-        out.tickYaw = view.tickYaw;
-        out.tickPitch = view.tickPitch;
 
         // An omitted position puts the eye anywhere within the radius of the reported one: a ball, so the rays are
         // tested against the box grown by that ball (Intersections.rayEntryDistanceRounded), not by a cube.

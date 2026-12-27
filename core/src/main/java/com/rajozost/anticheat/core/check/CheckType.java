@@ -897,8 +897,17 @@ public enum CheckType {
     KILLAURA_J("KillAura", "J", "right-clicked a player with packets a vanilla click cannot send (aura AutoBlock)",
             "Right-click on a player with packets a vanilla click cannot send (aura AutoBlock with interact).",
             Rule.of(2.5D, 0.05D, 0.0D).mitigates()),
-    // KillAuraB and N (caught by the others too), K (fake player behind the view) and L (copy of a guard): deleted
-    // 2026-12-23 (docs/checks/removed.md). The IDs are never reused.
+    // KillAuraB and N (caught by the others too) and K (fake player behind the view): deleted 2026-12-23
+    // (docs/checks/removed.md). The IDs are never reused.
+    /**
+     * Attacked a copy of a guard that only it was shown, where a vanilla client picks the guard (aura choosing its target
+     * from the entity list). Shown only while the server uses the last-hit trap ({@code last-hit} in the config).
+     *
+     * <p>KillAuraL: exact, no margin; the second proven hit is confirmed.
+     */
+    KILLAURA_L("KillAura", "L", "attacked a copy of a guard hidden behind the guard",
+            "Hit a copy of a guard that only this player was shown, hidden behind the real guard (last-hit trap).",
+            Rule.of(2.5D, 0.05D, 0.0D)),
     /**
      * Three different players attacked within 10 ticks, each with its own swing, by turns no hand keeps up (switch
      * aura).

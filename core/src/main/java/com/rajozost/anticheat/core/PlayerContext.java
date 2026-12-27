@@ -407,7 +407,13 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         charge.hidden();
         if (entityId != STAB) {
             clicks.hiddenAttack(entityId);
+            attacks.decoys.onHit(entityId, nanos);
         }
+    }
+
+    @Override
+    public void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
+        listeners.onDecoy(action, decoyId, realId, value, nanos);
     }
 
     /**
@@ -939,7 +945,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverEntityFlags(long nanos, int entityId, int flags) {
-        TrackedPlayer player = entities().get(entityId);
+        TrackedPlayer real = entities().get(entityId);
+        TrackedPlayer player = real != null ? real : decoys().get(entityId);
         if (player != null) {
             player.onFlags(flags, latency.sentSequence());
         }
@@ -1552,6 +1559,14 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     public EntityTracker entities() {
         return world.entities();
+    }
+
+    /**
+     * Players only this client is shown, to see whether it attacks them (KillAuraL's copy of a guard): followed tick for
+     * tick like the real ones, but unknown to every check that reads {@link #entities}.
+     */
+    public EntityTracker decoys() {
+        return world.decoys();
     }
 
     /** Mobs beyond the full model's cap ({@link MobHulls}). */

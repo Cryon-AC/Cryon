@@ -10,8 +10,8 @@ player or replay arguments. `/cryon` commands require `cryon.admin` (default: op
 `cryon.alerts`. The menu, personal alerts and live debug output are in-game only.
 
 Permissions: `cryon.admin`, `cryon.alerts` (default: operators), `cryon.bypass`
-and `cryon.report` (default: operators). The names from before the rename (`anticheat.admin`, `anticheat.alerts`,
-`anticheat.bypass`) still work: each grants its `cryon.*` permission.
+and `cryon.report` (default: operators), and `cryon.lasthit` for the guards of the last-hit trap (default: nobody). The names from before the rename (`anticheat.admin`, `anticheat.alerts`,
+`anticheat.bypass`, `anticheat.lasthit`) still work: each grants its `cryon.*` permission.
 
 | Command | Purpose |
 | --- | --- |
@@ -32,7 +32,8 @@ and `cryon.report` (default: operators). The names from before the rename (`anti
 | `/cryon replays [player]` or `/cryon replays keep <nr>` | List or retain a replay. Alias: `replay`. |
 | `/cryon view <nr>` or `/cryon view trace <nr>` | Generate a staff replay/trace viewer page. |
 | `/cryon test [on\|off\|list [player]\|zip\|clear]` | Manage test capture. `clear` deletes test replay files. |
-| `/cryon probe <player> <autofish\|velocity>` | Force one authorized diagnostic probe; `autofish` accepts a variant. |
+| `/cryon lasthit [add <player>\|remove <player>\|list\|clear]` | Choose who is tested with the [last-hit trap](checks/killaura.md) at the next guard kill. |
+| `/cryon probe <player> <autofish\|lasthit\|velocity>` | Force one authorized diagnostic probe; `autofish` accepts a variant, `lasthit` shows the player a fake guard that is about to die. |
 | `/cryon banwave [run\|cancel <player>\|add <player> [reason]\|clear\|on\|off]` | Manage the ban queue. `run` executes queued bans; `clear` empties the queue. Alias: `bw`. |
 | `/cryon perf [reset\|detail [seconds]]` | Inspect total or per-check performance. |
 | `/cryon margins [reset]` | Inspect measured check margins. Alias: `margin`. |

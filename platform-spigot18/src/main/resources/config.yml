@@ -223,6 +223,24 @@ velocity-probe:
   interval-seconds: 60
   vertical: 0.15
 
+# The last-hit trap (KillAuraL, experimental): a tested player who fights a guard is shown a copy of the guard that nobody
+# else sees. It waits below the ground, and stands hidden straight behind the guard when the next hit may kill the guard.
+# A normal player always hits the guard; a KillAura that goes for the weakest player hits the copy. When the guard is
+# dead, staff gets a line per tested player. Choose who is tested with /cryon lasthit add <player>; try it without a
+# guard with /cryon probe <player> lasthit.
+last-hit:
+  # chosen: only the players staff chose (nobody at first, so the trap does nothing). everyone: all who fight a guard.
+  players: chosen
+  # Guards are the players with one of these permissions. Ops do not have it unless given. Guards are never tested.
+  guard-permissions:
+    - cryon.lasthit
+  # The copy comes up at this health of the guard (4 = 2 hearts), or sooner if a hit in the fight did more than this.
+  low-health: 4.0
+  # Copies shown at once on the whole server.
+  max-copies: 32
+  # The result per tested player to staff with alerts on when a guard dies.
+  staff-messages: true
+
 # Auto-replay: every player's packets are kept in a small rolling buffer; a confirmed violation from a player whose
 # cheat rating is at least min-rating saves before-seconds (up to 1.5 times as much) before and after-seconds after it
 # as a normal trace in plugins/Cryon/replays/ (<nr>_<player>-<time>-<checks>.actrace). List them with
@@ -426,4 +444,4 @@ migrations:
   cancel-hits-on: true
   anti-esp-names-on: true
   merged-checks: true
-  retired-defaults: 99
+  retired-defaults: 100

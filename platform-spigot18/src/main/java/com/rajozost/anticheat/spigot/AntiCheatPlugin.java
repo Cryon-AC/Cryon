@@ -49,6 +49,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private StatusPingProbe statusProbe;
     private PacketListenerCommon statusListener;
     private VelocityProbe velocityProbe;
+    private LastHitService lastHits;
     private MarginService margins;
     private TelemetryService telemetry;
     /** The engine for this server, and why there is none: then nothing is loaded and nothing starts. */
@@ -220,6 +221,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 : "main thread + " + walls.drainThreads() + " worker threads"));
         velocityProbe = new VelocityProbe(this, sessions, checks);
         velocityProbe.start();
+        lastHits = new LastHitService(this, sessions, checks);
+        lastHits.start();
         tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();
         versions.logSetup();
@@ -245,7 +248,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         margins.start();
         diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, margins);
         diagnostics.net().setTcpProbe(tcpProbe);
-        diagnostics.probes().setDecoys(fishBaits, velocityProbe);
+        diagnostics.probes().setDecoys(fishBaits, velocityProbe, lastHits);
+        diagnostics.lastHit().setService(lastHits);
         diagnostics.net().setStatusProbe(statusProbe);
         // Telemetry (A3) counts every session from the first join; the uploader (A2) sends finished files to GitHub.
         if (getConfig().getBoolean("telemetry.enabled", true)) {
@@ -488,6 +492,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (mainTick != null) {
             mainTick.stop();
+        }
+        if (lastHits != null) {
+            lastHits.stop();
         }
         if (walls != null) {
             walls.stop();

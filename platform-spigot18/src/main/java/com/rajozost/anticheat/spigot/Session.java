@@ -534,6 +534,26 @@ public final class Session {
     }
 
     /** Reach/Hitbox of a 1.9+ client ({@link #modernCombat()}). */
+    /** The copy of a guard this client is or was last shown (KillAuraL): late hits on it still arrive. */
+    private volatile LastHitCopy lastHitCopy;
+    private volatile LastHitDummy lastHitDummy;
+
+    LastHitCopy lastHitCopy() {
+        return lastHitCopy;
+    }
+
+    void setLastHitCopy(LastHitCopy copy) {
+        lastHitCopy = copy;
+    }
+
+    LastHitDummy lastHitDummy() {
+        return lastHitDummy;
+    }
+
+    void setLastHitDummy(LastHitDummy dummy) {
+        lastHitDummy = dummy;
+    }
+
     private volatile CombatChecks modernCombat;
 
     /** Reach/Hitbox judging this client as 1.9+: attached for one, or waiting for the proxy to name it one. */

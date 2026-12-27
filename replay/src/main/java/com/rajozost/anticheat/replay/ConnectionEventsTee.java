@@ -515,6 +515,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
+        first.serverDecoy(nanos, action, decoyId, realId, value);
+        second.serverDecoy(nanos, action, decoyId, realId, value);
+    }
+
+    @Override
     public void serverSlotKnockback(long nanos, int slot) {
         first.serverSlotKnockback(nanos, slot);
         second.serverSlotKnockback(nanos, slot);

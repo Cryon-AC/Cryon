@@ -114,6 +114,8 @@ public final class ModernBot extends Bot {
     /** Teleport ids in arrival order, confirmed as the bot answers each teleport. */
     private final java.util.concurrent.ConcurrentLinkedQueue<Integer> teleportIds =
             new java.util.concurrent.ConcurrentLinkedQueue<>();
+    /** 1.21.4: the entity type of a player, once one is seen. Network thread. */
+    private int playerType = -1;
     private boolean loadedSent;
     private int chunkBatches;
     // LocalPlayer.sendPosition state
@@ -228,13 +230,15 @@ public final class ModernBot extends Bot {
             case ADD_PLAYER: {
                 int eid = b.readVarInt();
                 UUID uuid = b.readUuid();
-                if (v21) {
-                    b.readVarInt(); // entity type; players are the offline UUIDs (version 3)
+                // The first player it sees has an offline UUID (version 3) and tells the type of the others.
+                int type = v21 ? b.readVarInt() : 0;
+                if (v21 && uuid.version() == 3) {
+                    playerType = type;
                 }
                 double x = b.readDouble();
                 double y = b.readDouble();
                 double z = b.readDouble();
-                if (!v21 || uuid.version() == 3) {
+                if (!v21 || type == playerType) {
                     spawn(eid, uuid, x, y, z);
                 }
                 break;
@@ -448,10 +452,17 @@ public final class ModernBot extends Bot {
     /** 1.21.4's attack speed in the attribute registry (logged per run in {@link #attributeBases}). */
     static final int ATTACK_SPEED_ID = 4;
 
-    /** Entity metadata: only the flags (index 0, a byte): the server's sprint flag, other players' sneak flag. */
+    /**
+     * Entity metadata, its first entry: the flags (index 0, a byte), the server's sprint flag and other players' sneak
+     * flag, or the health (1.12.2 index 7, 1.16.5 index 8, 1.17+ index 9; a float is type 2, from 1.19.3 type 3).
+     */
     private void metadata(Buf in) {
         int eid = in.readVarInt();
         int index = in.readUnsignedByte();
+        if (index == (protocol == V1_12_2 ? 7 : pongs ? 9 : 8) && in.readVarInt() == (protocol >= 761 ? 3 : 2)) {
+            deliver(0x1C, new Buf().writeVarInt(eid).writeByte(3 << 5 | 6).writeFloat(in.readFloat()).writeByte(0x7F));
+            return;
+        }
         if (index != 0) {
             return;
         }

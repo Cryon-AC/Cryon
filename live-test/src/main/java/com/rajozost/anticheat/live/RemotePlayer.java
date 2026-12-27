@@ -3,6 +3,8 @@ package com.rajozost.anticheat.live;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 
+import java.util.Map;
+
 /**
  * Another player as the client shows it. 1.8.9 ({@code EntityOtherPlayerMP}): the server position in 1/32 blocks, and a
  * shown position that moves a third, a half, then all of the way to the newest target, one step per client tick
@@ -30,6 +32,12 @@ public final class RemotePlayer {
     private double targetZ;
     private int increments;
     private boolean crouching;
+    /** Client ticks since it appeared. */
+    public int age;
+    /** As its metadata says. */
+    public float health = 20.0F;
+    /** The tab list's when it appeared, or -1. */
+    int ping = -1;
 
     RemotePlayer(int entityId, int protocol, int sx, int sy, int sz) {
         this.protocol = protocol;
@@ -94,13 +102,25 @@ public final class RemotePlayer {
     }
 
     /**
-     * S1C's flags, -1 without: from 1.14 ViaVersion puts the crouching pose in the packet that sets the sneak flag, and
+     * S0C's and S1C's entries (health, flags): from 1.14 ViaVersion puts the crouching pose in the packet that sets the sneak flag, and
      * the pose has a 1.5-high box.
      */
-    void flags(int flags) {
-        if (flags >= 0) {
+    void metadata(Map<Integer, Object> entries) {
+        if (entries.get(6) instanceof Float) {
+            health = (Float) entries.get(6);
+        }
+        if (entries.get(0) instanceof Byte) {
+            int flags = (Byte) entries.get(0);
             crouching = protocol >= Protocols.V1_14 && (flags & 0x02) != 0;
         }
+    }
+
+    /**
+     * Whether an aura's AntiBot takes it for a real player: two seconds old, an entity id a server hands out, a tab-list
+     * entry with a ping, armor, and a move on the ground.
+     */
+    public boolean looksReal() {
+        return age >= 40 && entityId >= 0 && entityId < 1_000_000_000 && name != null && ping > 0 && armored && walked;
     }
 
     double height() {
@@ -116,6 +136,7 @@ public final class RemotePlayer {
 
     /** {@code EntityOtherPlayerMP.onLivingUpdate} (P3). */
     void tick() {
+        age++;
         if (increments == 3 && protocol >= Protocols.V1_20_2) {
             // Mth.lerp(1.0 / 3, x, target): only this step rounds differently.
             double third = 1.0D / 3.0D;

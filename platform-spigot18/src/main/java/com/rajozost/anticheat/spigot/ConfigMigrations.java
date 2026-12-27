@@ -102,7 +102,7 @@ final class ConfigMigrations {
             {CheckType.BACKTRACK_E, "mitigate", true},
             {CheckType.REACH_C, "mitigate", true},
             {"KillAuraK", "mitigate", true},
-            {"KillAuraL", "mitigate", true},
+            {CheckType.KILLAURA_L, "mitigate", true},
             // KillAuraG 2026-12-20 (review): a return within 5 degrees fails (closest legit return 11.6).
             {CheckType.KILLAURA_G, "margin", 2.0D},
             // Margin audit 2026-12-20: B like A at the vanilla 0.6; HitSelectA
@@ -169,6 +169,8 @@ final class ConfigMigrations {
             {CheckType.CLIENT_E, "alerts", true},
             // 2026-12-26: the hold is measured to the last tick before the answer, without the frame it waited for.
             {CheckType.PINGSPOOF_D, "margin", 100.0D},
+            // Built anew 2026-12-27: on, but it does nothing until staff chooses a player (last-hit.players).
+            {CheckType.KILLAURA_L, "enabled", false},
     };
 
     private ConfigMigrations() {

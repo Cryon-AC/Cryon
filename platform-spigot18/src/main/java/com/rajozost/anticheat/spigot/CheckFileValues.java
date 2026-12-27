@@ -46,13 +46,13 @@ final class CheckFileValues {
             "AutoPotA", "AutoRespawnA", "BlinkA", "BlinkC", "CriticalsA", "CriticalsB",
             "CriticalsE", "FakeLagB", "FastBowA", "FastEatA", "FastLadderA", "FlyA", "FlyB",
             "HitboxC", "KeepSprint", "KeepSprintA", "KeepSprintB", "KillAuraB", "KillAuraF", "KillAuraK",
-            "KillAuraL", "KillAuraN", "KnockbackDelayA",
+            "KillAuraN", "KnockbackDelayA",
             "KnockbackDisplaceA", "LagScoreA", "NoSlow", "NoSlowA", "NoSlowB", "RegenA", "ScaffoldG", "ShiftA",
             "SpeedA", "SpeedB", "SpeedC", "SprintA", "SprintB", "SprintC", "StepA", "StepB", "TimerC", "TowerA",
             "VelocityA", "VelocityB",
             "VelocityC", "VelocityD", "VelocityF", "VelocityH", "VelocityJ", "WTapC"};
 
-    /** Settings of features that no longer exist (the guard clone, the proxy plugin, the Discord webhook). */
+    /** Settings of features that no longer exist (the first last-hit trap, the proxy plugin, the Discord webhook). */
     static final String[] REMOVED_SETTINGS = {"guard-clone", "blinkg-proxy", "discord", "alts.discord",
             "mitigation.setback-newer-clients", "checks.Backtrack.rules.G"};
 
