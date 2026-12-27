@@ -632,7 +632,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             attacks.held.onAnswer(latency.lastRttNanos(), nanos, !skipsTicks());
             listeners.onTransactionAck(latency.ackedSequence(), latency.lastRttNanos(), nanos);
         }
-        long later = latency.ignoredKeepAlive();
+        long later = latency.keepAlives().ignored();
         if (later > 0) {
             listeners.onIgnoredKeepAlive(later, nanos);
         }
@@ -668,7 +668,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientKeepAlive(long nanos, long id) {
         attacks.held.onUplinkPacket(nanos);
-        long rtt = latency.onKeepAliveAck(id, nanos);
+        long rtt = latency.keepAlives().onAnswer(id, nanos);
         if (rtt >= 0) {
             listeners.onKeepAliveAck(rtt, nanos);
         } else {
@@ -717,7 +717,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverKeepAlive(long nanos, long id) {
-        latency.onKeepAliveSent(id, nanos);
+        latency.keepAlives().onSent(id, nanos);
     }
 
     @Override

@@ -70,7 +70,7 @@ final class SlowTicks {
     private long beforeFrame = Long.MAX_VALUE;
     private final MinWindow lowest = new MinWindow(WINDOW_NANOS);
     /** Clients that skip idle ticks: how much later than the clock it proves a tick arrives, lowest over 8 s. */
-    private final MinWindow lags = new MinWindow(AnswerFrames.WINDOW_NANOS);
+    private final MinWindow lags = new MinWindow(FrameLengths.WINDOW_NANOS);
     long maxSlow = Long.MIN_VALUE;
 
     SlowTicks(SubCheck rule, TickLength length) {
@@ -80,7 +80,7 @@ final class SlowTicks {
 
     void restart() {
         lowest.restart(WINDOW_NANOS);
-        lags.restart(length.scaled(AnswerFrames.WINDOW_NANOS));
+        lags.restart(length.scaled(FrameLengths.WINDOW_NANOS));
     }
 
     void start(int protocol, long nanos, long clock) {
@@ -116,7 +116,7 @@ final class SlowTicks {
         if (Protocols.newerThan18(player.protocol())) {
             lags.add(nanos, nanos - clock);
         }
-        boolean sameFrame = gap <= AnswerFrames.SAME_FRAME_NANOS && clock == seenClock;
+        boolean sameFrame = gap <= FrameLengths.SAME_FRAME_NANOS && clock == seenClock;
         seenClock = clock;
         long answered = seenAnswer;
         seenAnswer = player.latency().ackedSequence();
@@ -185,7 +185,7 @@ final class SlowTicks {
 
     private long credit(long gap, long returned, long progress, long waited) {
         long most = length.scaled(CREDIT_NANOS);
-        if (gap > AnswerFrames.SAME_FRAME_NANOS) {
+        if (gap > FrameLengths.SAME_FRAME_NANOS) {
             long credit = Math.min(gap, most);
             // The last tick was late on the way, so the client stood still longer than between the two arrivals: the
             // limit holds for both together. What it kept back before the last tick is proven to be the way's now.

@@ -82,7 +82,7 @@ public interface PlayerEvents {
 
         /**
          * A keep-alive is still unanswered although the client answered {@code later} transactions written after it
-         * (see {@link LatencyTracker#ignoredKeepAlive()}).
+         * (see {@link com.rajozost.anticheat.core.latency.KeepAlives#ignored}).
          */
         default void onIgnoredKeepAlive(PlayerContext player, long later, long nanos) {
         }

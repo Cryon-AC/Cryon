@@ -88,19 +88,19 @@ class LatencyTrackerWrapTest {
         long[] ids = {Long.MIN_VALUE, -1L, 0L, Long.MAX_VALUE};
         long now = 0L;
         for (long id : ids) {
-            tracker.onKeepAliveSent(id, now += TICK);
+            tracker.keepAlives().onSent(id, now += TICK);
         }
-        assertEquals(TICK, tracker.onKeepAliveAck(Long.MIN_VALUE, now - 2 * TICK));
-        assertEquals(0L, tracker.onKeepAliveAck(Long.MAX_VALUE, now), "skipping ahead drops the older ones");
-        assertTrue(tracker.keepAliveIdsReliable());
-        assertTrue(tracker.onKeepAliveAck(-1L, now) < 0, "already passed: unknown");
+        assertEquals(TICK, tracker.keepAlives().onAnswer(Long.MIN_VALUE, now - 2 * TICK));
+        assertEquals(0L, tracker.keepAlives().onAnswer(Long.MAX_VALUE, now), "skipping ahead drops the older ones");
+        assertTrue(tracker.keepAlives().idsReliable());
+        assertTrue(tracker.keepAlives().onAnswer(-1L, now) < 0, "already passed: unknown");
 
         // Far more unanswered keep-alives than the ring holds: the oldest are forgotten, ids are no longer trusted.
         for (int i = 0; i < 10_000; i++) {
-            tracker.onKeepAliveSent(i, now += TICK);
+            tracker.keepAlives().onSent(i, now += TICK);
         }
-        assertFalse(tracker.keepAliveIdsReliable());
-        assertTrue(tracker.onKeepAliveAck(0L, now) < 0, "the oldest was dropped");
-        assertEquals(TICK, tracker.onKeepAliveAck(9_999L, now + TICK));
+        assertFalse(tracker.keepAlives().idsReliable());
+        assertTrue(tracker.keepAlives().onAnswer(0L, now) < 0, "the oldest was dropped");
+        assertEquals(TICK, tracker.keepAlives().onAnswer(9_999L, now + TICK));
     }
 }

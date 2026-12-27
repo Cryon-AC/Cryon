@@ -2,7 +2,7 @@
 
 Both checks run once per client tick (`PlayerContext.TickListener`). In `core/.../check/timer/`: `TimerChecks` is the
 wiring, `FastTicks` TimerA, `SlowTicks` with `TimerDip` (what a vanilla timer loses after a freeze, by
-`core/latency/FreezeDip`) TimerB, `AnswerFrames` the client's frames, `ExtraTicks` packets that tick the player without
+`core/latency/FreezeDip`) TimerB, `FrameLengths` the client's frames, `ExtraTicks` packets that tick the player without
 being a tick. A 1.8.9 client on foot or riding sends exactly one flying packet per tick (client reference M1); the
 immediate `C06` answer to a server teleport is not a tick (M4) and never reaches the checks, because `PlayerContext`
 does not raise a tick for it. 1.9+ clients skip idle ticks; they have their own sections below.
@@ -308,7 +308,7 @@ external review measured the full one as needed for 30 s after a freeze). None c
 
 Adaptive strictness (`adaptive.md`) tightens TimerA's margin to 15 ms for a player other checks flag, a value measured on
 traces of high frame rates. A tick waits for the client's next frame, so that fails honest slow clients on a short line.
-Since 2026-12-22 the margin never goes under the client's own frame (`AnswerFrames.floor`: the highest frame
+Since 2026-12-22 the margin never goes under the client's own frame (`FrameLengths.floor`: the highest frame
 interval of the last 8 s + 10 ms for frame jitter, at most the 50 ms tick). The configured 50 ms is unaffected.
 The live test's legit PvP bots (12-144 fps, `docs/LIVE-TEST.md`), failed / confirmed:
 
@@ -541,7 +541,7 @@ What they found, all false flags but the last:
 - **Jumps in step with the frames (TimerB, the same clients).** Such a client is judged in stretches of proven ticks. A
   stretch may begin with a tick that ran at once and end with one that waited for its frame, and at an exact frame rate
   (vertical sync, a frame limit) every jump does so alike: 12 ticks are 18 frames at 30 fps. The balance rose with each
-  one, until a player who only jumped was confirmed. A frame (`AnswerFrames.floor`) is taken off each stretch's gain
+  one, until a player who only jumped was confirmed. A frame (`FrameLengths.floor`) is taken off each stretch's gain
   now, and at 20 fps or less the stretch's last frame does not count at all: the client may have landed in the frame's
   first tick and stood still in the others, which send nothing.
 - **Death and world changes (TimerB).** A dead client's body ticks 20 times more and then sends nothing until the `S07`

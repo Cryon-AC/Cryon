@@ -113,8 +113,8 @@ final class AlertText {
                 .append(v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms");
         LatencyTracker lat = f.latency;
         LinkQuality.State link = f.link;
-        if (lat != null && lat.smoothedRttNanos() >= 0) {
-            m.append(" \u00b1").append(Math.round(lat.jitterNanos() / 1e6));
+        if (lat != null && lat.smoothed().nanos() >= 0) {
+            m.append(" \u00b1").append(Math.round(lat.smoothed().jitterNanos() / 1e6));
         }
         long normal = session == null || !LAG_FAMILIES.contains(v.check.family()) ? -1L : session.normalPingMillis();
         if (normal >= 0) {
@@ -123,7 +123,7 @@ final class AlertText {
         if (link != null && link != LinkQuality.State.STABLE) {
             m.append(link == LinkQuality.State.LAGGING ? ChatColor.RED : ChatColor.YELLOW).append(' ')
                     .append(link.label);
-            double spikes = lat.recentSpikes(now);
+            double spikes = lat.smoothed().recentSpikes(now);
             if (spikes >= 0.5D) {
                 m.append(String.format(Locale.ROOT, " (%.0f spikes)", spikes));
             }
