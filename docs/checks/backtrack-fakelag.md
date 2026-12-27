@@ -1345,8 +1345,8 @@ a client that handled every transaction on time puts them) with this proof, and:
 - the silence went on 30 ms after the sample: what has reached the kernel may not have been read yet;
 - the player's own machine acknowledges (`SocketAcks.direct`, "A machine in between" in `pingspoof.md`): behind another one a
   packet lost on the player's part of the line is a silence like this, and the kernel sees nothing wait. Until 2026-12-27
-  the game's round trip could be 40 ms over the kernel's, and honest bots behind a proxy failed (93 times in 31 bot-minutes
-  on a live server, now 0);
+  the game's round trip could be 40 ms over the kernel's, and honest bots behind a proxy failed (on a live server all 31 in
+  a minute, 130 times, now 0);
 - not on 1.7: its socket keeps what comes after a lost packet, so the kernel sees nothing wait.
 
 It is judged after BlinkB, E and F, one failure per silence. It alerts and logs only; `mitigate: true` sets the player back.
