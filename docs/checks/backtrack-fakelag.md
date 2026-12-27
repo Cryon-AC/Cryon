@@ -1352,8 +1352,8 @@ It is judged after BlinkB, E and F, one failure per silence. It alerts and logs 
 **Limits.** Linux and the player's own connection.
 
 **Measured.** Requires more testing. 0 failures in the same simulated legit sessions as BacktrackH, and on a line with
-bursts, 3 % loss, 60 ms jitter, freezes and tab-out at once. Blinks of 250-400 ms every 2-3 s are caught in every session,
-at 3 % loss too.
+bursts, 3 % loss, 60 ms jitter, freezes and tab-out at once. Blinks of 400 ms are caught at 20, 70 and 150 ms ping, at 3 %
+loss too (`KernelLagSimulationTest`).
 
 ## Lag audit (2026-11-18)
 
