@@ -670,6 +670,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         attacks.held.onUplinkPacket(nanos);
         long rtt = latency.keepAlives().onAnswer(id, nanos);
         if (rtt >= 0) {
+            socket.onKeepAlive(nanos, rtt);
             listeners.onKeepAliveAck(rtt, nanos);
         } else {
             listeners.onUnknownKeepAlive(id, nanos);

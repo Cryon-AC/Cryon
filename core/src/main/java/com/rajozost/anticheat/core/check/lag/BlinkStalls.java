@@ -53,11 +53,6 @@ final class BlinkStalls {
      * jitter, and what has reached the kernel may not have been read yet.
      */
     static final int SETTLED_MS = 30;
-    /**
-     * BlinkH: the most the game's round trip may exceed the kernel's (PingSpoofC's margin). Beyond it the connection ends
-     * in another machine, such as a satellite line's accelerator, and silence may be the line behind that one.
-     */
-    static final int MAX_BEYOND_MS = 40;
     static final int LONG_SILENCE_MS = 2000;
     static final int LONG_SILENCE_ANSWERS = 8;
     /**
@@ -234,9 +229,8 @@ final class BlinkStalls {
             return;
         }
         unordered = false;
-        long roundTrip = player.socket().roundTripNanos();
-        if (roundTrip >= 0L && stall.floor - roundTrip <= MAX_BEYOND_MS * MS
-                && player.socket().inOrder(stall.start, stall.end)) {
+        // If another machine acknowledges for the player, a packet lost behind it is a silence like this one.
+        if (player.socket().direct() && player.socket().inOrder(stall.start, stall.end)) {
             long stalled = stall.length();
             series.fail(player, machine, stalled, String.format("%.0fms without ticks while the player's machine still"
                             + " received packets (%.0fms into it), then %d ticks at once with %d of %d transactions"

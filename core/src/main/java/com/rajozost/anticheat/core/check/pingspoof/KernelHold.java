@@ -37,7 +37,7 @@ public final class KernelHold {
         }
         // A game that froze runs no tick before it answers, and an outbound hold is BlinkB-F's and FakeLagA's.
         long hold = player.socket().unreadNanos(sequence);
-        if (hold == Stamps.NEVER || player.latency().hasOverflowed()) {
+        if (hold == Stamps.NEVER || player.socket().relayed() || player.latency().hasOverflowed()) {
             return;
         }
         judged++;

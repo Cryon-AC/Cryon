@@ -7,7 +7,6 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.SocketAcks;
-import com.rajozost.anticheat.core.util.MinWindow;
 import com.rajozost.anticheat.core.util.Stamps;
 
 /**
@@ -26,20 +25,14 @@ final class UnreadPackets {
     static final int MIN_HELD_MS = 500;
     /** Above this floor the uplink has a queue that never empties, and nobody knows how long: not judged. */
     static final int MAX_FLOOR_MS = 400;
-    /** The game's fastest round trip is at most a frame at 50 fps above the kernel's, or a relay acknowledged. */
-    static final int RELAY_MS = 20;
     /** Of a longer silence only this much counts: behind a relay an outage of both ways ends with all its ticks at once. */
     private static final long SILENCE_NANOS = 250 * MS;
-    /** Both fastest round trips are from this long ({@link LatencyTracker#floorNanos}). */
-    private static final long FLOOR_NANOS = 30 * LagLine.SECOND;
     /** Two holds within 12 s confirm. */
     private static final double WEIGHT = 1.5D;
 
     private final SubCheck check;
     private final LagLine line;
     private final BlinkSeries series;
-    /** The kernel's round trips to the client's machine. */
-    private final MinWindow kernel = new MinWindow(FLOOR_NANOS);
     /** The oldest unanswered transaction when the client's machine was first known to have it (or -1), and when. */
     private long received = -1L;
     private long receivedNanos;
@@ -58,19 +51,14 @@ final class UnreadPackets {
     /** {@code nanos}: when the sample of the player's socket reached this thread. */
     void onSample(PlayerContext player, long nanos) {
         SocketAcks socket = player.socket();
-        long roundTrip = socket.rttNanos();
-        if (roundTrip >= 0) {
-            kernel.add(nanos, roundTrip);
-        }
         LatencyTracker latency = player.latency();
         long oldest = latency.oldestPendingSequence();
-        if (oldest < 0 || oldest == received || socket.receivedNanos(oldest) == Stamps.NEVER) {
+        if (oldest < 0 || oldest == received || socket.relayed() || socket.receivedNanos(oldest) == Stamps.NEVER) {
             return;
         }
         long floor = latency.floorNanos(nanos);
-        boolean near = roundTrip >= 0 && floor >= 0 && floor <= MAX_FLOOR_MS * MS
-                && floor - kernel.min(nanos) <= RELAY_MS * MS;
-        if (near || socket.allAcknowledged() && LagLine.judged(floor)) {
+        if (socket.direct() && floor >= 0 && floor <= MAX_FLOOR_MS * MS
+                || socket.allAcknowledged() && LagLine.judged(floor)) {
             received = oldest;
             receivedNanos = nanos;
             silent = 0L;

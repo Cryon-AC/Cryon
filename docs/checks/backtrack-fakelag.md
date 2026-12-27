@@ -1275,9 +1275,9 @@ One failure per hold, of weight 1.5: two within 12 s confirm. By default it only
 the player's hits while a proven hold lasts (it aims at a world it stopped updating), and a confirmed violation cancels
 hits like the combat checks. No setback: Blink In does not move the player.
 
-**Who is judged.** Floors up to 400 ms where the game's fastest round trip of the last 30 s is at most 20 ms above the
-kernel's (`SocketAcks.rttNanos`): if a machine in between acknowledges for the client, it is nearer than the game. At a
-floor of 80 ms or less an empty send queue is enough, as before.
+**Who is judged.** Floors up to 400 ms where the player's own machine acknowledges (`SocketAcks.direct`, "A machine in
+between" in `pingspoof.md`). While the kernel's round trip is not known, an empty send queue at a floor of 80 ms or less is
+enough, as before.
 
 **Direct connections.** A proxy (BungeeCord, Velocity, TCPShield) acknowledges for the client, so the server's own
 queue says nothing about the client there. The platform does not read its own table when `settings.bungeecord` is
@@ -1302,8 +1302,8 @@ On those real connections no transaction counted as received before it was (54,0
 are in `BlinkInSimulationTest`, single cases in `LagChecksTest`, and `LiveBlinkInTest` plays a Blink In and two honest bots
 on a real server. A trace of a real cheat at ordinary ping is missing.
 
-Known false-positive risks: a machine that ends the TCP connection near the player, unseen by the rules above, when only
-the way down behind it stops; a client whose network thread is stuck for half a second while the game runs (not seen).
+Known false-positive risks: a machine that ends the TCP connection within about 10 ms of the player, when only the way
+down behind it stops; a client whose network thread is stuck for half a second while the game runs (not seen).
 
 ## BacktrackH: ticks without packets the machine had (2026-12-26)
 
@@ -1322,7 +1322,7 @@ has them all the time. Only time in which a hold would be seen counts. It alerts
 **Limits.** Linux and the player's own connection. `margin` (25 ms) is for a computer that needs 50-60 ms for a frame with
 a tick: it runs one tick in some frames and two in others, and those alone in theirs, which show its clock, are all late by
 up to a tick's work (without it, up to 29 failures in two sessions). A 1.7 client gathers small packets in its socket for a
-round trip, which is allowed for.
+round trip, which is allowed for. So is the way from a machine in between to the game (`pingspoof.md`).
 
 **Measured.** Requires more testing. In the network simulator 0 failures in 3,800 legit sessions of two minutes at 20, 70
 and 150 ms ping (loss, jitter, Wi-Fi, a stream or an upload that fills the line, 10-200 fps, ticks of up to 70 ms, 1.7 and
@@ -1343,8 +1343,10 @@ packet waited behind a lost one from the start of the silence to its burst (`Soc
 **Rule** (`BlinkStalls.heldByMachine`). BlinkB's conditions (the burst brings the whole silence, the answers in it are where
 a client that handled every transaction on time puts them) with this proof, and:
 - the silence went on 30 ms after the sample: what has reached the kernel may not have been read yet;
-- the game's round trip is at most 40 ms over the kernel's. Farther apart, another machine acknowledges for the player (the
-  accelerator of a satellite line), and the silence may be the line behind it;
+- the player's own machine acknowledges (`SocketAcks.direct`, "A machine in between" in `pingspoof.md`): behind another one a
+  packet lost on the player's part of the line is a silence like this, and the kernel sees nothing wait. Until 2026-12-27
+  the game's round trip could be 40 ms over the kernel's, and honest bots behind a proxy failed (93 times in 31 bot-minutes
+  on a live server, now 0);
 - not on 1.7: its socket keeps what comes after a lost packet, so the kernel sees nothing wait.
 
 It is judged after BlinkB, E and F, one failure per silence. It alerts and logs only; `mitigate: true` sets the player back.
