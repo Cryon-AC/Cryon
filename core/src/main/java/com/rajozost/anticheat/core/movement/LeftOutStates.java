@@ -58,14 +58,14 @@ final class LeftOutStates {
 
     /**
      * Whether an input need not be played for the other states: a jump off the ground leaves it, and the client says it
-     * is on it. Also looks once whether walls can keep a pressed key near.
+     * is on it; not where a block may be water or none, in which the key swims. Also looks once whether walls can keep a pressed key near.
      */
     boolean skips(BlockStates w, PlayerPhysics start, ClientTick t, int jump) {
         if (!open || !explained || count == 0) {
             return false;
         }
         boolean rests = start.onGround && t.onGround && !start.inWeb && !start.inWater && !start.inLava
-                && !start.onLadder;
+                && !start.onLadder && dig.touched == 0;
         if (sides == 0) {
             sides = rests && !t.sneaking && ends[0].y == start.y
                     && start.walls.sweepFree(w, client.sentX, start.y, client.sentZ, 2.0D * client.omit + ROUNDING) ? 1 : -1;
