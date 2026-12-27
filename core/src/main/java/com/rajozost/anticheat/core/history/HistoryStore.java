@@ -87,7 +87,7 @@ public final class HistoryStore {
     }
 
     /**
-     * As above, with a note put before the evidence (severity, connection, rating: what staff need to read it) and the
+     * As above, with a note put before the evidence (severity, connection: what staff need to read it) and the
      * cheat rating in percent after this flag (-1 if unknown). Flags of the same {@code kind} (what staff read them as) in
      * one fight share an entry; null for an entry of its own.
      */

@@ -78,7 +78,9 @@ class AdaptiveStrictnessTest {
     void longCleanHistoryStartsLater() {
         CheatRating r = new CheatRating();
         flags(r, CheckType.REACH_A, 2);
-        double without = r.withoutEach(2 * S, HALF_LIFE, new double[CheatRating.families()]);
+        double[] out = new double[CheatRating.families()];
+        r.withoutEach(2 * S, HALF_LIFE, out);
+        double without = out[CheatRating.family(CheckType.TIMER_A)];
         assertTrue(without > 0.25D && without < 0.40D, "rating " + without);
         AdaptiveStrictness fresh = strictness(StrictnessSettings.DEFAULTS);
         fresh.update(r, 2 * S, HALF_LIFE);

@@ -25,7 +25,6 @@ class CheatRatingTest {
         CheatRating r = new CheatRating();
         int p = flags(r, CheckType.REACH_A, 200, Severity.HIGH, 1.0D, 0);
         assertEquals(75, p);
-        assertTrue(r.breakdown(200 * S, HALF_LIFE).startsWith("Reach "));
     }
 
     @Test
@@ -53,7 +52,6 @@ class CheatRatingTest {
         flags(r, CheckType.BADPACKETS_F, 300, Severity.HIGH, 1.0D, 0);
         int p = flags(r, CheckType.PREDICTION_A, 300, Severity.HIGH, 1.0D, 0);
         assertTrue(p <= 50, "rating " + p);
-        assertTrue(r.breakdown(300 * S, HALF_LIFE).contains("[test]"));
     }
 
     @Test
@@ -80,7 +78,6 @@ class CheatRatingTest {
         int p = r.record(CheckType.TIMER_A, false,
                 CheckProfile.flagTrust(CheckType.TIMER_A, Severity.BORDER, false, 1.0D), 0, HALF_LIFE);
         assertTrue(p < 5, "rating " + p);
-        assertEquals("clean", CheatRating.verdict(p));
     }
 
     @Test
@@ -94,19 +91,9 @@ class CheatRatingTest {
     void ratingHalvesEvidenceOverTime() {
         CheatRating r = new CheatRating();
         int p = flags(r, CheckType.REACH_A, 5, Severity.HIGH, 1.0D, 0);
-        int later = r.percent(10 * HALF_LIFE, HALF_LIFE);
+        int later = r.record(CheckType.REACH_A, false, 0.0D, 10 * HALF_LIFE, HALF_LIFE);
         assertTrue(later < p / 10, p + " -> " + later);
         assertTrue(r.negligible(40 * HALF_LIFE, HALF_LIFE));
-    }
-
-    @Test
-    void risenTierOncePerTier() {
-        CheatRating r = new CheatRating();
-        assertEquals(50, r.risenTier(55));
-        assertEquals(0, r.risenTier(60));
-        assertEquals(95, r.risenTier(97));
-        assertEquals(0, r.risenTier(40));
-        assertEquals(50, r.risenTier(51));
     }
 
     @Test
@@ -185,12 +172,12 @@ class CheatRatingTest {
         flags(r, CheckType.REACH_A, 20, Severity.HIGH, 1.0D, 0);
         flags(r, CheckType.KILLAURA_A, 20, Severity.HIGH, 1.0D, 20 * S);
         double[] out = new double[CheatRating.families()];
-        double full = r.withoutEach(40 * S, HALF_LIFE, out);
-        assertEquals(r.percent(40 * S, HALF_LIFE), Math.round(full * 100.0D));
+        r.withoutEach(40 * S, HALF_LIFE, out);
+        double full = out[CheatRating.family(CheckType.TIMER_A)];
         double noReach = out[CheatRating.family(CheckType.REACH_A)];
         double noAura = out[CheatRating.family(CheckType.KILLAURA_A)];
         assertTrue(noReach < full && noReach > 0.5D, "KillAura alone " + noReach);
         assertTrue(noAura < full && noAura > 0.5D, "Reach alone " + noAura);
-        assertEquals(full, out[CheatRating.family(CheckType.TIMER_A)], 0.0D);
+        assertEquals(r.record(CheckType.TIMER_A, false, 0.0D, 40 * S, HALF_LIFE), Math.round(full * 100.0D));
     }
 }

@@ -21,7 +21,7 @@ final class StaffCommands {
         ALERTS("alerts", "Toggle your own chat alerts (in game).", true),
         RELOAD("reload", "Reload configuration."),
         VERSION("version", "Show the installed build."),
-        INFO("info <player> [verbose]", "Show the player's client, ping, rating and VL; verbose adds every check's counters."),
+        INFO("info <player> [verbose]", "Show the player's client, ping and VL; verbose adds every check's counters."),
         DEBUG("debug <player>", "Toggle live combat diagnostics (in game).", true),
         TRACE("trace <player>", "Start/stop a trace, or arm the next join."),
         LOOKUP("lookup <player> [page]", "List a player's flags, also offline."),

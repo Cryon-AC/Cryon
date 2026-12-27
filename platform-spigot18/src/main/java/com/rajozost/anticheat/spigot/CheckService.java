@@ -59,8 +59,10 @@ public final class CheckService implements ViolationSink {
     // Since server start, per CheckType ordinal; read by the menu.
     private final AtomicLongArray failedCount = new AtomicLongArray(CheckType.values().length);
     private final AtomicLongArray confirmedCount = new AtomicLongArray(CheckType.values().length);
-    /** Cheat rating per player (staff information only), kept across rejoins until it has decayed below 1 %. */
+    /** Cheat rating per player (for adaptive strictness and auto-replay), kept across rejoins until it has decayed below 1 %. */
     private final ConcurrentHashMap<UUID, CheatRating> ratings = new ConcurrentHashMap<>();
+    /** A flag trusted less than this says little alone, and the alert says so. */
+    private static final int UNSURE_PERCENT = 30;
     /** Whether a violation without a player UUID was reported in the log (once per start). */
     private volatile boolean warnedNoPlayer;
 
@@ -279,7 +281,7 @@ public final class CheckService implements ViolationSink {
         if (session != null && session.exemptions.covers(v.check)) {
             return; // failed just before the exemption, or held back until now
         }
-        // Rating first: the log, the history and the alert all show it. O(families), no blocking.
+        // Rating first: adaptive strictness and the replays below use it. O(families), no blocking.
         long now = System.nanoTime();
         CheatRating rating = rating(v.player);
         LatencyTracker lat = session == null ? null : session.context().latency();
@@ -295,10 +297,8 @@ public final class CheckService implements ViolationSink {
         if (adaptive != null) {
             adaptive.update(rating, now, settings.ratingHalfLifeNanos());
         }
-        int risen = rating.risenTier(percent);
         String note = severity.label + (timer ? String.format(Locale.ROOT, " %.2fx", speed) : "")
-                + (link == null ? "" : ", net " + link.label) + ", flag " + trust + "% certain"
-                + (test ? " (test check)" : "") + ", player " + percent + "%"
+                + (link == null ? "" : ", net " + link.label) + (test ? ", test check" : "")
                 + (session != null && session.missed.holdsBans(now) ? ", after a packet Cryon failed to read" : "");
         log.write(v, note);
         history.record(v, note, percent);
@@ -332,11 +332,7 @@ public final class CheckService implements ViolationSink {
         flag.latency = lat;
         flag.link = link;
         flag.test = test;
-        flag.trust = trust;
-        flag.rating = percent;
-        if (risen > 0 && settings.ratingAlerts()) {
-            alerts.rated(v, flag, rating.breakdown(now, settings.ratingHalfLifeNanos()));
-        }
+        flag.unsure = trust < UNSURE_PERCENT;
         alerts.violation(session, v, flag, now);
     }
 

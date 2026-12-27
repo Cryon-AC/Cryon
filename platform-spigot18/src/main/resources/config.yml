@@ -101,15 +101,13 @@ alerts:
   # A player's flags within this many seconds become one message, 2-300.
   discord-group-seconds: 10
 
-# Cheat rating (snyd-vurdering): how sure the anti-cheat is that a player cheats, 0-100 %, for staff only. Shown in
-# every alert, in /cryon info and /cryon lookup, and written to violations.log and the history. Never used for punishment.
+# Cheat rating: how much a player's flags say together, 0-100 %. Not shown anywhere: only adaptive strictness and
+# replay.min-rating (both below) use it. Never used for punishment.
 # Each flag counts by how reliable its check is, how far beyond the limit it went (border/low/medium/high) and, for
 # checks that lag alone can trip (Blink, FakeLag, Velocity, KnockbackDelay, ...), how stable the connection is.
 rating:
   # The rating's evidence halves this often without new flags.
   half-life-minutes: 5
-  # Tell staff when a player's rating rises past 50 %, 80 % and 95 %.
-  alerts: true
 
 # Adaptive strictness (docs/checks/adaptive.md): a player's checks tighten in 4 steps as the player looks more
 # suspicious. Suspicion of a check family = the highest of the cheat rating without that family's own flags (a check
