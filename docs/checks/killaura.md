@@ -383,6 +383,8 @@ while the target slips out of the crosshair and swings into the air now and then
 - Over the last 50 clicks next to a player (within 20 s): **0 misses** while the crosshair left every player at least
   `margin` (3) times and was off for 5+ ticks fails, at most every 10 clicks. Weight 1, threshold 2.5. Alerts only.
 - Not judged: spectator, camera on another entity, riding, ticks with a server-set rotation.
+- **Hits on mobs are left out** (2026-12-27), and so is a span off the players that one came in: a player fighting mobs
+  next to a friend hit "while off" every time (`TriggerTest`, `hitsOnAMobNextToAPlayerPass`).
 - **Exit only while clicking** (2026-11-23): a span off the crosshair counts (exit and its off ticks) only if a click
   came during it (an aura's hit there, or a miss that ends the streak anyway), or the last click came at most 3 ticks
   before it left and the next at most 3 ticks after it came back. A player who stops clicking, looks around and starts
