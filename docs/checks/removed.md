@@ -32,7 +32,7 @@ config or a violation history that still names one is read without an error. How
 | FastEatA, FastBowA, RegenA | eating, drawing and healing on extra ticks | TimerA, BadPacketsE |
 | FlyA, FlyB, SpeedA | gravity in the air, ground claimed over air, speed above the keys' most | PredictionA (every move against the whole of vanilla's physics), GroundSpoofA, B (claimed ground) |
 | AutoRespawnA | a respawn before the death screen's buttons work | nothing: it gives no advantage in a fight |
-| KillAuraK, KillAuraL (2026-12-23) | hits on a fake player behind the view, on a copy behind a guard; both off by default | the other KillAura checks on hits on real players |
+| KillAuraK (2026-12-23) | hits on a fake player behind the view; off by default | the other KillAura checks on hits on real players |
 | KillAuraB (2026-12-23) | two players hit in one tick | HitboxA (the look meets only one of them), KillAuraM, WallB |
 | KillAuraN (2026-12-23) | a smoothed turn onto a new target | AimH (also the first tick of a turn) |
 | TowerA (2026-12-24) | a tower faster than a jump | PredictionA, which now moves on blocks the client has just placed (24 of 24 red team towers, at most 0.2 s later) |

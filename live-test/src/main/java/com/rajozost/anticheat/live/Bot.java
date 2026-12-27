@@ -1366,6 +1366,9 @@ public class Bot {
                 UUID uuid = in.readUuid();
                 RemotePlayer r = new RemotePlayer(eid, world.protocol(), in.readInt(), in.readInt(), in.readInt());
                 r.name = tabNames.get(uuid);
+                r.ping = tabPings.getOrDefault(uuid, -1);
+                in.skip(1 + 1 + 2);
+                r.metadata(in.readMetadata());
                 entityUuids.put(eid, uuid);
                 players.put(eid, r);
                 break;
@@ -1449,7 +1452,7 @@ public class Bot {
                 } else {
                     RemotePlayer r = players.get(eid);
                     if (r != null) {
-                        r.flags(in.readMetadataFlags());
+                        r.metadata(in.readMetadata()); // the sneak flag, health
                     }
                 }
                 break;
