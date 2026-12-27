@@ -60,8 +60,8 @@ public final class MovementPredictor {
      */
     private int idleBound;
 
-    /** The height of a tick alone, for a start known only to within a slack. */
-    private final OpenHeight height = new OpenHeight();
+    /** The height and the way sideways, each alone, for a start known only to within a slack. */
+    private final OpenJudge open = new OpenJudge(dig, chosen, client, verdict);
 
     /** {@link EitherBlocks#unsure} in this tick. */
     private boolean blocksUnsure;
@@ -70,7 +70,7 @@ public final class MovementPredictor {
     public void forget() {
         client.known = false;
         client.lost = false;
-        height.forget();
+        open.forget();
         pistons.forget();
         client.altStartCount = 0;
         client.otherStart = 0;
@@ -82,9 +82,7 @@ public final class MovementPredictor {
      * much the sent position differs from the closest legit prediction.
      */
     public void tick(BlockStates world, ClientTick t) {
-        if (t.unknown || t.reset || t.maybeAnswer) {
-            height.forget();
-        }
+        open.begin(t);
         shifts.runs = Math.min(ShiftedStart.SHIFT_RUNS, shifts.runs + ShiftedStart.SHIFT_RUNS_PER_TICK);
         search.capped = false;
         dig.reads = 0;
@@ -110,16 +108,7 @@ public final class MovementPredictor {
         }
         dig.world = world;
         dig.solids = t.solids;
-        boolean ladder = client.known && (client.state.onLadder || blocks.endsOnLadder(client.state));
-        if (blocks.learning()) {
-            // Not this height nor the one that follows from it.
-            height.calm(2);
-        }
-        dig.either = true;
-        heightAlone(world, t, inside | client.state.box.overlaps());
-        // The move out of a cobweb leaves no motion, whatever its height was.
-        height.next(dig, t, client.state.onGround, client.known && (chosen.startWeb || client.mayBeHeld()), ladder);
-        dig.either = false;
+        open.judge(world, t, blocks, inside | client.state.box.overlaps());
     }
 
     /**
@@ -147,36 +136,6 @@ public final class MovementPredictor {
             verdict.strictTicks -= verdict.strict ? 1 : 0;
         }
         inputs.giveUp();
-    }
-
-    /**
-     * A tick no input was proved to miss, because its start is only known to within the slack of the positions the
-     * client left out: its height alone may still be one no client in the air reaches ({@link OpenHeight}).
-     */
-    private void heightAlone(BlockStates world, ClientTick t, int inside) {
-        if (t.unknown || t.velocity != 0 || t.setbackGround != 0 || t.fly != ClientFlight.WALKING
-                || world instanceof PredictionWorld && ((PredictionWorld) world).pistonMoves() > 0) {
-            height.calm(OpenHeight.CALM_TICKS);
-        } else if (t.noJudge) {
-            height.calm(2);
-        }
-        double miss = height.miss(dig, t, Margins.EPSILON);
-        if (miss == 0.0D) {
-            miss = height.climbed(dig, t, Margins.EPSILON, inside);
-        }
-        if (miss == 0.0D) {
-            miss = height.cut(dig, t, Margins.EPSILON, inside);
-        }
-        if (miss == 0.0D || verdict.judged && verdict.offset > verdict.tolerance) {
-            return;
-        }
-        if (!verdict.judged) {
-            verdict.judged = true;
-            verdict.judgedTicks++;
-        }
-        verdict.tolerance = Margins.EPSILON;
-        verdict.offset = Math.abs(miss);
-        verdict.predictedY = t.y - miss;
     }
 
     private void run(BlockStates world, ClientTick t) {
