@@ -101,9 +101,9 @@ final class PlayerBox {
      * The client is still where {@code start} was on an axis: past the same faces, whatever the tick that was played
      * towards it from a motion not known did.
      */
-    void stayed(PlayerPhysics start) {
-        slipX |= start.box.slipX && start.x == p.x;
-        slipZ |= start.box.slipZ && start.z == p.z;
+    void stayed(PlayerPhysics start, ClientTick t) {
+        slipX |= start.box.slipX && start.x == t.x;
+        slipZ |= start.box.slipZ && start.z == t.z;
     }
 
     /** No face is near the box. */

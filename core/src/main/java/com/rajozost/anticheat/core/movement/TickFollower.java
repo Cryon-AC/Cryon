@@ -114,7 +114,6 @@ final class TickFollower {
         client.state.x = t.x;
         client.state.y = t.y;
         client.state.z = t.z;
-        client.state.box.stayed(search.start);
         endIn(w, t, landed);
         client.posSlack = 0.0D;
         client.sentX = t.x;
@@ -286,6 +285,7 @@ final class TickFollower {
         boolean bounce = search.trial.bounced && !pinned
                 && (client.settle <= 1 || from.motionSlack >= Margins.MAX_SLACK);
         client.state.copyFrom(search.trial);
+        client.state.box.stayed(search.start, t);
         if (!verdict.strict && !pinned && client.stood(w, t)) {
             client.state.motionX = 0.0D;
             client.state.motionZ = 0.0D;
