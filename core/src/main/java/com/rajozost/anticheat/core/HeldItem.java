@@ -494,7 +494,8 @@ public final class HeldItem {
      */
     public boolean handMayDiffer() {
         long acked = latency.ackedSequence();
-        return acked <= handSeq && !proof.proven(heldSlot) || dropSeq >= 0 && acked < dropSeq + 2 || handChangeSeq() != Long.MAX_VALUE;
+        return acked <= handSeq && !proof.proven(heldSlot) || dropSeq >= 0 && acked < dropSeq + 2
+                || handChangeSeq() != Long.MAX_VALUE;
     }
 
     /**
@@ -503,7 +504,8 @@ public final class HeldItem {
      */
     public boolean handItemMayDiffer() {
         long acked = latency.ackedSequence();
-        return !proof.proven(heldSlot) && (acked <= serverSlotSeq || acked <= (heldSlot < 0 ? handSeq : charge.otherItemSeq(heldSlot)));
+        return !proof.proven(heldSlot) && (acked <= serverSlotSeq
+                || acked <= (heldSlot < 0 ? handSeq : charge.otherItemSeq(heldSlot)));
     }
 
     /**

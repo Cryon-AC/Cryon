@@ -377,8 +377,8 @@ class LiveLagTest {
     }
 
     /**
-     * NoSlow bots whose sword comes while they hold the use key: the block starts right behind the slot packet, before the
-     * client answered the transaction written after it.
+     * NoSlow bots whose sword comes while they hold the use key: the block starts right behind the slot packet, before
+     * the client answered the transaction written after it.
      */
     private static final int LATE_SWORDS = Integer.getInteger("live.lateSwords", 2);
 
