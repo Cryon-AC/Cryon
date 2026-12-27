@@ -53,15 +53,17 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private static final int SETTLED = 60;
     /** Short fights are taken together for so long: the line may be another one after that. */
     private static final long TOGETHER_NANOS = 180_000L * MS;
-    /** BacktrackJ: one honest player in a billion, its earlier sessions counted. */
+    /**
+     * BacktrackJ: one honest player in a billion, its earlier sessions counted. They say 10^6 at most ({@link Suspicion}),
+     * so this session has to show it as well.
+     */
     private static final double SESSIONS_LOG10 = 9.0D;
-    /** BacktrackJ: this session shows it as well, one honest one in a thousand. */
-    private static final double SESSION_LOG10 = 3.0D;
 
     private final SubCheck backtrack = sub(CheckType.BACKTRACK_I);
     private final SubCheck fakeLag = sub(CheckType.FAKELAG_E);
     private final SubCheck sessions = sub(CheckType.BACKTRACK_J);
-    private final Supplier<Suspicion> earlier;
+    /** What the player's earlier sessions showed, once read. */
+    private volatile Suspicion earlier = Suspicion.NONE;
     /** A check has failed for the fights so far: what earlier sessions showed is used up. */
     private boolean reported;
 
@@ -97,13 +99,12 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private long answeredSent = Stamps.NEVER;
 
     public FightLiftChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this(config, sink, () -> Suspicion.NONE);
+        super(config, sink, CheckType.BACKTRACK_I, CheckType.FAKELAG_E, CheckType.BACKTRACK_J);
     }
 
-    /** @param earlier what the player's earlier sessions showed; may come from another thread, and late */
-    public FightLiftChecks(Supplier<CheckConfig> config, ViolationSink sink, Supplier<Suspicion> earlier) {
-        super(config, sink, CheckType.BACKTRACK_I, CheckType.FAKELAG_E, CheckType.BACKTRACK_J);
-        this.earlier = earlier;
+    /** Any thread: what the player's earlier sessions showed. */
+    public void goOnFrom(Suspicion sessions) {
+        earlier = sessions;
     }
 
     @Override
@@ -263,10 +264,10 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
 
     /** Judges the fights of this session on top of what earlier ones showed. */
     private void judgeSessions(PlayerContext player) {
-        Suspicion before = reported ? Suspicion.NONE : earlier.get();
+        Suspicion before = reported ? Suspicion.NONE : earlier;
         double session = before.last + odds.session.log10();
         FightOdds.Row row = odds.session.most();
-        if (session < SESSION_LOG10 || before.earlier + session < SESSIONS_LOG10 || !sessions.settings().enabled
+        if (before.earlier + session < SESSIONS_LOG10 || !sessions.settings().enabled
                 || row.ms() <= HONEST_MS + sessions.settings().margin) {
             sessions.pass();
             return;

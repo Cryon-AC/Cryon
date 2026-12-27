@@ -18,7 +18,6 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
-import com.rajozost.anticheat.core.profile.Suspicion;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.UseRotations;
@@ -62,11 +61,7 @@ public final class Session {
     /** The latest client settings ({@code C15}) for alt linking: locale, then view, chat and skin packed; null until sent. */
     private volatile String settingsLocale;
     private volatile int settingsPacked = -1;
-    private volatile long priorHeals;
-    private volatile long priorReflexHeals;
-    /** What the fights of the player's earlier sessions showed (BacktrackJ), once read. */
-    private volatile Suspicion earlierFights = Suspicion.NONE;
-    private volatile long joinedMillis;
+    final long joinedMillis = System.currentTimeMillis();
     /** Until when the server last saw no non-player entity near the eye ({@link PlayerObstacles}). */
     private volatile long entitiesClearUntil = Long.MIN_VALUE;
     /** Hotbar slot from the client's last C09 or the server's last S09, or -1 before either (network thread). */
@@ -465,39 +460,6 @@ public final class Session {
     /** View distance (bits 0-7), chat (8-15) and skin parts (16-23) from the last settings packet; -1 before one. */
     int settingsPacked() {
         return settingsPacked;
-    }
-
-    /** Any thread: earlier sessions' heals; handed to AutoPotC now or when it is attached. */
-    void setLongTermHeals(long heals, long reflex) {
-        priorHeals = heals;
-        priorReflexHeals = reflex;
-        AutoPotChecks pot = check(AutoPotChecks.class);
-        if (pot != null) {
-            pot.setLongTermHeals(heals, reflex);
-        }
-    }
-
-    Suspicion earlierFights() {
-        return earlierFights;
-    }
-
-    void setEarlierFights(Suspicion fights) {
-        earlierFights = fights;
-    }
-
-    long joinedMillis() {
-        return joinedMillis;
-    }
-
-    void setJoinedMillis(long millis) {
-        joinedMillis = millis;
-    }
-
-    /** Registers AutoPot like {@link #register} and hands it the heals of earlier sessions. */
-    AutoPotChecks registerAutoPot(AutoPotChecks checks) {
-        register(checks);
-        checks.setLongTermHeals(priorHeals, priorReflexHeals);
-        return checks;
     }
 
     long entitiesClearUntil() {
