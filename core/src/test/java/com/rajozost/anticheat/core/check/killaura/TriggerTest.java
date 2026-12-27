@@ -328,4 +328,33 @@ class TriggerTest {
         }
         return checks.failures(CheckType.KILLAURA_I);
     }
+
+    /** A hand that fights zombies next to a friend: its hits on a zombie are not hits on a player it does not look at. */
+    @Test
+    void hitsOnAMobNextToAPlayerPass() {
+        if (server() != 47) {
+            return;
+        }
+        int zombie = 9;
+        ctx.serverSpawnMob(t++, zombie, 54, 80, 64 * 32, 80);
+        ctx.serverTransaction(t++, 0, (short) -2, false);
+        ctx.clientTransaction(t++, 0, (short) -2, true);
+        boolean modern = Protocols.swingsAfterAttack(protocol());
+        for (int i = 0; i < 1200; i++) {
+            // The zombie stands south-east (yaw -45); now and then the crosshair passes the friend, who is hit too.
+            boolean friend = i % 24 < 3;
+            if (i % 3 == 1) {
+                int hit = (i + 23) % 24 < 3 ? TARGET : zombie;
+                if (!modern) {
+                    ctx.clientSwing(t++);
+                }
+                ctx.clientAttack(t++, hit);
+                if (modern) {
+                    ctx.clientSwing(t++);
+                }
+            }
+            tick(friend ? ON : -45.0F);
+        }
+        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+    }
 }

@@ -18,6 +18,7 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.profile.Suspicion;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.UseRotations;
@@ -63,6 +64,9 @@ public final class Session {
     private volatile int settingsPacked = -1;
     private volatile long priorHeals;
     private volatile long priorReflexHeals;
+    /** What the fights of the player's earlier sessions showed (BacktrackJ), once read. */
+    private volatile Suspicion earlierFights = Suspicion.NONE;
+    private volatile long joinedMillis;
     /** Until when the server last saw no non-player entity near the eye ({@link PlayerObstacles}). */
     private volatile long entitiesClearUntil = Long.MIN_VALUE;
     /** Hotbar slot from the client's last C09 or the server's last S09, or -1 before either (network thread). */
@@ -471,6 +475,22 @@ public final class Session {
         if (pot != null) {
             pot.setLongTermHeals(heals, reflex);
         }
+    }
+
+    Suspicion earlierFights() {
+        return earlierFights;
+    }
+
+    void setEarlierFights(Suspicion fights) {
+        earlierFights = fights;
+    }
+
+    long joinedMillis() {
+        return joinedMillis;
+    }
+
+    void setJoinedMillis(long millis) {
+        joinedMillis = millis;
     }
 
     /** Registers AutoPot like {@link #register} and hands it the heals of earlier sessions. */

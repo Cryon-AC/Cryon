@@ -7,7 +7,8 @@ import java.util.function.Consumer;
 
 /**
  * One-time changes to an existing config.yml: rule ids that moved, defaults that changed after a release. Each runs once
- * per server ({@code migrations.*}), so an owner who changes a value back keeps it.
+ * per server ({@code migrations.*}), so an owner who changes a value back keeps it. Read those flags with an explicit
+ * {@code false}: the shipped config.yml, where they are all true, is behind the owner's file as its defaults.
  */
 final class ConfigMigrations {
 
@@ -191,7 +192,7 @@ final class ConfigMigrations {
             migrated = true;
         }
         // PredictionA's setback was off until legit traces with blocks had measured the check; once, it goes on.
-        if (!file.getBoolean(PREDICTION_SETBACK_MIGRATION)) {
+        if (!file.getBoolean(PREDICTION_SETBACK_MIGRATION, false)) {
             String path = CheckFileValues.path(CheckType.PREDICTION_A, "mitigate");
             if (file.isSet(path) && !file.getBoolean(path)) {
                 file.set(path, true);
@@ -219,7 +220,7 @@ final class ConfigMigrations {
         }
         // 1.9+ clients were kicked by default from 2026-12-16 to 2026-12-26; once, the old default true becomes false, so
         // an owner who sets it true again afterwards keeps it.
-        if (!file.getBoolean(VERSION_LET_IN_MIGRATION)) {
+        if (!file.getBoolean(VERSION_LET_IN_MIGRATION, false)) {
             if (file.getBoolean("client-version.kick")) {
                 file.set("client-version.kick", false);
                 log.accept("config.yml: client-version.kick was the old default true, now false"
@@ -231,7 +232,7 @@ final class ConfigMigrations {
         }
         // The owner, 2026-11-17: impossible and lagged hits are dropped by default. Once, so an owner who turns one off
         // again keeps it off.
-        if (!file.getBoolean(CANCEL_HITS_MIGRATION)) {
+        if (!file.getBoolean(CANCEL_HITS_MIGRATION, false)) {
             for (String path : new String[]{"mitigation.cancel-impossible-hits", "mitigation.cancel-lagged-hits"}) {
                 if (file.isSet(path) && !file.getBoolean(path)) {
                     file.set(path, true);
@@ -243,7 +244,7 @@ final class ConfigMigrations {
         }
         // The owner, 2026-12-20: names (the shared fake name) on and equipment off by default; show-real-name-in-tab
         // is gone (the real name is always in the tab list now). Once, so an owner who switches them back keeps that.
-        if (!file.getBoolean(ANTI_ESP_DEFAULTS_MIGRATION)) {
+        if (!file.getBoolean(ANTI_ESP_DEFAULTS_MIGRATION, false)) {
             if (file.isSet("anti-esp.names") && !file.getBoolean("anti-esp.names")) {
                 file.set("anti-esp.names", true);
                 log.accept("config.yml: anti-esp.names was the old default false, now true");

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
@@ -78,6 +79,12 @@ public final class SessionRegistry {
         for (Consumer<Session> l : createListeners) {
             l.accept(session);
         }
+        register(user, session);
+        return session;
+    }
+
+    /** The connection may close on its network thread meanwhile: whoever comes last, this or {@link #remove}, drops it. */
+    void register(User user, Session session) {
         byUser.put(user, session);
         if (user.getUUID() != null) {
             byUuid.put(user.getUUID(), session);
@@ -85,7 +92,9 @@ public final class SessionRegistry {
         if (user.getName() != null) {
             byName.put(user.getName(), session);
         }
-        return session;
+        if (!ChannelHelper.isOpen(user.getChannel())) {
+            unregister(user);
+        }
     }
 
     /** Called with every new session (network thread, before its first play packet). */
@@ -116,9 +125,13 @@ public final class SessionRegistry {
     }
 
     void remove(User user) {
-        Session session = byUser.remove(user);
         takeChunkUnseen(user);
         checks.forget(user.getUUID());
+        unregister(user);
+    }
+
+    private void unregister(User user) {
+        Session session = byUser.remove(user);
         if (session != null) {
             for (Consumer<Session> l : removeListeners) {
                 l.accept(session);

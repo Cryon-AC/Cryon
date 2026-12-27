@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rajozost.anticheat.core.check.CheckType;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -64,5 +67,27 @@ class VersionGateTest {
         file.set("client-version.kick", true);
         ConfigMigrations.run(file, s -> { });
         assertTrue(file.getBoolean("client-version.kick"), "switched on again by the owner");
+    }
+
+    /** The server reads config.yml with the shipped one as its defaults, where every migration counts as done. */
+    @Test
+    void anOlderFileIsMigratedWithTheShippedDefaultsBehindIt() throws Exception {
+        YamlConfiguration file = new YamlConfiguration();
+        try (InputStream in = VersionGateTest.class.getResourceAsStream("/config.yml")) {
+            file.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));
+        }
+        String setback = CheckFileValues.path(CheckType.PREDICTION_A, "mitigate");
+        file.set("client-version.kick", true);
+        file.set("mitigation.cancel-impossible-hits", false);
+        file.set("anti-esp.names", false);
+        file.set("anti-esp.equipment", true);
+        file.set(setback, false);
+        assertTrue(ConfigMigrations.run(file, s -> { }));
+        assertFalse(file.getBoolean("client-version.kick"), "client-version.kick");
+        assertTrue(file.getBoolean("mitigation.cancel-impossible-hits"), "cancel-impossible-hits");
+        assertTrue(file.getBoolean("anti-esp.names"), "anti-esp.names");
+        assertFalse(file.getBoolean("anti-esp.equipment"), "anti-esp.equipment");
+        assertTrue(file.getBoolean(setback, true), setback);
+        assertFalse(ConfigMigrations.run(file, s -> { }), "only once");
     }
 }

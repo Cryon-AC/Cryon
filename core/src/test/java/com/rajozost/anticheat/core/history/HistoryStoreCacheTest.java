@@ -80,6 +80,26 @@ class HistoryStoreCacheTest {
     }
 
     @Test
+    void aNewPlayerIsKeptWhileNothingInTheFullCacheCanBeWritten() throws IOException {
+        HistoryStore store = new HistoryStore(dir);
+        store.load(new ArrayList<>());
+        List<File> blockers = new ArrayList<>();
+        for (int i = 0; i <= HistoryStore.CACHE_MAX; i++) {
+            File blocker = new File(dir, id(i) + HistoryStore.SUFFIX + ".tmp");
+            assertTrue(blocker.mkdir());
+            blockers.add(blocker);
+            store.record(flag(i, 1), 1000L + i);
+        }
+        assertEquals(HistoryStore.CACHE_MAX + 1, store.flush(5000L, 0L).size());
+        for (File blocker : blockers) {
+            assertTrue(blocker.delete());
+        }
+        assertTrue(store.flush(6000L, 0L).isEmpty(), "retried");
+        assertEquals(1, store.find(id(HistoryStore.CACHE_MAX)).failed());
+        assertEquals(HistoryStore.CACHE_MAX + 1, files());
+    }
+
+    @Test
     void idlePlayersLeaveTheCacheAndAreReadBack() throws IOException {
         HistoryStore store = new HistoryStore(dir);
         store.load(new ArrayList<>());

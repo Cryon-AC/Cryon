@@ -26,12 +26,13 @@ import java.util.UUID;
  * the reach buckets, combat clicks and combat attacks; from version 2 combat ticks, aim buckets and knockbacks; from
  * version 3 the sessions with a ping and their summed median ping in ms; from version 4 the fast and near-tight click
  * windows (no longer counted); from version 5 the timed heals (AutoPotC); from version 6 the outcome counters (F7: fight
- * clicks and attacks by distance, speed and angle); from version 7 AimP's reflex windows and scores.
+ * clicks and attacks by distance, speed and angle); from version 7 AimP's reflex windows and scores;
+ * from version 8 what the fights showed over the sessions (BacktrackJ): whether there is any, and its three numbers.
  */
 public final class ProfileStore {
 
     static final int MAGIC = 0x41435052; // "ACPR"
-    static final int VERSION = 7;
+    static final int VERSION = 8;
     /** Fewest hits before a player's shares are compared with others. */
     public static final long MIN_HITS = 300L;
     /** Knockbacks a player needs before its knockback share is compared. */
@@ -113,6 +114,9 @@ public final class ProfileStore {
                 if (version >= 7) {
                     t.reflexWindows = in.readLong();
                     t.reflexScores = in.readDouble();
+                }
+                if (version >= 8 && in.readBoolean()) {
+                    t.suspicion = new Suspicion(in.readDouble(), in.readDouble(), in.readLong());
                 }
                 put(id, t);
             }
@@ -342,6 +346,12 @@ public final class ProfileStore {
                 writeBuckets(out, t.angleClicks, t.angleHits);
                 out.writeLong(t.reflexWindows);
                 out.writeDouble(t.reflexScores);
+                out.writeBoolean(t.suspicion != null);
+                if (t.suspicion != null) {
+                    out.writeDouble(t.suspicion.earlier);
+                    out.writeDouble(t.suspicion.last);
+                    out.writeLong(t.suspicion.millis);
+                }
             }
         }
         try {

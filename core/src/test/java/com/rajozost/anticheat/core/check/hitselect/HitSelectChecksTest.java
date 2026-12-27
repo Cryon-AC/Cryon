@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.hitselect;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -198,6 +199,32 @@ class HitSelectChecksTest {
         }
         assertEquals(9, checks.engagements());
         assertTrue(checks.violations(CheckType.HITSELECT_B) > 0, checks.mostEvidence() + " " + raised);
+    }
+
+    /** A rod, a snowball or a stick is not kept in use: only the click itself ends the silence, not all that follow. */
+    @Test
+    void aThrownItemDoesNotEndTheJudging() {
+        ctx.traceItemUse(t, ConnectionEvents.USE_NONE);
+        ctx.clientBlockPlace(t++, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        Random r = new Random(6);
+        for (int i = 0; i < 9; i++) {
+            engagement(12 + r.nextInt(30), i % 2);
+        }
+        assertEquals(9, checks.engagements());
+        assertTrue(checks.violations(CheckType.HITSELECT_B) > 0, checks.mostEvidence() + " " + raised);
+    }
+
+    @Test
+    void aThrowDuringTheSilenceEndsIt() {
+        for (int i = 0; i < 9; i++) {
+            for (int w = 0; w < 9; w++) {
+                tick(false);
+            }
+            ctx.traceItemUse(t, ConnectionEvents.USE_NONE);
+            ctx.clientBlockPlace(t++, ConnectionEvents.PLACE_FACE_USE_ITEM);
+            engagement(9, 0);
+        }
+        assertEquals(0, checks.engagements());
     }
 
     /** A hand whose silences all last as long clicks on its own rhythm, whatever hits it. */

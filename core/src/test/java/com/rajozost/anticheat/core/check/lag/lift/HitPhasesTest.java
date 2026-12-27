@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Cheat;
 import com.rajozost.anticheat.core.version.Protocols;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -110,15 +111,60 @@ class HitPhasesTest {
         }
     }
 
+    /** Its ticks are as late as its answers, however long it holds. */
+    @Test
+    void aFakeLagIsCalledOne() {
+        for (long ms : new long[]{20, 50}) {
+            for (long seed = 1; seed <= 3; seed++) {
+                NetworkSimulation.Config c = session(seed, Protocols.V1_8, false);
+                c.cheat = Cheat.FAKELAG;
+                c.cheatMs = ms;
+                Map<String, Integer> flags = run(c, new String[1]);
+                assertEquals(Collections.singleton("FakeLagE"), flags.keySet(), ms + " ms, seed " + seed);
+            }
+        }
+    }
+
+    /** A game that takes longer over a frame in fights is no hold of its own packets. */
+    @Test
+    void aBacktrackOnASlowComputerIsCalledOne() {
+        for (long ms : new long[]{10, 30}) {
+            for (long seed = 1; seed <= 3; seed++) {
+                NetworkSimulation.Config c = session(seed, Protocols.V1_8, false);
+                c.fps = 144;
+                c.fightFps = 45;
+                c.cheat = Cheat.BACKTRACK;
+                c.cheatMs = ms;
+                Map<String, Integer> flags = run(c, new String[1]);
+                assertEquals(Collections.singleton("BacktrackI"), flags.keySet(), ms + " ms, seed " + seed);
+            }
+        }
+    }
+
     @Test
     void aBacktrackInFightsWithoutCalmPlayFails() {
         for (int protocol : PROTOCOLS) {
-            // A 1.9+ player that stands still without hitting looks like a break: it takes a longer hold.
+            // A 1.9+ player that stands still without hitting looks like a break: it takes a longer hold, and hits.
             long ms = protocol == Protocols.V1_8 ? 20 : 50;
             fails("Backtrack " + ms + " ms in FFA", protocol, true, "BacktrackI", c -> {
                 c.cheat = Cheat.BACKTRACK;
                 c.cheatMs = ms;
+                c.fightIdleShare = protocol == Protocols.V1_8 ? 0.0D : 0.1D;
             });
+        }
+    }
+
+    /** Its answers wait for longer frames than its ticks show; its keep-alives do not come later at all. */
+    @Test
+    void aComputerWhoseTicksTakeLongPasses() {
+        for (double line : new double[]{20, 60}) {
+            for (double cost : new double[]{30, 40}) {
+                passes("ticks of " + cost + " ms in fights, " + 2 * line + " ms", false, c -> {
+                    c.down.baseMs = c.up.baseMs = line;
+                    c.fps = 144;
+                    c.tickCostMs = cost;
+                });
+            }
         }
     }
 

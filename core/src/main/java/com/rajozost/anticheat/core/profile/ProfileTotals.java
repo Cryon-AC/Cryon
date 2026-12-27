@@ -38,6 +38,9 @@ public final class ProfileTotals {
     public final long[] speedHits = new long[2];
     public final long[] angleClicks = new long[2];
     public final long[] angleHits = new long[2];
+    /** BacktrackJ (version 8): what the player's fights showed over its sessions, and in the one to add; null without. */
+    public Suspicion suspicion;
+    public Suspicion.Session fights;
 
     public void add(ProfileTotals o) {
         sessions += o.sessions;
@@ -70,6 +73,12 @@ public final class ProfileTotals {
             speedHits[i] += o.speedHits[i];
             angleClicks[i] += o.angleClicks[i];
             angleHits[i] += o.angleHits[i];
+        }
+        if (o.suspicion != null) {
+            suspicion = o.suspicion;
+        }
+        if (o.fights != null) {
+            suspicion = (suspicion == null ? Suspicion.NONE : suspicion).with(o.fights);
         }
     }
 
