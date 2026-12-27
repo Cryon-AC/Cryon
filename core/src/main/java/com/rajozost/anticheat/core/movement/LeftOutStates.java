@@ -10,8 +10,11 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 final class LeftOutStates {
 
-    /** Most states kept: standing leaves one, a tapped key while sneaking or eating up to nine. */
-    static final int MAX = 9;
+    /**
+     * Most states kept: standing leaves one, a tapped key while sneaking or eating up to nine, the top of a jump, a
+     * liquid or a ladder more.
+     */
+    static final int MAX = 27;
     /** Beyond the threshold by this much an end is kept too: rounding decides there whether the client sent it. */
     private static final double ROUNDING = 1.0E-6D;
 

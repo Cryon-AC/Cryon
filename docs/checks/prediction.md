@@ -763,10 +763,10 @@ a meal back in the tick the client starts it, without an `S06`.
 
 From a settled start only a few inputs keep a 1.8 client within 0.03 of the last position it sent with the on-ground it
 reports: standing still, a key while sneaking or using an item, a key into a wall. `LeftOutStates` plays all of them and
-keeps each end (at most nine), and the next tick starts from every one of them, judged at 1E-5. So a player who stops and
+keeps each end (at most 27, nine before 2026-12-27: at the top of a jump, in liquids and on ladders there are more), and the next tick starts from every one of them, judged at 1E-5. So a player who stops and
 walks on is judged exactly the whole way; before, the first positions after a stop had a slack and the state had to
 settle again. It falls back to the slack of round 4 after an unknown block, a piston, a knockback, a teleport or a
-vehicle in that tick, with more than nine ends, and for 1.9+ (idle ticks without a packet).
+vehicle in that tick, with more than 27 ends, and for 1.9+ (idle ticks without a packet).
 
 Where no wall is within 0.06 a pressed key cannot stay near, so those inputs end before their move is played
 (`MoveLimit.openSides`): a player who walks and stops costs about 3 microseconds a tick.
