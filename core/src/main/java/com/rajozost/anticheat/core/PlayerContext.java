@@ -944,7 +944,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverEntityFlags(long nanos, int entityId, int flags) {
-        TrackedPlayer player = entities().get(entityId);
+        TrackedPlayer real = entities().get(entityId);
+        TrackedPlayer player = real != null ? real : decoys().get(entityId);
         if (player != null) {
             player.onFlags(flags, latency.sentSequence());
         }

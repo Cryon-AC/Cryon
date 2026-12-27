@@ -39,6 +39,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private final DebugCommand debug;
     private final NetCommand net;
     private final TelemetryCommand telemetry = new TelemetryCommand();
+    private final LastHitCommand lastHit;
     private final ProbeCommand probes = new ProbeCommand();
 
     Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir,
@@ -47,7 +48,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.sessions = sessions;
         this.checks = checks;
         this.menu = menu;
-        this.tabs = new StaffTabs(checks, replays, traceDir);
+        this.lastHit = new LastHitCommand(checks);
+        this.tabs = new StaffTabs(checks, replays, traceDir, lastHit);
         this.info = new InfoCommand(checks);
         this.banWaves = new BanWaveCommand(plugin, checks);
         this.traces = new TraceCommand(plugin, sessions, traceDir);
@@ -81,6 +83,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
 
     TelemetryCommand telemetry() {
         return telemetry;
+    }
+
+    LastHitCommand lastHit() {
+        return lastHit;
     }
 
     ProbeCommand probes() {
@@ -173,6 +179,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "banwave":
             case "bw":
                 banWaves.banWave(sender, args);
+                return true;
+            case "lasthit":
+                lastHit.run(sender, args);
                 return true;
             case "perf":
                 perf.perf(sender, args);

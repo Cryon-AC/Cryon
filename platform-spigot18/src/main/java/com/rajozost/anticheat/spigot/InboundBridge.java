@@ -172,6 +172,13 @@ final class InboundBridge implements PacketListener {
         }
     }
 
+    /** A click on the guard of a last-hit test, which only this client has. */
+    private static boolean onDummy(Session session, WrapperPlayClientInteractEntity click, PacketReceiveEvent event,
+                                   long now) {
+        LastHitDummy dummy = session.lastHitDummy();
+        return dummy != null && dummy.takes(click, event, now);
+    }
+
     /** The client may be in creative, or its game mode is not known yet (seeded from Bukkit right after the join). */
     private static boolean creativePossible(Session session) {
         GameModeTracker mode = session.context().gameMode();
@@ -420,6 +427,10 @@ final class InboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
+            LastHitCopy copy = session.lastHitCopy();
+            if (copy != null && (copy.takes(interact, event, now) || onDummy(session, interact, event, now))) {
+                return;
+            }
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                 long overflow = session.context().droppedAttacks();
                 sink.clientAttack(now, interact.getEntityId());

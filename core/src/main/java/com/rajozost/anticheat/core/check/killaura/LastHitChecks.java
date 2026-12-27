@@ -35,6 +35,9 @@ public final class LastHitChecks extends CheckFamily implements PlayerContext.De
         /** Write the copy's move ({@code far}: too far for a relative one; the position is {@link #copyX} and on). */
         void moved(int copyId, int dx, int dy, int dz, boolean far);
 
+        /** The guard only turned: write the same for the copy, so the client restarts the way of both. */
+        void turned(int copyId);
+
         /** The final verdict on one hit. */
         void judged(LastHitVerdict verdict, boolean behind, long nanos);
     }
@@ -148,13 +151,6 @@ public final class LastHitChecks extends CheckFamily implements PlayerContext.De
         }
     }
 
-    /** The entity flags the copy was just shown with (sneaking lowers its box on 1.9+ clients). */
-    public void copyFlags(PlayerContext player, int flags) {
-        if (copy != null) {
-            copy.onFlags(flags, player.latency().sentSequence());
-        }
-    }
-
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (copy != null) {
@@ -165,14 +161,18 @@ public final class LastHitChecks extends CheckFamily implements PlayerContext.De
     /** The guard's move is being written: the copy's goes in the same flush, or it would trail it and stick out. */
     @Override
     public void onEntityMove(PlayerContext player, int entityId, long seqBefore, long nanos) {
-        if (copy != null && entityId == guardId) {
-            follow(player);
+        if (copy != null && entityId == guardId && !follow(player)) {
+            copy.onRotation(player.latency().sentSequence());
+            if (client != null) {
+                client.turned(copyId);
+            }
         }
     }
 
-    private void follow(PlayerContext player) {
+    /** True if the copy moved. */
+    private boolean follow(PlayerContext player) {
         if (!LastHitPlace.find(player, guardId, depth, waits, place)) {
-            return;
+            return false;
         }
         int x = LastHitPlace.fixed(place[0]);
         int y = LastHitPlace.fixed(place[1]);
@@ -181,7 +181,7 @@ public final class LastHitChecks extends CheckFamily implements PlayerContext.De
         int dy = y - copy.serverFixedY();
         int dz = z - copy.serverFixedZ();
         if (dx == 0 && dy == 0 && dz == 0) {
-            return;
+            return false;
         }
         long sent = player.latency().sentSequence();
         boolean far = Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz))) > RELATIVE;
@@ -193,6 +193,7 @@ public final class LastHitChecks extends CheckFamily implements PlayerContext.De
         if (client != null) {
             client.moved(copyId, dx, dy, dz, far);
         }
+        return true;
     }
 
     // ---- hits -------------------------------------------------------------------------------------------------------

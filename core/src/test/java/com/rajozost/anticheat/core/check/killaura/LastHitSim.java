@@ -223,6 +223,11 @@ final class LastHitSim {
             }
 
             @Override
+            public void turned(int id) {
+                toClient(() -> clone.move(0, 0, 0));
+            }
+
+            @Override
             public void judged(LastHitVerdict verdict, boolean behind, long nanos) {
                 verdicts[verdict.ordinal()]++;
                 if (risesToConfirm == 0 && checks.violations() > 0) {
@@ -319,7 +324,7 @@ final class LastHitSim {
             guardFlags ^= 2;
             int flags = guardFlags;
             ctx.serverEntityFlags(nanos(), GUARD, flags);
-            checks.copyFlags(ctx, flags);
+            ctx.serverEntityFlags(nanos(), CLONE, flags);
             toClient(() -> {
                 guard.sneaks = flags != 0;
                 clone.sneaks = flags != 0;

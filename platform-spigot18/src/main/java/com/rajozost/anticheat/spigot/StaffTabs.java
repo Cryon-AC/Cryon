@@ -21,11 +21,13 @@ final class StaffTabs {
     private final CheckService checks;
     private final ReplayService replays;
     private final File traceDir;
+    private final LastHitCommand lastHit;
 
-    StaffTabs(CheckService checks, ReplayService replays, File traceDir) {
+    StaffTabs(CheckService checks, ReplayService replays, File traceDir, LastHitCommand lastHit) {
         this.checks = checks;
         this.replays = replays;
         this.traceDir = traceDir;
+        this.lastHit = lastHit;
     }
 
     /** Bukkit's contract: null means the names of the online players. */
@@ -84,6 +86,9 @@ final class StaffTabs {
                 // No readable traces: a number can still be entered manually.
             }
             return numbers;
+        }
+        if (entry == StaffCommands.Entry.LASTHIT) {
+            return lastHit.complete(args);
         }
         if (entry == StaffCommands.Entry.PROBE && args.length == 3) {
             return StaffCommands.matching(args[2], ProbeCommand.PROBES);
