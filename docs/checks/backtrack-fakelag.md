@@ -1641,7 +1641,8 @@ around own hits, fights without calm play between them, and holds of the player'
 
 | Class | Job |
 |---|---|
-| `FightLiftChecks` | reads the packets, says when a fight starts and ends, judges |
+| `FightLiftChecks` | reads the packets, says when a fight starts and ends |
+| `FightVerdict` | all that the fights have shown so far: judges it, and starts it over once a check has failed |
 | `FightLift`, `BandEvidence` | one fight against the calm play before and after it, for the fast packets and for the middle half |
 | `HitPhases`, `PhaseEvidence` | 20 s at a time: right after own hits, right before them, among them and in the breaks |
 | `LiftEvidence` | adds the fights up: the mean, its error, how sure it is, and from which fight on |
