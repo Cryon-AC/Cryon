@@ -28,7 +28,9 @@ final class OpenHeight {
     private static final double FLUSH = 1.0E-9D;
     /** One tick's box touches at most this many columns and cells (a longer move is not judged here). */
     private static final int MAX_COLUMNS = 16;
+    private static final int BED = 26;
     private static final int LILY_PAD = 111;
+    private static final int SLIME = 165;
     /** The height of a lily pad up to 1.8. */
     private static final double PAD = 0.015625D;
     private static final int MAX_HEIGHT = 8;
@@ -36,7 +38,7 @@ final class OpenHeight {
     private static final boolean[] MOVES = new boolean[256];
 
     static {
-        for (int id : new int[]{8, 9, 10, 11, 26, 29, 30, 33, 34, 36, 65, 106, 165}) {
+        for (int id : new int[]{8, 9, 10, 11, BED, 29, 30, 33, 34, 36, 65, 106, SLIME}) {
             MOVES[id] = true;
         }
     }
@@ -223,7 +225,7 @@ final class OpenHeight {
             return 0.0D;
         }
         double slack = lastExact ? 0.0D : Protocols.movementThreshold(t.protocol);
-        return above.near(w, x, y, z, slack, Math.max(rise, motion), inside) ? 0.0D : off;
+        return above.near(w, x, y, z, slack, Math.max(rise, motion), inside, ground) ? 0.0D : off;
     }
 
     /** A height a block's top may have (1.8: sixteenths, a lily pad's a quarter of one): a jump may have stepped there. */
@@ -262,6 +264,11 @@ final class OpenHeight {
     /** Blocks that change a player's vertical motion. */
     static boolean moves(int id) {
         return MOVES[id];
+    }
+
+    /** Of them, those that do so only to a player who falls onto them. */
+    static boolean bounces(int id) {
+        return id == SLIME || id == BED;
     }
 
     /**
@@ -384,9 +391,10 @@ final class OpenHeight {
                     }
                     if (Materials.ladder(state >>> 4)) {
                         ladderNear = true;
-                    } else if (MOVES[state >>> 4]) {
+                    } else if (MOVES[state >>> 4] && !bounces(state >>> 4)) {
                         return true;
                     }
+                    // Slime and beds only throw up what falls onto them: a wall of them is one like any other.
                     BlockShapes.collect(w, bx, by, bz, minX + flushX, low, minZ + flushZ, maxX - flushX, y + HAIR,
                             maxZ - flushZ, boxes);
                     if (boxes.size() > 0 || boxes.uncertain()) {

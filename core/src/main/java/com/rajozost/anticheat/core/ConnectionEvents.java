@@ -767,6 +767,14 @@ public interface ConnectionEvents {
     }
 
     /**
+     * The stack the client names in a {@code C08} with face {@link #PLACE_FACE_USE_ITEM}, as {@link #serverSlotItem}
+     * names it, written before {@link #traceUsedItem} for the same packet (1.8 servers, from 2026-12-27): a client that
+     * names the item of a slot packet has that packet, also before it answered the transaction behind it.
+     */
+    default void clientUsedStack(long nanos, int item) {
+    }
+
+    /**
      * A {@code C06} a 1.21+ client did not send: ViaVersion writes the last position with the rotation of the use-item
      * packet right before that {@code C08} ({@code BlockItemPacketRewriter1_21}, {@code fix-1_21-placement-rotation}).
      * Told apart by the C08 that follows it at once (from 2026-12-20). Not a tick: the client's own flying packet

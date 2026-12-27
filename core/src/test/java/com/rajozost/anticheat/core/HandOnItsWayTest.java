@@ -11,6 +11,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.rajozost.anticheat.core.check.noslow.SureUse;
+
 /** The stack in the client's hand while the packet that changes it (S2F, S30, S09, S06) is on its way. */
 class HandOnItsWayTest {
 
@@ -221,6 +223,146 @@ class HandOnItsWayTest {
         transaction();
         answerAll();
         assertFalse(ctx.hand().handItemMayDiffer());
+    }
+
+    private void gives(int item) {
+        ctx.serverSlotItem(++now, 0, HOTBAR, item);
+        ctx.serverSetSlot(now, 0, HOTBAR);
+    }
+
+    /** The client holds slot 0, empty for all sides. */
+    private void emptyHand() {
+        held(0);
+        gives(ConnectionEvents.ITEM_EMPTY);
+        transaction();
+        answerAll();
+    }
+
+    private boolean blocks(SureUse use, int item) {
+        ctx.clientUsedStack(++now, item << 16);
+        use.start(ctx, ConnectionEvents.USE_BLOCK);
+        return use.surely(ctx, ctx.latency().ackedSequence());
+    }
+
+    /** A {@code C08} with the sword just given: the client has the packet, though it answered nothing since. */
+    @Test
+    void theItemAUseNamesProvesItsSlotPacket() {
+        emptyHand();
+        SureUse use = new SureUse(0);
+        ctx.addListeners(useEnds(use));
+        gives(SWORD << 16);
+        transaction();
+        assertTrue(ctx.hand().handItemMayDiffer());
+        assertTrue(blocks(use, SWORD));
+        assertFalse(ctx.hand().handItemMayDiffer());
+        transaction();
+        answerAll();
+        assertTrue(use.surely(ctx, ctx.latency().ackedSequence()));
+        // The next packet for the slot ends that use as any other.
+        gives(SWORD << 16);
+        transaction();
+        answerAll();
+        assertFalse(use.surely(ctx, ctx.latency().ackedSequence()));
+    }
+
+    /** It eats, a sword came for the next slot before, and it switches there: the end of the meal is still on its way. */
+    @Test
+    void aMealsEndOnItsWayIsNotProvenByAnotherSlot() {
+        window(ConnectionEvents.ITEM_EMPTY);
+        held(1);
+        ctx.serverSlotItem(++now, 0, HOTBAR, SWORD << 16);
+        ctx.serverSetSlot(now, 0, HOTBAR);
+        transaction();
+        ctx.serverSlotItem(++now, 0, HOTBAR + 1, 364 << 16);
+        ctx.serverSetSlot(now, 0, HOTBAR + 1);
+        ctx.clientHeldItemChange(++now, 0);
+        ctx.clientUsedStack(++now, SWORD << 16);
+        assertFalse(ctx.hand().handProven());
+    }
+
+    /** A kit: every slot anew, or slot by slot. The other slots' packets say nothing of the one in hand. */
+    @Test
+    void theItemAUseNamesProvesAKit() {
+        Runnable[] kits = {
+                () -> { gives(SWORD << 16); ctx.serverSlotItem(++now, 0, HOTBAR + 1, 261 << 16);
+                    ctx.serverSetSlot(now, 0, HOTBAR + 1); },
+                () -> window(SWORD << 16)};
+        for (Runnable kit : kits) {
+            window(ConnectionEvents.ITEM_EMPTY);
+            held(0);
+            kit.run();
+            transaction();
+            ctx.clientUsedStack(++now, SWORD << 16);
+            assertTrue(ctx.hand().handProven());
+            // Of the bow it only knows more once it uses it.
+            ctx.clientHeldItemChange(++now, 1);
+            assertFalse(ctx.hand().handProven());
+            transaction();
+            answerAll();
+        }
+    }
+
+    private void window(int first) {
+        for (int h = 0; h < 9; h++) {
+            ctx.serverSlotItem(++now, 0, HOTBAR + h, h == 0 ? first : ConnectionEvents.ITEM_EMPTY);
+        }
+        ctx.serverWindowItems(now, 0);
+    }
+
+    /** Each of these leaves another way the client may have come by the item it names. */
+    @Test
+    void anItemTheClientMayHaveOtherwiseProvesNothing() {
+        Runnable[] ways = {
+                // The same sword with more wear.
+                () -> { gives(SWORD << 16); transaction(); answerAll(); gives(SWORD << 16); },
+                // The client may still hold the one before the last change.
+                () -> { gives(SWORD << 16); transaction(); answerAll(); gives(APPLE << 16); gives(SWORD << 16); },
+                // A packet behind it.
+                () -> { gives(SWORD << 16); gives(SWORD << 16); },
+                () -> { gives(SWORD << 16); ctx.serverHeldItemChange(++now, 0); },
+                () -> { gives(SWORD << 16); ctx.serverWindowItems(++now, 0); },
+                // Its own clicks move stacks.
+                () -> { gives(SWORD << 16); ctx.clientWindowClick(++now, 0, HOTBAR, 0, 0); },
+                () -> { ctx.clientWindowClick(++now, 0, HOTBAR, 0, 0); gives(SWORD << 16); },
+                // Another slot in hand.
+                () -> { gives(SWORD << 16); ctx.clientHeldItemChange(++now, 1); }};
+        for (int i = 0; i < ways.length; i++) {
+            emptyHand();
+            ways[i].run();
+            transaction();
+            ctx.clientUsedStack(++now, SWORD << 16);
+            assertFalse(ctx.hand().handProven(), "way " + i);
+            transaction();
+            answerAll();
+        }
+        emptyHand();
+        gives(APPLE << 16);
+        transaction();
+        ctx.clientUsedStack(++now, APPLE << 16);
+        assertFalse(ctx.hand().handProven(), "an item it may make itself");
+        ctx.serverGameMode(++now, 1);
+        transaction();
+        answerAll();
+        gives(ConnectionEvents.ITEM_EMPTY);
+        transaction();
+        answerAll();
+        gives(SWORD << 16);
+        transaction();
+        ctx.clientUsedStack(++now, SWORD << 16);
+        assertFalse(ctx.hand().handProven(), "creative");
+    }
+
+    private static PlayerContext.ItemUseListener useEnds(SureUse use) {
+        return new PlayerContext.ItemUseListener() {
+            @Override
+            public void onItemUse(PlayerContext player, int kind) {
+            }
+
+            @Override
+            public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+                use.end(player, fromServer);
+            }
+        };
     }
 
     private void sword(boolean knockback) {

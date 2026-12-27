@@ -299,6 +299,7 @@ class TraceRoundTripTest {
             writer.serverSlotItem(3L, 0, 44, ConnectionEvents.ITEM_EMPTY);
             writer.serverSlotItem(4L, 0, 40, 373 << 16 | 16421);
             writer.serverSlotKnockback(5L, 41);
+            writer.clientUsedStack(6L, 267 << 16);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -316,9 +317,14 @@ class TraceRoundTripTest {
             public void serverSlotKnockback(long nanos, int slot) {
                 seen.add(nanos + " knockback " + slot);
             }
+
+            @Override
+            public void clientUsedStack(long nanos, int item) {
+                seen.add(nanos + " used " + item);
+            }
         });
         assertEquals(java.util.Arrays.asList("1 speed 20.0", "2 0 36 " + (276 << 16), "3 0 44 -1",
-                "4 0 40 " + (373 << 16 | 16421), "5 knockback 41"), seen);
+                "4 0 40 " + (373 << 16 | 16421), "5 knockback 41", "6 used " + (267 << 16)), seen);
     }
 
     @Test

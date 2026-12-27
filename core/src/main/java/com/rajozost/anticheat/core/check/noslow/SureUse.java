@@ -20,7 +20,8 @@ import com.rajozost.anticheat.core.version.SwordBlocking;
  * client that uses nothing then starts to use the sword itself, with the same slowdown.
  *
  * <p>1.7/1.8: a server packet that ends the use does so when the client processes it, after it answered the transaction
- * written before that packet: until that answer the use surely goes on, also one the client started meanwhile.
+ * written before that packet: until that answer the use surely goes on, also one the client started meanwhile. A use
+ * that names the item that packet brought began after it ({@link com.rajozost.anticheat.core.HeldItem#handProven}).
  */
 public final class SureUse {
 
@@ -77,7 +78,7 @@ public final class SureUse {
         untilSeq = -1;
         long end = Protocols.newerThan18(protocol) ? player.hand().handChangeSeq() : ends.first(player);
         boolean raced = judged(itemKind) && (player.latency().ackedSequence() <= serverEndSeq
-                || end != Long.MAX_VALUE);
+                && !player.hand().handProven() || end != Long.MAX_VALUE);
         if (raced && !Protocols.newerThan18(protocol)) {
             untilSeq = end == Long.MAX_VALUE ? -1 : end;
             kind = untilSeq < 0 ? ConnectionEvents.USE_UNCLEAR : itemKind;

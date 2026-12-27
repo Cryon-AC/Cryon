@@ -527,6 +527,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientUsedStack(long nanos, int item) {
+        first.clientUsedStack(nanos, item);
+        second.clientUsedStack(nanos, item);
+    }
+
+    @Override
     public void serverViaAttackSpeed(long nanos, float speed) {
         first.serverViaAttackSpeed(nanos, speed);
         second.serverViaAttackSpeed(nanos, speed);

@@ -1464,6 +1464,7 @@ PredictionA flags, also with knockbacks, teleports, explosions, block changes an
   for the next ticks. A jump off a floor is one tick's rise, however many positions were left out before it, and only a
   ceiling ends a rise early: a smaller one is a wall climbed at a speed of its own, a larger one a higher jump. A jump
   that steps up ends on a block's top or a boat's, off the ground (`CutRiseTest`, `FlightPredictionTest`).
+  From 2026-12-27 a wall of slime or beds counts as any other: they only throw up what falls onto them (`SlimeWallTest`).
 - **Sneaking up two steps in a row** (`terrain-sneak jitter` 5019, a false flag): the closest input jumped where the
   client stepped, and the next tick started with the jump's motion. It is open there now.
 - **The way sideways after a position left out** (`OpenWay`, 1.8 and older). Beside blocks a small step after a left-out

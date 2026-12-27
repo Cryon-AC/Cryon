@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.lag.lift;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.PlayerContext;
@@ -98,6 +99,28 @@ class HitPhasesTest {
                 });
             }
         }
+    }
+
+    /** The phases are of the same seconds: what had failed for one of them counted on for the next. */
+    @Test
+    void nothingIsLeftOfWhatIsReported() {
+        NetworkSimulation.Config c = session(1, Protocols.V1_8, false);
+        c.cheat = Cheat.BACKTRACK_ON_HIT;
+        c.cheatMs = 100;
+        PlayerContext player = new PlayerContext(UUID.randomUUID(), "sim");
+        boolean[] failed = {false};
+        int[] looked = {0};
+        FightLiftChecks checks = new FightLiftChecks(CheckConfig::defaults, v -> failed[0] = true);
+        player.addListeners(checks);
+        player.addTickListener((p, nanos) -> {
+            if (failed[0]) {
+                assertFalse(checks.evidence().matches(".* in [1-9].*"), checks.evidence());
+                failed[0] = false;
+                looked[0]++;
+            }
+        });
+        new NetworkSimulation(c, player).run();
+        assertTrue(looked[0] > 1, checks.evidence());
     }
 
     @Test

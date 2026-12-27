@@ -253,7 +253,7 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=perf -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
-      - name: Live-test under lag (setbacks, 29 bots, 100-300 ms, jitter, 2 % tab)
+      - name: Live-test under lag (setbacks, 33 bots, 100-300 ms, jitter, 2 % tab)
         if: ${{ !cancelled() }}
         env:
           LIVE_TEST: '1'

@@ -31,7 +31,9 @@ hand itself), and no server packet that may have replaced the stack in hand (`S2
 respawn) that the client may have processed: until it answered the transaction written before that packet the use
 surely goes on (review 2026-12-20: it was dropped when the packet was written, so the durability update after each hit
 hid a re-block for a round trip). A use sent while such a packet is on its way goes on the same way until the client
-answered the transaction before it (1.7/1.8; `ServerEnds`, 2026-12-25; from 1.9 it is not tracked), and a `C08`
+answered the transaction before it (1.7/1.8; `ServerEnds`, 2026-12-25; from 1.9 it is not tracked). If the `C08` names a
+sword or bow that only this packet put in its hand, the client has the packet and the use is sure from its start
+(`HandProof`, 2026-12-27; before, a block begun right behind a new sword was not judged until the next click). A `C08`
 while a use surely goes on does not replace it. Several `C08`s in one tick are
 fine (buffered presses, block click + use). Food and potions are not tracked (they end without a packet).
 

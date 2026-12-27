@@ -584,6 +584,10 @@ final class InboundBridge implements PacketListener {
                     cursorBytes);
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // Before the server handles it: the held item (AutoPotC) and what it does when used (SureUse).
+                if (carried != null && !carried.isEmpty()) {
+                    sink.clientUsedStack(now, ItemKeys.key(carried.getType().getId(ClientVersion.V_1_8),
+                            carried.getLegacyData()));
+                }
                 int used = engine.heldItem(event.getPlayer(), session.heldSlot());
                 sink.traceUsedItem(now, used < 0 ? -1 : used >>> 16, used < 0 ? 0 : used & 0xFFFF);
                 sink.traceItemUse(now, engine.itemUse(event.getPlayer(), session.heldSlot()));
