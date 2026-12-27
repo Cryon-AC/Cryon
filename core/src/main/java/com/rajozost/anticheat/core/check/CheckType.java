@@ -136,6 +136,14 @@ public enum CheckType {
             "The server's packets answered later in the player's fights, or right around its hits, than in between, by a "
                     + "few milliseconds or more, added up over many fights, at any ping.",
             Rule.of(Rule.LAG)),
+    /**
+     * What BacktrackI and FakeLagE look for, one fight at a time, added up over the player's sessions ({@code
+     * Suspicion}): a hold too small, or on too seldom, for one of them.
+     */
+    BACKTRACK_J("Backtrack", "J", "packets later in fights of session after session",
+            "Packets later in some of the player's fights than in between, added up over its sessions. Experimental: "
+                    + "only logged.",
+            Rule.of(Rule.LAG).logOnly()),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting",
             "Own packets held back during combat.",

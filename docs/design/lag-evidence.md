@@ -1,4 +1,4 @@
-# Evidence of small holds (BacktrackI, FakeLagE)
+# Evidence of small holds (BacktrackI, BacktrackJ, FakeLagE)
 
 A lag cheat keeps packets for a while. A long hold shows in one packet; one of 10 or 20 ms drowns in what every line
 does by itself. The other lag checks ask of each packet, or of a few in a row, whether a line can do that, so there is
@@ -78,5 +78,26 @@ well (`FightOdds`): was this one later by 8, 16 or 32 ms, and how often is the l
 
 `FightHistoryTest` holds it to that: a cheat turned off, on after 10 and 40 honest minutes, and on and off again; a new
 world for every fight; a line whose ping steps at any time; and short fights on a line with a stream.
+
+## Between sessions
+
+BacktrackJ goes on where the player's last session ended. What is kept per player (`Suspicion`, in `profiles.dat`) is
+two numbers and a time: how many times as likely its fights are with a hold as without, as a logarithm, for the last
+session and for those before it. A normal ping is not kept for this: it is wrong on another line, and whoever cheats from
+the first day would teach it.
+
+| When | What happens |
+|---|---|
+| A session ends | its fights are added. A cheat may be on in three of ten sessions, so an honest one takes off at most 0.15, and it never goes below 0 |
+| The player comes back within ten minutes | the same session goes on, so a relog hides nothing |
+| Time passes | half is left after 14 days, nothing after 35 |
+| A check fails for the fights | all of it is used up, here and in the store |
+| It is judged | the session itself has to show a hold (one in 10^3), and at most 10^6 comes from earlier ones, so old suspicion alone never fails |
+
+Within a session `SessionOdds` expects a cheat to be turned on and off now and then. The start over at 0 that `FightOdds`
+does is not right here: over many sessions it would add up chances.
+
+It fails at one in 10^9 and only logs until real players have shown that this holds. `FightSessionsTest` has a cheat too
+seldom for one session, relogs, honest players over many sessions and one that stopped.
 
 The smaller a hold is, the more fights it takes. Requires more testing.
