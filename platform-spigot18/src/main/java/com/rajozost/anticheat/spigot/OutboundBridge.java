@@ -305,7 +305,7 @@ final class OutboundBridge implements PacketListener {
             if (sword != null) {
                 sword.rewritten(event);
             }
-            windowItems(event, sink, now, newer);
+            windowItems(event, sink, now);
             if (!newer) {
                 schedulePostTransaction(event, session);
             }
@@ -739,7 +739,7 @@ final class OutboundBridge implements PacketListener {
             int windowId = ByteBufHelper.readByte(buf);
             int slot = ByteBufHelper.readShort(buf);
             if (windowId == 0 && slot >= ItemKeys.HOTBAR_FIRST_SLOT && slot <= ItemKeys.HOTBAR_LAST_SLOT) {
-                hotbarStack(buf, new WireStack(), sink, now, slot, true);
+                hotbarStack(buf, new WireStack(), sink, now, slot);
             }
             sink.serverSetSlot(now, windowId, slot);
             return windowId == 0 && slot == ItemKeys.HOTBAR_FIRST_SLOT + player.hand().heldSlot()
@@ -750,10 +750,9 @@ final class OutboundBridge implements PacketListener {
     }
 
     /**
-     * 1.8 S30: unsigned byte window id, short count, then the stacks. What window 0's hotbar holds comes first, with
-     * {@code items} (a 1.9+ client) also the items themselves.
+     * 1.8 S30: unsigned byte window id, short count, then the stacks. What window 0's hotbar holds comes first.
      */
-    private static void windowItems(PacketSendEvent event, ConnectionEvents sink, long now, boolean items) {
+    private static void windowItems(PacketSendEvent event, ConnectionEvents sink, long now) {
         Object buf = event.getByteBuf();
         int start = ByteBufHelper.readerIndex(buf);
         int windowId;
@@ -765,7 +764,7 @@ final class OutboundBridge implements PacketListener {
                 boolean readable = true;
                 for (int slot = 0; slot < slots && readable; slot++) {
                     readable = slot < ItemKeys.HOTBAR_FIRST_SLOT ? stack.readable(buf)
-                            : hotbarStack(buf, stack, sink, now, slot, items);
+                            : hotbarStack(buf, stack, sink, now, slot);
                 }
             }
         } finally {
@@ -775,17 +774,14 @@ final class OutboundBridge implements PacketListener {
     }
 
     /**
-     * The hotbar stack at the reader index, before the packet it is in: its item (with {@code item}) and its Knockback.
+     * The hotbar stack at the reader index, before the packet it is in: its item and its Knockback.
      * False if its NBT cannot be read, nor then what follows: those slots count as unknown, which only judges less.
      */
-    private static boolean hotbarStack(Object buf, WireStack stack, ConnectionEvents sink, long now, int slot,
-                                       boolean item) {
+    private static boolean hotbarStack(Object buf, WireStack stack, ConnectionEvents sink, long now, int slot) {
         if (!stack.readable(buf)) {
             return false;
         }
-        if (item) {
-            sink.serverSlotItem(now, 0, slot, ItemKeys.key(stack.id, stack.damage));
-        }
+        sink.serverSlotItem(now, 0, slot, ItemKeys.key(stack.id, stack.damage));
         if (ItemKeys.hitsWithKnockback(stack)) {
             sink.serverSlotKnockback(now, slot);
         }

@@ -305,6 +305,12 @@ public final class TraceFormat {
      */
     public static final byte SERVER_SLOT_KNOCKBACK = 104;
 
+    /**
+     * {@code int item}: the stack the {@code C08} that follows names (from 2026-12-27). See {@code
+     * ConnectionEvents.clientUsedStack}.
+     */
+    public static final byte CLIENT_USED_STACK = 105;
+
     private TraceFormat() {
     }
 }

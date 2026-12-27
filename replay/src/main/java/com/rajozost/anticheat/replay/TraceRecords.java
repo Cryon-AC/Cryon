@@ -460,6 +460,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void clientUsedStack(long nanos, int item) {
+        record(TraceFormat.CLIENT_USED_STACK, nanos).i32(item).end();
+    }
+
+    @Override
     public void serverViaAttackSpeed(long nanos, float speed) {
         record(TraceFormat.SERVER_VIA_ATTACK_SPEED, nanos).f32(speed).end();
     }

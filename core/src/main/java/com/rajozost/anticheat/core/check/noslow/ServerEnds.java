@@ -38,6 +38,10 @@ public final class ServerEnds {
      * hand then told.
      */
     public long first(PlayerContext player) {
+        if (player.hand().handProven()) {
+            count = 0;
+            lost = false;
+        }
         settle(player.latency().ackedSequence());
         return lost ? UNKNOWN : Math.min(count == 0 ? Long.MAX_VALUE : seqs[0], player.hand().handChangeSeq());
     }

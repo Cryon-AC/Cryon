@@ -3,6 +3,8 @@ package com.rajozost.anticheat.core;
 import com.rajozost.anticheat.core.PlayerEvents.FlagCause;
 import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.HandProof;
 import com.rajozost.anticheat.core.self.KnockbackSlots;
 import com.rajozost.anticheat.core.self.StaleUse;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -99,6 +101,7 @@ public final class HeldItem {
     /** Item uses the server goes on with behind an attack, and its own flag for them ({@link #serverUsesItem()}). */
     private final StaleUse staleUse = new StaleUse();
     private final KnockbackSlots knockback = new KnockbackSlots();
+    private final HandProof proof = new HandProof();
 
     HeldItem(PlayerContext player, LatencyTracker latency, ContextListeners listeners, AttackCharge charge) {
         this.player = player;
@@ -175,6 +178,7 @@ public final class HeldItem {
         }
         serverSlotSeq = latency.sentSequence();
         serverSlot = slot;
+        proof.changed();
         if (slot != heldSlot) {
             heldSlot = slot;
             useEnded(true);
@@ -190,6 +194,11 @@ public final class HeldItem {
     /** {@code S2F}. */
     void serverSetSlot(int windowId, int slot) {
         knockback.setSlot(windowId, slot, latency.sentSequence());
+        proof.setSlot(windowId, slot, latency.sentSequence(), latency.ackedSequence());
+        if (player.gameMode().possibly(GameModeTracker.CREATIVE)) {
+            // It makes its stacks itself.
+            proof.forget();
+        }
         if (windowId == -1) {
             // The stack on the cursor.
             return;
@@ -199,6 +208,7 @@ public final class HeldItem {
         }
         if (offhandUse && slot == OFFHAND_SLOT || windowId == 0 && heldSlot >= 0
                 && slot == HOTBAR_FIRST_SLOT + heldSlot) {
+            proof.ended(heldSlot);
             useEnded(true);
         } else if (windowId != 0 || heldSlot < 0 && slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT) {
             // Another window holds the hotbar at other indices: any change may replace the stack in hand.
@@ -210,7 +220,13 @@ public final class HeldItem {
     /** {@code S30}. */
     void serverWindowItems(int windowId) {
         knockback.windowItems(windowId, latency.sentSequence());
+        proof.windowItems(windowId, latency.sentSequence(), latency.ackedSequence());
         useEnded(true);
+    }
+
+    /** The item of {@code slot}'s stack in the next slot packet. */
+    void slotItem(int windowId, int slot, int item) {
+        proof.item(windowId, slot, item);
     }
 
     /** The next slot packet's stack for {@code slot} has Knockback. */
@@ -221,6 +237,7 @@ public final class HeldItem {
     /** {@code C0E}: the client moves its stacks itself. */
     void windowClicked() {
         knockback.forget();
+        proof.forget();
     }
 
     private void slotChange(int slot) {
@@ -289,6 +306,7 @@ public final class HeldItem {
     void newPlayerWritten() {
         newPlayerSeq = latency.sentSequence();
         knockback.forget();
+        proof.forget();
     }
 
     /**
@@ -313,6 +331,14 @@ public final class HeldItem {
     void placed() {
         usedItem = nextUsedItem;
         nextUsedItem = -1;
+    }
+
+    /** The item the {@code C08} that follows (face 255) names. */
+    void clientStack(int item) {
+        if (!Protocols.newerThan18(player.protocol()) && AttackCharge.keptOnUse(item)
+                && !serverMayHaveChangedSlotAfter(latency.ackedSequence())) {
+            proof.used(heldSlot, item);
+        }
     }
 
     /** {@code C08} with face 255. */
@@ -437,6 +463,9 @@ public final class HeldItem {
      * written while the server took another slot for the one in hand; {@link Long#MAX_VALUE} with none on its way.
      */
     public long handChangeSeq() {
+        if (proof.proven(heldSlot)) {
+            return Long.MAX_VALUE;
+        }
         long acked = latency.ackedSequence();
         if (acked <= slotChangeLost) {
             return acked;
@@ -451,6 +480,14 @@ public final class HeldItem {
     }
 
     /**
+     * The client's last use named an item only the server's last change of its hand gave it ({@link HandProof}): it has
+     * every one written so far, whatever it answered.
+     */
+    public boolean handProven() {
+        return proof.proven(heldSlot);
+    }
+
+    /**
      * True if the client may hold another stack than the one the server has in the player's hand: a packet that changes
      * it is on its way, or the client dropped from it (Q). {@code EntityPlayerSP.dropOneItem} only sends the
      * {@code C07}, and the client keeps the stack until the server's {@code S2F}, written after the next transaction at
@@ -458,7 +495,8 @@ public final class HeldItem {
      */
     public boolean handMayDiffer() {
         long acked = latency.ackedSequence();
-        return acked <= handSeq || dropSeq >= 0 && acked < dropSeq + 2 || handChangeSeq() != Long.MAX_VALUE;
+        return acked <= handSeq && !proof.proven(heldSlot) || dropSeq >= 0 && acked < dropSeq + 2
+                || handChangeSeq() != Long.MAX_VALUE;
     }
 
     /**
@@ -467,7 +505,8 @@ public final class HeldItem {
      */
     public boolean handItemMayDiffer() {
         long acked = latency.ackedSequence();
-        return acked <= serverSlotSeq || acked <= (heldSlot < 0 ? handSeq : charge.otherItemSeq(heldSlot));
+        return !proof.proven(heldSlot) && (acked <= serverSlotSeq
+                || acked <= (heldSlot < 0 ? handSeq : charge.otherItemSeq(heldSlot)));
     }
 
     /**
