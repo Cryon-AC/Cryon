@@ -52,7 +52,7 @@ class WorstTickTest {
                     worst = Math.max(worst, worst(rough, protocol, pending, seed));
                 }
                 // The input that reaches the cap is played to its end, and the chosen one is followed after it.
-                assertTrue(worst <= 1.05D * InputSearch.MAX_READS,
+                assertTrue(worst <= 1.05D * InputRun.MAX_READS,
                         worst + " block reads in one tick, protocol " + protocol + ", " + pending + " knockbacks");
             }
         }
@@ -68,7 +68,7 @@ class WorstTickTest {
                 for (int seed = 0; seed < 4; seed++) {
                     worst = Math.max(worst, worst(pool, protocol, pending, seed));
                 }
-                assertTrue(worst <= 1.05D * InputSearch.MAX_READS,
+                assertTrue(worst <= 1.05D * InputRun.MAX_READS,
                         worst + " block reads in one tick, protocol " + protocol + ", " + pending + " knockbacks");
             }
         }
@@ -112,7 +112,7 @@ class WorstTickTest {
             BlockStates world = world(protocol, new int[]{44, 0, 0, 0, 0, 0, 0, 53, 0, 0, 0}, 1, true);
             for (int pending = 0; pending <= 2; pending++) {
                 int free = speedMisses(world, protocol, pending, Integer.MAX_VALUE);
-                int caught = speedMisses(world, protocol, pending, InputSearch.MAX_READS);
+                int caught = speedMisses(world, protocol, pending, InputRun.MAX_READS);
                 assertTrue(caught >= 0.9D * free && caught >= 30, caught + " misses with the cap, " + free
                         + " without, protocol " + protocol + ", " + pending + " knockbacks");
             }
@@ -122,8 +122,8 @@ class WorstTickTest {
     private static int speedMisses(BlockStates world, int protocol, int pending, int cap) {
         Random r = new Random(7);
         MovementPredictor predictor = new MovementPredictor();
-        predictor.search.readCap = cap;
-        predictor.search.runCap = cap == Integer.MAX_VALUE ? cap : InputSearch.MAX_RUNS;
+        predictor.search.runs.readCap = cap;
+        predictor.search.runs.runCap = cap == Integer.MAX_VALUE ? cap : InputRun.MAX_RUNS;
         ClientTick t = new ClientTick();
         t.protocol = protocol;
         t.exact = true;
@@ -187,10 +187,10 @@ class WorstTickTest {
                 MovementPredictor cuts = new MovementPredictor();
                 MovementPredictor plays = new MovementPredictor();
                 plays.search.cutsMoves = false;
-                cuts.search.readCap = Integer.MAX_VALUE;
-                cuts.search.runCap = Integer.MAX_VALUE;
-                plays.search.readCap = Integer.MAX_VALUE;
-                plays.search.runCap = Integer.MAX_VALUE;
+                cuts.search.runs.readCap = Integer.MAX_VALUE;
+                cuts.search.runs.runCap = Integer.MAX_VALUE;
+                plays.search.runs.readCap = Integer.MAX_VALUE;
+                plays.search.runs.runCap = Integer.MAX_VALUE;
                 Client c = new Client(protocol, r);
                 for (int i = 0; i < 250; i++) {
                     c.next(world);

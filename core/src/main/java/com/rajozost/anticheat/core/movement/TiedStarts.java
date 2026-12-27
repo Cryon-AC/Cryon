@@ -53,10 +53,10 @@ final class TiedStarts {
             search.start.grazed = g;
             search.runChosen(w, t, search.phase);
             search.start.grazed = 0;
-            double d = InputSearch.divergence(chosen.end, search.phase);
+            double d = TieEnds.divergence(chosen.end, search.phase);
             if (d > 0.0D && InputSearch.distance(t, search.phase) <= Margins.LANDED) {
                 verdict.spread = Math.max(verdict.spread, d);
-                search.keepTie(search.phase);
+                search.ties.keep(search.phase);
             }
         }
     }
@@ -65,15 +65,16 @@ final class TiedStarts {
     void keep(ClientTick t, boolean plainLanded, boolean exactStart) {
         boolean pinned = from.pinned;
         if (verdict.spread > 0.0D) {
-            if (plainLanded && (verdict.strict || pinned) && exactStart && search.tieEndCount > 0 && !search.tieOverflow
+            if (plainLanded && (verdict.strict || pinned) && exactStart && search.ties.count > 0
+                    && !search.ties.overflow
                     && !chosen.end.uncertain && !from.mixedBlocks) {
                 // Inputs that end alike and leave different states (a jump and a step onto a slab, keys against
                 // a wall in water): all of them were tried and kept, so the next tick starts from each of them
                 // and is judged at once (before 2026-12-20 it learned the motion again over three ticks).
-                for (int i = 0; i < search.tieEndCount; i++) {
-                    client.setStart(i, search.tieEnds[i], t);
+                for (int i = 0; i < search.ties.count; i++) {
+                    client.setStart(i, search.ties.ends[i], t);
                 }
-                client.altStartCount = search.tieEndCount;
+                client.altStartCount = search.ties.count;
             }
             client.settle = 0;
             client.motionSlack = Math.max(client.motionSlack, Math.min(verdict.spread, Margins.MAX_SLACK));
@@ -89,8 +90,9 @@ final class TiedStarts {
             // place with every level: each leaves its own motion, all of them starts of the next tick.
             boolean landed = plainLanded && exactStart && verdict.offset <= Margins.LANDED;
             client.poseLost = landed ? verdict.spread > 0.0D
-                    && (client.poseLost || search.tieOverflow && verdict.spread >= Margins.MAX_SLACK) : client.poseLost;
-            if (landed ? verdict.spread > 0.0D && (search.tieOverflow || !verdict.strict && !pinned)
+                    && (client.poseLost || search.ties.overflow && verdict.spread >= Margins.MAX_SLACK)
+                    : client.poseLost;
+            if (landed ? verdict.spread > 0.0D && (search.ties.overflow || !verdict.strict && !pinned)
                     : client.poseLost || !plainLanded || !exactStart || verdict.spread > 0.0D || client.settle == 0
                             || client.otherStart != 0
                     || !striderStarts(w, t)) {
@@ -118,7 +120,7 @@ final class TiedStarts {
         client.altStartCount = 0;
         boolean all = true;
         for (int ds = 0; ds <= 3 && all; ds++) {
-            if (ds == level || InputSearch.otherStrider(t, ds)) {
+            if (ds == level || t.otherStrider(ds)) {
                 continue;
             }
             search.start.depthStrider = ds;
@@ -134,8 +136,8 @@ final class TiedStarts {
             search.phase.corrZ = Math.abs(dz) <= Margins.LANDED ? 0.0D : dz;
             search.runChosen(w, t, search.phase);
             all = InputSearch.distance(t, search.phase) <= Margins.LANDED;
-            if (all && InputSearch.divergence(client.state, search.phase) > 0.0D) {
-                all = client.altStartCount < search.mostStarts;
+            if (all && TieEnds.divergence(client.state, search.phase) > 0.0D) {
+                all = client.altStartCount < search.ties.most;
                 if (all) {
                     client.setStart(client.altStartCount++, search.phase, t);
                 }

@@ -243,9 +243,9 @@ final class OpenWay {
 
     /** Every key from every range, at one speed; {@code input}: how much of a key counts, {@code leap}: a jump's push. */
     private void keys(double speed, double input, double leap, double scale, boolean edge) {
-        for (int k = 0; k < InputSearch.FORWARD.length; k++) {
-            double forward = InputSearch.FORWARD[k] * input;
-            double strafe = InputSearch.STRAFE[k] * input;
+        for (int k = 0; k < InputRun.FORWARD.length; k++) {
+            double forward = InputRun.FORWARD[k] * input;
+            double strafe = InputRun.STRAFE[k] * input;
             double by = speed / Math.max(1.0D, Math.sqrt(forward * forward + strafe * strafe));
             double ax = (strafe * cos - forward * sin) * by - leap * sin;
             double az = (forward * cos + strafe * sin) * by + leap * cos;

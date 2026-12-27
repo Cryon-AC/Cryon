@@ -168,7 +168,7 @@ final class TeleportStart {
                 passer.dry = false;
                 passer.tick(w, 0, 0, jump == 1, false);
                 passer.endPose(w);
-                search.simulations++;
+                search.runs.simulations++;
                 if (!passer.uncertain && Math.abs(passer.y - t.resetY) <= Margins.LANDED
                         && Math.abs(passer.x - t.resetX) <= Margins.LANDED
                                 && Math.abs(passer.z - t.resetZ) <= Margins.LANDED
@@ -187,10 +187,10 @@ final class TeleportStart {
      * ClientState#state}.
      */
     private void keepStart(PlayerPhysics p) {
-        double d = InputSearch.divergence(client.state, p);
+        double d = TieEnds.divergence(client.state, p);
         boolean same = d == 0.0D;
         for (int i = 0; i < client.altStartCount && !same; i++) {
-            same = InputSearch.divergence(client.altStarts[i], p) == 0.0D;
+            same = TieEnds.divergence(client.altStarts[i], p) == 0.0D;
         }
         if (same) {
             return;

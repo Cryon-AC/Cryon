@@ -14,43 +14,19 @@ package com.rajozost.anticheat.core.movement;
  * bounds, which are the full cube after any collision query on a head and the facing's plate after a ray trace or
  * shape update of one ({@code BlockPistonExtension.addCollisionBoxesToList} ends with {@code setBlockBounds(0..1)},
  * {@code setBlockBoundsBasedOnState} sets the plate of the head it was called for, whatever its facing). Which one the
- * client holds is not known: {@link #headBounds} says which one is modelled. Moved blocks other than full cubes, piston bases and heads take their box from their own
- * (shared) bounds too: a tick that would need one is {@link #uncertain}.
+ * client holds is not known: {@link #headBounds} says which one is modelled. Moved blocks other than full cubes, piston
+ * bases and heads take their box from their own (shared) bounds too: a tick that would need one is {@link #uncertain}.
  *
- * <p>Fixed capacity, no allocation after construction. Not thread-safe.
+ * <p>The moving blocks are in {@link MovingBlocks}, the changed cells in {@link MovedCells}. Fixed capacity, no
+ * allocation after construction. Not thread-safe.
  */
 public final class PistonMotion implements BlockStates {
 
-    /** Moving blocks at once: two moves of the push limit, their heads and bases. */
-    private static final int MAX_MOVING = 32;
-    /** Cells the moves changed at once. */
-    private static final int MAX_CELLS = 64;
-
     private BlockStates world;
-
-    // TileEntityPiston: position, pistonState, facing, extending, progress, lastProgress.
-    private final int[] tx = new int[MAX_MOVING];
-    private final int[] ty = new int[MAX_MOVING];
-    private final int[] tz = new int[MAX_MOVING];
-    private final int[] tState = new int[MAX_MOVING];
-    private final int[] tFacing = new int[MAX_MOVING];
-    private final boolean[] tExtending = new boolean[MAX_MOVING];
-    private final float[] tProgress = new float[MAX_MOVING];
-    private final float[] tLast = new float[MAX_MOVING];
-    private final boolean[] tAlive = new boolean[MAX_MOVING];
-    private int moving;
-
-    private final int[] cx = new int[MAX_CELLS];
-    private final int[] cy = new int[MAX_CELLS];
-    private final int[] cz = new int[MAX_CELLS];
-    private final int[] cs = new int[MAX_CELLS];
-    private int cells;
-    private int minX;
-    private int minY;
-    private int minZ;
-    private int maxX;
-    private int maxY;
-    private int maxZ;
+    private final MovingBlocks blocks = new MovingBlocks();
+    private final MovedCells cells = new MovedCells();
+    private final double[] scratch = new double[6];
+    private final double[] other = new double[6];
 
     /** {@link #headBounds}: the full cube. */
     public static final int HEAD_FULL = -1;
@@ -75,8 +51,8 @@ public final class PistonMotion implements BlockStates {
     /** Forgets every move: the client's world is {@code world} again. */
     public void reset(BlockStates world) {
         this.world = world;
-        moving = 0;
-        cells = 0;
+        blocks.count = 0;
+        cells.count = 0;
         uncertain = false;
         pushes = 0;
         headBounds = HEAD_FULL;
@@ -91,27 +67,8 @@ public final class PistonMotion implements BlockStates {
     /** Copies another overlay's moves (same wrapped world), so a hypothesis can be branched without allocation. */
     public void copyFrom(PistonMotion o) {
         world = o.world;
-        moving = o.moving;
-        System.arraycopy(o.tx, 0, tx, 0, moving);
-        System.arraycopy(o.ty, 0, ty, 0, moving);
-        System.arraycopy(o.tz, 0, tz, 0, moving);
-        System.arraycopy(o.tState, 0, tState, 0, moving);
-        System.arraycopy(o.tFacing, 0, tFacing, 0, moving);
-        System.arraycopy(o.tExtending, 0, tExtending, 0, moving);
-        System.arraycopy(o.tProgress, 0, tProgress, 0, moving);
-        System.arraycopy(o.tLast, 0, tLast, 0, moving);
-        System.arraycopy(o.tAlive, 0, tAlive, 0, moving);
-        cells = o.cells;
-        System.arraycopy(o.cx, 0, cx, 0, cells);
-        System.arraycopy(o.cy, 0, cy, 0, cells);
-        System.arraycopy(o.cz, 0, cz, 0, cells);
-        System.arraycopy(o.cs, 0, cs, 0, cells);
-        minX = o.minX;
-        minY = o.minY;
-        minZ = o.minZ;
-        maxX = o.maxX;
-        maxY = o.maxY;
-        maxZ = o.maxZ;
+        blocks.copyFrom(o.blocks);
+        cells.copyFrom(o.cells);
         headBounds = o.headBounds;
         uncertain = o.uncertain;
         pushes = o.pushes;
@@ -120,43 +77,12 @@ public final class PistonMotion implements BlockStates {
 
     /** True if both hold the same moves at the same progress and the same changed cells (in the same order). */
     public boolean sameAs(PistonMotion o) {
-        if (cells != o.cells || uncertain != o.uncertain) {
-            return false;
-        }
-        for (int i = 0; i < cells; i++) {
-            if (cx[i] != o.cx[i] || cy[i] != o.cy[i] || cz[i] != o.cz[i] || cs[i] != o.cs[i]) {
-                return false;
-            }
-        }
-        int j = 0;
-        for (int i = 0; i < moving; i++) {
-            if (!tAlive[i]) {
-                continue;
-            }
-            while (j < o.moving && !o.tAlive[j]) {
-                j++;
-            }
-            if (j == o.moving || tx[i] != o.tx[j] || ty[i] != o.ty[j] || tz[i] != o.tz[j] || tState[i] != o.tState[j]
-                    || tFacing[i] != o.tFacing[j] || tExtending[i] != o.tExtending[j]
-                    || tProgress[i] != o.tProgress[j] || tLast[i] != o.tLast[j]) {
-                return false;
-            }
-            j++;
-        }
-        while (j < o.moving && !o.tAlive[j]) {
-            j++;
-        }
-        return j == o.moving;
+        return uncertain == o.uncertain && cells.sameAs(o.cells) && blocks.sameAs(o.blocks);
     }
 
     /** True while a moving block is left (its tile entity has not placed the block yet). */
     public boolean active() {
-        for (int i = 0; i < moving; i++) {
-            if (tAlive[i]) {
-                return true;
-            }
-        }
-        return false;
+        return blocks.active();
     }
 
     /**
@@ -180,8 +106,8 @@ public final class PistonMotion implements BlockStates {
             int px = m.x + 2 * ox;
             int py = m.y + 2 * oy;
             int pz = m.z + 2 * oz;
-            int t = find(px, py, pz);
-            if (t >= 0 && tExtending[t] && tFacing[t] == m.facing) {
+            int t = blocks.find(px, py, pz);
+            if (t >= 0 && blocks.extending[t] && blocks.facing[t] == m.facing) {
                 // A block still being pushed there is placed at once and not pulled.
                 finish(t);
             } else if (m.blocks() > 0) {
@@ -238,30 +164,30 @@ public final class PistonMotion implements BlockStates {
      * the order they were added, each pushing (or, a slime block, launching) the player if its box holds the player's.
      */
     public void tickAfter(PlayerPhysics p) {
-        int n = moving;
+        int n = blocks.count;
         for (int i = 0; i < n; i++) {
-            if (!tAlive[i]) {
+            if (!blocks.alive[i]) {
                 continue;
             }
-            tLast[i] = tProgress[i];
-            if (tLast[i] >= 1.0F) {
+            blocks.last[i] = blocks.progress[i];
+            if (blocks.last[i] >= 1.0F) {
                 push(i, 1.0F, 0.25F, p);
-                tAlive[i] = false;
+                blocks.alive[i] = false;
                 place(i);
                 continue;
             }
-            tProgress[i] += 0.5F;
-            if (tProgress[i] >= 1.0F) {
-                tProgress[i] = 1.0F;
+            blocks.progress[i] += 0.5F;
+            if (blocks.progress[i] >= 1.0F) {
+                blocks.progress[i] = 1.0F;
             }
-            if (tExtending[i]) {
-                push(i, tProgress[i], tProgress[i] - tLast[i] + 0.0625F, p);
+            if (blocks.extending[i]) {
+                push(i, blocks.progress[i], blocks.progress[i] - blocks.last[i] + 0.0625F, p);
             }
         }
     }
 
     private void finishAt(int x, int y, int z) {
-        int t = find(x, y, z);
+        int t = blocks.find(x, y, z);
         if (t >= 0) {
             finish(t);
         }
@@ -269,30 +195,30 @@ public final class PistonMotion implements BlockStates {
 
     /** {@code TileEntityPiston.clearPistonTileEntity}. */
     private void finish(int t) {
-        if (tLast[t] < 1.0F) {
-            tProgress[t] = 1.0F;
-            tLast[t] = 1.0F;
-            tAlive[t] = false;
+        if (blocks.last[t] < 1.0F) {
+            blocks.progress[t] = 1.0F;
+            blocks.last[t] = 1.0F;
+            blocks.alive[t] = false;
             place(t);
         }
     }
 
     /** The tile entity is removed and the moving block becomes its block (if it still is a moving block). */
     private void place(int t) {
-        if (state(tx[t], ty[t], tz[t]) >>> 4 == 36) {
-            set(tx[t], ty[t], tz[t], tState[t]);
+        if (state(blocks.x[t], blocks.y[t], blocks.z[t]) >>> 4 == 36) {
+            set(blocks.x[t], blocks.y[t], blocks.z[t], blocks.state[t]);
         }
     }
 
     /** {@code TileEntityPiston.updatePushedObjects}. */
     private void push(int t, float progress, float amount, PlayerPhysics p) {
-        float f = tExtending[t] ? 1.0F - progress : progress - 1.0F;
+        float f = blocks.extending[t] ? 1.0F - progress : progress - 1.0F;
         double[] b = scratch;
-        int box = box(t, f, b);
-        if (box == NO_BOX) {
+        int box = blocks.box(t, f, headBounds, world.legacy(), b);
+        if (box == MovingBlocks.NO_BOX) {
             return;
         }
-        if (box == UNKNOWN_BOX) {
+        if (box == MovingBlocks.UNKNOWN_BOX) {
             // The box of a block whose shape is its shared bounds: whether it holds the player is not known.
             if (near(t, p)) {
                 uncertain = true;
@@ -307,7 +233,7 @@ public final class PistonMotion implements BlockStates {
         double pMaxZ = p.z + PlayerPhysics.HALF_WIDTH;
         boolean holds = pMaxX > b[0] && pMinX < b[3] && pMaxY > b[1] && pMinY < b[4] && pMaxZ > b[2]
                 && pMinZ < b[5];
-        if (tState[t] >>> 4 == 34 && !headSensitive
+        if (blocks.state[t] >>> 4 == 34 && !headSensitive
                 && headDiffers(t, f, pMinX, pMinY, pMinZ, pMaxX, pMaxY, pMaxZ, true, holds)) {
             headSensitive = true;
         }
@@ -315,8 +241,8 @@ public final class PistonMotion implements BlockStates {
             return;
         }
         pushes++;
-        int facing = tFacing[t];
-        if (tState[t] >>> 4 == 165 && tExtending[t]) {
+        int facing = blocks.facing[t];
+        if (blocks.state[t] >>> 4 == 165 && blocks.extending[t]) {
             // A slime block pushed out launches: the motion along the axis becomes the facing's offset.
             if (facing <= 1) {
                 p.motionY = (double) PistonMove.offsetY(facing);
@@ -334,111 +260,14 @@ public final class PistonMotion implements BlockStates {
 
     /** Within two blocks of the moving block: an unknown box may hold the player. */
     private boolean near(int t, PlayerPhysics p) {
-        return Math.abs(p.x - (tx[t] + 0.5D)) < 2.0D && Math.abs(p.y + 0.9D - (ty[t] + 0.5D)) < 2.5D
-                && Math.abs(p.z - (tz[t] + 0.5D)) < 2.0D;
-    }
-
-    private final double[] scratch = new double[6];
-    private static final int NO_BOX = 0;
-    private static final int A_BOX = 1;
-    private static final int UNKNOWN_BOX = 2;
-
-    /**
-     * {@code BlockPistonMoving.getBoundingBox(world, pos, pistonState, f, facing)}: the moved block's own collision box
-     * at the moving cell with the side towards the facing pulled back by {@code f}.
-     */
-    private int box(int t, float f, double[] out) {
-        int state = tState[t];
-        int id = state >>> 4;
-        if (id == 0 || id == 36) {
-            return NO_BOX;
-        }
-        double bMinX = 0.0D;
-        double bMinY = 0.0D;
-        double bMinZ = 0.0D;
-        double bMaxX = 1.0D;
-        double bMaxY = 1.0D;
-        double bMaxZ = 1.0D;
-        if (id == 34) {
-            if (headBounds != HEAD_FULL) {
-                // BlockPistonExtension.setBlockBoundsBasedOnState: the plate at that facing's side.
-                switch (headBounds) {
-                    case 0:
-                        bMaxY = 0.25D;
-                        break;
-                    case 1:
-                        bMinY = 0.75D;
-                        break;
-                    case 2:
-                        bMaxZ = 0.25D;
-                        break;
-                    case 3:
-                        bMinZ = 0.75D;
-                        break;
-                    case 4:
-                        bMaxX = 0.25D;
-                        break;
-                    case 5:
-                        bMinX = 0.75D;
-                        break;
-                    default:
-                        return UNKNOWN_BOX;
-                }
-            }
-        } else if (id != 29 && id != 33 && !BlockShapes.fullCube(id)) {
-            // Piston bases see the moving block at their cell, not an extended piston: the full cube.
-            return UNKNOWN_BOX;
-        }
-        int facing = tFacing[t];
-        int ox = PistonMove.offsetX(facing);
-        int oy = PistonMove.offsetY(facing);
-        int oz = PistonMove.offsetZ(facing);
-        double minX = (double) tx[t] + bMinX;
-        double minY = (double) ty[t] + bMinY;
-        double minZ = (double) tz[t] + bMinZ;
-        double maxX = (double) tx[t] + bMaxX;
-        double maxY = (double) ty[t] + bMaxY;
-        double maxZ = (double) tz[t] + bMaxZ;
-        if (ox < 0) {
-            minX -= (double) ((float) ox * f);
-        } else {
-            maxX -= (double) ((float) ox * f);
-        }
-        if (oy < 0) {
-            minY -= (double) ((float) oy * f);
-        } else {
-            maxY -= (double) ((float) oy * f);
-        }
-        if (oz < 0) {
-            minZ -= (double) ((float) oz * f);
-        } else {
-            maxZ -= (double) ((float) oz * f);
-        }
-        if (world.legacy()) {
-            // 1.7.10 pulls the pooled box's fields back in place: a plate pulled past its other side stays inverted
-            // (min above max), and every intersection test then reads it as it is.
-            out[0] = minX;
-            out[1] = minY;
-            out[2] = minZ;
-            out[3] = maxX;
-            out[4] = maxY;
-            out[5] = maxZ;
-            return A_BOX;
-        }
-        // new AxisAlignedBB(...) orders each pair: a plate pulled back past its other side turns around.
-        out[0] = Math.min(minX, maxX);
-        out[1] = Math.min(minY, maxY);
-        out[2] = Math.min(minZ, maxZ);
-        out[3] = Math.max(minX, maxX);
-        out[4] = Math.max(minY, maxY);
-        out[5] = Math.max(minZ, maxZ);
-        return A_BOX;
+        return Math.abs(p.x - (blocks.x[t] + 0.5D)) < 2.0D && Math.abs(p.y + 0.9D - (blocks.y[t] + 0.5D)) < 2.5D
+                && Math.abs(p.z - (blocks.z[t] + 0.5D)) < 2.0D;
     }
 
     @Override
     public boolean movingBoxes(int x, int y, int z, double qMinX, double qMinY, double qMinZ, double qMaxX,
                                double qMaxY, double qMaxZ, BoxList out) {
-        int t = find(x, y, z);
+        int t = blocks.find(x, y, z);
         if (t < 0) {
             if (owns(x, y, z)) {
                 return true; // a moving block without a tile entity has no box
@@ -446,28 +275,27 @@ public final class PistonMotion implements BlockStates {
             return world.movingBoxes(x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
         }
         // BlockPistonMoving.getCollisionBoundingBox: the progress of the last update, pulled back while extending.
-        float f = tLast[t];
-        if (tExtending[t]) {
+        float f = blocks.last[t];
+        if (blocks.extending[t]) {
             f = 1.0F - f;
         }
         double[] b = scratch;
-        int box = box(t, f, b);
-        if (box == UNKNOWN_BOX) {
+        int box = blocks.box(t, f, headBounds, world.legacy(), b);
+        if (box == MovingBlocks.UNKNOWN_BOX) {
             return false;
         }
-        boolean hit = box == A_BOX && b[3] > qMinX && b[0] < qMaxX && b[4] > qMinY && b[1] < qMaxY
+        boolean hit = box == MovingBlocks.A_BOX && b[3] > qMinX && b[0] < qMaxX && b[4] > qMinY && b[1] < qMaxY
                 && b[5] > qMinZ && b[2] < qMaxZ;
         if (hit) {
             out.add(b[0], b[1], b[2], b[3], b[4], b[5]);
         }
-        if (tState[t] >>> 4 == 34 && !headSensitive
+        if (blocks.state[t] >>> 4 == 34 && !headSensitive
                 && headDiffers(t, f, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, false, hit)) {
             headSensitive = true;
         }
         return true;
     }
 
-    private final double[] other = new double[6];
 
     /**
      * True if another of the head's bounds ({@link #headBounds}) would give another answer: for a push whether the box
@@ -490,7 +318,7 @@ public final class PistonMotion implements BlockStates {
                 continue;
             }
             headBounds = v;
-            box(t, f, o);
+            blocks.box(t, f, headBounds, world.legacy(), o);
             boolean h = maxX > o[0] && minX < o[3] && maxY > o[1] && minY < o[4] && maxZ > o[2] && minZ < o[5];
             if (h != hit) {
                 differs = true;
@@ -505,12 +333,9 @@ public final class PistonMotion implements BlockStates {
 
     @Override
     public int state(int x, int y, int z) {
-        if (cells > 0 && x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ) {
-            for (int i = cells - 1; i >= 0; i--) {
-                if (cx[i] == x && cy[i] == y && cz[i] == z) {
-                    return cs[i];
-                }
-            }
+        int i = cells.find(x, y, z);
+        if (i >= 0) {
+            return cells.state[i];
         }
         return world.state(x, y, z);
     }
@@ -567,9 +392,9 @@ public final class PistonMotion implements BlockStates {
      */
     public void blockChange(int x, int y, int z, int state) {
         if (state >>> 4 != 36) {
-            int t = find(x, y, z);
+            int t = blocks.find(x, y, z);
             if (t >= 0) {
-                tAlive[t] = false;
+                blocks.alive[t] = false;
             }
         }
         set(x, y, z, state);
@@ -591,7 +416,7 @@ public final class PistonMotion implements BlockStates {
             int x = m.cellX(i);
             int y = m.cellY(i);
             int z = m.cellZ(i);
-            if (find(x, y, z) < 0 && state(x, y, z) >>> 4 != 36) {
+            if (blocks.find(x, y, z) < 0 && state(x, y, z) >>> 4 != 36) {
                 set(x, y, z, m.movingState(i));
             }
         }
@@ -610,108 +435,19 @@ public final class PistonMotion implements BlockStates {
 
     /** True if a move changed this cell. */
     public boolean owns(int x, int y, int z) {
-        for (int i = 0; i < cells; i++) {
-            if (cx[i] == x && cy[i] == y && cz[i] == z) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private int find(int x, int y, int z) {
-        for (int i = moving - 1; i >= 0; i--) {
-            if (tAlive[i] && tx[i] == x && ty[i] == y && tz[i] == z) {
-                return i;
-            }
-        }
-        return -1;
+        return cells.find(x, y, z) >= 0;
     }
 
     private void add(int x, int y, int z, int state, int facing, boolean extending) {
-        // World.setTileEntity replaces the one at the cell.
-        int old = find(x, y, z);
-        if (old >= 0) {
-            tAlive[old] = false;
-        }
-        if (moving == MAX_MOVING) {
-            compact();
-            if (moving == MAX_MOVING) {
-                uncertain = true;
-                return;
-            }
-        }
-        int i = moving++;
-        tx[i] = x;
-        ty[i] = y;
-        tz[i] = z;
-        tState[i] = state;
-        tFacing[i] = facing;
-        tExtending[i] = extending;
-        tProgress[i] = 0.0F;
-        tLast[i] = 0.0F;
-        tAlive[i] = true;
-    }
-
-    /** Drops the tile entities that placed their block, keeping the order of the others. */
-    private void compact() {
-        int k = 0;
-        for (int i = 0; i < moving; i++) {
-            if (!tAlive[i]) {
-                continue;
-            }
-            tx[k] = tx[i];
-            ty[k] = ty[i];
-            tz[k] = tz[i];
-            tState[k] = tState[i];
-            tFacing[k] = tFacing[i];
-            tExtending[k] = tExtending[i];
-            tProgress[k] = tProgress[i];
-            tLast[k] = tLast[i];
-            tAlive[k] = true;
-            k++;
-        }
-        moving = k;
+        uncertain |= !blocks.add(x, y, z, state, facing, extending);
     }
 
     private void set(int x, int y, int z, int state) {
-        for (int i = 0; i < cells; i++) {
-            if (cx[i] == x && cy[i] == y && cz[i] == z) {
-                cs[i] = state;
-                return;
-            }
-        }
-        if (cells == MAX_CELLS) {
-            uncertain = true;
-            return;
-        }
-        if (cells == 0) {
-            minX = maxX = x;
-            minY = maxY = y;
-            minZ = maxZ = z;
-        } else {
-            minX = Math.min(minX, x);
-            minY = Math.min(minY, y);
-            minZ = Math.min(minZ, z);
-            maxX = Math.max(maxX, x);
-            maxY = Math.max(maxY, y);
-            maxZ = Math.max(maxZ, z);
-        }
-        cx[cells] = x;
-        cy[cells] = y;
-        cz[cells] = z;
-        cs[cells] = state;
-        cells++;
+        uncertain |= !cells.set(x, y, z, state);
     }
 
     /** Tests: the moving blocks. */
     String describe() {
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < moving; i++) {
-            if (tAlive[i]) {
-                b.append(' ').append(tx[i]).append(',').append(ty[i]).append(',').append(tz[i]).append(':')
-                        .append(tState[i] >>> 4).append(tExtending[i] ? " ext " : " ret ").append(tProgress[i]);
-            }
-        }
-        return b.toString();
+        return blocks.describe();
     }
 }

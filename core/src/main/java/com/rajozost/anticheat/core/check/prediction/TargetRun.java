@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core.check.prediction;
 
-import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 
@@ -48,18 +47,8 @@ final class TargetRun {
     long ghostNext;
     /** A failure at most this many ticks after the answer to a setback replays the ticks since from its target. */
     static final long MAX_REPLAYED = 3L;
-    /**
-     * The predicted end of the last drained ticks, by tick (a replay starts from one, see {@link SetbackTarget#hold}).
-     */
-    private static final int STATES = 4;
-    private final long[] stTick = {-1L, -1L, -1L, -1L};
-    private final double[] stX = new double[STATES];
-    private final double[] stY = new double[STATES];
-    private final double[] stZ = new double[STATES];
-    private final double[] stMX = new double[STATES];
-    private final double[] stMY = new double[STATES];
-    private final double[] stMZ = new double[STATES];
-    private final boolean[] stGround = new boolean[STATES];
+    /** The predicted end of the last drained ticks: a replay starts from one ({@link SetbackTarget#hold}). */
+    private final RecentEnds ends = new RecentEnds();
     /** Most ticks a target is moved back for a velocity the client may have had before the failed tick. */
     static final long MAX_TAKEN_LATE = 3L;
     /** Most ticks a target is run on past its failed tick (2 s): a knockback is spent long before. */
@@ -83,20 +72,11 @@ final class TargetRun {
     /** The predicted end of the tick just drained ({@link #replayFrom}); a tick the model does not know is none. */
     void recordState() {
         long j = ring.read - 1;
-        int i = (int) (j % STATES);
-        MovementPredictor p = state.predictor;
         if (state.tick.unknown || state.tick.pending) {
-            stTick[i] = -1L;
-            return;
+            ends.forget(j);
+        } else {
+            ends.keep(j, state.predictor);
         }
-        stTick[i] = j;
-        stX[i] = p.predictedX();
-        stY[i] = p.predictedY();
-        stZ[i] = p.predictedZ();
-        stMX[i] = p.predictedMotionX();
-        stMY[i] = p.predictedMotionY();
-        stMZ[i] = p.predictedMotionZ();
-        stGround[i] = p.predictedOnGround();
     }
 
     /**
@@ -159,18 +139,8 @@ final class TargetRun {
             g.motionZ = 0.0D;
             g.onGround = target.sentGround;
             g.placed();
-        } else {
-            int i = (int) ((from - 1L) % STATES);
-            if (from < 1L || stTick[i] != from - 1L) {
-                return false;
-            }
-            g.x = stX[i];
-            g.y = stY[i];
-            g.z = stZ[i];
-            g.motionX = stMX[i];
-            g.motionY = stMY[i];
-            g.motionZ = stMZ[i];
-            g.onGround = stGround[i];
+        } else if (!ends.restore(from - 1L, g)) {
+            return false;
         }
         ghostTick = from - 1L;
         ghostNanos = answered ? arrival(from) : arrival(from - 1L);

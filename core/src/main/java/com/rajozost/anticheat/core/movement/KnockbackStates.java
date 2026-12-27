@@ -43,7 +43,8 @@ final class KnockbackStates {
         count = 0;
         if (!from.fuzzy || !t.exact || t.velocity == 0 || t.velocityAdds || t.velAlts > 0 || touched != 0
                 || from.motionSlack >= Margins.MAX_SLACK && t.velocity != 2 || from.pistons != 0 || t.ghosts != 0 || t.reset
-                || t.maybeAnswer || t.noJudge || t.besideVehicle || t.mayFly() || client.resetUnsure || search.capped
+                || t.maybeAnswer || t.noJudge || t.besideVehicle || t.mayFly() || client.resetUnsure
+                || search.runs.capped
                 || t.depthStrider < 0 || Protocols.newerThan18(t.protocol)) {
             return;
         }
@@ -61,7 +62,7 @@ final class KnockbackStates {
         start.onGround = ground;
         all = !search.reach.edgeMayHold(w, t);
         least = Double.MAX_VALUE;
-        for (int k = 0; k <= Math.min(t.attacks, InputSearch.MAX_SLOWDOWNS) && all; k++) {
+        for (int k = 0; k <= Math.min(t.attacks, InputRun.MAX_SLOWDOWNS) && all; k++) {
             for (int trig = 0; trig <= 2 && all; trig++) {
                 keys(w, t, k, trig);
             }
@@ -70,25 +71,25 @@ final class KnockbackStates {
     }
 
     private void keys(BlockStates w, ClientTick t, int slowdowns, int trig) {
-        int effects = search.effCombo;
+        int effects = search.runs.effCombo;
         for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
             boolean sprint = t.sprinting == (s == 0);
-            for (int e = 0; e < InputSearch.effects(t); e++) {
-                search.effCombo = e;
+            for (int e = 0; e < t.effects(); e++) {
+                search.runs.effCombo = e;
                 for (int item = t.itemUse == 1 ? 1 : 0; item <= (t.itemUse == 0 ? 0 : 1); item++) {
                     for (int n = 0; n < 9; n++) {
-                        search.run(w, t, end, true, slowdowns, trig, sprint, item == 1, InputSearch.NO_JUMP, n);
+                        search.runs.run(w, t, end, true, slowdowns, trig, sprint, item == 1, InputRun.NO_JUMP, n);
                         note(t);
                         if (ground) {
-                            search.run(w, t, end, true, slowdowns, trig, sprint, item == 1, InputSearch.JUMP, n);
+                            search.runs.run(w, t, end, true, slowdowns, trig, sprint, item == 1, InputRun.JUMP, n);
                             note(t);
                         }
                     }
                 }
             }
         }
-        search.effCombo = effects;
-        all &= !search.capped;
+        search.runs.effCombo = effects;
+        all &= !search.runs.capped;
     }
 
     /** {@link #end}: one input's. */
@@ -109,7 +110,7 @@ final class KnockbackStates {
             return;
         }
         for (int i = 0; i < count; i++) {
-            if (InputSearch.divergence(ends[i], end) == 0.0D) {
+            if (TieEnds.divergence(ends[i], end) == 0.0D) {
                 return;
             }
         }

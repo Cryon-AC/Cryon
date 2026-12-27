@@ -51,15 +51,15 @@ final class KnockbackShare {
         boolean velocityTick = t.velocity != 0;
         tick = velocityTick ? 0 : client.sinceVelocity;
         explosion = velocityTick && t.velocityAdds;
-        int slowdowns = Math.min(t.attacks, InputSearch.MAX_SLOWDOWNS);
-        search.velCand = 0;
+        int slowdowns = Math.min(t.attacks, InputRun.MAX_SLOWDOWNS);
+        search.runs.velCand = 0;
         if (t.velocity == 2) {
             // Dropped: the inputs alone, with the motion the client had (the search had to apply it).
             for (int k = 0; k <= slowdowns; k++) {
                 for (int j = 0; j <= options.jumpKeys(); j++) {
                     for (int keys = 0; keys < 9; keys++) {
-                        search.run(w, t, search.trial, false, k, trigBefore, chosen.sprintSpeed, chosen.playedItem, j,
-                                keys);
+                        search.runs.run(w, t, search.trial, false, k, trigBefore, chosen.sprintSpeed,
+                                chosen.playedItem, j, keys);
                         if (InputSearch.distance(t, search.trial) <= verdict.tolerance) {
                             follow(t, search.trial);
                             found = true;
@@ -78,24 +78,24 @@ final class KnockbackShare {
         ignored = false;
         double bestDist = Double.MAX_VALUE;
         int bestCand = 0;
-        search.scaleStart = !velocityTick;
+        search.runs.scaleStart = !velocityTick;
         // Each velocity the tick offered (the newest, then the older alternatives).
         for (int cand = 0; cand <= (velocityTick ? t.velAlts : 0); cand++) {
-        search.velCand = cand;
+        search.runs.velCand = cand;
         for (int k = 0; k <= slowdowns; k++) {
-            for (int jump = InputSearch.NO_JUMP; jump <= options.jumpKeys(); jump++) {
+            for (int jump = InputRun.NO_JUMP; jump <= options.jumpKeys(); jump++) {
                 for (int keys = 0; keys < 9; keys++) {
-                    search.scaleH = 0.0D;
-                    search.scaleV = 0.0D;
-                    search.run(w, t, search.trial, velocityTick, k, trigBefore, chosen.sprintSpeed, chosen.playedItem,
-                            jump, keys);
+                    search.runs.scaleH = 0.0D;
+                    search.runs.scaleV = 0.0D;
+                    search.runs.run(w, t, search.trial, velocityTick, k, trigBefore, chosen.sprintSpeed,
+                            chosen.playedItem, jump, keys);
                     double x0 = search.trial.x;
                     double y0 = search.trial.y;
                     double z0 = search.trial.z;
-                    search.scaleH = 1.0D;
-                    search.scaleV = 1.0D;
-                    search.run(w, t, search.trial, velocityTick, k, trigBefore, chosen.sprintSpeed, chosen.playedItem,
-                            jump, keys);
+                    search.runs.scaleH = 1.0D;
+                    search.runs.scaleV = 1.0D;
+                    search.runs.run(w, t, search.trial, velocityTick, k, trigBefore, chosen.sprintSpeed,
+                            chosen.playedItem, jump, keys);
                     double ax = search.trial.x - x0;
                     double ay = search.trial.y - y0;
                     double az = search.trial.z - z0;
@@ -142,9 +142,9 @@ final class KnockbackShare {
                                 // packets), not a knockback cut.
                                 continue;
                             }
-                            search.scaleH = h;
-                            search.scaleV = v;
-                            search.run(w, t, search.trial, velocityTick, k, trigBefore, chosen.sprintSpeed,
+                            search.runs.scaleH = h;
+                            search.runs.scaleV = v;
+                            search.runs.run(w, t, search.trial, velocityTick, k, trigBefore, chosen.sprintSpeed,
                                     chosen.playedItem, jump, keys);
                             double d = InputSearch.distance(t, search.trial);
                             if (d < bestDist && (d > verdict.tolerance
@@ -161,10 +161,10 @@ final class KnockbackShare {
             }
         }
         }
-        search.velCand = 0;
-        search.scaleH = 1.0D;
-        search.scaleV = 1.0D;
-        search.scaleStart = false;
+        search.runs.velCand = 0;
+        search.runs.scaleH = 1.0D;
+        search.runs.scaleV = 1.0D;
+        search.runs.scaleStart = false;
         found = bestDist <= verdict.tolerance;
         if (found) {
             follow(t, explained);
@@ -195,16 +195,16 @@ final class KnockbackShare {
             if (i == 0 ? !fitH : !fitV) {
                 continue;
             }
-            search.scaleH = i == 0 ? (h > 0.5D ? h - SHARE_STEP : h + SHARE_STEP) : h;
-            search.scaleV = i == 1 ? (v > 0.5D ? v - SHARE_STEP : v + SHARE_STEP) : v;
-            search.run(w, t, search.trial, vel, k, trigBefore, chosen.sprintSpeed, chosen.playedItem, jump, keys);
+            search.runs.scaleH = i == 0 ? (h > 0.5D ? h - SHARE_STEP : h + SHARE_STEP) : h;
+            search.runs.scaleV = i == 1 ? (v > 0.5D ? v - SHARE_STEP : v + SHARE_STEP) : v;
+            search.runs.run(w, t, search.trial, vel, k, trigBefore, chosen.sprintSpeed, chosen.playedItem, jump, keys);
             mx |= Math.abs(search.trial.x - x) >= SHARE_BLIND * SHARE_STEP;
             my |= Math.abs(search.trial.y - y) >= SHARE_BLIND * SHARE_STEP;
             mz |= Math.abs(search.trial.z - z) >= SHARE_BLIND * SHARE_STEP;
         }
-        search.scaleH = h;
-        search.scaleV = v;
-        search.run(w, t, search.trial, vel, k, trigBefore, chosen.sprintSpeed, chosen.playedItem, jump, keys);
+        search.runs.scaleH = h;
+        search.runs.scaleV = v;
+        search.runs.run(w, t, search.trial, vel, k, trigBefore, chosen.sprintSpeed, chosen.playedItem, jump, keys);
         return (mx ? 1 : 0) + (my ? 1 : 0) + (mz ? 1 : 0);
     }
 

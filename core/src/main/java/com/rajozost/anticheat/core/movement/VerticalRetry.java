@@ -90,17 +90,16 @@ final class VerticalRetry {
      */
     void stepUp(BlockStates w, ClientTick t) {
         double motionY = search.start.motionY;
-        search.velCand = chosen.usedCand;
-        search.effCombo = chosen.effects;
+        search.runs.velCand = chosen.usedCand;
+        search.runs.effCombo = chosen.effects;
         search.start.motionY = Math.min(motionY, -0.08D * TickFollower.DRAG);
         for (int i = 0; i < 2; i++) {
             double cx = i == 0 ? 0.0D : t.x - search.start.x - search.phase.wantedX;
             double cz = i == 0 ? 0.0D : t.z - search.start.z - search.phase.wantedZ;
-            search.run(w, t, search.phase, chosen.usedVelocity, chosen.slowdowns, chosen.end.trig, chosen.sprintSpeed,
-                    chosen.playedItem, InputSearch.NO_JUMP, chosen.keys, cx,
-                    0.0D, cz);
+            search.runs.run(w, t, search.phase, chosen.usedVelocity, chosen.slowdowns, chosen.end.trig,
+                    chosen.sprintSpeed, chosen.playedItem, InputRun.NO_JUMP, chosen.keys, cx, 0.0D, cz);
         }
-        search.velCand = 0;
+        search.runs.velCand = 0;
         search.start.motionY = motionY;
         if (InputSearch.distance(t, search.phase) <= Margins.LANDED && search.phase.onGround
                 && !search.phase.uncertain) {

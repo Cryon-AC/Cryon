@@ -37,7 +37,7 @@ final class TickJudge {
     void open(BlockStates w, ClientTick t) {
         PlayerPhysics end = chosen.end;
         verdict.score = search.bestScore;
-        verdict.spread = search.spread;
+        verdict.spread = search.ties.spread;
         verdict.shifted = false;
         verdict.strict = client.settle >= Margins.SETTLED;
         // From every state the last tick may have left (pinned): judged as strictly as from a settled one.
@@ -97,13 +97,13 @@ final class TickJudge {
      */
     private void shift(BlockStates w, ClientTick t) {
         boolean explained = verdict.score <= verdict.tolerance;
-        int cap = search.readCap;
-        boolean capped = search.capped;
+        int cap = search.runs.readCap;
+        boolean capped = search.runs.capped;
         if (explained) {
             // Explained without the knockback on its way, but maybe also with it from there: not owed any more. The
             // tick is no miss either way, so the search has a small part of the reads only.
             t.velocity = 2;
-            search.readCap = Math.min(cap, dig.reads + InputSearch.MAX_READS / 4);
+            search.runs.readCap = Math.min(cap, dig.reads + InputRun.MAX_READS / 4);
         }
         verdict.shifted = shifts.find(w, t);
         if (verdict.shifted) {
@@ -113,12 +113,12 @@ final class TickJudge {
         if (explained) {
             t.velocity = 1;
             maybeTaken = verdict.shifted;
-            search.readCap = cap;
-            search.capped = capped;
+            search.runs.readCap = cap;
+            search.runs.capped = capped;
         } else {
             // Out of runs (not every start was tried), or a block that is not known in the way of one: a miss is no
             // proof.
-            verdict.shifted |= shifts.runs <= 0 || search.capped || shifts.metUnknown;
+            verdict.shifted |= shifts.runs <= 0 || search.runs.capped || shifts.metUnknown;
         }
         verdict.judged &= !verdict.shifted;
     }

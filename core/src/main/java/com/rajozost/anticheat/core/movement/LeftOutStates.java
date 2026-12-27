@@ -70,7 +70,7 @@ final class LeftOutStates {
             sides = rests && !t.sneaking && ends[0].y == start.y
                     && start.walls.sweepFree(w, client.sentX, start.y, client.sentZ, 2.0D * client.omit + ROUNDING) ? 1 : -1;
         }
-        return jump != InputSearch.NO_JUMP && rests && !ends[0].inWater && !ends[0].inLava && !ends[0].onLadder;
+        return jump != InputRun.NO_JUMP && rests && !ends[0].inWater && !ends[0].inLava && !ends[0].onLadder;
     }
 
     /** No block stops the start's moves sideways near the last sent position. */
@@ -96,7 +96,7 @@ final class LeftOutStates {
         for (int i = 0; i < count; i++) {
             PlayerPhysics e = ends[i];
             if (InputSearch.within(e.x - p.x, e.y - p.y, e.z - p.z, Margins.LANDED)
-                    && InputSearch.divergence(e, p) == 0.0D) {
+                    && TieEnds.divergence(e, p) == 0.0D) {
                 return;
             }
         }

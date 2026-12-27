@@ -105,7 +105,7 @@ final class IdleTicks {
                 idleBefore.crouched = ghostPrev.sneaking;
                 idleBefore.tick(w, 0, 0, false, false);
                 idleBefore.endPose(w);
-                search.simulations++;
+                search.runs.simulations++;
                 sprint = false;
                 if (!client.idles(idleBefore) || sameState(idleBefore, ghostPrev)) {
                     break;
@@ -123,7 +123,7 @@ final class IdleTicks {
         PlayerPhysics p = idleFirst;
         for (int c = 0; c <= last && search.bestScore > Margins.LANDED; c++) {
             p.copyFrom(from);
-            InputSearch.push(p, t, c, 1.0D, 1.0D);
+            InputRun.push(p, t, c, 1.0D, 1.0D);
             // Less than 0.003 is no motion (LivingEntity.aiStep).
             double hidden = Math.max(client.omit, 0.003D);
             if (p.motionY > hidden && !p.walls.touchesCeiling(w) || p.motionY < -hidden && !p.onGround) {
@@ -142,7 +142,7 @@ final class IdleTicks {
             }
             if (c > 0 && search.bestScore > Margins.LANDED) {
                 p.copyFrom(from);
-                InputSearch.push(p, t, c, 1.0D, 1.0D);
+                InputRun.push(p, t, c, 1.0D, 1.0D);
                 int alts = t.velAlts;
                 after(t, c);
                 used |= idleRuns(p, w, t, client.preferTrig, most, -1, sprintBefore);
@@ -222,13 +222,13 @@ final class IdleTicks {
         idleFirst.copyFrom(from);
         for (int n = 1; n < most && search.bestScore > Margins.LANDED; n++) {
             ghostPrev.copyFrom(idleFirst);
-            boolean sprint = client.lastSprinting != ((tap & 1) != 0) && InputSearch.FORWARD[first] == 1;
+            boolean sprint = client.lastSprinting != ((tap & 1) != 0) && InputRun.FORWARD[first] == 1;
             search.prepareIdle(idleFirst, t, sprint, client.lastSneaking != ((tap & 2) != 0), trig);
             idleFirst.airSprinting = n == 1 ? client.lastSprinting : sprint;
             idleFirst.crouched = ghostPrev.sneaking;
-            idleFirst.tick(w, InputSearch.FORWARD[first], InputSearch.STRAFE[first], false, t.itemUse == 1);
+            idleFirst.tick(w, InputRun.FORWARD[first], InputRun.STRAFE[first], false, t.itemUse == 1);
             idleFirst.endPose(w);
-            search.simulations++;
+            search.runs.simulations++;
             if (!client.idles(idleFirst) || sameState(idleFirst, ghostPrev)) {
                 break;
             }
@@ -284,16 +284,16 @@ final class IdleTicks {
                     // sprint. In a liquid the jump key may be held too: it lifts by less than the threshold. 1.14+: by
                     // a ladder it climbs after the move, which only the next tick shows.
                     int inputs = wet || climbs ? 18 : 9;
-                    int runs = sprint ? inputs : inputs * (1 + Math.min(t.attacks, InputSearch.MAX_SLOWDOWNS));
+                    int runs = sprint ? inputs : inputs * (1 + Math.min(t.attacks, InputRun.MAX_SLOWDOWNS));
                     for (int run = 0; run < runs; run++) {
                         int in = run % inputs;
                         int keys = in % 9;
                         boolean jump = in >= 9;
-                        if (sprint && InputSearch.FORWARD[keys] != 1 && !swims) {
+                        if (sprint && InputRun.FORWARD[keys] != 1 && !swims) {
                             // A sprint without the forward key stops before the move; the stop shows in this tick.
                             continue;
                         }
-                        if (u == 1 && InputSearch.FORWARD[keys] == 0 && InputSearch.STRAFE[keys] == 0) {
+                        if (u == 1 && InputRun.FORWARD[keys] == 0 && InputRun.STRAFE[keys] == 0) {
                             // An item in use only scales the keys: without keys the run is the one without the item.
                             continue;
                         }
@@ -310,7 +310,7 @@ final class IdleTicks {
                         boolean either = dig.touched > 0 && before < 0;
                         boolean apart = false;
                         for (int n = 1; n <= (run < inputs ? most : Math.min(most, MAX_HIT_GHOSTS)); n++) {
-                            if (search.spent()) {
+                            if (search.runs.spent()) {
                                 return improved;
                             }
                             ghostPrev.copyFrom(search.idleNow);
@@ -326,14 +326,14 @@ final class IdleTicks {
                             if (either && !apart) {
                                 ghostOther.copyFrom(search.idleNow);
                                 dig.air = !dig.air;
-                                ghostOther.tick(w, InputSearch.FORWARD[keys], InputSearch.STRAFE[keys], jump, item);
+                                ghostOther.tick(w, InputRun.FORWARD[keys], InputRun.STRAFE[keys], jump, item);
                                 dig.air = !dig.air;
-                                search.simulations++;
+                                search.runs.simulations++;
                             }
-                            search.idleNow.tick(w, InputSearch.FORWARD[keys], InputSearch.STRAFE[keys], jump, item);
+                            search.idleNow.tick(w, InputRun.FORWARD[keys], InputRun.STRAFE[keys], jump, item);
                             apart |= either && !apart && !sameState(search.idleNow, ghostOther);
                             search.idleNow.endPose(w);
-                            search.simulations++;
+                            search.runs.simulations++;
                             if (search.idleNow.uncertain) {
                                 if (search.reach.leastFromSent(search.idleNow, WallProbe.ALL_FACES) <= client.omit) {
                                     // An idle tick that may have been: what it left is not known.
@@ -349,7 +349,7 @@ final class IdleTicks {
                             search.curStart = InputSearch.GHOST_START;
                             search.idleNowSprint = sprint;
                             search.prepareStart(search.idleNow, t);
-                            search.options(w, t, wet, false, open);
+                            open.fill(search.start, client, w, t, wet, false);
                             searchIdle(w, t);
                             if (apart && search.bestScore > Margins.LANDED) {
                                 // The block it dug came back after the idle ticks, or it dug it only then.
@@ -418,16 +418,16 @@ final class IdleTicks {
                     // A hit since the last packet may have cut the motion in the idle tick already; it ended the
                     // sprint. In a liquid the jump key may be held too: it lifts by less than the threshold.
                     int inputs = wet ? 18 : 9;
-                    int runs = sprint ? inputs : inputs * (1 + Math.min(t.attacks, InputSearch.MAX_SLOWDOWNS));
+                    int runs = sprint ? inputs : inputs * (1 + Math.min(t.attacks, InputRun.MAX_SLOWDOWNS));
                     for (int run = 0; run < runs; run++) {
                         int in = run % inputs;
                         int keys = in % 9;
                         boolean jump = in >= 9;
-                        if (sprint && InputSearch.FORWARD[keys] != 1 && !swims || u == 1
-                                && InputSearch.FORWARD[keys] == 0 && InputSearch.STRAFE[keys] == 0) {
+                        if (sprint && InputRun.FORWARD[keys] != 1 && !swims || u == 1
+                                && InputRun.FORWARD[keys] == 0 && InputRun.STRAFE[keys] == 0) {
                             continue;
                         }
-                        if (search.spent()) {
+                        if (search.runs.spent()) {
                             return true;
                         }
                         search.idleNow.copyFrom(from);
@@ -438,9 +438,9 @@ final class IdleTicks {
                         search.prepareIdle(search.idleNow, t, sprint, sneak, client.preferTrig);
                         search.idleNow.crouched = from.sneaking;
                         search.idleNow.dry = !wet;
-                        search.idleNow.tick(w, InputSearch.FORWARD[keys], InputSearch.STRAFE[keys], jump, item);
+                        search.idleNow.tick(w, InputRun.FORWARD[keys], InputRun.STRAFE[keys], jump, item);
                         search.idleNow.endPose(w);
-                        search.simulations++;
+                        search.runs.simulations++;
                         if (search.idleNow.uncertain || client.idles(search.idleNow)) {
                             return true;
                         }

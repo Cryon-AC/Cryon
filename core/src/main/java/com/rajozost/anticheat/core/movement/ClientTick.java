@@ -188,4 +188,28 @@ public final class ClientTick {
     boolean eitherFlight() {
         return mayFly() && (fly & ClientFlight.WALKING) != 0;
     }
+
+    /**
+     * Attribute and Jump Boost combinations a tick tries: 1 (the certain ones), 2 (and the other of each, one of them
+     * unsure) or 4 ({@link #effectMix}: bit 0 the other attribute, bit 1 the other Jump Boost).
+     */
+    int effects() {
+        return !effectAlt ? 1 : effectMix ? 4 : 2;
+    }
+
+    /**
+     * Combination {@code e} differs from an earlier one only in the Jump Boost, which only a jump reads
+     * ({@code EntityLivingBase.jump}): without the jump it is that one again.
+     */
+    boolean jumpOnly(int e) {
+        if (effectMix) {
+            return (e & 2) != 0;
+        }
+        return e == 1 && altWalkSpeed == walkSpeed && altSprintSpeed == sprintSpeed;
+    }
+
+    /** A Depth Strider level the client cannot have ({@link #striders}). */
+    boolean otherStrider(int level) {
+        return depthStrider < 0 && (striders >> level & 1) == 0;
+    }
 }

@@ -13,8 +13,8 @@ final class Input {
     int trig;
     boolean sprintSpeed;
     boolean item;
-    /** {@link InputSearch#NO_JUMP}, {@link InputSearch#JUMP} or {@link InputSearch#HELD}. */
+    /** {@link InputRun#NO_JUMP}, {@link InputRun#JUMP} or {@link InputRun#HELD}. */
     int jump;
-    /** Index into {@link InputSearch#FORWARD} and {@link InputSearch#STRAFE}. */
+    /** Index into {@link InputRun#FORWARD} and {@link InputRun#STRAFE}. */
     int keys;
 }

@@ -12,7 +12,7 @@ final class DigView implements BlockStates {
     BlockStates world;
     /** {@link ClientTick#solids}. */
     BoxList solids;
-    /** Blocks read since the tick began ({@link InputSearch#MAX_READS}). */
+    /** Blocks read since the tick began ({@link InputRun#MAX_READS}). */
     int reads;
     boolean air;
     /**

@@ -1,10 +1,6 @@
 package com.rajozost.anticheat.core.movement;
 
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.geometry.DoubleIndexMath;
-import com.rajozost.anticheat.geometry.FastMath;
-import com.rajozost.anticheat.geometry.ModernFastMath;
-import com.rajozost.anticheat.geometry.VanillaMath;
 
 /**
  * One 1.8.9 client player's movement for one tick, written from {@code EntityPlayerSP}, {@code EntityPlayer},
@@ -23,11 +19,11 @@ public final class PlayerPhysics {
     static final double STEP_HEIGHT = (double) 0.6F;
     /** 1.7.10's {@code EntityPlayer.stepHeight}. */
     static final double LEGACY_STEP_HEIGHT = (double) 0.5F;
-    static final float SPEED_IN_AIR = 0.02F;
     static final float JUMP_MOTION = 0.42F;
     static final double DRAG = 0.9800000190734863D;
 
     final PlayerBox box = new PlayerBox(this);
+    final KeyMotion keys = new KeyMotion(this);
     private final BoxClip clip = new BoxClip(this, box);
     final MoveLimit limit = new MoveLimit(this);
     private final WaterFlow flowing = new WaterFlow(this, box);
@@ -203,10 +199,6 @@ public final class PlayerPhysics {
      */
     boolean liftEither;
 
-    /** 1.21.5+ input after {@link #squareInput} (floats, sneak, item and 0.98 applied). */
-    private float inStrafe;
-    private float inForward;
-
     public void copyFrom(PlayerPhysics o) {
         x = o.x;
         y = o.y;
@@ -281,15 +273,68 @@ public final class PlayerPhysics {
         floorOnly = false;
         ceilingHeld = false;
         liftEither = false;
+        ModernStart first = waters(w, modern);
+        ySizeAtPosY = ySize;
+        if (legacy && sneaking && ySize < 0.2F) {
+            // 1.7.10 EntityPlayerSP.onLivingUpdate.
+            ySize = 0.2F;
+        }
+        if (first != null && inWater && sneaking && !flying) {
+            // LocalPlayer.aiStep, 1.13+: the shift key sinks (goDownInWater).
+            motionY -= 0.03999999910593033D;
+        }
+        if (flying) {
+            flyKeys(modern, jump);
+        }
+        // EntityLivingBase.onLivingUpdate
+        if (jumpTicks > 0) {
+            jumpTicks--;
+        }
+        cutSmall(modern);
+        keys.press(strafe, forward, usingItem, first != null ? first.slow : sneaking);
+        if (jump) {
+            if (first != null) {
+                fluids.jump(first);
+            } else if (inWater) {
+                motionY += 0.03999999910593033D;
+            } else if (flowing.inLava()) {
+                motionY += 0.03999999910593033D;
+            } else if (onGround && jumpTicks == 0) {
+                jump();
+                jumpTicks = 10;
+            }
+        } else {
+            jumpTicks = 0;
+        }
+        keys.damp();
+        if (flying) {
+            // EntityPlayer.moveEntityWithHeading: the vertical motion after the move is the one before it x 0.6,
+            // whatever the move, the liquid or the gravity did to it (the correction is part of the motion before).
+            double d3 = motionY;
+            moveWithHeading(w, keys.strafe, keys.forward);
+            motionY = (d3 + corrY) * 0.6D;
+        } else if (first == null || !fluids.travel(w, first, keys.strafe, keys.forward)) {
+            moveWithHeading(w, keys.strafe, keys.forward);
+        }
+        if (protocol >= Protocols.V1_21_2) {
+            // Entity.applyEffectsFromBlocks, from 1.21.2 behind the whole travel, with the motion it leaves.
+            footing.stepOnSlime(w);
+        }
+    }
+
+    /**
+     * {@code Entity.onEntityUpdate}: the liquids at the tick's start, and the push of their flow. What a 1.14+ start
+     * decides, else null.
+     */
+    private ModernStart waters(BlockStates w, boolean modern) {
         // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow, unless the flight the tick began
         // with holds the player: EntityPlayer.isPushedByWater).
         boolean flewBefore = flyToggle == 0 ? flying : flyToggle == TOGGLE_STOP;
-        ModernStart first = null;
         if (Protocols.modernCollision(protocol)) {
             if (start == null) {
                 fluids.begin(w);
             }
-            first = start;
+            ModernStart first = start;
             start = null;
             dry = first.dry;
             uncertain = first.uncertain;
@@ -308,39 +353,34 @@ public final class PlayerPhysics {
                 fluids.flowPush(first.waterX, first.waterY, first.waterZ);
                 fluids.flowPush(first.lavaX, first.lavaY, first.lavaZ);
             }
-        } else if (around.recalled) {
+            return first;
+        }
+        if (around.recalled) {
             around.again();
         } else {
             around.lookAround(w, modern, !flewBefore);
         }
-        ySizeAtPosY = ySize;
-        if (legacy && sneaking && ySize < 0.2F) {
-            // 1.7.10 EntityPlayerSP.onLivingUpdate.
-            ySize = 0.2F;
-        }
-        if (first != null && inWater && sneaking && !flying) {
-            // LocalPlayer.aiStep, 1.13+: the shift key sinks (goDownInWater).
-            motionY -= 0.03999999910593033D;
-        }
-        if (flying && modern) {
+        return null;
+    }
+
+    /** {@code EntityPlayerSP.onLivingUpdate}: the jump and sneak keys of a flying player. */
+    private void flyKeys(boolean modern, boolean jump) {
+        if (modern) {
             // 1.9+ flight is not modelled (abilities, the pose, the 1.14+ input).
             uncertain = true;
         }
-        if (flying) {
-            // EntityPlayerSP.onLivingUpdate, before super.onLivingUpdate (so before the 0.005 cut). 1.7.10: a fixed
-            // 0.15 (double), whatever the fly speed.
-            double fly = legacy ? 0.15D : (double) (flySpeed * 3.0F);
-            if (sneaking) {
-                motionY -= fly;
-            }
-            if (jump) {
-                motionY += fly;
-            }
+        // Before super.onLivingUpdate (so before the 0.005 cut). 1.7.10: a fixed 0.15 (double), whatever the fly speed.
+        double fly = legacy ? 0.15D : (double) (flySpeed * 3.0F);
+        if (sneaking) {
+            motionY -= fly;
         }
-        // EntityLivingBase.onLivingUpdate
-        if (jumpTicks > 0) {
-            jumpTicks--;
+        if (jump) {
+            motionY += fly;
         }
+    }
+
+    /** {@code EntityLivingBase.onLivingUpdate}: a motion too small to matter is none. */
+    private void cutSmall(boolean modern) {
         if (!modern) {
             if (Math.abs(motionX) < 0.005D) {
                 motionX = 0.0D;
@@ -369,54 +409,6 @@ public final class PlayerPhysics {
             if (Math.abs(motionY) < 0.003D) {
                 motionY = 0.0D;
             }
-        }
-        // MovementInputFromOptions + EntityPlayerSP.onLivingUpdate (sneak x0.3, item in use x0.2). 1.14+: the sneak
-        // slowdown follows the last tick's pose (crouched).
-        float moveStrafe = strafe;
-        float moveForward = forward;
-        boolean slow = first != null ? first.slow : sneaking;
-        if (Protocols.squareInput(protocol)) {
-            squareInput(strafe, forward, usingItem, slow);
-            moveStrafe = inStrafe;
-            moveForward = inForward;
-        } else if (slow) {
-            moveStrafe = (float) ((double) moveStrafe * 0.3D);
-            moveForward = (float) ((double) moveForward * 0.3D);
-        }
-        if (usingItem && !Protocols.squareInput(protocol)) {
-            moveStrafe *= 0.2F;
-            moveForward *= 0.2F;
-        }
-        if (jump) {
-            if (first != null) {
-                fluids.jump(first);
-            } else if (inWater) {
-                motionY += 0.03999999910593033D;
-            } else if (flowing.inLava()) {
-                motionY += 0.03999999910593033D;
-            } else if (onGround && jumpTicks == 0) {
-                jump();
-                jumpTicks = 10;
-            }
-        } else {
-            jumpTicks = 0;
-        }
-        if (!Protocols.squareInput(protocol)) {
-            moveStrafe *= 0.98F;
-            moveForward *= 0.98F;
-        }
-        if (flying) {
-            // EntityPlayer.moveEntityWithHeading: the vertical motion after the move is the one before it x 0.6,
-            // whatever the move, the liquid or the gravity did to it (the correction is part of the motion before).
-            double d3 = motionY;
-            moveWithHeading(w, moveStrafe, moveForward);
-            motionY = (d3 + corrY) * 0.6D;
-        } else if (first == null || !fluids.travel(w, first, moveStrafe, moveForward)) {
-            moveWithHeading(w, moveStrafe, moveForward);
-        }
-        if (protocol >= Protocols.V1_21_2) {
-            // Entity.applyEffectsFromBlocks, from 1.21.2 behind the whole travel, with the motion it leaves.
-            footing.stepOnSlime(w);
         }
     }
 
@@ -461,11 +453,11 @@ public final class PlayerPhysics {
         if (sprinting) {
             float f = yaw * 0.017453292F;
             if (protocol >= Protocols.V1_20_5) {
-                motionX += (double) (-sin(f)) * 0.2D;
-                motionZ += (double) cos(f) * 0.2D;
+                motionX += (double) (-keys.sin(f)) * 0.2D;
+                motionZ += (double) keys.cos(f) * 0.2D;
             } else {
-                motionX -= (double) (sin(f) * 0.2F);
-                motionZ += (double) (cos(f) * 0.2F);
+                motionX -= (double) (keys.sin(f) * 0.2F);
+                motionZ += (double) (keys.cos(f) * 0.2F);
             }
         }
     }
@@ -491,48 +483,26 @@ public final class PlayerPhysics {
 
     private void moveWithHeading(BlockStates w, float strafe, float forward) {
         // EntityLivingBase.moveEntityWithHeading: a flying player takes neither liquid branch (isInWater still holds).
-        if (Protocols.modernCollision(protocol)) {
-            // travelInFluid took a liquid.
-        } else if (inWater && !flying) {
-            double y0 = y;
-            float f1 = 0.8F;
-            float f2 = 0.02F;
-            float f3 = (float) Math.min(3, depthStrider);
-            if (!onGround) {
-                f3 *= 0.5F;
+        if (!flying && !Protocols.modernCollision(protocol)) {
+            // travelInFluid took a 1.14+ client's.
+            if (inWater) {
+                float drag = 0.8F;
+                float speed = 0.02F;
+                float strider = (float) Math.min(3, depthStrider);
+                if (!onGround) {
+                    strider *= 0.5F;
+                }
+                if (strider > 0.0F) {
+                    drag += (0.54600006F - drag) * strider / 3.0F;
+                    speed += (moveSpeed * 1.0F - speed) * strider / 3.0F;
+                }
+                moveInLiquid(w, strafe, forward, speed, (double) drag, 0.800000011920929D);
+                return;
             }
-            if (f3 > 0.0F) {
-                f1 += (0.54600006F - f1) * f3 / 3.0F;
-                f2 += (moveSpeed * 1.0F - f2) * f3 / 3.0F;
+            if (flowing.inLava()) {
+                moveInLiquid(w, strafe, forward, 0.02F, 0.5D, 0.5D);
+                return;
             }
-            moveFlying(strafe, forward, f2);
-            correct();
-            legacyMove.move(w, motionX, motionY, motionZ);
-            motionX *= (double) f1;
-            motionY *= 0.800000011920929D;
-            motionZ *= (double) f1;
-            motionY -= 0.02D;
-            otherMotionY = LIFT;
-            if (collidedHorizontally && walls.offsetFree(w, motionX, exitY(y0), motionZ)) {
-                otherMotionY = motionY;
-                motionY = LIFT;
-            }
-            return;
-        } else if (flowing.inLava() && !flying) {
-            double y0 = y;
-            moveFlying(strafe, forward, 0.02F);
-            correct();
-            legacyMove.move(w, motionX, motionY, motionZ);
-            motionX *= 0.5D;
-            motionY *= 0.5D;
-            motionZ *= 0.5D;
-            motionY -= 0.02D;
-            otherMotionY = LIFT;
-            if (collidedHorizontally && walls.offsetFree(w, motionX, exitY(y0), motionZ)) {
-                otherMotionY = motionY;
-                motionY = LIFT;
-            }
-            return;
         }
         float f4 = 0.91F;
         float slip = 0.6F;
@@ -546,32 +516,12 @@ public final class PlayerPhysics {
         if (onGround) {
             f5 = moveSpeed * f;
         } else {
-            f5 = jumpMovementFactor();
+            f5 = keys.airSpeed();
         }
-        moveFlying(strafe, forward, f5);
+        keys.push(strafe, forward, f5);
         // moveEntityWithHeading reads the same block's friction again here.
         onLadder = around.startLadder(w);
-        boolean ladderHeld = false;
-        if (onLadder) {
-            float f6 = 0.15F;
-            motionX = clamp(motionX, -f6, f6);
-            motionZ = clamp(motionZ, -f6, f6);
-            double free = motionY;
-            // 1.14+ handleOnClimbable: Math.max(y, (double) -0.15F); before, -0.15D. The fall is cleared (1.9+ reads
-            // it at edges from 1.16.2).
-            double down = protocol >= Protocols.V1_14 ? (double) -0.15F : -0.15D;
-            if (motionY < down) {
-                motionY = down;
-            }
-            if (sneaking && motionY < 0.0D) {
-                motionY = 0.0D;
-            }
-            if (Protocols.newerThan18(protocol)) {
-                fallDistance = 0.0D;
-                fallSlack = 0.0D;
-            }
-            ladderHeld = flying && motionY != free;
-        }
+        boolean ladderHeld = onLadder && holdLadder();
         correct();
         moveAny(w, motionX, motionY, motionZ);
         if (ladderHeld) {
@@ -586,6 +536,53 @@ public final class PlayerPhysics {
             motionY = 0.2D;
         }
         otherMotionY = (other - 0.08D) * DRAG;
+        sink(w);
+        motionY *= DRAG;
+        motionX *= (double) f4;
+        motionZ *= (double) f4;
+    }
+
+    /** {@code moveEntityWithHeading} in a liquid (up to 1.13), lifted out of it at a wall. */
+    private void moveInLiquid(BlockStates w, float strafe, float forward, float speed, double drag, double dragY) {
+        double y0 = y;
+        keys.push(strafe, forward, speed);
+        correct();
+        legacyMove.move(w, motionX, motionY, motionZ);
+        motionX *= drag;
+        motionY *= dragY;
+        motionZ *= drag;
+        motionY -= 0.02D;
+        otherMotionY = LIFT;
+        if (collidedHorizontally && walls.offsetFree(w, motionX, exitY(y0), motionZ)) {
+            otherMotionY = motionY;
+            motionY = LIFT;
+        }
+    }
+
+    /** A ladder or vine holds the motion. True if it held a flying player's vertical one. */
+    private boolean holdLadder() {
+        float f6 = 0.15F;
+        motionX = clamp(motionX, -f6, f6);
+        motionZ = clamp(motionZ, -f6, f6);
+        double free = motionY;
+        // 1.14+ handleOnClimbable: Math.max(y, (double) -0.15F); before, -0.15D. The fall is cleared (1.9+ reads
+        // it at edges from 1.16.2).
+        double down = protocol >= Protocols.V1_14 ? (double) -0.15F : -0.15D;
+        if (motionY < down) {
+            motionY = down;
+        }
+        if (sneaking && motionY < 0.0D) {
+            motionY = 0.0D;
+        }
+        if (Protocols.newerThan18(protocol)) {
+            fallDistance = 0.0D;
+            fallSlack = 0.0D;
+        }
+        return flying && motionY != free;
+    }
+
+    /** The gravity after a move out of liquids. */
+    private void sink(BlockStates w) {
         // The client sinks at 0.1 instead when the chunk at ((int) posX, (int) posZ) is not loaded on it
         // (moveEntityWithHeading, isRemote). Truncation, not floor: for a negative coordinate just below a chunk edge
         // that is the neighbouring chunk, which the moves read nowhere else.
@@ -603,88 +600,12 @@ public final class PlayerPhysics {
             }
             motionY -= 0.08D;
         }
-        motionY *= DRAG;
-        motionX *= (double) f4;
-        motionZ *= (double) f4;
     }
 
     void correct() {
         motionX += corrX;
         motionY += corrY;
         motionZ += corrZ;
-    }
-
-    float sin(float f) {
-        if (trig == TRIG_VANILLA) {
-            return protocol >= Protocols.V1_21_11 ? DoubleIndexMath.sin(f) : VanillaMath.sin(f);
-        }
-        return trig == TRIG_FAST ? FastMath.sin(f) : ModernFastMath.sin(f);
-    }
-
-    private float cos(float f) {
-        if (trig == TRIG_VANILLA) {
-            return protocol >= Protocols.V1_21_11 ? DoubleIndexMath.cos(f) : VanillaMath.cos(f);
-        }
-        return trig == TRIG_FAST ? FastMath.cos(f) : ModernFastMath.cos(f);
-    }
-
-    private float jumpMovementFactor() {
-        if (flying) {
-            // EntityPlayer.moveEntityWithHeading: the fly speed, doubled by this tick's sprint (1.7.10: not doubled).
-            return legacy ? flySpeed : flySpeed * (float) (sprinting ? 2 : 1);
-        }
-        if (Protocols.newerThan18(protocol)) {
-            return Protocols.airSpeed(protocol, sprinting, airSprinting);
-        }
-        float f = SPEED_IN_AIR;
-        if (airSprinting) {
-            f = (float) ((double) f + (double) SPEED_IN_AIR * 0.3D);
-        }
-        return f;
-    }
-
-    void moveFlying(float strafe, float forward, float friction) {
-        if (Protocols.doubleInput(protocol)) {
-            // 1.14+ Entity.getInputVector: doubles, normalised only past length 1 (before 1.17 by a float length).
-            double s = strafe;
-            double fw = forward;
-            double lsq = s * s + fw * fw;
-            if (lsq < 1.0E-7D) {
-                return;
-            }
-            if (lsq > 1.0D) {
-                double len = protocol >= Protocols.V1_17 ? Math.sqrt(lsq) : (double) (float) Math.sqrt(lsq);
-                if (len < 1.0E-4D) {
-                    return;
-                }
-                s /= len;
-                fw /= len;
-            }
-            s *= (double) friction;
-            fw *= (double) friction;
-            float rad = yaw * 0.017453292F;
-            float f1 = sin(rad);
-            float f2 = cos(rad);
-            motionX += s * (double) f2 - fw * (double) f1;
-            motionZ += fw * (double) f2 + s * (double) f1;
-            return;
-        }
-        float f = strafe * strafe + forward * forward;
-        if (f >= 1.0E-4F) {
-            f = (float) Math.sqrt((double) f);
-            if (f < 1.0F) {
-                f = 1.0F;
-            }
-            f = friction / f;
-            strafe *= f;
-            forward *= f;
-            // 1.9+: Mth.DEG_TO_RAD (0.017453292F) instead of (float) PI / 180.
-            float rad = Protocols.newerThan18(protocol) ? yaw * 0.017453292F : yaw * (float) Math.PI / 180.0F;
-            float f1 = sin(rad);
-            float f2 = cos(rad);
-            motionX += (double) (strafe * f2 - forward * f1);
-            motionZ += (double) (forward * f2 + strafe * f1);
-        }
     }
 
     /**
@@ -712,49 +633,6 @@ public final class PlayerPhysics {
         box.setX = x;
         box.setY = y;
         box.setZ = z;
-    }
-
-    /**
-     * 1.21.5+ {@code ClientInput}: the keys normalised ({@code Vec2.normalized}), x0.98, the item (x0.2) and the
-     * crouching pose (x0.3), then scaled for square movement ({@code modifyInputSpeedForSquareMovement}).
-     */
-    private void squareInput(int strafe, int forward, boolean usingItem, boolean slow) {
-        float sx = (float) strafe;
-        float sz = (float) forward;
-        float len = (float) Math.sqrt((double) (sx * sx + sz * sz));
-        if (len < 1.0E-4F) {
-            inStrafe = 0.0F;
-            inForward = 0.0F;
-            return;
-        }
-        sx /= len;
-        sz /= len;
-        sx *= 0.98F;
-        sz *= 0.98F;
-        if (usingItem) {
-            sx *= 0.2F;
-            sz *= 0.2F;
-        }
-        if (slow) {
-            sx *= 0.3F;
-            sz *= 0.3F;
-        }
-        float length = (float) Math.sqrt((double) (sx * sx + sz * sz));
-        if (length <= 0.0F) {
-            inStrafe = sx;
-            inForward = sz;
-            return;
-        }
-        float scale = 1.0F / length;
-        float ux = sx * scale;
-        float uz = sz * scale;
-        float ax = Math.abs(ux);
-        float az = Math.abs(uz);
-        float extra = az > ax ? ax / az : az / ax;
-        float distance = (float) Math.sqrt((double) (1.0F + extra * extra));
-        float m = Math.min(length * distance, 1.0F);
-        inStrafe = ux * m;
-        inForward = uz * m;
     }
 
     private static double clamp(double v, double lo, double hi) {

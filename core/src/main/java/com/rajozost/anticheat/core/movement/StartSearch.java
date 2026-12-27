@@ -71,7 +71,7 @@ final class StartSearch {
                 }
                 dig.air = false;
                 dig.unpack(shared);
-                search.options(w, t, blocks.nearLiquid(search.start), from.groundOpen, from.options);
+                from.options.fill(search.start, client, w, t, blocks.nearLiquid(search.start), from.groundOpen);
                 searchStart(w, t);
             }
             if (from.pistons > 1) {
@@ -82,13 +82,13 @@ final class StartSearch {
         returnToChosen(w, t);
         compareFlight(w, t);
         from.mixedBlocks = dig.touched > 1 || mixedShared;
-        if (!search.found) {
+        if (!search.runs.found) {
             return false;
         }
         // The runs that follow (the input rules, knockback, the chosen tick) use the chosen blocks and effects, and
         // search no variant (their scores are not the variants').
         dig.air = chosen.air;
-        search.effCombo = chosen.effects;
+        search.runs.effCombo = chosen.effects;
         search.curVariant = -1;
         chosen.restoreStart(search.start);
         return true;
@@ -104,7 +104,7 @@ final class StartSearch {
         client.webUnsure = false;
         // Piston moves the client may be playing: each variant is searched as a world of its own (from each start).
         from.pistons = pistons.begin(world, client.state.x, client.state.y, client.state.z);
-        if (t.depthStrider < 0 && client.altStartCount > 0 && Math.min(t.attacks, InputSearch.MAX_SLOWDOWNS) > 1) {
+        if (t.depthStrider < 0 && client.altStartCount > 0 && Math.min(t.attacks, InputRun.MAX_SLOWDOWNS) > 1) {
             // Each start with each level and each number of slowdowns: more time than a client that sends attacks by
             // the dozen may take. It is followed from one of them, within the slack.
             client.altStartCount = 0;
@@ -334,8 +334,8 @@ final class StartSearch {
         // As in its search: a block of its own dig is there. Of several starts, the chosen one's on-ground is the one
         // that led here.
         dig.air = false;
-        search.options(w, t, blocks.nearLiquid(search.start),
-                from.groundOpen && (from.afterIdle || from.others == 0), from.options);
+        from.options.fill(search.start, client, w, t, blocks.nearLiquid(search.start),
+                from.groundOpen && (from.afterIdle || from.others == 0));
         dig.unpack(chosen.shared);
         dig.air = chosen.air;
     }
@@ -345,18 +345,18 @@ final class StartSearch {
      * flight keeps 0.6 of it, a fall adds gravity), and either may be what the client did.
      */
     private void compareFlight(BlockStates w, ClientTick t) {
-        double other = Math.max(search.flyScore, search.walkScore);
+        double other = search.flights.farther();
         double near = Margins.EPSILON + (from.fuzzy ? Margins.LOOSE + client.posSlack + client.motionSlack : 0.0D);
-        if (search.trackFlight && other < Double.MAX_VALUE && other <= search.bestScore + near) {
-            double d = InputSearch.divergence(search.flyBest, search.walkBest);
+        if (search.flights.open && other < Double.MAX_VALUE && other <= search.bestScore + near) {
+            double d = search.flights.divergence();
             if (other > Margins.LANDED) {
                 // Not kept as starts (only the closest of each was), and the correction that follows the client moves
                 // them apart: a flight keeps 0.6 of it, a fall 0.98.
-                search.tieOverflow |= d > 0.0D;
-                d = Math.max(d, search.correctedFlightGap(w, t));
+                search.ties.overflow |= d > 0.0D;
+                d = Math.max(d, search.flights.correctedGap(w, t));
             }
-            search.spread = Math.max(search.spread, d);
+            search.ties.spread = Math.max(search.ties.spread, d);
         }
-        search.trackFlight = false;
+        search.flights.open = false;
     }
 }
