@@ -99,8 +99,10 @@ final class PhaseEvidence {
                 : "among own hits than in the breaks";
     }
 
+    /** The player's own ticks came later by as much, beyond what its frames kept both waiting. */
     boolean heldItsOwn(LiftEvidence evidence) {
-        return ticks.mean() >= OWN_SHARE * evidence.mean();
+        double frames = Math.max(0.0D, whole.mean() - keepAlives.mean());
+        return ticks.mean() - frames >= OWN_SHARE * evidence.mean();
     }
 
     @Override

@@ -26,7 +26,7 @@ final class Moods {
     /** Calm plays without a swing that are taken as seen. */
     private static final double SEEN = 4.0D;
 
-    private final Samples stretch = new Samples(STRETCH);
+    private final Samples stretch;
     private final Samples.Level level = new Samples.Level();
     private final double[][] stretches = new double[STRETCHES][Samples.BANDS];
     private int count;
@@ -38,6 +38,11 @@ final class Moods {
     private int calmsSeen;
     private final Share slowCalms = new Share();
     private double swungSq;
+
+    /** {@code scratch}: as in {@link Samples}. */
+    Moods(float[] scratch) {
+        stretch = new Samples(STRETCH, scratch);
+    }
 
     void addCalm(float ms) {
         stretch.add(ms);

@@ -57,8 +57,14 @@ class LiveShieldTest {
                 int[] hand = target.inventory[36 + target.heldSlot];
                 return hand != null && hand[0] == ENDER_PEARL && hand[1] == 11;
             });
-            server.command("effect " + TARGET + " 7 1 0"); // 6 damage; peaceful gives one back per second
-            await("the target is hurt", () -> target.of("health").stream().anyMatch(h -> (Float) h < 16.0F));
+            // 6 damage; peaceful gives one back per second. Nothing hurts a player in its first 60 ticks, and a server
+            // that has just started may take longer over them than join waits.
+            BooleanSupplier hurt = () -> target.of("health").stream().anyMatch(h -> (Float) h < 16.0F);
+            for (int i = 0; i < 20 && !hurt.getAsBoolean(); i++) {
+                server.command("effect " + TARGET + " 7 1 0");
+                Thread.sleep(1500);
+            }
+            assertTrue(hurt.getAsBoolean(), "the target is hurt");
 
             Told viewer = new Told("Viewer", 22L, false);
             join(server, viewer, 304.5);
