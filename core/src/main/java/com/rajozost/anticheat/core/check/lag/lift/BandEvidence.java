@@ -3,8 +3,6 @@ package com.rajozost.anticheat.core.check.lag.lift;
 /** All the fights in one band of {@link Samples}: how much later its keep-alives, answers and ticks came. */
 final class BandEvidence {
 
-    /** This much of a lift the player's own packets had too, on top of the frames: it held those. */
-    static final double OWN_SHARE = 0.5D;
     /** Each kind has at least so much of what the other has, but for this many of its errors. */
     private static final double SHARED = 0.5D;
     private static final double SURE_ERRORS = 3.0D;
@@ -78,9 +76,12 @@ final class BandEvidence {
         return (band == Samples.FAST ? "fast " : "") + (evidence == keepAlives ? "keep-alives" : "answers");
     }
 
-    /** The player's own ticks came later by about as much, beyond what its frames kept both waiting. */
-    boolean heldItsOwn(LiftEvidence evidence) {
-        return own.fights() > 0.0D && own.mean() - Math.max(0.0D, framed.mean()) >= OWN_SHARE * evidence.mean();
+    /**
+     * The share of it by which the player's own ticks came later too, beyond what its frames kept both waiting; NaN if they
+     * are not known in any of the fights.
+     */
+    double ownShare(LiftEvidence evidence) {
+        return own.fights() == 0.0D ? Double.NaN : (own.mean() - Math.max(0.0D, framed.mean())) / evidence.mean();
     }
 
     @Override

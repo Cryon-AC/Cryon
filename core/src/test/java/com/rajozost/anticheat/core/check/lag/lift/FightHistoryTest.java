@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.IntUnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -133,6 +135,29 @@ class FightHistoryTest {
                 assertTrue(s.between(0, 10) >= 2 && s.between(0, 10) <= 6, what);
                 assertTrue(s.between(10, 11.5) <= 1, what);
                 assertEquals(0, s.between(11.5, 30), what);
+            }
+        }
+    }
+
+    /** The fight that was on when a check failed for it counted again once it was over. */
+    @Test
+    void aReportedFightDoesNotCountAgain() {
+        Pattern lift = Pattern.compile("^fast keep-alives (-?\\d+)");
+        for (int ms : new int[]{20, 100}) {
+            for (int seed = 1; seed <= SEEDS; seed++) {
+                Session s = new Session(seed, 10);
+                int[] most = {0};
+                s.held(second -> {
+                    if (s.failed.isEmpty()) {
+                        return ms;
+                    }
+                    Matcher now = lift.matcher(s.checks.evidence());
+                    assertTrue(now.find());
+                    most[0] = Math.max(most[0], Integer.parseInt(now.group(1)));
+                    return 0;
+                }).run();
+                assertEquals(1, s.failed.size(), ms + " ms, seed " + seed);
+                assertTrue(most[0] < ms / 2, ms + " ms, seed " + seed + ": " + most[0] + " ms after it stopped");
             }
         }
     }

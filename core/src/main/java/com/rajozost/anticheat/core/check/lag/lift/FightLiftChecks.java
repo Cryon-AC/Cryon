@@ -58,6 +58,8 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
      * so this session has to show it as well.
      */
     private static final double SESSIONS_LOG10 = 9.0D;
+    /** The player's own ticks came later by this share of a hold too: it holds its own packets. */
+    private static final double OWN_SHARE = 0.5D;
 
     private final SubCheck backtrack = sub(CheckType.BACKTRACK_I);
     private final SubCheck fakeLag = sub(CheckType.FAKELAG_E);
@@ -205,9 +207,10 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         }
         if (phases.full(nanos)) {
             phases.settle();
-            settle(player, after, HONEST_HIT_MS);
-            settle(player, before, HONEST_HIT_MS);
-            settle(player, during, HONEST_MS);
+            // The phases are of the same seconds: once one has failed for them the others have nothing new.
+            if (!settle(player, after, HONEST_HIT_MS) && !settle(player, before, HONEST_HIT_MS)) {
+                settle(player, during, HONEST_MS);
+            }
         }
     }
 
@@ -228,7 +231,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
             double frames = answer == null ? 0.0D
                     : Math.max(0.0D, answer.lift[Samples.MIDDLE] - keepAlive.lift[Samples.MIDDLE]);
             odds.add(Math.min(keepAlive.lift[Samples.FAST], keepAlive.lift[Samples.MIDDLE]),
-                    answer == null ? 0.0D : ticks.lift[Samples.MIDDLE] - frames);
+                    answer == null ? Double.NaN : ticks.lift[Samples.MIDDLE] - frames);
         }
         if (!judge(player, middle) && !judge(player, fast) && !judgeEach(player)) {
             backtrack.pass();
@@ -241,7 +244,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
 
     private boolean judge(PlayerContext player, BandEvidence band) {
         LiftEvidence evidence = band.best(HONEST_MS);
-        return judge(player, evidence, HONEST_MS, band.heldItsOwn(evidence), band.name(evidence),
+        return judge(player, evidence, HONEST_MS, band.ownShare(evidence), band.name(evidence),
                 "in %.0f fights than in the calm play around them");
     }
 
@@ -251,13 +254,13 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         if (row == null) {
             return false;
         }
-        SubCheck check = row.heldItsOwn() ? fakeLag : backtrack;
+        SubCheck check = holding(row.ownShare());
         if (!check.settings().enabled || row.ms() <= HONEST_MS + check.settings().margin) {
             return false;
         }
         check.failWeighted(player, check.settings().threshold, row.ms(), String.format(
-                "keep-alives %.1fms later in %d of %d fights than in the calm play around them (one in 10^%.0f)",
-                row.ms(), row.late, row.fights, row.log10));
+                "keep-alives %.1fms later in %d of %d fights than in the calm play around them (one in 10^%.0f)%s",
+                row.ms(), row.late, row.fights, row.log10, known(row.ownShare())));
         startOver();
         return true;
     }
@@ -274,8 +277,8 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         }
         sessions.failWeighted(player, sessions.settings().threshold, row.ms(), String.format(
                 "%s %.1fms later in %d of %d fights than in the calm play around them (one in 10^%.0f, with earlier "
-                        + "sessions 10^%.0f)", row.heldItsOwn() ? "own packets" : "keep-alives", row.ms(), row.late,
-                row.fights, session, before.earlier + session));
+                        + "sessions 10^%.0f)", row.ownShare() >= OWN_SHARE ? "own packets" : "keep-alives", row.ms(),
+                row.late, row.fights, session, before.earlier + session));
         odds.session.clear();
         reported = true;
     }
@@ -286,24 +289,25 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
                 : new Suspicion.Session(odds.session.log10(), reported, began, ended);
     }
 
-    /** Adds the last seconds with hits to the evidence of one phase and judges it. */
-    private void settle(PlayerContext player, PhaseEvidence phase, double honest) {
+    /** Adds the last seconds with hits to the evidence of one phase and judges it: true if a check failed. */
+    private boolean settle(PlayerContext player, PhaseEvidence phase, double honest) {
         if (!phase.add(phases)) {
-            return;
+            return false;
         }
         LiftEvidence evidence = phase.best(honest);
-        boolean own = phase.heldItsOwn(evidence);
-        if (!judge(player, evidence, honest, own, phase.name(evidence),
-                phase.when() + " in %.0f stretches")) {
-            (own ? fakeLag : backtrack).pass();
+        double ownShare = phase.ownShare(evidence);
+        if (judge(player, evidence, honest, ownShare, phase.name(evidence), phase.when() + " in %.0f stretches")) {
+            return true;
         }
+        holding(ownShare).pass();
         phase.startAgain(honest);
+        return false;
     }
 
     /** True if the evidence is enough. It is reported once: a player that stopped must not fail for it again. */
-    private boolean judge(PlayerContext player, LiftEvidence evidence, double honest, boolean own, String what,
-                          String where) {
-        SubCheck check = own ? fakeLag : backtrack;
+    private boolean judge(PlayerContext player, LiftEvidence evidence, double honest, double ownShare,
+                          String what, String where) {
+        SubCheck check = holding(ownShare);
         double limit = honest + check.settings().margin;
         check.judged++;
         double sigmas = evidence.sigmasAbove(limit);
@@ -311,13 +315,22 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
             return false;
         }
         check.failWeighted(player, check.settings().threshold, evidence.mean(), String.format(
-                "%s %.1fms later " + where + " (error %.1fms, %.0f sigma above %.0fms)", what, evidence.mean(),
-                evidence.fights(), evidence.error(), sigmas, limit));
+                "%s %.1fms later " + where + " (error %.1fms, %.0f sigma above %.0fms)%s", what,
+                evidence.mean(), evidence.fights(), evidence.error(), sigmas, limit, known(ownShare)));
         startOver();
         return true;
     }
 
-    /** All of it is of the same fights. */
+    /** FakeLag if its own packets came later by enough of it too. If that is not known, only the server's surely did. */
+    private SubCheck holding(double ownShare) {
+        return ownShare >= OWN_SHARE ? fakeLag : backtrack;
+    }
+
+    private static String known(double ownShare) {
+        return Double.isNaN(ownShare) ? ", own ticks not known" : "";
+    }
+
+    /** All of it is of the same fights, the one that is still on included. */
     private void startOver() {
         // Nor does it count in the sessions to come.
         reported = true;
@@ -327,6 +340,9 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         after.clear();
         before.clear();
         during.clear();
+        keepAlives.dropFight();
+        answers.dropFight();
+        ticks.dropFight();
     }
 
     /** What the fights have shown so far, for tests and diagnostics. */
