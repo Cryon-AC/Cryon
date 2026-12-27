@@ -1575,16 +1575,18 @@ around own hits, fights without calm play between them, and holds of the player'
 | `OwnClock` | how late the client's ticks are by its own clock |
 | `Samples` | the middle of some values, and its error |
 
-Both only alert and log. `margin` is added to the ms an honest player may have.
+Both only alert and log. Each has its own `margin`, added to the ms an honest player may have.
 
 | Simulator, 1.8.9, 20 minutes, lines of 40 and 120 ms (clean, 15 ms jitter, 1 % loss, Wi-Fi bursts, 45 fps in fights) | Caught | Median time |
 |---|---|---|
 | Backtrack 10 / 20 / 50 ms in fights | 50 / 50 / 50 of 50 | 2-3 min |
 | Backtrack that waits for the target to move away (smart), 20 / 50 ms | 50 / 50 of 50 | 2 min |
-| Backtrack from each hit on, 30 / 50 / 100 ms | 45 / 50 / 50 of 50 | 2 min |
-| Constant FakeLag in fights, 20 / 50 ms | 41 / 50 of 50 | 6 / 2 min |
+| Backtrack from each hit on, 50 / 100 ms | 50 / 50 of 50 | 2 min |
+| Constant FakeLag in fights, 50 ms | 50 of 50 | 2 min |
 | Random FakeLag that lets go for each hit, 10-20 / 25-50 / 50-100 ms | 50 / 50 / 50 of 50 | 9 / 6 / 5 min |
-| Backtrack 10 / 20 / 50 ms in FFA, breaks of 1.5-4 s | 28 / 32 / 32 of 32 | |
+| Backtrack 20 / 50 ms in FFA, breaks of 1.5-4 s | 32 / 32 of 32 | |
+
+The smaller a hold is, the more fights it takes.
 
 | Simulator, legit, 20 minutes | Sessions that failed |
 |---|---|

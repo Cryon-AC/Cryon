@@ -143,7 +143,7 @@ public enum CheckType {
             "Own packets held, or the whole client stopped, until the player attacks or the target is in "
                     + "reach, stall after stall (FakeLag with flush on attack, LagRange), at any ping.",
             Rule.of(Rule.LAG).clearAt(500.0D)),
-    /** As BacktrackI, where the player's own ticks come later too. */
+    /** As BacktrackI, where the player's own ticks come later too; the margin is the same, its own. */
     FAKELAG_E("FakeLag", "E", "own packets later in fight after fight, by however little",
             "The player's own packets later in its fights, or right before its hits, than in between, by a few "
                     + "milliseconds or more, added up over many fights, at any ping.",

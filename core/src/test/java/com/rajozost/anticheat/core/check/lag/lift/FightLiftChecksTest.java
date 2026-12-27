@@ -266,6 +266,21 @@ class FightLiftChecksTest {
         }
     }
 
+    /** Two hits a tick: those that a keep-alive was sent after must still be known when it is filed. */
+    @Test
+    void fortyHitsASecondDoNotHideTheBacktrack() {
+        for (long seed : SEEDS) {
+            FightLiftChecks g = run(Client.V1_8, seed, 80, c -> {
+                c.clicker = NetworkSimulation.Clicker.FIXED;
+                c.cpsMin = c.cpsMax = 40;
+                c.fps = 25;
+                c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                c.cheatMs = 25;
+            });
+            assertTrue(failures(g) > 0, "seed " + seed + ": " + g.evidence());
+        }
+    }
+
     @Test
     void highFloorBacktrackFails() {
         // At 300 ms only some seeds judge 3 fights in time (2 of 2 stepped on seed 2).

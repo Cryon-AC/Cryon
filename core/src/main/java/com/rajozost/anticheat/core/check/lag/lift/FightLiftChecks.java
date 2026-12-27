@@ -69,7 +69,10 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private int unfiled;
     private final AnswerFrames frames = new AnswerFrames();
     private final OwnClock clock = new OwnClock();
-    private final RecentTimes attacks = new RecentTimes(32);
+    /** One a tick, for as long as a keep-alive waits to be filed. */
+    private final RecentTimes attacks = new RecentTimes(64);
+    /** The client has hit since its last flying packet. One that skips idle ticks may do so in many ticks. */
+    private boolean hit;
     private long lastAttack = Stamps.NEVER;
     private boolean fighting;
     /** The last fight waits for the calm play after it. */
@@ -88,10 +91,11 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
 
     @Override
     public void onAttack(PlayerContext player, AttackResult attack) {
-        if (attack.status == AttackResult.Status.UNKNOWN_TARGET) {
+        long nanos = attack.arrivalNanos;
+        if (attack.status == AttackResult.Status.UNKNOWN_TARGET || hit && nanos - lastAttack < HALF_TICK_NANOS) {
             return;
         }
-        long nanos = attack.arrivalNanos;
+        hit = true;
         // Without enough calm play in between it is the same fight.
         if (!fighting && keepAlives.knowsCalm()) {
             settle(player);
@@ -153,6 +157,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        hit = false;
         frames.onTick(nanos);
         boolean runs = clock.onTick(player, nanos);
         if (!runs) {
@@ -204,30 +209,29 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     }
 
     private boolean judge(PlayerContext player, BandEvidence band) {
-        double limit = HONEST_MS + backtrack.settings().margin;
-        LiftEvidence evidence = band.best(limit);
-        return judge(player, evidence, limit, band.heldItsOwn(evidence), band.name(evidence),
+        LiftEvidence evidence = band.best(HONEST_MS);
+        return judge(player, evidence, HONEST_MS, band.heldItsOwn(evidence), band.name(evidence),
                 "in %.0f fights than in the calm play around them");
     }
 
     /** Adds the last seconds with hits to the evidence of one phase and judges it. */
     private void settle(PlayerContext player, PhaseEvidence phase, double honest) {
-        double limit = honest + backtrack.settings().margin;
         if (!phase.add(phases)) {
             return;
         }
-        LiftEvidence evidence = phase.best(limit);
+        LiftEvidence evidence = phase.best(honest);
         boolean own = phase.heldItsOwn(evidence);
-        if (!judge(player, evidence, limit, own, phase.name(evidence),
+        if (!judge(player, evidence, honest, own, phase.name(evidence),
                 phase.when() + " in %.0f stretches")) {
             (own ? fakeLag : backtrack).pass();
         }
     }
 
     /** True if the evidence is enough: everything further then fails, for it is new evidence. */
-    private boolean judge(PlayerContext player, LiftEvidence evidence, double limit, boolean own, String what,
+    private boolean judge(PlayerContext player, LiftEvidence evidence, double honest, boolean own, String what,
                           String where) {
         SubCheck check = own ? fakeLag : backtrack;
+        double limit = honest + check.settings().margin;
         check.judged++;
         double sigmas = evidence.sigmasAbove(limit);
         if (sigmas < SIGMAS) {

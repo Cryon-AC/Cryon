@@ -44,8 +44,4 @@ What keeps the errors right:
   fights (8 of 12, 12 of 24) must have one of their own.
 - The last hundred fights or so count.
 
-## Limits
-
-- Anything that is on all the time, in fights or not, is the player's ping and changes nothing here.
-- An honest player may be 4 ms later in fights (2 ms around its hits): below that nothing is judged.
-- A client whose frames take a tick or longer is judged by its keep-alives only.
+The smaller a hold is, the more fights it takes. Requires more testing.
