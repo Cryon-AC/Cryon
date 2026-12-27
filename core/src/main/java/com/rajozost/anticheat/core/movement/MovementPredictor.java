@@ -164,6 +164,9 @@ public final class MovementPredictor {
         if (miss == 0.0D) {
             miss = height.climbed(dig, t, Margins.EPSILON, inside);
         }
+        if (miss == 0.0D) {
+            miss = height.cut(dig, t, Margins.EPSILON, inside);
+        }
         if (miss == 0.0D || verdict.judged && verdict.offset > verdict.tolerance) {
             return;
         }
