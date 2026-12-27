@@ -65,7 +65,13 @@ rounding error inside and walk in, in three cases, which are allowed exactly:
   more from the axis; at the others (a chest at -0.0625) it was a last bit inside in 0.005 % of 16 million simulated
   stops. PhaseC allows it there, within 1E-12; PhaseB and D still judge the way through.
 
-Both were found by the physics oracle (vanilla 1.8.8 against walls near 0, 0). 1.13+ clients forgive 1E-7, so for them
+**Blocks that change beside the player** (from 2026-12-27; `ArrivedBlockTest`, `GlitchGuardTest`). A block that came while the
+client left its positions out may have come onto it: within 0.03 of the last position sent it is no reason to fail, if
+the client certainly did not have it when it sent that one (`ArrivedBlock`). The shape of a fence, wall, pane or stair
+is not certain while a block beside it may be one of two (`CertainShapes`): PhaseC and D leave it out until the client
+has answered.
+
+The first and the last of the three were found by the physics oracle (vanilla 1.8.8 against walls near 0, 0). 1.13+ clients forgive 1E-7, so for them
 there is no such case.
 
 ## PhaseB

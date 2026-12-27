@@ -16,8 +16,10 @@ position the client sent. `PredictionChecks` (`core/.../check/prediction/`) fill
 | 3 | `InputSearch` | From one start, plays every input the client may have made (`Input`: keys, jump, item, sprint hit, knockback, sine table) with `PlayerPhysics` and keeps the closest (`Choice`). `MoveReach`: how far the inputs get, and so whether the rest can matter. |
 | 4 | `TickJudge` | Whether the distance of the closest one proves anything, and how large a legit one may be. The result is the `Verdict`. |
 | 5 | `InputJudge` | The position was reached, but only by an input the client's code never makes (`InputRule`). |
-| 6 | `TickFollower` | The chosen tick becomes the client's state for the next one, with what is not certain of its motion. `VerticalRetry`: the same tick once more where a floor, a step or a ceiling took part of its motion. `LeftOutFollower`: a tick whose position the client left out; `KnockbackStates`: every state a knockback may have left where the start was not known; `LeftOutStates`: every state it may have left (1.8), so that the next one is judged as exactly; `WebHold`: a tick that certainly started in a cobweb left no motion (1.8). |
+| 6 | `TickFollower` | The chosen tick becomes the client's state for the next one, with what is not certain of its motion. `VerticalRetry`: the same tick once more where a floor, a step or a ceiling took part of its motion. `TiedStarts`: other inputs or boots that end in the same place with another motion. `LeftOutFollower`: a tick whose position the client left out; `KnockbackStates`: every state a knockback may have left where the start was not known; `LeftOutStates`: every state it may have left (1.8), so that the next one is judged as exactly; `WebHold`: a tick that certainly started in a cobweb left no motion (1.8). |
 | 7 | `KnockbackShare` | A tick nothing explains beside a knockback: how much of it was taken (VelocityD). |
+
+The checks read what came of it in `PredictedTick`, which `MovementPredictor` extends.
 
 What is known for certain is judged to `Margins.EPSILON`; what is not is a list of starts or a slack, never a wider limit
 for everyone. Where a tick is not judged that exactly, `OpenJudge` still asks two things of it alone: its height
