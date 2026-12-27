@@ -23,7 +23,8 @@ final class PlayerBox {
      * The last move was clipped to a face so near the world's zero on this axis that the clip may have rounded past it:
      * {@code box + (face - box)} is an ulp off the face when the box came from farther out than the face lies (from
      * 0.19 to -0.0625: -0.06250000000000003), and {@code calculateXOffset} and {@code calculateZOffset} ignore a face
-     * the box is past. Until the player moves along the axis. Up to 1.12 (1.13+ clips within 1E-7).
+     * the box is past. Until the player moves along the axis. Up to 1.12 (1.13+ clips within 1E-7). Or the client pushed
+     * itself out of a block a teleport put it into ({@link StartScan#lookAround}): the sums of 0.1F may end there too.
      */
     boolean slipX;
     boolean slipZ;
@@ -94,6 +95,15 @@ final class PlayerBox {
         slipZ |= exactZ;
         exactX = false;
         exactZ = false;
+    }
+
+    /**
+     * The client is still where {@code start} was on an axis: past the same faces, whatever the tick that was played
+     * towards it from a motion not known did.
+     */
+    void stayed(PlayerPhysics start, ClientTick t) {
+        slipX |= start.box.slipX && start.x == t.x;
+        slipZ |= start.box.slipZ && start.z == t.z;
     }
 
     /** No face is near the box. */

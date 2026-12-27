@@ -6,14 +6,16 @@ import com.rajozost.anticheat.core.movement.PredictionWorld;
 
 /** Main thread: PhaseC (into a collision box) and PhaseD (through one) over every shape of the client's version. */
 final class ShapeSweep extends Sweep {
+    private final ArrivedBlock arrived;
     private final CertainShapes shapes;
     private final BoxList boxes;
     private BlockView view;
     private PredictionWorld world;
     private long acked;
 
-    ShapeSweep(PlayerBox box, Reference from, BlockHit hit, CertainShapes shapes) {
+    ShapeSweep(PlayerBox box, Reference from, BlockHit hit, CertainShapes shapes, ArrivedBlock arrived) {
         super(box, from, hit);
+        this.arrived = arrived;
         this.shapes = shapes;
         this.boxes = shapes.boxes;
     }
@@ -55,7 +57,8 @@ final class ShapeSweep extends Sweep {
                         double depth = Math.min(Math.min(span(minX, maxX, boxes.minX(i), boxes.maxX(i)),
                                 span(y, maxY, boxes.minY(i), boxes.maxY(i))),
                                 span(minZ, maxZ, boxes.minZ(i), boxes.maxZ(i)));
-                        if (depth <= t || from.touches(boxes, i) || from.opens(boxes, i)) {
+                        if (depth <= t || from.touches(boxes, i) || from.opens(boxes, i)
+                                || arrived.shape(bx, by, bz, boxes, i)) {
                             continue;
                         }
                         if (!found || depth > deepest) {

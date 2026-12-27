@@ -17,6 +17,8 @@ final class WebHold {
     /** The height after a tick whose position was left out is known, as is the one the next such tick starts at. */
     private boolean height;
     private boolean heightBefore;
+    /** Every state the last tick may have left is at the same height. */
+    private boolean level;
 
     WebHold(DigView dig, EitherBlocks blocks) {
         this.dig = dig;
@@ -27,8 +29,15 @@ final class WebHold {
     void begin(ClientState client, ClientTick t) {
         heightBefore = height;
         height = false;
-        held = client.known && client.state.inWeb && !client.webUnsure && !client.resetUnsure && client.altStartCount == 0
-                && !t.reset && !t.back && !t.maybeAnswer && !t.mayFly() && !Protocols.newerThan18(t.protocol);
+        level = true;
+        boolean web = client.state.inWeb;
+        for (int i = 0; i < client.altStartCount; i++) {
+            PlayerPhysics other = client.altStart(i);
+            web &= other.inWeb;
+            level &= other.y == client.state.y && other.onGround == client.state.onGround;
+        }
+        held = client.known && web && !client.webUnsure && !client.resetUnsure && !t.reset && !t.back
+                && !t.maybeAnswer && !t.mayFly() && !Protocols.newerThan18(t.protocol);
     }
 
     boolean held() {
@@ -59,7 +68,7 @@ final class WebHold {
      * (over an edge or by a jump) or was knocked up.
      */
     void sink(ClientState client, ClientTick t, PlayerPhysics start, PlayerPhysics end, double startSlack) {
-        height = (startSlack == 0.0D || heightBefore) && t.velocity == 0 && end.onGround == t.onGround
+        height = (startSlack == 0.0D ? level : heightBefore) && t.velocity == 0 && end.onGround == t.onGround
                 && (end.onGround || !start.onGround);
         if (height) {
             client.state.y = end.y;

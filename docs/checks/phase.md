@@ -51,17 +51,27 @@ block fails again (also standing still), until a teleport (the setback) gives a 
 
 "Overlaps" is more than 1E-7 for the reference too (from 2026-12-23): a position claimed a hair inside a wall is no way
 into it. Up to 1.12.2 the client's own collision only stops a box that is not inside yet, so a legitimate one can be a
-rounding error inside and walk in, in two cases, which are allowed exactly:
+rounding error inside and walk in, in three cases, which are allowed exactly:
 
 - **A teleport** builds the box from the position, so a setback to where the client stood at a wall may be a few ulps in
   (1E-12 at most near the axis, 4 ulps farther out). A longer hair is judged, because a setback goes to a place the
   client claimed. Known rare false failure: a plugin that teleports a player to exactly `x.3` against a wall puts it
   1.2E-8 in (0.3F is a little more than 0.3).
+- **Not quite out of a block** (from 2026-12-27). A client that a teleport put into a block moves out of it by itself
+  (`pushOutOfBlocks`, a jump) and may end a hair short of the edge (`/tp ~0.5` at a wall: 2.2E-8; a jump in a cobweb out
+  of a repeater: 4.7E-9). It is still inside and walks back in. Allowed only where the last 16 positions since the answer
+  lead back to one surely inside the same block, so a claimed hair is still no way in (`RoundingPhaseTest`).
 - **A move stopped by a block** ends at `min + (face - min)`. That is exact at whole coordinates and at every face 1 or
   more from the axis; at the others (a chest at -0.0625) it was a last bit inside in 0.005 % of 16 million simulated
   stops. PhaseC allows it there, within 1E-12; PhaseB and D still judge the way through.
 
-Both were found by the physics oracle (vanilla 1.8.8 against walls near 0, 0). 1.13+ clients forgive 1E-7, so for them
+**Blocks that change beside the player** (from 2026-12-27; `ArrivedBlockTest`, `GlitchGuardTest`). A block that came while the
+client left its positions out may have come onto it: within 0.03 of the last position sent it is no reason to fail, if
+the client certainly did not have it when it sent that one (`ArrivedBlock`). The shape of a fence, wall, pane or stair
+is not certain while a block beside it may be one of two (`CertainShapes`): PhaseC and D leave it out until the client
+has answered.
+
+The first and the last of the three were found by the physics oracle (vanilla 1.8.8 against walls near 0, 0). 1.13+ clients forgive 1E-7, so for them
 there is no such case.
 
 ## PhaseB

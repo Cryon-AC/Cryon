@@ -105,6 +105,38 @@ class RoundingPhaseTest {
         }
     }
 
+    /** Stands at {@code z}, is moved {@code push} once, and walks into the row at z 1 or at z -1. */
+    private static boolean pushedIn(int protocol, int row, double z, double push) {
+        Map<String, Integer> flags = new TreeMap<>();
+        World world = new World(row, STONE);
+        PhaseChecks phase = new PhaseChecks(CheckConfig::defaults, v -> flags.merge(v.check.id(), 1, Integer::sum));
+        PlayerContext player = new PlayerContext(new UUID(0, 1), "t");
+        player.addTickListener(phase);
+        player.clientVersion(0L, protocol);
+        player.serverJoinGame(0L, 1);
+        long nanos = 1_000_000_000L;
+        player.serverPlayerPosLook(nanos, 0.5D, 1.0D, z, 0.0F, 0.0F, 0);
+        for (int i = 0; i <= 5; i++) {
+            double at = i == 0 ? z : z + push + (row > 0 ? 0.05D : -0.05D) * (i - 1);
+            player.clientFlying(nanos, true, 0.5D, 1.0D, at, i == 0, 0.0F, 0.0F, i > 0);
+            phase.drain(world, world, false);
+            nanos += 50_000_000L;
+        }
+        return flags.isEmpty();
+    }
+
+    /** Put 0.1 into a wall, the client pushes itself out again, to 2.2E-8 inside: from there it walks in. */
+    @Test
+    void pushedOutOfAWall() {
+        double in = 0.5D + W;
+        double push = (double) 0.1F;
+        for (int protocol : RELEASES) {
+            assertEquals(protocol < 393, pushedIn(protocol, 1, in, -push), protocol + "");
+        }
+        assertEquals(false, pushedIn(47, 1, in - 1.0E-6D, -push), "not in the wall after it");
+        assertEquals(false, pushedIn(47, -1, 0.1D + W, -push), "never in that wall");
+    }
+
     /**
      * A move stopped by a block ends at its face, exactly at every whole coordinate and at every face 1 or more from the
      * axis; nearer the last bit may be missing.

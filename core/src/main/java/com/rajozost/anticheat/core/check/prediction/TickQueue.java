@@ -62,7 +62,7 @@ final class TickQueue {
     /** A proven window was on the client's screen for the whole tick (as InventoryWalkB decides it). */
     static final int WINDOW_SURE = 1 << 15;
     /**
-     * KillAuraH: the player attacked within the last {@link PredictionChecks#FIGHT_TICKS} client ticks (a silent aura
+     * KillAuraH: the player attacked within the last {@link TickWriter#FIGHT_TICKS} client ticks (a silent aura
      * rotates then).
      */
     static final int FIGHT = 1 << 16;
@@ -120,8 +120,19 @@ final class TickQueue {
     final int[] ghosts = new int[MAX_QUEUED];
     /** Ticks written so far (the index the next one gets). */
     long written;
+    /**
+     * The index of the next tick to load. Only the main thread moves it, so {@code read - 1} is the tick it is judging
+     * for as long as it does, however many arrive meanwhile.
+     */
     long read;
+    /** Ticks that found no room. */
+    long lost;
     /** {@link #ghosts}: the ticks that may have been skipped, and these flags. */
     static final int GHOST_SNEAK_EITHER = 1 << 8;
     static final int GHOST_SPRINT_EITHER = 1 << 9;
+
+    /** Under the lock: no room but the place of the tick being judged, which is still read. */
+    boolean full() {
+        return written - read >= MAX_QUEUED - 1;
+    }
 }

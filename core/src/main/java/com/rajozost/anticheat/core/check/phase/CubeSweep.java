@@ -4,11 +4,13 @@ import com.rajozost.anticheat.core.check.wall.BlockView;
 
 /** Main thread: PhaseA (into a full cube) and PhaseB (through one) over the cells {@link BlockView} counts as walls. */
 final class CubeSweep extends Sweep {
+    private final ArrivedBlock arrived;
     private BlockView view;
     private long acked;
 
-    CubeSweep(PlayerBox box, Reference from, BlockHit hit) {
+    CubeSweep(PlayerBox box, Reference from, BlockHit hit, ArrivedBlock arrived) {
         super(box, from, hit);
+        this.arrived = arrived;
     }
 
     void in(BlockView blocks, long ackedTransaction) {
@@ -18,7 +20,8 @@ final class CubeSweep extends Sweep {
 
     /**
      * PhaseA: a full cube the box at {@code x, y, z} overlaps by more than {@code EPSILON + margin} on every axis,
-     * that the reference box does not overlap. Only cells outside the reference box are looked up.
+     * that the reference box does not overlap and the client was not in when it came ({@link ArrivedBlock}). Only cells
+     * outside the reference box are looked up.
      */
     boolean into(double x, double y, double z, double margin) {
         double t = EPSILON + Math.max(0.0D, margin);
@@ -37,7 +40,7 @@ final class CubeSweep extends Sweep {
         for (int bx = first(minX, t); bx <= x1; bx++) {
             for (int by = y0; by <= y1; by++) {
                 for (int bz = z0; bz <= z1; bz++) {
-                    if (from.touches(bx, by, bz) || !view.solid(bx, by, bz, acked)) {
+                    if (from.touches(bx, by, bz) || !view.solid(bx, by, bz, acked) || arrived.cube(bx, by, bz)) {
                         continue;
                     }
                     double depth = Math.min(span(minX, maxX, bx, bx + 1.0D), Math.min(span(y, maxY, by, by + 1.0D),

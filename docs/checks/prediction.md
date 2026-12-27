@@ -763,10 +763,10 @@ a meal back in the tick the client starts it, without an `S06`.
 
 From a settled start only a few inputs keep a 1.8 client within 0.03 of the last position it sent with the on-ground it
 reports: standing still, a key while sneaking or using an item, a key into a wall. `LeftOutStates` plays all of them and
-keeps each end (at most nine), and the next tick starts from every one of them, judged at 1E-5. So a player who stops and
+keeps each end (at most 27, nine before 2026-12-27: at the top of a jump, in liquids and on ladders there are more), and the next tick starts from every one of them, judged at 1E-5. So a player who stops and
 walks on is judged exactly the whole way; before, the first positions after a stop had a slack and the state had to
 settle again. It falls back to the slack of round 4 after an unknown block, a piston, a knockback, a teleport or a
-vehicle in that tick, with more than nine ends, and for 1.9+ (idle ticks without a packet).
+vehicle in that tick, with more than 27 ends, and for 1.9+ (idle ticks without a packet).
 
 Where no wall is within 0.06 a pressed key cannot stay near, so those inputs end before their move is played
 (`MoveLimit.openSides`): a player who walks and stops costs about 3 microseconds a tick.
@@ -1466,3 +1466,11 @@ PredictionA flags, also with knockbacks, teleports, explosions, block changes an
   that steps up ends on a block's top or a boat's, off the ground (`CutRiseTest`, `FlightPredictionTest`).
 - **Sneaking up two steps in a row** (`terrain-sneak jitter` 5019, a false flag): the closest input jumped where the
   client stepped, and the next tick started with the jump's motion. It is open there now.
+- **The way sideways after a position left out** (`OpenWay`, 1.8 and older). Beside blocks a small step after a left-out
+  position was within the slack and not judged. Every place and motion the client may have is kept as at most 12 ranges,
+  each moved by every input; blocks stop a move only where that explains it. A tick no range reaches is a miss. Not used
+  after a teleport, knockback, piston, liquid, ladder or unknown block until a tick is exact again. 2 to 3 µs per tick in
+  the oracle's hardest scenarios, 18 to 36 µs when a client changes everything it can in every tick (`OpenWayTest`).
+- **A full tick queue** (the server hung for 13 s). The network thread let go of the oldest tick, also while the main
+  thread judged the one before it, whose knockback and setback were then booked on another tick. Now the newest is lost,
+  and the prediction starts over at the next with room (`QueueOverflowTest`). `/ac info` counts them.

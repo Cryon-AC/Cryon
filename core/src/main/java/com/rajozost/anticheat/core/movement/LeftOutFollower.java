@@ -110,12 +110,17 @@ final class LeftOutFollower {
         }
         // The friction is that of the ground before the tick, the bound is used where it is still the same floor.
         client.leftOutMove = chosen.startGround && chosen.end.onGround && !pushed && edge == 0.0D ? longest : -1.0D;
+        inWeb(w, t, startSlack);
+        client.addFallSlack(client.posSlack);
+    }
+
+    /** A cobweb the tick started in cleared its motion. */
+    private void inWeb(BlockStates w, ClientTick t, double startSlack) {
         if (webs.clears(w, search.start, chosen.end, startSlack)) {
             client.motionSlack = 0.0D;
             client.leftOutMove = -1.0D;
             webs.sink(client, t, search.start, chosen.end, startSlack);
         }
-        client.addFallSlack(client.posSlack);
     }
 
     /** The motion goes on from the closest tick's, off by what its move may have hidden. */
@@ -137,6 +142,7 @@ final class LeftOutFollower {
         client.addFallSlack(client.posSlack);
         client.motionSlack =
                 Math.max(slack, 2.0D * client.omit + unsure + 0.08D + Math.sqrt(mx * mx + my * my + mz * mz));
+        inWeb(w, t, startSlack);
         if (search.start.inWater || search.start.inLava || Surroundings.liquidWithin(w, search.start, startSlack)) {
             // In a liquid an input against a wall climbs out (0.3 up after the move), one that stays clear does
             // not: within the 0.03 the client may have done either. Only from a start that may have been in one

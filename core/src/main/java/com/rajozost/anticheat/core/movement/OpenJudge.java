@@ -1,0 +1,85 @@
+package com.rajozost.anticheat.core.movement;
+
+/**
+ * A tick no input was proved to miss, because its start is only known to within the slack of the positions the client left
+ * out: its height alone ({@link OpenHeight}) or its way sideways alone ({@link OpenWay}) may still be one no client makes.
+ */
+final class OpenJudge {
+
+    private final DigView dig;
+    private final Choice chosen;
+    private final ClientState client;
+    private final Verdict verdict;
+    private final OpenHeight height = new OpenHeight();
+    private final OpenWay way = new OpenWay();
+
+    OpenJudge(DigView dig, Choice chosen, ClientState client, Verdict verdict) {
+        this.dig = dig;
+        this.chosen = chosen;
+        this.client = client;
+        this.verdict = verdict;
+    }
+
+    void forget() {
+        height.forget();
+        way.forget();
+    }
+
+    /** Before the tick is searched. */
+    void begin(ClientTick t) {
+        if (t.unknown || t.reset || t.maybeAnswer) {
+            height.forget();
+        }
+        way.remember(client);
+    }
+
+    /** After it. {@code inside}: {@link PlayerBox#overlaps()} before the tick or after it. */
+    void judge(BlockStates world, ClientTick t, EitherBlocks blocks, int inside) {
+        boolean ladder = client.known && (client.state.onLadder || blocks.endsOnLadder(client.state));
+        boolean pistons = world instanceof PredictionWorld && ((PredictionWorld) world).pistonMoves() > 0;
+        if (blocks.learning()) {
+            // Not this height nor the one that follows from it.
+            height.calm(2);
+        }
+        dig.either = true;
+        height(t, pistons, inside);
+        boolean calm = !t.unknown && !t.pending && !t.reset && !t.back && !t.maybeAnswer && t.setbackGround == 0
+                && t.fly == ClientFlight.WALKING && !t.noJudge && !t.besideVehicle && t.ghosts == 0 && !pistons;
+        missed(way.miss(dig, t, client, calm));
+        // The move out of a cobweb leaves no motion, whatever its height was.
+        height.next(dig, t, client.state.onGround, client.known && (chosen.startWeb || client.mayBeHeld()), ladder);
+        dig.either = false;
+    }
+
+    private void height(ClientTick t, boolean pistons, int inside) {
+        if (t.unknown || t.velocity != 0 || t.setbackGround != 0 || t.fly != ClientFlight.WALKING || pistons) {
+            height.calm(OpenHeight.CALM_TICKS);
+        } else if (t.noJudge) {
+            height.calm(2);
+        }
+        double miss = height.miss(dig, t, Margins.EPSILON);
+        if (miss == 0.0D) {
+            miss = height.climbed(dig, t, Margins.EPSILON, inside);
+        }
+        if (miss == 0.0D) {
+            miss = height.cut(dig, t, Margins.EPSILON, inside);
+        }
+        if (missed(Math.abs(miss))) {
+            verdict.predictedY = t.y - miss;
+        }
+    }
+
+    /** A tick {@code by} off by one of these rules is a miss, unless it was one already. */
+    private boolean missed(double by) {
+        if (!(by > Margins.EPSILON) || verdict.judged && verdict.offset > verdict.tolerance) {
+            return false;
+        }
+        if (!verdict.judged) {
+            verdict.judged = true;
+            verdict.judgedTicks++;
+        }
+        verdict.tolerance = Margins.EPSILON;
+        verdict.offset = by;
+        return true;
+    }
+}

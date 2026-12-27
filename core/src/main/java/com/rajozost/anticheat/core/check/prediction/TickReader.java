@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core.check.prediction;
 
-import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientTick;
@@ -14,7 +13,9 @@ import com.rajozost.anticheat.core.version.Protocols;
 /** Fills the engine's {@link ClientTick} from the next queued tick. */
 final class TickReader {
 
-    private final PredictionChecks checks;
+    private final PredictionState state;
+    /** Lets go of every rule's failures. */
+    private final Runnable forgetRules;
     private final RuleJudge rules;
     private final SetbackTarget setback;
     private final TickQueue ring;
@@ -52,9 +53,10 @@ final class TickReader {
     /** The transaction the client must have answered past to hold the server's Depth Strider level. */
     private long striderSeq;
 
-    TickReader(PredictionChecks checks, RuleJudge rules, SetbackTarget setback, TickQueue ring,
-            VelocityQueue velocities) {
-        this.checks = checks;
+    TickReader(PredictionState state, RuleJudge rules, SetbackTarget setback, TickQueue ring,
+            VelocityQueue velocities, Runnable forgetRules) {
+        this.state = state;
+        this.forgetRules = forgetRules;
         this.rules = rules;
         this.setback = setback;
         this.ring = ring;
@@ -72,28 +74,28 @@ final class TickReader {
                 (flags & TickQueue.PUT_BACK_LOOSE) != 0 ? Protocols.movementThreshold(world.protocol()) : 0.0D);
     }
 
-    /** Fills {@link PredictionChecks#tick} from the ring entry at {@link TickQueue#read} (lock held). */
+    /** Fills {@link PredictionState#tick} from the ring entry at {@link TickQueue#read} (lock held). */
     void load(PredictionWorld world) {
         int i = (int) (ring.read % TickQueue.MAX_QUEUED);
         int flags = ring.flags[i];
-        ClientTick t = checks.tick;
+        ClientTick t = state.tick;
         long acked = ring.acked[i];
         world.clientHaste(ring.haste[i] - 1);
         world.at(acked, ring.nanos[i]);
         t.unknown = (flags & TickQueue.UNKNOWN) != 0 || world.flying();
         t.pending = (flags & TickQueue.TELEPORT_PENDING) != 0;
         if ((flags & TickQueue.FORGET) != 0) {
-            checks.predictor.forget();
+            state.predictor.forget();
         }
         if ((flags & TickQueue.NAMED) != 0) {
-            checks.rules(SubCheck::forget);
+            forgetRules.run();
         }
         t.protocol = world.protocol();
         t.ghosts = ring.ghosts[i] & 0xFF;
         t.ghostSneakEither = (ring.ghosts[i] & TickQueue.GHOST_SNEAK_EITHER) != 0;
         t.ghostSprintEither = (ring.ghosts[i] & TickQueue.GHOST_SPRINT_EITHER) != 0;
         rules.hungry = (flags & TickQueue.HUNGRY) != 0;
-        checks.fight = (flags & TickQueue.FIGHT) != 0;
+        state.fight = (flags & TickQueue.FIGHT) != 0;
         rules.blindStart = (flags & TickQueue.BLIND_START) != 0;
         t.reset = (flags & TickQueue.RESET) != 0;
         t.resetKeeps = ring.keeps[i];
@@ -153,7 +155,7 @@ final class TickReader {
         t.fly = ring.fly[i];
         t.flySpeed = ring.flySpeed[i];
         t.flyToggle = ring.flyToggle[i];
-        checks.mayFly = ClientFlight.mayFly(t.fly);
+        state.mayFly = ClientFlight.mayFly(t.fly);
         boots(t, world.depthStrider(), acked);
         boolean answer = setback.answers(t);
         ring.boats.load(i);
@@ -177,7 +179,7 @@ final class TickReader {
         // thread), and at most STRIDER_SETTLE ticks.
         if (strider != lastStrider) {
             striderChanged = lastStrider >= 0 ? ring.read : Long.MIN_VALUE / 2;
-            LatencyTracker l = checks.latency;
+            LatencyTracker l = state.latency;
             striderSeq = l == null ? Long.MAX_VALUE : l.sentSequence() + 1;
             lastStrider = strider;
         }

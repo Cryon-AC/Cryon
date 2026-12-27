@@ -451,8 +451,8 @@ class VanillaClientTest {
                 SETBACK | KNOCK | EXPLODE | HITS | EFFECTS | HUNGER | JITTER | ITEMS, SETBACK | BLIND,
                 SETBACK | KNOCK | HITS | EFFECTS | JITTER | RELATIVE | BLIND, HITS | JITTER | ITEMS | KNOCKBACK_ITEM,
                 SETBACK | KNOCK | EXPLODE | HITS | EFFECTS | HUNGER | JITTER | ITEMS | KNOCKBACK_ITEM};
-        return Stream.of("stone", "ice", "room", "terrain", "terrain-sneak", "shapes-sneak", "slime", "water", "web",
-                        "ladders", "steps", "mixed", "speed-jump-boost")
+        return Stream.of("stone", "ice", "room", "terrain", "terrain-sneak", "shapes", "shapes-sneak", "slime",
+                        "water", "web", "ladders", "steps", "mixed", "speed-jump-boost")
                 .filter(n -> Scenario.all().stream().anyMatch(x -> x.name.equals(n)))
                 .flatMap(n -> java.util.Arrays.stream(sets).mapToObj(e -> DynamicTest.dynamicTest(
                         n + " " + eventNames(e), () -> {
@@ -554,10 +554,13 @@ class VanillaClientTest {
         "web | knockback+explosion+effects+hunger+jitter | 117 120",
         "web | setback+knockback+explosion+hits+effects+hunger+jitter | 69 85 86",
         "web | setback+knockback+explosion+jitter+relative | 69 70 74 217 311",
+        "web | hits+jitter+items | 7901",
         "water | setback+knockback+explosion+hits+effects+hunger+jitter | 29",
         "ladders | hunger | 32",
         "steps | effects | 71",
         "steps | relative | 104 7000",
+        "steps | setback+blind | 2092",
+        "water | setback+knockback+hits+effects+jitter+relative+blind | 2048",
         "steps | setback+knockback+explosion+jitter+relative | 101",
         "steps | setback+knockback+explosion+hits+effects+hunger+jitter | 79",
         "stone | setback | 111",
@@ -570,7 +573,7 @@ class VanillaClientTest {
         "stone | setback+knockback+explosion+hits+effects+hunger+jitter+items | 161",
         "slime | items | 275",
         "speed-jump-boost | hits+jitter+items | 301",
-        "mixed | relative | 105",
+        "mixed | relative | 105 5012",
         "mixed | knockback+hits+jitter | 105",
         "speed-jump-boost | explosion | 82",
         "speed-jump-boost | effects | 96",
@@ -610,7 +613,7 @@ class VanillaClientTest {
             }
             Result r = new Result(line);
             int events = 0;
-            for (int bits = 0; bits < NO_SLOW; bits++) {
+            for (int bits = 0; bits < 2 * BLIND; bits++) {
                 events = eventNames(bits).equals(part[1]) ? bits : events;
             }
             for (String seed : part[2].split(" ")) {

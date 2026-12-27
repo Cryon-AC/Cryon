@@ -12,7 +12,7 @@ import com.rajozost.anticheat.core.movement.MovementPredictor;
  */
 final class VelocityQueue {
 
-    private final PredictionChecks checks;
+    private final PredictionState state;
     private final TickQueue ring;
 
     static final int MAX_VELOCITIES = 16;
@@ -106,8 +106,8 @@ final class VelocityQueue {
     final boolean[] takenAdds = new boolean[MAX_TAKEN];
     final long[] takenTick = new long[MAX_TAKEN];
 
-    VelocityQueue(PredictionChecks checks, TickQueue ring) {
-        this.checks = checks;
+    VelocityQueue(PredictionState state, TickQueue ring) {
+        this.state = state;
         this.ring = ring;
     }
 
@@ -374,7 +374,7 @@ final class VelocityQueue {
         if (eligible < 0) {
             return;
         }
-        MovementPredictor p = checks.predictor;
+        MovementPredictor p = state.predictor;
         if (p.usedVelocity()) {
             int v = p.usedCandidate() + 1;
             if (v < choices) {

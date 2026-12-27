@@ -66,8 +66,10 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
     private final Reference reference = new Reference(box);
     private final BlockHit hit = new BlockHit();
     private final CertainShapes certain = new CertainShapes();
-    private final ShapeSweep shapes = new ShapeSweep(box, reference, hit, certain);
-    private final MoveJudge judge = new MoveJudge(box, reference, hit, new CubeSweep(box, reference, hit), shapes);
+    private final ArrivedBlock arrived = new ArrivedBlock(box, reference);
+    private final ShapeSweep shapes = new ShapeSweep(box, reference, hit, certain, arrived);
+    private final MoveJudge judge = new MoveJudge(box, reference, hit,
+            new CubeSweep(box, reference, hit, arrived), shapes, arrived);
     private final WaitingMoves waiting = new WaitingMoves(reference, box);
     private final GlitchGuard glitches = new GlitchGuard(certain, shapes, hit);
     private final RecentPlaces owned = new RecentPlaces(OWNED);

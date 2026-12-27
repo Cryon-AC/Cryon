@@ -16,11 +16,15 @@ position the client sent. `PredictionChecks` (`core/.../check/prediction/`) fill
 | 3 | `InputSearch` | From one start, plays every input the client may have made (`Input`: keys, jump, item, sprint hit, knockback, sine table) with `PlayerPhysics` and keeps the closest (`Choice`). `MoveReach`: how far the inputs get, and so whether the rest can matter. |
 | 4 | `TickJudge` | Whether the distance of the closest one proves anything, and how large a legit one may be. The result is the `Verdict`. |
 | 5 | `InputJudge` | The position was reached, but only by an input the client's code never makes (`InputRule`). |
-| 6 | `TickFollower` | The chosen tick becomes the client's state for the next one, with what is not certain of its motion. `VerticalRetry`: the same tick once more where a floor, a step or a ceiling took part of its motion. `LeftOutFollower`: a tick whose position the client left out; `KnockbackStates`: every state a knockback may have left where the start was not known; `LeftOutStates`: every state it may have left (1.8), so that the next one is judged as exactly; `WebHold`: a tick that certainly started in a cobweb left no motion (1.8). |
+| 6 | `TickFollower` | The chosen tick becomes the client's state for the next one, with what is not certain of its motion. `VerticalRetry`: the same tick once more where a floor, a step or a ceiling took part of its motion. `TiedStarts`: other inputs or boots that end in the same place with another motion. `LeftOutFollower`: a tick whose position the client left out; `KnockbackStates`: every state a knockback may have left where the start was not known; `LeftOutStates`: every state it may have left (1.8), so that the next one is judged as exactly; `WebHold`: a tick that certainly started in a cobweb left no motion (1.8). |
 | 7 | `KnockbackShare` | A tick nothing explains beside a knockback: how much of it was taken (VelocityD). |
 
+The checks read what came of it in `PredictedTick`, which `MovementPredictor` extends.
+
 What is known for certain is judged to `Margins.EPSILON`; what is not is a list of starts or a slack, never a wider limit
-for everyone. `OpenHeight` follows the height alone where the rest is not known; `RiseEnd`: what may end a rise early.
+for everyone. Where a tick is not judged that exactly, `OpenJudge` still asks two things of it alone: its height
+(`OpenHeight`; `RiseEnd`: what may end a rise early) and its way sideways (`OpenWay`: every place and motion the client may
+have as ranges; `OpenPlace` and `OpenSide`: what the blocks do to them).
 
 ## One input
 
@@ -47,18 +51,21 @@ client are boxes on top of the blocks (`BlockStates.solids`), given with each ti
 ## The check around it
 
 `PredictionChecks` (`core/.../check/prediction/`) listens on the network thread, notes what each tick may have been and
-hands it to the main thread, where `drain` judges it:
+hands it to the main thread, where `drain` judges it. The parts share `PredictionState`, none knows the check itself:
 
 | Class | What it does |
 |---|---|
-| `TickQueue` | The ring between the two threads, and what the flags of a tick mean. |
+| `TickWriter` | Network thread: writes what is known of a tick into the ring. |
+| `TickQueue` | The ring between the two threads, and what the flags of a tick mean. Full (the server hung for 13 s), it loses the newest ticks: only the main thread moves its reading end. |
 | `GivenState` | What the server gave the client to move with: food, effects, the speed attribute, flight. |
 | `SprintFacts` | Whether a hit slowed the client, and whether a sprint start or stop can be its own. |
 | `HeldUse` | Whether an item is in use, and whether a window is surely open. |
 | `VelocityQueue` | The server's velocities: in which ticks each may have arrived, and when it must have. |
 | `TickReader` | Fills the `ClientTick` from the ring and the server's world (boots, vehicles, a Knockback item). |
+| `PredictionJudge`, `KnockbackMisses` | PredictionA's verdict on the tick, and its failure. |
 | `RuleJudge`, `JumpRun` | Which `InputRule` a tick broke, and its failure. |
 | `SetbackTarget`, `TargetRun`, `Target` | Where a failed move is set back to; after a knockback the target is run on to where the client will be. |
+| `MoveFixCheck` | KillAuraH: keys that turn with rotations the camera does not show. |
 | `GroundTicks` | GroundSpoofA/B and the fall damage a tick owes, from the predicted on-ground. |
 
 ## Where a change goes

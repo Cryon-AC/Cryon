@@ -32,6 +32,9 @@ final class SentMove {
     double backZ;
     long acked;
     long nanos;
+    /** With {@link #AFTER_OMITTED}: the transaction answered, and the time, at the last position sent before it. */
+    long sentAcked;
+    long sentNanos;
     int flags;
     /** The client's in that tick (a modern server's attributes). */
     float scale = 1.0F;
@@ -78,6 +81,8 @@ final class SentMove {
         backZ = other.backZ;
         acked = other.acked;
         nanos = other.nanos;
+        sentAcked = other.sentAcked;
+        sentNanos = other.sentNanos;
         flags = other.flags;
         scale = other.scale;
         step = other.step;

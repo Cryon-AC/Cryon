@@ -15,6 +15,7 @@ final class TickFollower {
     private final Verdict verdict;
     private final TickStart from;
     private final VerticalRetry retry;
+    private final TiedStarts ties;
 
     /** The most of a move that is left as motion after it: the drag up and down, more than any friction. */
     static final double DRAG = 0.98D;
@@ -67,6 +68,7 @@ final class TickFollower {
         this.verdict = verdict;
         this.from = from;
         retry = new VerticalRetry(chosen, search);
+        ties = new TiedStarts(blocks, chosen, client, search, verdict, from);
     }
 
     void begin() {
@@ -100,10 +102,10 @@ final class TickFollower {
                 && search.uncertainScore <= Margins.LANDED + slack) {
             client.groundUnsure = true;
         }
-        besideWalls(w, t, slack);
-        keepTies(t);
+        ties.besideWalls(w, t, slack, plainLanded);
+        ties.keep(t, plainLanded, exactStart);
         webs.settle(w, client, t, search.start, chosen.end);
-        boots(w, t);
+        ties.boots(w, t, plainLanded, exactStart);
         if (chosen.end.uncertain || search.otherUncertain || search.tieUncertain
                 && Protocols.cornerKeepsX(t.protocol)) {
             // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
@@ -263,8 +265,8 @@ final class TickFollower {
         }
         if ((!exactStart || verdict.groundMismatch && !verdict.strict && !pinned) && mayJump
                 && verdict.offset > Margins.LANDED && jumpHidden(t, search.trial, mayFly)) {
-            // From a start the client left out: a jump the slack hid leaves up to 0.42 more (as below). So does the jump
-            // that came nearest where the client stepped up instead: it stands.
+            // From a start the client left out: a jump the slack hid leaves up to 0.42 more (as below). So does the
+            // jump that came nearest where the client stepped up instead: it stands.
             client.motionSlack = Margins.MAX_SLACK;
         }
         if (verdict.offset > Margins.LANDED && !verdict.strict && !pinned) {
@@ -285,6 +287,7 @@ final class TickFollower {
         boolean bounce = search.trial.bounced && !pinned
                 && (client.settle <= 1 || from.motionSlack >= Margins.MAX_SLACK);
         client.state.copyFrom(search.trial);
+        client.state.box.stayed(search.start, t);
         if (!verdict.strict && !pinned && client.stood(w, t)) {
             client.state.motionX = 0.0D;
             client.state.motionZ = 0.0D;
@@ -419,125 +422,6 @@ final class TickFollower {
         } else if (!verdict.strict && !pinned) {
             ceilingUnsure(w, t);
         }
-    }
-
-    /** Another input may have ended here too, stopped or grazed by a wall this one met: it left another motion. */
-    private void besideWalls(BlockStates w, ClientTick t, double slack) {
-        int sides = search.faces & (WallProbe.FACE_X | WallProbe.FACE_Z);
-        if (!plainLanded || chosen.end.uncertain || sides == 0) {
-            return;
-        }
-        if (search.uncertainScore <= Margins.LANDED + slack) {
-            // Another input may have been stopped here by a block not known: without its motion that way, and
-            // lifted by it in a liquid or on a ladder.
-            client.otherStart = sides;
-            if (search.start.inWater || search.start.inLava || chosen.end.movedInLiquid() || chosen.end.onLadder
-                    || blocks.endsOnLadder(chosen.end)) {
-                client.otherStart |= ClientState.OTHER_LIFT;
-                client.liftedY = chosen.end.otherMotionY;
-            }
-        }
-        int graze = chosen.end.walls.grazes(w, search.start.x, search.start.z) & sides;
-        for (int g = 1; g <= graze; g++) {
-            if ((g & ~graze) != 0) {
-                continue;
-            }
-            search.phase.corrX = 0.0D;
-            search.phase.corrY = 0.0D;
-            search.phase.corrZ = 0.0D;
-            search.start.grazed = g;
-            search.runChosen(w, t, search.phase);
-            search.start.grazed = 0;
-            double d = InputSearch.divergence(chosen.end, search.phase);
-            if (d > 0.0D && InputSearch.distance(t, search.phase) <= Margins.LANDED) {
-                verdict.spread = Math.max(verdict.spread, d);
-                search.keepTie(search.phase);
-            }
-        }
-    }
-
-    /** Inputs that end alike and leave different motions: each a start of the next tick, or not known. */
-    private void keepTies(ClientTick t) {
-        boolean pinned = from.pinned;
-        if (verdict.spread > 0.0D) {
-            if (plainLanded && (verdict.strict || pinned) && exactStart && search.tieEndCount > 0 && !search.tieOverflow
-                    && !chosen.end.uncertain && !from.mixedBlocks) {
-                // Inputs that end alike and leave different states (a jump and a step onto a slab, keys against
-                // a wall in water): all of them were tried and kept, so the next tick starts from each of them
-                // and is judged at once (before 2026-12-20 it learned the motion again over three ticks).
-                for (int i = 0; i < search.tieEndCount; i++) {
-                    client.setStart(i, search.tieEnds[i], t);
-                }
-                client.altStartCount = search.tieEndCount;
-            }
-            client.settle = 0;
-            client.motionSlack = Math.max(client.motionSlack, Math.min(verdict.spread, Margins.MAX_SLACK));
-        }
-    }
-
-    /** Boots the server is not sure of, in water. */
-    private void boots(BlockStates w, ClientTick t) {
-        boolean pinned = from.pinned;
-        if (from.options.anyStrider() && chosen.end.inWater && !chosen.end.flying) {
-            // Boots not known in water: each Depth Strider level has its own friction. From an exact start the levels
-            // that land are the ones the client may have (kept above if they differ). A correction ends in the same
-            // place with every level: each leaves its own motion, all of them starts of the next tick.
-            boolean landed = plainLanded && exactStart && verdict.offset <= Margins.LANDED;
-            client.poseLost = landed ? verdict.spread > 0.0D
-                    && (client.poseLost || search.tieOverflow && verdict.spread >= Margins.MAX_SLACK) : client.poseLost;
-            if (landed ? verdict.spread > 0.0D && (search.tieOverflow || !verdict.strict && !pinned)
-                    : client.poseLost || !plainLanded || !exactStart || verdict.spread > 0.0D || client.settle == 0
-                            || client.otherStart != 0
-                    || !striderStarts(w, t)) {
-                client.altStartCount = 0;
-                client.settle = 0;
-                client.motionSlack = Math.max(client.motionSlack, Margins.STRIDER_SLACK);
-            } else if (!landed && client.altStartCount > 0) {
-                client.altLearning = client.settle < Margins.SETTLED;
-                if (!client.altLearning) {
-                    client.settle = 0;
-                    client.motionSlack = Margins.STRIDER_SLACK;
-                }
-            }
-        } else {
-            client.poseLost = false;
-        }
-    }
-
-    /**
-     * The followed tick again with each other Depth Strider level the client may have, corrected to the same place: a
-     * start of the next tick where it leaves another motion. False if one ends elsewhere, or there are too many.
-     */
-    private boolean striderStarts(BlockStates w, ClientTick t) {
-        int level = search.start.depthStrider;
-        client.altStartCount = 0;
-        boolean all = true;
-        for (int ds = 0; ds <= 3 && all; ds++) {
-            if (ds == level || InputSearch.otherStrider(t, ds)) {
-                continue;
-            }
-            search.start.depthStrider = ds;
-            search.phase.corrX = 0.0D;
-            search.phase.corrY = 0.0D;
-            search.phase.corrZ = 0.0D;
-            search.runChosen(w, t, search.phase);
-            double dx = t.x - search.phase.x;
-            double dy = t.y - search.phase.y;
-            double dz = t.z - search.phase.z;
-            search.phase.corrX = Math.abs(dx) <= Margins.LANDED ? 0.0D : dx;
-            search.phase.corrY = Math.abs(dy) <= Margins.LANDED ? 0.0D : dy;
-            search.phase.corrZ = Math.abs(dz) <= Margins.LANDED ? 0.0D : dz;
-            search.runChosen(w, t, search.phase);
-            all = InputSearch.distance(t, search.phase) <= Margins.LANDED;
-            if (all && InputSearch.divergence(client.state, search.phase) > 0.0D) {
-                all = client.altStartCount < search.mostStarts;
-                if (all) {
-                    client.setStart(client.altStartCount++, search.phase, t);
-                }
-            }
-        }
-        search.start.depthStrider = level;
-        return all;
     }
 
     /**

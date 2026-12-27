@@ -367,6 +367,11 @@ public final class BlockShapes {
     private static final int SOUTH = 2;
     private static final int NORTH = 3;
 
+    /** Blocks (1.8's ids) whose shape depends on the blocks beside them: fences, walls, panes and stairs. */
+    public static boolean joins(int id) {
+        return anyFence(id) || id == 139 || anyPane(id) || isStairs(id);
+    }
+
     private static boolean isStairs(int id) {
         switch (id) {
             case 53: case 67: case 108: case 109: case 114: case 128: case 134: case 135: case 136: case 156:
