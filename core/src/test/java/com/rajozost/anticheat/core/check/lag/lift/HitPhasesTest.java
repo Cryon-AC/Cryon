@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Cheat;
 import com.rajozost.anticheat.core.version.Protocols;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -107,6 +108,36 @@ class HitPhasesTest {
                 c.cheatMinMs = ms / 2;
                 c.cheatMs = ms;
             });
+        }
+    }
+
+    /** Its ticks are as late as its answers, however long it holds. */
+    @Test
+    void aFakeLagIsCalledOne() {
+        for (long ms : new long[]{20, 50}) {
+            for (long seed = 1; seed <= 3; seed++) {
+                NetworkSimulation.Config c = session(seed, Protocols.V1_8, false);
+                c.cheat = Cheat.FAKELAG;
+                c.cheatMs = ms;
+                Map<String, Integer> flags = run(c, new String[1]);
+                assertEquals(Collections.singleton("FakeLagE"), flags.keySet(), ms + " ms, seed " + seed);
+            }
+        }
+    }
+
+    /** A game that takes longer over a frame in fights is no hold of its own packets. */
+    @Test
+    void aBacktrackOnASlowComputerIsCalledOne() {
+        for (long ms : new long[]{10, 30}) {
+            for (long seed = 1; seed <= 3; seed++) {
+                NetworkSimulation.Config c = session(seed, Protocols.V1_8, false);
+                c.fps = 144;
+                c.fightFps = 45;
+                c.cheat = Cheat.BACKTRACK;
+                c.cheatMs = ms;
+                Map<String, Integer> flags = run(c, new String[1]);
+                assertEquals(Collections.singleton("BacktrackI"), flags.keySet(), ms + " ms, seed " + seed);
+            }
         }
     }
 
