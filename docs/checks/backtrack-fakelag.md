@@ -1645,6 +1645,7 @@ around own hits, fights without calm play between them, and holds of the player'
 | `FightLift`, `BandEvidence` | one fight against the calm play before and after it, for the fast packets and for the middle half |
 | `HitPhases`, `PhaseEvidence` | 20 s at a time: right after own hits, right before them, among them and in the breaks |
 | `LiftEvidence` | adds the fights up: the mean, its error, how sure it is, and from which fight on |
+| `FightOdds` | judges each fight by itself, for a hold that is on in some of them |
 | `Moods` | what the line does by itself, from the calm play |
 | `OwnClock` | how late the client's ticks are by its own clock |
 | `Samples` | the middle of some values, and its error |

@@ -47,6 +47,20 @@ What keeps the errors right:
 - One fight weighs at most a little more than another, no lift counts for more than 60 ms, and more of the fights must be
   later than the line's own moods explain (four of four, 8 of 12, 12 of 24 on a quiet line).
 
+## Each fight by itself
+
+A mean over all fights says little about a hold that is on in some of them only, and a cheater can pull it down with
+fights that are earlier than a calm play it holds. So the fights with calm play around them are judged one by one as
+well (`FightOdds`): was this one later by 8, 16 or 32 ms, and how often is the line that by itself?
+
+- Later means both the fastest and the middle packets. A hold moves the whole fight; Wi-Fi bursts, lost packets and
+  streams move the middle and leave the fastest where they were.
+- How often the line does it is counted in the calm play (`Moods.moved`). In 720 simulated hours on 60 kinds of line,
+  honest fights were never later more often than the calm play was, and on most lines not once in 1,250 fights.
+- Each fight makes a hold that is on in all, half or a quarter of the fights so many times as likely or unlikely. The
+  logarithms are added up and never go below 0, so honest fights first are no credit. It fails at one in ten million
+  for each of the nine that are looked at.
+
 ## What it remembers
 
 | When | What happens |

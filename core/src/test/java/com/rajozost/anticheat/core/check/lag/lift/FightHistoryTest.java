@@ -49,6 +49,15 @@ class FightHistoryTest {
             config.fights = fights.toArray(new long[0][]);
         }
 
+        /** The number of the fight that {@code second} is in or comes before. */
+        int fight(int second) {
+            int fight = 0;
+            while (fight < config.fights.length && config.fights[fight][1] / 1_000L + 2 < second) {
+                fight++;
+            }
+            return fight;
+        }
+
         /** How much a Backtrack holds, by the second. */
         Session held(IntUnaryOperator ms) {
             heldMs = ms;
@@ -195,6 +204,34 @@ class FightHistoryTest {
             Session s = new Session(seed, 30).ping(routes(seed)).held(second -> second < 600 ? 0 : 30).run();
             assertEquals(0, s.between(0, 10), "seed " + seed + ": " + s.failed);
             assertTrue(s.between(10, 30) > 0, "seed " + seed);
+        }
+    }
+
+    /** In a mean over all fights one held fight in three does not show. */
+    @Test
+    void aCheatInSomeOfTheFightsFails() {
+        for (int nth : new int[]{2, 3}) {
+            for (int ms : new int[]{20, 50}) {
+                for (int seed = 1; seed <= SEEDS; seed++) {
+                    Session s = new Session(seed, 30);
+                    s.held(second -> s.fight(second) % nth == 0 ? ms : 0).run();
+                    assertTrue(s.between(0, 30) > 0, ms + " ms in every " + nth + ". fight, seed " + seed);
+                }
+            }
+        }
+    }
+
+    /** Fights that are earlier than a held calm play say nothing about the ones that are later. */
+    @Test
+    void aHeldCalmPlayDoesNotHideTheCheat() {
+        for (int seed = 1; seed <= SEEDS; seed++) {
+            Session s = new Session(seed, 40);
+            s.ping(second -> {
+                int fight = s.fight(second);
+                boolean calm = fight < s.config.fights.length && second < s.config.fights[fight][0] / 1_000L - 1;
+                return calm && fight % 4 == 1 ? 100 : 40;
+            }).held(second -> s.fight(second) % 4 > 1 ? 30 : 0).run();
+            assertTrue(s.between(0, 40) > 0, "seed " + seed);
         }
     }
 }

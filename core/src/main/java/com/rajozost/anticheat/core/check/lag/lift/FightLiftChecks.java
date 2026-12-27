@@ -60,6 +60,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private final Moods moods = new Moods(scratch);
     private final BandEvidence fast = new BandEvidence(Samples.FAST, moods);
     private final BandEvidence middle = new BandEvidence(Samples.MIDDLE, moods);
+    private final FightOdds odds = new FightOdds(moods);
     private final HitPhases phases = new HitPhases(scratch);
     private final PhaseEvidence after = new PhaseEvidence(HitPhases.AFTER, moods);
     private final PhaseEvidence before = new PhaseEvidence(HitPhases.BEFORE, moods);
@@ -200,7 +201,13 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         }
         fast.add(keepAlive, answer, ticks);
         middle.add(keepAlive, answer, ticks);
-        if (!judge(player, middle) && !judge(player, fast)) {
+        if (keepAlive != null) {
+            double frames = answer == null ? 0.0D
+                    : Math.max(0.0D, answer.lift[Samples.MIDDLE] - keepAlive.lift[Samples.MIDDLE]);
+            odds.add(Math.min(keepAlive.lift[Samples.FAST], keepAlive.lift[Samples.MIDDLE]),
+                    answer == null ? 0.0D : ticks.lift[Samples.MIDDLE] - frames);
+        }
+        if (!judge(player, middle) && !judge(player, fast) && !judgeEach(player)) {
             backtrack.pass();
             fakeLag.pass();
         }
@@ -212,6 +219,23 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         LiftEvidence evidence = band.best(HONEST_MS);
         return judge(player, evidence, HONEST_MS, band.heldItsOwn(evidence), band.name(evidence),
                 "in %.0f fights than in the calm play around them");
+    }
+
+    /** Judges the fights one by one, for a hold that is on in some of them only. */
+    private boolean judgeEach(PlayerContext player) {
+        FightOdds.Row row = odds.enough();
+        if (row == null) {
+            return false;
+        }
+        SubCheck check = row.heldItsOwn() ? fakeLag : backtrack;
+        if (!check.settings().enabled || row.ms() <= HONEST_MS + check.settings().margin) {
+            return false;
+        }
+        check.failWeighted(player, check.settings().threshold, row.ms(), String.format(
+                "keep-alives %.1fms later in %d of %d fights than in the calm play around them (one in 10^%.0f)",
+                row.ms(), row.late, row.fights, row.log10));
+        startOver();
+        return true;
     }
 
     /** Adds the last seconds with hits to the evidence of one phase and judges it. */
@@ -247,6 +271,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
 
     /** All of it is of the same fights. */
     private void startOver() {
+        odds.clear();
         fast.clear();
         middle.clear();
         after.clear();
