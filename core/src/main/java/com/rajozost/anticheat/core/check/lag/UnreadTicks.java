@@ -34,8 +34,9 @@ final class UnreadTicks {
 
     void onAnswer(PlayerContext player, long sequence, long nanos) {
         long held = player.socket().unreadNanos(sequence);
-        if (held == Stamps.NEVER || held <= player.socket().marginNanos() + (long) (check.settings().margin * MS)
-                || counted != Stamps.NEVER && nanos - counted < SECOND) {
+        long margin = player.socket().marginNanos() + player.socket().behindNanos()
+                + (long) (check.settings().margin * MS);
+        if (held == Stamps.NEVER || held <= margin || counted != Stamps.NEVER && nanos - counted < SECOND) {
             return;
         }
         counted = nanos;

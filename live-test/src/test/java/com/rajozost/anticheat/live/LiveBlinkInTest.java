@@ -26,7 +26,7 @@ class LiveBlinkInTest {
     /** Bots behind a proxy: together they failed BlinkH a dozen times and more when it took the proxy for them. */
     private static final int RELAYED = 6;
     private static final LagProxy.Profile BEHIND = new LagProxy.Profile("80 ms", 40, 25, 1.0D).fastRetransmit();
-    private static final List<String> OF_THE_KERNEL = Arrays.asList("BlinkG", "BlinkH", "BacktrackH", "PingSpoofD");
+    private static final List<String> OF_THE_KERNEL = Arrays.asList("BlinkG", "BlinkH", "BacktrackH");
 
     @Test
     void blinkIn() throws Exception {

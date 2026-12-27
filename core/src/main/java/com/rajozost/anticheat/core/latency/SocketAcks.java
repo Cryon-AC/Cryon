@@ -159,13 +159,17 @@ public final class SocketAcks {
     }
 
     /**
-     * How far {@link #unreadNanos} may be too long, but for an overloaded computer ({@link TickDue#marginNanos}). The way
-     * from the machine that acknowledged to the game counts too, if they are not the same. A 1.7
+     * How far {@link #unreadNanos} may be too long, but for an overloaded computer ({@link TickDue#marginNanos}). A 1.7
      * client writes with TCP_NODELAY off (1.8.9 turns it on): its socket keeps a tick's packets until the ones before
      * them are acknowledged, a round trip and the server's delay.
      */
     public long marginNanos() {
-        return ticks.marginNanos() + behind + (legacy ? roundTrip + DELAYED_ACK_NANOS : 0L);
+        return ticks.marginNanos() + (legacy ? roundTrip + DELAYED_ACK_NANOS : 0L);
+    }
+
+    /** The way from the machine that acknowledges to the game, which {@link #unreadNanos} has too; 0 if they are one. */
+    public long behindNanos() {
+        return behind;
     }
 
     /** True while an answer that the client holds back would be seen. */
