@@ -1676,6 +1676,7 @@ honest minutes, 12 of 12 (median 5 min; before 2026-12-27 honest play first hid 
 | The same lines, 20 minutes each | 1 of 1200 |
 | FFA without calm play, one hour each | 1 of 120 |
 | Fights of 1-8 s on 20 kinds of stream and upload, one hour each | 5 of 480 |
+| 1.12.2, 144 fps and 60 in fights, on a line 3.9 ms slower in fights, one hour each | 0 of 32 (7 before unknown ticks stopped counting as ticks on time) |
 
 Known false positives: a line with a big upload of its own that is slower for as long as a fight each time may by chance be
 slow in the fights and only there. So may a shared screen that fills the upload more when the picture moves, which it does

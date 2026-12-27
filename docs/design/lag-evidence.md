@@ -22,9 +22,11 @@ computer, so these leave almost nothing to explain. Three signals are read for e
 - **Keep-alives.** The client answers them on its network thread, so its frames have no part in them.
 - **Transactions.** Twenty a second, but they wait for the client's next frame. Its ticks wait for the same frame, so
   what the ticks were later by is taken off. They do not count where the keep-alives clearly show no lift (a slow
-  computer), nor the keep-alives where the answers clearly show none.
+  computer), nor the keep-alives where the answers clearly show none. Around own hits they count only when the
+  keep-alives are above the limit themselves, because 1.9+ ticks are often not known there.
 - **The client's ticks**, by its own clock. They tell whose packets were held: its own (FakeLagE) or the server's
-  (BacktrackI).
+  (BacktrackI). Only fights whose ticks are known tell that. Without any it is BacktrackI, and the flag says
+  "own ticks not known".
 
 When a packet reached the client is told by the client's own hits (sent + usual round trip - the hit's arrival), so it
 does not matter how the round trip is split between the two ways.
@@ -73,7 +75,7 @@ well (`FightOdds`): was this one later by 8, 16 or 32 ms, and how often is the l
 | When | What happens |
 |---|---|
 | The fights so far speak against a hold | they are left out, and only what they say of the line is kept. The next fight starts from nothing, so an hour of honest play is no credit for a cheat that is turned on after it |
-| The evidence is enough | it fails once and all of it is cleared. The next failure takes new fights, so a player that turns the cheat off is not reported for it again |
+| The evidence is enough | it fails once and all of it is cleared, what is there of a fight still on included. The next failure takes new fights, so a player that turns the cheat off is not reported for it again |
 | Every fight | the last hundred or so count. Each time the evidence starts again is one more chance for the moods, so it then takes a little more |
 
 `FightHistoryTest` holds it to that: a cheat turned off, on after 10 and 40 honest minutes, and on and off again; a new

@@ -71,6 +71,11 @@ final class FightLift {
         return before;
     }
 
+    /** The fight so far is reported: only the rest of it counts. */
+    void dropFight() {
+        fight.clear();
+    }
+
     /** The clock the values are read on jumped: nothing before counts any more. */
     void forget() {
         calm.clear();
