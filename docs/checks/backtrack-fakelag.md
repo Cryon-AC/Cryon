@@ -1654,22 +1654,24 @@ Both only alert and log. Each has its own `margin`, added to the ms an honest pl
 
 | Simulator, 1.8.9, 20 minutes, lines of 40 and 120 ms (clean, 15 ms jitter, 1 % loss, Wi-Fi bursts, 45 fps in fights) | Caught | Median time |
 |---|---|---|
-| Backtrack 10 / 20 / 50 ms in fights | 50 / 50 / 50 of 50 | 2-3 min |
-| Backtrack that waits for the target to move away (smart), 20 / 50 ms | 50 / 50 of 50 | 2 min |
-| Backtrack from each hit on, 50 / 100 ms | 50 / 50 of 50 | 2 min |
-| Constant FakeLag in fights, 20 / 50 ms | 50 / 50 of 50 | 2-3 min |
+| Backtrack 10 / 20 / 50 ms in fights | 50 / 50 / 50 of 50 | 3 min |
+| Backtrack that waits for the target to move away (smart), 20 / 50 ms | 50 / 50 of 50 | 3 min |
+| Backtrack from each hit on, 50 / 100 ms | 50 / 50 of 50 | 2-3 min |
+| Constant FakeLag in fights, 20 / 50 ms | 50 / 50 of 50 | 3 min |
 | Random FakeLag that lets go for each hit, 25-50 / 50-100 ms | 50 / 50 of 50 | 6 min |
-| Backtrack 50 ms in FFA, breaks of 1.5-4 s | 32 of 32 | 3 min |
+| Backtrack 50 ms in every second fight, 25 minutes, also with streams and 3 % loss | 21 of 21 | 12 min |
 
 The smaller a hold is, the more fights it takes.
 
 A cheat turned on in the middle of a session takes as long as one that is on from the start: a Backtrack of 10 ms after 40
-honest minutes, 12 of 12 (median 4 min; before 2026-12-27 honest play first hid it).
+honest minutes, 12 of 12 (median 5 min; before 2026-12-27 honest play first hid it).
 
-| Simulator, legit, two hours each | Players that failed |
+| Simulator, legit | Players that failed |
 |---|---|
-| 60 kinds of line and computer (jitter to 30 ms, loss to 3 %, Wi-Fi, a ping that wanders, streams and uploads of 80-400 ms, 20-60 fps in fights, ticks of 5-40 ms), lines of 40 and 120 ms | 1 of 440 |
-| FFA without calm play, 18 of them | 0 of 54 |
+| 60 kinds of line and computer (jitter to 30 ms, loss to 3 %, Wi-Fi, a ping that wanders, streams and uploads of 80-400 ms, 20-60 fps in fights, ticks of 5-40 ms), lines of 40 and 120 ms, two hours each | 0 of 480 |
+| The same lines, 20 minutes each | 1 of 1200 |
+| FFA without calm play, one hour each | 1 of 120 |
+| Fights of 1-8 s on 20 kinds of stream and upload, one hour each | 5 of 480 |
 
 Known false positives: a line with a big upload of its own that is slower for as long as a fight each time may by chance be
 slow in the fights and only there. So may a shared screen that fills the upload more when the picture moves, which it does
