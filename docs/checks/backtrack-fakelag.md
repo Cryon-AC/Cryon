@@ -1671,7 +1671,8 @@ honest minutes, 12 of 12 (median 4 min; before 2026-12-27 honest play first hid 
 | FFA without calm play, 18 of them | 0 of 54 |
 
 Known false positives: a line with a big upload of its own that is slower for as long as a fight each time may by chance be
-slow in the fights and only there. Requires more testing.
+slow in the fights and only there. So may a shared screen that fills the upload more when the picture moves, which it does
+in fights. Requires more testing.
 
 ## Outgoing coverage audit (#81)
 

@@ -21,8 +21,8 @@ computer, so these leave almost nothing to explain. Three signals are read for e
 
 - **Keep-alives.** The client answers them on its network thread, so its frames have no part in them.
 - **Transactions.** Twenty a second, but they wait for the client's next frame. Its ticks wait for the same frame, so
-  what the ticks were later by is taken off. They only count where the keep-alives show the lift as well, and
-  keep-alives do not count where the answers clearly show none.
+  what the ticks were later by is taken off. They do not count where the keep-alives clearly show no lift (a slow
+  computer), nor the keep-alives where the answers clearly show none.
 - **The client's ticks**, by its own clock. They tell whose packets were held: its own (FakeLagE) or the server's
   (BacktrackI).
 
@@ -42,8 +42,8 @@ What keeps the errors right:
   around them. No hold does that, so they set the least error.
 - **What the line does by itself is learnt from the calm play** (`Moods`): how often 5 s of it are slower than the rest, and
   how far one calm play stands from the ones before and after it, compared just as a fight is. A line that is slower now
-  and then without any fight needs more fights to fail. A cheat has no part in calm play, and a line that swings does
-  not hide a hold smaller than its swings.
+  and then without any fight needs more fights to fail. Calm play only measures the line and never fails by itself, and
+  a line that swings does not hide a hold smaller than its swings.
 - One fight weighs at most a little more than another, no lift counts for more than 60 ms, and more of the fights must be
   later than the line's own moods explain (four of four, 8 of 12, 12 of 24 on a quiet line).
 
