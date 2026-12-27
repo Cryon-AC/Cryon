@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackH, BacktrackI, FakeLagA, FakeLagC, FakeLagD, FakeLagE, BlinkB, BlinkD, BlinkE, BlinkF, BlinkG, BlinkH
+# BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackH, BacktrackI, BacktrackJ, FakeLagA, FakeLagC, FakeLagD, FakeLagE, BlinkB, BlinkD, BlinkE, BlinkF, BlinkG, BlinkH
 
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
@@ -1646,11 +1646,13 @@ around own hits, fights without calm play between them, and holds of the player'
 | `HitPhases`, `PhaseEvidence` | 20 s at a time: right after own hits, right before them, among them and in the breaks |
 | `LiftEvidence` | adds the fights up: the mean, its error, how sure it is, and from which fight on |
 | `FightOdds` | judges each fight by itself, for a hold that is on in some of them |
+| `SessionOdds`, `Suspicion` | what the whole session showed, and the player's sessions before it (BacktrackJ) |
 | `Moods` | what the line does by itself, from the calm play |
 | `OwnClock` | how late the client's ticks are by its own clock |
 | `Samples` | the middle of some values, and its error |
 
-Both only alert and log. Each has its own `margin`, added to the ms an honest player may have.
+Both only alert and log. Each has its own `margin`, added to the ms an honest player may have. BacktrackJ goes on from the
+player's earlier sessions, for a hold too small or on too seldom for one of them. Experimental: it only logs.
 
 | Simulator, 1.8.9, 20 minutes, lines of 40 and 120 ms (clean, 15 ms jitter, 1 % loss, Wi-Fi bursts, 45 fps in fights) | Caught | Median time |
 |---|---|---|

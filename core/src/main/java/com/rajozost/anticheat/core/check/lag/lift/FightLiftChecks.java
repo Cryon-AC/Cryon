@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.lag.AnswerFrames;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.profile.Suspicion;
 import com.rajozost.anticheat.core.util.RecentTimes;
 import com.rajozost.anticheat.core.util.Stamps;
 
@@ -24,7 +25,8 @@ import java.util.function.Supplier;
  * ({@link OwnClock}) is taken off.
  * </ul>
  *
- * {@link LiftEvidence} adds the fights up. See {@code docs/design/lag-evidence.md}.
+ * {@link LiftEvidence} adds the fights up, {@link FightOdds} takes them one by one, and BacktrackJ goes on from the
+ * player's earlier sessions ({@link Suspicion}). See {@code docs/design/lag-evidence.md}.
  */
 public final class FightLiftChecks extends CheckFamily implements PlayerContext.TransactionListener,
         PlayerContext.KeepAliveListener, PlayerContext.TickListener, AttackListener {
@@ -51,9 +53,17 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private static final int SETTLED = 60;
     /** Short fights are taken together for so long: the line may be another one after that. */
     private static final long TOGETHER_NANOS = 180_000L * MS;
+    /** BacktrackJ: one honest player in a billion, its earlier sessions counted. */
+    private static final double SESSIONS_LOG10 = 9.0D;
+    /** BacktrackJ: this session shows it as well, one honest one in a thousand. */
+    private static final double SESSION_LOG10 = 3.0D;
 
     private final SubCheck backtrack = sub(CheckType.BACKTRACK_I);
     private final SubCheck fakeLag = sub(CheckType.FAKELAG_E);
+    private final SubCheck sessions = sub(CheckType.BACKTRACK_J);
+    private final Supplier<Suspicion> earlier;
+    /** A check has failed for the fights so far: what earlier sessions showed is used up. */
+    private boolean reported;
 
     private final float[] scratch = new float[HitPhases.CAPACITY];
     private final FightLift keepAlives = new FightLift(240, 120, 1.0D, 12, FightLift.KEEP_ALIVES, scratch);
@@ -87,7 +97,13 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private long answeredSent = Stamps.NEVER;
 
     public FightLiftChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.BACKTRACK_I, CheckType.FAKELAG_E);
+        this(config, sink, () -> Suspicion.NONE);
+    }
+
+    /** @param earlier what the player's earlier sessions showed; may come from another thread, and late */
+    public FightLiftChecks(Supplier<CheckConfig> config, ViolationSink sink, Supplier<Suspicion> earlier) {
+        super(config, sink, CheckType.BACKTRACK_I, CheckType.FAKELAG_E, CheckType.BACKTRACK_J);
+        this.earlier = earlier;
     }
 
     @Override
@@ -216,6 +232,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         if (!judge(player, middle) && !judge(player, fast) && !judgeEach(player)) {
             backtrack.pass();
             fakeLag.pass();
+            judgeSessions(player);
         }
         fast.startAgain(HONEST_MS);
         middle.startAgain(HONEST_MS);
@@ -242,6 +259,30 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
                 row.ms(), row.late, row.fights, row.log10));
         startOver();
         return true;
+    }
+
+    /** Judges the fights of this session on top of what earlier ones showed. */
+    private void judgeSessions(PlayerContext player) {
+        Suspicion before = reported ? Suspicion.NONE : earlier.get();
+        double session = before.last + odds.session.log10();
+        FightOdds.Row row = odds.session.most();
+        if (session < SESSION_LOG10 || before.earlier + session < SESSIONS_LOG10 || !sessions.settings().enabled
+                || row.ms() <= HONEST_MS + sessions.settings().margin) {
+            sessions.pass();
+            return;
+        }
+        sessions.failWeighted(player, sessions.settings().threshold, row.ms(), String.format(
+                "%s %.1fms later in %d of %d fights than in the calm play around them (one in 10^%.0f, with earlier "
+                        + "sessions 10^%.0f)", row.heldItsOwn() ? "own packets" : "keep-alives", row.ms(), row.late,
+                row.fights, session, before.earlier + session));
+        odds.session.clear();
+        reported = true;
+    }
+
+    /** What the session showed, to go on from in the next one; null without fights. */
+    public Suspicion.Session session(long began, long ended) {
+        return odds.session.most().fights == 0 && !reported ? null
+                : new Suspicion.Session(odds.session.log10(), reported, began, ended);
     }
 
     /** Adds the last seconds with hits to the evidence of one phase and judges it. */
@@ -277,6 +318,8 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
 
     /** All of it is of the same fights. */
     private void startOver() {
+        // Nor does it count in the sessions to come.
+        reported = true;
         odds.clear();
         fast.clear();
         middle.clear();

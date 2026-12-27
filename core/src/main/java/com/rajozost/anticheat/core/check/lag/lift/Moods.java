@@ -21,6 +21,10 @@ final class Moods {
     private static final double MOVED_BEFORE = 0.1D * KNOWN;
     /** Fewer keep-alives may be of a fight without a hit for a while, and held. */
     private static final int LONG = 30;
+    /** So many stretches (a minute) show how often a line moves. */
+    private static final double SHOWN = 12.0D;
+    /** One not known yet may have a download, which moves it for a good part of the time. */
+    private static final double NOT_SHOWN = 0.3D;
     /** The last hundred or so count. */
     private static final double MEMORY = 0.99D;
     /** A line that moves by so much (ms) between calm plays does it in fights too: one that moves less is just noisy. */
@@ -124,6 +128,15 @@ final class Moods {
         double both = (movedStretches.slower[level] + movedCalms.slower[level] + MOVED_BEFORE)
                 / (movedStretches.weights + movedCalms.weights + KNOWN);
         return Math.min(0.5D, Math.max(both, movedCalms.slower[level] / (movedCalms.weights + 1.0D)));
+    }
+
+    /**
+     * {@link #moved} for the player's sessions together: whoever comes back again and again is on a line not known yet each
+     * time, and the first fights of all those sessions add up.
+     */
+    double movedOverSessions(int above) {
+        double moved = moved(above);
+        return movedStretches.weights < SHOWN ? Math.max(NOT_SHOWN, moved) : moved;
     }
 
     /** How many of the values were at least {@link #SLOWER}. */

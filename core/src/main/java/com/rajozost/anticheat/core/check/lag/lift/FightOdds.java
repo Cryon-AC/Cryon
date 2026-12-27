@@ -24,6 +24,8 @@ final class FightOdds {
 
     private final Moods moods;
     private final Row[] rows = new Row[LEVELS * SHARES.length];
+    /** The same fights, for the player's other sessions. */
+    final SessionOdds session = new SessionOdds(rows.length);
 
     FightOdds(Moods moods) {
         this.moods = moods;
@@ -43,13 +45,19 @@ final class FightOdds {
             // The first level is as near to what an honest player may have as the fights are known.
             boolean late = later >= Moods.SLOWER[level + 1];
             double usual = moods.moved(level + 1);
+            double usualOverSessions = moods.movedOverSessions(level + 1);
             for (int share = 0; share < SHARES.length; share++) {
-                double held = SHARES[share];
-                double odds = late ? SEEN / usual : (1.0D - SEEN) / (1.0D - usual);
-                rows[level * SHARES.length + share].add(Math.min(MOST, Math.log10(1.0D - held + held * odds)), late,
-                        later, own);
+                int row = level * SHARES.length + share;
+                rows[row].add(log10(late, usual, SHARES[share]), late, later, own);
+                session.add(row, log10(late, usualOverSessions, SHARES[share]), late, later, own);
             }
         }
+    }
+
+    /** How many times as likely the fight is if a share {@code held} of them are held (log10). */
+    private static double log10(boolean late, double usual, double held) {
+        double odds = late ? SEEN / usual : (1.0D - SEEN) / (1.0D - usual);
+        return Math.min(MOST, Math.log10(1.0D - held + held * odds));
     }
 
     /** The fights that say enough together, or null. */
@@ -65,22 +73,27 @@ final class FightOdds {
         for (Row row : rows) {
             row.clear();
         }
+        session.clear();
     }
 
     /** The fights since the odds were last even, for one level and share. */
-    static final class Row {
+    static class Row {
         double log10;
         int fights;
         int late;
         private double lateMs;
         private double ownMs;
 
-        private void add(double log10, boolean isLate, double ms, double own) {
+        void add(double log10, boolean isLate, double ms, double own) {
             this.log10 += log10;
             if (this.log10 <= 0.0D) {
                 clear();
                 return;
             }
+            count(isLate, ms, own);
+        }
+
+        final void count(boolean isLate, double ms, double own) {
             fights++;
             if (isLate) {
                 late++;
@@ -89,7 +102,7 @@ final class FightOdds {
             }
         }
 
-        private void clear() {
+        void clear() {
             log10 = 0.0D;
             fights = 0;
             late = 0;

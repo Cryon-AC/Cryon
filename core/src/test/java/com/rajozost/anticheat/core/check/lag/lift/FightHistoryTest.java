@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.profile.Suspicion;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,11 +25,15 @@ class FightHistoryTest {
     private static final int SEEDS = 4;
 
     /** One session with a fight about twice a minute. */
-    private static final class Session implements PlayerContext.TickListener {
+    static final class Session implements PlayerContext.TickListener {
         final NetworkSimulation.Config config = new NetworkSimulation.Config();
         final Random random;
         /** Minutes at which it failed. */
         final List<Double> failed = new ArrayList<>();
+        /** Minutes at which BacktrackJ failed. */
+        final List<Double> together = new ArrayList<>();
+        private Suspicion earlier = Suspicion.NONE;
+        private FightLiftChecks checks;
         private IntUnaryOperator heldMs = second -> 0;
         private IntUnaryOperator pingMs = second -> 40;
         private long first = -1L;
@@ -74,17 +80,28 @@ class FightHistoryTest {
             return this;
         }
 
+        /** What the player's earlier sessions showed. */
+        Session after(Suspicion sessions) {
+            earlier = sessions;
+            return this;
+        }
+
+        Suspicion.Session showed(long began) {
+            return checks.session(began, began + config.durationMs);
+        }
+
         Session run() {
             set(0);
             PlayerContext player = new PlayerContext(UUID.randomUUID(), "sim");
             player.addTickListener(this);
-            player.addListeners(new FightLiftChecks(CheckConfig::defaults, this::failed));
+            checks = new FightLiftChecks(CheckConfig::defaults, this::failed, () -> earlier);
+            player.addListeners(checks);
             new NetworkSimulation(config, player).run();
             return this;
         }
 
         private void failed(Violation violation) {
-            failed.add(minute);
+            (violation.check == CheckType.BACKTRACK_J ? together : failed).add(minute);
         }
 
         @Override
