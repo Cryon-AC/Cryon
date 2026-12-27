@@ -56,12 +56,13 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private final FightLift keepAlives = new FightLift(240, 120, 1.0D, 12, 6);
     private final FightLift answers = new FightLift(480, 240, 12.0D, 60, 40);
     private final FightLift ticks = new FightLift(480, 240, 12.0D, 60, 40);
-    private final BandEvidence fast = new BandEvidence(Samples.FAST);
-    private final BandEvidence middle = new BandEvidence(Samples.MIDDLE);
+    private final Moods moods = new Moods();
+    private final BandEvidence fast = new BandEvidence(Samples.FAST, moods);
+    private final BandEvidence middle = new BandEvidence(Samples.MIDDLE, moods);
     private final HitPhases phases = new HitPhases();
-    private final PhaseEvidence after = new PhaseEvidence(HitPhases.AFTER);
-    private final PhaseEvidence before = new PhaseEvidence(HitPhases.BEFORE);
-    private final PhaseEvidence during = new PhaseEvidence(HitPhases.DURING);
+    private final PhaseEvidence after = new PhaseEvidence(HitPhases.AFTER, moods);
+    private final PhaseEvidence before = new PhaseEvidence(HitPhases.BEFORE, moods);
+    private final PhaseEvidence during = new PhaseEvidence(HitPhases.DURING, moods);
 
     /** The last keep-alives, and how many of them are not filed yet. */
     private final RecentTimes heldSent = new RecentTimes(16);
@@ -99,7 +100,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         // Without enough calm play in between it is the same fight.
         if (!fighting && keepAlives.knowsCalm()) {
             settle(player);
-            keepAlives.start();
+            moods.end(keepAlives.start());
             answers.start();
             ticks.start();
         }
@@ -135,7 +136,12 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         heldMs[slot] = rttNanos / (float) MS;
         unfiled = Math.min(unfiled + 1, heldSent.size());
         while (unfiled > 0 && nanos - heldSent.get(unfiled) > REPORTED_NANOS) {
-            file(keepAlives, heldSent.get(unfiled), heldMs[heldSent.slot(unfiled)]);
+            long sent = heldSent.get(unfiled);
+            float ms = heldMs[heldSent.slot(unfiled)];
+            file(keepAlives, sent, ms);
+            if (calm(sent)) {
+                moods.addCalm(ms);
+            }
             unfiled--;
         }
     }
@@ -186,26 +192,19 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
             return;
         }
         unsettled = false;
-        boolean framesKnown = ticks.settle() & answers.settle();
-        boolean keepAlivesKnown = keepAlives.settle();
-        file(fast, keepAlivesKnown, framesKnown);
-        file(middle, keepAlivesKnown, framesKnown);
-        if ((keepAlivesKnown || framesKnown) && !judge(player, middle) && !judge(player, fast)) {
+        FightLift answer = ticks.settle() & answers.settle() ? answers : null;
+        FightLift keepAlive = keepAlives.settle() ? keepAlives : null;
+        if (answer == null && keepAlive == null) {
+            return;
+        }
+        fast.add(keepAlive, answer, ticks);
+        middle.add(keepAlive, answer, ticks);
+        if (!judge(player, middle) && !judge(player, fast)) {
             backtrack.pass();
             fakeLag.pass();
         }
-    }
-
-    private void file(BandEvidence band, boolean keepAlivesKnown, boolean framesKnown) {
-        if (keepAlivesKnown) {
-            band.addKeepAlives(keepAlives);
-        }
-        if (framesKnown) {
-            band.addAnswers(answers, ticks);
-        }
-        if (keepAlivesKnown && framesKnown) {
-            band.addFrames(keepAlives, answers, ticks);
-        }
+        fast.startAgain(HONEST_MS);
+        middle.startAgain(HONEST_MS);
     }
 
     private boolean judge(PlayerContext player, BandEvidence band) {
@@ -225,6 +224,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
                 phase.when() + " in %.0f stretches")) {
             (own ? fakeLag : backtrack).pass();
         }
+        phase.startAgain(honest);
     }
 
     /** True if the evidence is enough. It is reported once: a player that stopped must not fail for it again. */
@@ -234,7 +234,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         double limit = honest + check.settings().margin;
         check.judged++;
         double sigmas = evidence.sigmasAbove(limit);
-        if (sigmas < SIGMAS) {
+        if (sigmas < SIGMAS || !check.settings().enabled) {
             return false;
         }
         check.failWeighted(player, check.settings().threshold, evidence.mean(), String.format(
@@ -244,6 +244,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         return true;
     }
 
+    /** All of it is of the same fights. */
     private void startOver() {
         fast.clear();
         middle.clear();

@@ -10,17 +10,22 @@ final class BandEvidence {
     private static final double SURE_ERRORS = 3.0D;
 
     private final int band;
-    private final LiftEvidence keepAlives = new LiftEvidence();
+    private final LiftEvidence keepAlives;
     /** The answers less what the frames kept them waiting. */
-    private final LiftEvidence answers = new LiftEvidence();
+    private final LiftEvidence answers;
     /** What the player's own ticks were later by, and what the answers were beyond the keep-alives: the frames' part. */
-    private final LiftEvidence own = new LiftEvidence();
-    private final LiftEvidence framed = new LiftEvidence();
+    private final LiftEvidence own;
+    private final LiftEvidence framed;
 
-    BandEvidence(int band) {
+    BandEvidence(int band, Moods moods) {
         this.band = band;
+        keepAlives = new LiftEvidence(moods);
+        answers = new LiftEvidence(moods);
+        own = new LiftEvidence(moods);
+        framed = new LiftEvidence(moods);
     }
 
+    /** The fights so far are reported. */
     void clear() {
         keepAlives.clear();
         answers.clear();
@@ -28,26 +33,38 @@ final class BandEvidence {
         framed.clear();
     }
 
-    void addKeepAlives(FightLift fight) {
-        keepAlives.add(fight.lift[band], fight.errorSq[band]);
+    /** Adds a fight. Null: too few keep-alives, or too few answers or ticks, to say anything. */
+    void add(FightLift keepAlive, FightLift answer, FightLift tick) {
+        if (keepAlive != null) {
+            keepAlives.add(keepAlive.lift[band], keepAlive.errorSq[band]);
+        }
+        if (answer != null) {
+            answers.add(answer.lift[band] - Math.max(0.0D, tick.lift[band]), answer.errorSq[band] + tick.errorSq[band]);
+        }
+        if (keepAlive != null && answer != null) {
+            own.add(tick.lift[band], tick.errorSq[band]);
+            framed.add(answer.lift[band] - keepAlive.lift[band], answer.errorSq[band]);
+        }
     }
 
-    void addAnswers(FightLift fight, FightLift ticks) {
-        answers.add(fight.lift[band] - Math.max(0.0D, ticks.lift[band]), fight.errorSq[band] + ticks.errorSq[band]);
-    }
-
-    void addFrames(FightLift keepAlive, FightLift answer, FightLift ticks) {
-        own.add(ticks.lift[band], ticks.errorSq[band]);
-        framed.add(answer.lift[band] - keepAlive.lift[band], answer.errorSq[band]);
+    /** Leaves out the fights so far if they speak against a hold of over {@code limit} ms. */
+    void startAgain(double limit) {
+        if (!keepAlives.speaksFor(limit) && !answers.speaksFor(limit)) {
+            keepAlives.startAgain();
+            answers.startAgain();
+            own.startAgain();
+            framed.startAgain();
+        }
     }
 
     /**
      * The kind that shows the most above {@code limit} ms. The client answers both, so a hold that the answers clearly do
-     * not have is none: the line had other moments for the one than for the other.
+     * not have is none: the line had other moments for the one than for the other. With what the frames kept them waiting,
+     * for a client that holds its own packets too has it in its ticks as well.
      */
     LiftEvidence best(double limit) {
-        boolean denied = answers.fights() > 0.0D
-                && answers.mean() + SURE_ERRORS * answers.error() < SHARED * keepAlives.mean();
+        boolean denied = framed.fights() > 0.0D
+                && framed.mean() + SURE_ERRORS * framed.error() < (SHARED - 1.0D) * keepAlives.mean();
         return !denied && keepAlives.sigmasAbove(limit) >= answers.sigmasAbove(limit) ? keepAlives : answers;
     }
 

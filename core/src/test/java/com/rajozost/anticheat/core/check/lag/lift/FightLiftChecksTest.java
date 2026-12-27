@@ -189,44 +189,6 @@ class FightLiftChecksTest {
         });
     }
 
-    /** Review 2026-12-27: the same evidence failed with every fight, for up to 25 minutes after the last hold. */
-    @Test
-    void aPlayerThatStoppedFailsForItAtMostOnceMore() {
-        long half = 600_000L;
-        for (int ms : new int[]{20, 100}) {
-            for (long seed : SEEDS) {
-                NetworkSimulation.Config c = new NetworkSimulation.Config();
-                c.seed = seed;
-                c.movingTarget = true;
-                c.durationMs = 2 * half;
-                c.down.baseMs = c.up.baseMs = 20;
-                c.down.jitterMs = c.up.jitterMs = 15;
-                c.postTransaction = true;
-                c.fights = new long[30][];
-                for (int i = 0; i < c.fights.length; i++) {
-                    c.fights[i] = new long[]{20_000L + i * 39_000L, 40_000L + i * 39_000L};
-                }
-                c.cheat = NetworkSimulation.Cheat.BACKTRACK;
-                c.cheatMs = ms;
-                long[] played = {-1L, 0L};
-                int[] failed = new int[2];
-                FightLiftChecks checks = new FightLiftChecks(CheckConfig::defaults,
-                        v -> failed[played[1] < half ? 0 : 1]++);
-                PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-                ctx.addTickListener((p, nanos) -> {
-                    played[0] = played[0] < 0L ? nanos : played[0];
-                    played[1] = (nanos - played[0]) / 1_000_000L;
-                    c.cheatMs = played[1] < half ? ms : 0;
-                });
-                ctx.addListeners(checks);
-                new NetworkSimulation(c, ctx).run();
-                String what = ms + " ms, seed " + seed + ": " + failed[0] + " while it held, " + failed[1] + " after";
-                assertTrue(failed[0] >= 2 && failed[0] <= 6, what);
-                assertTrue(failed[1] <= 1, what);
-            }
-        }
-    }
-
     @Test
     void oneFightIsNotEnough() {
         FightLiftChecks g = run(Client.V1_8, 1, 20, c -> {

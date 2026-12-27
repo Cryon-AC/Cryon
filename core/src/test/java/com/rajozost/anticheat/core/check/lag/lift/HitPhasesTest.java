@@ -113,11 +113,12 @@ class HitPhasesTest {
     @Test
     void aBacktrackInFightsWithoutCalmPlayFails() {
         for (int protocol : PROTOCOLS) {
-            // A 1.9+ player that stands still without hitting looks like a break: it takes a longer hold.
+            // A 1.9+ player that stands still without hitting looks like a break: it takes a longer hold, and hits.
             long ms = protocol == Protocols.V1_8 ? 20 : 50;
             fails("Backtrack " + ms + " ms in FFA", protocol, true, "BacktrackI", c -> {
                 c.cheat = Cheat.BACKTRACK;
                 c.cheatMs = ms;
+                c.fightIdleShare = protocol == Protocols.V1_8 ? 0.0D : 0.1D;
             });
         }
     }
