@@ -5,7 +5,7 @@ final class BandEvidence {
 
     /** This much of a lift the player's own packets had too, on top of the frames: it held those. */
     private static final double OWN_SHARE = 0.5D;
-    /** The answers have at least so much of what the keep-alives have, but for this many of their errors. */
+    /** Each kind has at least so much of what the other has, but for this many of its errors. */
     private static final double SHARED = 0.5D;
     private static final double SURE_ERRORS = 3.0D;
 
@@ -58,14 +58,20 @@ final class BandEvidence {
     }
 
     /**
-     * The kind that shows the most above {@code limit} ms. The client answers both, so a hold that the answers clearly do
-     * not have is none: the line had other moments for the one than for the other. With what the frames kept them waiting,
-     * for a client that holds its own packets too has it in its ticks as well.
+     * The kind that shows the most above {@code limit} ms. The client answers both, so a hold that one of them clearly
+     * does not have is none. If the answers do not, the line had other moments for the one than for the other: with what
+     * the frames kept them waiting, for a client that holds its own packets too has it in its ticks as well. If the
+     * keep-alives do not, it is the computer: they are answered on its network thread, and the answers wait for frames
+     * that may take longer in a fight than its ticks show.
      */
     LiftEvidence best(double limit) {
-        boolean denied = framed.fights() > 0.0D
-                && framed.mean() + SURE_ERRORS * framed.error() < (SHARED - 1.0D) * keepAlives.mean();
-        return !denied && keepAlives.sigmasAbove(limit) >= answers.sigmasAbove(limit) ? keepAlives : answers;
+        if (framed.fights() > 0.0D
+                && framed.mean() + SURE_ERRORS * framed.error() < (SHARED - 1.0D) * keepAlives.mean()) {
+            return answers;
+        }
+        boolean frames = keepAlives.fights() > 0.0D
+                && keepAlives.mean() + SURE_ERRORS * keepAlives.error() < SHARED * answers.mean();
+        return frames || keepAlives.sigmasAbove(limit) >= answers.sigmasAbove(limit) ? keepAlives : answers;
     }
 
     String name(LiftEvidence evidence) {

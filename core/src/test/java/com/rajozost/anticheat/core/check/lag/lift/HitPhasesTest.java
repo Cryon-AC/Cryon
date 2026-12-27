@@ -154,6 +154,20 @@ class HitPhasesTest {
         }
     }
 
+    /** Its answers wait for longer frames than its ticks show; its keep-alives do not come later at all. */
+    @Test
+    void aComputerWhoseTicksTakeLongPasses() {
+        for (double line : new double[]{20, 60}) {
+            for (double cost : new double[]{30, 40}) {
+                passes("ticks of " + cost + " ms in fights, " + 2 * line + " ms", false, c -> {
+                    c.down.baseMs = c.up.baseMs = line;
+                    c.fps = 144;
+                    c.tickCostMs = cost;
+                });
+            }
+        }
+    }
+
     /** Its frames take longer while it fights, and longest with a hit in them. */
     @Test
     void aSlowComputerPasses() {
