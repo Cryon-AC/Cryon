@@ -22,6 +22,9 @@ final class MoveReader {
     private double sentX = Double.NaN;
     private double sentY;
     private double sentZ;
+    /** The transaction answered, and the time, at the last flying packet with a position. */
+    private long sentAcked;
+    private long sentNanos;
     /** A teleport answered since then, and a position left out since that. */
     private boolean answered;
     private boolean leftOut;
@@ -51,7 +54,7 @@ final class MoveReader {
                 resetSent = true;
             }
             prevExact = false;
-            sent(self, exact);
+            sent(self, exact, acked, nanos);
             return;
         }
         if (teleported) {
@@ -91,7 +94,7 @@ final class MoveReader {
                 push(x, y, z, acked, nanos, flags);
             }
         }
-        sent(self, true);
+        sent(self, true, acked, nanos);
         lastX = x;
         lastY = y;
         lastZ = z;
@@ -99,8 +102,10 @@ final class MoveReader {
     }
 
     /** A flying packet of the client's own, with a position if {@code exact}. */
-    private void sent(SelfState self, boolean exact) {
+    private void sent(SelfState self, boolean exact, long acked, long nanos) {
         if (exact) {
+            sentAcked = acked;
+            sentNanos = nanos;
             sentX = self.x();
             sentY = self.y();
             sentZ = self.z();
@@ -134,6 +139,6 @@ final class MoveReader {
 
     private void push(double x, double y, double z, long acked, long nanos, int flags, double backX, double backY,
                       double backZ) {
-        queue.push(x, y, z, acked, nanos, flags, backX, backY, backZ, scale, step);
+        queue.push(x, y, z, acked, nanos, sentAcked, sentNanos, flags, backX, backY, backZ, scale, step);
     }
 }

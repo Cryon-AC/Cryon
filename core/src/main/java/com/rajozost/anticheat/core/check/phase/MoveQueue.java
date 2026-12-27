@@ -12,6 +12,8 @@ final class MoveQueue {
     private final double[] qz = new double[MAX_QUEUED];
     private final long[] qAcked = new long[MAX_QUEUED];
     private final long[] qNanos = new long[MAX_QUEUED];
+    private final long[] qSentAcked = new long[MAX_QUEUED];
+    private final long[] qSentNanos = new long[MAX_QUEUED];
     private final int[] qFlags = new int[MAX_QUEUED];
     /** With {@link SentMove#BACK} or {@link SentMove#SENT}; null for a client that is never put back. */
     private double[] qBack;
@@ -23,8 +25,8 @@ final class MoveQueue {
     private boolean overflowed;
 
     /** Network thread. {@code scale} and {@code step}: the client's in this tick. */
-    synchronized void push(double x, double y, double z, long acked, long nanos, int flags, double backX, double backY,
-                           double backZ, float scale, float step) {
+    synchronized void push(double x, double y, double z, long acked, long nanos, long sentAcked, long sentNanos,
+                           int flags, double backX, double backY, double backZ, float scale, float step) {
         if (size == MAX_QUEUED) {
             // The main thread fell behind: start over from the next position.
             overflowed = true;
@@ -36,6 +38,8 @@ final class MoveQueue {
         qz[i] = z;
         qAcked[i] = acked;
         qNanos[i] = nanos;
+        qSentAcked[i] = sentAcked;
+        qSentNanos[i] = sentNanos;
         qFlags[i] = overflowed ? flags | SentMove.RESET : flags;
         if ((flags & (SentMove.BACK | SentMove.SENT)) != 0) {
             if (qBack == null) {
@@ -67,6 +71,8 @@ final class MoveQueue {
         move.at(qx[head], qy[head], qz[head]);
         move.acked = qAcked[head];
         move.nanos = qNanos[head];
+        move.sentAcked = qSentAcked[head];
+        move.sentNanos = qSentNanos[head];
         move.flags = qFlags[head];
         move.passed();
         if (move.has(SentMove.BACK | SentMove.SENT)) {

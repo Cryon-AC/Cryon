@@ -25,6 +25,7 @@ final class MoveJudge {
     private final BlockHit keptHit = new BlockHit();
     private final CubeSweep cubes;
     private final ShapeSweep shapes;
+    private final ArrivedBlock arrived;
     /** The shapes a 1.9+ client's release has, over the platform's world. */
     private final ModernBlocks modernWorld = new ModernBlocks();
     /** The last references of a client that may be put back. */
@@ -44,13 +45,15 @@ final class MoveJudge {
     /** How far a position the client left out may be from the last one. */
     private double omitted;
 
-    MoveJudge(PlayerBox box, Reference reference, BlockHit hit, CubeSweep cubes, ShapeSweep shapes) {
+    MoveJudge(PlayerBox box, Reference reference, BlockHit hit, CubeSweep cubes, ShapeSweep shapes,
+              ArrivedBlock arrived) {
         this.box = box;
         this.reference = reference;
         this.keptReference = new Reference(box);
         this.hit = hit;
         this.cubes = cubes;
         this.shapes = shapes;
+        this.arrived = arrived;
     }
 
     void beginDrain(CheckConfig config, BlockView blocks, PredictionWorld blockWorld, int version) {
@@ -66,6 +69,7 @@ final class MoveJudge {
         shapeWorld = modern && blockWorld != null && !tabled ? modernWorld.of(blockWorld, version) : blockWorld;
         judgesShapes = blockWorld != null && !blockWorld.legacy()
                 && (settings[INTO_SHAPE].enabled || settings[THROUGH_SHAPE].enabled);
+        arrived.beginDrain(blocks, blockWorld, shapeWorld, omitted);
         remembers = Protocols.putsBack(version);
         box.version(version);
     }
@@ -96,6 +100,7 @@ final class MoveJudge {
 
     /** The rule the move fails from the reference and where it may have been put back, or {@link SentMove#NONE}. */
     int failed(SentMove move) {
+        arrived.judging(move);
         int failed = failed(move, move.x, move.y, move.z, move.flags);
         if (failed != SentMove.NONE && move.has(SentMove.BACK) && stood.contains(move.backX, move.backY, move.backZ)
                 && cleanFromBack(move)) {

@@ -83,7 +83,8 @@ final class Reference {
      * it, is no reason to be let through.
      */
     boolean touches(int bx, int by, int bz) {
-        return stillIn(bx, by, bz, bx + 1.0D, by + 1.0D, bz + 1.0D) || within(x, answerX, box.half, box.half, bx, bx + 1)
+        return stillIn(bx, by, bz, bx + 1.0D, by + 1.0D, bz + 1.0D)
+                || within(x, answerX, box.half, box.half, bx, bx + 1)
                 && within(y, answerY, 0.0D, box.standing, by, by + 1)
                 && within(z, answerZ, box.half, box.half, bz, bz + 1);
     }
