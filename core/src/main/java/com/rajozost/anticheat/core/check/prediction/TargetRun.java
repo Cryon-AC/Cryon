@@ -7,7 +7,7 @@ import com.rajozost.anticheat.core.movement.PredictionWorld;
 /** A setback target after a knockback, run on without keys to the tick the client gets the setback in. */
 final class TargetRun {
 
-    private final PredictionChecks checks;
+    private final PredictionState state;
     private final Target target;
     private final TickQueue ring;
     private final VelocityQueue velocities;
@@ -73,8 +73,8 @@ final class TargetRun {
     /** Serial of the first velocity not applied after {@link #applyGhostVelocities} (kept if the tick is dropped). */
     private long ghostStepNext;
 
-    TargetRun(PredictionChecks checks, Target target, TickQueue ring, VelocityQueue velocities) {
-        this.checks = checks;
+    TargetRun(PredictionState state, Target target, TickQueue ring, VelocityQueue velocities) {
+        this.state = state;
         this.target = target;
         this.ring = ring;
         this.velocities = velocities;
@@ -84,8 +84,8 @@ final class TargetRun {
     void recordState() {
         long j = ring.read - 1;
         int i = (int) (j % STATES);
-        MovementPredictor p = checks.predictor;
-        if (checks.tick.unknown || checks.tick.pending) {
+        MovementPredictor p = state.predictor;
+        if (state.tick.unknown || state.tick.pending) {
             stTick[i] = -1L;
             return;
         }
@@ -114,7 +114,7 @@ final class TargetRun {
         boolean answered = from == target.answeredAt;
         // By the clock, a client that stood still when it refused the velocity may have got it any time since the
         // packet before: that tick is replayed too, with the velocity when it arrived.
-        if (from >= target.tick && !answered && !(checks.skips && velocities.usedAt == target.tick) || target.tick
+        if (from >= target.tick && !answered && !(state.skips && velocities.usedAt == target.tick) || target.tick
                 - from > MAX_TAKEN_LATE) {
             return false;
         }
@@ -133,7 +133,7 @@ final class TargetRun {
         }
         PlayerPhysics g = ghost;
         if (answered && sentExactTick >= 0L && takenCovers(sentExactNext)
-                && (checks.skips ? arrival(target.tick) - sentExactNanos <= MAX_CLOCKED * TICK_NANOS
+                && (state.skips ? arrival(target.tick) - sentExactNanos <= MAX_CLOCKED * TICK_NANOS
                 : target.tick - sentExactTick <= MAX_PROJECTED)) {
             // The last target followed a knockback. A legit client hit the same way was never set back: it took
             // every velocity in the tick it got it and played on. The replay goes on from the last state of that
@@ -181,7 +181,7 @@ final class TargetRun {
     /** When tick {@code j}'s packet arrived. */
     long arrival(long j) {
         synchronized (ring.lock) {
-            return j < 0L || ring.written - j > TickQueue.MAX_QUEUED ? checks.drainNanos
+            return j < 0L || ring.written - j > TickQueue.MAX_QUEUED ? state.drainNanos
                     : ring.nanos[(int) (j % TickQueue.MAX_QUEUED)];
         }
     }
@@ -225,7 +225,7 @@ final class TargetRun {
      * same way: before tick {@code w + inFlight}.
      */
     private long inFlightTicks() {
-        long ping = checks.pingNanos;
+        long ping = state.pingNanos;
         if (ping <= 0L) {
             return 0L;
         }
@@ -256,7 +256,7 @@ final class TargetRun {
             wanted = true;
             projected++;
         }
-        if (checks.skips) {
+        if (state.skips) {
             projectByClock(world);
             return;
         }
@@ -327,7 +327,7 @@ final class TargetRun {
      * was written. Main thread, no allocation.
      */
     private void projectByClock(PredictionWorld world) {
-        long ping = Math.max(0L, checks.pingNanos);
+        long ping = Math.max(0L, state.pingNanos);
         long acked;
         long nanos;
         synchronized (ring.lock) {
@@ -336,8 +336,8 @@ final class TargetRun {
             nanos = ring.nanos[last];
         }
         world.at(acked, nanos);
-        long until = checks.drainNanos + Math.min(ping, MAX_IN_FLIGHT * TICK_NANOS);
-        if (ghostNanos <= checks.drainNanos) {
+        long until = state.drainNanos + Math.min(ping, MAX_IN_FLIGHT * TICK_NANOS);
+        if (ghostNanos <= state.drainNanos) {
             snapshotExact();
         }
         for (int k = 0; k < MAX_CLOCKED && ghostNanos + TICK_NANOS <= until; k++) {
@@ -351,7 +351,7 @@ final class TargetRun {
             ghost.copyFrom(ghostStep);
             ghostNanos = at;
             ghostNext = ghostStepNext;
-            if (at <= checks.drainNanos) {
+            if (at <= state.drainNanos) {
                 snapshotExact();
             }
         }

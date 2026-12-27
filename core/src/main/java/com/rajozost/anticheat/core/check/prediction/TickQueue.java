@@ -62,7 +62,7 @@ final class TickQueue {
     /** A proven window was on the client's screen for the whole tick (as InventoryWalkB decides it). */
     static final int WINDOW_SURE = 1 << 15;
     /**
-     * KillAuraH: the player attacked within the last {@link PredictionChecks#FIGHT_TICKS} client ticks (a silent aura
+     * KillAuraH: the player attacked within the last {@link TickWriter#FIGHT_TICKS} client ticks (a silent aura
      * rotates then).
      */
     static final int FIGHT = 1 << 16;
@@ -125,6 +125,8 @@ final class TickQueue {
      * for as long as it does, however many arrive meanwhile.
      */
     long read;
+    /** Ticks that found no room. */
+    long lost;
     /** {@link #ghosts}: the ticks that may have been skipped, and these flags. */
     static final int GHOST_SNEAK_EITHER = 1 << 8;
     static final int GHOST_SPRINT_EITHER = 1 << 9;

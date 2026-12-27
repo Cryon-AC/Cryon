@@ -97,6 +97,7 @@ class QueueOverflowTest {
         stand(10);
         prediction.drain(world);
         assertEquals(0L, prediction.failures());
+        assertEquals(TickQueue.LOOKAHEAD + 6L, prediction.ticksLost());
         long strict = prediction.strict();
         stand(10);
         prediction.drain(world);

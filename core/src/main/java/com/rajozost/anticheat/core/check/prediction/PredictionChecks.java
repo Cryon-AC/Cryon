@@ -3,7 +3,6 @@ package com.rajozost.anticheat.core.check.prediction;
 import com.rajozost.anticheat.core.check.RuleSource;
 import java.util.function.Consumer;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -11,7 +10,6 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
@@ -19,12 +17,8 @@ import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
-import com.rajozost.anticheat.core.self.GameModeTracker;
-import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.version.Protocols;
 
-import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
@@ -48,8 +42,6 @@ import java.util.function.Supplier;
 public final class PredictionChecks implements RuleSource, PlayerContext.TickListener, PlayerContext.MotionListener,
         PlayerContext.ItemUseListener, PlayerContext.HealthListener, PlayerContext.FlagListener, AttackListener {
 
-    /** Buffer added per failure: 1 plus up to 1 more at {@link #FULL_WEIGHT_AT}. */
-    static final double FULL_WEIGHT_AT = 0.1D;
     /** {@link #groundSpoof}: the client's on-ground is the prediction's (or not judged). */
     public static final int GROUND_OK = 0;
     /** {@link #groundSpoof}: on-ground reported, the position is in the air (GroundSpoofA). */
@@ -57,97 +49,31 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     /** {@link #groundSpoof}: in the air reported, the position landed (GroundSpoofB). */
     public static final int AIR_CLAIMED = 2;
 
-    /**
-     * KillAuraH judges key changes only this many ticks after an attack: a silent aura's rotations differ from the
-     * camera only while it has a target, and outside fights a legit client's W+strafe to W while turning toward the
-     * walk fits now and then (simulated legit client, 1 in 80 runs of 6000 ticks).
-     */
-    static final int FIGHT_TICKS = 40;
-    private int ticksSinceAttack = Integer.MAX_VALUE;
-
     private final Supplier<CheckConfig> config;
-    final ViolationSink sink;
+    private final PredictionState state;
+    /** What is known of the ViaVersion that translates for a 1.9+ client ({@link ModernBlocks#VIA_JOINS}, ...). */
+    private volatile int via;
 
     // ---- network thread ---------------------------------------------------------------------------------------------
-    private long lastPutBacks;
-    private long lastTeleportAnswers;
-    private int lastNewEntities;
-    /** The client's version changed since the last tick given to the predictor. */
-    private boolean renamed;
-    private long lastLostTeleports;
-    /** Flags the next queued tick takes over from those that found the queue full. */
-    private int lost;
-
-    // ---- parts ------------------------------------------------------------------------------------------------------
     private final GivenState given = new GivenState();
     private final SprintFacts sprints = new SprintFacts(given);
     private final HeldUse use;
+    private final TickWriter writer;
+
+    // ---- between them -----------------------------------------------------------------------------------------------
     private final TickQueue ring = new TickQueue();
-    private final VelocityQueue velocities = new VelocityQueue(this, ring);
-    private final Target target = new Target();
-    private final TargetRun run = new TargetRun(this, target, ring, velocities);
-    private final SetbackTarget setback = new SetbackTarget(this, target, run, ring, velocities);
-    private final RuleJudge rules = new RuleJudge(this, setback);
-    private final TickReader reader = new TickReader(this, rules, setback, ring, velocities);
-    private final GroundTicks ground = new GroundTicks(this);
+    private final VelocityQueue velocities;
 
     // ---- main thread ------------------------------------------------------------------------------------------------
-    final MovementPredictor predictor = new MovementPredictor();
-    /**
-     * A 1.7 client (ViaRewind): ticks are predicted in {@link TickReader#legacyWorld}, the blocks and moves 1.7.10 has.
-     */
-    private volatile boolean legacy;
-    /** The connection's latency tracker, for {@link LatencyTracker#sentSequence} on the main thread. */
-    volatile LatencyTracker latency;
-    /**
-     * The client's protocol. A 1.9+ client (ViaVersion) is predicted by its release's movement code ({@link
-     * PlayerPhysics} version branches) in {@link TickReader#modernWorld}; PredictionA and the movement checks with a
-     * version branch judge it (see {@link #drain}).
-     */
-    private volatile int protocol = Protocols.V1_8;
-    /** What is known of the ViaVersion that translates for a 1.9+ client ({@link ModernBlocks#VIA_JOINS}, ...). */
-    private volatile int via;
-    /** Network thread: translator idle packets since the last tick of a client that skips idle ticks. */
-    private int fillers;
-    private int lastSneakChanges;
-    private int lastSprintChanges;
-    final ClientTick tick = new ClientTick();
-    volatile UUID uuid;
-    volatile String name;
-    volatile long pingNanos;
-    final SubCheck predictionA = new SubCheck(CheckType.PREDICTION_A);
-    private final KnockbackMisses knockbacks = new KnockbackMisses();
-    /** The check that names a move PredictionA also fails (Phase); null: none. Main thread. */
-    private MoveOwner moveOwner;
-    private long judged;
-    private double maxOffset;
-    private double maxPassed;
-    /**
-     * The drained tick may have moved flying ({@link ClientFlight#mayFly}, the client's own {@code isFlying}): the
-     * fall and KillAuraH skip it. Being allowed to fly is no exemption (a double-jump hub walks like any
-     * other place); the checks that read the prediction judge flying ticks with the flight physics.
-     */
-    boolean mayFly;
-
-    /** No tick of the client may be missing between the last one and this one. */
-    private boolean oneTick;
-    /** The position last reported in a tick. */
-    private double reportedX = Double.NaN;
-    private double reportedY = Double.NaN;
-    private double reportedZ = Double.NaN;
-    /** KillAuraH: this tick is within {@link #FIGHT_TICKS} of an attack. */
-    boolean fight;
-    private final MoveFixTracker moveFix = new MoveFixTracker();
-    private final SubCheck killAuraH = new SubCheck(CheckType.KILLAURA_H);
+    private final TickReader reader;
+    private final TargetRun run;
+    private final SetbackTarget setback;
+    private final RuleJudge rules;
+    private final PredictionJudge judge;
+    private final GroundTicks ground;
+    private final MoveFixCheck moveFix;
     /** Most one-tick simulations one predicted tick took. */
     private long maxSimulations;
-    /** {@link #drain(PredictionWorld, long)}'s time. */
-    long drainNanos;
-    /**
-     * The client skips idle ticks (1.9+ without the tick-end packet): its packets do not count its ticks, so the target
-     * is run on by the clock ({@link TargetRun#projectByClock}). Written on the network thread.
-     */
-    volatile boolean skips;
 
     public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this(config, sink, 0);
@@ -156,9 +82,19 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     /** {@code swords}: the {@code SwordBlocking} feature bits of this server's ViaVersion (0 when none or unknown). */
     public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink, int swords) {
         this.config = config;
-        this.sink = sink;
+        state = new PredictionState(sink);
         use = new HeldUse(given, swords);
-        tick.depthStrider = -1;
+        velocities = new VelocityQueue(state, ring);
+        writer = new TickWriter(state, ring, velocities, given, sprints, use);
+        Target target = new Target();
+        run = new TargetRun(state, target, ring, velocities);
+        setback = new SetbackTarget(state, target, run, ring, velocities);
+        SubCheck predictionA = new SubCheck(CheckType.PREDICTION_A);
+        rules = new RuleJudge(state, predictionA, setback);
+        judge = new PredictionJudge(state, predictionA, setback, rules, ring, velocities);
+        ground = new GroundTicks(state);
+        moveFix = new MoveFixCheck(state);
+        reader = new TickReader(state, rules, setback, ring, velocities, () -> rules(SubCheck::forget));
     }
 
     /**
@@ -180,7 +116,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
 
     /** Main thread (or before the first drain): see {@link MoveOwner}. */
     public void setMoveOwner(MoveOwner owner) {
-        moveOwner = owner;
+        judge.moveOwner = owner;
     }
 
     public static boolean judges(CheckType type) {
@@ -287,200 +223,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        legacy = player.legacyClient();
-        if (player.protocol() != protocol) {
-            protocol = player.protocol();
-            renamed = true;
-        }
-        skips = player.skipsTicks();
-        int ghosts = 0;
-        oneTick = true;
-        if (player.skipsTicks()) {
-            if (player.tickStatusOnly()) {
-                // The translator's idle packet (ViaVersion on a proxy, or with nms-player-ticking off), not a tick of
-                // the client: it may have run an idle tick then, which the next tick tries (MovementPredictor ghosts).
-                fillers = Math.min(fillers + 1, ClientTick.MAX_GHOSTS);
-                return;
-            }
-            ghosts = skipped(player);
-        }
-        latency = player.latency();
-        SelfState self = player.self();
-        long acked = player.latency().ackedSequence();
-        if (uuid == null) {
-            uuid = player.uuid();
-            name = player.name();
-        }
-        pingNanos = player.latency().medianRttNanos();
-        boolean teleported = player.teleportAnswers() != lastTeleportAnswers;
-        lastTeleportAnswers = player.teleportAnswers();
-        if (teleported && player.answersHideTicks()) {
-            ghosts = 1;
-            oneTick = false;
-        }
-        PutBacks back = teleported ? null : player.putBack();
-        int flags = startFlags(player, acked, teleported, back) | ownFlags(self, player.clicks().attacksThisTick() > 0);
-        // No crowding test: the 1.8.9 client never pushes its own player away from other players or mobs
-        // (EntityLivingBase.collideWithNearbyEntities runs only on the server, which sends no velocity for it), so a
-        // fight at close range moves the client exactly as alone. Ticks there are judged.
-        given.checkRespawn(player);
-        given.tickEffects(acked);
-        if (sprints.surelySlowed(player, protocol, acked, ghosts)) {
-            flags |= TickQueue.HIT_SURE;
-        }
-        flags |= sprints.tick(player, protocol, acked, ghosts, use.possible()) | use.windowFlags(player);
-        // 1.9+: an item may be in use the server does not see (the off hand, a shield the translator shows): both.
-        int item = use.possible() || Protocols.newerThan18(protocol) ? 2 : 0;
-        flags |= use.tick(player, protocol, acked, oneTick);
-        queue(player, nanos, flags, item, ghosts, teleported, back);
-        reportedX = self.baseX();
-        reportedY = self.baseY();
-        reportedZ = self.baseZ();
-    }
-
-    /** {@link TickQueue#ghosts}: the ticks the client may have skipped before this one, and what they may have held. */
-    private int skipped(PlayerContext player) {
-        int ghosts = Math.min(fillers + player.spans().maySkipBeforeTick(), ClientTick.MAX_GHOSTS);
-        oneTick = fillers + player.spans().skippedBeforeTick() == 0;
-        fillers = 0;
-        // The client sends its sneak and sprint changes in the ticks it skips too: two or more since the last
-        // flying packet passed through the other state, which a skipped tick may have run with.
-        SelfState s = player.self();
-        if (s.sneakChanges() - lastSneakChanges >= 2) {
-            ghosts |= TickQueue.GHOST_SNEAK_EITHER;
-        }
-        if (s.sprintChanges() - lastSprintChanges >= 2) {
-            ghosts |= TickQueue.GHOST_SPRINT_EITHER;
-        }
-        lastSneakChanges = s.sneakChanges();
-        lastSprintChanges = s.sprintChanges();
-        return ghosts;
-    }
-
-    /** Where the tick starts: at a teleport's target, out of a block that put the client back, or not known. */
-    private int startFlags(PlayerContext player, long acked, boolean teleported, PutBacks back) {
-        SelfState self = player.self();
-        int flags = 0;
-        boolean usable = self.hasPosition() && self.hasLook() && player.selfEntityId() != -1
-                && !player.gameMode().possibly(GameModeTracker.CREATIVE)
-                && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
-                && !player.riding().possiblyRiding(player.selfEntityId(), acked)
-                && !player.possiblyDead(acked) && !player.loadingWorld();
-        if (!usable) {
-            flags |= TickQueue.UNKNOWN;
-        }
-        if (teleported) {
-            flags |= TickQueue.RESET | player.teleportAnswerDoubt() << TickQueue.RESET_DOUBT;
-        }
-        if (player.maybeTeleportAnswer()) {
-            flags |= TickQueue.MAYBE_ANSWER;
-        }
-        long putBacks = player.placements() - lastTeleportAnswers;
-        if (back != null) {
-            flags |= (putBacks != lastPutBacks ? TickQueue.PUT_BACK | TickQueue.PUT_BACK_LIKELY : TickQueue.PUT_BACK)
-                    | (back.dug() ? 0 : TickQueue.PUT_BACK_CLICKED) | (back.loose() ? TickQueue.PUT_BACK_LOOSE : 0);
-        }
-        lastPutBacks = putBacks;
-        if (player.pendingTeleports() > 0) {
-            flags |= TickQueue.TELEPORT_PENDING;
-        }
-        if (renamed) {
-            renamed = false;
-            flags |= Protocols.newerThan18(protocol) ? TickQueue.FORGET | TickQueue.NAMED : TickQueue.FORGET;
-        }
-        if (player.newEntities() != lastNewEntities || player.lostTeleports() != lastLostTeleports) {
-            lastNewEntities = player.newEntities();
-            lastLostTeleports = player.lostTeleports();
-            flags |= TickQueue.FORGET;
-        }
-        return flags;
-    }
-
-    /** What the client said of itself. */
-    private int ownFlags(SelfState self, boolean attacks) {
-        int flags = 0;
-        if (self.positionExact()) {
-            flags |= TickQueue.EXACT;
-        }
-        if (self.onGround()) {
-            flags |= TickQueue.GROUND;
-        }
-        if (self.sprinting()) {
-            flags |= TickQueue.SPRINT;
-        }
-        if (self.sneaking()) {
-            flags |= TickQueue.SNEAK;
-        }
-        if (attacks) {
-            ticksSinceAttack = 0;
-        } else if (ticksSinceAttack < Integer.MAX_VALUE) {
-            ticksSinceAttack++;
-        }
-        if (ticksSinceAttack <= FIGHT_TICKS) {
-            flags |= TickQueue.FIGHT;
-        }
-        return flags;
-    }
-
-    /** Hands the tick to the main thread. */
-    private void queue(PlayerContext player, long nanos, int flags, int item, int ghosts, boolean teleported,
-                       PutBacks back) {
-        SelfState self = player.self();
-        long acked = player.latency().ackedSequence();
-        synchronized (ring.lock) {
-            if (ring.full()) {
-                // The main thread fell behind: this tick is lost, and the prediction starts over at the next one that
-                // finds room, which takes over what this one was to reset.
-                lost |= TickQueue.UNKNOWN | flags & (TickQueue.FORGET | TickQueue.NAMED);
-                return;
-            }
-            flags |= lost;
-            lost = 0;
-            int i = (int) (ring.written % TickQueue.MAX_QUEUED);
-            ring.flags[i] = flags;
-            // The context counts the velocities from the join, this check from where it was registered.
-            long unseen = player.serverMotions() - velocities.pushed;
-            long later = player.pendingTeleportMotions();
-            ring.later[i] = later == Long.MAX_VALUE ? later : later - unseen;
-            if (back != null) {
-                ring.resetX[i] = back.x();
-                ring.resetY[i] = back.y();
-                ring.resetZ[i] = back.z();
-                ring.resetSlackX[i] = back.fromX();
-                ring.resetSlackY[i] = back.fromY();
-                ring.resetSlackZ[i] = back.fromZ();
-            }
-            if (teleported) {
-                // The client answered a teleport before this tick: it moved from there.
-                ring.resetX[i] = player.teleportAnswerX();
-                ring.resetY[i] = player.teleportAnswerY();
-                ring.resetZ[i] = player.teleportAnswerZ();
-                // Omitted after the answer, a position is within 0.03 of the last one reported in a tick (SelfState);
-                // so is every idle tick's before one with a position.
-                boolean omitted = !self.positionExact();
-                ring.resetSlackX[i] = omitted ? self.baseX() : reportedX;
-                ring.resetSlackY[i] = omitted ? self.baseY() : reportedY;
-                ring.resetSlackZ[i] = omitted ? self.baseZ() : reportedZ;
-                ring.keeps[i] = player.teleportAnswerKeeps();
-                ring.handled[i] = player.teleportAnswerMotions() - unseen;
-                ring.clearedX[i] = player.teleportClearedX() - unseen;
-                ring.clearedY[i] = player.teleportClearedY() - unseen;
-                ring.clearedZ[i] = player.teleportClearedZ() - unseen;
-            }
-            ring.x[i] = self.x();
-            ring.y[i] = self.y();
-            ring.z[i] = self.z();
-            ring.yaw[i] = self.yaw();
-            ring.pitch[i] = self.pitch();
-            ring.acked[i] = acked;
-            ring.nanos[i] = nanos;
-            ring.item[i] = item;
-            ring.attacks[i] = player.clicks().movementAttacksThisTick();
-            given.write(ring, i, acked);
-            ring.ghosts[i] = ghosts;
-            ring.boats.write(i, player.boats(), self.x(), self.y(), self.z());
-            ring.written++;
-        }
+        writer.tick(player, nanos);
     }
 
     // ---- main thread ------------------------------------------------------------------------------------------------
@@ -505,6 +248,13 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         }
     }
 
+    /** Any thread: ticks never judged, because the main thread was behind by a full queue. */
+    public long ticksLost() {
+        synchronized (ring.lock) {
+            return ring.lost;
+        }
+    }
+
     /** As {@link #drain(PredictionWorld, long)} at the newest queued tick. */
     public void drain(PredictionWorld serverWorld) {
         long newest;
@@ -519,10 +269,10 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      * world}.
      */
     public void drain(PredictionWorld serverWorld, long now) {
-        drainNanos = now;
-        int version = protocol;
+        state.drainNanos = now;
+        int version = state.protocol;
         boolean modern = Protocols.newerThan18(version);
-        PredictionWorld world = legacy ? reader.legacyWorld.of(serverWorld)
+        PredictionWorld world = state.legacy ? reader.legacyWorld.of(serverWorld)
                 : modern ? reader.modernWorld.of(serverWorld, version, via) : serverWorld;
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
         CheckSettings groundA = config.get().get(CheckType.GROUNDSPOOF_A);
@@ -537,19 +287,19 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         while (next(world, serverWorld)) {
             setback.tick();
             if (!s.enabled && !ground && !fix.enabled) {
-                predictor.forget();
+                state.predictor.forget();
                 continue;
             }
             play(world);
             InputRule rule = rules.brokenRule();
             if (fix.enabled) {
-                moveFixTick(fix);
+                moveFix.tick(fix);
             }
             if (ground) {
                 this.ground.tick(world, groundA, groundB);
             }
             if (s.enabled) {
-                judge(s, rule);
+                judge.judge(s, rule);
             }
         }
         if (setback.held && !setback.taken) {
@@ -558,7 +308,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         }
     }
 
-    /** Loads the next queued tick into {@link #tick}. False if none is ready ({@link TickQueue#LOOKAHEAD}). */
+    /** Loads the next queued tick into {@link PredictionState#tick}. False if none is ready. */
     private boolean next(PredictionWorld world, PredictionWorld serverWorld) {
         synchronized (ring.lock) {
             long waiting = ring.written - ring.read;
@@ -577,40 +327,14 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
 
     /** Predicts the loaded tick, and takes the velocity it used off the queue. */
     private void play(PredictionWorld world) {
-        long sims = predictor.simulations();
-        predictor.tick(world, tick);
-        sims = predictor.simulations() - sims;
+        long sims = state.predictor.simulations();
+        state.predictor.tick(world, state.tick);
+        sims = state.predictor.simulations() - sims;
         if (sims > maxSimulations) {
             maxSimulations = sims;
         }
         velocities.consume();
         run.recordState();
-    }
-
-    /**
-     * PredictionA on the tick just played; {@code rule}: the input rule it broke, or null. Flight is predicted
-     * ({@code ClientFlight}), so it judges while the player may fly.
-     */
-    private void judge(CheckSettings s, InputRule rule) {
-        double excess = predictor.offset() - predictor.tolerance();
-        if (rule != null && !(predictor.judged() && excess > 0.0D)) {
-            judged += predictor.judged() ? 1 : 0;
-            rules.fail(s, rule);
-            return;
-        }
-        if (!predictor.judged()) {
-            return;
-        }
-        judged++;
-        if (excess <= 0.0D) {
-            maxPassed = Math.max(maxPassed, predictor.offset());
-            predictionA.pass(s);
-            if (velocities.takenAt == ring.read - 1) {
-                knockbacks.taken(s);
-            }
-        } else if (excess > s.margin) {
-            fail(s, excess);
-        }
     }
 
     /** Ticks held to {@code rule} by where they ended ({@link InputRule#byPlace}). Main thread. */
@@ -655,37 +379,17 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         return t.onGround ? GROUND_CLAIMED : AIR_CLAIMED;
     }
 
-    /** KillAuraH: Movement fix, keys turned against the sent yaw's every turn ({@link MoveFixTracker}). */
-    private void moveFixTick(CheckSettings s) {
-        ClientTick t = tick;
-        if (t.reset) {
-            moveFix.reset();
-        }
-        int keys = t.unknown || t.pending || mayFly || !t.exact || !fight ? -1 : predictor.certainKeys();
-        int r = moveFix.tick(t.yaw, keys, predictor.forward(), predictor.strafe());
-        if (r == MoveFixTracker.OTHER) {
-            killAuraH.pass(s);
-            return;
-        }
-        if (r != MoveFixTracker.FAIL) {
-            return;
-        }
-        killAuraH.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, moveFix.lastWindow(), String.format(
-                "%d of the last %d key changes turned the keys back by the sent yaw's turn (Movement fix: the walk "
-                        + "follows a camera the rotations do not show)", moveFix.lastWindow(), MoveFixTracker.WINDOW));
-    }
-
     public long moveFixFailures() {
-        return killAuraH.failures();
+        return moveFix.rule.failures();
     }
 
     public int moveFixViolations() {
-        return killAuraH.violations();
+        return moveFix.rule.violations();
     }
 
     /** KillAuraH: most fitting key changes among any 16 in a row so far, and fitting/all key changes. */
     public MoveFixTracker moveFix() {
-        return moveFix;
+        return moveFix.tracker;
     }
 
     /**
@@ -708,41 +412,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     /** Fall damage (half hearts) GroundSpoofA landings owed in total. */
     public long owedDamage() {
         return ground.owedDamage;
-    }
-
-    /** How a failed tick that a share of the knockback explains took it ({@link MovementPredictor#knockbackFound}). */
-    private static String knockbackShare(MovementPredictor p) {
-        String what = p.knockbackExplosion() ? "explosion push" : "knockback";
-        return p.knockbackIgnored() ? "; ignored the " + what
-                : String.format("; took %.0f%% horizontal / %.0f%% vertical %s%s", p.knockbackH() * 100.0D,
-                        p.knockbackV() * 100.0D, what,
-                        p.knockbackTick() > 0 ? ", cut " + p.knockbackTick() + " ticks after" : "");
-    }
-
-    private void fail(CheckSettings s, double excess) {
-        setback.hold(false);
-        maxOffset = Math.max(maxOffset, predictor.offset());
-        double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
-        ClientTick t = tick;
-        String detail = String.format("%s, off %.5f (tolerance %.5f): sent %.4f %.4f %.4f, predicted %.4f %.4f %.4f "
-                        + "(keys %d/%d%s%s%s)", t.exact ? predictor.missKind(t) : "Movement", predictor.offset(),
-                                predictor.tolerance(), t.x, t.y, t.z,
-                predictor.predictedX(), predictor.predictedY(), predictor.predictedZ(), predictor.forward(),
-                predictor.strafe(), predictor.jumped() ? ", jump" : "", predictor.usedVelocity() ? ", velocity" : "",
-                predictor.groundMismatch() ? ", ground differs" : "");
-        if (predictor.knockbackFound()) {
-            detail += knockbackShare(predictor);
-        }
-        if (t.exact && moveOwner != null && moveOwner.owns(t.x, t.y, t.z)) {
-            predictionA.failQuietly(s, weight);
-            return;
-        }
-        if (predictor.knockbackFound() || predictor.usedVelocity()) {
-            predictionA.atLeast(knockbacks.rule);
-            weight = knockbacks.miss(s, weight, excess, predictor.knockbackFound() && !predictor.knockbackIgnored(),
-                    velocities.takenAt);
-        }
-        predictionA.failWeighted(uuid, name, pingNanos, s, sink, weight, excess, detail);
     }
 
     /** Main thread: a setback target is held (a failure since the last teleport answer). */
@@ -809,45 +478,45 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     // ---- diagnostics ------------------------------------------------------------------------------------------------
 
     public int violations() {
-        return predictionA.violations();
+        return judge.predictionA.violations();
     }
 
     public long failures() {
-        return predictionA.failures();
+        return judge.predictionA.failures();
     }
 
     /** Ticks that were judged from the end of idle ticks the client may have skipped (1.9+). */
     public long ghostTicks() {
-        return predictor.ghostTicks();
+        return state.predictor.ghostTicks();
     }
 
     public long judged() {
-        return judged;
+        return judge.judged;
     }
 
     /** Velocities the client surely took whole, in a judged tick. */
     public long knockbacksTaken() {
-        return knockbacks.taken();
+        return judge.knockbacks.taken();
     }
 
     /** Ticks judged with the state fully known (the strict tolerance). */
     public long strict() {
-        return predictor.strictTicks();
+        return state.predictor.strictTicks();
     }
 
     /** Largest offset of a failed tick. */
     public double maxOffset() {
-        return maxOffset;
+        return judge.maxOffset;
     }
 
     /** Largest offset of a passed tick. */
     public double maxPassed() {
-        return maxPassed;
+        return judge.maxPassed;
     }
 
     /** One-tick simulations run so far (cost; deterministic for a given trace). */
     public long simulations() {
-        return predictor.simulations();
+        return state.predictor.simulations();
     }
 
     /** Most one-tick simulations a single predicted tick took (worst case). */
@@ -858,7 +527,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     /** Average one-tick simulations per predicted tick (cost). */
     public double simulationsPerTick() {
         long n = ring.read;
-        return n == 0 ? 0.0D : (double) predictor.simulations() / (double) n;
+        return n == 0 ? 0.0D : (double) state.predictor.simulations() / (double) n;
     }
 
     /** Ticks GroundSpoof judged: strict, sent position reached. */
@@ -876,14 +545,14 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
 
     /** The sine table the client's ticks show: a {@code PlayerPhysics.TRIG_*} value. */
     public int trig() {
-        return predictor.trig();
+        return state.predictor.trig();
     }
 
     @Override
     public void rules(Consumer<SubCheck> each) {
-        each.accept(predictionA);
-        each.accept(knockbacks.rule);
-        each.accept(killAuraH);
+        each.accept(judge.predictionA);
+        each.accept(judge.knockbacks.rule);
+        each.accept(moveFix.rule);
         each.accept(ground.groundA);
         each.accept(ground.groundB);
     }

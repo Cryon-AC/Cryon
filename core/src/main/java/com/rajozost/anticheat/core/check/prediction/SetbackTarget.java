@@ -12,7 +12,7 @@ import com.rajozost.anticheat.core.movement.ServerBlocks;
  */
 final class SetbackTarget {
 
-    private final PredictionChecks checks;
+    private final PredictionState state;
     private final Target target;
     private final TargetRun run;
     private final TickQueue ring;
@@ -38,8 +38,8 @@ final class SetbackTarget {
     /** The target taken for the setback in flight (its answer is judged, see {@link TickReader#load}). */
     private boolean sent;
 
-    SetbackTarget(PredictionChecks checks, Target target, TargetRun run, TickQueue ring, VelocityQueue velocities) {
-        this.checks = checks;
+    SetbackTarget(PredictionState state, Target target, TargetRun run, TickQueue ring, VelocityQueue velocities) {
+        this.state = state;
         this.target = target;
         this.run = run;
         this.ring = ring;
@@ -82,10 +82,10 @@ final class SetbackTarget {
         if (held) {
             return;
         }
-        MovementPredictor p = checks.predictor;
+        MovementPredictor p = state.predictor;
         held = true;
         taken = false;
-        beyond = checks.tick.pending;
+        beyond = state.tick.pending;
         heldAt = ring.read - 1;
         age = 0;
         if (allowed) {
@@ -144,7 +144,7 @@ final class SetbackTarget {
         if (!held) {
             return;
         }
-        if (checks.tick.reset || ++age > SETBACK_HOLD_TICKS) {
+        if (state.tick.reset || ++age > SETBACK_HOLD_TICKS) {
             held = false;
             run.wanted = false;
         }

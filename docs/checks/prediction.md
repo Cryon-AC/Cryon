@@ -1466,3 +1466,11 @@ PredictionA flags, also with knockbacks, teleports, explosions, block changes an
   that steps up ends on a block's top or a boat's, off the ground (`CutRiseTest`, `FlightPredictionTest`).
 - **Sneaking up two steps in a row** (`terrain-sneak jitter` 5019, a false flag): the closest input jumped where the
   client stepped, and the next tick started with the jump's motion. It is open there now.
+- **The way sideways after a position left out** (`OpenWay`, 1.8 and older). Beside blocks a small step after a left-out
+  position was within the slack and not judged. Every place and motion the client may have is kept as at most 12 ranges,
+  each moved by every input; blocks stop a move only where that explains it. A tick no range reaches is a miss. Not used
+  after a teleport, knockback, piston, liquid, ladder or unknown block until a tick is exact again. 2 to 3 µs per tick in
+  the oracle's hardest scenarios, 18 to 36 µs when a client changes everything it can in every tick (`OpenWayTest`).
+- **A full tick queue** (the server hung for 13 s). The network thread let go of the oldest tick, also while the main
+  thread judged the one before it, whose knockback and setback were then booked on another tick. Now the newest is lost,
+  and the prediction starts over at the next with room (`QueueOverflowTest`). `/ac info` counts them.

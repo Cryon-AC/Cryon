@@ -174,7 +174,9 @@ final class InfoCommand {
         PredictionChecks prediction = session.check(PredictionChecks.class);
         sender.sendMessage(ChatColor.WHITE + " judged against blocks: InteractA " + (interact == null ? 0
                 : interact.wallJudged()) + ", PhaseA " + (phase == null ? 0 : phase.judged()) + ", PredictionA "
-                + (prediction == null ? 0 : prediction.judged()));
+                + (prediction == null ? 0 : prediction.judged())
+                + (prediction == null || prediction.ticksLost() == 0L ? ""
+                : " (" + prediction.ticksLost() + " ticks lost while the server hung)"));
     }
 
     /** The live cheat rating: percent, verdict and the families behind it. Any thread. */

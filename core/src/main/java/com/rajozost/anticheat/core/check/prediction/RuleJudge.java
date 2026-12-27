@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
@@ -11,7 +12,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 final class RuleJudge {
 
-    private final PredictionChecks checks;
+    private final PredictionState state;
+    private final SubCheck predictionA;
     private final SetbackTarget setback;
 
     /** Per {@link InputRule}: ticks held to it by where they ended, and breaks of it (main thread). */
@@ -29,8 +31,9 @@ final class RuleJudge {
     private boolean lastTickSprinting;
     boolean blindStart;
 
-    RuleJudge(PredictionChecks checks, SetbackTarget setback) {
-        this.checks = checks;
+    RuleJudge(PredictionState state, SubCheck predictionA, SetbackTarget setback) {
+        this.state = state;
+        this.predictionA = predictionA;
         this.setback = setback;
     }
 
@@ -43,7 +46,7 @@ final class RuleJudge {
      * forwardImpulse >= 0.8} after the 0.3).
      */
     boolean sneakStops() {
-        ClientTick t = checks.tick;
+        ClientTick t = state.tick;
         boolean sneakBefore = lastTickSneaking;
         boolean sprintBefore = lastTickSprinting;
         lastTickSneaking = !t.unknown && t.sneaking;
@@ -60,13 +63,13 @@ final class RuleJudge {
      * client answered a transaction written after an S06 with 6 or less, and no S06 with more is in flight.
      */
     InputRule brokenRule() {
-        ClientTick t = checks.tick;
-        boolean jump = jumps.tick(t, checks.predictor);
+        ClientTick t = state.tick;
+        boolean jump = jumps.tick(t, state.predictor);
         if (t.unknown) {
             return null;
         }
         for (InputRule rule : PLACE_RULES) {
-            if (checks.predictor.heldTo(rule)) {
+            if (state.predictor.heldTo(rule)) {
                 judged[rule.ordinal()]++;
             }
         }
@@ -76,7 +79,7 @@ final class RuleJudge {
         if (blindStart) {
             return InputRule.BLIND;
         }
-        return checks.predictor.broken() != null ? checks.predictor.broken() : jump ? InputRule.JUMP : null;
+        return state.predictor.broken() != null ? state.predictor.broken() : jump ? InputRule.JUMP : null;
     }
 
     /**
@@ -84,9 +87,9 @@ final class RuleJudge {
      * allowed input ends from it. The rules the packets decide add 1.
      */
     void fail(CheckSettings s, InputRule rule) {
-        ClientTick t = checks.tick;
-        double by = rule == checks.predictor.broken() ? checks.predictor.brokenBy() : 1.0D;
-        if (rule.byPlace() && by - checks.predictor.tolerance() <= s.margin) {
+        ClientTick t = state.tick;
+        double by = rule == state.predictor.broken() ? state.predictor.brokenBy() : 1.0D;
+        if (rule.byPlace() && by - state.predictor.tolerance() <= s.margin) {
             return;
         }
         broken[rule.ordinal()]++;
@@ -111,13 +114,13 @@ final class RuleJudge {
                 break;
             default:
                 detail = String.format("keys %d/%d%s at %.4f %.4f %.4f; the closest move %s ends %.5f away (tolerance "
-                                + "%.5f)", checks.predictor.forward(), checks.predictor.strafe(),
-                        checks.predictor.jumped() ? " and a jump" : "", t.x, t.y, t.z, rule.allowed, by,
-                        checks.predictor.tolerance());
+                                + "%.5f)", state.predictor.forward(), state.predictor.strafe(),
+                        state.predictor.jumped() ? " and a jump" : "", t.x, t.y, t.z, rule.allowed, by,
+                        state.predictor.tolerance());
                 break;
         }
-        checks.predictionA.failWeighted(checks.uuid, checks.name, checks.pingNanos, s, checks.sink,
-                rule.byPlace() ? 1.0D + Math.min(1.0D, by / PredictionChecks.FULL_WEIGHT_AT) : 1.0D, by, rule.cheat
+        predictionA.failWeighted(state.uuid, state.name, state.pingNanos, s, state.sink,
+                rule.byPlace() ? 1.0D + Math.min(1.0D, by / PredictionJudge.FULL_WEIGHT_AT) : 1.0D, by, rule.cheat
                         + ": " + detail,
                 back);
     }
