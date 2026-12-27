@@ -126,8 +126,11 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         }
     }
 
-    /** {@code oneTick}: the span was one tick; {@code blockClick}: it had a C07 START, the attack key on a block. */
-    void onTick(AimTick t, boolean oneTick, boolean blockClick) {
+    /**
+     * {@code oneTick}: the span was one tick; {@code blockClick}: it had a C07 START, the attack key on a block;
+     * {@code mobHits}: its attacks on mobs.
+     */
+    void onTick(AimTick t, boolean oneTick, boolean blockClick, int mobHits) {
         total.tick++;
         version(t.player);
         if (!t.usable || !oneTick || eyeScale != eyeScale) {
@@ -141,7 +144,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
                     || itemPick && on(scan.yaw, t.pitch, true));
             track(total.tick - 1, on);
             if (prevNear) {
-                clicks(t.player, blockClick, !on);
+                clicks(t.player, blockClick, !on, mobHits);
             }
         }
         scan(t);
@@ -149,13 +152,17 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         prevNear = nearest <= near;
     }
 
-    private void clicks(PlayerContext player, boolean blockClick, boolean off) {
+    /** A click that hit a mob says nothing about players: it is left out, and so is the span off them it came in. */
+    private void clicks(PlayerContext player, boolean blockClick, boolean off, int mobHits) {
         Clicks made = player.clicks();
-        int c = made.clicksThisTick();
+        int c = Math.max(0, made.clicksThisTick() - mobHits);
+        if (mobHits > 0) {
+            span = NONE;
+        }
         if (c > 0 || blockClick) {
             settle();
         }
-        int hits = Math.min(c, made.attacksThisTick());
+        int hits = Math.min(c, made.attacksThisTick() - mobHits);
         for (int k = 0; k < c; k++) {
             click(player, k >= hits, off);
         }

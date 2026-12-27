@@ -71,6 +71,8 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
      * id nobody has costs a cheat nothing, so it must not stop its other turns from being calm.
      */
     private boolean knownAttack;
+    /** Those on a mob the client was sent. */
+    private int mobAttacks;
     /**
      * The first player among them that the client knows, and the first end crystal of a 1.9+ client, or -1: what the
      * aim checks follow. An attack on an id nobody has must not move their target or break their runs either.
@@ -107,6 +109,9 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         multiTarget.onAttack(player, a);
         TrackedPlayer mob = unknownPlayer ? player.mobs().get(a.targetId) : null;
         knownAttack |= mob != null || player.entities().get(a.targetId) != null;
+        if (mob != null || unknownPlayer && player.mobHulls().get(a.targetId) != null) {
+            mobAttacks++;
+        }
         if (count == MAX_TICK_ATTACKS) {
             return;
         }
@@ -196,6 +201,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         aim(tick, oneTick);
         count = 0;
         knownAttack = false;
+        mobAttacks = 0;
         firstPlayer = -1;
         firstCrystal = -1;
         digStarted = false;
@@ -204,7 +210,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private void aim(AimTick t, boolean oneTick) {
         rotation.onTick(t);
         yawStep.onTick(t);
-        trigger.onTick(t, oneTick, digStarted);
+        trigger.onTick(t, oneTick, digStarted, mobAttacks);
         multiTarget.onTick(t);
         share.onTick(t, rotation.step());
         silent.onTick(t);
