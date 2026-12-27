@@ -50,10 +50,11 @@ public final class SocketAcks {
     private final MinWindow bounds = new MinWindow(FASTEST_NANOS);
     private final MinWindow keepAlives = new MinWindow(FASTEST_NANOS);
     private boolean answersKeepAlives;
-    /** How far the game's fastest round trip is above the kernel's lowest bound; 0 if it is not. */
+    /**
+     * How far the game's fastest round trip is above the kernel's lowest bound, 0 if it is not: the least of it since the
+     * connection was no longer new (before that, the last), because its other end never becomes another machine.
+     */
     private long behind;
-    /** The least of it since the connection was no longer new, or before that the last. */
-    private long leastBehind;
     private long boundsSince = Stamps.NEVER;
     private final TickDue ticks = new TickDue();
     private boolean legacy;
@@ -86,11 +87,11 @@ public final class SocketAcks {
         if (fastest < 0L) {
             return;
         }
-        behind = Math.max(0L, fastest - bounds.min(nanos));
         if (boundsSince == Stamps.NEVER) {
             boundsSince = nanos;
         }
-        leastBehind = nanos - boundsSince < NEW_NANOS ? behind : Math.min(leastBehind, behind);
+        long now = Math.max(0L, fastest - bounds.min(nanos));
+        behind = nanos - boundsSince < NEW_NANOS ? now : Math.min(behind, now);
     }
 
     /** The game's fastest round trip, or -1. */
@@ -159,12 +160,12 @@ public final class SocketAcks {
 
     /**
      * How far {@link #unreadNanos} may be too long, but for an overloaded computer ({@link TickDue#marginNanos}). The way
-     * from the machine that acknowledged to the game counts too, if they are not the same: the least it was. A 1.7
+     * from the machine that acknowledged to the game counts too, if they are not the same. A 1.7
      * client writes with TCP_NODELAY off (1.8.9 turns it on): its socket keeps a tick's packets until the ones before
      * them are acknowledged, a round trip and the server's delay.
      */
     public long marginNanos() {
-        return ticks.marginNanos() + leastBehind + (legacy ? roundTrip + DELAYED_ACK_NANOS : 0L);
+        return ticks.marginNanos() + behind + (legacy ? roundTrip + DELAYED_ACK_NANOS : 0L);
     }
 
     /** True while an answer that the client holds back would be seen. */

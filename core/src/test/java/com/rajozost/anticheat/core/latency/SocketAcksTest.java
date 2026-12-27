@@ -78,6 +78,16 @@ class SocketAcksTest {
         assertTrue(acks.relayed());
     }
 
+    /** The other end never becomes another machine: a client that answers later from now on holds the answers back. */
+    @Test
+    void aLineThatWasThePlayersStaysThePlayers() {
+        for (int second = 0; second <= 120; second++) {
+            acks.onKeepAlive(second * 1_000 * MS, (second <= 15 ? 45 : 145) * MS);
+            bound(second * 1_000 + 300, 50);
+            assertTrue(acks.direct(), second + " s");
+        }
+    }
+
     private void bound(long readMs, int boundMs) {
         acks.onSample(latency, readMs * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, 0L, boundMs * 1_000, -1);
     }
