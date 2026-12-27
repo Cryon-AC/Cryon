@@ -63,6 +63,27 @@ class OpenWayTest {
         assertTrue(pushes > 300 && seen > pushes * 3 / 4, seen + " of " + pushes);
     }
 
+    /** Soul sand pushes a client out from its whole cell, though its box ends 1/8 below: a client sinking there in a cobweb. */
+    @Test
+    void sinkingInACobwebIntoSoulSandIsFollowed() {
+        BlockStates pit = (x, y, z) -> y == 1 && x == 0 && z == 0 ? SOUL_SAND : y > 0 && y < 3 && x == 0 && z == 1 ? WEB
+                : y == 0 || y < 3 && (x != 0 || z < 0) ? STONE : 0;
+        for (int run = 0; run < 200; run++) {
+            start(PlayerPhysics.TRIG_VANILLA);
+            predictor.forget();
+            client.place(0.45D + 0.1D * random.nextDouble(), 1.51D + 0.1D * random.nextDouble(), 0.705D + 0.05D * random.nextDouble());
+            client.inWeb = true;
+            for (int i = 0; i < 40; i++) {
+                if (i % 8 == 0) {
+                    forward = random.nextInt(3) - 1;
+                    strafe = random.nextInt(3) - 1;
+                }
+                tick(pit, 0.0D);
+                assertTrue(!missed(), "run " + run + " tick " + i + " off " + predictor.offset());
+            }
+        }
+    }
+
     @Test
     void standingStillLeavesNoMotion() {
         start(PlayerPhysics.TRIG_VANILLA);
@@ -107,9 +128,13 @@ class OpenWayTest {
 
     /** {@code push}: how much further the client goes than its keys take it. */
     private void tick(double push) {
+        tick(STEPS, push);
+    }
+
+    private void tick(BlockStates world, double push) {
         client.moveSpeed = 0.1F;
         client.sneaking = sneak;
-        client.tick(STEPS, forward, strafe, jump, false);
+        client.tick(world, forward, strafe, jump, false);
         client.x += push;
         double dx = client.x - t.x;
         double dy = client.y - t.y;
@@ -127,6 +152,6 @@ class OpenWayTest {
         t.sneaking = sneak;
         t.walkSpeed = 0.1F;
         t.sprintSpeed = (float) (0.1D * 1.3D);
-        predictor.tick(STEPS, t);
+        predictor.tick(world, t);
     }
 }

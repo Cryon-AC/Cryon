@@ -204,4 +204,22 @@ class GlitchGuardTest {
         assertFalse(near.checks.glitchPending());
         assertTrue(sim.flags.isEmpty() && near.flags.isEmpty());
     }
+
+    /** A block put beside a fence gives it an arm: a client already in the arm walks on through it. */
+    @Test
+    void aFenceMayHaveAnArmTowardsABlockThatIsOnItsWay() {
+        for (boolean onItsWay : new boolean[]{true, false}) {
+            Sim sim = new Sim();
+            sim.world.both(2, 64, 0, 85 << 4);
+            if (onItsWay) {
+                sim.world.client.put(World.key(1, 64, 0), BlockStates.either(1 << 4, 0));
+                sim.world.server.put(World.key(1, 64, 0), 1 << 4);
+            }
+            sim.at(2.07D, 0.5D);
+            sim.at(2.07D, 0.5D);
+            sim.at(2.19D, 0.5D);
+            sim.at(2.31D, 0.5D);
+            assertEquals(onItsWay, sim.flags.isEmpty(), "on its way " + onItsWay + ": " + sim.flags);
+        }
+    }
 }

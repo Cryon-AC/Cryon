@@ -75,8 +75,21 @@ final class CertainShapes {
             boxes.add(bx + 0.125D, by, bz + 0.125D, bx + 0.875D, by + 1.0D, bz + 0.875D);
             return true;
         }
+        if (BlockShapes.joins(id) && besideOpen(states, bx, by, bz)) {
+            return false;
+        }
         BlockShapes.collect(states, bx, by, bz, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, boxes);
         return !boxes.uncertain() && boxes.size() > 0;
+    }
+
+    /** True if a block beside the cell is not known or one of two states: so is the shape that joins it then. */
+    private static boolean besideOpen(BlockStates states, int bx, int by, int bz) {
+        return open(states.state(bx - 1, by, bz)) || open(states.state(bx + 1, by, bz))
+                || open(states.state(bx, by, bz - 1)) || open(states.state(bx, by, bz + 1));
+    }
+
+    private static boolean open(int state) {
+        return state == BlockStates.UNKNOWN || BlockStates.twoStates(state);
     }
 
     /** True if the server holds a collision box in the cell (any non-air state with a shape). */

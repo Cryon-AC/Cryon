@@ -11,6 +11,8 @@ final class OpenPlace {
     private static final double INSIDE = 0.001D;
     /** Where the client looks for a block it is in: 0.35 of its width from the middle. */
     private static final double PUSHED = 0.6D * 0.35D;
+    /** Soul sand pushes from its whole cell; its box is this much lower. */
+    private static final double SUNK = 0.125D;
     private static final int MAX_COLUMNS = 25;
     private static final int LILY_PAD = 111;
     private static final int SOUL_SAND = 88;
@@ -110,7 +112,7 @@ final class OpenPlace {
     private boolean inside(OpenRange from) {
         for (int i = 0; i < boxes.size(); i++) {
             if (boxes.maxX(i) > from.x0 - PUSHED && boxes.minX(i) < from.x1 + PUSHED && boxes.maxZ(i) > from.z0 - PUSHED
-                    && boxes.minZ(i) < from.z1 + PUSHED && boxes.maxY(i) > from.y0 + 0.5D
+                    && boxes.minZ(i) < from.z1 + PUSHED && boxes.maxY(i) + SUNK > from.y0 + 0.5D
                     && boxes.minY(i) < from.y1 + PlayerPhysics.HEIGHT) {
                 return true;
             }
