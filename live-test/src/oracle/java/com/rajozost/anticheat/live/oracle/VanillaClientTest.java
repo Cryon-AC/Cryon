@@ -612,7 +612,7 @@ class VanillaClientTest {
             }
             Result r = new Result(line);
             int events = 0;
-            for (int bits = 0; bits < NO_SLOW; bits++) {
+            for (int bits = 0; bits < 2 * BLIND; bits++) {
                 events = eventNames(bits).equals(part[1]) ? bits : events;
             }
             for (String seed : part[2].split(" ")) {

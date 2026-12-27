@@ -226,7 +226,9 @@ final class OpenWay {
             }
             float walk = alt ? sprint ? t.altSprintSpeed : t.altWalkSpeed : sprint ? t.sprintSpeed : t.walkSpeed;
             double speed = ground ? walk * grip : sprint ? AIR_SPRINT : AIR;
-            boolean leaps = sprint && ground && (!t.onGround || to.y0 != from.y0);
+            // The leap is the sprint's, the speed its modifier's: a client may have the one without the other.
+            boolean leaps = (sprint || t.speedEither && (t.sprinting || lastSprint)) && ground
+                    && (!t.onGround || to.y0 != from.y0);
             for (int u = t.itemUse == 1 && lastItem == 1 ? 1 : 0; u <= (t.itemUse == 0 && lastItem == 0 ? 0 : 1); u++) {
                 for (int n = t.sneaking && lastSneak ? 1 : 0; n <= (sneaks ? 1 : 0); n++) {
                     double input = (u == 1 ? 0.2D : 1.0D) * (n == 1 ? 0.3D : 1.0D) * 0.98D;
