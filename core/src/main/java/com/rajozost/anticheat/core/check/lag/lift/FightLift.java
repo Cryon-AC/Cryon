@@ -52,11 +52,12 @@ final class FightLift {
         return calm.size() >= minCalm;
     }
 
-    /** A fight starts: the calm play since the last one is what came before it. */
-    void start() {
+    /** A fight starts: the calm play since the last one is what came before it. Returns where that stood. */
+    Samples.Level start() {
         calm.measure(before);
         calm.clear();
         fight.clear();
+        return before;
     }
 
     /** The clock the values are read on jumped: nothing before counts any more. */

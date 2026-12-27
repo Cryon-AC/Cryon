@@ -21,8 +21,8 @@ computer, so these leave almost nothing to explain. Three signals are read for e
 
 - **Keep-alives.** The client answers them on its network thread, so its frames have no part in them.
 - **Transactions.** Twenty a second, but they wait for the client's next frame. Its ticks wait for the same frame, so
-  what the ticks were later by is taken off. They only count where the keep-alives show the lift as well, and
-  keep-alives do not count where the answers clearly show none.
+  what the ticks were later by is taken off. They do not count where the keep-alives clearly show no lift (a slow
+  computer), nor the keep-alives where the answers clearly show none.
 - **The client's ticks**, by its own clock. They tell whose packets were held: its own (FakeLagE) or the server's
   (BacktrackI).
 
@@ -40,8 +40,22 @@ What keeps the errors right:
 
 - A line whose moods last as long as a fight shows them the other way too: fights that were *faster* than the calm play
   around them. No hold does that, so they set the least error.
-- One fight weighs at most a little more than another, no lift counts for more than 60 ms, and at least four of four
-  fights (8 of 12, 12 of 24) must have one of their own.
-- The last hundred fights or so count.
+- **What the line does by itself is learnt from the calm play** (`Moods`): how often 5 s of it are slower than the rest, and
+  how far one calm play stands from the ones before and after it, compared just as a fight is. A line that is slower now
+  and then without any fight needs more fights to fail. Calm play only measures the line and never fails by itself, and
+  a line that swings does not hide a hold smaller than its swings.
+- One fight weighs at most a little more than another, no lift counts for more than 60 ms, and more of the fights must be
+  later than the line's own moods explain (four of four, 8 of 12, 12 of 24 on a quiet line).
+
+## What it remembers
+
+| When | What happens |
+|---|---|
+| The fights so far speak against a hold | they are left out, and only what they say of the line is kept. The next fight starts from nothing, so an hour of honest play is no credit for a cheat that is turned on after it |
+| The evidence is enough | it fails once and all of it is cleared. The next failure takes new fights, so a player that turns the cheat off is not reported for it again |
+| Every fight | the last hundred or so count. Each time the evidence starts again is one more chance for the moods, so it then takes a little more |
+
+`FightHistoryTest` holds it to that: a cheat turned off, on after 10 and 40 honest minutes, and on and off again; a new
+world for every fight; and a line whose ping steps at any time.
 
 The smaller a hold is, the more fights it takes. Requires more testing.

@@ -131,7 +131,10 @@ final class HitPhases {
             forget(QUIET_MS);
         }
         if (runs) {
-            kinds[TICKS].add((float) ((nanos - start) / MS) - over, over);
+            // By the clock itself: the earliest of the last seconds would follow a hold that lasts as long.
+            kinds[TICKS].add((float) ((nanos - start) / MS) - over, late);
+        } else {
+            kinds[TICKS].size = 0;
         }
     }
 

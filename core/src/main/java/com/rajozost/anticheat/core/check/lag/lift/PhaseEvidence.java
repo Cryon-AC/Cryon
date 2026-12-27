@@ -5,17 +5,44 @@ final class PhaseEvidence {
 
     /** The player's own packets came later by this share of it too: it held those. */
     private static final double OWN_SHARE = 0.5D;
-    /** For the answers to count the keep-alives must show a lift of this many of their errors and so much of theirs. */
+    /**
+     * For the answers to count the keep-alives must show a lift of this many of their errors, and each kind this share of
+     * the other's.
+     */
     private static final double AGREED_ERRORS = 3.0D;
     private static final double AGREED_SHARE = 0.5D;
 
     private final int phase;
-    private final LiftEvidence keepAlives = new LiftEvidence();
-    private final LiftEvidence answers = new LiftEvidence();
-    private final LiftEvidence ticks = new LiftEvidence();
+    private final LiftEvidence keepAlives;
+    private final LiftEvidence answers;
+    private final LiftEvidence ticks;
+    /** The answers with what the frames kept them waiting. */
+    private final LiftEvidence whole;
 
-    PhaseEvidence(int phase) {
+    PhaseEvidence(int phase, Moods moods) {
         this.phase = phase;
+        keepAlives = new LiftEvidence(moods);
+        answers = new LiftEvidence(moods);
+        ticks = new LiftEvidence(moods);
+        whole = new LiftEvidence(moods);
+    }
+
+    /** The blocks so far are reported. */
+    void clear() {
+        keepAlives.clear();
+        answers.clear();
+        ticks.clear();
+        whole.clear();
+    }
+
+    /** Leaves out the blocks so far if they speak against a hold of over {@code limit} ms. */
+    void startAgain(double limit) {
+        if (!keepAlives.speaksFor(limit) && !answers.speaksFor(limit)) {
+            keepAlives.startAgain();
+            answers.startAgain();
+            ticks.startAgain();
+            whole.startAgain();
+        }
     }
 
     /** True if the block says something new. */
@@ -30,6 +57,7 @@ final class PhaseEvidence {
         }
         boolean lossy = phase == HitPhases.AFTER;
         boolean framed = lossy || phase == HitPhases.DURING;
+        add(whole, block, HitPhases.ANSWERS, 0.0D, 0.0D);
         return add(keepAlives, block, HitPhases.KEEP_ALIVES, lossy ? tickLift : 0.0D, lossy ? tickErrorSq : 0.0D)
                 | add(answers, block, HitPhases.ANSWERS, framed ? tickLift : 0.0D, framed ? tickErrorSq : 0.0D);
     }
@@ -51,12 +79,14 @@ final class PhaseEvidence {
     /**
      * The kind that shows the most above {@code limit} ms. The answers wait for the client's frames, and a slow computer
      * takes longer over them in a fight, longest over one with a hit. Its network thread does not, and it answers the
-     * keep-alives: they must agree.
+     * keep-alives: they must agree. So must the answers, of which there are five times as many: a few keep-alives that
+     * came late together are the line.
      */
     LiftEvidence best(double limit) {
         boolean agreed = keepAlives.mean() > AGREED_ERRORS * keepAlives.error()
                 && keepAlives.mean() > AGREED_SHARE * answers.mean();
-        return agreed && answers.sigmasAbove(limit) > keepAlives.sigmasAbove(limit) ? answers : keepAlives;
+        boolean denied = whole.fights() > 0.0D && whole.mean() < AGREED_SHARE * keepAlives.mean();
+        return denied || agreed && answers.sigmasAbove(limit) > keepAlives.sigmasAbove(limit) ? answers : keepAlives;
     }
 
     String name(LiftEvidence evidence) {
@@ -69,8 +99,10 @@ final class PhaseEvidence {
                 : "among own hits than in the breaks";
     }
 
+    /** The player's own ticks came later by as much, beyond what its frames kept both waiting. */
     boolean heldItsOwn(LiftEvidence evidence) {
-        return ticks.mean() >= OWN_SHARE * evidence.mean();
+        double frames = Math.max(0.0D, whole.mean() - keepAlives.mean());
+        return ticks.mean() - frames >= OWN_SHARE * evidence.mean();
     }
 
     @Override
