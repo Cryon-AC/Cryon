@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.UserDisconnectEvent;
 import com.github.retrooper.packetevents.event.UserLoginEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
@@ -357,6 +358,14 @@ final class InboundBridge implements PacketListener {
                 event.setCancelled(true);
             }
             return;
+        }
+        if (crasher != null && (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT
+                || type == PacketType.Play.Client.CLICK_WINDOW
+                || type == PacketType.Play.Client.CREATIVE_INVENTORY_ACTION)) {
+            // CrasherG: the item's NBT is read by the server (and here) on the way through; count its unpacked size,
+            // before any wrapper advances the reader. Alert only, so the packet is never cancelled here.
+            crasher.onItemBytes(session.context(), now,
+                    ByteBufHelper.readableBytes(event.getByteBuf()));
         }
 
         if (type == PacketType.Play.Client.PLAYER_FLYING

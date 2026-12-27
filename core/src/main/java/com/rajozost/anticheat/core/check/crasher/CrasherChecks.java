@@ -46,6 +46,15 @@ public final class CrasherChecks extends CheckFamily {
     /** CrasherF: characters {@code GuiChat}'s field holds on 1.7-1.10 clients (1.11 raised it to 256). */
     static final int TAB_TEXT_LIMIT = 100;
     /**
+     * CrasherG: unpacked item-data bytes a connection may send a second in block places, window clicks and creative
+     * actions, refilled steadily ({@link #BYTE_BURST} at once). A full 1.8.9 written book is about 39 KB unpacked at
+     * its largest (50 pages of 256 three-byte characters, measured), so the burst holds several and the rate lets a
+     * hand place or hold one now and then; a stream of large items a second runs the budget out. Each {@code margin}
+     * raises the rate by a kilobyte a second.
+     */
+    static final double BYTE_RATE = 131_072.0D;
+    static final double BYTE_BURST = 524_288.0D;
+    /**
      * Packets a connection may send before its session exists (before {@code PlayerJoinEvent}). A 1.8.9 client sends a
      * handful there (settings, brand, a Forge handshake of a few dozen, a keep-alive a second in the terrain screen).
      */
@@ -79,23 +88,26 @@ public final class CrasherChecks extends CheckFamily {
     private final SubCheck numbers = sub(CheckType.CRASHER_D);
     private final SubCheck chat = sub(CheckType.CRASHER_E);
     private final SubCheck screen = sub(CheckType.CRASHER_F);
+    private final SubCheck itemSize = sub(CheckType.CRASHER_G);
 
     private final Bucket packets = new Bucket(FLOOD_BURST);
     private final Bucket edits = new Bucket(EDIT_BURST);
     private final Bucket payloads = new Bucket(PAYLOAD_BURST);
     private final Bucket chats = new Bucket(CHAT_BURST);
     private final Bucket tabs = new Bucket(TAB_BURST);
+    private final Bucket itemBytes = new Bucket(BYTE_BURST);
 
     private long packetCount;
     private long clicksJudged;
     private long payloadsJudged;
     private long screenJudged;
+    private long itemBytesJudged;
     private long droppedFlood;
     private long droppedOther;
 
     public CrasherChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C, CheckType.CRASHER_D,
-                CheckType.CRASHER_E, CheckType.CRASHER_F);
+                CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.CRASHER_G);
     }
 
     /** CrasherA: one client packet arrived. True if it failed (no token left). */
@@ -314,6 +326,30 @@ public final class CrasherChecks extends CheckFamily {
     }
 
     /**
+     * CrasherG: the unpacked byte size of an item-carrying client packet (block place, window click or creative
+     * action). The server reads the item's NBT on its main thread, and Cryon reads it on the network thread. A token
+     * budget of bytes, {@link #BYTE_BURST} at once and {@link #BYTE_RATE} a second, well above a hand placing or holding
+     * a full written book. True once the budget is spent; alert only ({@code noMitigation}).
+     */
+    public boolean onItemBytes(PlayerContext player, long nanos, int bytes) {
+        CheckSettings s = settings(CheckType.CRASHER_G);
+        if (!s.enabled || bytes <= 0) {
+            return false;
+        }
+        itemBytesJudged++;
+        double rate = BYTE_RATE + s.margin * 1024.0D;
+        if (itemBytes.take(nanos, rate, bytes)) {
+            return false;
+        }
+        if (itemBytes.report(nanos)) {
+            itemSize.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format(
+                    "item data over the budget: this packet %d bytes, %d packets over %.0f KB a second (burst %.0f KB)",
+                    bytes, itemBytes.takeFailed(), rate / 1024.0D, BYTE_BURST / 1024.0D));
+        }
+        return true;
+    }
+
+    /**
      * CrasherA/B: packets dropped before the session existed (between the server's PLAY handler and
      * {@code PlayerJoinEvent}, where the platform judges without a session): {@code flood} beyond the
      * {@link #BEFORE_JOIN_PACKETS} a client sends there, {@code invalid} clicks, book edits and sign updates the client
@@ -383,12 +419,17 @@ public final class CrasherChecks extends CheckFamily {
         }
 
         boolean take(long nanos, double rate) {
+            return take(nanos, rate, 1.0D);
+        }
+
+        /** Refills by {@code rate} per second and takes {@code cost} tokens; false (a failure) if too few are left. */
+        boolean take(long nanos, double rate, double cost) {
             if (last != Long.MIN_VALUE && nanos > last) {
                 tokens = Math.min(capacity, tokens + (nanos - last) * rate / SECOND);
             }
             last = Math.max(last, nanos);
-            if (tokens >= 1.0D) {
-                tokens -= 1.0D;
+            if (tokens >= cost) {
+                tokens -= cost;
                 return true;
             }
             failed++;
@@ -428,6 +469,11 @@ public final class CrasherChecks extends CheckFamily {
     /** CrasherF: creative actions outside creative and tab completions judged. */
     public long screenJudged() {
         return screenJudged;
+    }
+
+    /** CrasherG: item-carrying packets whose byte size was counted against the budget. */
+    public long itemBytesJudged() {
+        return itemBytesJudged;
     }
 
     /** Packets that failed CrasherA / B-F (dropped when the check's mitigation is on). */

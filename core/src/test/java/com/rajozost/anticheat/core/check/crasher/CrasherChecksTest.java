@@ -345,4 +345,45 @@ class CrasherChecksTest {
         assertTrue(checks.onTabText(player, 101, false));
         assertEquals(1, checks.screenJudged());
     }
+
+    @Test
+    void honestLargeItemsPassTheByteBudget() {
+        // A hand holding/placing a full written book (~39 KB unpacked at its largest, measured) now and then: a 39 KB
+        // item every 2 s for 10 minutes, well under 128 KB a second.
+        int book = 39_000;
+        for (long i = 0; i < 300L; i++) {
+            assertFalse(checks.onItemBytes(player, i * 2_000L * MS, book));
+        }
+        assertTrue(violations.isEmpty());
+        assertEquals(300, checks.itemBytesJudged());
+    }
+
+    @Test
+    void burstOfSeveralBooksAtOncePasses() {
+        // The burst holds several full books delivered together after a stall (512 KB).
+        for (int i = 0; i < 12; i++) {
+            assertFalse(checks.onItemBytes(player, 5_000 * MS, 39_000));
+        }
+        assertTrue(violations.isEmpty());
+    }
+
+    @Test
+    void streamOfLargeItemsFailsAndReportsOncePerSecond() {
+        // Large accepted items (250 KB each) ten times a second: 2.5 MB a second, far over the 128 KB budget.
+        int failed = 0;
+        for (int i = 0; i < 100; i++) { // within one second (8 ms apart)
+            if (checks.onItemBytes(player, i * 8L * MS, 250_000)) {
+                failed++;
+            }
+        }
+        assertTrue(failed > 90);
+        assertEquals(1, violations.size());
+        assertEquals(CheckType.CRASHER_G, violations.get(0).check);
+    }
+
+    @Test
+    void itemBytesAlertOnly() {
+        // CrasherG never drops a packet: the platform only cancels on a rule that mitigates.
+        assertFalse(CheckType.CRASHER_G.rule().mitigates);
+    }
 }

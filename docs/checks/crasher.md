@@ -94,6 +94,19 @@ Traces carry neither packet, so F is covered by `CrasherChecksTest` (creative ac
 GrimAC's CrashB and CrashH (idea only, no code copied; Grim's second CrashH rule, 64 characters without a space, is not
 taken: a long link typed into chat and completed with Tab is legit on 1.8.9).
 
+## CrasherG: item data a second (2026-12-27, #658)
+
+CrasherA counts packets, not their size. CrasherG gives each connection a budget of unpacked item bytes and counts the
+item data carried in block placements, window clicks and creative actions against it, measured before any wrapper reads
+the item. A connection that sends far more item data a second than a hand ever does fails, reported at most once a
+second. The budget sits well above the largest item a 1.8.9 hand sends (a full written book), so honest play stays under
+it (measured; figures in the data repo).
+
+New check: **alert only** (`noMitigation`, ban-vl 0). Not judged for 1.9+ clients (Crasher is 1.8/1.7 only).
+`CrasherChecksTest` covers the budget; no trace carries a large item, so a live test is still wanted: a bot streaming
+large items against a 1.8.8 server, with the honest bots' packet-handling time before and after. **Requires more
+testing.**
+
 ## Before the join (2026-12-22)
 
 The session starts in `PlayerJoinEvent`, but the server's PLAY handler takes packets as soon as the login ends, and a
