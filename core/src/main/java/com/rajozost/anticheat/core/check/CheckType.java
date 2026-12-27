@@ -115,6 +115,15 @@ public enum CheckType {
                     + "answer sent after others moved was held back and the one before it not: the client claims to "
                     + "see others later (smart Backtrack), at any ping.",
             Rule.of(2.5D, 0.002D, 0.0D).noMitigation()),
+    /**
+     * Ticks run in fights without packets that the client's machine had acknowledged (the kernel's TCP data).
+     *
+     * <p>BacktrackH: margin = ms an overloaded computer's ticks may all be late ({@code TickDue#marginNanos}).
+     */
+    BACKTRACK_H("Backtrack", "H", "game ran on without packets its machine already had, in fights",
+            "The server's packets held back in fights after the client's machine received them, at any ping and on "
+                    + "any line. Linux and direct connection only (not behind a proxy).",
+            Rule.of(2.5D, 0.002D, 25.0D)),
     // BacktrackG ("fastest answer slower in fight after fight") was retired 2026-12-27: BacktrackI does its job.
     // The ID is never reused.
     /**
@@ -170,6 +179,11 @@ public enum CheckType {
             "The server's packets held back after the client's machine received them, while the player "
                     + "keeps ticking (Blink In). Linux and direct connection only (not behind a proxy).",
             Rule.of(Rule.LAG).validated()),
+    /** BlinkB with the proof from the kernel's TCP data: the client's machine acknowledged packets in the silence. */
+    BLINK_H("Blink", "H", "own packets held back while the player's machine kept answering",
+            "Ticks held back while the client's machine kept receiving, answers held or not. Linux and direct "
+                    + "connection only (not behind a proxy).",
+            Rule.of(Rule.LAG).setsBack()),
     /**
      * Jump resets in the exact knockback tick, again and again, without the early jumps a human's anticipation gives
      * (a jump-reset module answering the packet).

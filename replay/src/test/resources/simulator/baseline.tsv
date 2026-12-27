@@ -212,7 +212,7 @@ sim-legit-net-80ms	legit	-
 sim-legit-net-150ms-bursts	legit	-
 sim-legit-net-165ms-uplink-loss	legit	-
 sim-constant-delay-200	pending	PingSpoofC=9 PingSpoofD=80
-sim-backtrack-150	cheat	BacktrackE=55 BacktrackI=2 PingSpoofC=2 PingSpoofD=58
+sim-backtrack-150	cheat	BacktrackE=55 BacktrackH=55 BacktrackI=2 PingSpoofC=2 PingSpoofD=58
 sim-legit-net-long-fights	legit	-
 sim-legit-net-fights-12fps	legit	-
 sim-legit-net-fights-stutter	legit	-
@@ -223,26 +223,26 @@ sim-backtrack-30-long	cheat	BacktrackI=11
 sim-backtrack-50-long	cheat	BacktrackI=11 PingSpoofC=4
 sim-backtrack-onhit-50-long	cheat	BacktrackA=159 BacktrackI=7
 sim-fakelag-random-60-long	cheat	FakeLagE=12
-sim-backtrack-on-hit-300	cheat	BacktrackA=31 BacktrackB=7 BacktrackE=79 PingSpoofD=58
-sim-fakelag-300	cheat	BlinkD=184 FakeLagA=194
-sim-blink-600	cheat	BlinkD=22 BlinkF=25
-sim-blink-600-every-8s	cheat	BlinkD=6 BlinkF=11
-sim-blink-1000	cheat	BlinkF=27
-sim-blink-2000	cheat	BlinkE=28
+sim-backtrack-on-hit-300	cheat	BacktrackA=31 BacktrackB=7 BacktrackE=79 BacktrackH=48 PingSpoofD=58
+sim-fakelag-300	cheat	BlinkD=184 BlinkH=197 FakeLagA=194
+sim-blink-600	cheat	BlinkD=22 BlinkF=25 BlinkH=3
+sim-blink-600-every-8s	cheat	BlinkD=6 BlinkF=11 BlinkH=3
+sim-blink-1000	cheat	BlinkF=27 BlinkH=1
+sim-blink-2000	cheat	BlinkE=28 BlinkH=1
 sim-blink-vape-300	cheat	BlinkB=28
-sim-blink-random-150ms	cheat	BlinkF=25
+sim-blink-random-150ms	cheat	BlinkF=25 BlinkH=3
 sim-blink-both-150ms	cheat	BlinkF=27
 sim-lagswitch-100ms	cheat	BacktrackE=16 PingSpoofD=1
 sim-timer-1.03	cheat	TimerA=69
 sim-timer-1.1	cheat	TimerA=236
 sim-timer-0.8	cheat	TimerB=436
 sim-autoclicker-20cps	cheat	AutoClickerD=108 AutoClickerE=104 AutoClickerI=58
-sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=3 PingSpoofD=7
-sim-bypass-smart-backtrack-always	cheat	BacktrackA=199 BacktrackB=2 BacktrackE=7 BacktrackF=3 BacktrackI=1 PingSpoofD=39
-sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=8 BacktrackE=2 BacktrackF=3
-sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=3
-sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=2
-sim-bypass-random-fakelag	cheat	FakeLagA=11 FakeLagD=8
+sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=3 BacktrackH=37 PingSpoofD=7
+sim-bypass-smart-backtrack-always	cheat	BacktrackA=199 BacktrackB=2 BacktrackE=7 BacktrackF=3 BacktrackH=50 BacktrackI=1 PingSpoofD=39
+sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=8 BacktrackE=2 BacktrackF=3 BacktrackH=24
+sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=3 BacktrackH=25
+sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=2 BacktrackH=23
+sim-bypass-random-fakelag	cheat	BlinkH=10 FakeLagA=11 FakeLagD=8
 sim-bypass-lagrange-hold	cheat	FakeLagA=2 FakeLagD=19
 sim-bypass-lagrange-sleep	cheat	FakeLagD=9
 sim-bypass-lagrange-sleep-150ms	cheat	FakeLagD=7
@@ -556,7 +556,7 @@ sim17-legit-combat-150ms-jitter	legit	-
 sim17-reach-3.4	cheat	ReachA=168 ReachB=143
 sim17-legit-net-clean	legit	-
 sim17-legit-net-80ms	legit	-
-sim17-backtrack-150	cheat	BacktrackE=55 BacktrackI=2 PingSpoofC=2 PingSpoofD=49
+sim17-backtrack-150	cheat	BacktrackE=55 BacktrackH=52 BacktrackI=2 PingSpoofC=2 PingSpoofD=49
 sim17-timer-1.1	cheat	TimerA=236
 sim17-legit-wide-strafe-edge	legit	-
 sim17-legit-blockhit-40ms	legit	-

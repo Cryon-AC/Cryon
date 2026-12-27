@@ -29,6 +29,7 @@ public final class SocketAcks {
     private final RecentTimes reads = new RecentTimes(REMEMBERED);
     private final long[] sequences = new long[REMEMBERED];
     private long received;
+    private long receivedWritten = Stamps.NEVER;
     private int peer = ConnectionEvents.PEER_UNKNOWN;
     private long readNanos = Stamps.NEVER;
     private long inOrderSince = Long.MAX_VALUE;
@@ -54,6 +55,7 @@ public final class SocketAcks {
         long covered = latency.sequenceSentBy(writtenNanos);
         if (covered > received && covered > latency.ackedSequence()) {
             received = covered;
+            receivedWritten = writtenNanos;
             sequences[reads.add(readNanos)] = covered;
         }
     }
@@ -68,6 +70,11 @@ public final class SocketAcks {
             at = reads.get(k);
         }
         return at;
+    }
+
+    /** When the newest own transaction was written that the player's machine is known to have, or {@link Stamps#NEVER}. */
+    public long newestReceived() {
+        return receivedWritten;
     }
 
     /** An answer to an own transaction arrived. */
@@ -92,8 +99,9 @@ public final class SocketAcks {
     }
 
     /**
-     * How far {@link #unreadNanos} may be too long. A 1.7 client writes with TCP_NODELAY off (1.8.9 turns it on): its
-     * socket keeps a tick's packets until the ones before them are acknowledged, a round trip and the server's delay.
+     * How far {@link #unreadNanos} may be too long, but for an overloaded computer ({@link TickDue#marginNanos}). A 1.7
+     * client writes with TCP_NODELAY off (1.8.9 turns it on): its socket keeps a tick's packets until the ones before
+     * them are acknowledged, a round trip and the server's delay.
      */
     public long marginNanos() {
         return ticks.marginNanos() + (legacy ? roundTrip + DELAYED_ACK_NANOS : 0L);
@@ -128,7 +136,12 @@ public final class SocketAcks {
         return readNanos;
     }
 
-    /** The last sample's upper bound of the kernel's round trip to the other end, or -1. */
+    /** The last upper bound of the kernel's round trip to the other end that was read, or -1. */
+    public long roundTripNanos() {
+        return roundTrip;
+    }
+
+    /** The same, or -1 if the last sample had none. */
     public long rttNanos() {
         return rttNanos;
     }

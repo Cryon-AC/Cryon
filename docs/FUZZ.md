@@ -63,6 +63,9 @@ Everything follows `docs/reference/client-1.8.9.md`:
   What varies is what TCP allows: the interleaving of the two directions, keep-alive answers from the netty thread
   overtaking the main thread's packets, and 1 in 20,000 packets per direction a lost segment, after which everything
   behind it arrives together 200-800 ms late (the resend), which is also where bursts come from.
+- **The server's kernel** (`FuzzSocket`, vanilla streams): what the client's machine has acknowledged and since when no
+  packet waited behind a lost one, sampled as the plugin does, so the rules on that data (`docs/checks/pingspoof.md`, "The
+  socket samples") judge every seed.
 - **Server:** a transaction every tick and one more after the entity moves of a tick that has any (0.2-12 ms later, as
   the entity tracker writes it), a keep-alive every 40 ticks, a second player moving 1.5-3.5 blocks around
   (≤ 0.28 per tick, sometimes S18, destroy/respawn), rare S08 teleports and S12 knockback bracketed by transactions. 1

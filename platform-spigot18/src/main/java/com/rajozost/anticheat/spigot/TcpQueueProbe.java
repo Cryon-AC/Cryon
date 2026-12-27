@@ -29,7 +29,7 @@ final class TcpQueueProbe {
     /** Logged once per start when a player comes through a proxy that forwards the player's IP. */
     static final String FORWARD_WARNING = "A TCP proxy with IP forwarding stands in front of this server (classic"
             + " TCPShield, HAProxy/PROXY protocol, a host's DDoS proxy). It acknowledges TCP for the players, so"
-            + " BlinkG, PingSpoofC and PingSpoofD cannot judge them. %s A tunnel that does not end TCP (TCPShield Sentry"
+            + " BacktrackH, BlinkG/H and PingSpoofC/D cannot judge them. %s A tunnel that does not end TCP (TCPShield Sentry"
             + " Tunnel) or a direct connection keeps all checks. /cryon net shows it per player; see docs/NETWORK.md.";
     private static final String OWN_PART = "The other lag checks judge the player's own part of the route.";
     private static final String WHOLE_ROUTE = "The other lag checks judge the whole route: the way to the proxy is only"
@@ -62,7 +62,7 @@ final class TcpQueueProbe {
             startSampler();
         }
         if (serverMode != null) {
-            plugin.getLogger().info("BlinkG, PingSpoofC and PingSpoofD do not judge: " + serverMode);
+            plugin.getLogger().info("BacktrackH, BlinkG/H and PingSpoofC/D do not judge: " + serverMode);
         }
         classifier = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::classify), 20L,
                 CLASSIFY_TICKS);
@@ -89,7 +89,7 @@ final class TcpQueueProbe {
         guard = guardFile.load();
         if (plugin.getConfig().getBoolean("local-network-test", false)) {
             guard.setTestLocal(true);
-            plugin.getLogger().warning("BlinkG/PingSpoofC/PingSpoofD: local-network-test is on: private addresses and"
+            plugin.getLogger().warning("BacktrackH, BlinkG/H, PingSpoofC/D: local-network-test is on: private addresses and"
                     + " proxies are judged as direct connections. Test servers only.");
         }
         sessions.onCreate(PlayerSocket::install);

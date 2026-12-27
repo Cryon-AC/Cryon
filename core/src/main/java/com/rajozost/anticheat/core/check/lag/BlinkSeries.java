@@ -111,24 +111,27 @@ final class BlinkSeries {
         onlyPair &= !steadyBlinks;
     }
 
-    void judge(PlayerContext player, BlinkStall stall) {
+    /** True if the stall failed and was reported; the first pair of a series waits for its report. */
+    boolean judge(PlayerContext player, BlinkStall stall) {
         long stalled = stall.length();
         if (repeated) {
             String detail = String.format("%.0fms without ticks, then %d ticks at once, %.1fs after another such stall"
                             + " (%d of %d transactions on time)%s", stalled / 1e6, stall.ticks,
                     (stall.start - overBefore) / 1e9, stall.onTime, stall.answers, stall.pausedNote());
             if (onlyPair) {
-                deferPair(player, stalled, detail);
-            } else {
-                fail(player, check, stalled, detail);
+                return deferPair(player, stalled, detail);
             }
-        } else if (steadyBlinks) {
+            fail(player, check, stalled, detail);
+            return true;
+        }
+        if (steadyBlinks) {
             fail(player, check, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once (%d of %d transactions on time); %d of the last %d"
                             + " stalls lasted over %.0fms, longer than a lost packet over %.0fms%s",
                     stalled / 1e6, stall.ticks, stall.onTime, stall.answers, recentSteady, recent,
                     stall.resend / 1e6 + ABOVE_FLOOR_MS, stall.resend / 1e6, stall.pausedNote()));
         }
+        return steadyBlinks;
     }
 
     /** True if that many of the full-burst stalls in the window of steady blinks are more than random loss gives. */
@@ -198,10 +201,10 @@ final class BlinkSeries {
     }
 
     /** The first two stalls of a series: a failure as any other, but its report waits ({@link #firstPair}). */
-    private void deferPair(PlayerContext player, long stalled, String detail) {
+    private boolean deferPair(PlayerContext player, long stalled, String detail) {
         check.judged++;
         if (!check.settings().enabled) {
-            return;
+            return false;
         }
         Violation v = check.failDeferred(player, weight(stalled), stalled / 1e6, detail);
         if (v.confirmed) {
@@ -209,5 +212,6 @@ final class BlinkSeries {
         } else {
             firstPair = v;
         }
+        return v.confirmed;
     }
 }

@@ -178,7 +178,7 @@ main sections:
 | `mitigation` | Server-side hit validation (experimental), hit cancelling, Timer packet dropping, CPS cap. |
 | `anti-esp` | Hides other players' health, effects, gear details and (optionally) names from cheat clients. |
 | `velocity-probe` | Decoy probe for Velocity. |
-| `kernel-tcp` | Kernel TCP reading for BlinkG and PingSpoofC/D. |
+| `kernel-tcp` | Kernel TCP reading for BacktrackH, BlinkG/H and PingSpoofC/D. |
 | `replay`, `history`, `alts` | Automatic replays, flag history and alt tracking storage. |
 | `punishment` | Auto-ban (off by default), simple or weighted mode, ban command, ban waves. |
 

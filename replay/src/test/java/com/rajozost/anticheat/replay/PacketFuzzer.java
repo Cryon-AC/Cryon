@@ -138,6 +138,7 @@ final class PacketFuzzer {
     /** Choices of a modern server and its clients only, so the other seeds' streams do not depend on them. */
     private final Random n;
     private final boolean legacy;
+    private final long socketSeed;
     private final boolean modern;
     /** 1.9+ without {@link #tickEnd}: a tick that moved nothing sends nothing. */
     private final boolean skips;
@@ -156,6 +157,8 @@ final class PacketFuzzer {
     private int upSize;
     private long upLast;
     private long stallUntil;
+    /** What the server's kernel knows of the line, or null: an unmodified client's only. */
+    private FuzzSocket socket;
     // Server packets on their way to the client.
     private final long[] downAt = new long[QUEUE];
     private final int[] downKind = new int[QUEUE];
@@ -496,6 +499,7 @@ final class PacketFuzzer {
         this.world.protocol = protocol;
         this.moveThreshold = Protocols.movementThresholdSquared(protocol);
         this.r = new Random(seed * 0x9E3779B97F4A7C15L + mode.ordinal());
+        this.socketSeed = seed;
         this.w = new Random(seed * 0xD1B54A32D192ED03L ^ mode.ordinal());
         this.digRandom = new Random(~seed * 0x9E3779B97F4A7C15L + mode.ordinal());
         this.keys = tickEnd && namedAfter == 0L && Protocols.playerInputPacketId(protocol) >= 0;
@@ -514,6 +518,7 @@ final class PacketFuzzer {
         downBase = (5 + r.nextInt(140)) * MS;
         upJitter = r.nextInt(25) * MS;
         downJitter = r.nextInt(25) * MS;
+        socket = mode == Mode.VANILLA ? new FuzzSocket(socketSeed, upBase, upJitter, downBase) : null;
         int fps = rough ? 5 + r.nextInt(16) : 30 + r.nextInt(211);
         long baseFrame = 1_000_000_000L / fps;
         long frame = baseFrame;
@@ -1175,6 +1180,9 @@ final class PacketFuzzer {
     private void transaction(long t) {
         sink.serverTransaction(t, 0, tx, false);
         down(t, D_TX, tx, 0, 0, 0, 0);
+        if (socket != null) {
+            socket.transactionSent(t, tx, downLast);
+        }
         tx = (short) (tx == -30_000 ? -1 : tx - 1);
     }
 
@@ -3275,6 +3283,9 @@ final class PacketFuzzer {
             stallUntil = arrive + (200 + r.nextInt(600)) * MS;
             condition(arrive, stallUntil, C_UP_STALL, (stallUntil - arrive) / MS);
         }
+        if (socket != null) {
+            socket.clientWrote(arrive, stallUntil);
+        }
         arrive = viaPair ? upLast + 1 : Math.max(arrive, stallUntil);
         viaPair = false;
         upLast = arrive;
@@ -3361,6 +3372,9 @@ final class PacketFuzzer {
         upWritten++;
         long t = Math.max(at, written);
         written = t;
+        if (socket != null) {
+            socket.until(t, sink);
+        }
         if (onModern && writeModern(k, t)) {
             return;
         }
@@ -3386,6 +3400,9 @@ final class PacketFuzzer {
                 count(k.b1 ? (k.b2 ? K_POS_LOOK : K_POS) : (k.b2 ? K_LOOK : K_FLYING));
                 break;
             case Pk.TX:
+                if (socket != null) {
+                    socket.transactionAnswered(t, (short) k.a);
+                }
                 sink.clientTransaction(t, k.b, (short) k.a, k.b1);
                 count(K_TX);
                 break;

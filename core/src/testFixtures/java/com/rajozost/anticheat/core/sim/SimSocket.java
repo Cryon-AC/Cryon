@@ -33,6 +33,8 @@ public final class SimSocket {
     /** Other players' lost segments per second: the kernel has one count for the whole server. */
     public double othersLost;
     public int peer = ConnectionEvents.PEER_PLAYER;
+    /** Another machine acknowledges for the player's, this much nearer: only its round trip shows it. */
+    public double nearerMs;
 
     private static final long MS = 1_000_000L;
     private static final long CALM_EVERY_MS = 1_000;
@@ -57,6 +59,9 @@ public final class SimSocket {
     /** Client segments that reach the server while one before them is missing. */
     private final PriorityQueue<Long> waiting = new PriorityQueue<>();
     private long missingUntil = -1;
+    /** When the last segment that was not lost reaches the server, and those the client only writes later: {when, that}. */
+    private long lineLast = -1;
+    private final ArrayDeque<long[]> later = new ArrayDeque<>();
     private long lost;
     // The sampler.
     private long seenLost = -1;
@@ -98,25 +103,32 @@ public final class SimSocket {
         unacknowledged = 0;
         ackDue = Long.MAX_VALUE;
         if (random.nextDouble() >= up.loss) {
-            acks.add(new long[]{lineOpen + Math.round(up.baseMs + random.nextDouble() * up.jitterMs), received});
+            while (!later.isEmpty() && later.peek()[0] <= t) {
+                lineLast = Math.max(lineLast, later.poll()[1]);
+            }
+            // A line's jitter is its queues: an acknowledgement does not overtake what was written before it.
+            lineLast = Math.max(lineLast, lineOpen + Math.round(up.baseMs + random.nextDouble() * up.jitterMs));
+            acks.add(new long[]{lineLast, received});
         }
     }
 
     /**
-     * The client wrote a segment that would reach the server at {@code arrival} if it had not to wait for another;
-     * {@code gone}: it was lost and comes at {@code arrival} at last.
+     * The client writes a segment at {@code t} that would reach the server at {@code arrival} if it had not to wait for
+     * another; {@code gone}: it was lost and comes at {@code arrival} at last.
      */
-    void clientWrote(long arrival, boolean gone) {
+    void clientWrote(long t, long arrival, boolean gone) {
         if (gone) {
             missingUntil = Math.max(missingUntil, arrival);
             return;
         }
-        if (arrival < missingUntil) {
-            waiting.add(arrival);
+        long at = Math.max(arrival, later.isEmpty() ? lineLast : later.peekLast()[1]);
+        later.add(new long[]{t, at});
+        if (at < missingUntil) {
+            waiting.add(at);
         }
         unacknowledged = 0;
         ackDue = Long.MAX_VALUE;
-        acks.add(new long[]{arrival, received});
+        acks.add(new long[]{at, received});
     }
 
     /** A client segment reached the server while one before it is missing ({@link NetworkSimulation.Link#tcp}). */
@@ -180,7 +192,7 @@ public final class SimSocket {
 
     /** What {@code KernelRto} reads from the retransmission timeout: an upper bound, in microseconds. */
     private int rttMicros() {
-        return roundTrip < 0 ? -1 : (int) (1_000 * (roundTrip + Math.max(0.0D, 4 * varies - 200)));
+        return roundTrip < 0 ? -1 : (int) (1_000 * Math.max(0.0D, roundTrip + Math.max(0.0D, 4 * varies - 200) - nearerMs));
     }
 
     private void readLoss(long t) {

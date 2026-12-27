@@ -796,7 +796,7 @@ public final class NetworkSimulation {
     private long upArrival(long t) {
         long arrival = release(upBursts, t) + delay(cfg.up, false, t) + proxyMs();
         if (cfg.socket != null && !gathered) {
-            cfg.socket.clientWrote(arrival, upLosses > 0);
+            cfg.socket.clientWrote(t, arrival, upLosses > 0);
         }
         arrival = Math.max(arrival, upLast);
         upLast = arrival;
@@ -841,7 +841,7 @@ public final class NetworkSimulation {
         long t = cfg.v17 ? gather(written) : written;
         long arrival = cfg.up.tcp ? tcpArrival(upQueue, cfg.up, t) : upArrival(t);
         if (cfg.socket != null && cfg.up.tcp && arrival != LOST) {
-            cfg.socket.clientWrote(arrival, false);
+            cfg.socket.clientWrote(t, arrival, false);
         }
         upQueue.add(new long[]{arrival, kind, id, t, 0});
     }

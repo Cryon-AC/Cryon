@@ -14,8 +14,9 @@ final class BlinkStall {
     int answers;
     /** Of them, those that sit where a client that handled the transaction on time puts them, ... */
     int onTime;
-    /** ... and that were sent before the proof. */
+    /** ... and that were sent before the proof, or before what the client's machine is known to have. */
     int proven;
+    int provenByMachine;
     long floor;
     boolean floorKnown;
     /** What a lost packet costs ({@link LagLine#resendMost}): the floor, or the player's part of it behind a proxy. */
@@ -24,13 +25,16 @@ final class BlinkStall {
     boolean resendLow;
     /** When the last answered packet that proved the silence was sent (see BlinkB), or -1. */
     long proofSent;
+    /** When the newest transaction was sent that the client's machine acknowledged in the silence (BlinkH), or -1. */
+    long machineSent;
     /** The game answered a transaction sent a tick or more into the stall before the burst: it was not held back. */
     boolean gameAnswered;
     /** How long the server itself stood still in the stall: the client's ticks waited unread on the server. */
     long paused;
 
     /** {@code line}: {@link LagLine#onFloor} has read {@code floor}. */
-    void begin(LagLine line, long end, long floor, long proofSent, boolean gameAnswered) {
+    void begin(LagLine line, long end, long floor, long proofSent, long machineSent,
+            boolean gameAnswered) {
         this.start = line.lastFlying;
         this.end = end;
         this.floor = Math.max(0L, floor);
@@ -38,11 +42,13 @@ final class BlinkStall {
         this.resend = Math.max(0L, line.resendMost);
         this.resendLow = line.judged();
         this.proofSent = proofSent;
+        this.machineSent = machineSent;
         this.gameAnswered = gameAnswered;
         ticks = 1;
         answers = 0;
         onTime = 0;
         proven = 0;
+        provenByMachine = 0;
     }
 
     long length() {
