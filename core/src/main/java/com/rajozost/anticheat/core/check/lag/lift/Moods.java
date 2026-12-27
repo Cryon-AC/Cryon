@@ -17,6 +17,8 @@ final class Moods {
     /** How often a line is slower by itself before anything is known, and what that weighs: as in one of five. */
     static final double USUAL = 0.2D;
     private static final double KNOWN = 5.0D;
+    /** Few lines move as a whole: one of ten times before anything is known. */
+    private static final double MOVED_BEFORE = 0.1D * KNOWN;
     /** Fewer keep-alives may be of a fight without a hit for a while, and held. */
     private static final int LONG = 30;
     /** The last hundred or so count. */
@@ -31,12 +33,14 @@ final class Moods {
     private final double[][] stretches = new double[STRETCHES][Samples.BANDS];
     private int count;
     private final Share slowStretches = new Share();
+    private final Share movedStretches = new Share();
 
     /** Where the last two calm plays stood, the older one first. */
     private final double[][] calms = new double[2][Samples.BANDS];
     private final double[] calmErrorSq = new double[2];
     private int calmsSeen;
     private final Share slowCalms = new Share();
+    private final Share movedCalms = new Share();
     private double swungSq;
 
     /** {@code scratch}: as in {@link Samples}. */
@@ -58,8 +62,10 @@ final class Moods {
         int n = Math.min(count, STRETCHES);
         // One alone is all of it.
         for (int i = 0; i < n && n > 1; i++) {
-            slowStretches.add(Math.max(stretches[i][Samples.FAST] - calm.ms[Samples.FAST],
-                    stretches[i][Samples.MIDDLE] - calm.ms[Samples.MIDDLE]), 1.0D);
+            double fast = stretches[i][Samples.FAST] - calm.ms[Samples.FAST];
+            double middle = stretches[i][Samples.MIDDLE] - calm.ms[Samples.MIDDLE];
+            slowStretches.add(Math.max(fast, middle), 1.0D);
+            movedStretches.add(Math.min(fast, middle), 1.0D);
         }
         count = 0;
         stretch.clear();
@@ -82,6 +88,7 @@ final class Moods {
         double weight = LiftEvidence.weight(calmErrorSq[1]
                 + (calmErrorSq[0] + calm.errorSq[Samples.MIDDLE]) / 4.0D);
         slowCalms.add(Math.max(fast, middle), weight);
+        movedCalms.add(Math.min(fast, middle), 1.0D);
         double swing = LiftEvidence.capped(middle);
         swungSq = swungSq * MEMORY + (Math.abs(swing) >= SWING ? weight * swing * swing : 0.0D);
     }
@@ -100,9 +107,23 @@ final class Moods {
         return level;
     }
 
-    /** How often the line was slower by that much. At the first level a few values stray as far by themselves. */
+    /** How often the line was slower by that much. At the first level a few values stray as far by themselves as well. */
     double share(int level) {
-        return level == 0 ? USUAL : Math.max(slowStretches.of(level), slowCalms.of(level));
+        return level == 0 ? Math.max(USUAL, share(1)) : Math.max(slowStretches.of(level), slowCalms.of(level));
+    }
+
+    /**
+     * How often the whole line was slower by that much, its fastest packets too: at most half of the time. One that is slow
+     * for longer than a calm play shows it only from one to the next, and those are few, so they count alone as well.
+     *
+     * <p>The calm play shows about half of what the line does to a fight: a stretch is part of what it is held against, and
+     * a fight is shorter than the calm play around it. So the level below counts.
+     */
+    double moved(int above) {
+        int level = above - 1;
+        double both = (movedStretches.slower[level] + movedCalms.slower[level] + MOVED_BEFORE)
+                / (movedStretches.weights + movedCalms.weights + KNOWN);
+        return Math.min(0.5D, Math.max(both, movedCalms.slower[level] / (movedCalms.weights + 1.0D)));
     }
 
     /** How many of the values were at least {@link #SLOWER}. */

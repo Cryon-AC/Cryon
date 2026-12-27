@@ -45,7 +45,28 @@ What keeps the errors right:
   and then without any fight needs more fights to fail. Calm play only measures the line and never fails by itself, and
   a line that swings does not hide a hold smaller than its swings.
 - One fight weighs at most a little more than another, no lift counts for more than 60 ms, and more of the fights must be
-  later than the line's own moods explain (four of four, 8 of 12, 12 of 24 on a quiet line).
+  later than the line's own moods explain (5 of 5, 9 of 12, 13 of 24 on a quiet line). That holds back a line with a download half
+  of the time, which the first fights show no other way.
+- A fight has at least 30 keep-alives (7.5 s), longer than the 5 s by which the calm play shows the line. The next chunk of
+  a stream makes all of a shorter one slower, and never all of a calm play. Short fights are taken together, for up to
+  three minutes, until there are enough.
+
+## Each fight by itself
+
+A mean over all fights says little about a hold that is on in some of them only, and a cheater can pull it down with
+fights that are earlier than a calm play it holds. So the fights with calm play around them are judged one by one as
+well (`FightOdds`): was this one later by 8, 16 or 32 ms, and how often is the line that by itself?
+
+- Later means both the fastest and the middle packets. A hold moves the whole fight; Wi-Fi bursts, lost packets and
+  streams move the middle and leave the fastest where they were.
+- How often the line does it is counted in the calm play (`Moods.moved`), in stretches of 5 s and from one calm play to the
+  next, for a line that changes more slowly than that. Both show about half of what a fight gets: a stretch is part of the
+  calm play it is held against, and a fight is shorter than the calm play around it. So a fight that is later by 32 ms is
+  held against calm play that is later by 16. In 720 simulated hours on 60 kinds of line, honest fights were never later
+  more often than the calm play was, and on most lines not once in 1,250 fights.
+- Each fight makes a hold that is on in all, half or a quarter of the fights so many times as likely or unlikely. The
+  logarithms are added up and never go below 0, so honest fights first are no credit. It fails at one in ten million
+  for each of the nine that are looked at.
 
 ## What it remembers
 
@@ -56,6 +77,6 @@ What keeps the errors right:
 | Every fight | the last hundred or so count. Each time the evidence starts again is one more chance for the moods, so it then takes a little more |
 
 `FightHistoryTest` holds it to that: a cheat turned off, on after 10 and 40 honest minutes, and on and off again; a new
-world for every fight; and a line whose ping steps at any time.
+world for every fight; a line whose ping steps at any time; and short fights on a line with a stream.
 
 The smaller a hold is, the more fights it takes. Requires more testing.
