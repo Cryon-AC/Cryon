@@ -120,8 +120,17 @@ final class TickQueue {
     final int[] ghosts = new int[MAX_QUEUED];
     /** Ticks written so far (the index the next one gets). */
     long written;
+    /**
+     * The index of the next tick to load. Only the main thread moves it, so {@code read - 1} is the tick it is judging
+     * for as long as it does, however many arrive meanwhile.
+     */
     long read;
     /** {@link #ghosts}: the ticks that may have been skipped, and these flags. */
     static final int GHOST_SNEAK_EITHER = 1 << 8;
     static final int GHOST_SPRINT_EITHER = 1 << 9;
+
+    /** Under the lock: no room but the place of the tick being judged, which is still read. */
+    boolean full() {
+        return written - read >= MAX_QUEUED - 1;
+    }
 }

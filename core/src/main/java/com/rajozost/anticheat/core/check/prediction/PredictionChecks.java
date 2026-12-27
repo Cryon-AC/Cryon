@@ -75,6 +75,8 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     /** The client's version changed since the last tick given to the predictor. */
     private boolean renamed;
     private long lastLostTeleports;
+    /** Flags the next queued tick takes over from those that found the queue full. */
+    private int lost;
 
     // ---- parts ------------------------------------------------------------------------------------------------------
     private final GivenState given = new GivenState();
@@ -426,14 +428,14 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
         synchronized (ring.lock) {
-            if (ring.written - ring.read == TickQueue.MAX_QUEUED) {
-                // The main thread fell behind: the oldest tick is lost, and the prediction starts over at the next one,
-                // which takes over what the lost one was to reset.
-                int lost = ring.flags[(int) (ring.read % TickQueue.MAX_QUEUED)];
-                ring.read++;
-                ring.flags[(int) (ring.read % TickQueue.MAX_QUEUED)] |= TickQueue.UNKNOWN
-                        | lost & (TickQueue.FORGET | TickQueue.NAMED);
+            if (ring.full()) {
+                // The main thread fell behind: this tick is lost, and the prediction starts over at the next one that
+                // finds room, which takes over what this one was to reset.
+                lost |= TickQueue.UNKNOWN | flags & (TickQueue.FORGET | TickQueue.NAMED);
+                return;
             }
+            flags |= lost;
+            lost = 0;
             int i = (int) (ring.written % TickQueue.MAX_QUEUED);
             ring.flags[i] = flags;
             // The context counts the velocities from the join, this check from where it was registered.

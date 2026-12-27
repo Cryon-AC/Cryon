@@ -136,8 +136,10 @@ class LateVersionTicksTest {
     void beforeAHangOfTheServer(boolean knockback) {
         cheat(4, knockback);
         checks.drain(FLOOR);
+        ticks(TickQueue.MAX_QUEUED);
         named();
-        ticks(TickQueue.MAX_QUEUED + 1);
+        ticks(1);
+        checks.drain(FLOOR);
         failsOnceMore(knockback, "hang");
     }
 }
