@@ -25,19 +25,14 @@ final class Samples {
     private final float[] sorted;
     private int added;
 
-    Samples(int capacity) {
+    /** {@code scratch}: at least as long, and only used in {@link #measure}, so others may share it. */
+    Samples(int capacity, float[] scratch) {
         values = new float[capacity];
-        sorted = new float[capacity];
+        sorted = scratch;
     }
 
     void add(float ms) {
         values[added++ % values.length] = ms;
-    }
-
-    void addAll(Samples other) {
-        for (int i = 0; i < other.size(); i++) {
-            add(other.values[i]);
-        }
     }
 
     int size() {

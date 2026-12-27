@@ -27,9 +27,10 @@ final class FightLift {
     final double[] lift = new double[Samples.BANDS];
     final double[] errorSq = new double[Samples.BANDS];
 
-    FightLift(int calmCapacity, int fightCapacity, double alike, int minCalm, int minFight) {
-        this.calm = new Samples(calmCapacity);
-        this.fight = new Samples(fightCapacity);
+    /** {@code scratch}: as in {@link Samples}. */
+    FightLift(int calmCapacity, int fightCapacity, double alike, int minCalm, int minFight, float[] scratch) {
+        this.calm = new Samples(calmCapacity, scratch);
+        this.fight = new Samples(fightCapacity, scratch);
         this.alike = alike;
         this.minCalm = minCalm;
         this.minFight = minFight;
