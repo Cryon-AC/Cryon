@@ -42,6 +42,7 @@ What keeps the errors right:
   around them. No hold does that, so they set the least error.
 - One fight weighs at most a little more than another, no lift counts for more than 60 ms, and at least four of four
   fights (8 of 12, 12 of 24) must have one of their own.
-- The last hundred fights or so count.
+- The last hundred fights or so count, and only until they fail: the next failure takes new fights. A player that turns the
+  cheat off is not reported for it again, and neither is one that failed by chance.
 
 The smaller a hold is, the more fights it takes. Requires more testing.

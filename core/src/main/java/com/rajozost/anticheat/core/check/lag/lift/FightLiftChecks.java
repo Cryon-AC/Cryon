@@ -227,7 +227,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         }
     }
 
-    /** True if the evidence is enough: everything further then fails, for it is new evidence. */
+    /** True if the evidence is enough. It is reported once: a player that stopped must not fail for it again. */
     private boolean judge(PlayerContext player, LiftEvidence evidence, double honest, boolean own, String what,
                           String where) {
         SubCheck check = own ? fakeLag : backtrack;
@@ -240,7 +240,16 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         check.failWeighted(player, check.settings().threshold, evidence.mean(), String.format(
                 "%s %.1fms later " + where + " (error %.1fms, %.0f sigma above %.0fms)", what, evidence.mean(),
                 evidence.fights(), evidence.error(), sigmas, limit));
+        startOver();
         return true;
+    }
+
+    private void startOver() {
+        fast.clear();
+        middle.clear();
+        after.clear();
+        before.clear();
+        during.clear();
     }
 
     /** What the fights have shown so far, for tests and diagnostics. */

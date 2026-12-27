@@ -1336,7 +1336,7 @@ Backtrack of 100-200 ms and holds of 200 ms on hits (`KernelLagSimulationTest`).
 BlinkD-F then need equal lengths, 2 s or two stalls of over half a second. A blink of 250-600 ms failed nothing.
 
 **The proof.** The client's machine still acknowledges what arrives, on the same line and in the same order as the ticks. If
-it acknowledged a transaction written 40 ms+ into the silence, the line was open, and the ticks that belong before it had
+it acknowledged a transaction written 150 ms+ into the silence, the line was open, and the ticks that belong before it had
 not been sent. A lost packet of the client's own also lets acknowledgements through, so the kernel must also say that no
 packet waited behind a lost one from the start of the silence to its burst (`SocketAcks.inOrder`).
 

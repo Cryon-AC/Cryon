@@ -21,6 +21,13 @@ final class BandEvidence {
         this.band = band;
     }
 
+    void clear() {
+        keepAlives.clear();
+        answers.clear();
+        own.clear();
+        framed.clear();
+    }
+
     void addKeepAlives(FightLift fight) {
         keepAlives.add(fight.lift[band], fight.errorSq[band]);
     }

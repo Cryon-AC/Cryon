@@ -58,6 +58,16 @@ final class LiftEvidence {
         loweredSq = loweredSq * MEMORY + (ms < 0.0D ? weight * ms * ms : 0.0D);
     }
 
+    void clear() {
+        weights = 0.0D;
+        weightsSq = 0.0D;
+        lifts = 0.0D;
+        liftsSq = 0.0D;
+        errors = 0.0D;
+        raised = 0.0D;
+        loweredSq = 0.0D;
+    }
+
     /** How many fights of equal weight say as much. */
     double fights() {
         return weights == 0.0D ? 0.0D : weights * weights / weightsSq;

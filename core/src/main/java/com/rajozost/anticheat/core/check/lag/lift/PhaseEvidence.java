@@ -18,6 +18,12 @@ final class PhaseEvidence {
         this.phase = phase;
     }
 
+    void clear() {
+        keepAlives.clear();
+        answers.clear();
+        ticks.clear();
+    }
+
     /** True if the block says something new. */
     boolean add(HitPhases block) {
         double tickErrorSq = block.errorSq[HitPhases.TICKS][phase];

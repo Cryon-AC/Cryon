@@ -33,6 +33,8 @@ final class SocketSampler implements Runnable {
     /** An answer later than this is looked for once a second only: that connection is dead, or as good as. */
     private static final long GIVE_UP_NANOS = 10_000L * MS;
     private static final int REST = 25;
+    /** Looks that failed one after the other before it gives up: one may be a player that left in the middle of it. */
+    static final int MAX_FAILURES = 20;
     private static final String RTO_MIN_FILE = "/proc/sys/net/ipv4/tcp_rto_min_us";
 
     private final SessionRegistry sessions;
@@ -51,7 +53,7 @@ final class SocketSampler implements Runnable {
     private long nextTable = System.nanoTime();
     private long nextLoss = nextTable;
 
-    private SocketSampler(SessionRegistry sessions, Logger log, TcpTable table, SocketLoss loss, long rtoMinNanos) {
+    SocketSampler(SessionRegistry sessions, Logger log, TcpTable table, SocketLoss loss, long rtoMinNanos) {
         this.sessions = sessions;
         this.log = log;
         this.table = table;
@@ -107,18 +109,36 @@ final class SocketSampler implements Runnable {
     @Override
     public void run() {
         try {
-            while (!stopped) {
-                LockSupport.parkNanos(pass() ? PASS_NANOS : IDLE_NANOS);
-            }
-        } catch (IOException | RuntimeException e) {
-            log.warning("The kernel's TCP data cannot be read (" + e + "): BacktrackH, BlinkG/H and PingSpoofC/D do not judge"
-                    + " until the next restart");
+            look(this::pass);
         } finally {
             close();
         }
     }
 
     /** One look at every connection; false if there is none. */
+    interface Look {
+        boolean pass() throws IOException;
+    }
+
+    /** Until {@link #stop}, or {@link #MAX_FAILURES} looks have failed in a row. */
+    void look(Look look) {
+        int failures = 0;
+        while (!stopped) {
+            boolean any = false;
+            try {
+                any = look.pass();
+                failures = 0;
+            } catch (IOException | RuntimeException e) {
+                if (++failures == MAX_FAILURES) {
+                    log.warning("The kernel's TCP data cannot be read (" + e + "): BacktrackH, BlinkG/H and PingSpoofC/D"
+                            + " do not judge until the next restart");
+                    return;
+                }
+            }
+            LockSupport.parkNanos(any ? PASS_NANOS : IDLE_NANOS);
+        }
+    }
+
     private boolean pass() throws IOException {
         long now = System.nanoTime();
         if (loss != null && now - nextLoss >= 0L) {
