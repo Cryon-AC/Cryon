@@ -33,6 +33,7 @@ public final class SocketAcks {
     private long readNanos = Stamps.NEVER;
     private long inOrderSince = Long.MAX_VALUE;
     private long rttNanos = -1L;
+    private boolean allAcknowledged;
     /** The last bound that was read. */
     private long roundTrip = -1L;
     private final TickDue ticks = new TickDue();
@@ -40,11 +41,12 @@ public final class SocketAcks {
 
     /** See {@link ConnectionEvents#socketSample}. */
     public void onSample(LatencyTracker latency, long readNanos, int peer, long writtenNanos, long inOrderSince,
-                         int rttMicros) {
+                         int rttMicros, int queuedBytes) {
         this.peer = peer;
         this.readNanos = readNanos;
         this.inOrderSince = inOrderSince;
         rttNanos = rttMicros < 0 ? -1L : rttMicros * 1_000L;
+        allAcknowledged = queuedBytes == 0;
         roundTrip = rttMicros < 0 ? roundTrip : rttNanos;
         if (peer != ConnectionEvents.PEER_PLAYER || writtenNanos == Stamps.NEVER) {
             return;
@@ -114,6 +116,11 @@ public final class SocketAcks {
     /** The samples are about the player's own machine. */
     public boolean ofPlayer() {
         return peer == ConnectionEvents.PEER_PLAYER;
+    }
+
+    /** When the last sample was read, nothing the server had written was left unacknowledged. */
+    public boolean allAcknowledged() {
+        return allAcknowledged;
     }
 
     /** When the last sample was read, or {@link Stamps#NEVER}. */

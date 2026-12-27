@@ -10,6 +10,7 @@ servers.
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 50 bots, 60 s
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=blinkin -Dlive.java=...       # BlinkG with the kernel's TCP data
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=vialag -Dlive.java17=...      # 1.12.2-1.21.4 bots, lag, setbacks on
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=api -Dlive.java=...           # the API for other plugins
@@ -201,6 +202,12 @@ Also fails when a bot and the server end more than 0.05 apart (`APART`), when no
 teleport reaches the bot with motion or a half relative look (`ModernBot.position21`). Report:
 `live-vialag-report.md`. Three full runs (2026-12-22): every cheat caught and set back on every release, no legit bot set
 back.
+
+## Blink In (`LiveBlinkInTest`, #241)
+
+`-Dlive.scenario=blinkin`: the only scenario with `local-network-test: true`, so the plugin reads the bots' own TCP connections.
+A bot that handles nothing the server sends for 1.2 s of every 4 s fails BlinkG in nearly every hold; a walker at 60 fps and
+one at 12 fps never do.
 
 ## Human-like legit bots, synthetic legit corpus (`LiveHumansTest`, #275)
 

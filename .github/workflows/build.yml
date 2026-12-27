@@ -258,6 +258,11 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=lag -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Live-test af Blink In (hvad botternes maskine har kvitteret for)
+        if: ${{ !cancelled() }}
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=blinkin -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Menneskelige bots (syntetisk legit-corpus, 20 bots, 120 s, direkte og 60-300 ms)
         if: always()
         env:

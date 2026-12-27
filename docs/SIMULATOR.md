@@ -113,6 +113,10 @@ pattern of their own yet):
   still hit (the ack-only Backtrack/Reach design).
 - `NetworkSimulation.Config.twinTarget`: a second player stands and moves exactly where the target does, and every
   other attack names it (two opponents hit in turn, for BacktrackF's per-target move chain).
+- `NetworkSimulation.Config.socket` (`SimSocket`): the connection under the session as the server's kernel knows it, read
+  and reported as the plugin does (`ConnectionEvents.socketSample`): which transactions the client's machine has
+  acknowledged, whether a segment of the client's had to wait, and Linux's bound of the round trip. `acksPass` is the
+  worst line for BlinkG: every packet acknowledged at once, past anything that waits on the way up.
 - `NetworkSimulation.Config.blinkHoldsIncoming`: a Blink holds the server's packets too (Slinky Both, a lag switch);
   `blinkInFights` starts one only while fighting, `cheatMinMs` draws each one's length, and `blinkMixMs` makes two of
   three that much shorter.

@@ -35,7 +35,7 @@ import java.util.concurrent.locks.LockSupport;
  *
  * <p>A {@link Script} drives it once per tick through the public input fields: keys, a turn, clicks. Cheat scripts
  * change what the client does through the cheat fields ({@link #timerSpeed}, {@link #entityReach},
- * {@link #ignoreVelocity}, {@link #noSlow}, {@link #holdOutgoing}) or send packets by hand.
+ * {@link #ignoreVelocity}, {@link #noSlow}, {@link #holdOutgoing}, {@link #holdInbound}) or send packets by hand.
  */
 public class Bot {
 
@@ -289,6 +289,8 @@ public class Bot {
     public long transactionDelayNanos;
     /** Delayed transaction answers: {due nanos, window, action}, oldest first. Bot thread only. */
     private final java.util.ArrayDeque<long[]> delayedTransactions = new java.util.ArrayDeque<>();
+    /** Frames handle nothing the server sent while this is on (Blink In); the ticks go on. */
+    public boolean holdInbound;
     /** Hold every outgoing packet (Blink) until {@link #releaseHeld}. */
     private boolean holdOutgoing;
     private final List<Object[]> held = new ArrayList<>();
@@ -508,6 +510,9 @@ public class Bot {
      * it is handled too, in a frame whose due ticks are already counted.
      */
     private void processInbox() {
+        if (holdInbound) {
+            return;
+        }
         int left = drainsArrivals() ? Integer.MAX_VALUE : inbox.size();
         ArrayList<Object[]> read;
         while (left-- > 0 && (read = inbox.poll()) != null) {

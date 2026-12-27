@@ -3,7 +3,9 @@ package com.rajozost.anticheat.core.check.lag;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.util.Stamps;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -594,41 +596,80 @@ class LagChecksTest {
 
     // ---- BlinkG ----------------------------------------------------------------------------------------------------
 
+    /** Where the server's packets wait. */
+    private enum Held {
+        /** On the way: they have not reached the client's machine, which acknowledges nothing. */
+        NETWORK,
+        /** The same, and the client's own packets wait as well. */
+        BOTH_WAYS,
+        /** In the client, after its machine acknowledged them (Blink In). */
+        CLIENT,
+        /** In a game that is frozen and does not tick either. */
+        FROZEN
+    }
+
+    /** What the server can tell of the client's machine ({@link ConnectionEvents#socketSample}). */
+    private enum Kernel {
+        /** Only that it has acknowledged everything, which the server's writes every tick allow on a short line. */
+        EMPTY,
+        /** Which transactions it has acknowledged, and the kernel's round trip. */
+        BYTES,
+        /** The same from a relay 10 ms (round trip) away, which acknowledges for the client. */
+        RELAY,
+        /** From one 40 ms away: something is always on its way there. */
+        FAR_RELAY
+    }
+
+    private CheckConfig config = CheckConfig.defaults();
+
     /**
-     * Ticks and transactions every 50 ms at {@code ping} ms each way; the answers to transactions that reach the client
-     * in [{@code holdFrom}, {@code holdTo}) wait until {@code holdTo}; ticks stop in that window if {@code frozen}. The
-     * server reads its socket every 100 ms and finds everything acknowledged whenever {@code kernelAcks}: a client that
-     * holds what it received (Blink In) has acknowledged it.
+     * Ticks and transactions every 50 ms at {@code ping} ms each way; what reaches the client in [{@code from},
+     * {@code to}) waits until {@code to}.
      */
-    private static LagChecks inbound(long ping, long holdFrom, long holdTo, boolean frozen, boolean kernelAcks) {
-        return inbound(ping, new long[][]{{holdFrom, holdTo}}, frozen, kernelAcks, new ArrayList<>());
+    private LagChecks inbound(long ping, long from, long to, Held held, Kernel kernel) {
+        return inbound(ping, new long[][]{{from, to}}, held, kernel, new ArrayList<>());
     }
 
     /** The same with several holds; {@code refused} takes the ticks (ms) in which a hit would be refused. */
-    private static LagChecks inbound(long ping, long[][] holds, boolean frozen, boolean kernelAcks,
-                                     List<Long> refused) {
-        List<long[]> events = new ArrayList<>(); // {ms, kind (0 tick, 1 server tx, 2 answer, 3 sample), id}
-        short id = -1;
+    private LagChecks inbound(long ping, long[][] holds, Held held, Kernel kernel, List<Long> refused) {
+        List<long[]> events = new ArrayList<>();
+        List<Long> came = new ArrayList<>();
         for (long t = 0; t < 20_000; t += 50) {
             boolean ticks = true;
+            long ticked = t + 25;
             long handled = t + ping;
             for (long[] hold : holds) {
-                ticks &= !frozen || t < hold[0] || t >= hold[1];
+                ticks &= held != Held.FROZEN || t < hold[0] || t >= hold[1];
+                ticked = held == Held.BOTH_WAYS && ticked >= hold[0] && ticked < hold[1] ? hold[1] : ticked;
                 handled = t + ping >= hold[0] && t + ping < hold[1] ? hold[1] : handled;
             }
             if (ticks) {
-                events.add(new long[]{t + 25 + ping, 0, 0});
+                events.add(new long[]{ticked + ping, 0, 0});
             }
-            events.add(new long[]{t, 1, id});
-            events.add(new long[]{handled + ping, 2, id});
-            id--;
+            came.add(held == Held.NETWORK || held == Held.BOTH_WAYS ? handled : t + ping);
+            events.add(new long[]{handled + ping, 2, -came.size()});
         }
-        for (long t = 50; kernelAcks && t < 20_000; t += 100) {
-            events.add(new long[]{t, 3, 0});
+        return play(events, came, ping, kernel, refused);
+    }
+
+    /**
+     * {@code events}: {ms, kind (0 tick, 2 answer), id}, as the server reads them. A transaction every 50 ms, which
+     * {@code came} to the client's machine at these times. The kernel is asked every 100 ms, just after a line of 4 ms has
+     * brought a tick's acknowledgement.
+     */
+    private LagChecks play(List<long[]> events, List<Long> came, long ping, Kernel kernel, List<Long> refused) {
+        for (int n = 0; n < came.size(); n++) {
+            events.add(new long[]{n * 50L, 1, -1 - n});
+        }
+        for (long t = 10; t < came.size() * 50L; t += 100) {
+            long asked = t;
+            events.add(new long[]{t, 3, kernel == Kernel.RELAY ? (t - 10) / 50 + 1
+                    : kernel == Kernel.FAR_RELAY ? (t + 10) / 50
+                    : came.stream().filter(c -> c + ping <= asked).count()});
         }
         events.sort(Comparator.<long[]>comparingLong(e -> e[0]).thenComparingLong(e -> e[1]));
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-        LagChecks checks = new LagChecks(CheckConfig::defaults, v -> { });
+        LagChecks checks = new LagChecks(() -> config, v -> { });
         ctx.addListeners(checks);
         for (long[] e : events) {
             long nanos = e[0] * MS;
@@ -642,7 +683,13 @@ class LagChecksTest {
             } else if (e[1] == 2) {
                 ctx.clientTransaction(nanos, 0, (short) e[2], true);
             } else {
-                ctx.socketSample(nanos, nanos, ConnectionEvents.PEER_PLAYER, nanos, 0L, -1, 0);
+                boolean everything = e[2] == ctx.latency().sentSequence();
+                if (kernel != Kernel.EMPTY || everything) {
+                    long written = e[2] == 0 ? Stamps.NEVER : (e[2] - 1) * 50 * MS;
+                    long roundTrip = kernel == Kernel.RELAY ? 10 : kernel == Kernel.FAR_RELAY ? 40 : 2 * ping;
+                    ctx.socketSample(nanos, nanos, ConnectionEvents.PEER_PLAYER, written, Long.MAX_VALUE,
+                            kernel == Kernel.EMPTY ? -1 : (int) roundTrip * 1_000, everything ? 0 : 60);
+                }
             }
         }
         return checks;
@@ -650,11 +697,13 @@ class LagChecksTest {
 
     @Test
     void serverPacketsHeldAfterTheClientAcknowledgedThemFailBlinkG() {
-        for (long ping : new long[]{4, 30}) {
-            for (long length : new long[]{900, 2_000, 9_000}) {
-                assertEquals(1, inbound(ping, 5_000, 5_000 + length, false, true).failures(CheckType.BLINK_G),
-                        "ping " + ping + " hold " + length);
+        for (long length : new long[]{900, 2_000, 9_000}) {
+            for (long ping : new long[]{4, 30, 60, 125}) {
+                assertEquals(1, inbound(ping, 5_000, 5_000 + length, Held.CLIENT, Kernel.BYTES)
+                        .failures(CheckType.BLINK_G), "ping " + ping + " hold " + length);
             }
+            assertEquals(1, inbound(4, 5_000, 5_000 + length, Held.CLIENT, Kernel.EMPTY).failures(CheckType.BLINK_G),
+                    "empty send queue, hold " + length);
         }
     }
 
@@ -662,37 +711,152 @@ class LagChecksTest {
     @Test
     void repeatedInboundHoldsAreConfirmedBlinkG() {
         long[][] holds = {{4_000, 5_500}, {8_000, 9_500}, {12_000, 13_500}, {16_000, 17_500}};
-        for (long ping : new long[]{4, 30}) {
-            LagChecks checks = inbound(ping, holds, false, true, new ArrayList<>());
+        for (long ping : new long[]{4, 30, 60, 125}) {
+            LagChecks checks = inbound(ping, holds, Held.CLIENT, Kernel.BYTES, new ArrayList<>());
             assertEquals(holds.length, checks.failures(CheckType.BLINK_G), "ping " + ping);
-            assertTrue(checks.violations(CheckType.BLINK_G) >= holds.length - 1,
-                    "ping " + ping + " confirmed " + checks.violations(CheckType.BLINK_G));
+            assertEquals(holds.length - 1, checks.violations(CheckType.BLINK_G), "ping " + ping + ", confirmed");
         }
     }
 
-    /** The hits BlinkG refuses: from its proof (500 ms past the floor, seen twice) until the client answers again. */
+    /** A 1.9+ player who stands still sends nothing for up to a second: that time does not count, the rest does. */
+    @Test
+    void aHoldInWhichThePlayerStandsStillFailsBlinkG() {
+        List<long[]> events = new ArrayList<>();
+        List<Long> came = new ArrayList<>();
+        for (long t = 0; t < 20_000; t += 50) {
+            came.add(t + 4);
+            // From 5, 10 and 15 s on: 1.7 s, the first second of it without a tick.
+            long start = Math.max(5_000, t / 5_000 * 5_000);
+            events.add(new long[]{(t + 4 >= start && t + 4 < start + 1_700 ? start + 1_700 : t + 4) + 4, 2, -came.size()});
+            if (t < start || t >= start + 1_000) {
+                events.add(new long[]{t + 25 + 4, 0, 0});
+            }
+        }
+        assertEquals(3, play(events, came, 4, Kernel.BYTES, new ArrayList<>()).failures(CheckType.BLINK_G));
+    }
+
+    /**
+     * A second without a tick, long before the hold: what the answers since then allow the ticks to be late is what they
+     * were late themselves, not a round trip.
+     */
+    @Test
+    void aPauseBeforeTheHoldDoesNotHideItBlinkG() {
+        List<long[]> events = new ArrayList<>();
+        List<Long> came = new ArrayList<>();
+        for (long t = 0; t < 20_000; t += 50) {
+            came.add(t + 125);
+            events.add(new long[]{(t + 125 >= 5_000 && t + 125 < 5_800 ? 5_800 : t + 125) + 125, 2, -came.size()});
+            if (t < 2_000 || t >= 3_000) {
+                events.add(new long[]{t + 25 + 125, 0, 0});
+            }
+        }
+        assertEquals(1, play(events, came, 125, Kernel.BYTES, new ArrayList<>()).failures(CheckType.BLINK_G));
+    }
+
+    @Test
+    void anOwnersMarginAllowsLongerHoldsBlinkG() {
+        config = config.with(CheckType.BLINK_G, new CheckSettings(true, true, 2.5D, 0.002D, 1_000.0D));
+        assertEquals(0, inbound(4, 5_000, 6_400, Held.CLIENT, Kernel.BYTES).failures(CheckType.BLINK_G));
+        assertEquals(1, inbound(4, 5_000, 6_700, Held.CLIENT, Kernel.BYTES).failures(CheckType.BLINK_G));
+    }
+
+    /** The hits BlinkG refuses: from its proof (over 500 ms of ticks after it) until the client answers again. */
     @Test
     void hitsAreRefusedFromTheProofToTheReleaseBlinkG() {
-        List<Long> refused = new ArrayList<>();
-        assertEquals(1, inbound(4, new long[][]{{5_000, 8_000}}, false, true, refused).failures(CheckType.BLINK_G));
-        assertTrue(refused.size() > 40, "refused in " + refused.size() + " ticks");
-        assertTrue(refused.get(0) >= 5_500 && refused.get(0) <= 5_800, "first refused at " + refused.get(0));
-        assertTrue(refused.get(refused.size() - 1) <= 8_004, "last refused at " + refused.get(refused.size() - 1));
-        refused.clear();
-        assertEquals(0, inbound(4, new long[][]{{5_000, 8_000}}, false, false, refused).failures(CheckType.BLINK_G));
-        assertTrue(refused.isEmpty(), "a network that lags refuses nothing: " + refused);
+        long[][] hold = {{5_000, 8_000}};
+        for (long ping : new long[]{4, 60}) {
+            List<Long> refused = new ArrayList<>();
+            assertEquals(1, inbound(ping, hold, Held.CLIENT, Kernel.BYTES, refused).failures(CheckType.BLINK_G));
+            assertTrue(refused.size() > 40, "refused in " + refused.size() + " ticks");
+            assertTrue(refused.get(0) >= 5_500 && refused.get(0) <= 5_800 + 2 * ping,
+                    "first refused at " + refused.get(0));
+            assertTrue(refused.get(refused.size() - 1) <= 8_000 + ping,
+                    "last refused at " + refused.get(refused.size() - 1));
+            refused.clear();
+            assertEquals(0, inbound(ping, hold, Held.NETWORK, Kernel.BYTES, refused).failures(CheckType.BLINK_G));
+            assertTrue(refused.isEmpty(), "a network that lags refuses nothing: " + refused);
+        }
     }
 
     @Test
     void downlinkLagFreezesAndShortHoldsAreNotBlinkG() {
-        // The network holding the server's packets: the client's kernel acknowledges nothing, no empty send queue.
-        assertEquals(0, inbound(4, 5_000, 8_000, false, false).failures(CheckType.BLINK_G));
-        // A frozen game handles nothing, ticks included.
-        assertEquals(0, inbound(4, 5_000, 8_000, true, true).failures(CheckType.BLINK_G));
-        // Under 500 ms beyond the floor.
-        assertEquals(0, inbound(4, 5_000, 5_450, false, true).failures(CheckType.BLINK_G));
-        // Above an 80 ms floor.
-        assertEquals(0, inbound(60, 5_000, 8_000, false, true).failures(CheckType.BLINK_G));
+        for (Kernel kernel : new Kernel[]{Kernel.EMPTY, Kernel.BYTES}) {
+            assertEquals(0, inbound(4, 5_000, 8_000, Held.NETWORK, kernel).failures(CheckType.BLINK_G));
+            assertEquals(0, inbound(4, 5_000, 8_000, Held.BOTH_WAYS, kernel).failures(CheckType.BLINK_G));
+            assertEquals(0, inbound(4, 5_000, 8_000, Held.FROZEN, kernel).failures(CheckType.BLINK_G));
+            // Under 500 ms beyond the floor.
+            assertEquals(0, inbound(4, 5_000, 5_450, Held.CLIENT, kernel).failures(CheckType.BLINK_G));
+        }
+        assertEquals(0, inbound(60, 5_000, 8_000, Held.NETWORK, Kernel.BYTES).failures(CheckType.BLINK_G));
+        // A floor above 400 ms: the client's own queue may never empty.
+        assertEquals(0, inbound(210, 5_000, 8_000, Held.CLIENT, Kernel.BYTES).failures(CheckType.BLINK_G));
+    }
+
+    /**
+     * The network behind a relay holds the server's packets, which the relay has acknowledged: far nearer than the game,
+     * or close to it, with the client's own packets waiting too (its ticks all come at once, before its first answer).
+     */
+    @Test
+    void aRelayThatAcknowledgesForTheClientProvesNothingBlinkG() {
+        assertEquals(0, inbound(60, 5_000, 8_000, Held.NETWORK, Kernel.RELAY).failures(CheckType.BLINK_G));
+        assertEquals(0, inbound(125, 5_000, 8_000, Held.NETWORK, Kernel.RELAY).failures(CheckType.BLINK_G));
+        assertEquals(0, inbound(4, 5_000, 8_000, Held.BOTH_WAYS, Kernel.RELAY).failures(CheckType.BLINK_G));
+        assertEquals(0, inbound(35, 5_000, 8_000, Held.NETWORK, Kernel.FAR_RELAY).failures(CheckType.BLINK_G));
+    }
+
+    /**
+     * A slow PC: every tick takes 50 or 90 ms, so a frame runs ten of them (the timer drops the rest) and lasts 500 or
+     * 900 ms. What comes meanwhile waits for the next frame. The client's uplink always has {@code queue} ms of an upload
+     * in it, which the acknowledgements pass.
+     */
+    @Test
+    void theSlowTicksOfOneFrameAreNotBlinkG() {
+        for (Kernel kernel : new Kernel[]{Kernel.EMPTY, Kernel.BYTES}) {
+            for (int tick : new int[]{50, 90}) {
+                for (int queue : new int[]{0, 70}) {
+                    List<long[]> events = new ArrayList<>();
+                    List<Long> came = new ArrayList<>();
+                    for (long t = 4; t < 20_000; t += 50) {
+                        came.add(t);
+                        long handled = t < 3_000 ? t : 3_000 + (t - 3_000 + 10 * tick - 1) / (10 * tick) * 10 * tick;
+                        events.add(new long[]{handled + queue + 4, 2, -came.size()});
+                    }
+                    for (long t = 0; t < 20_000; t += t < 3_000 ? 50 : tick) {
+                        events.add(new long[]{t + queue + 4, 0, 0});
+                    }
+                    assertEquals(0, play(events, came, 4, kernel, new ArrayList<>()).failures(CheckType.BLINK_G),
+                            kernel + ", ticks of " + tick + " ms, " + queue + " ms in the uplink");
+                }
+            }
+        }
+    }
+
+    /**
+     * The client's upload fills its line: ticks and answers wait 1.2 s in the queue, the bare acknowledgements do not
+     * (many routers send them first). What the network held on the way down is acknowledged as soon as it comes, and the
+     * ticks read until the answers get through are older.
+     */
+    @Test
+    void ticksThatWaitInTheUplinkAreNotBlinkG() {
+        for (Kernel kernel : new Kernel[]{Kernel.EMPTY, Kernel.BYTES}) {
+            for (long filling : new long[]{1, 500, 1_500}) {
+                List<long[]> events = new ArrayList<>();
+                List<Long> came = new ArrayList<>();
+                for (long t = 0; t < 20_000; t += 50) {
+                    came.add(t + 4 >= 8_000 && t + 4 < 9_000 ? 9_000 : t + 4);
+                    events.add(new long[]{uplink(came.get(came.size() - 1), filling), 2, -came.size()});
+                    events.add(new long[]{uplink(t + 25, filling), 0, 0});
+                }
+                assertEquals(0, play(events, came, 4, kernel, new ArrayList<>()).failures(CheckType.BLINK_G),
+                        kernel + ", filled in " + filling + " ms");
+            }
+        }
+    }
+
+    /** When a packet sent at {@code t} arrives: the queue fills from 6 s on and is empty again at 12 s. */
+    private static long uplink(long t, long filling) {
+        long waits = t < 6_000 || t >= 12_000 ? 0 : Math.min(1_200, (t - 6_000) * 1_200 / filling);
+        return Math.max(t + 4 + waits, t >= 12_000 && t < 13_200 ? 13_204 : 0);
     }
 
     @Test

@@ -22,7 +22,7 @@ class SocketAcksTest {
     }
 
     private void sample(long readMs, long writtenMs) {
-        acks.onSample(latency, readMs * MS, ConnectionEvents.PEER_PLAYER, writtenMs * MS, 0L, -1);
+        acks.onSample(latency, readMs * MS, ConnectionEvents.PEER_PLAYER, writtenMs * MS, 0L, -1, -1);
     }
 
     @Test
@@ -50,7 +50,7 @@ class SocketAcksTest {
         sent(3);
         sample(200, 50);
         assertFalse(acks.seesHolds(), "round trip not known");
-        acks.onSample(latency, 220 * MS, ConnectionEvents.PEER_PLAYER, 100 * MS, 0L, 30_000);
+        acks.onSample(latency, 220 * MS, ConnectionEvents.PEER_PLAYER, 100 * MS, 0L, 30_000, -1);
         assertTrue(acks.seesHolds());
         long legacy = acks.marginNanos();
         acks.onTick(61 * 50 * MS, true, false);
@@ -61,9 +61,9 @@ class SocketAcksTest {
     void samplesOfTheKindThatProveNothing() {
         sent(3);
         assertEquals(Stamps.NEVER, acks.receivedNanos(1), "no sample");
-        acks.onSample(latency, 200 * MS, ConnectionEvents.PEER_PROXY, 150 * MS, 0L, 9_000);
-        acks.onSample(latency, 210 * MS, ConnectionEvents.PEER_UNKNOWN, 150 * MS, 0L, 9_000);
-        acks.onSample(latency, 220 * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, 0L, 9_000);
+        acks.onSample(latency, 200 * MS, ConnectionEvents.PEER_PROXY, 150 * MS, 0L, 9_000, -1);
+        acks.onSample(latency, 210 * MS, ConnectionEvents.PEER_UNKNOWN, 150 * MS, 0L, 9_000, -1);
+        acks.onSample(latency, 220 * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, 0L, 9_000, -1);
         assertEquals(Stamps.NEVER, acks.receivedNanos(1));
         assertEquals(9_000_000L, acks.rttNanos());
         latency.onTransactionAck((short) -1, 230 * MS);
@@ -85,11 +85,11 @@ class SocketAcksTest {
     @Test
     void orderIsKnownOnlyFromTheLastLossToTheLastSample() {
         assertFalse(acks.inOrder(0L, 0L));
-        acks.onSample(latency, 500 * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, 200 * MS, -1);
+        acks.onSample(latency, 500 * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, 200 * MS, -1, -1);
         assertTrue(acks.inOrder(200 * MS, 500 * MS));
         assertFalse(acks.inOrder(199 * MS, 400 * MS), "a segment waited meanwhile");
         assertFalse(acks.inOrder(300 * MS, 501 * MS), "not read since");
-        acks.onSample(latency, 600 * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, Long.MAX_VALUE, -1);
+        acks.onSample(latency, 600 * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, Long.MAX_VALUE, -1, -1);
         assertFalse(acks.inOrder(-5L, 500 * MS), "the kernel does not count them");
     }
 

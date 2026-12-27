@@ -109,6 +109,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         stalls.onTick(player, nanos, floor);
         blinks.onTick(player, nanos, floor);
         overtaken.onTick(nanos);
+        unread.onTick(player, nanos, floor);
         if (line.lastFlying >= 0 && line.judged()) {
             long gap = nanos - line.lastFlying;
             accountTime(nanos, gap, player.skipsTicks());
@@ -139,7 +140,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
 
     @Override
     public void onSocketSample(PlayerContext player, long nanos) {
-        unread.onSample(player, player.socket().readNanos());
+        unread.onSample(player, nanos);
     }
 
     /**

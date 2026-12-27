@@ -70,6 +70,19 @@ public final class Cheats {
         };
     }
 
+    /** Blink In: handles nothing the server sends for {@code holdTicks}, then all of it, every {@code everyTicks}. */
+    public static Walker blinkIn(double x, double z, int holdTicks, int everyTicks) {
+        return new Walker(x, z, 8) {
+            private int t;
+
+            @Override
+            public void tick(Bot b) {
+                super.tick(b);
+                b.holdInbound = t++ % everyTicks >= everyTicks - holdTicks;
+            }
+        };
+    }
+
     /** Blink: holds every outgoing packet for {@code holdTicks}, then sends them at once, every {@code everyTicks}. */
     public static Walker blink(double x, double z, int holdTicks, int everyTicks) {
         return new Walker(x, z, 8) {

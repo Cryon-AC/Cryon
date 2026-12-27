@@ -175,8 +175,13 @@ final class BlinkSeries {
         return need;
     }
 
-    /** A failure of any Blink rule. */
+    /** A failure of any Blink rule, by the length of its stall. */
     void fail(PlayerContext player, SubCheck failed, long stalled, String detail) {
+        fail(player, failed, weight(stalled), stalled, detail);
+    }
+
+    /** The same with the rule's own weight. */
+    void fail(PlayerContext player, SubCheck failed, double weight, long stalled, String detail) {
         failed.judged++;
         failedSince = true;
         if (firstPair != null) {
@@ -185,7 +190,7 @@ final class BlinkSeries {
             }
             firstPair = null;
         }
-        failed.failWeighted(player, weight(stalled), stalled / 1e6, detail);
+        failed.failWeighted(player, weight, stalled / 1e6, detail);
     }
 
     private static double weight(long stalled) {

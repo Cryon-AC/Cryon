@@ -1253,19 +1253,29 @@ and keep-alives are held too (no TCP-order proof like BlinkB's).
 
 **The proof is one layer down.** When the network holds the server's packets, they have not reached the client's
 machine, which acknowledges nothing: the server's kernel keeps them in the socket's send queue. When Slinky holds them,
-the client's kernel received and acknowledged them at once; only the game sits on them. So the plugin reads from the
-kernel which transactions the client's machine has acknowledged ("The socket samples" in `pingspoof.md`; Linux). BlinkG
-fails when, at two such samples at least 150 ms apart, an acknowledged transaction is unanswered and:
+the client's kernel received and acknowledged them at once; only the game sits on them. The plugin reads from the kernel
+which transactions the client's machine has acknowledged ("The socket samples" in `pingspoof.md`; Linux), at any ping
+since 2026-12-26 (#241). Until then only an empty send queue counted, which a server that writes in every tick hardly ever
+has once a round trip is longer than the pauses between its packets.
 
-- it has been unanswered at least **500 ms beyond the floor** (so holds from ~0.8 s on),
-- the client's ticks are still coming (last one within 150 ms: a frozen game handles nothing, ticks included),
-- the floor is 80 ms or less.
+**The rule** (`UnreadPackets`). The 1.8.9 client handles every received packet at the start of each frame, before that
+frame's ticks, and one frame runs at most ten ticks. BlinkG fails when the client has played for more than **500 ms**
+(+ `margin`) since its machine was known to have the oldest unanswered transaction, by the ticks the server has read. Two
+things do not count as play, whichever is longer:
 
-The 1.8.9 client handles every received packet at the start of each frame, before that frame's ticks, so a received
-transaction cannot wait half a second while ticks keep coming. One failure per hold; weight by length as the other
-Blink checks. By default it only alerts and logs. `mitigate: true` drops the player's hits while a proven hold lasts (it
-aims at a world it stopped updating),
-and a confirmed violation cancels hits like the combat checks. No setback: Blink In does not move the player.
+- the time the newest tick may have waited on its way: bare acknowledgements overtake what an upload keeps in the
+  client's router, so ticks from before the transaction arrive after its acknowledgement. A tick is at most as late as the
+  one before it plus the time since less its own 50 ms, and no later than the last answer allows;
+- the part over 250 ms of every pause between two ticks: a frozen game handles nothing, and an outage ends with all its
+  ticks at once.
+
+One failure per hold, of weight 1.5: two within 12 s confirm. By default it only alerts and logs. `mitigate: true` drops
+the player's hits while a proven hold lasts (it aims at a world it stopped updating), and a confirmed violation cancels
+hits like the combat checks. No setback: Blink In does not move the player.
+
+**Who is judged.** Floors up to 400 ms where the game's fastest round trip of the last 30 s is at most 20 ms above the
+kernel's (`SocketAcks.rttNanos`): if a machine in between acknowledges for the client, it is nearer than the game. At a
+floor of 80 ms or less an empty send queue is enough, as before.
 
 **Direct connections.** A proxy (BungeeCord, Velocity, TCPShield) acknowledges for the client, so the server's own
 queue says nothing about the client there. The platform does not read its own table when `settings.bungeecord` is
@@ -1275,11 +1285,23 @@ forwarding), or that shares its IP with another online player's socket. Not on W
 **Not behind BungeeCord/Velocity:** the proxy owns the client's socket. TCPShield Sentry Tunnel keeps the player's own
 socket (`docs/NETWORK.md`).
 
-**Measured:** traces from before 2026-12-26 carry no kernel samples, so BlinkG is 0 on them by construction; the unit tests
-(`serverPacketsHeldAfterTheClientAcknowledgedThemFailBlinkG`, `downlinkLagFreezesAndShortHoldsAreNotBlinkG`) model
-both sides. It requires more testing. Known false-positive risks: a proxy the detection above misses (e.g. TCPShield
-without IP forwarding and only one player online); a client whose network thread is stuck for half a second while
-the game runs (not seen).
+**Measured (2026-12-26).** Traces from before that day carry no socket samples, so BlinkG is 0 on them by construction.
+
+| | Old rule | Now |
+|---|---|---|
+| Simulated: 82 kinds of honest line and PC (both directions stop, loss up to 25 %, uploads that keep up to 2 s in the uplink, freezes, 1-7 fps, ticks of 25-90 ms), 8-250 ms, 1.8.9 / 1.12.2 / 1.17 clients, 3 seeds of 2 min | 703 failures, 653 confirmed | 0 |
+| The same with every packet acknowledged at once, past all that waits on the way up | 2,552 failures, 2,267 confirmed | 0 |
+| Simulated: Blink In of 0.7-3 s, 10-60 fps, 8 ms | 1.00 failures per hold | 1.03 |
+| The same at 30-250 ms | 1 of 810 sessions confirmed | 1.02 per hold, every session confirmed |
+| Real TCP connections over a virtual network that delays, holds, loses and queues packets, read by the plugin's own classes: 68 honest lines at 8-200 ms, 55 s each | 9 failures, 5 confirmed (two runs) | 0 |
+| The same with 340 Blink In holds of 0.7-3 s | 17 of 644 holds (two runs) | 337 of 340 |
+
+On those real connections no transaction counted as received before it was (54,000 samples). The hardest simulated lines
+are in `BlinkInSimulationTest`, single cases in `LagChecksTest`, and `LiveBlinkInTest` plays a Blink In and two honest bots
+on a real server. A trace of a real cheat at ordinary ping is missing.
+
+Known false-positive risks: a machine that ends the TCP connection near the player, unseen by the rules above, when only
+the way down behind it stops; a client whose network thread is stuck for half a second while the game runs (not seen).
 
 ## Lag audit (2026-11-18)
 

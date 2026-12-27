@@ -68,7 +68,8 @@ wrong about that behind classic TCPShield, HAProxy or a proxy like them:
 - **The 80 ms limit.** Backtrack, FakeLag and Blink judge little or nothing on a line above 80 ms, because lost packets and
   jitter there look like a hold. But a packet lost between the player and the edge is sent again by the edge, or to it. It
   costs a round trip of the player's own part of the route, however far away the server is. A player 30 ms from an edge
-  that is 110 ms from the server has a good line, and was not judged.
+  that is 110 ms from the server has a good line, and was not judged. BlinkG has its own limit, and only judges players
+  whose own connection the server sees (`checks/backtrack-fakelag.md`).
 - **The cost of a lost packet.** BacktrackA excuses a row of equal holds that a resend explains, and expected the resend to
   take the whole route. Behind a proxy it is shorter: on a simulated line of 8 ms to the edge and 68 ms from there, 2 %
   loss and one packet per tick, 41 of 240 honest players in a two-minute fight were confirmed.
