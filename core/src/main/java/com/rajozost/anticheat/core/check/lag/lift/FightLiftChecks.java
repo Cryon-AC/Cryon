@@ -207,9 +207,10 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         }
         if (phases.full(nanos)) {
             phases.settle();
-            settle(player, after, HONEST_HIT_MS);
-            settle(player, before, HONEST_HIT_MS);
-            settle(player, during, HONEST_MS);
+            // The phases are of the same seconds: once one has failed for them the others have nothing new.
+            if (!settle(player, after, HONEST_HIT_MS) && !settle(player, before, HONEST_HIT_MS)) {
+                settle(player, during, HONEST_MS);
+            }
         }
     }
 
@@ -288,18 +289,19 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
                 : new Suspicion.Session(odds.session.log10(), reported, began, ended);
     }
 
-    /** Adds the last seconds with hits to the evidence of one phase and judges it. */
-    private void settle(PlayerContext player, PhaseEvidence phase, double honest) {
+    /** Adds the last seconds with hits to the evidence of one phase and judges it: true if a check failed. */
+    private boolean settle(PlayerContext player, PhaseEvidence phase, double honest) {
         if (!phase.add(phases)) {
-            return;
+            return false;
         }
         LiftEvidence evidence = phase.best(honest);
         double ownShare = phase.ownShare(evidence);
-        if (!judge(player, evidence, honest, ownShare, phase.name(evidence),
-                phase.when() + " in %.0f stretches")) {
-            holding(ownShare).pass();
+        if (judge(player, evidence, honest, ownShare, phase.name(evidence), phase.when() + " in %.0f stretches")) {
+            return true;
         }
+        holding(ownShare).pass();
         phase.startAgain(honest);
+        return false;
     }
 
     /** True if the evidence is enough. It is reported once: a player that stopped must not fail for it again. */
