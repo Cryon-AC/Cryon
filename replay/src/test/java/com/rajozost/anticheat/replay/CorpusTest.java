@@ -332,7 +332,7 @@ class CorpusTest {
         assertTrue(label.equals("legit") || label.equals("cheat") || label.equals("pending"), "label " + label);
         long[] firstFlagAt = {-1};
         long[] firstAlertAt = {-1};
-        // The staff cheat rating as the plugin computes it (5 min half-life), fed every flag of every check.
+        // The cheat rating as the plugin computes it (5 min half-life), fed every flag of every check.
         long halfLife = 300_000_000_000L;
         CheatRating rating = new CheatRating();
         int[] maxStep = new int[1];
@@ -680,8 +680,8 @@ class CorpusTest {
                 .append(validator.refusedHitbox()).append(" backtrack ").append(validator.refusedBacktrack());
         summary.append(firstAlertAt[0] < 0 ? "; no alert" : "; first alert at attack " + firstAlertAt[0]
                 + ", first confirmed at attack " + firstFlagAt[0]);
-        summary.append(String.format("; rating peak %d%%, end %d%% (%s), most trusted flag %.0f%%, timer speed "
-                        + "%.2fx..%.2fx", peak[0], rating.percent(clock[0], halfLife), rating.breakdown(clock[0], halfLife),
+        summary.append(String.format("; rating peak %d%%, most trusted flag %.0f%%, timer speed "
+                        + "%.2fx..%.2fx", peak[0],
                 maxTrust[0] * 100.0D, fastest[1], fastest[0]));
         summary.append("; strictness step max ").append(maxStep[0]).append('/').append(AdaptiveStrictness.STEPS);
         if (probe != null) {

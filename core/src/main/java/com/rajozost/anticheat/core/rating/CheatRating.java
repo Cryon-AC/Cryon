@@ -6,8 +6,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * One player's cheat rating: how sure the anti-cheat is that the player cheats, 0-100 %, for staff (alerts,
- * {@code /ac info}, {@code /ac lookup}). Never a verdict and never used for punishment. The trust of one flag is
+ * One player's cheat rating: how much its flags say together, 0-100 %, for adaptive strictness and
+ * {@code replay.min-rating}. Shown to nobody, never a verdict and never used for punishment. The trust of one flag is
  * {@link CheckProfile#flagTrust}; this combines the flags.
  *
  * <h2>Model</h2>
@@ -20,7 +20,7 @@ import java.util.Map;
  * halves every half-life, so a player who stops flagging drops back.
  *
  * <p>Any thread (flags come from network threads and the main thread); synchronized, O(families) per flag, no
- * allocation except {@link #breakdown}.
+ * allocation.
  */
 public final class CheatRating {
 
@@ -59,8 +59,6 @@ public final class CheatRating {
     /** Without two proven families at {@link #STRONG_SHARE} the rating stays at or below this. */
     static final double SINGLE_MAX = 0.85D;
     static final double STRONG_SHARE = 0.4D;
-    /** Tiers for the rising alert, in percent. */
-    private static final int[] TIERS = {50, 80, 95};
     /** Timer speed is measured over windows of this length (the current and the previous one). */
     static final long TIMER_WINDOW_NANOS = 2_000_000_000L;
 
@@ -69,8 +67,6 @@ public final class CheatRating {
     private final double[] cap = new double[FAMILY_NAME.length * 2];
     private long decayedAt;
     private boolean active;
-    private int tier;
-    private int peak;
     // TimerA (0) and TimerB (1): flags in the current window and in the previous one.
     private final long[] windowStart = new long[2];
     private final int[] windowCount = new int[2];
@@ -111,65 +107,13 @@ public final class CheatRating {
         evidence[f] += Math.max(0.0D, trust) * (confirmed ? 1.0D : UNCONFIRMED);
         cap[f] = Math.max(cap[f], tier.cap);
         active = true;
-        int p = percent();
-        peak = Math.max(peak, p);
-        return p;
-    }
-
-    /**
-     * After {@link #record}: the tier (50, 80 or 95 %) the rating has just risen to, once per tier until the rating
-     * falls below it again; 0 if none.
-     */
-    public synchronized int risenTier(int percent) {
-        int reached = 0;
-        for (int t = TIERS.length - 1; t >= 0; t--) {
-            if (percent >= TIERS[t]) {
-                reached = t + 1;
-                break;
-            }
-        }
-        int previous = tier;
-        tier = reached;
-        return reached > previous ? TIERS[reached - 1] : 0;
-    }
-
-    /** The rating now, in percent (decayed). */
-    public synchronized int percent(long now, long halfLifeNanos) {
-        decay(now, halfLifeNanos);
         return percent();
-    }
-
-    /** The highest rating reached since this tracker was made. */
-    public synchronized int peak() {
-        return peak;
     }
 
     /** True when nothing worth keeping is left (below 1 %): safe to drop for an offline player. */
     public synchronized boolean negligible(long now, long halfLifeNanos) {
         decay(now, halfLifeNanos);
         return percent() < 1;
-    }
-
-    /** The families behind the rating, largest first (up to 4), e.g. {@code Reach 72%, KillAura 40%}. */
-    public synchronized String breakdown(long now, long halfLifeNanos) {
-        decay(now, halfLifeNanos);
-        StringBuilder b = new StringBuilder();
-        boolean[] used = new boolean[evidence.length];
-        for (int k = 0; k < 4; k++) {
-            int best = -1;
-            for (int f = 0; f < evidence.length; f++) {
-                if (!used[f] && share(f) >= 0.01D && (best < 0 || share(f) > share(best))) {
-                    best = f;
-                }
-            }
-            if (best < 0) {
-                break;
-            }
-            used[best] = true;
-            b.append(k == 0 ? "" : ", ").append(FAMILY_NAME[best / 2]).append((best & 1) == 1 ? " [test] " : " ")
-                    .append(Math.round(share(best) * 100.0D)).append('%');
-        }
-        return b.toString();
     }
 
     private double share(int f) {
@@ -194,16 +138,15 @@ public final class CheatRating {
      * The rating now (0-1) as if each family had no evidence of its own: {@code out[f]} for family {@code f}
      * ({@link #family}). Adaptive strictness reads it, so a check is made stricter only by other families' flags and
      * never feeds itself. Reach, Hitbox and Misplace count apart here: a tightened check stays within what legit play
-     * measured, so a wrong target position costs nothing more. Returns the full rating (0-1). O(families x families
-     * with evidence), no allocation.
+     * measured, so a wrong target position costs nothing more. O(families x families with
+     * evidence), no allocation.
      */
-    public synchronized double withoutEach(long now, long halfLifeNanos, double[] out) {
+    public synchronized void withoutEach(long now, long halfLifeNanos, double[] out) {
         decay(now, halfLifeNanos);
         double full = rate(-1, false);
         for (int f = 0; f < FAMILY_NAME.length; f++) {
             out[f] = evidence[f * 2] > 0.0D || evidence[f * 2 + 1] > 0.0D ? rate(f, false) : full;
         }
-        return rate(-1, true);
     }
 
     /**
@@ -262,11 +205,5 @@ public final class CheatRating {
             }
         }
         active = any;
-    }
-
-    /** Danish word for a rating in percent. */
-    public static String verdict(int percent) {
-        return percent >= 95 ? "almost certain cheat" : percent >= 80 ? "likely cheat"
-                : percent >= 50 ? "suspicious" : percent >= 20 ? "slightly suspicious" : "clean";
     }
 }

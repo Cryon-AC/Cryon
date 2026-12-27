@@ -6,7 +6,6 @@ import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.perf.Perf;
-import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import com.rajozost.anticheat.core.rating.Severity;
 import org.bukkit.Bukkit;
@@ -46,7 +45,7 @@ final class Alerts {
         this.discord = discord;
     }
 
-    /** One violation as the alert shows it: its severity, how likely it is real, the connection, the player's rating. */
+    /** One violation as the alert shows it: its severity and the connection. */
     static final class Flag {
         Severity severity;
         /** TimerA/B only: how much faster the client's clock runs. */
@@ -56,20 +55,8 @@ final class Alerts {
         LatencyTracker latency;
         LinkQuality.State link;
         boolean test;
-        /** How likely this flag is real, and the player's combined rating, in percent. */
-        int trust;
-        int rating;
-    }
-
-    /** Any thread: the player's rating rose into a new tier. */
-    void rated(Violation v, Flag f, String reasons) {
-        if (!settings.ratingAlerts()) {
-            return;
-        }
-        broadcast(ChatTheme.PREFIX + ChatColor.AQUA + v.playerName + ChatColor.WHITE + " now has a cheat rating of "
-                + ratingColor(f.rating) + f.rating + "% " + ChatColor.WHITE + "(" + CheatRating.verdict(f.rating) + "): "
-                + reasons + (f.link == null || f.link == LinkQuality.State.STABLE ? "" : ChatColor.YELLOW + " | connection "
-                + f.link.label));
+        /** Alone it says little, and the alert says so. */
+        boolean unsure;
     }
 
     /** Network thread: the alert of one violation, unless its check is silent or alerted a moment ago. */
@@ -167,11 +154,6 @@ final class Alerts {
             default:
                 return ChatColor.GRAY;
         }
-    }
-
-    static ChatColor ratingColor(int percent) {
-        return percent >= 80 ? ChatColor.DARK_RED : percent >= 50 ? ChatColor.RED : percent >= 20 ? ChatColor.GOLD
-                : ChatColor.GREEN;
     }
 
     void forget(UUID player) {

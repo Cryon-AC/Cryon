@@ -58,10 +58,10 @@ class DiscordFlagsTest {
 
     @Test
     void flagsOfOnePlayerBecomeOneMessage() {
-        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.134D), flag(64));
-        discord.flag(violation(1, "alfa", CheckType.REACH_A, "ray 3.400 > 3.0", 0.4D), flag(64));
-        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.134D), flag(64));
-        discord.flag(violation(1, "alfa", CheckType.KILLAURA_A, "no swing", 1.0D), flag(22));
+        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.134D), flag(false));
+        discord.flag(violation(1, "alfa", CheckType.REACH_A, "ray 3.400 > 3.0", 0.4D), flag(false));
+        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.134D), flag(false));
+        discord.flag(violation(1, "alfa", CheckType.KILLAURA_A, "no swing", 1.0D), flag(true));
         long now = System.nanoTime();
         discord.tick(now + 5L * SECOND);
         assertEquals(0, bodies.size(), "still gathering");
@@ -81,7 +81,7 @@ class DiscordFlagsTest {
 
     @Test
     void aNameNeverPingsOrFormats() {
-        discord.flag(violation(1, "@everyone\u00a7c\"\n\u202e", CheckType.REACH_A, REACH, 0.1D), flag(64));
+        discord.flag(violation(1, "@everyone\u00a7c\"\n\u202e", CheckType.REACH_A, REACH, 0.1D), flag(false));
         discord.last();
         String body = bodies.get(0);
         assertTrue(body.contains("\"allowed_mentions\":{\"parse\":[]}"), body);
@@ -95,13 +95,13 @@ class DiscordFlagsTest {
     void waitsAsLongAsDiscordSaysAndLosesNothing() {
         code = 429;
         retryAfter = "30";
-        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.1D), flag(64));
+        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.1D), flag(false));
         long now = System.nanoTime();
         discord.tick(now + 11L * SECOND);
         assertEquals(1, bodies.size());
         code = 204;
         retryAfter = null;
-        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.1D), flag(64));
+        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.1D), flag(false));
         discord.tick(now + 20L * SECOND);
         assertEquals(1, bodies.size(), "waits");
         discord.tick(now + 40L * SECOND);
@@ -113,7 +113,7 @@ class DiscordFlagsTest {
     @Test
     void anOutageIsRetriedAndSaidOnce() {
         code = 503;
-        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.1D), flag(64));
+        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.1D), flag(false));
         long now = System.nanoTime();
         discord.tick(now + 11L * SECOND);
         discord.tick(now + 30L * SECOND);
@@ -133,7 +133,7 @@ class DiscordFlagsTest {
             code = gone;
             discord.target("http://127.0.0.1:" + server.getAddress().getPort() + "/secret-token", 10);
             for (int i = 0; i < 3; i++) {
-                discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.1D), flag(64));
+                discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.1D), flag(false));
                 discord.tick(System.nanoTime() + (11L + 10L * i) * SECOND);
             }
             assertEquals(1, bodies.size());
@@ -152,7 +152,7 @@ class DiscordFlagsTest {
         }
         warnings.clear();
         discord.configure("", 10);
-        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.1D), flag(64));
+        discord.flag(violation(1, "alfa", CheckType.REACH_A, REACH, 0.1D), flag(false));
         discord.last();
         assertEquals(0, bodies.size() + warnings.size());
     }
@@ -165,7 +165,7 @@ class DiscordFlagsTest {
         for (int player = 0; player < DiscordGroups.MAX_PLAYERS + 5; player++) {
             for (CheckType type : player < 3 ? CheckType.values() : new CheckType[]{CheckType.REACH_A}) {
                 Violation v = violation(player, "player" + player, type, REACH, 0.1D);
-                groups.add(v, flag(22), texts.of(v), 0L, 0L);
+                groups.add(v, flag(true), texts.of(v), 0L, 0L);
             }
         }
         int sent = 0;
@@ -193,10 +193,10 @@ class DiscordFlagsTest {
         return (Map<?, ?>) new Yaml().load(json);
     }
 
-    private static Alerts.Flag flag(int trust) {
+    private static Alerts.Flag flag(boolean unsure) {
         Alerts.Flag f = new Alerts.Flag();
         f.severity = Severity.MEDIUM;
-        f.trust = trust;
+        f.unsure = unsure;
         f.speed = 1.0D;
         return f;
     }

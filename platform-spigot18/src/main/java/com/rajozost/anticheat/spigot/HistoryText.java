@@ -128,9 +128,6 @@ final class HistoryText {
         out.add("First flag " + date(h.firstMillis()) + ", latest " + date(h.lastMillis()));
         out.add("Total " + h.failed() + " failed, " + h.confirmed() + " confirmed"
                 + (h.bans() > 0 ? ", banned " + h.bans() + "x" : ""));
-        if (h.peakRating() > 0) {
-            out.add("Cheat rating at last flag " + h.lastRating() + "%, peak " + h.peakRating() + "%");
-        }
         for (String line : live) {
             out.add(ChatColor.stripColor(line).trim());
         }
