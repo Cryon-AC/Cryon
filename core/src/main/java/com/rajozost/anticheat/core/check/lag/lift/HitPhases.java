@@ -2,6 +2,8 @@ package com.rajozost.anticheat.core.check.lag.lift;
 
 import com.rajozost.anticheat.core.util.MinWindow;
 
+import java.util.Arrays;
+
 /**
  * Whether packets wait longer right after the player's own hits, or right before them, than in the rest of the same
  * seconds, and longer among its hits than in a break of a second or two. A Backtrack that holds from a hit on does the
@@ -30,6 +32,7 @@ final class HitPhases {
     static final int PHASES = 3;
     private static final int BETWEEN = 2;
     private static final int BREAK = 3;
+    private static final byte ALL = 0xF;
 
     static final long BLOCK_MS = 20_000L;
     private static final float AFTER_MS = 50.0F;
@@ -43,7 +46,7 @@ final class HitPhases {
     private static final long OVER_MS = 3_500L;
     private static final double MS = 1e6;
     /** One a tick, and some more after a stall. */
-    private static final int CAPACITY = (int) (BLOCK_MS + 2 * QUIET_MS) / 50 * 5 / 4;
+    static final int CAPACITY = (int) (BLOCK_MS + 2 * QUIET_MS) / 50 * 5 / 4;
     /** Fewer say nothing of a phase, or of the rest. */
     private static final int MIN_IN_PHASE = 3;
     private static final int MIN_REST = 4;
@@ -70,10 +73,9 @@ final class HitPhases {
     private long firstHit;
     private long lastHit;
 
-    private final Samples all = new Samples(CAPACITY);
-    private final Samples[] phases = {new Samples(CAPACITY), new Samples(CAPACITY), new Samples(CAPACITY),
-            new Samples(CAPACITY)};
-    private final Samples some = new Samples(CAPACITY);
+    /** The phase of each value of the kind that is read, as one bit, and those of the phases that are measured. */
+    private final byte[] phases = new byte[CAPACITY];
+    private final Samples some;
     private final Samples.Level inPhase = new Samples.Level();
     private final Samples.Level rest = new Samples.Level();
 
@@ -81,7 +83,9 @@ final class HitPhases {
     final double[][] lift = new double[KINDS][PHASES];
     final double[][] errorSq = new double[KINDS][PHASES];
 
-    HitPhases() {
+    /** {@code scratch}: as in {@link Samples}, at least {@link #CAPACITY} long. */
+    HitPhases(float[] scratch) {
+        some = new Samples(CAPACITY, scratch);
         for (int kind = 0; kind < KINDS; kind++) {
             kinds[kind] = new Stamped(CAPACITY);
         }
@@ -160,15 +164,9 @@ final class HitPhases {
         Stamped values = kinds[kind];
         float usual = 0.0F;
         if (kind != TICKS) {
-            all.clear();
-            for (int i = 0; i < values.size; i++) {
-                all.add(values.ms[i]);
-            }
-            all.measure(rest);
+            Arrays.fill(phases, 0, values.size, ALL);
+            measure(values, ALL, rest);
             usual = (float) rest.ms[Samples.MIDDLE];
-        }
-        for (Samples phase : phases) {
-            phase.clear();
         }
         int next = 0;
         for (int i = 0; i < values.size; i++) {
@@ -179,20 +177,21 @@ final class HitPhases {
             int phase = phase(next == 0 ? Float.MAX_VALUE : at - hits.at[next - 1],
                     next == hits.size ? Float.MAX_VALUE : hits.at[next] - at);
             // What a jam brings together with a hit looks as if it came before it, unless the hit is put back too.
-            if (phase != BEFORE || hits.ms[next] != UNKNOWN) {
-                phases[phase].add(values.ms[i]);
+            phases[i] = phase == BEFORE && hits.ms[next] == UNKNOWN ? 0 : (byte) (1 << phase);
+        }
+        compare(kind, AFTER, 1 << AFTER, 1 << BEFORE | 1 << BETWEEN);
+        compare(kind, BEFORE, 1 << BEFORE, 1 << AFTER | 1 << BETWEEN);
+        compare(kind, DURING, 1 << AFTER | 1 << BEFORE | 1 << BETWEEN, 1 << BREAK);
+    }
+
+    private void measure(Stamped values, int in, Samples.Level level) {
+        some.clear();
+        for (int i = 0; i < values.size; i++) {
+            if ((phases[i] & in) != 0) {
+                some.add(values.ms[i]);
             }
         }
-        some.clear();
-        some.addAll(phases[BEFORE]);
-        some.addAll(phases[BETWEEN]);
-        compare(kind, AFTER, phases[AFTER], some);
-        some.clear();
-        some.addAll(phases[AFTER]);
-        some.addAll(phases[BETWEEN]);
-        compare(kind, BEFORE, phases[BEFORE], some);
-        some.addAll(phases[BEFORE]);
-        compare(kind, DURING, some, phases[BREAK]);
+        some.measure(level);
     }
 
     private static int phase(float since, float until) {
@@ -202,13 +201,14 @@ final class HitPhases {
         return since < AFTER_MS ? AFTER : since < FIGHT_MS || until < CLOSE_MS ? BETWEEN : BREAK;
     }
 
-    private void compare(int kind, int phase, Samples in, Samples out) {
-        if (in.size() < MIN_IN_PHASE || out.size() < MIN_REST) {
+    /** The values of the phases {@code in} against those of {@code out}. */
+    private void compare(int kind, int phase, int in, int out) {
+        measure(kinds[kind], in, inPhase);
+        measure(kinds[kind], out, rest);
+        if (inPhase.count < MIN_IN_PHASE || rest.count < MIN_REST) {
             errorSq[kind][phase] = -1.0D;
             return;
         }
-        in.measure(inPhase);
-        out.measure(rest);
         int band = Samples.MIDDLE;
         lift[kind][phase] = inPhase.ms[band] - rest.ms[band];
         // A few values do not show how they stray: they do as the others do.

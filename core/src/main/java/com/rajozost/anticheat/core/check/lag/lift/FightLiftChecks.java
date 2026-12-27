@@ -53,12 +53,13 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private final SubCheck backtrack = sub(CheckType.BACKTRACK_I);
     private final SubCheck fakeLag = sub(CheckType.FAKELAG_E);
 
-    private final FightLift keepAlives = new FightLift(240, 120, 1.0D, 12, 6);
-    private final FightLift answers = new FightLift(480, 240, 12.0D, 60, 40);
-    private final FightLift ticks = new FightLift(480, 240, 12.0D, 60, 40);
+    private final float[] scratch = new float[HitPhases.CAPACITY];
+    private final FightLift keepAlives = new FightLift(240, 120, 1.0D, 12, 6, scratch);
+    private final FightLift answers = new FightLift(480, 240, 12.0D, 60, 40, scratch);
+    private final FightLift ticks = new FightLift(480, 240, 12.0D, 60, 40, scratch);
     private final BandEvidence fast = new BandEvidence(Samples.FAST);
     private final BandEvidence middle = new BandEvidence(Samples.MIDDLE);
-    private final HitPhases phases = new HitPhases();
+    private final HitPhases phases = new HitPhases(scratch);
     private final PhaseEvidence after = new PhaseEvidence(HitPhases.AFTER);
     private final PhaseEvidence before = new PhaseEvidence(HitPhases.BEFORE);
     private final PhaseEvidence during = new PhaseEvidence(HitPhases.DURING);
