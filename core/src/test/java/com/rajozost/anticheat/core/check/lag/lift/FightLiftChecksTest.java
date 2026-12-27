@@ -69,6 +69,17 @@ class FightLiftChecksTest {
         return checks;
     }
 
+    /** The same fights twice, in ten minutes instead of five. */
+    private static void twice(NetworkSimulation.Config c) {
+        long[][] fights = new long[2 * c.fights.length][];
+        for (int i = 0; i < c.fights.length; i++) {
+            fights[i] = c.fights[i];
+            fights[i + c.fights.length] = new long[]{c.fights[i][0] + c.durationMs, c.fights[i][1] + c.durationMs};
+        }
+        c.fights = fights;
+        c.durationMs *= 2;
+    }
+
     private static void legit(String name, Consumer<NetworkSimulation.Config> tweak) {
         for (Client client : Client.values()) {
             for (double line : new double[]{20, 80}) {
@@ -342,6 +353,7 @@ class FightLiftChecksTest {
                 Consumer<NetworkSimulation.Config> legit = fewHits(seed, 60);
                 FightLiftChecks g = run(client, seed, 60, c -> {
                     legit.accept(c);
+                    twice(c);
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 40;
                 });
@@ -464,6 +476,7 @@ class FightLiftChecksTest {
                         c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                         c.cheatMs = 20;
                         c.cheatAfterMs = afterMs;
+                        twice(c);
                     });
                     assertTrue(failures(g) > 0, client + ", " + afterMs + " ms on, seed " + seed + ": "
                             + g.evidence());
@@ -503,6 +516,7 @@ class FightLiftChecksTest {
                 for (long seed : SEEDS) {
                     FightLiftChecks g = run(client, seed, 60, c -> {
                         c.fights = fights;
+                        twice(c);
                         c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                         c.cheatMs = holdMs;
                     });

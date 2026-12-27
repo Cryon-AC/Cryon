@@ -33,13 +33,14 @@ final class Moods {
     private final double[][] stretches = new double[STRETCHES][Samples.BANDS];
     private int count;
     private final Share slowStretches = new Share();
-    private final Share moved = new Share();
+    private final Share movedStretches = new Share();
 
     /** Where the last two calm plays stood, the older one first. */
     private final double[][] calms = new double[2][Samples.BANDS];
     private final double[] calmErrorSq = new double[2];
     private int calmsSeen;
     private final Share slowCalms = new Share();
+    private final Share movedCalms = new Share();
     private double swungSq;
 
     /** {@code scratch}: as in {@link Samples}. */
@@ -64,7 +65,7 @@ final class Moods {
             double fast = stretches[i][Samples.FAST] - calm.ms[Samples.FAST];
             double middle = stretches[i][Samples.MIDDLE] - calm.ms[Samples.MIDDLE];
             slowStretches.add(Math.max(fast, middle), 1.0D);
-            moved.add(Math.min(fast, middle), 1.0D);
+            movedStretches.add(Math.min(fast, middle), 1.0D);
         }
         count = 0;
         stretch.clear();
@@ -87,7 +88,7 @@ final class Moods {
         double weight = LiftEvidence.weight(calmErrorSq[1]
                 + (calmErrorSq[0] + calm.errorSq[Samples.MIDDLE]) / 4.0D);
         slowCalms.add(Math.max(fast, middle), weight);
-        moved.add(Math.min(fast, middle), 1.0D);
+        movedCalms.add(Math.min(fast, middle), 1.0D);
         double swing = LiftEvidence.capped(middle);
         swungSq = swungSq * MEMORY + (Math.abs(swing) >= SWING ? weight * swing * swing : 0.0D);
     }
@@ -111,9 +112,14 @@ final class Moods {
         return level == 0 ? USUAL : Math.max(slowStretches.of(level), slowCalms.of(level));
     }
 
-    /** How often the whole line was slower by that much, its fastest packets too: at most half of the time. */
+    /**
+     * How often the whole line was slower by that much, its fastest packets too: at most half of the time. One that is slow
+     * for longer than a calm play shows it only from one to the next, and those are few, so they count alone as well.
+     */
     double moved(int level) {
-        return Math.min(0.5D, (moved.slower[level] + MOVED_BEFORE) / (moved.weights + KNOWN));
+        double both = (movedStretches.slower[level] + movedCalms.slower[level] + MOVED_BEFORE)
+                / (movedStretches.weights + movedCalms.weights + KNOWN);
+        return Math.min(0.5D, Math.max(both, movedCalms.slower[level] / (movedCalms.weights + 1.0D)));
     }
 
     /** How many of the values were at least {@link #SLOWER}. */

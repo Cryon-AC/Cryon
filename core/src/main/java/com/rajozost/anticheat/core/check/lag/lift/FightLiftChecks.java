@@ -49,14 +49,16 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private static final long SAME_FRAME_NANOS = 8L * MS;
     /** Keep-alives (four a second) after which the calm play after a fight is known well enough. */
     private static final int SETTLED = 60;
+    /** Short fights are taken together for so long: the line may be another one after that. */
+    private static final long TOGETHER_NANOS = 180_000L * MS;
 
     private final SubCheck backtrack = sub(CheckType.BACKTRACK_I);
     private final SubCheck fakeLag = sub(CheckType.FAKELAG_E);
 
     private final float[] scratch = new float[HitPhases.CAPACITY];
-    private final FightLift keepAlives = new FightLift(240, 120, 1.0D, 12, 6, scratch);
-    private final FightLift answers = new FightLift(480, 240, 12.0D, 60, 40, scratch);
-    private final FightLift ticks = new FightLift(480, 240, 12.0D, 60, 40, scratch);
+    private final FightLift keepAlives = new FightLift(240, 120, 1.0D, 12, FightLift.KEEP_ALIVES, scratch);
+    private final FightLift answers = new FightLift(480, 240, 12.0D, 60, FightLift.ANSWERS, scratch);
+    private final FightLift ticks = new FightLift(480, 240, 12.0D, 60, FightLift.ANSWERS, scratch);
     private final Moods moods = new Moods(scratch);
     private final BandEvidence fast = new BandEvidence(Samples.FAST, moods);
     private final BandEvidence middle = new BandEvidence(Samples.MIDDLE, moods);
@@ -78,6 +80,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private boolean hit;
     private long lastAttack = Stamps.NEVER;
     private boolean fighting;
+    private long fightStart;
     /** The last fight waits for the calm play after it. */
     private boolean unsettled;
     /** When the last answer that counts was written: one per server tick, they are written in pairs. */
@@ -102,9 +105,12 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
         // Without enough calm play in between it is the same fight.
         if (!fighting && keepAlives.knowsCalm()) {
             settle(player);
-            moods.end(keepAlives.start());
-            answers.start();
-            ticks.start();
+            if (!keepAlives.tooShort() || nanos - fightStart > TOGETHER_NANOS) {
+                fightStart = nanos;
+                moods.end(keepAlives.start());
+                answers.start();
+                ticks.start();
+            }
         }
         fighting = true;
         unsettled = false;
@@ -190,7 +196,7 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
 
     /** Adds the last fight to the evidence and judges it. */
     private void settle(PlayerContext player) {
-        if (!unsettled) {
+        if (!unsettled || keepAlives.tooShort()) {
             return;
         }
         unsettled = false;

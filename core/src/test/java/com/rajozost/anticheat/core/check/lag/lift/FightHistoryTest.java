@@ -40,13 +40,18 @@ class FightHistoryTest {
             config.durationMs = minutes * 60_000L;
             config.down.jitterMs = config.up.jitterMs = 10;
             config.postTransaction = true;
+            fights(8_000, 23_000);
+        }
+
+        final Session fights(int fromMs, int toMs) {
             List<long[]> fights = new ArrayList<>();
             for (long at = 20_000L; at < config.durationMs - 30_000L; ) {
-                long end = at + 8_000L + random.nextInt(15_000);
+                long end = at + fromMs + random.nextInt(toMs - fromMs);
                 fights.add(new long[]{at, end});
                 at = end + 10_000L + random.nextInt(15_000);
             }
             config.fights = fights.toArray(new long[0][]);
+            return this;
         }
 
         /** The number of the fight that {@code second} is in or comes before. */
@@ -232,6 +237,35 @@ class FightHistoryTest {
                 return calm && fight % 4 == 1 ? 100 : 40;
             }).held(second -> s.fight(second) % 4 > 1 ? 30 : 0).run();
             assertTrue(s.between(0, 40) > 0, "seed " + seed);
+        }
+    }
+
+    /** A chunk of a stream, or of an upload, makes all of a short fight slower, and never all of a calm play. */
+    @Test
+    void shortFightsOnALineWithAStreamNeverFail() {
+        int[][] streams = {{40, 3, 10}, {40, 4, 12}, {40, 6, 20}, {100, 4, 20}};
+        for (int[] fights : new int[][]{{800, 3_000}, {4_000, 8_000}}) {
+            for (int[] stream : streams) {
+                for (int seed = 1; seed <= SEEDS; seed++) {
+                    Session s = new Session(seed, 60).fights(fights[0], fights[1]);
+                    NetworkSimulation.Link link = seed % 2 == 0 ? s.config.up : s.config.down;
+                    link.shareDepthMs = stream[0];
+                    link.shareOnMs = stream[1] * 1_000;
+                    link.shareEveryMs = stream[2] * 1_000;
+                    assertEquals(new ArrayList<>(), s.run().failed, "fights of " + fights[0] + " ms and more, "
+                            + stream[0] + " ms for " + stream[1] + " of " + stream[2] + " s, seed " + seed);
+                }
+            }
+        }
+    }
+
+    @Test
+    void aCheatInShortFightsFails() {
+        for (int ms : new int[]{20, 50}) {
+            for (int seed = 1; seed <= SEEDS; seed++) {
+                Session s = new Session(seed, 30).fights(800, 3_000).held(second -> ms).run();
+                assertTrue(s.between(0, 30) > 0, ms + " ms, seed " + seed);
+            }
         }
     }
 }

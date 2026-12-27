@@ -208,7 +208,8 @@ final class HitPhases {
     private void compare(int kind, int phase, int in, int out) {
         measure(kinds[kind], in, inPhase);
         measure(kinds[kind], out, rest);
-        if (inPhase.count < MIN_IN_PHASE || rest.count < MIN_REST) {
+        int least = phase != DURING ? MIN_IN_PHASE : kind == KEEP_ALIVES ? FightLift.KEEP_ALIVES : FightLift.ANSWERS;
+        if (inPhase.count < least || rest.count < MIN_REST) {
             errorSq[kind][phase] = -1.0D;
             return;
         }
