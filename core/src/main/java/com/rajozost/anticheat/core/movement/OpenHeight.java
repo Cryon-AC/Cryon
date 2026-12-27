@@ -42,6 +42,7 @@ final class OpenHeight {
     }
 
     private final BoxList boxes = new BoxList();
+    private final RiseEnd above = new RiseEnd();
     /** The last sent position, and whether the client was on the ground in every tick since. */
     private boolean known;
     private boolean ground;
@@ -70,6 +71,9 @@ final class OpenHeight {
     private boolean fell;
     /** The last move was not gravity's, and a block near it may be why (a ceiling), which can be gone by the next tick. */
     private boolean bent;
+    /** The last height was the one its keys and gravity gave, so its move shows the motion; and the one before that. */
+    private boolean free;
+    private boolean afterFree;
     /** Ticks left that are not judged. */
     private int wait = CALM_TICKS;
 
@@ -79,6 +83,7 @@ final class OpenHeight {
         moved = Double.NaN;
         lastExact = false;
         bent = false;
+        free = false;
         wait = CALM_TICKS;
     }
 
@@ -101,6 +106,8 @@ final class OpenHeight {
             from = Math.abs(back) <= limit ? t.backY : Double.NaN;
             off = Math.abs(back) > limit ? closer(off, back) : 0.0D;
         }
+        afterFree = free;
+        free = Math.abs(off) <= limit;
         boolean fromBent = bent && !ground;
         bent = Math.abs(off) > limit;
         if (!bent || !t.exact || t.onGround || !known || !fell || marked || lifted || wait > 0) {
@@ -171,7 +178,7 @@ final class OpenHeight {
      */
     double climbed(BlockStates w, ClientTick t, double limit, int inside) {
         if (!t.exact || !known || !fell || stood || marked || wait > 0 || t.ghosts > 0 || Double.isNaN(moved)
-                || Double.isNaN(movedBefore)) {
+                || mayHaveLanded(t) && Double.isNaN(movedBefore)) {
             return 0.0D;
         }
         double motion = (moved - GRAVITY) * DRAG;
@@ -189,15 +196,85 @@ final class OpenHeight {
     }
 
     /**
+     * How far off a rise is whose height is known although a wall is beside it, 0 if it is right or the rule does not hold
+     * here (1.8 and older): the jump off a floor, and the tick after any rise. Less is a rise cut short with no ceiling
+     * there (a wall climbed at a speed of its own), more off the floor a higher jump. {@code inside}: as {@link #climbed}.
+     */
+    double cut(BlockStates w, ClientTick t, double limit, int inside) {
+        if (!t.exact || t.onGround || t.back || !known || !fell || marked || lifted || wait > 0 || t.ghosts > 0
+                || Protocols.newerThan18(t.protocol)) {
+            return 0.0D;
+        }
+        double rise = t.y - from;
+        double motion = ground ? jump(t.jumpBoost) : (moved - GRAVITY) * DRAG;
+        double off = rise - motion;
+        if (ground) {
+            if (t.effectAlt) {
+                off = closer(off, rise - jump(t.altJumpBoost));
+                motion = Math.max(motion, jump(t.altJumpBoost));
+            }
+            if (!(rise > limit)) {
+                return 0.0D;
+            }
+        } else if (stood || !afterFree || !(motion > ZERO + limit) || off > 0.0D) {
+            return 0.0D;
+        }
+        if (!(Math.abs(off) > limit) || ground && (onTop(t.y) || onBoat(w, t) || !lastExact && besidePad(w, t))) {
+            return 0.0D;
+        }
+        double slack = lastExact ? 0.0D : Protocols.movementThreshold(t.protocol);
+        return above.near(w, x, y, z, slack, Math.max(rise, motion), inside) ? 0.0D : off;
+    }
+
+    /** A height a block's top may have (1.8: sixteenths, a lily pad's a quarter of one): a jump may have stepped there. */
+    private static boolean onTop(double height) {
+        double parts = height * 64.0D;
+        return Math.abs(parts - Math.rint(parts)) < 1.0E-5D;
+    }
+
+    /** A boat is near the move, onto whose top a jump may have stepped up. */
+    private boolean onBoat(BlockStates w, ClientTick t) {
+        if (w.solids() == null) {
+            return false;
+        }
+        double reach = PlayerPhysics.HALF_WIDTH + NEAR;
+        boxes.clear();
+        boxes.addMeeting(w.solids(), Math.min(x, t.x) - reach, y - NEAR, Math.min(z, t.z) - reach,
+                Math.max(x, t.x) + reach, t.y + NEAR, Math.max(z, t.z) + reach);
+        return boxes.size() > 0;
+    }
+
+    /** 1.8: a tick that landed or stepped up says so; after it, whether the last one did is told by its on-ground. */
+    private boolean mayHaveLanded(ClientTick t) {
+        return ground || Protocols.newerThan18(t.protocol);
+    }
+
+    /** A jump off a floor the client stood on, so of one tick, however many positions it left out before. */
+    private boolean leapt(ClientTick t) {
+        if (!ground || t.onGround || wait > 0 || t.ghosts > 0 || Protocols.newerThan18(t.protocol)) {
+            return false;
+        }
+        double rise = t.y - from;
+        return Math.abs(rise - jump(t.jumpBoost)) <= Margins.LANDED
+                || t.effectAlt && Math.abs(rise - jump(t.altJumpBoost)) <= Margins.LANDED;
+    }
+
+    /** Blocks that change a player's vertical motion. */
+    static boolean moves(int id) {
+        return MOVES[id];
+    }
+
+    /**
      * After every tick {@link #miss} was asked about. {@code landed}: its move, as predicted, ended on a floor;
      * {@code marked}: it met something that changes the height of the next one; {@code lifted}: a ladder or vine.
      */
     void next(BlockStates w, ClientTick t, boolean landed, boolean marked, boolean lifted) {
+        boolean leapt = t.exact && leapt(t);
         wait = Math.max(0, wait - 1);
         if (t.exact) {
             // Ticks left out on the way (the top of a jump): the move is more than one tick's.
             movedBefore = moved;
-            moved = lastExact && t.ghosts == 0 ? t.y - from : Double.NaN;
+            moved = leapt || lastExact && t.ghosts == 0 ? t.y - from : Double.NaN;
             beforeX = known ? x : t.x;
             beforeZ = known ? z : t.z;
             known = true;
@@ -247,7 +324,7 @@ final class OpenHeight {
      * True if gravity made the motion after a tick that ended here: in a column the client does not have, or may not
      * have, it sinks at 0.1 instead (before 1.16.4, {@link PlayerPhysics}).
      */
-    private static boolean falls(BlockStates w, int protocol, double x, double y, double z) {
+    static boolean falls(BlockStates w, int protocol, double x, double y, double z) {
         return protocol >= Protocols.V1_16_4 || w.columnLoaded((int) x, (int) z)
                 && w.columnDecidedBy((int) x, (int) z) == 0L
                 && w.there().state((int) x, PlayerPhysics.floor(y), (int) z) != BlockStates.UNKNOWN;
@@ -274,8 +351,10 @@ final class OpenHeight {
         double maxZ = Math.max(Math.max(z, beforeZ), t.z) + PlayerPhysics.HALF_WIDTH;
         // A fall onto a floor while against a wall tries the step (0.6 up, sideways, 0.6 down), which ends where the fall
         // began, on the ground: the last tick may have landed on a floor as far down as it wanted to fall.
-        double fall = Math.min(0.0D, (movedBefore - GRAVITY) * DRAG);
-        double low = Math.min(Math.min(t.y, y + motion), Math.min(y, y - moved + fall)) - NEAR;
+        double low = Math.min(Math.min(t.y, y + motion), y) - NEAR;
+        if (mayHaveLanded(t)) {
+            low = Math.min(low, y - moved + Math.min(0.0D, (movedBefore - GRAVITY) * DRAG) - NEAR);
+        }
         int x0 = PlayerPhysics.floor(minX - NEAR);
         int x1 = PlayerPhysics.floor(maxX + NEAR);
         int y0 = PlayerPhysics.floor(low) - 1;

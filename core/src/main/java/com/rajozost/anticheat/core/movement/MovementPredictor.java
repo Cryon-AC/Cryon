@@ -35,18 +35,19 @@ public final class MovementPredictor {
     private final TickStart from = new TickStart();
     final InputSearch search = new InputSearch(dig, pistons, chosen, client);
     private final EitherBlocks blocks = new EitherBlocks(dig, search);
+    private final WebHold webs = new WebHold(dig, blocks);
     private final IdleTicks idle = new IdleTicks(dig, chosen, client, search);
-    private final StartSearch starts = new StartSearch(dig, pistons, chosen, client, search, blocks, idle, from);
+    private final StartSearch starts = new StartSearch(dig, pistons, chosen, client, search, blocks, webs, idle, from);
     private final TeleportStart teleports = new TeleportStart(chosen, client, search, verdict);
     private final ShiftedStart shifts = new ShiftedStart(dig, chosen, client, search, verdict, from.options);
     private final TickJudge judge = new TickJudge(dig, pistons, chosen, client, search, verdict, from, shifts);
     private final InputJudge inputs = new InputJudge(dig, blocks, chosen, client, search, verdict, from);
     private final KnockbackShare knockback = new KnockbackShare(chosen, client, search, verdict, from.options);
     private final TickFollower follower =
-            new TickFollower(dig, blocks, chosen, client, search, shifts, verdict, from);
+            new TickFollower(dig, blocks, webs, chosen, client, search, shifts, verdict, from);
     private final KnockbackStates pushed = new KnockbackStates(chosen, client, search, verdict, from);
     private final LeftOutFollower leftOut =
-            new LeftOutFollower(dig, blocks, chosen, client, search, teleports, verdict, from);
+            new LeftOutFollower(dig, blocks, webs, chosen, client, search, teleports, verdict, from);
 
     /** Ticks after an applied velocity in which a cut motion is still traced back to the knockback. */
     public static final int KNOCKBACK_TICKS = 10;
@@ -163,6 +164,9 @@ public final class MovementPredictor {
         if (miss == 0.0D) {
             miss = height.climbed(dig, t, Margins.EPSILON, inside);
         }
+        if (miss == 0.0D) {
+            miss = height.cut(dig, t, Margins.EPSILON, inside);
+        }
         if (miss == 0.0D || verdict.judged && verdict.offset > verdict.tolerance) {
             return;
         }
@@ -200,6 +204,7 @@ public final class MovementPredictor {
         if (t.back && !t.reset) {
             teleports.putBack(t);
         }
+        webs.begin(client, t);
         if (!starts.run(world, dig, t)) {
             client.known = false;
             pistons.lose(world);
@@ -227,7 +232,9 @@ public final class MovementPredictor {
             search.leftOut.follow();
         } else if (!t.exact) {
             // The client may have ended in a cobweb this near, which can be gone before its next tick, or out of it.
-            client.webUnsure |= client.state.inside.webNear(dig, client.posSlack + Margins.LANDED);
+            double near = client.posSlack + Margins.LANDED;
+            client.webUnsure |= client.state.inside.webNear(dig, near)
+                    && !(client.state.inWeb && webs.sure(client.state, near));
         }
         judge.close(dig, t);
         inputs.close(dig, t);

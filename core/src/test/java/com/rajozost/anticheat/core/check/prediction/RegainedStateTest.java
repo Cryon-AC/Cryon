@@ -134,8 +134,8 @@ class RegainedStateTest {
     void aKnockbackReplacesWhatWasNotKnown() {
         long judged = prediction.judged();
         assertEquals(0L, knocked(1.0D, 1.0D));
-        // From the second tick of the four it stood on, the first whose blocks were known again.
-        assertEquals(judged + 8L, prediction.judged());
+        // From the first tick of the four it stood on, whose blocks were known again.
+        assertEquals(judged + 9L, prediction.judged());
     }
 
     @Test

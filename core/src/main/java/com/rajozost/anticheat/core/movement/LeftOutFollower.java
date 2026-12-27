@@ -13,6 +13,7 @@ final class LeftOutFollower {
 
     private final DigView dig;
     private final EitherBlocks blocks;
+    private final WebHold webs;
     private final Choice chosen;
     private final ClientState client;
     private final InputSearch search;
@@ -20,10 +21,11 @@ final class LeftOutFollower {
     private final Verdict verdict;
     private final TickStart from;
 
-    LeftOutFollower(DigView dig, EitherBlocks blocks, Choice chosen, ClientState client, InputSearch search,
+    LeftOutFollower(DigView dig, EitherBlocks blocks, WebHold webs, Choice chosen, ClientState client, InputSearch search,
             TeleportStart teleports, Verdict verdict, TickStart from) {
         this.dig = dig;
         this.blocks = blocks;
+        this.webs = webs;
         this.chosen = chosen;
         this.client = client;
         this.search = search;
@@ -108,6 +110,11 @@ final class LeftOutFollower {
         }
         // The friction is that of the ground before the tick, the bound is used where it is still the same floor.
         client.leftOutMove = chosen.startGround && chosen.end.onGround && !pushed && edge == 0.0D ? longest : -1.0D;
+        if (webs.clears(w, search.start, chosen.end, startSlack)) {
+            client.motionSlack = 0.0D;
+            client.leftOutMove = -1.0D;
+            webs.sink(client, t, search.start, chosen.end, startSlack);
+        }
         client.addFallSlack(client.posSlack);
     }
 
@@ -160,13 +167,13 @@ final class LeftOutFollower {
     }
 
     /**
-     * True if a tick's move shows the motion behind it: no liquid, ladder, cobweb, slime or flight on either end, and
-     * no block not known. Nor a sneak that may have held it at an edge in the air (1.16.2+): a knockback goes on behind
-     * it.
+     * True if a tick's move shows the motion behind it: no liquid, ladder, slime or flight on either end, and no block
+     * not known (1.9+ no cobweb either; before, one only leaves less than the move). Nor a sneak that may have held it
+     * at an edge in the air (1.16.2+): a knockback goes on behind it.
      */
     private boolean shownMotion(BlockStates w, ClientTick t, double startSlack) {
         return !chosen.end.uncertain && !chosen.end.bounced && !chosen.end.flying && !search.start.flying
-                && !search.start.inWeb && !chosen.end.inWeb
+                && (!search.start.inWeb && !chosen.end.inWeb || !Protocols.newerThan18(t.protocol))
                 && !search.start.inWater && !search.start.inLava && !chosen.end.inWater && !chosen.end.inLava
                         && !chosen.end.onLadder
                 && !blocks.endsOnLadder(chosen.end) && !Surroundings.liquidWithin(w, search.start, startSlack)
