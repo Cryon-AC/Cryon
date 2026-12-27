@@ -203,6 +203,31 @@ class ProfileStoreTest {
     }
 
     @Test
+    void versionEightKeepsWhatTheFightsShowed(@TempDir File dir) throws Exception {
+        File file = new File(dir, "profiles.dat");
+        ProfileStore store = new ProfileStore(file);
+        UUID suspect = UUID.randomUUID();
+        UUID honest = UUID.randomUUID();
+        store.add(honest, "Honest", 1L, session(1, 0, 1, 1));
+        ProfileTotals first = session(1, 0, 1, 1);
+        first.fights = new Suspicion.Session(4.0D, false, 0L, 3_600_000L);
+        store.add(suspect, "Suspect", 1L, first);
+        ProfileTotals second = session(1, 0, 1, 1);
+        second.fights = new Suspicion.Session(1.5D, false, 86_400_000L, 90_000_000L);
+        store.add(suspect, "Suspect", 2L, second);
+        store.save();
+
+        ProfileStore loaded = new ProfileStore(file);
+        assertEquals(2, loaded.load());
+        assertNull(loaded.find("Honest").suspicion);
+        Suspicion kept = loaded.find("Suspect").suspicion;
+        assertEquals(store.find("Suspect").suspicion.earlier, kept.earlier);
+        assertEquals(3.3D, kept.earlier, 0.1D);
+        assertEquals(1.5D, kept.last);
+        assertEquals(90_000_000L, kept.millis);
+    }
+
+    @Test
     void readsVersionOneFiles(@TempDir File dir) throws Exception {
         File f = new File(dir, "profiles.dat");
         UUID id = UUID.randomUUID();

@@ -87,7 +87,7 @@ final class DiscordFlags {
         target(valid ? url : null, groupSeconds);
         if (valid && thread == null) {
             thread = new Background(plugin, "Cryon-discord", "Discord");
-            thread.scheduleWithFixedDelay(this::guardedTick, 1L, 1L, TimeUnit.SECONDS);
+            thread.scheduleWithFixedDelay(() -> tick(System.nanoTime()), 1L, 1L, TimeUnit.SECONDS);
         }
     }
 
@@ -108,15 +108,6 @@ final class DiscordFlags {
         if (thread != null) {
             thread.close(this::last, CLOSE_SECONDS);
             thread = null;
-        }
-    }
-
-    /** An exception would end the schedule. */
-    private void guardedTick() {
-        try {
-            tick(System.nanoTime());
-        } catch (RuntimeException e) {
-            warn.accept("Discord: " + e);
         }
     }
 

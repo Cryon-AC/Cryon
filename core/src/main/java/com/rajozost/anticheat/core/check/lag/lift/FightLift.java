@@ -7,6 +7,12 @@ package com.rajozost.anticheat.core.check.lag.lift;
  */
 final class FightLift {
 
+    /**
+     * Fewest keep-alives and answers of a fight (7.5 s): longer than the stretches by which {@link Moods} knows the line. In
+     * a shorter one a stream's next chunk makes all of it slower, which no stretch of the calm play ever shows.
+     */
+    static final int KEEP_ALIVES = 30;
+    static final int ANSWERS = 150;
     /** What is left of a line's own move over the fight, squared: it need not have been in the middle all through it. */
     private static final double MOVED_LEFT = 0.25D;
     /** No line is known better than this (ms). */
@@ -50,6 +56,11 @@ final class FightLift {
 
     boolean knowsCalm() {
         return calm.size() >= minCalm;
+    }
+
+    /** The fight was too short to say anything: the next one goes on with it. */
+    boolean tooShort() {
+        return before.count >= minCalm && fight.size() > 0 && fight.size() < minFight;
     }
 
     /** A fight starts: the calm play since the last one is what came before it. Returns where that stood. */

@@ -30,8 +30,11 @@ final class LiftEvidence {
     static final double HALF_WEIGHT_SQ = 25.0D;
     /** A longer hold is one of this length: a line's worst moods must not outweigh the rest (ms). */
     static final double MOST = 60.0D;
-    /** At most this chance (log10) that the line's own moods made so many of the fights later. */
-    static final double MAX_LOG10_CHANCE = -2.75D;
+    /**
+     * At most this chance (log10) that the line's own moods made so many of the fights later. It is what holds back a line
+     * with a download half of the time, which the first fights show no other way.
+     */
+    static final double MAX_LOG10_CHANCE = -3.4D;
     /** What {@link Moods#USUAL} weighs against the earlier fights. */
     private static final double KNOWN_MOOD = 10.0D;
     /** The last hundred fights or so count. */

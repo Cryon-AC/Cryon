@@ -149,7 +149,7 @@ final class CheckRegistry {
         session.register(new BacktrackWaitChecks(cfg, sink));
         // BacktrackI, FakeLagE: answers later in the fights and around own hits than in between, however little, over
         // many fights.
-        session.register(new FightLiftChecks(cfg, sink));
+        session.register(new FightLiftChecks(cfg, sink, session::earlierFights));
         // FakeLagD: stalls that end with the player's only attack, or during which the target comes into reach, more often
         // than chance; attacks behind the first tick of a frame.
         session.register(new FlushChecks(cfg, sink));
@@ -265,7 +265,7 @@ final class CheckRegistry {
         session.register(new TimerChecks(cfg, sink));
         session.register(new TickBaseChecks(cfg, sink));
         session.register(new BacktrackWaitChecks(cfg, sink));
-        session.register(new FightLiftChecks(cfg, sink));
+        session.register(new FightLiftChecks(cfg, sink, session::earlierFights));
         session.register(new FlushChecks(cfg, sink));
         session.register(new JumpResetChecks(cfg, sink));
         session.register(new VelocityHitChecks(cfg, sink));

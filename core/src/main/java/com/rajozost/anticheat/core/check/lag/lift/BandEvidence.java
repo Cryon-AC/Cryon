@@ -4,7 +4,7 @@ package com.rajozost.anticheat.core.check.lag.lift;
 final class BandEvidence {
 
     /** This much of a lift the player's own packets had too, on top of the frames: it held those. */
-    private static final double OWN_SHARE = 0.5D;
+    static final double OWN_SHARE = 0.5D;
     /** Each kind has at least so much of what the other has, but for this many of its errors. */
     private static final double SHARED = 0.5D;
     private static final double SURE_ERRORS = 3.0D;
