@@ -23,8 +23,9 @@ final class TickDue {
     private static final long MS = 1_000_000L;
     private static final long TICK_NANOS = 50L * MS;
     private static final long WORK_WINDOW_NANOS = 1_500L * MS;
-    /** The clock is read from the last ticks that show it: 1.5 s when all do, longer for a client that falls behind. */
+    /** The clock is read from the ticks of the last 1.5 s that show it, but from at least 6 of them. */
     private static final int WINDOW_TICKS = 30;
+    private static final int MAX_AGED_TICKS = 5;
     /** Nothing is known before this many ticks alone in their frame, this many of them between fast answers. */
     static final int MIN_TICKS = 40;
     private static final int MIN_FAST_TICKS = 3;
@@ -43,6 +44,7 @@ final class TickDue {
     private static final long NEAR_NANOS = 35L * MS;
     /** The most the work before a flying packet is taken for. */
     private static final long MAX_WORK_NANOS = TICK_NANOS;
+    /** What the line and the frames may add: 1.5 times what they usually do, between these. */
     static final long MIN_MARGIN_NANOS = 15L * MS;
     static final long MAX_MARGIN_NANOS = 35L * MS;
     /**
@@ -64,6 +66,9 @@ final class TickDue {
     /** The ticks alone in their frame so far, and those of them in {@link #offsets}. */
     private int alone;
     private int shown;
+    /** The tick that showed the clock last, and the time in ticks that {@link #offsets} has seen. */
+    private long lastShown;
+    private long age;
     private long lastAnswer;
     private boolean answered;
     /** The last answer was as fast as they can be: nothing waited in the line in front of it. */
@@ -97,15 +102,18 @@ final class TickDue {
         if (answered) {
             work.add(nanos, nanos - lastAnswer);
             alone++;
-            boolean near = shown > 0 && lastOffset - offsets.min(shown) <= NEAR_NANOS;
+            boolean near = shown > 0 && lastOffset - offsets.min(age) <= NEAR_NANOS;
             if (fast && fastBefore || near) {
-                offsets.add(++shown, lastOffset);
+                shown++;
+                age += Math.min(MAX_AGED_TICKS, ticks - lastShown);
+                lastShown = ticks;
+                offsets.add(age, lastOffset);
             }
         }
         lastOffset = offset;
         fastBefore = answered && fast;
         answered = false;
-        long late = shown == 0 ? 0L : Math.max(0L, offset - offsets.min(shown));
+        long late = shown == 0 ? 0L : Math.max(0L, offset - offsets.min(age));
         usuallyLate += (Math.min(late, MAX_BEHIND_NANOS) - usuallyLate) * LATE_WEIGHT;
         due = alone < MIN_TICKS || shown < MIN_FAST_TICKS || late > MAX_BEHIND_NANOS
                 || usuallyLate > (legacy ? MAX_GATHERED_LATE_NANOS : MAX_LATE_NANOS) ? Stamps.NEVER
@@ -116,6 +124,7 @@ final class TickDue {
         ticks = 0;
         alone = 0;
         shown = 0;
+        lastShown = 0;
         offsets.restart(WINDOW_TICKS);
         work.restart(WORK_WINDOW_NANOS);
         answered = false;
@@ -130,7 +139,11 @@ final class TickDue {
         return due;
     }
 
-    /** How far {@link #dueNanos} may be too late: more for a client whose frames or line keep its ticks waiting. */
+    /**
+     * How far {@link #dueNanos} may be too late: more for a client whose frames or line keep its ticks waiting. Not in it: a
+     * computer that needs just over 50 ms for a frame with a tick runs one tick in some frames and two in others, and the
+     * ones alone in theirs are then all late by up to a tick's work.
+     */
     long marginNanos() {
         return Math.max(MIN_MARGIN_NANOS, Math.min(MAX_MARGIN_NANOS, (long) (usuallyLate * LATE_SHARE)));
     }

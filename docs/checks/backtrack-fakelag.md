@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackI, FakeLagA, FakeLagC, FakeLagD, FakeLagE, BlinkB, BlinkD, BlinkE, BlinkF, BlinkG
+# BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackH, BacktrackI, FakeLagA, FakeLagC, FakeLagD, FakeLagE, BlinkB, BlinkD, BlinkE, BlinkF, BlinkG, BlinkH
 
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
@@ -12,6 +12,7 @@ attack. Only native 1.8.x clients are checked.
 |---|---|---|
 | BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, beyond what 3x the player's calm hold rate gives by chance |
 | BacktrackF | Smart Backtrack; Backtrack or an ack-only hold that delays only what comes after the other players' moves | the answers wait for the target's next move: later when it goes away than when it comes closer (t 3.5, 12 ms+); or the answer to the transaction written right after a tick's moves comes 28 ms+ later than the one written right before them, on more than two thirds of the ticks of a fight |
+| BacktrackH | Backtrack on lines where the others cannot judge: at a high ping, with lost packets, jitter or a full line | in fights, ticks run without packets that the client's machine had acknowledged (the kernel's TCP data), in more seconds than 3x the player's calm rate gives by chance |
 | BacktrackI | Backtrack of any kind that is on in fights or around own hits, from about 10 ms up | keep-alives or answers come later in the fights than in the calm play around them, right after own hits than between them, or among hits than in the breaks, by more than an honest player's computer adds (4, 2 and 4 ms), with a chance of one in a billion over all fights |
 | FakeLagE | FakeLag of any kind that is on in fights or lets go for own hits, from about 10 ms up | the same where the player's own ticks come later too, or right before own hits |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, beyond what 2.5x the player's calm hold rate gives by chance |
@@ -1304,6 +1305,56 @@ on a real server. A trace of a real cheat at ordinary ping is missing.
 Known false-positive risks: a machine that ends the TCP connection near the player, unseen by the rules above, when only
 the way down behind it stops; a client whose network thread is stuck for half a second while the game runs (not seen).
 
+## BacktrackH: ticks without packets the machine had (2026-12-26)
+
+**Gap it closes.** BacktrackA-C judge how late an answer is. A line that loses packets or shares its queue with a stream
+makes answers late too, so they must allow for it, and above an 80 ms floor they do not judge.
+
+**The proof.** The kernel says when the client's machine had a transaction, and the client's own 50 ms clock says when each
+of its ticks was due ("PingSpoofD" and "The socket samples" in `pingspoof.md`). The game reads everything it has received
+before it runs a tick. A tick that was due well after its machine had the transaction, and came before the answer, ran
+without it: the client held it. No line can do that, so there is no floor and no allowance for the line.
+
+**Rule** (`UnreadTicks`). Such an answer counts at most once a second. In a fight it is held against how often the player
+has them out of combat (`FightHolds`, as BacktrackA), because a program that takes the connection over on the player's side
+has them all the time. Only time in which a hold would be seen counts. It alerts and logs only.
+
+**Limits.** Linux and the player's own connection. `margin` (25 ms) is for a computer that needs 50-60 ms for a frame with
+a tick: it runs one tick in some frames and two in others, and those alone in theirs, which show its clock, are all late by
+up to a tick's work (without it, up to 29 failures in two sessions). A 1.7 client gathers small packets in its socket for a
+round trip, which is allowed for.
+
+**Measured.** Requires more testing. In the network simulator 0 failures in 3,800 legit sessions of two minutes at 20, 70
+and 150 ms ping (loss, jitter, Wi-Fi, a stream or an upload that fills the line, 10-200 fps, ticks of up to 70 ms, 1.7 and
+1.8), and in 4,300 more of slow computers (240 pairs of work per tick and per frame). Caught in every session at each ping:
+Backtrack on hits of 100-200 ms, Smart Backtrack of 100-200 ms, pulsed and constant holds in fights. With 3 % loss: Smart
+Backtrack of 100-200 ms and holds of 200 ms on hits (`KernelLagSimulationTest`).
+
+## BlinkH: BlinkB for a client that holds every answer (2026-12-26)
+
+**Gap it closes.** BlinkB needs an answer during the silence. Blink modules that hold keep-alives too give none, and
+BlinkD-F then need equal lengths, 2 s or two stalls of over half a second. A blink of 250-600 ms failed nothing.
+
+**The proof.** The client's machine still acknowledges what arrives, on the same line and in the same order as the ticks. If
+it acknowledged a transaction written 40 ms+ into the silence, the line was open, and the ticks that belong before it had
+not been sent. A lost packet of the client's own also lets acknowledgements through, so the kernel must also say that no
+packet waited behind a lost one from the start of the silence to its burst (`SocketAcks.inOrder`).
+
+**Rule** (`BlinkStalls.heldByMachine`). BlinkB's conditions (the burst brings the whole silence, the answers in it are where
+a client that handled every transaction on time puts them) with this proof, and:
+- the silence went on 30 ms after the sample: what has reached the kernel may not have been read yet;
+- the game's round trip is at most 40 ms over the kernel's. Farther apart, another machine acknowledges for the player (the
+  accelerator of a satellite line), and the silence may be the line behind it;
+- not on 1.7: its socket keeps what comes after a lost packet, so the kernel sees nothing wait.
+
+It is judged after BlinkB, E and F, one failure per silence. It alerts and logs only; `mitigate: true` sets the player back.
+
+**Limits.** Linux and the player's own connection.
+
+**Measured.** Requires more testing. 0 failures in the same simulated legit sessions as BacktrackH, and on a line with
+bursts, 3 % loss, 60 ms jitter, freezes and tab-out at once. Blinks of 400 ms are caught at 20, 70 and 150 ms ping, at 3 %
+loss too (`KernelLagSimulationTest`).
+
 ## Lag audit (2026-11-18)
 
 ### Network simulator
@@ -1615,8 +1666,9 @@ The smaller a hold is, the more fights it takes.
 | 60 kinds of line and computer (jitter to 30 ms, loss to 3 %, Wi-Fi, a ping that wanders, streams and uploads of 80-400 ms, 20-60 fps in fights, ticks of 5-40 ms), lines of 20, 60 and 120 ms | 1 of 1,800 |
 | FFA without calm play, the same 60 | 0 of 1,800 |
 
-Known false positives: a line that is 80 ms slower half of the time, for as long as a fight each time, may by chance be
-slow in the fights and only there (the one above). Requires more testing.
+Known false positives: a line with a big stream or upload of its own that is slower for as long as a fight each time may
+by chance be slow in the fights and only there: 5 of 1,560 sessions on the 13 kinds of such lines among the 60, with
+other seeds. Requires more testing.
 
 ## Outgoing coverage audit (#81)
 

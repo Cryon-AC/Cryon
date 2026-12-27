@@ -111,7 +111,7 @@ final class SocketSampler implements Runnable {
                 LockSupport.parkNanos(pass() ? PASS_NANOS : IDLE_NANOS);
             }
         } catch (IOException | RuntimeException e) {
-            log.warning("The kernel's TCP data cannot be read (" + e + "): BlinkG, PingSpoofC and PingSpoofD do not judge"
+            log.warning("The kernel's TCP data cannot be read (" + e + "): BacktrackH, BlinkG/H and PingSpoofC/D do not judge"
                     + " until the next restart");
         } finally {
             close();

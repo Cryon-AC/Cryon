@@ -1,10 +1,10 @@
 # Network setups and the lag checks (2026-12-26)
 
-Which server setup keeps which lag check. Most lag checks read the game stream only and run everywhere. Four need
-something the game stream cannot give: the player's own TCP connection (BlinkG, PingSpoofC, PingSpoofD) or a ping the
-client answers outside the game (PingSpoofE, PingSpoofF).
+Which server setup keeps which lag check. Most lag checks read the game stream only and run everywhere. Some need something
+the game stream cannot give: the player's own TCP connection (BacktrackH, BlinkG, BlinkH, PingSpoofC, PingSpoofD) or a ping
+the client answers outside the game (PingSpoofE, PingSpoofF).
 
-| Setup | BlinkG | PingSpoofC | PingSpoofD | PingSpoofE | PingSpoofF |
+| Setup | BacktrackH, BlinkG, BlinkH | PingSpoofC | PingSpoofD | PingSpoofE | PingSpoofF |
 |---|---|---|---|---|---|
 | Direct connection, Linux | yes | yes (RTO bound, ~10 ms) | yes | yes | yes |
 | TCPShield Sentry Tunnel (VXLAN), Linux | yes (expected, requires more testing) | yes | yes | yes | yes |
@@ -12,7 +12,7 @@ client answers outside the game (PingSpoofE, PingSpoofF).
 | BungeeCord/Velocity, with or without TCPShield | no | no | no | no | no |
 | Windows server | no | no | no | yes | yes |
 
-Everywhere: BlinkB/D-F, FakeLagA/C, BacktrackA-G, PingSpoofA/B/G. Behind classic TCPShield and HAProxy on Linux they judge
+Everywhere: BlinkB/D-F, FakeLagA/C, BacktrackA-F/I, FakeLagD/E, PingSpoofA/B/G. Behind classic TCPShield and HAProxy on Linux they judge
 the player's own part of the route (see "The detour" below); elsewhere the whole ping.
 
 ## ViaVersion belongs on the server, not the proxy
@@ -32,7 +32,7 @@ backend. The edge's kernel acknowledges every segment for the player, and the ba
 - **The proof is gone.** A lag module that holds the server's packets inside the client (Blink In, FakeLag, a constant
   Backtrack) looks, in the game stream, exactly like a network that delays them: the answers come late and the ticks
   keep flowing. The only difference is one layer down: the client's kernel has acknowledged the packets (cheat) or not
-  (network). BlinkG reads that from the send queue, PingSpoofC/D from the kernel's round trip. Behind the edge both
+  (network). BacktrackH, BlinkG and BlinkH read that from the send queue, PingSpoofC/D from the kernel's round trip. Behind the edge both
   describe the edge, so they never count as the player's (`NetRoute`, game address ≠ socket address). In the test network a
   hold in the client and a line that stalls gave the server's own socket the same picture: acknowledged after 57 and 61 ms
   (medians), against 87 and 196 ms without a proxy.
