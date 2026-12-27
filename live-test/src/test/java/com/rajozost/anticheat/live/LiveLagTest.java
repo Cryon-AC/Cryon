@@ -157,6 +157,9 @@ class LiveLagTest {
         Measure measure = Measure.NONE;
         /** The legit twin this cheat is compared with (same course, lag and seed). */
         String twin;
+        /** Has a sword at go; {@link #lateSword}: gets it while it already holds the use key. */
+        boolean sword;
+        boolean lateSword;
         /** Phase: the wall's x. */
         int wallX;
         Bot bot;
@@ -256,8 +259,14 @@ class LiveLagTest {
         jumper.jumpEvery = 15;
         lane = course(r, "LagGlide6", "LagJumpTwin6", glide, jumper, worst, seed++, lane,
                 "PredictionA", "GroundSpoofA", "GroundSpoofB");
+        for (int k = 1; k <= LATE_SWORDS; k++) {
+            lane = course(r, "LagNoSlowLate" + k, "LagLateTwin" + k, noSlow, blocking, worst, seed++, lane,
+                    "PredictionA");
+        }
         for (Lagged l : r) {
-            if (l.name.startsWith("LagNoSlow") || l.name.startsWith("LagBlockTwin")) {
+            l.lateSword = l.name.startsWith("LagNoSlowLate") || l.name.startsWith("LagLateTwin");
+            l.sword = l.name.equals("LagNoSlow6") || l.name.equals("LagBlockTwin6");
+            if (l.sword) {
                 l.give("iron_sword", 1);
             }
         }
@@ -366,6 +375,12 @@ class LiveLagTest {
         }
         return r;
     }
+
+    /**
+     * NoSlow bots whose sword comes while they hold the use key: the block starts right behind the slot packet, before the
+     * client answered the transaction written after it.
+     */
+    private static final int LATE_SWORDS = Integer.getInteger("live.lateSwords", 2);
 
     /** A cheat on a straight +x course and its legit twin in the next lane: same profile, seed and course. */
     private static int course(List<Lagged> r, String name, String twinName, Runner cheat, Runner legit,
@@ -495,6 +510,8 @@ class LiveLagTest {
                 }
             }
             Thread.sleep(3000);
+            waitUntil(() -> roles.stream().allMatch(ro -> !ro.sword || ro.bot.hotbarSlotOf(267) >= 0
+                    || !ro.bot.connected()), 20);
             for (Lagged role : roles) {
                 role.setbacksAtGo = setbacks(server, role.name, new String[1]);
             }
@@ -514,6 +531,12 @@ class LiveLagTest {
                 role.s08AtGo = role.bot.teleportsReceived;
                 role.keptLookAtGo = role.bot.lookKeepingTeleports;
                 role.bot.go = true;
+            }
+            for (Lagged role : roles) {
+                if (role.lateSword) {
+                    Thread.sleep(37);
+                    server.command("give " + role.name + " iron_sword 1");
+                }
             }
             Thread.sleep(seconds * 1000L);
             // The plugin's main-thread cost over the play time, setbacks and their block resyncs included.

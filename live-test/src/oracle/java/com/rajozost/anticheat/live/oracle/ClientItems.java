@@ -213,7 +213,9 @@ final class ClientItems {
             return;
         }
         syncSlot(out);
+        int item = ITEM[slot] << 16;
         out.add(n -> {
+            ctx.clientUsedStack(n, item);
             ctx.traceUsedItem(n, has[serverSlot] > 0 ? ITEM[serverSlot] : 0, 0);
             ctx.traceItemUse(n, kind());
             debug("C08 kind " + kind());
@@ -330,6 +332,7 @@ final class ClientItems {
             for (int i = 0; i < SLOTS; i++) {
                 p[1 + i] = has[i];
                 p[1 + SLOTS + i] = hasKnockback[i] ? 1 : 0;
+                ctx.serverSlotItem(n, 0, 36 + i, has[i] > 0 ? ITEM[i] << 16 : ConnectionEvents.ITEM_EMPTY);
                 nameKnockback(n, i);
             }
             ctx.serverWindowItems(n, 0);

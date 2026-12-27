@@ -1471,6 +1471,12 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverSlotItem(long nanos, int windowId, int slot, int item) {
         charge.slotItem(windowId, slot, item);
+        hand.slotItem(windowId, slot, item);
+    }
+
+    @Override
+    public void clientUsedStack(long nanos, int item) {
+        hand.clientStack(item);
     }
 
     @Override
