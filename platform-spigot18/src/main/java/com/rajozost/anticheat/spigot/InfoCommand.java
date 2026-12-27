@@ -72,7 +72,7 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.WHITE + " transaction RTT: " + ms(lat.lastRttNanos()) + " ms, median "
                 + ms(lat.medianRttNanos()) + " ms, pending " + lat.pendingCount()
                 + ", anomalies " + lat.anomalyCount());
-        sender.sendMessage(ChatColor.WHITE + " keep-alive RTT: " + ms(lat.lastKeepAliveRttNanos()) + " ms");
+        sender.sendMessage(ChatColor.WHITE + " keep-alive RTT: " + ms(lat.keepAlives().lastRttNanos()) + " ms");
         sender.sendMessage(ratingLine(ctx.uuid()));
         sender.sendMessage(linkLine(lat));
         sender.sendMessage(ChatColor.WHITE + " client tick " + ctx.self().tick() + ", tracked players "
@@ -196,8 +196,8 @@ final class InfoCommand {
         ChatColor c = state == LinkQuality.State.STABLE ? ChatColor.GREEN : state == LinkQuality.State.LAGGING
                 ? ChatColor.RED : ChatColor.YELLOW;
         return ChatColor.WHITE + " Connection: " + c + state.label + ChatColor.WHITE + ", ping " + ms(
-                lat.smoothedRttNanos()) + " ms ±" + ms(lat.jitterNanos()) + " ms, lag spikes last 1-2 min "
-                + String.format(Locale.ROOT, "%.1f", lat.recentSpikes(now))
+                lat.smoothed().nanos()) + " ms ±" + ms(lat.smoothed().jitterNanos()) + " ms, lag spikes last 1-2 min "
+                + String.format(Locale.ROOT, "%.1f", lat.smoothed().recentSpikes(now))
                 + ChatColor.GRAY + " (flags from lag-sensitive checks weigh less on an unstable connection)";
     }
 

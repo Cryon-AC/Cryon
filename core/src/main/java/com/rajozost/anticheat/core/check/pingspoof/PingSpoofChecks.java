@@ -58,7 +58,7 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
     @Override
     public void onKeepAliveAck(PlayerContext player, long rttNanos, long nanos) {
         LatencyTracker latency = player.latency();
-        long before = latency.lastKeepAliveSequence();
+        long before = latency.keepAlives().lastSequence();
         if (before >= ignoredSeq) {
             ignoredSeq = -1L;
         }
@@ -111,7 +111,7 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
     @Override
     public void onUnknownKeepAlive(PlayerContext player, long id, long nanos) {
         // GuiDownloadTerrain.updateScreen sends C00(0) every 20 ticks until the S08 after JoinGame/Respawn.
-        if (player.latency().keepAliveIdsReliable() && (id != 0L || !player.terrainScreenMayBeOpen())) {
+        if (player.latency().keepAlives().idsReliable() && (id != 0L || !player.terrainScreenMayBeOpen())) {
             unknown.failWeighted(player, 2.0D, FULL_WEIGHT_AT, "keep-alive id " + id
                     + " was never sent or already answered");
         }

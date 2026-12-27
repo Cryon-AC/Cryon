@@ -102,7 +102,7 @@ final class AnswerGap {
             int slot = slot(nanos);
             keepAliveMin[slot] = Math.min(keepAliveMin[slot], rttNanos);
         }
-        long before = latency.lastKeepAliveSequence();
+        long before = latency.keepAlives().lastSequence();
         if (overtaken < 0 && before > 0 && !latency.hasOverflowed() && latency.ackedSequence() < before) {
             overtaken = before;
             overtakenAt = nanos;

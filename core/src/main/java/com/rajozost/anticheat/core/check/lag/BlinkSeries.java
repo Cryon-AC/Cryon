@@ -7,6 +7,7 @@ import static com.rajozost.anticheat.core.check.lag.LagLine.SECOND;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.util.Chance;
 import com.rajozost.anticheat.core.util.RecentTimes;
 
 /**
@@ -39,7 +40,7 @@ final class BlinkSeries {
      * Against random loss: of the full-burst stalls in the window at least half must be long, and so many that chance
      * brings them at most this often, if each were with the chance of a second or a third loss.
      */
-    static final double CHANCE = 1e-3D;
+    static final double CHANCE_LOG10 = -3.0D;
     static final double TWICE_LOST = 0.15D;
     static final double THRICE_LOST = 0.02D;
     private static final int CAPACITY = 16;
@@ -160,20 +161,16 @@ final class BlinkSeries {
 
     /**
      * For n stalls (index) that are each long with {@code chance}: the fewest long ones, at least {@code atLeast} and
-     * half of them, that come together at most {@link #CHANCE} of the time (n + 1: never enough).
+     * half of them, that come together at most 10^{@link #CHANCE_LOG10} of the time (n + 1: never enough).
      */
     private static int[] fewestBeyondChance(double chance, int atLeast) {
         int[] need = new int[CAPACITY + 1];
         for (int n = 0; n < need.length; n++) {
-            need[n] = n + 1;
-            double tail = 0.0D;
-            // P(exactly k of n), added up from k = n down while the sum stays small enough.
-            double exactly = Math.pow(chance, n);
-            for (int k = n; k >= atLeast && 2 * k >= n && tail + exactly <= CHANCE; k--) {
-                tail += exactly;
-                need[n] = k;
-                exactly *= k / (double) (n - k + 1) * (1.0D - chance) / chance;
+            int k = n + 1;
+            while (k > atLeast && 2 * (k - 1) >= n && Chance.log10Binomial(n, k - 1, chance) <= CHANCE_LOG10) {
+                k--;
             }
+            need[n] = k;
         }
         return need;
     }

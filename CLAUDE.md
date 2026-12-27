@@ -87,7 +87,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`: hver pakke 
 til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele (alle `final`, én pr. kontekst):
 | Felt | Klasse | Indhold |
 |---|---|---|
-| `latency` | `C/latency/LatencyTracker` | Transaction/KeepAlive-ping, acked sekvens, jitter (`CalmJitter`, `KernelRto`). Vanillas langsomme timer efter et frys: `FreezeDip`. |
+| `latency` | `C/latency/LatencyTracker` | Vores transaktioner, svarene på dem og acked sekvens. Dele: `KeepAlives`, `RecentRtts` (median), `RoundTripSeconds` (floor), `SmoothedRtt` (jitter, lag-spikes), `ServerPauses`. Ved siden af: `CalmJitter`, `KernelRto`, vanillas langsomme timer efter et frys `FreezeDip`. |
 | `socket` | `C/latency/SocketAcks` | Hvad serverens kerne ved om spillerens TCP-forbindelse: hvilke af vores transaktioner klientens maskine har, hvilke ticks spillet kørte uden dem (`TickDue`: hvornår et tick skulle køre efter klientens eget ur), og om noget ventede bag en tabt pakke (`P/SocketSampler`, Linux, ikke bag proxy). |
 | `leg` | `C/latency/ProxyLeg` | Spillerens egen del af ping bag en proxy, der afslutter TCP (TCPShield): floor minus vejen til proxyen. Hvem der har en: `P/NetRoute` via `P/TcpQueueProbe`, `docs/NETWORK.md`. |
 | `self` | `C/self/SelfState` | Egen position, rotation, onGround, sprint/sneak. |

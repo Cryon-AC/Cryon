@@ -31,16 +31,17 @@ public final class LinkQuality {
     }
 
     public static State state(LatencyTracker lat, long now) {
-        if (lat.stalled(now) || lat.spikedWithin(now, NOW_NANOS)) {
+        if (lat.stalled(now) || lat.smoothed().spikedWithin(now, NOW_NANOS)) {
             return State.LAGGING;
         }
-        return earlierSpikes(lat, now) >= 1.0D || lat.jitterNanos() > JITTER_NANOS ? State.UNSTABLE : State.STABLE;
+        return earlierSpikes(lat, now) >= 1.0D || lat.smoothed().jitterNanos() > JITTER_NANOS
+                ? State.UNSTABLE : State.STABLE;
     }
 
     /** Spikes of the last minute or two, not counting one that is still going on (often the flag's own). */
     static double earlierSpikes(LatencyTracker lat, long now) {
-        double spikes = lat.recentSpikes(now);
-        return lat.spikedWithin(now, NOW_NANOS) ? Math.max(0.0D, spikes - 1.0D) : spikes;
+        double spikes = lat.smoothed().recentSpikes(now);
+        return lat.smoothed().spikedWithin(now, NOW_NANOS) ? Math.max(0.0D, spikes - 1.0D) : spikes;
     }
 
     /**
@@ -50,7 +51,7 @@ public final class LinkQuality {
      */
     public static double factor(CheckType type, LatencyTracker lat, long now) {
         double earlier = earlierSpikes(lat, now);
-        boolean jittery = lat.jitterNanos() > JITTER_NANOS;
+        boolean jittery = lat.smoothed().jitterNanos() > JITTER_NANOS;
         if (!CheckProfile.lagSensitive(type)) {
             return earlier >= 3.0D || jittery ? 0.85D : 1.0D;
         }
@@ -60,6 +61,6 @@ public final class LinkQuality {
         if (earlier >= 1.0D || jittery) {
             return 0.5D;
         }
-        return lat.stalled(now) || lat.spikedWithin(now, NOW_NANOS) ? 0.75D : 1.0D;
+        return lat.stalled(now) || lat.smoothed().spikedWithin(now, NOW_NANOS) ? 0.75D : 1.0D;
     }
 }

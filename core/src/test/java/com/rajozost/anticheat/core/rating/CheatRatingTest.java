@@ -169,7 +169,7 @@ class CheatRatingTest {
             }
         }
         assertEquals(LinkQuality.State.LAGGING, LinkQuality.state(lat, now));
-        assertTrue(lat.recentSpikes(now) > 2.5D);
+        assertTrue(lat.smoothed().recentSpikes(now) > 2.5D);
         assertEquals(0.5D, LinkQuality.factor(CheckType.FAKELAG_A, lat, now));
         assertEquals(1.0D, LinkQuality.factor(CheckType.REACH_A, lat, now));
         now += 10 * S;
