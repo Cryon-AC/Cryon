@@ -782,7 +782,7 @@ within a slack. No margin changed; the state after a left-out tick is now what t
 - **The motion behind a left-out tick is its move.** After any tick on open ground or in the air the motion is the move
   times the friction (0 on an axis a block stopped), and the move is at most from one edge of the 0.03 to the other. So
   the next tick starts at the last sent position with no motion, plus 0.03 of position and 0.033 of motion on plain
-  ground (0.059 on ice or in the air). Not in liquids, webs, flight or within that 0.03 of a ladder or slime, where the
+  ground (0.059 on ice or in the air). Not in liquids, webs (1.9+), flight or within that 0.03 of a ladder or slime, where the
   position does not show the motion; a tick held at a sneak edge keeps its own motion, 0.15 around it, and in the air
   (1.16.2+) all it had: a knockback is still behind the edge at the top of the arc, where the client moves too little to
   send (`KnockedAtEdgeTest`). 1.9+: at least 0.08 more, because others push the player after its move.
@@ -1449,3 +1449,20 @@ Single misses of legit clients, found by the oracle on seeds 7000-8013, the pack
   block that may be either is now not known, also where only a neighbour's shape asks for it.
 - **Two S09s on their way** (`water hits+jitter+items` 11000): the client reports the first one's slot after the server
   wrote the second one. If a key took it back before the tick looked at the stack in use, the use goes on.
+
+### Round 9: against Mojang's own movement on a real server (2026-12-27)
+
+Bots moved by the 1.8.8 server's own player code, honest and with one-tick cheats, on a real 1.8.8 server. Honest: 0
+PredictionA flags, also with knockbacks, teleports, explosions, block changes and effects. What it closed:
+
+- **Cobwebs** (`WebHold`). Four positions in five are left out in a web, and each left the next tick up to 0.2 blocks of
+  slack. The web clears the motion, so after a tick that certainly started in one it is known again, as is the height
+  (the client sinks the same whatever its keys do). Only the place stays open, 0.03 at most. A web the client may not
+  have, or may have stood beside, proves nothing, nor does one at the edge of a chunk that may not be loaded: there it
+  sinks at 0.1 (`WebHoldTest`, `BlockChangesTest`).
+- **The height beside a wall** (`OpenHeight.cut`, 1.8 and older). After standing still nothing beside a wall was judged
+  for the next ticks. A jump off a floor is one tick's rise, however many positions were left out before it, and only a
+  ceiling ends a rise early: a smaller one is a wall climbed at a speed of its own, a larger one a higher jump. A jump
+  that steps up ends on a block's top or a boat's, off the ground (`CutRiseTest`, `FlightPredictionTest`).
+- **Sneaking up two steps in a row** (`terrain-sneak jitter` 5019, a false flag): the closest input jumped where the
+  client stepped, and the next tick started with the jump's motion. It is open there now.

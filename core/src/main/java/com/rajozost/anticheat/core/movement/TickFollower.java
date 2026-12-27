@@ -261,8 +261,10 @@ final class TickFollower {
                     Math.max(client.motionSlack, Math.sqrt(hiddenX * hiddenX + hiddenZ * hiddenZ)
                             + Margins.EDGE_SLACK));
         }
-        if (!exactStart && mayJump && verdict.offset > Margins.LANDED && jumpHidden(t, search.trial, mayFly)) {
-            // From a start the client left out: a jump the slack hid leaves up to 0.42 more (as below).
+        if ((!exactStart || verdict.groundMismatch && !verdict.strict && !pinned) && mayJump
+                && verdict.offset > Margins.LANDED && jumpHidden(t, search.trial, mayFly)) {
+            // From a start the client left out: a jump the slack hid leaves up to 0.42 more (as below). So does the jump
+            // that came nearest where the client stepped up instead: it stands.
             client.motionSlack = Margins.MAX_SLACK;
         }
         if (verdict.offset > Margins.LANDED && !verdict.strict && !pinned) {

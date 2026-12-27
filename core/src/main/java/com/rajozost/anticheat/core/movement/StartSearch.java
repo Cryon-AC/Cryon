@@ -162,7 +162,8 @@ final class StartSearch {
             landed = idle.afterHiddenTick(w, t, from.options);
         }
         boolean eitherWeb = !landed && (from.webUnsure && !chosen.end.uncertain || from.fuzzy && (client.resetUnsure
-                || client.posSlack > 0.0D && !webs.held() && search.start.inside.webNear(w, client.posSlack + Margins.LANDED)));
+                || client.posSlack > 0.0D && !webs.held()
+                        && search.start.inside.webNear(w, client.posSlack + Margins.LANDED)));
         if (eitherWeb) {
             // The start is only known to within the slack and a cobweb is that near: the client's own position may
             // have been in it or out of it (Entity.isInWeb comes from where the last move ended). A teleport keeps

@@ -13,6 +13,11 @@ class CutRiseTest {
     private static final BlockStates ROOM = (x, y, z) -> y == 0 || x <= 0 || x >= 4
             || y == 3 && Math.floorMod(z, 5) == 0 || y == 4 && Math.floorMod(z, 5) == 2 ? 1 << 4 : 0;
 
+    /** The room with snow of any height on its floor, so that a jump may end on the next, higher snow. */
+    private static final BlockStates SNOW = (x, y, z) -> y == 1 && x > 0 && x < 4
+            ? 78 << 4 | Math.floorMod(x * 5 + z * 3, 8) : ROOM.state(x, y, z);
+
+    private BlockStates room = ROOM;
     private final PlayerPhysics client = new PlayerPhysics();
     private final MovementPredictor predictor = new MovementPredictor();
     private final ClientTick t = new ClientTick();
@@ -20,6 +25,16 @@ class CutRiseTest {
 
     @Test
     void jumpsBesideWallsAndUnderCeilingsAreFollowed() {
+        jumpAround();
+    }
+
+    @Test
+    void jumpsThatStepUpAreFollowed() {
+        room = SNOW;
+        jumpAround();
+    }
+
+    private void jumpAround() {
         Random random = new Random(7L);
         start(2.5D);
         int forward = 0;
@@ -79,7 +94,7 @@ class CutRiseTest {
     private void tick(int forward, boolean jump, double up) {
         double before = client.y;
         client.moveSpeed = 0.1F;
-        client.tick(ROOM, forward, 0, jump, false);
+        client.tick(room, forward, 0, jump, false);
         if (up != 0.0D) {
             client.y = before + up;
         }
@@ -96,7 +111,7 @@ class CutRiseTest {
         t.onGround = client.onGround;
         t.walkSpeed = 0.1F;
         t.sprintSpeed = (float) (0.1D * 1.3D);
-        predictor.tick(ROOM, t);
+        predictor.tick(room, t);
         failed += predictor.judged() && predictor.offset() > predictor.tolerance() ? 1 : 0;
     }
 }

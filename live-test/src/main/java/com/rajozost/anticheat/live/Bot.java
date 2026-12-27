@@ -1485,10 +1485,15 @@ public class Bot {
             case 0x26:
                 world.chunkBulk(in);
                 break;
-            case 0x27: { // Explosion: adds the player's motion (V2)
-                in.skip(16);
-                int n = in.readInt();
-                in.skip(n * 3);
+            case 0x27: { // Explosion: removes its blocks, adds the player's motion (V2)
+                int ex = (int) in.readFloat();
+                int ey = (int) in.readFloat();
+                int ez = (int) in.readFloat();
+                in.skip(4);
+                // Explosion.doExplosionB: the client removes these blocks itself.
+                for (int n = in.readInt(); n > 0; n--) {
+                    world.set(ex + in.readByte(), ey + in.readByte(), ez + in.readByte(), 0);
+                }
                 if (!ignoreVelocity) {
                     p.motionX += in.readFloat();
                     p.motionY += in.readFloat();

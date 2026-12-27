@@ -219,17 +219,29 @@ final class OpenHeight {
         } else if (stood || !afterFree || !(motion > ZERO + limit) || off > 0.0D) {
             return 0.0D;
         }
-        if (!(Math.abs(off) > limit) || off > 0.0D && onTop(t.y) || ground && !lastExact && besidePad(w, t)) {
+        if (!(Math.abs(off) > limit) || ground && (onTop(t.y) || onBoat(w, t) || !lastExact && besidePad(w, t))) {
             return 0.0D;
         }
         double slack = lastExact ? 0.0D : Protocols.movementThreshold(t.protocol);
         return above.near(w, x, y, z, slack, Math.max(rise, motion), inside) ? 0.0D : off;
     }
 
-    /** A height a block's top may have (1.8: sixteenths, a lily pad's a quarter of one): a jump may have stepped up there. */
+    /** A height a block's top may have (1.8: sixteenths, a lily pad's a quarter of one): a jump may have stepped there. */
     private static boolean onTop(double height) {
         double parts = height * 64.0D;
         return Math.abs(parts - Math.rint(parts)) < 1.0E-5D;
+    }
+
+    /** A boat is near the move, onto whose top a jump may have stepped up. */
+    private boolean onBoat(BlockStates w, ClientTick t) {
+        if (w.solids() == null) {
+            return false;
+        }
+        double reach = PlayerPhysics.HALF_WIDTH + NEAR;
+        boxes.clear();
+        boxes.addMeeting(w.solids(), Math.min(x, t.x) - reach, y - NEAR, Math.min(z, t.z) - reach,
+                Math.max(x, t.x) + reach, t.y + NEAR, Math.max(z, t.z) + reach);
+        return boxes.size() > 0;
     }
 
     /** 1.8: a tick that landed or stepped up says so; after it, whether the last one did is told by its on-ground. */
@@ -312,7 +324,7 @@ final class OpenHeight {
      * True if gravity made the motion after a tick that ended here: in a column the client does not have, or may not
      * have, it sinks at 0.1 instead (before 1.16.4, {@link PlayerPhysics}).
      */
-    private static boolean falls(BlockStates w, int protocol, double x, double y, double z) {
+    static boolean falls(BlockStates w, int protocol, double x, double y, double z) {
         return protocol >= Protocols.V1_16_4 || w.columnLoaded((int) x, (int) z)
                 && w.columnDecidedBy((int) x, (int) z) == 0L
                 && w.there().state((int) x, PlayerPhysics.floor(y), (int) z) != BlockStates.UNKNOWN;

@@ -168,8 +168,8 @@ final class LeftOutFollower {
 
     /**
      * True if a tick's move shows the motion behind it: no liquid, ladder, slime or flight on either end, and no block
-     * not known (1.9+ no cobweb either; before, one only leaves less than the move). Nor a sneak that may have held it at an edge in the air (1.16.2+): a knockback goes on behind
-     * it.
+     * not known (1.9+ no cobweb either; before, one only leaves less than the move). Nor a sneak that may have held it
+     * at an edge in the air (1.16.2+): a knockback goes on behind it.
      */
     private boolean shownMotion(BlockStates w, ClientTick t, double startSlack) {
         return !chosen.end.uncertain && !chosen.end.bounced && !chosen.end.flying && !search.start.flying

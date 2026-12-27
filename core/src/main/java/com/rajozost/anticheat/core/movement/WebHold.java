@@ -39,7 +39,19 @@ final class WebHold {
     boolean clears(BlockStates w, PlayerPhysics start, PlayerPhysics end, double slack) {
         return held && start.inWeb && !end.uncertain && !end.flying && !end.bounced && !start.inWater && !start.inLava
                 && !end.inWater && !end.inLava && !blocks.endsOnLadder(end)
-                && !Surroundings.liquidWithin(w, start, slack);
+                && !Surroundings.liquidWithin(w, start, slack) && gravity(w, end);
+    }
+
+    /** Whether gravity made the motion wherever within the threshold the tick ended: not in a chunk it may not have. */
+    private static boolean gravity(BlockStates w, PlayerPhysics end) {
+        double m = Protocols.movementThreshold(end.protocol) + Margins.LANDED;
+        for (int side = 0; side < 4; side++) {
+            if (!OpenHeight.falls(w, end.protocol, end.x + ((side & 1) == 0 ? m : -m), end.y,
+                    end.z + ((side & 2) == 0 ? m : -m))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
