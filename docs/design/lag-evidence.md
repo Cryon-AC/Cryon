@@ -60,8 +60,10 @@ well (`FightOdds`): was this one later by 8, 16 or 32 ms, and how often is the l
 - Later means both the fastest and the middle packets. A hold moves the whole fight; Wi-Fi bursts, lost packets and
   streams move the middle and leave the fastest where they were.
 - How often the line does it is counted in the calm play (`Moods.moved`), in stretches of 5 s and from one calm play to the
-  next, for a line that changes more slowly than that. In 720 simulated hours on 60 kinds of line,
-  honest fights were never later more often than the calm play was, and on most lines not once in 1,250 fights.
+  next, for a line that changes more slowly than that. Both show about half of what a fight gets: a stretch is part of the
+  calm play it is held against, and a fight is shorter than the calm play around it. So a fight that is later by 32 ms is
+  held against calm play that is later by 16. In 720 simulated hours on 60 kinds of line, honest fights were never later
+  more often than the calm play was, and on most lines not once in 1,250 fights.
 - Each fight makes a hold that is on in all, half or a quarter of the fights so many times as likely or unlikely. The
   logarithms are added up and never go below 0, so honest fights first are no credit. It fails at one in ten million
   for each of the nine that are looked at.

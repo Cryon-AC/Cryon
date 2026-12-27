@@ -247,16 +247,32 @@ class FightHistoryTest {
         for (int[] fights : new int[][]{{800, 3_000}, {4_000, 8_000}}) {
             for (int[] stream : streams) {
                 for (int seed = 1; seed <= SEEDS; seed++) {
-                    Session s = new Session(seed, 60).fights(fights[0], fights[1]);
-                    NetworkSimulation.Link link = seed % 2 == 0 ? s.config.up : s.config.down;
-                    link.shareDepthMs = stream[0];
-                    link.shareOnMs = stream[1] * 1_000;
-                    link.shareEveryMs = stream[2] * 1_000;
-                    assertEquals(new ArrayList<>(), s.run().failed, "fights of " + fights[0] + " ms and more, "
-                            + stream[0] + " ms for " + stream[1] + " of " + stream[2] + " s, seed " + seed);
+                    streamNeverFails(seed, fights, stream);
                 }
             }
         }
+    }
+
+    /** It is on for longer than a fight, and as often in one as in the calm play around the next. These sessions failed. */
+    @Test
+    void aDownloadHalfOfTheTimeNeverFails() {
+        for (int seed : new int[]{5, 8, 9}) {
+            streamNeverFails(seed, new int[]{8_000, 20_000}, new int[]{40, 20, 40});
+        }
+        for (int seed : new int[]{10, 16}) {
+            streamNeverFails(seed, new int[]{8_000, 20_000}, new int[]{40, 30, 60});
+        }
+    }
+
+    /** An hour on a line that a stream makes slower by {@code stream[0]} ms for {@code [1]} of {@code [2]} seconds. */
+    private static void streamNeverFails(int seed, int[] fights, int[] stream) {
+        Session s = new Session(seed, 60).fights(fights[0], fights[1]);
+        NetworkSimulation.Link link = seed % 2 == 0 ? s.config.up : s.config.down;
+        link.shareDepthMs = stream[0];
+        link.shareOnMs = stream[1] * 1_000;
+        link.shareEveryMs = stream[2] * 1_000;
+        assertEquals(new ArrayList<>(), s.run().failed, "fights of " + fights[0] + " ms and more, " + stream[0]
+                + " ms for " + stream[1] + " of " + stream[2] + " s, seed " + seed);
     }
 
     @Test

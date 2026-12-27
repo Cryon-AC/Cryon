@@ -107,16 +107,20 @@ final class Moods {
         return level;
     }
 
-    /** How often the line was slower by that much. At the first level a few values stray as far by themselves. */
+    /** How often the line was slower by that much. At the first level a few values stray as far by themselves as well. */
     double share(int level) {
-        return level == 0 ? USUAL : Math.max(slowStretches.of(level), slowCalms.of(level));
+        return level == 0 ? Math.max(USUAL, share(1)) : Math.max(slowStretches.of(level), slowCalms.of(level));
     }
 
     /**
      * How often the whole line was slower by that much, its fastest packets too: at most half of the time. One that is slow
      * for longer than a calm play shows it only from one to the next, and those are few, so they count alone as well.
+     *
+     * <p>The calm play shows about half of what the line does to a fight: a stretch is part of what it is held against, and
+     * a fight is shorter than the calm play around it. So the level below counts.
      */
-    double moved(int level) {
+    double moved(int above) {
+        int level = above - 1;
         double both = (movedStretches.slower[level] + movedCalms.slower[level] + MOVED_BEFORE)
                 / (movedStretches.weights + movedCalms.weights + KNOWN);
         return Math.min(0.5D, Math.max(both, movedCalms.slower[level] / (movedCalms.weights + 1.0D)));
