@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Cheat;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Config;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -105,7 +106,7 @@ class ViaLagSimulationTest {
         ctx.addListeners(new TimerChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new TickBaseChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new BacktrackWaitChecks(CheckConfig::defaults, count::accept));
-        ctx.addListeners(new BacktrackStepChecks(CheckConfig::defaults, count::accept));
+        ctx.addListeners(new FightLiftChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new FlushChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new LagChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new PingSpoofChecks(CheckConfig::defaults, count::accept));

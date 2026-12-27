@@ -37,10 +37,10 @@ import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
-import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
@@ -147,8 +147,9 @@ final class CheckRegistry {
         // BacktrackF: answer delays against the target's next move (smart Backtrack, any ping), and the answer after a
         // tick's entity moves against the one right before them; O(1) per packet.
         session.register(new BacktrackWaitChecks(cfg, sink));
-        // BacktrackG: the fastest answer per second while fighting against the calm level, over several fights.
-        session.register(new BacktrackStepChecks(cfg, sink));
+        // BacktrackI, FakeLagE: answers later in the fights and around own hits than in between, however little, over
+        // many fights.
+        session.register(new FightLiftChecks(cfg, sink));
         // FakeLagD: stalls that end with the player's only attack, or during which the target comes into reach, more often
         // than chance; attacks behind the first tick of a frame.
         session.register(new FlushChecks(cfg, sink));
@@ -264,7 +265,7 @@ final class CheckRegistry {
         session.register(new TimerChecks(cfg, sink));
         session.register(new TickBaseChecks(cfg, sink));
         session.register(new BacktrackWaitChecks(cfg, sink));
-        session.register(new BacktrackStepChecks(cfg, sink));
+        session.register(new FightLiftChecks(cfg, sink));
         session.register(new FlushChecks(cfg, sink));
         session.register(new JumpResetChecks(cfg, sink));
         session.register(new VelocityHitChecks(cfg, sink));

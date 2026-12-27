@@ -51,9 +51,9 @@ import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.ConnectionEvents;
-import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
+import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -129,7 +129,7 @@ final class BenchSession {
         Object[] rest = {
                 new TickBaseChecks(CFG, out),
                 new BacktrackWaitChecks(CFG, out),
-                new BacktrackStepChecks(CFG, out),
+                new FightLiftChecks(CFG, out),
                 new FlushChecks(CFG, out),
                 new KillAuraChecks(CFG, out, camera),
                 new InventoryChecks(CFG, out),

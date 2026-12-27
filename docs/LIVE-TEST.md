@@ -139,7 +139,7 @@ The same server, plugin and bots, but every bot plays through its own `net/LagPr
 holds each read for the one-way delay plus jitter, and 2 % of reads for a retransmission on top (200-400 ms, the Linux
 minimum RTO and up). The jitter is a matter of when a read left, not of what else did: one delay for every 50 ms, also
 for those in which nothing was sent. Drawn for the reads (until 2026-12-23), a tick of many packets arrived later than
-one of few, so the line got slower in every fight and BacktrackG took legit bots for a lag switch (#478). TCP stays in
+one of few, so the line got slower in every fight and BacktrackG (now BacktrackI) took legit bots for a lag switch (#478). TCP stays in
 order: a held read holds everything behind it, so a loss is a stall and then a burst, never a reorder or a drop.
 Profiles: 100 ms (50 +-10 each way), 200 ms (100 +-20), 300 ms (150 +-30), all 2 % loss.
 Checked with an echo client at 300 ms, 400 messages: 0 out of order, RTT min 247, median 310, p95 576, max 729 ms.

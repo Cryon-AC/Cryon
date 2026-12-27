@@ -949,8 +949,15 @@ public final class NetworkSimulation {
     }
 
     private long outLast;
+    private long now;
+    /** What the tick that runs now writes later in it: until then the network thread's keep-alives go ahead of it. */
+    private final ArrayDeque<long[]> unwritten = new ArrayDeque<>();
 
     private void send(long t, int kind, long id) {
+        if (t > now) {
+            unwritten.add(new long[]{t, kind, id});
+            return;
+        }
         if (cfg.cheat == Cheat.RANDOM_FAKELAG) {
             if (!fighting(t) || t < recoilUntil || kind == ATTACK) {
                 flushOut(t);
@@ -1301,6 +1308,7 @@ public final class NetworkSimulation {
         double tickBase = 0;
         for (long t = 0; t < cfg.durationMs; t++) {
             long nanos = cfg.offsetNanos + t * MS + 1;
+            now = t;
             // Server writes.
             if (serverTickDue(t)) {
                 long serverTick = serverTicks++;
@@ -1416,6 +1424,10 @@ public final class NetworkSimulation {
                     && lastFlyingAtServer >= 0) {
                 nextIdle = Math.max(nextIdle + 50, t - 1000);
                 sink.clientFlying(nanos, false, 0, 0, 0, false, 0F, 0F, fillerGround);
+            }
+            while (!unwritten.isEmpty() && unwritten.peek()[0] <= t) {
+                long[] p = unwritten.poll();
+                send(t, (int) p[1], p[2]);
             }
             // The server's packets reach the client; keep-alives are answered on the network thread.
             resend(downQueue, cfg.down, cfg.up, t);
