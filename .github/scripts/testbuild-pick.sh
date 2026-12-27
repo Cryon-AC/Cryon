@@ -2,7 +2,7 @@
 # Picks the build that .github/workflows/testbuild.yml posts: RUN_ID, or the newest build of main that
 # passed the daily checks (daily.yml). When none has, or the last one is over two days older than the newest green build,
 # that newest green build: a daily check that keeps failing has its issue, and must not leave testers on an old build.
-# AUTOMATIC=1 (after the dev log) skips a build that was already posted and any post within 12 hours of the last one.
+# AUTOMATIC=1 (after the dev log) skips a build that was already posted and any post within 16 hours of the last one.
 # The last post is the newest artifact testbuild-posted, whose file holds the build's run id. An API error fails the job
 # instead of risking a second post.
 set -euo pipefail
@@ -32,7 +32,7 @@ last=$(gh api "$api/artifacts?name=testbuild-posted&per_page=100" \
   --jq '[.artifacts[] | select(.expired | not)] | max_by(.created_at) // empty | "\(.workflow_run.id) \(.created_at)"')
 recent="" posted=""
 if [ -n "$last" ]; then
-  if [ $(( $(date +%s) - $(date -d "${last#* }" +%s) )) -lt $(( 12 * 3600 )) ]; then
+  if [ $(( $(date +%s) - $(date -d "${last#* }" +%s) )) -lt $(( 16 * 3600 )) ]; then
     recent=1
   fi
   dir=$(mktemp -d)
