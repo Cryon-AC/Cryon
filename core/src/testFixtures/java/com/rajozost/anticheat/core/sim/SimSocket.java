@@ -33,8 +33,12 @@ public final class SimSocket {
     /** Other players' lost segments per second: the kernel has one count for the whole server. */
     public double othersLost;
     public int peer = ConnectionEvents.PEER_PLAYER;
-    /** Another machine acknowledges for the player's, this much nearer: only its round trip shows it. */
-    public double nearerMs;
+    /**
+     * Another machine ends the connection for the player's, this round trip from the server, or -1: a proxy, a gaming
+     * accelerator, a mobile network. It acknowledges what the server wrote, and the kernel sees nothing of the line behind
+     * it, where all of the simulated loss is.
+     */
+    public double relayMs = -1;
 
     private static final long MS = 1_000_000L;
     private static final long CALM_EVERY_MS = 1_000;
@@ -80,6 +84,9 @@ public final class SimSocket {
     void transactionSent(long t, short id) {
         latency.onTransactionSent(id, nanos(t));
         transactions.add(t);
+        if (relayMs >= 0) {
+            acks.add(new long[]{t + Math.round(relayMs), t});
+        }
     }
 
     void transactionAnswered(long t, short id) {
@@ -88,6 +95,9 @@ public final class SimSocket {
 
     /** A packet the server wrote at {@code written} reached the client's machine. */
     void clientReceived(long t, long written, long lineOpen) {
+        if (relayMs >= 0) {
+            return;
+        }
         received = Math.max(received, written);
         if (acksPass) {
             acks.add(new long[]{t + Math.round(up.baseMs), received});
@@ -117,6 +127,9 @@ public final class SimSocket {
      * another; {@code gone}: it was lost and comes at {@code arrival} at last.
      */
     void clientWrote(long t, long arrival, boolean gone) {
+        if (relayMs >= 0) {
+            return;
+        }
         if (gone) {
             missingUntil = Math.max(missingUntil, arrival);
             return;
@@ -133,7 +146,7 @@ public final class SimSocket {
 
     /** A client segment reached the server while one before it is missing ({@link NetworkSimulation.Link#tcp}). */
     void clientSegmentWaits() {
-        lost++;
+        lost += relayMs >= 0 ? 0 : 1;
     }
 
     /** One millisecond at the server. {@code lineOpen}: when the client's line lets a packet written now out. */
@@ -190,9 +203,10 @@ public final class SimSocket {
         roundTrip += (ms - roundTrip) / 8;
     }
 
-    /** What {@code KernelRto} reads from the retransmission timeout: an upper bound, in microseconds. */
+    /** What {@code KernelRto} reads from the retransmission timeout, in steps of 10 ms: an upper bound, in microseconds. */
     private int rttMicros() {
-        return roundTrip < 0 ? -1 : (int) (1_000 * Math.max(0.0D, roundTrip + Math.max(0.0D, 4 * varies - 200) - nearerMs));
+        return roundTrip < 0 ? -1
+                : 10_000 * ((int) ((roundTrip + Math.max(200.0D, 4 * varies)) / 10.0D) + 1) - 200_000;
     }
 
     private void readLoss(long t) {

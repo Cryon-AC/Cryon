@@ -137,8 +137,8 @@ server's own 40 ms delay are added to its margin, and from ~130 ms ping nothing 
 **Limitation.** Holds under ~100 ms are not counted (the margin and the wait for a tick).
 
 **Known false positive risks.** A client that answers transactions late while its ticks flow (only possible outside
-vanilla, e.g. a client answering from another thread and stuttering). A tunnel on the player's side that ends the TCP
-connection for the game. Freezes do not fail (see 2026-11-28).
+vanilla, e.g. a client answering from another thread and stuttering). Freezes do not fail (see 2026-11-28). A machine
+in between that acknowledges for the player, as for PingSpoofC ("A machine in between" below).
 
 **Measured.** Requires more testing on real players. `PingSpoofChecksTest`, `TickDueTest`, and the network simulator
 (`LagNetworkSimulationTest`, `KernelHoldSimulationTest`: 1.7 and 1.8 clients, 20-250 ms ping, jitter, loss, Wi-Fi, full
@@ -190,6 +190,24 @@ fastest (at most 25 ms slower) shows the client's clock, or one at most 35 ms la
 1.12.2 and 1.17, 1,440 honest sessions of 4 min: no failure past the first 70 s. A player who joins in the middle of such
 an upload can still fail until it ends (23 sessions). Holds of 100 to 500 ms are caught as before, for a client whose
 clock runs up to 1 % slow too.
+
+**A machine in between (2026-12-27).** A gaming accelerator, some mobile networks and other proxies end the player's TCP
+connection on the way and acknowledge for it. What is lost or waits behind that machine then looks like a hold: the packets
+are acknowledged, and the kernel sees nothing wait. Such a machine is nearer than the game. A player's own machine answers a
+keep-alive on its network thread, no sooner than it acknowledges it, and the kernel's bound is above its round trip. So
+the line has a machine in between if the game's fastest answer of the last 30 s (keep-alive or transaction) is above the
+kernel's lowest bound of the same time, and always was from 10 s after the first bound: the other end of a connection never
+becomes another machine (`SocketAcks.relayed`).
+
+| | Game's fastest answer less the kernel's lowest bound |
+|---|---|
+| Direct, real TCP over a virtual network, 9-119 ms, up to 25 ms jitter and 2 % loss | -22 to -4 ms |
+| A machine 13 ms or more from the player, simulated | above 0 |
+
+BlinkG and BlinkH do not judge such a line, and BacktrackH allows for the way from there to the game. Simulated: 0 failures
+of the three in 7,920 honest sessions of 5 minutes behind one, 13 to 160 ms from the player (11 kinds of line, 60 and 220 ms
+ping), and holds on direct lines are caught as before. PingSpoofC and PingSpoofD still judge such a line, a known
+false-positive risk (alerts only).
 
 **The record.** `ConnectionEvents.socketSample`: when it was read, whose connection it is (the player's, a proxy's or not
 known yet), when the newest acknowledged transaction was written, since when no packet has waited, the bound on the

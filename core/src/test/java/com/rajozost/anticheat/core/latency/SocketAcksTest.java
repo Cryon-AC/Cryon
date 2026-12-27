@@ -57,6 +57,41 @@ class SocketAcksTest {
         assertEquals(legacy - 70 * MS, acks.marginNanos());
     }
 
+    /** The kernel's bound against the game's fastest answer: of 60 ms, or 45 to a keep-alive, which waits for no frame. */
+    @Test
+    void anotherMachineAnswersSoonerThanTheGame() {
+        assertFalse(acks.relayed());
+        assertFalse(acks.direct(), "no sample");
+        for (int i = 1; i <= 3; i++) {
+            latency.onTransactionSent((short) -i, i * 50 * MS);
+            latency.onTransactionAck((short) -i, (i * 50 + 60) * MS);
+        }
+        bound(300, 60);
+        assertTrue(acks.direct());
+        bound(1_300, 50);
+        assertTrue(acks.relayed());
+        assertFalse(acks.direct());
+        acks.onKeepAlive(2_000 * MS, 45 * MS);
+        bound(2_300, 70);
+        assertTrue(acks.direct(), "the lowest bound and the fastest answer count");
+        bound(3_300, 40);
+        assertTrue(acks.relayed());
+    }
+
+    /** The other end never becomes another machine: a client that answers later from now on holds the answers back. */
+    @Test
+    void aLineThatWasThePlayersStaysThePlayers() {
+        for (int second = 0; second <= 120; second++) {
+            acks.onKeepAlive(second * 1_000 * MS, (second <= 15 ? 45 : 145) * MS);
+            bound(second * 1_000 + 300, 50);
+            assertTrue(acks.direct(), second + " s");
+        }
+    }
+
+    private void bound(long readMs, int boundMs) {
+        acks.onSample(latency, readMs * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, 0L, boundMs * 1_000, -1);
+    }
+
     @Test
     void samplesOfTheKindThatProveNothing() {
         sent(3);

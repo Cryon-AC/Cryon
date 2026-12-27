@@ -141,18 +141,46 @@ class KernelLagSimulationTest {
         }
     }
 
-    /** Another machine acknowledges for the player, and the line behind it stands still now and then. */
+    /** A proxy or an accelerator acknowledges for the player, and what is lost or waits behind it is not the client's. */
     @Test
-    void silenceBehindAnotherMachineIsNotJudged() {
-        LagChecks checks = run(line(9, 20, c -> {
-            c.cheat = Cheat.BLINK;
-            c.cheatMs = 400;
-            c.blinkHoldsKeepAlives = true;
-            c.socket = new SimSocket();
-            c.socket.nearerMs = 60;
-            c.down.baseMs = c.up.baseMs = 40;
-        }));
-        assertEquals(0, checks.failures(CheckType.BLINK_H));
+    void linesBehindAnotherMachinePass() {
+        Map<String, Consumer<Config>> lines = new LinkedHashMap<>();
+        lines.put("loss", c -> {
+            loss(c, 0.03);
+            c.down.jitterMs = c.up.jitterMs = 25;
+        });
+        lines.put("Wi-Fi", c -> {
+            c.down.burstsPerSecond = c.up.burstsPerSecond = 0.5;
+            c.down.jitterMs = c.up.jitterMs = 10;
+        });
+        lines.put("long bursts on the way down", c -> {
+            c.down.burstsPerSecond = 0.8;
+            c.down.burstMaxMs = 900;
+        });
+        lines.forEach((name, setup) -> {
+            for (int behindMs : new int[]{13, 35, 60, 100}) {
+                for (int seed = 1; seed <= 3; seed++) {
+                    LagChecks checks = run(line(seed, behindMs + 10, setup.andThen(c -> c.socket.relayMs = 10)));
+                    for (CheckType rule : new CheckType[]{CheckType.BACKTRACK_H, CheckType.BLINK_G, CheckType.BLINK_H}) {
+                        assertEquals(0, checks.failures(rule), rule + ", " + name + ", " + behindMs + " ms, seed " + seed);
+                    }
+                }
+            }
+        });
+    }
+
+    /** After half a minute of it the machine acknowledges sooner than the game answers, but it did not before. */
+    @Test
+    void aLongHoldIsNotTakenForAnotherMachine() {
+        for (int ping : PINGS) {
+            LagChecks checks = run(line(6, ping, c -> {
+                c.cheat = Cheat.BACKTRACK;
+                c.cheatMs = 150;
+                c.fights = new long[][]{{20_000, 115_000}};
+                c.down.jitterMs = c.up.jitterMs = 5;
+            }));
+            assertTrue(checks.failures(CheckType.BACKTRACK_H) > 40, ping + " ms");
+        }
     }
 
     @Test

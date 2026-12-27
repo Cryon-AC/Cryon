@@ -220,7 +220,7 @@ sim-legit-net-fights-heavy-ticks	legit	-
 sim-legit-net-tcp-loss	legit	-
 sim-legit-net-tcp-loss-proxy	legit	-
 sim-backtrack-30-long	cheat	BacktrackI=1
-sim-backtrack-50-long	cheat	BacktrackI=1 PingSpoofC=4
+sim-backtrack-50-long	cheat	BacktrackI=1 PingSpoofC=1
 sim-backtrack-onhit-50-long	cheat	BacktrackA=159 BacktrackI=1
 sim-fakelag-random-60-long	cheat	FakeLagE=2
 sim-backtrack-on-hit-300	cheat	BacktrackA=31 BacktrackB=7 BacktrackE=79 BacktrackH=48 PingSpoofD=58
