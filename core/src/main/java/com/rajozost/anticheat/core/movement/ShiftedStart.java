@@ -188,8 +188,8 @@ final class ShiftedStart {
         dig.air = chosen.air;
         if (found) {
             // Followed from there.
-            search.tieEndCount = 0;
-            search.tieOverflow = false;
+            search.ties.count = 0;
+            search.ties.overflow = false;
             client.lastKeys = chosen.keys;
             client.lastItem = chosen.item;
             verdict.predictedX = chosen.end.x;
@@ -203,7 +203,7 @@ final class ShiftedStart {
     private boolean find(BlockStates w, ClientTick t, double mx, double my, double mz) {
         boolean ground = search.start.onGround;
         int strider = search.start.depthStrider;
-        int eff = search.effCombo;
+        int eff = search.runs.effCombo;
         double ownX = search.start.motionX;
         double ownY = search.start.motionY;
         double ownZ = search.start.motionZ;
@@ -242,14 +242,14 @@ final class ShiftedStart {
             }
         }
         for (int ds = options.striderFrom; ds <= options.striderTo; ds++) {
-            if (InputSearch.otherStrider(t, ds)) {
+            if (t.otherStrider(ds)) {
                 continue;
             }
             search.start.depthStrider = ds;
             for (int g = 0; g <= (options.eitherGround ? 1 : 0); g++) {
                 search.start.onGround = options.ground == (g == 0);
                 if (explained(w, t)) {
-                    search.velCand = 0;
+                    search.runs.velCand = 0;
                     return true;
                 }
             }
@@ -264,8 +264,8 @@ final class ShiftedStart {
         search.start.inWeb = web;
         search.start.onGround = ground;
         search.start.depthStrider = strider;
-        search.effCombo = eff;
-        search.velCand = 0;
+        search.runs.effCombo = eff;
+        search.runs.velCand = 0;
         return false;
     }
 
@@ -314,16 +314,16 @@ final class ShiftedStart {
         chosen.end.copyFrom(search.trial);
         chosen.usedVelocity = vel;
         chosen.idleTook = false;
-        chosen.usedCand = search.velCand;
-        chosen.tieMask |= 1 << (vel ? search.velCand + 1 : 0);
+        chosen.usedCand = search.runs.velCand;
+        chosen.tieMask |= 1 << (vel ? search.runs.velCand + 1 : 0);
         chosen.keys = keys;
-        chosen.jump = jump == InputSearch.JUMP;
+        chosen.jump = jump == InputRun.JUMP;
         chosen.jumpKey = jump;
         chosen.item = item || t.itemUse == 2 && keys == 0;
         chosen.playedItem = chosen.item;
         chosen.slowdowns = slowdowns;
         chosen.sprintSpeed = sprintSpeed;
-        chosen.effects = search.effCombo;
+        chosen.effects = search.runs.effCombo;
         chosen.startGround = search.start.onGround;
         chosen.startWeb = search.start.inWeb;
         chosen.air = dig.air;
@@ -337,16 +337,16 @@ final class ShiftedStart {
             if (vel ? t.velocity == 0 : t.velocity == 2) {
                 continue;
             }
-            search.velCand = vel ? v - 1 : 0;
-            for (int k = 0; k <= Math.min(t.attacks, InputSearch.MAX_SLOWDOWNS); k++) {
+            search.runs.velCand = vel ? v - 1 : 0;
+            for (int k = 0; k <= Math.min(t.attacks, InputRun.MAX_SLOWDOWNS); k++) {
                 for (int sp = 0; sp <= (t.speedEither ? 1 : 0); sp++) {
                     boolean sprintSpeed = sp == 0 ? t.sprinting : !t.sprinting;
-                    for (int e = 0; e < InputSearch.effects(t); e++) {
-                        search.effCombo = e;
+                    for (int e = 0; e < t.effects(); e++) {
+                        search.runs.effCombo = e;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
                             for (int j = 0; j <= options.jumpKeys(); j++) {
-                                if (j == 0 && e != 0 && InputSearch.jumpOnly(t, e)) {
+                                if (j == 0 && e != 0 && t.jumpOnly(e)) {
                                     continue;
                                 }
                                 for (int keys = 0; keys < 9; keys++) {
@@ -395,7 +395,7 @@ final class ShiftedStart {
      */
     private boolean explained(BlockStates w, ClientTick t, boolean vel, int k, boolean sprintSpeed, boolean item, int j,
             int keys) {
-        if (runs <= 0 || search.spent()) {
+        if (runs <= 0 || search.runs.spent()) {
             return false;
         }
         runs--;
@@ -403,13 +403,13 @@ final class ShiftedStart {
         // A cobweb or a push out of a block turns the move in the middle, maybe not beside it; so does a ladder.
         search.aim(middle, t, search.cutsMoves && !nearWeb && !inBlock
                 ? 2.0D * (client.posSlack + client.motionSlack) + verdict.tolerance + SHIFT_LONGER : Double.MAX_VALUE);
-        search.run(w, t, middle, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
+        search.runs.run(w, t, middle, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
         middle.limit.aimReach = Double.MAX_VALUE;
         if (middle.limit.cut) {
             if (!middle.onLadder) {
                 return false;
             }
-            search.run(w, t, middle, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
+            search.runs.run(w, t, middle, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
         }
         place(w, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D);
         gap(t, search.start);
@@ -423,9 +423,9 @@ final class ShiftedStart {
             longest += Math.sqrt(middleMotionX * middleMotionX + middleMotionZ * middleMotionZ);
             highest += Math.abs(middleMotionY);
             if (vel) {
-                double vx = search.velCand == 0 ? t.velX : t.altX[search.velCand - 1];
-                double vy = search.velCand == 0 ? t.velY : t.altY[search.velCand - 1];
-                double vz = search.velCand == 0 ? t.velZ : t.altZ[search.velCand - 1];
+                double vx = search.runs.velCand == 0 ? t.velX : t.altX[search.runs.velCand - 1];
+                double vy = search.runs.velCand == 0 ? t.velY : t.altY[search.runs.velCand - 1];
+                double vz = search.runs.velCand == 0 ? t.velZ : t.altZ[search.runs.velCand - 1];
                 longest += Math.sqrt(vx * vx + vz * vz);
                 highest += Math.abs(vy);
             }
@@ -444,7 +444,7 @@ final class ShiftedStart {
             if (!wall && (sides & 1 << a) == 0) {
                 continue;
             }
-            if (search.spent()) {
+            if (search.runs.spent()) {
                 return false;
             }
             // The second time around with the motion the client can have had that way as well.
@@ -460,11 +460,11 @@ final class ShiftedStart {
             place(w, sx, sy, sz, ax, ay, az);
             search.aim(search.trial, t, search.cutsMoves ? client.posSlack + hidden + verdict.tolerance + Margins.LANDED
                     : Double.MAX_VALUE);
-            search.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
+            search.runs.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
             if (search.trial.uncertain && !search.cutsMoves) {
                 // Only a start that may reach the client.
                 search.aim(search.trial, t, client.posSlack + hidden + verdict.tolerance + Margins.LANDED);
-                search.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
+                search.runs.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
             }
             search.trial.limit.aimReach = Double.MAX_VALUE;
             if (search.trial.limit.cut) {
@@ -491,7 +491,7 @@ final class ShiftedStart {
             if (used <= verdict.tolerance) {
                 runs--;
                 place(w, sx, sy, sz, ax, ay, az);
-                search.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
+                search.runs.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
                 if (used + gap(t, search.trial) <= verdict.tolerance) {
                     return true;
                 }
@@ -506,7 +506,7 @@ final class ShiftedStart {
                 double rest = 1.0D - near;
                 runs--;
                 place(w, ax * near, ay * near, az * near, ax * rest, ay * rest, az * rest);
-                search.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
+                search.runs.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
                 if (used + gap(t, search.trial) <= verdict.tolerance && (inBlock || boxFree(w))) {
                     return true;
                 }

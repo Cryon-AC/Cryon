@@ -13,7 +13,7 @@ position the client sent. `PredictionChecks` (`core/.../check/prediction/`) fill
 |---|---|---|
 | 1 | `TeleportStart` | Where the tick starts after the server moved the client: the answer of a teleport, one that may have been, a setback. |
 | 2 | `StartSearch` | Goes through everything the tick may start from: each state the last tick may have left (`ClientState`), each place of a moving piston (`PistonHypotheses`), after idle ticks no packet told of (`IdleTicks`), and a start inside the slack left by a position the client did not send (`ShiftedStart`). |
-| 3 | `InputSearch` | From one start, plays every input the client may have made (`Input`: keys, jump, item, sprint hit, knockback, sine table) with `PlayerPhysics` and keeps the closest (`Choice`). `MoveReach`: how far the inputs get, and so whether the rest can matter. |
+| 3 | `InputSearch` | From one start, plays every input the client may have made (`Input`: keys, jump, item, sprint hit, knockback, sine table) with `PlayerPhysics` (`InputRun`) and keeps the closest (`Choice`). `TieEnds`: other states that end in the same place; `FlightEnds`: flying or not both possible. `MoveReach`: how far the inputs get, and so whether the rest can matter. |
 | 4 | `TickJudge` | Whether the distance of the closest one proves anything, and how large a legit one may be. The result is the `Verdict`. |
 | 5 | `InputJudge` | The position was reached, but only by an input the client's code never makes (`InputRule`). |
 | 6 | `TickFollower` | The chosen tick becomes the client's state for the next one, with what is not certain of its motion. `VerticalRetry`: the same tick once more where a floor, a step or a ceiling took part of its motion. `TiedStarts`: other inputs or boots that end in the same place with another motion. `LeftOutFollower`: a tick whose position the client left out; `KnockbackStates`: every state a knockback may have left where the start was not known; `LeftOutStates`: every state it may have left (1.8), so that the next one is judged as exactly; `WebHold`: a tick that certainly started in a cobweb left no motion (1.8). |
@@ -32,12 +32,14 @@ have as ranges; `OpenPlace` and `OpenSide`: what the blocks do to them).
 
 | Question | Class |
 |---|---|
+| What motion do the keys give? | `KeyMotion` |
 | Which box does the player have, and which pose? | `PlayerBox`, `Body`, `PoseFit` |
 | What do the blocks at the start do? Looked up once for all inputs. | `StartScan`, `ModernStart` |
 | Where do the blocks stop the move? | `BoxClip` with `LegacyMove` (1.8 to 1.13) or `ModernMove` (1.14+) |
 | When is a move not played to its end? | `MoveLimit` |
 | What is it standing on, and in? | `Footing`, `InsideBlocks` |
 | Water and lava | `WaterFlow` (1.8), `FluidTravel` and `ModernFluid` (1.14+) |
+| What do pistons move, and whom do they push? | `PistonMotion` with `MovingBlocks` and `MovedCells` |
 | Is there a wall, a ceiling, open space? Plays no tick. | `WallProbe`, `Surroundings` |
 
 ## The world it reads
@@ -64,7 +66,7 @@ hands it to the main thread, where `drain` judges it. The parts share `Predictio
 | `TickReader` | Fills the `ClientTick` from the ring and the server's world (boots, vehicles, a Knockback item). |
 | `PredictionJudge`, `KnockbackMisses` | PredictionA's verdict on the tick, and its failure. |
 | `RuleJudge`, `JumpRun` | Which `InputRule` a tick broke, and its failure. |
-| `SetbackTarget`, `TargetRun`, `Target` | Where a failed move is set back to; after a knockback the target is run on to where the client will be. |
+| `SetbackTarget`, `TargetRun`, `Target` | Where a failed move is set back to; after a knockback the target is run on to where the client will be, from one of the `RecentEnds`. |
 | `MoveFixCheck` | KillAuraH: keys that turn with rotations the camera does not show. |
 | `GroundTicks` | GroundSpoofA/B and the fall damage a tick owes, from the predicted on-ground. |
 
@@ -77,5 +79,5 @@ hands it to the main thread, where `drain` judges it. The parts share `Predictio
 - A legit tick that should not be judged: `TickJudge`.
 - A cheat that reaches its position with a key the client would not have pressed: `InputRule` and `InputJudge`.
 
-Nothing here may allocate in a tick or read without a bound: `InputSearch.MAX_READS` and `MAX_RUNS` end a search, and
+Nothing here may allocate in a tick or read without a bound: `InputRun.MAX_READS` and `MAX_RUNS` end a search, and
 `HugeMethodTest` fails on a method the JIT would leave interpreted.

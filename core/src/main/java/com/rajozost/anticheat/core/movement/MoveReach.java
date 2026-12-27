@@ -192,7 +192,7 @@ final class MoveReach {
     boolean meetsUnknown(BlockStates w, ClientTick t, double reach, StartOptions open) {
         boolean ground = start.onGround;
         int strider = start.depthStrider;
-        int eff = search.effCombo;
+        int eff = search.runs.effCombo;
         boolean uncertain = false;
         for (int ds = open.striderFrom; ds <= open.striderTo && !uncertain; ds++) {
             start.depthStrider = ds;
@@ -203,24 +203,24 @@ final class MoveReach {
         }
         start.onGround = ground;
         start.depthStrider = strider;
-        search.effCombo = eff;
-        search.velCand = 0;
+        search.runs.effCombo = eff;
+        search.runs.velCand = 0;
         return uncertain;
     }
 
     private boolean anyMeetsUnknown(BlockStates w, ClientTick t, double reach, StartOptions open) {
         for (int v = t.velocity == 2 ? 1 : 0; v <= (t.velocity == 0 ? 0 : 1 + t.velAlts); v++) {
-            search.velCand = Math.max(0, v - 1);
-            for (int k = 0; k <= Math.min(t.attacks, InputSearch.MAX_SLOWDOWNS); k++) {
+            search.runs.velCand = Math.max(0, v - 1);
+            for (int k = 0; k <= Math.min(t.attacks, InputRun.MAX_SLOWDOWNS); k++) {
                 for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
-                    for (int e = 0; e < InputSearch.effects(t); e++) {
-                        search.effCombo = e;
+                    for (int e = 0; e < t.effects(); e++) {
+                        search.runs.effCombo = e;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
                             for (int j = 0; j <= open.jumpKeys(); j++) {
                                 for (int keys = 0; keys < 9; keys++) {
                                     search.aim(search.trial, t, reach);
-                                    search.run(w, t, search.trial, v > 0, k, client.preferTrig,
+                                    search.runs.run(w, t, search.trial, v > 0, k, client.preferTrig,
                                             (s == 0) == t.sprinting, item, j, keys);
                                     search.trial.limit.aimReach = Double.MAX_VALUE;
                                     if (search.trial.uncertain && !search.trial.limit.cut) {

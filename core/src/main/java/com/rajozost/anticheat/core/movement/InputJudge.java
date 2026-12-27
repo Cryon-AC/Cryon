@@ -102,7 +102,7 @@ final class InputJudge {
             return;
         }
         boolean mayFly = t.mayFly();
-        boolean forward = InputSearch.FORWARD[chosen.keys] == 1;
+        boolean forward = InputRun.FORWARD[chosen.keys] == 1;
         InputRule first = null;
         if (t.itemSure && !mayFly) {
             // EntityPlayerSP.onLivingUpdate multiplies both inputs by 0.2 while the item is in use.
@@ -173,7 +173,7 @@ final class InputJudge {
                     continue;
                 }
                 search.prepareStart(client.start(si), t);
-                search.options(w, t, blocks.nearLiquid(search.start), false, otherOptions);
+                otherOptions.fill(search.start, client, w, t, blocks.nearLiquid(search.start), false);
                 closest = Math.min(closest, allowedOnly(w, t, otherOptions));
             }
             search.start.copyFrom(chosenStart);
@@ -195,14 +195,14 @@ final class InputJudge {
         int slowed = (rules & InputRule.HIT.bit()) != 0 ? 1 : 0;
         boolean ground = search.start.onGround;
         int strider = search.start.depthStrider;
-        int eff = search.effCombo;
+        int eff = search.runs.effCombo;
         boolean sprinting = search.start.sprinting;
         boolean airSprinting = search.start.airSprinting;
         search.start.sprinting = sprinting && !walk;
         search.trial.around.recall();
         search:
         for (int ds = open.striderFrom; ds <= open.striderTo; ds++) {
-            if (InputSearch.otherStrider(t, ds)) {
+            if (t.otherStrider(ds)) {
                 continue;
             }
             search.start.depthStrider = ds;
@@ -213,8 +213,8 @@ final class InputJudge {
                     if (vel ? t.velocity == 0 : t.velocity == 2) {
                         continue;
                     }
-                    search.velCand = vel ? v - 1 : 0;
-                    for (int k = slowed; k <= Math.min(t.attacks, InputSearch.MAX_SLOWDOWNS); k++) {
+                    search.runs.velCand = vel ? v - 1 : 0;
+                    for (int k = slowed; k <= Math.min(t.attacks, InputRun.MAX_SLOWDOWNS); k++) {
                         for (int m = 0; m <= 2; m++) {
                             // Two speeds: the attribute's either (speedEither), or walking after either sprint state.
                             for (int sp = 0; sp <= (walk || t.speedEither ? 1 : 0); sp++) {
@@ -222,17 +222,18 @@ final class InputJudge {
                                 boolean sprintSpeed = !walk && (sp == 0 ? t.sprinting : !t.sprinting);
                                 for (int u = 0; u <= (t.itemUse == 2 && !used ? 1 : 0); u++) {
                                     boolean item = used || (t.itemUse == 2 ? u == 0 : t.itemUse == 1);
-                                    for (int e = 0; e < InputSearch.effects(t); e++) {
-                                        search.effCombo = e;
-                                        for (int j = 0; j <= (still ? InputSearch.NO_JUMP : open.jumpKeys()); j++) {
-                                            if (j == InputSearch.NO_JUMP && e != 0 && InputSearch.jumpOnly(t, e)) {
+                                    for (int e = 0; e < t.effects(); e++) {
+                                        search.runs.effCombo = e;
+                                        for (int j = 0; j <= (still ? InputRun.NO_JUMP : open.jumpKeys()); j++) {
+                                            if (j == InputRun.NO_JUMP && e != 0 && t.jumpOnly(e)) {
                                                 continue;
                                             }
                                             for (int keys = 0; keys < 9; keys++) {
                                                 if (!keysAllowed(keys)) {
                                                     continue;
                                                 }
-                                                search.run(w, t, search.trial, vel, k, m, sprintSpeed, item, j, keys);
+                                                search.runs.run(w, t, search.trial, vel, k, m, sprintSpeed, item, j,
+                                                        keys);
                                                 // Where a block not known may have stopped it, it is no proof.
                                                 double score = search.trial.uncertain ? 0.0D
                                                         : search.reach.leastFrom(search.trial, t.x, t.y, t.z, search.faces);
@@ -259,8 +260,8 @@ final class InputJudge {
         search.start.depthStrider = strider;
         search.start.sprinting = sprinting;
         search.start.airSprinting = airSprinting;
-        search.effCombo = eff;
-        search.velCand = 0;
+        search.runs.effCombo = eff;
+        search.runs.velCand = 0;
         return min;
     }
 
@@ -303,7 +304,7 @@ final class InputJudge {
 
     /** Whether the tick's {@link #rules} allow these movement keys. */
     private boolean keysAllowed(int keys) {
-        boolean forward = InputSearch.FORWARD[keys] == 1;
+        boolean forward = InputRun.FORWARD[keys] == 1;
         return !((rules & InputRule.WINDOW.bit()) != 0 && keys != 0
                 || (rules & InputRule.FORWARD.bit()) != 0 && !forward
                 || (rules & InputRule.STOP.bit()) != 0 && forward);
@@ -336,16 +337,16 @@ final class InputJudge {
                 if (vel ? t.velocity == 0 : t.velocity == 2) {
                     continue;
                 }
-                for (int k = 0; k <= Math.min(t.attacks, InputSearch.MAX_SLOWDOWNS); k++) {
+                for (int k = 0; k <= Math.min(t.attacks, InputRun.MAX_SLOWDOWNS); k++) {
                     for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
                         boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                            for (int j = 0; j <= (from.options.jumpHeld ? InputSearch.HELD : InputSearch.JUMP); j++) {
-                                search.velCand = vel && chosen.usedVelocity ? chosen.usedCand : 0;
-                                search.effCombo = chosen.effects;
-                                search.run(w, t, minorTrial, vel, k, chosen.end.trig, sprintSpeed, item, j, keys);
-                                search.velCand = 0;
+                            for (int j = 0; j <= (from.options.jumpHeld ? InputRun.HELD : InputRun.JUMP); j++) {
+                                search.runs.velCand = vel && chosen.usedVelocity ? chosen.usedCand : 0;
+                                search.runs.effCombo = chosen.effects;
+                                search.runs.run(w, t, minorTrial, vel, k, chosen.end.trig, sprintSpeed, item, j, keys);
+                                search.runs.velCand = 0;
                                 if (minorTrial.collidedHorizontally && search.score(t, minorTrial) <= verdict.tolerance
                                         && minorWall(t.yaw, keys, minorTrial.x - search.start.x, minorTrial.z
                                                 - search.start.z,
@@ -371,8 +372,8 @@ final class InputJudge {
         double rad = (double) (yaw * 0.017453292F);
         double sin = Math.sin(rad);
         double cos = Math.cos(rad);
-        double strafe = InputSearch.STRAFE[keys];
-        double forward = InputSearch.FORWARD[keys];
+        double strafe = InputRun.STRAFE[keys];
+        double forward = InputRun.FORWARD[keys];
         double ix = strafe * cos - forward * sin;
         double iz = forward * cos + strafe * sin;
         double inputSq = ix * ix + iz * iz;

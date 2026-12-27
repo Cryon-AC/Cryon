@@ -22,7 +22,7 @@ final class Choice {
     int keys;
     boolean jump;
     /**
-     * The chosen tick's jump key: {@link InputSearch#NO_JUMP}, {@link InputSearch#JUMP} or {@link InputSearch#HELD}.
+     * The chosen tick's jump key: {@link InputRun#NO_JUMP}, {@link InputRun#JUMP} or {@link InputRun#HELD}.
      */
     int jumpKey;
     boolean item;
@@ -52,7 +52,7 @@ final class Choice {
         idleTook = false;
         tieMask |= 1 << in.choice;
         keys = in.keys;
-        jump = in.jump == InputSearch.JUMP;
+        jump = in.jump == InputRun.JUMP;
         jumpKey = in.jump;
         // Without keys an item changes nothing: it may have been in use.
         item = in.item || t.itemUse == 2 && in.keys == 0;

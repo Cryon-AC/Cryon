@@ -191,7 +191,7 @@ final class FluidTravel {
     boolean travel(BlockStates w, ModernStart s, float strafe, float forward) {
         if ((p.body & Body.SWIMS) != 0) {
             // A swimmer's vertical motion turns to its look; up only with the jump key or under water.
-            double look = -(double) p.sin(p.pitch * 0.017453292F);
+            double look = -(double) p.keys.sin(p.pitch * 0.017453292F);
             if (look > 0.0D && !p.jumpKey) {
                 int head = w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y + 1.0D - 0.1D),
                         PlayerPhysics.floor(p.z));
@@ -225,7 +225,7 @@ final class FluidTravel {
                 friction += attribute ? (0.54600006F - friction) * strider : (0.54600006F - friction) * strider / 3.0F;
                 speed += attribute ? (p.moveSpeed - speed) * strider : (p.moveSpeed - speed) * strider / 3.0F;
             }
-            p.moveFlying(strafe, forward, speed);
+            p.keys.push(strafe, forward, speed);
             p.correct();
             p.moveAny(w, p.motionX, p.motionY, p.motionZ);
             if (p.collidedHorizontally && around.onLadder(w)) {
@@ -236,7 +236,7 @@ final class FluidTravel {
             p.motionZ *= (double) friction;
             sink(falling);
         } else {
-            p.moveFlying(strafe, forward, 0.02F);
+            p.keys.push(strafe, forward, 0.02F);
             p.correct();
             p.moveAny(w, p.motionX, p.motionY, p.motionZ);
             p.motionX *= 0.5D;

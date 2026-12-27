@@ -46,7 +46,7 @@ public abstract class PredictedTick {
      * them. 0 if no tick was found.
      */
     public int velocityTies() {
-        return search.found ? chosen.tieMask : 0;
+        return search.runs.found ? chosen.tieMask : 0;
     }
 
     /**
@@ -198,12 +198,12 @@ public abstract class PredictedTick {
 
     /** The chosen keys: forward (-1..1). */
     public int forward() {
-        return InputSearch.FORWARD[chosen.keys];
+        return InputRun.FORWARD[chosen.keys];
     }
 
     /** The chosen keys: strafe (-1..1). */
     public int strafe() {
-        return InputSearch.STRAFE[chosen.keys];
+        return InputRun.STRAFE[chosen.keys];
     }
 
     /**
@@ -296,6 +296,6 @@ public abstract class PredictedTick {
 
     /** One-tick simulations run so far (cost). */
     public long simulations() {
-        return search.simulations;
+        return search.runs.simulations;
     }
 }

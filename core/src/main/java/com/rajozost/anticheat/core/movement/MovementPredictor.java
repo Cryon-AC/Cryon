@@ -68,9 +68,9 @@ public final class MovementPredictor extends PredictedTick {
     public void tick(BlockStates world, ClientTick t) {
         open.begin(t);
         shifts.runs = Math.min(ShiftedStart.SHIFT_RUNS, shifts.runs + ShiftedStart.SHIFT_RUNS_PER_TICK);
-        search.capped = false;
+        search.runs.capped = false;
         dig.reads = 0;
-        search.ranBefore = search.simulations;
+        search.runs.ranBefore = search.runs.simulations;
         int inside = client.state.box.overlaps();
         run(world, t);
         if (!blocks.follow(blocksUnsure, verdict, t)) {
@@ -82,8 +82,8 @@ public final class MovementPredictor extends PredictedTick {
         boolean missed = dig.groups < 2 && verdict.judged && verdict.offset > verdict.tolerance;
         // A boat that may have been there was: what the client kept of its motion is not known.
         boolean stopped = t.besideVehicle && verdict.offset > Margins.LANDED;
-        if (search.capped || blocksUnsure && !missed || stopped) {
-            double slack = search.capped || stopped ? Margins.MAX_SLACK
+        if (search.runs.capped || blocksUnsure && !missed || stopped) {
+            double slack = search.runs.capped || stopped ? Margins.MAX_SLACK
                     : Math.max(client.motionSlack, blocks.wrongBy());
             giveUp(t);
             client.motionSlack = slack;
@@ -97,7 +97,7 @@ public final class MovementPredictor extends PredictedTick {
     }
 
     /**
-     * After a {@link InputSearch#capped} tick: nothing was proved, any of its knockbacks may have been taken, and
+     * After a {@link InputRun#capped} tick: nothing was proved, any of its knockbacks may have been taken, and
      * the client's motion is learned from its next moves.
      */
     private void giveUp(ClientTick t) {
@@ -156,7 +156,7 @@ public final class MovementPredictor extends PredictedTick {
             return;
         }
         choose(t);
-        boolean kept = search.leftOut.open() && search.leftOut.complete(search.capped);
+        boolean kept = search.leftOut.open() && search.leftOut.complete(search.runs.capped);
         blocksUnsure = !kept && blocks.unsure(t, from.fuzzy);
         judge.open(dig, t);
         inputs.judgeInput(dig, t);
@@ -279,11 +279,11 @@ public final class MovementPredictor extends PredictedTick {
         if (verdict.judged && verdict.strict && t.exact && missed
                 && (t.velocity != 0 || client.sinceVelocity <= KNOCKBACK_TICKS)) {
             // Only what became of the knockback: the tick is a miss already, also if the cap ends the search.
-            boolean before = search.capped;
+            boolean before = search.runs.capped;
             search.trial.around.recall();
             knockback.find(w, t);
             search.trial.around.forget();
-            search.capped = before;
+            search.runs.capped = before;
         }
         if (chosen.usedVelocity) {
             // The ticks after are traced back to it only if it was taken in full: after a miss the followed motion

@@ -144,7 +144,7 @@ final class EitherBlocks {
         double y = Math.abs(one.y - other.y) + Math.abs(one.motionY - other.motionY);
         double z = Math.abs(one.z - other.z) + Math.abs(one.motionZ - other.motionZ);
         wrongBy = Math.min(Margins.MAX_SLACK, Math.max(wrongBy, Math.sqrt(x * x + y * y + z * z)));
-        return InputSearch.divergence(one, other) > 0.0D
+        return TieEnds.divergence(one, other) > 0.0D
                 || !InputSearch.within(one.x - other.x, one.y - other.y, one.z - other.z, Margins.LANDED);
     }
 }
