@@ -190,8 +190,6 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
         if (inWorld) {
             if (move.has(SentMove.ANSWER)) {
                 reference.answered(move.x, move.y, move.z);
-            } else if (reference.valid) {
-                judge.left(move);
             }
             reference.moveTo(move.x, move.y, move.z);
             if (!waiting.waits()) {

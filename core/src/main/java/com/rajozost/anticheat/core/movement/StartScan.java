@@ -24,8 +24,8 @@ final class StartScan {
     private double flowY;
     private double flowZ;
     /** The motion {@link #pushOut} set, NaN: none. */
-    private double outX;
-    private double outZ;
+    private double outX = Double.NaN;
+    private double outZ = Double.NaN;
     /** NaN and -1: not looked up yet. */
     private float slip = Float.NaN;
     private boolean slipUnsure;
@@ -70,6 +70,15 @@ final class StartScan {
             unsure = p.uncertain;
             recalled = true;
         }
+    }
+
+    /** The client pushed itself out of a block along the axis in this tick (up to 1.8). */
+    boolean pushedX() {
+        return !Double.isNaN(outX);
+    }
+
+    boolean pushedZ() {
+        return !Double.isNaN(outZ);
     }
 
     /** {@link #lookAround} of another input from the same start. */

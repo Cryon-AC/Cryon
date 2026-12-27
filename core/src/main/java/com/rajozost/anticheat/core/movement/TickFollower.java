@@ -114,6 +114,7 @@ final class TickFollower {
         client.state.x = t.x;
         client.state.y = t.y;
         client.state.z = t.z;
+        client.state.box.stayed(search.start);
         endIn(w, t, landed);
         client.posSlack = 0.0D;
         client.sentX = t.x;

@@ -61,7 +61,7 @@ final class WaitingMoves {
     void endDrain() {
         size = kept;
         if (waits) {
-            reference.set(before);
+            reference.backAt(before);
         }
     }
 }

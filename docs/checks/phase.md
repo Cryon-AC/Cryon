@@ -57,9 +57,10 @@ rounding error inside and walk in, in three cases, which are allowed exactly:
   (1E-12 at most near the axis, 4 ulps farther out). A longer hair is judged, because a setback goes to a place the
   client claimed. Known rare false failure: a plugin that teleports a player to exactly `x.3` against a wall puts it
   1.2E-8 in (0.3F is a little more than 0.3).
-- **Pushed out of a block** (from 2026-12-27). A client that a teleport put into a full block moves itself out at exactly
-  0.1F a tick (`pushOutOfBlocks`), and may stop a hair inside it (`/tp ~0.5` at a wall: 2.2E-8) and walk back in. Allowed
-  only from the answer on, for steps of exactly 0.1F out of a block that surely pushes (`RoundingPhaseTest`).
+- **Not quite out of a block** (from 2026-12-27). A client that a teleport put into a block moves out of it by itself
+  (`pushOutOfBlocks`, a jump) and may end a hair short of the edge (`/tp ~0.5` at a wall: 2.2E-8; a jump in a cobweb out
+  of a repeater: 4.7E-9). It is still inside and walks back in. Allowed only where the last 16 positions since the answer
+  lead back to one surely inside the same block, so a claimed hair is still no way in (`RoundingPhaseTest`).
 - **A move stopped by a block** ends at `min + (face - min)`. That is exact at whole coordinates and at every face 1 or
   more from the axis; at the others (a chest at -0.0625) it was a last bit inside in 0.005 % of 16 million simulated
   stops. PhaseC allows it there, within 1E-12; PhaseB and D still judge the way through.

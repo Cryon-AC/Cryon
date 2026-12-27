@@ -133,9 +133,8 @@ class RoundingPhaseTest {
         for (int protocol : RELEASES) {
             assertEquals(protocol < 393, pushedIn(protocol, 1, in, -push), protocol + "");
         }
-        assertEquals(false, pushedIn(47, 1, in, -0.1D), "a push of its own making");
         assertEquals(false, pushedIn(47, 1, in - 1.0E-6D, -push), "not in the wall after it");
-        assertEquals(false, pushedIn(47, -1, 0.1D + W, -push), "nothing pushed it");
+        assertEquals(false, pushedIn(47, -1, 0.1D + W, -push), "never in that wall");
     }
 
     /**

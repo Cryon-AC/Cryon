@@ -114,12 +114,12 @@ final class LegacyMove {
         p.grazed = 0;
         p.clipH = Math.max(Math.abs(ox - dx), Math.abs(oz - dz));
         if (ox != 0.0D || dx != 0.0D) {
-            box.slipX = ox != dx && p.protocol < Protocols.V1_13
+            box.slipX = p.around.pushedX() || ox != dx && p.protocol < Protocols.V1_13
                     && PlayerBox.slipped(dx, ox < 0.0D ? box.minX : box.maxX);
             box.pastX = false;
         }
         if (oz != 0.0D || dz != 0.0D) {
-            box.slipZ = oz != dz && p.protocol < Protocols.V1_13
+            box.slipZ = p.around.pushedZ() || oz != dz && p.protocol < Protocols.V1_13
                     && PlayerBox.slipped(dz, oz < 0.0D ? box.minZ : box.maxZ);
             box.pastZ = false;
         }

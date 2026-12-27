@@ -56,20 +56,6 @@ final class CubeSweep extends Sweep {
         return found;
     }
 
-    /** {@code EntityPlayerSP.onLivingUpdate}: true if a client at {@code x, y, z} may be pushed out of a full cube. */
-    boolean pushes(double x, double y, double z) {
-        double reach = 0.7D * box.half;
-        int by = (int) Math.floor(y + 0.5D);
-        for (int i = 0; i < 4; i++) {
-            int bx = (int) Math.floor((i & 1) == 0 ? x - reach : x + reach);
-            int bz = (int) Math.floor((i & 2) == 0 ? z - reach : z + reach);
-            if (view.solid(bx, by, bz, acked) || view.solid(bx, by + 1, bz, acked)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /** The fewest cells are swept at the lowest lift and at the lift that just clears the cell layer at the feet. */
     @Override
     boolean stepClear(double lowest) {
