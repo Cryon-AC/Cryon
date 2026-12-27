@@ -210,7 +210,7 @@ back.
 `-Dlive.scenario=blinkin`: the only scenario with `local-network-test: true`, so the plugin reads the bots' own TCP connections.
 A bot that handles nothing the server sends for 1.2 s of every 4 s fails BlinkG in nearly every hold; a walker at 60 fps and
 one at 12 fps never do. Six more walk behind `LagProxy` (80 ms, 25 ms jitter, 1 % loss), which ends their connection and
-acknowledges for them: they never fail BlinkG, BlinkH or BacktrackH.
+acknowledges for them: they never fail BlinkG, BlinkH, BacktrackH or PingSpoofD.
 
 ## Human-like legit bots, synthetic legit corpus (`LiveHumansTest`, #275)
 

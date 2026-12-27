@@ -35,9 +35,10 @@ public final class KernelHold {
             second = nanos / PingSpoofChecks.SECOND;
             secondEnds(player);
         }
-        // A game that froze runs no tick before it answers, and an outbound hold is BlinkB-F's and FakeLagA's.
+        // A game that froze runs no tick before it answers, and an outbound hold is BlinkB-F's and FakeLagA's. If another
+        // machine acknowledges for the player, a packet lost behind it looks held.
         long hold = player.socket().unreadNanos(sequence);
-        if (hold == Stamps.NEVER || player.latency().hasOverflowed()) {
+        if (hold == Stamps.NEVER || player.socket().relayed() || player.latency().hasOverflowed()) {
             return;
         }
         judged++;

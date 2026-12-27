@@ -137,8 +137,8 @@ server's own 40 ms delay are added to its margin, and from ~130 ms ping nothing 
 **Limitation.** Holds under ~100 ms are not counted (the margin and the wait for a tick).
 
 **Known false positive risks.** A client that answers transactions late while its ticks flow (only possible outside
-vanilla, e.g. a client answering from another thread and stuttering). Freezes do not fail (see 2026-11-28). A machine
-in between that acknowledges for the player, as for PingSpoofC ("A machine in between" below).
+vanilla, e.g. a client answering from another thread and stuttering). Freezes do not fail (see 2026-11-28). Not judged where
+a machine in between acknowledges for the player ("A machine in between" below).
 
 **Measured.** Requires more testing on real players. `PingSpoofChecksTest`, `TickDueTest`, and the network simulator
 (`LagNetworkSimulationTest`, `KernelHoldSimulationTest`: 1.7 and 1.8 clients, 20-250 ms ping, jitter, loss, Wi-Fi, full
@@ -204,10 +204,10 @@ becomes another machine (`SocketAcks.relayed`).
 | Direct, real TCP over a virtual network, 9-119 ms, up to 25 ms jitter and 2 % loss | -22 to -4 ms |
 | A machine 13 ms or more from the player, simulated | above 0 |
 
-BlinkG and BlinkH do not judge such a line, and BacktrackH allows for the way from there to the game. Simulated: 0 failures
-of the three in 7,920 honest sessions of 5 minutes behind one, 13 to 160 ms from the player (11 kinds of line, 60 and 220 ms
-ping), and holds on direct lines are caught as before. PingSpoofC and PingSpoofD still judge such a line, a known
-false-positive risk (alerts only).
+BlinkG, BlinkH and PingSpoofD do not judge such a line, and BacktrackH allows for the way from there to the game. Simulated:
+0 failures of the four in 7,920 honest sessions of 5 minutes behind one, 13 to 160 ms from the player (11 kinds of line, 60
+and 220 ms ping), and holds that start later on a direct line are caught as before. Answers held from login on are
+PingSpoofC's, which still judges such a line, a known false-positive risk (alerts only).
 
 **The record.** `ConnectionEvents.socketSample`: when it was read, whose connection it is (the player's, a proxy's or not
 known yet), when the newest acknowledged transaction was written, since when no packet has waited, the bound on the
