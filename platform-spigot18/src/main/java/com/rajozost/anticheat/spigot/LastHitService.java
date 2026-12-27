@@ -32,19 +32,24 @@ import java.util.UUID;
 /**
  * The last-hit trap (KillAuraL): follows the fights with guards, shows each tested player in one a copy of the guard
  * ({@link LastHitCopy}) that waits below the ground, and brings the copies up when the next hit may kill the guard. When
- * it is dead, staff gets one line per tested player. Tested are the players staff chose ({@link LastHitPlayers}), or
+ * it is dead, staff gets one line per tested player. A chosen player gets its copy as soon as it is near a guard, before the
+ * first hit: AntiBots ignore a player they have only just seen. Tested are the players staff chose ({@link LastHitPlayers}), or
  * everyone ({@code last-hit.players}); with nobody chosen it does nothing.
  *
  * <p>Main thread. A tick costs one pass over the fights and copies there are; none are kept outside a fight.
  */
 final class LastHitService implements Listener {
 
-    /** A tested player this close to a guard in a fight gets a copy before its own first hit: auras kept for the last. */
+    /** A tested player this close to a guard in a fight gets a copy before its own first hit. */
     private static final double NEAR = 8.0D;
     /** The copy goes away beyond this. */
     private static final double FAR = 14.0D;
     /** Ticks between two looks for tested players near a fight. */
     private static final int SEARCH_TICKS = 5;
+    /** AntiBots let a player through once it has been there for two seconds or so; before, a clean result means nothing. */
+    private static final int OLD_ENOUGH_TICKS = 50;
+    /** Ticks behind the guard before a clean result means anything: a round trip and a click. */
+    private static final int BEHIND_TICKS = 5;
     /** The last hits on the copy are judged with the client's next tick, a round trip after the guard died. */
     private static final long SUMMARY_TICKS = 20L;
 
@@ -63,9 +68,12 @@ final class LastHitService implements Listener {
     private static final class Shown {
         final LastHitCopy copy;
         final LastHitFight fight;
+        final int since;
         boolean up;
+        int upTicks;
 
-        Shown(LastHitCopy copy, LastHitFight fight) {
+        Shown(LastHitCopy copy, LastHitFight fight, int since) {
+            this.since = since;
             this.copy = copy;
             this.fight = fight;
         }
@@ -162,6 +170,9 @@ final class LastHitService implements Listener {
 
     private void tick() {
         ticks++;
+        if (ticks % SEARCH_TICKS == 0 && !settings().everyone && inUse()) {
+            meet();
+        }
         if (fights.isEmpty() && copies.isEmpty()) {
             return;
         }
@@ -180,6 +191,22 @@ final class LastHitService implements Listener {
             raise(fight, guard.getHealth());
         }
         copies.entrySet().removeIf(e -> finished(e.getKey(), e.getValue()));
+    }
+
+    /** Chosen players near a guard get its copy before a fight. */
+    private void meet() {
+        for (UUID id : players.all().keySet()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player == null || player.isDead() || !tested(player)) {
+                continue;
+            }
+            for (Player guard : player.getWorld().getPlayers()) {
+                if (guard != player && near(player, guard, NEAR) && !guard.isDead() && isGuard(guard)) {
+                    fights.computeIfAbsent(guard.getUniqueId(), k -> new LastHitFight(k, guard.getName()))
+                            .met(System.nanoTime());
+                }
+            }
+        }
     }
 
     /** Every tested player near the guard gets a copy. */
@@ -212,7 +239,9 @@ final class LastHitService implements Listener {
             if (s.fight != fight || health <= 0.0D) {
                 continue;
             }
-            fight.results.get(e.getKey()).tested |= weak && !s.copy.gone();
+            if (weak && !s.copy.gone() && ++s.upTicks >= BEHIND_TICKS && ticks - s.since >= OLD_ENOUGH_TICKS) {
+                fight.results.get(e.getKey()).tested = true;
+            }
             if (s.up != weak) {
                 s.up = weak;
                 s.copy.run(() -> s.copy.move(weak));
@@ -245,7 +274,7 @@ final class LastHitService implements Listener {
     public void onDeath(PlayerDeathEvent event) {
         Player guard = event.getEntity();
         LastHitFight fight = fights.remove(guard.getUniqueId());
-        if (fight == null || !settings().staffMessages) {
+        if (fight == null || !fight.fought || !settings().staffMessages) {
             return;
         }
         Player killer = guard.getKiller();
@@ -298,7 +327,7 @@ final class LastHitService implements Listener {
         LastHitCopy copy = new LastHitCopy(session, identity, guard.getEntityId(), guard.getLocation().getYaw(),
                 guard.getLocation().getPitch(), (float) guard.getHealth(), false, () -> checks.settings().shield(),
                 (verdict, flags) -> main(() -> result.hit(verdict.proven(), flags)));
-        copies.put(player.getUniqueId(), new Shown(copy, fight));
+        copies.put(player.getUniqueId(), new Shown(copy, fight, ticks));
         session.setLastHitCopy(copy);
         byte flags = flags(guard);
         List<Equipment> gear = CopyLooks.gear(guard, checks.settings().shield().equipment());

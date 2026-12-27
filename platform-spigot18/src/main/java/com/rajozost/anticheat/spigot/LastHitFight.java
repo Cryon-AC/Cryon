@@ -18,7 +18,10 @@ final class LastHitFight {
 
     final UUID guard;
     final String guardName;
-    long lastHit;
+    /** The last hit, or the last time a chosen player was near the guard ({@link #met}). */
+    private long lastTime;
+    /** The guard has been hit. */
+    boolean fought;
     private double hardestHit;
     private boolean weak;
     final Map<UUID, Result> results = new LinkedHashMap<>();
@@ -32,7 +35,7 @@ final class LastHitFight {
     static final class Result {
         final String name;
         boolean attacked;
-        /** The copy stood behind the guard at some time. */
+        /** The copy stood behind the guard long enough to be taken for a player and hit. */
         boolean tested;
         int copyHits;
         int proven;
@@ -55,13 +58,19 @@ final class LastHitFight {
         return results.computeIfAbsent(player, k -> new Result(name));
     }
 
+    /** A chosen player is near the guard: its copy is shown before the first hit. */
+    void met(long now) {
+        lastTime = now;
+    }
+
     void hit(double damage, long now) {
-        lastHit = now;
+        lastTime = now;
+        fought = true;
         hardestHit = Math.max(hardestHit, Math.min(HARDEST, damage));
     }
 
     boolean over(long now) {
-        return now - lastHit > OVER_NANOS;
+        return now - lastTime > OVER_NANOS;
     }
 
     /** Whether the next hit may kill the guard at {@code health}, by the hits it took in this fight. */
@@ -83,7 +92,7 @@ final class LastHitFight {
         }
         if (!r.tested) {
             return word(ChatColor.YELLOW, "NOT TESTED") + (r.problem != null ? r.problem
-                    : "the guard died before the copy came up");
+                    : "the guard died too soon after they met");
         }
         return word(ChatColor.GREEN, "CLEAN") + (r.copyHits == 0 ? "never went for the copy"
                 : "only hit the copy where a normal player can");

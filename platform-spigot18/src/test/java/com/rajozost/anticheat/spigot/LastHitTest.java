@@ -48,6 +48,8 @@ class LastHitTest {
         fight.hit(1.0D, 5L);
         assertFalse(fight.over(5L + LastHitFight.OVER_NANOS));
         assertTrue(fight.over(6L + LastHitFight.OVER_NANOS));
+        fight.met(6L + LastHitFight.OVER_NANOS);
+        assertFalse(fight.over(7L + LastHitFight.OVER_NANOS));
     }
 
     private static String verdict(boolean tested, int copyHits, int proven, int flags) {

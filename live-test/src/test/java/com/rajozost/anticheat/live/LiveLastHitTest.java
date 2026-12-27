@@ -67,12 +67,11 @@ class LiveLastHitTest {
             server.command("tp Hand 0.5 4 0.5 0 0");
             server.command("tp Aura 60.5 4 0.5 0 0");
             int[] deaths = {-1, -1};
+            int[] waits = {0, 0};
             Thread.sleep(500);
-            hand.go = true;
-            aura.go = true;
             for (int i = 0; i < SECONDS * 4; i++) {
-                place(server, guardOne, 0, deaths);
-                place(server, guardTwo, 1, deaths);
+                place(server, guardOne, 0, deaths, hand, waits);
+                place(server, guardTwo, 1, deaths, aura, waits);
                 Thread.sleep(250);
             }
             // The guards leave, and both are tested with one of their own.
@@ -80,6 +79,8 @@ class LiveLastHitTest {
             server.command("tp GuardTwo 0.5 4 200.5");
             server.command("tp Hand 0.5 4 0.5 0 0");
             server.command("tp Aura 60.5 4 0.5 0 0");
+            hand.go = true;
+            aura.go = true;
             Thread.sleep(2_000);
             int from = server.lines();
             server.command("cryon probe Hand lasthit");
@@ -112,12 +113,17 @@ class LiveLastHitTest {
         return client == 47 ? new Bot(name, seed, script) : new ModernBot(name, seed, script, client);
     }
 
-    /** A guard that has just come back stands in front of its player again. */
-    private static void place(TestServer server, Bot guard, int arena, int[] deaths) throws Exception {
+    /** A guard that has just come back stands in front of its player again, who lets it be for three seconds. */
+    private static void place(TestServer server, Bot guard, int arena, int[] deaths, Bot player,
+                              int[] waits) throws Exception {
         if (guard.respawns != deaths[arena]) {
             deaths[arena] = guard.respawns;
+            waits[arena] = 12;
+            player.go = false;
             server.command("tp " + guard.name + " " + (arena * 60 + 0.5) + " 4 3.5 180 0");
             server.command("replaceitem entity " + guard.name + " slot.armor.chest leather_chestplate");
+        } else if (waits[arena] > 0) {
+            player.go = --waits[arena] == 0;
         }
     }
 

@@ -525,8 +525,9 @@ sees and hits the guard; a KillAura that sorts by health turns to the copy. When
 tested player: KILLAURA, SUSPICIOUS, CLEAN or NOT TESTED with the reason.
 
 - **Who is tested.** `/cryon lasthit add <player>`, `remove <player>`, `list`, `clear` (kept across restarts in
-  `last-hit-players.txt`), or everyone with `last-hit.players: everyone`. A chosen player gets a copy when it hits a
-  guard or comes within 8 blocks of one in a fight. Guards have a permission of `last-hit.guard-permissions`
+  `last-hit-players.txt`), or everyone with `last-hit.players: everyone`. A chosen player gets a copy when it comes within 8
+  blocks of a guard, so the copy is no newcomer to an AntiBot when the fight starts (with `everyone`: when it hits a guard, or
+  is near one in a fight). A guard that dies within 2.5 s of that gives NOT TESTED, not CLEAN. Guards have a permission of `last-hit.guard-permissions`
   (`cryon.lasthit`; ops do not have it unless given) and are never tested. Nobody is chosen at first.
 - **Proof.** A client attacks what its crosshair meets first. A hit on the copy fails only if, for every place the
   client can have both players at and every look it can have had, the guard's box is met before the copy's
