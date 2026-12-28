@@ -62,8 +62,7 @@ public final class PlayerPhysics {
     public boolean sprinting;
     /**
      * The sprint state {@code jumpMovementFactor} was set from: {@code EntityPlayer.onLivingUpdate} sets it after the
-     * move ({@code super.onLivingUpdate()} comes first), so a tick in the air accelerates by the previous tick's
-     * sprint.
+     * move, so a tick in the air accelerates by the previous tick's sprint.
      */
     public boolean airSprinting;
     /** Its own hit just before the tick stopped that sprint: a swim ends with it. */
@@ -97,10 +96,7 @@ public final class PlayerPhysics {
     /** The jump key this tick (1.14+ climbs with it, {@code LivingEntity.jumping}). */
     boolean jumpKey;
     public boolean uncertain;
-    /**
-     * {@link #uncertain} before the move: a block not known decides its motion (a flow, the friction, a ladder), not
-     * only what stops it.
-     */
+    /** {@link #uncertain} before the move: an unknown block decides its motion (a flow, a ladder), not what stops it. */
     boolean unsureMotion;
     /**
      * The move stopped vertically on slime, which turns a fall around (as fast as it was) and leaves a lift as it is:
