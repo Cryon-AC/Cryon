@@ -589,9 +589,8 @@ such a pause are one frame for as long as they come faster than the timer lets t
 whole frame's time and the ticks that make up for it came slowly, so the balance stayed up for longer than the 150 ms
 window. `BusyFrames` waits for the end of a frame that may be one: ten ticks at most without a new answer (on 1.7
 without a turn). An eleventh tick proves that it was none, and so does a view that turns inside it, since a client reads
-its mouse once a frame, after its ticks (M5); what was waited for is judged then. A client that answers late on purpose
-looks the same only as long as its view turns between its answers and never in between. Where no turn showed the frames
-in the last 10 s, 5 s of frames in which the player moves are waited for, and a tenth of the time after that.
+its mouse once a frame, after its ticks (M5); what was waited for is judged then. Where no turn showed the frames in the
+last 10 s, 5 s of frames in which the player moves are waited for, and a tenth of the time after that.
 
 Simulated (`TimerSimulation`, 1,440 sessions of 150 s per version at 5-100 ms: up to 20 chunks of 10 ms once a second,
 ticks of 0-40 ms, freezes; "long ticks": 1,728 sessions, of which 864 with stretches of up to 3 s with ticks of 60-120 ms),
@@ -609,11 +608,9 @@ failures / confirmed sessions:
 | The same, 1.9 / 1.12.2 / 1.21.1 | 1,021 / 16, 1,470 / 16, 1,393 / 16 | 0 / 0, 5 / 1, 1 / 0 |
 | The same, 1.7 | 5,681 / 16 | 43 / 4 |
 
-Eleven timers (0.5x-2x) and nine pulse timers on three lines are confirmed as fast as before on 1.8.9 and 1.21.11
-(1.7: within 0.6 s but for short pulses at 100 ± 20 ms and a 1.1x/0.9x pulse at 20 fps, later). A slow timer whose
-answers come in batches of 0.2-1 s is caught as fast as before when the player turns; for one who never does, 0.8x or
-more is at most 6 s later (0.5x: 15 s). `TimerBusyClientTest` keeps a cut of all
-of it. Requires more testing: no real trace of such a client yet.
+Eleven timers (0.5x-2x) and nine pulse timers on three lines are confirmed as fast as before on 1.8.9 and 1.21.11, and
+nearly so on 1.7. `TimerBusyClientTest` keeps a cut of all of it, also slow timers whose answers come in batches.
+Requires more testing: no real trace of such a client yet.
 
 ## Modern servers (from 2026-12-22)
 

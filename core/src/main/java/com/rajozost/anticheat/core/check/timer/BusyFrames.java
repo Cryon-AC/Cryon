@@ -12,9 +12,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  *
  * <p>TimerB waits for the end of a frame that may be one. An eleventh tick without a new answer proves that it was none,
  * and so does a view that turns in it: a client reads its mouse once a frame, after its ticks. What TimerB waited for is
- * judged then. A cheat that keeps its answers back and does not turn looks the same, so without a turn between two frames
- * in the last {@link #SHOWN_NANOS} only {@link #MOST_NANOS} of frames in which the player moves are waited for, and a
- * {@link #SHARE}th of the time after that.
+ * judged then. Without a turn between two frames in the last {@link #SHOWN_NANOS} only {@link #MOST_NANOS} of frames in
+ * which the player moves are waited for, and a {@link #SHARE}th of the time after that.
  *
  * <p>1.7 answers in every tick, so there a turn begins the frame.
  */

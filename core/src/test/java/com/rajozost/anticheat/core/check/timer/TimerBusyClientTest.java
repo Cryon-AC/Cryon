@@ -145,8 +145,8 @@ class TimerBusyClientTest {
     }
 
     /**
-     * A slow timer that answers only every ten ticks looks like such a client. A player that turns in between shows that
-     * it is none; one that does not is waited for a few seconds in all, not for good.
+     * A slow timer whose answers come in batches is no busy client: at once when the view turns in between, and a few
+     * seconds later when it rests.
      */
     @Test
     void answersInBatchesDoNotHideASlowTimer() {
