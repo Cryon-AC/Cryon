@@ -695,27 +695,35 @@ through its queue so the player is not kicked.
 **Why that is impossible for a vanilla client.** The server writes keep-alives and transactions in one TCP stream, so
 the client reads a transaction written before a keep-alive first. It answers the keep-alive at once on its network
 thread, the transaction in its next frame, before that frame's ticks. Upstream, its packets arrive in the order it
-wrote them, whatever the network does. So between the keep-alive answer and the transaction answer, the only flying
-packets that can arrive are the rest of the frame that was running when the transaction came in: at most 9 (a 1.8.9
-frame catches up at most 10 ticks), written back to back. A lost uplink segment holds the keep-alive answer with
-everything else; a frozen game answers the transaction before its catch-up ticks; an inbound hold delays the
-keep-alive as much as the transaction.
+wrote them, whatever the network does. A frame, and each tick in it, may take as long as it likes, but the next one
+starts by answering all that waits. So when a keep-alive has overtaken a transaction, no frame can answer an older
+transaction, run a tick and leave this one out. A lost uplink segment holds the keep-alive answer with everything else;
+a frozen game answers the transaction before its catch-up ticks; an inbound hold delays the keep-alive as much as the
+transaction.
 
-**Fails when** a keep-alive is answered while an own transaction the server wrote before it is unanswered, and before
-that answer at least 3 (+ `margin`) flying packets arrive, and either more than 10 or spread over 150 ms or more.
-Pure ordering, no floor or timing baseline, so it works at any ping. A failure adds `1 + min(1, ticks / 20)`
-(threshold 2.5), so the second confirms. State: four longs and an int; O(1) per packet, no allocation. Included in
-`cancel-lagged-hits`. New: alerts and hit cancelling like FakeLagA/B, no ban (`ban-vl: 0`) until it has run live.
+**Fails when** a keep-alive is answered while an own transaction the server wrote before it is unanswered, and before that
+answer at least 2 (+ `margin`) frames come that answered an older transaction and then ran a tick. One proves nothing: the
+game may have been reading its queue as both packets came in. A 1.7.10 client reads at most 1,000 packets in a tick, so
+there it takes 3. While nothing but keep-alive answers comes, the newest keep-alive counts. Pure ordering, no floor or
+timing baseline, so it works at any ping and behind any proxy. A failure adds `1 + min(1, ticks / 20)` (threshold 2.5), so
+the second confirms. State: two longs, two ints and a flag; O(1) per packet, no allocation. Included in
+`cancel-lagged-hits`. Alerts and hit cancelling like FakeLagA, no ban (`ban-vl: 0`) until it has run live.
+
+**Slow computers (2026-12-28).** Until then 3 ticks spread over 150 ms, or more than 10, failed. But a frame catches up
+to 10 ticks, and on a computer that needs 50 ms for each they take half a second. `OvertakenAnswerTest` and 53 hours of
+simulated fights of legit players (ticks of 30 to 130 ms, freezes, loss, Wi-Fi, full uplinks): 31,682 failures before, 0
+now, also on 1.7.10, 1.12 and 1.20.4. The blinks in that test, which let keep-alives through, are now confirmed at every
+ping and frame rate tried (20 to 150 ms, 15 and 60 fps), and so are held transaction answers.
 
 | Trace | FakeLagC | First confirmed | Before |
 |---|---|---|---|
-| Vape FakeLag Dynamic 300 | 32 / 31 | 3.6 s | BacktrackA 33 s, FakeLagA 100 s |
-| Vape Blink Outgoing | 5 / 4 | 12.8 s | BlinkB 12.8 s |
+| Vape FakeLag Dynamic 300 | 33 / 32 | 3.6 s | BacktrackA 33 s, FakeLagA 100 s |
+| Vape Blink Outgoing | 7 / 6 | 12.8 s | BlinkB 12.8 s |
 | Vape Blink Bi-Directional | 9 / 8 | 11.6 s | BlinkB 11.6 s |
 | every other trace (155 distinct: corpus + project traces, legit incl. high ping 200-340 ms, Clumsy lag and drop, bad wifi; all other cheats) | 0 | | |
 
 Measured on all traces: in every legit trace at most 1 flying packet ever arrives between a keep-alive answer and the
-answer to a transaction written before it (the theory allows 9). Drip, Slinky and Vape Backtrack hold keep-alives
+answer to a transaction written before it. Drip, Slinky and Vape Backtrack hold keep-alives
 with everything else, so FakeLagC does not see them.
 
 Offline the traces only have the server's keep-alives (every 2 s). Live, the plugin also writes its own keep-alive at
