@@ -102,6 +102,8 @@ final class TickQueue {
     final float[] yaw = new float[MAX_QUEUED];
     final float[] pitch = new float[MAX_QUEUED];
     final long[] acked = new long[MAX_QUEUED];
+    /** {@link com.rajozost.anticheat.core.WindowState#proofs} at the tick. */
+    final long[] proofs = new long[MAX_QUEUED];
     final long[] nanos = new long[MAX_QUEUED];
     final int[] item = new int[MAX_QUEUED];
     final int[] attacks = new int[MAX_QUEUED];

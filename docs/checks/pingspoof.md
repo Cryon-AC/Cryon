@@ -73,14 +73,17 @@ BungeeCord/Velocity or HAProxy/TCPShield: there the server's peer is the proxy.
 transaction round trips (~3 s) and of the keep-alives of the last 5 s. A client that holds its transactions only is
 PingSpoofG's. A sample with excess over `margin` (40 ms) extends a run; under it, the run restarts and the
 buffer loses `decay`. A run of 20 samples (20 s) fails, then every 10 more; weight 1-2 (2 at 140 ms excess), threshold
-2.5, so a constant 200 ms FakeLag is confirmed after ~30 s. Not judged while a transaction is stalled.
+2.5, so a constant 200 ms FakeLag is confirmed after ~30 s. Not judged while a transaction is stalled, and a run ends
+where nothing could be measured for 5 s. From 2026-12-28 only a line where the player's own machine was shown to acknowledge
+is judged ("A machine in between" below).
 
 **Why legit cannot fail it.** Delayed ACKs (Linux up to 40 ms, Windows up to 200 ms) and network queues raise the kernel
 value, never lower it; the game value is a minimum over ~60 answers, so frame waits and spikes vanish.
 
 **Known false-positive risks.** Anything that acknowledges TCP for the client: a TCP-terminating VPN/"gaming
-accelerator" or a satellite performance proxy between player and server (ExitLag-like services, if they terminate TCP;
-not verified). Then the kernel times the accelerator. Alerts only, ban-vl 0, until a live test.
+accelerator" or a satellite performance proxy between player and server. Then the kernel times the accelerator. Until
+2026-12-28 every player more than 40 ms from theirs failed; now such a line is recognised and not judged, unless the
+accelerator is within ~4 ms of the player. Alerts only.
 
 **Frames in step with the server (2026-12-26).** A tabbed out client at 10 fps can keep every transaction waiting for its
 frame alike, up to 100 ms, and failed. It answers keep-alives on its network thread, without that wait, so they count too
@@ -197,23 +200,33 @@ fastest (at most 25 ms slower) shows the client's clock, or one at most 35 ms la
 an upload can still fail until it ends (23 sessions). Holds of 100 to 500 ms are caught as before, for a client whose
 clock runs up to 1 % slow too.
 
-**A machine in between (2026-12-27).** A gaming accelerator, some mobile networks and other proxies end the player's TCP
+**A machine in between (2026-12-27, sharper from 2026-12-28).** A gaming accelerator, some mobile networks and other proxies end the player's TCP
 connection on the way and acknowledge for it. What is lost or waits behind that machine then looks like a hold: the packets
 are acknowledged, and the kernel sees nothing wait. Such a machine is nearer than the game. A player's own machine answers a
-keep-alive on its network thread, no sooner than it acknowledges it, and the kernel's bound is above its round trip. So
-the line has a machine in between if the game's fastest answer of the last 30 s (keep-alive or transaction) is above the
-kernel's lowest bound of the same time, and always was from 10 s after the first bound: the other end of a connection never
-becomes another machine (`SocketAcks.relayed`).
+keep-alive on its network thread, no sooner than it acknowledges it. So the line has a machine in between if the game's
+fastest answer of the whole connection is later than the kernel's fastest acknowledgement of it
+(`SocketAcks.relayed`, `behindNanos`): the other end of a connection never becomes another machine, and holding packets back
+makes neither faster.
 
-| | Game's fastest answer less the kernel's lowest bound |
+- The kernel's fastest acknowledgement is the lowest of two bounds: the one from its retransmission timer, up to 10 ms too
+  high, and how long ago the newest acknowledged transaction was written when a sample saw it (2 ms are allowed on top). To
+  find that soon, the first 100 samples of a connection come every 100 ms, later ones once a second. A 1.7 client's answers
+  wait in its own socket, so only the first bound counts for it.
+- The game's fastest answer is a transaction, a keep-alive, the server list's ping (PingSpoofE) or a ping at login
+  (PingSpoofF). The last two are from before the client had a world to hold packets in.
+
+| | Game's fastest answer less the timer's bound |
 |---|---|
 | Direct, real TCP over a virtual network, 9-119 ms, up to 25 ms jitter and 2 % loss | -22 to -4 ms |
-| A machine 13 ms or more from the player, simulated | above 0 |
+| Direct, bots on a real 1.8.8 server | -10 ms |
+| Behind a machine 16, 30, 60 and 120 ms from the bot, the same server | 3, 17, 47 and 107 ms |
 
-BlinkG, BlinkH and PingSpoofD do not judge such a line, and BacktrackH allows for the way from there to the game. Simulated:
-0 failures of the four in 7,920 honest sessions of 5 minutes behind one, 13 to 160 ms from the player (11 kinds of line, 60
-and 220 ms ping), and holds that start later on a direct line are caught as before. Answers held from login on are
-PingSpoofC's, which still judges such a line, a known false-positive risk (alerts only).
+BlinkG, BlinkH, PingSpoofC and PingSpoofD do not judge such a line, nor one of the first 5 seconds of a connection, and
+BacktrackH allows for the way from there to the game. Simulated: 3,960 honest sessions of 5 minutes behind one (3 to 120 ms
+from the player, 13 to 220 ms ping, 11 kinds of line). 0 failures of the five in the 2,640 with it 6 ms away or more, 10
+single ones and none confirmed in the rest. Holds that start later on a direct line are caught as before, 1.7.10's sooner.
+
+**Known false-positive risk:** a machine within ~4 ms of the player cannot be told from the player's own.
 
 **The record.** `ConnectionEvents.socketSample`: when it was read, whose connection it is (the player's, a proxy's or not
 known yet), when the newest acknowledged transaction was written, since when no packet has waited, the bound on the
@@ -253,9 +266,11 @@ test.
 
 **Remaining risk.** A host with several proxy addresses where two players land on different ones looks like direct
 connections until an address gets its second account. A TCP-terminating "gaming accelerator" (WTFast-like) with one
-user on a node looks like a direct player until another user of the same node joins. Standalone, the RTO bound only
-gives ~10 ms resolution, so the 1 ms rule only works on the proxy. `/cryon net` shows every player's route. Which setup keeps which check (direct, own proxy, classic TCPShield, TCPShield Sentry Tunnel):
-`docs/NETWORK.md`. If an admin sees "direct" for a player who goes through a host, set `kernel-tcp: off`.
+user on a node looks like a direct player here until another user of the same node joins; how soon it acknowledges tells
+("A machine in between" above). Standalone, the RTO bound only
+gives ~10 ms resolution, so the 1 ms rule only works on the proxy. `/cryon net` shows every player's route, and whose game
+has been further away than its network since the login. Which setup keeps which check (direct, own proxy, classic TCPShield,
+TCPShield Sentry Tunnel): `docs/NETWORK.md`. If an admin sees "direct" for a player who goes through a host, set `kernel-tcp: off`.
 
 **Cost.** One lookup in a `HashMap` per player every 5 seconds (proxy: per question, at most ~1/s). An address is only
 hashed the first time it is seen and when it is marked shared. At most 8,192 addresses in memory and 4,096 hashes in the
@@ -311,8 +326,11 @@ behind TCPShield) and Drip FakeLag Static 200 / Vape FakeLag Latency 300 turned 
 from a launcher (Lunar) and has constant FakeLag/Backtrack from login was not judged behind TCPShield or a host proxy,
 because there is no kernel data either (PingSpoofC/D).
 
-**The proof.** Right after `JoinGame` is written, the server writes one keep-alive with its own id. 1.8.9 does not pass
-`handleKeepAlive` on to the main thread: the answer is written on the network thread as soon as the packet is read.
+**The proof.** Right after `JoinGame` is written, the server writes a keep-alive with its own id, and the next one when it is
+answered, four in all (`JoinPings`; one until 2026-12-28): the fastest counts. 1.8.9 does not pass
+`handleKeepAlive` on to the main thread: the answer is written on the network thread as soon as the packet is read. 1.7.10
+handles it there too (`S00PacketKeepAlive.hasPriority`), and so do 1.9+ clients. For 1.20.2+ ViaVersion keeps it until the
+client's configuration is done, which only makes it later.
 `JoinGame` is at that moment only queued for the main thread, so the client has neither a world nor a player yet. Lag
 modules that only work in a world (`thePlayer != null`) therefore hold nothing. Write to answer is one round trip on the
 game connection's own path, also through TCPShield. Queues and TCP slow start can only make it bigger, and that only
@@ -324,7 +342,6 @@ The weight is 1-2, threshold 2.5, and alerts only.
 
 **Where it does not judge.**
 - Behind BungeeCord/Velocity (`bungeecord: true`), where the probe is off. There the proxy answers, not the client.
-- For Via clients (protocol 47 only).
 - When `PeerGuard` does not call the address the player's own (like E).
 - When a cheat also holds packets without a world. Then the reference itself carries the hold, and there is nothing to
   see. It is silent, not false.
@@ -336,6 +353,9 @@ hotspot) or a line that is loaded the whole first minute without a single calm s
 - Legit 30 ms with 20 fps and a 40 s download queue of 50-300 ms passes.
 - Constant FakeLag 200 fails 5 times and is confirmed.
 - A login ping that is itself held gives 0.
+
+Simulated: 0 failures in 1,750 honest sessions of 200 s as a 1.7.10, 1.8.9, 1.12.2, 1.16.5 and 1.20.4 client, 12 to 300 ms
+ping, 5 to 60 fps with and without frames in step with the server, on lines with loss, Wi-Fi stalls and full queues.
 
 Traces from before 2026-11-23 have no login ping (record 57), so the corpus gives 0. A live test is missing:
 1. Legit join with Direct Connect, preferably behind TCPShield.
@@ -493,7 +513,7 @@ only, ban-vl 0.
   no `pass`: a vanilla client never sends another unknown id, so two in one session confirm, however far apart.
 - **PingSpoofA:** TCP delivers in order, also behind a proxy, so a retransmitted keep-alive answer never overtakes.
 - **PingSpoofC** counts samples. Samples skipped while the client does not answer do not break the run, or a cheat could
-  reset it with a short stall.
+  reset it with a short stall. After 5 s without one it starts over: the ones before say nothing of the ones after.
 - **PingSpoofE/F** judge at most once per 30 s, and stop after 180 s: they compare with a ping from before the join, and
   the network's own minimum can rise later in a session. Their reference is the smallest server-list ping in 2 minutes;
   a sample can only be too large, which can hide a cheat but never flags.

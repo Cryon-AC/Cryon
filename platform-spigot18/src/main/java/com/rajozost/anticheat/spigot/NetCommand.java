@@ -77,6 +77,10 @@ final class NetCommand {
             if (ping != null && ping.kernelPing().samples() > 0) {
                 rtt = String.format(Locale.ROOT, ", network ping %.0f ms, game ping %.0f ms above it",
                         ping.kernelPing().lastRttNanos() / 1e6, ping.kernelPing().lastExcessNanos() / 1e6);
+                if (session.context().socket().relayed()) {
+                    rtt += String.format(Locale.ROOT, "; its network ends %.0f ms before the game (a gaming VPN, or held since the login)",
+                            session.context().socket().behindNanos() / 1e6);
+                }
             } else {
                 rtt = "";
             }

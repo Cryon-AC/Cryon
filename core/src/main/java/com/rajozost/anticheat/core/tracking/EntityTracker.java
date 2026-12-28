@@ -9,6 +9,8 @@ import com.rajozost.anticheat.core.version.Protocols;
 public final class EntityTracker {
 
     private final IntObjectMap<TrackedPlayer> players = new IntObjectMap<>(64);
+    /** A slime just spawned, whose size comes next, or null. */
+    private TrackedPlayer sizeless;
     /** The viewer gives sneaking players the crouching pose (1.14+, {@code Protocols.othersCrouch}). */
     private boolean poses;
     /** The viewer shrinks sneaking players (1.9-1.13.2, {@code Protocols.othersShrink}). */
@@ -79,18 +81,38 @@ public final class EntityTracker {
         }
     }
 
-    /** A mob of a {@link MobSizes#tracked} type. */
+    /** A mob of a {@link MobSizes#tracked} type, or a slime, which is tracked once its size comes. */
     public void onSpawnMob(int entityId, int type, int fixedX, int fixedY, int fixedZ, long seqBefore) {
         TrackedPlayer mob = new TrackedPlayer(entityId, type, fixedX, fixedY, fixedZ, seqBefore);
         mob.setVersion(protocol, serverProtocol);
-        players.put(entityId, mob);
+        if (MobSizes.slime(type)) {
+            sizeless = mob;
+        } else {
+            players.put(entityId, mob);
+        }
     }
 
-    /** A slime or magma cube with its size ({@link TrackedPlayer#spawnSlime}). */
-    public void onSpawnSlime(TrackedPlayer slime, int size) {
-        slime.setVersion(protocol, serverProtocol);
-        slime.spawnSlime(size);
-        players.put(slime.entityId(), slime);
+    /**
+     * The size of a slime or magma cube: the one just spawned, which it returns, or a change of a tracked one (null). A
+     * size no slime has leaves it unknown.
+     */
+    public TrackedPlayer onSlimeSize(int entityId, int size, long seqBefore) {
+        TrackedPlayer spawned = sizeless;
+        sizeless = null;
+        if (size <= 0) {
+            players.remove(entityId);
+            return null;
+        }
+        if (spawned != null && spawned.entityId() == entityId) {
+            spawned.spawnSlime(size);
+            players.put(entityId, spawned);
+            return spawned;
+        }
+        TrackedPlayer mob = players.get(entityId);
+        if (mob != null && MobSizes.slime(mob.mobType())) {
+            mob.onSlimeSize(size, seqBefore);
+        }
+        return null;
     }
 
     /** A player from a modern server's spawn packet, whose position is in blocks. */
@@ -98,9 +120,9 @@ public final class EntityTracker {
         track(TrackedPlayer.spawnedAt(entityId, -1, x, y, z, seqBefore));
     }
 
-    /** A mob's own motion ({@link TrackedPlayer#onMotion}). */
+    /** A mob's own motion ({@link TrackedPlayer#onMotion}); its spawn packet's comes before a slime's size. */
     public void onMotion(int entityId, int x, int y, int z, long seqBefore) {
-        TrackedPlayer p = players.get(entityId);
+        TrackedPlayer p = sizeless != null && sizeless.entityId() == entityId ? sizeless : players.get(entityId);
         if (p != null) {
             p.onMotion(x, y, z, seqBefore);
         }
@@ -108,6 +130,7 @@ public final class EntityTracker {
 
     /** Forgets an entity at once (its id was taken by another spawn). */
     public void forget(int entityId) {
+        sizeless = null;
         players.remove(entityId);
     }
 

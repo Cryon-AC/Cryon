@@ -369,7 +369,10 @@ public interface ConnectionEvents {
     /** {@code S2D OpenWindow}: a container window (chest, furnace, ...) opened by the server. */
     void serverOpenWindow(long nanos, int windowId);
 
-    /** {@code S2E CloseWindow}: the server closed the open window. */
+    /**
+     * {@code S2E CloseWindow}: the server closed the open window. Also a packet that puts another screen in its place,
+     * which the client does without a {@code C0D} (the sign editor {@code S36}, a book).
+     */
     void serverCloseWindow(long nanos, int windowId);
 
     /** {@code S09 HeldItemChange}: the server set the hotbar slot the client holds. */
@@ -512,9 +515,9 @@ public interface ConnectionEvents {
     }
 
     /**
-     * The join ping: a keep-alive the server wrote right after login success, before {@code JoinGame}, to its answer.
-     * The 1.8.9 client answers keep-alives on its network thread and has no world yet, so lag modules that act only in a
-     * world do not hold it (PingSpoofF).
+     * The join ping: a keep-alive written right after {@code JoinGame}, to its answer. Clients answer keep-alives on
+     * their network thread and have no world yet, so lag modules that act only in a world do not hold it (PingSpoofF,
+     * {@code SocketAcks.direct}). From 2026-12-28 for every version, and up to four a join: the fastest counts.
      */
     default void joinPing(long nanos, long rttNanos) {
     }
@@ -644,6 +647,8 @@ public interface ConnectionEvents {
     int ITEM_MODERN = 2000;
     int ITEM_RESPAWN_ANCHOR = 2001;
     int ITEM_SPEAR = 2002;
+    /** {@link #traceUsedItem}: a fishing rod (1.8's id), the only item a 1.7 or 1.8 client swings for when it is used. */
+    int ITEM_FISHING_ROD = 346;
     /** {@link #traceUsedItem}: a block of glowstone, which charges a respawn anchor (1.8's id). */
     int ITEM_GLOWSTONE = 89;
     /** {@link #traceUsedItem}: a totem of undying (1.11's id). */

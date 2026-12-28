@@ -1,7 +1,6 @@
 package com.rajozost.anticheat.core.latency;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
-import com.rajozost.anticheat.core.util.MinWindow;
 import com.rajozost.anticheat.core.util.RecentTimes;
 import com.rajozost.anticheat.core.util.Stamps;
 
@@ -29,10 +28,10 @@ public final class SocketAcks {
     private static final int REMEMBERED = 32;
     /** The longest the server's kernel waits before it acknowledges on its own (Linux). */
     private static final long DELAYED_ACK_NANOS = 40_000_000L;
-    /** The fastest round trips of the game and of the kernel are from this long. */
-    private static final long FASTEST_NANOS = 30_000_000_000L;
-    /** A new connection's bound is a second, and its first packets are chunks. */
-    private static final long NEW_NANOS = 10_000_000_000L;
+    /** The game's fastest answer may be this far above an acknowledgement that a sample happened to see at once. */
+    private static final long AT_ONCE_NANOS = 2_000_000L;
+    /** Until the samples of a new connection have shown how soon its other end acknowledges. */
+    private static final long NEW_NANOS = 5_000_000_000L;
 
     /** When the samples that proved more than the one before were read, and the last transaction each covers. */
     private final RecentTimes reads = new RecentTimes(REMEMBERED);
@@ -46,16 +45,14 @@ public final class SocketAcks {
     private boolean allAcknowledged;
     /** The last bound that was read. */
     private long roundTrip = -1L;
-    /** The kernel's bounds, and the game's answers to keep-alives, which wait for no frame. */
-    private final MinWindow bounds = new MinWindow(FASTEST_NANOS);
-    private final MinWindow keepAlives = new MinWindow(FASTEST_NANOS);
-    private boolean answersKeepAlives;
     /**
-     * How far the game's fastest round trip is above the kernel's lowest bound, 0 if it is not: the least of it since the
-     * connection was no longer new (before that, the last), because its other end never becomes another machine.
+     * The least of the kernel's bounds, how soon a transaction was seen acknowledged, and the game's fastest answer. All of
+     * the whole connection: its other end never becomes another machine, and holding packets back lowers none of them.
      */
-    private long behind;
-    private long boundsSince = Stamps.NEVER;
+    private long leastBound = Long.MAX_VALUE;
+    private long soonest = Long.MAX_VALUE;
+    private long game = Long.MAX_VALUE;
+    private long firstRead = Stamps.NEVER;
     private final TickDue ticks = new TickDue();
     private boolean legacy;
 
@@ -64,17 +61,24 @@ public final class SocketAcks {
                          int rttMicros, int queuedBytes) {
         this.peer = peer;
         this.readNanos = readNanos;
+        if (firstRead == Stamps.NEVER) {
+            firstRead = readNanos;
+        }
         this.inOrderSince = inOrderSince;
         rttNanos = rttMicros < 0 ? -1L : rttMicros * 1_000L;
         allAcknowledged = queuedBytes == 0;
         if (rttMicros >= 0) {
             roundTrip = rttNanos;
-            bounds.add(readNanos, rttNanos);
-            compare(fastest(latency, readNanos), readNanos);
+            leastBound = Math.min(leastBound, rttNanos);
+        }
+        long floor = latency.floorNanos(readNanos);
+        if (floor >= 0L) {
+            game = Math.min(game, floor);
         }
         if (peer != ConnectionEvents.PEER_PLAYER || writtenNanos == Stamps.NEVER) {
             return;
         }
+        soonest = Math.min(soonest, readNanos - writtenNanos);
         long covered = latency.sequenceSentBy(writtenNanos);
         if (covered > received && covered > latency.ackedSequence()) {
             received = covered;
@@ -83,41 +87,30 @@ public final class SocketAcks {
         }
     }
 
-    private void compare(long fastest, long nanos) {
-        if (fastest < 0L) {
-            return;
-        }
-        if (boundsSince == Stamps.NEVER) {
-            boundsSince = nanos;
-        }
-        long now = Math.max(0L, fastest - bounds.min(nanos));
-        behind = nanos - boundsSince < NEW_NANOS ? now : Math.min(behind, now);
-    }
-
-    /** The game's fastest round trip, or -1. */
-    private long fastest(LatencyTracker latency, long nanos) {
-        long floor = latency.floorNanos(nanos);
-        return !answersKeepAlives ? floor : floor < 0L ? keepAlives.min(nanos) : Math.min(floor, keepAlives.min(nanos));
-    }
-
-    /** An answer to a keep-alive arrived. */
-    public void onKeepAlive(long nanos, long roundTrip) {
-        answersKeepAlives = true;
-        keepAlives.add(nanos, roundTrip);
+    /**
+     * An answer that the client's network thread gives at once arrived: to a keep-alive, or before the client had a world
+     * (the ping at login, the server list's). A client that holds its answers in the world held none of the latter.
+     */
+    public void onNetworkAnswer(long roundTrip) {
+        game = Math.min(game, roundTrip);
     }
 
     /**
      * True if the machine that acknowledges is nearer than the game, so it is another one: a machine answers what it has
-     * received no faster than it acknowledges it, and the kernel's bound is above its round trip. False while the
-     * kernel's round trip is not known.
+     * received no faster than it acknowledges it. False while either round trip is not known.
      */
     public boolean relayed() {
-        return behind > 0L;
+        return behindNanos() > 0L;
     }
 
-    /** The kernel's round trip is known, and it is the game's. */
+    /** The machine that acknowledges was shown to be the player's: the game once answered as soon as the kernel. */
     public boolean direct() {
-        return roundTrip >= 0L && behind == 0L;
+        return !relayed() && kernel() != Long.MAX_VALUE && game != Long.MAX_VALUE && readNanos - firstRead >= NEW_NANOS;
+    }
+
+    /** No less than the kernel's fastest round trip, or MAX_VALUE. A 1.7 client's answers wait in its socket: never at once. */
+    private long kernel() {
+        return legacy || soonest == Long.MAX_VALUE ? leastBound : Math.min(leastBound, soonest + AT_ONCE_NANOS);
     }
 
     /**
@@ -169,7 +162,7 @@ public final class SocketAcks {
 
     /** The way from the machine that acknowledges to the game, which {@link #unreadNanos} has too; 0 if they are one. */
     public long behindNanos() {
-        return behind;
+        return game == Long.MAX_VALUE ? 0L : Math.max(0L, game - kernel());
     }
 
     /** True while an answer that the client holds back would be seen. */

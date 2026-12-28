@@ -279,7 +279,9 @@ final class TickFollower {
         boolean pinned = from.pinned;
         boolean mayFly = t.mayFly();
         double dy = t.y - chosen.end.y;
-        if (client.settle < Margins.SETTLED && !pinned && !chosen.end.flying) {
+        if (client.settle < Margins.SETTLED && !pinned
+                && (!chosen.end.flying || search.trial.onGround && !t.onGround)) {
+            // A flight only along a floor it did not touch (no vertical motion): else its corrected one is learned.
             retry(w, t);
         }
         // Slime turns a fall around with its whole speed, of which the sent position hides what the floor took

@@ -45,7 +45,9 @@ class FlightPacketTest {
         /** A lobby double jump: the toggle is cancelled at once (S39 not flying, not allowed) and given back on land. */
         DOUBLE_JUMP,
         /** /fly with /flyspeed changes now and then. */
-        FLY_SPEED
+        FLY_SPEED,
+        /** A plugin that sends the abilities again every tick, and gives and takes the flight (a fly region). */
+        EVERY_TICK
     }
 
     private final ClientHasteTest.World world = new ClientHasteTest.World();
@@ -125,6 +127,10 @@ class FlightPacketTest {
             // ---- server tick
             if (mode == Server.FLY_SPEED && i % 150 == 75) {
                 abilities(true, client.flying, r.nextBoolean() ? 0.1F : 0.05F);
+            }
+            if (mode == Server.EVERY_TICK) {
+                serverAllow = i / 90 % 2 == 0;
+                abilities(serverAllow, serverAllow, 0.05F);
             }
             if (i == ticks / 2) {
                 respawn();
@@ -212,6 +218,17 @@ class FlightPacketTest {
                     assertTrue(t.checks.judged() > 500, mode + " delay " + d + " judged " + t.checks.judged());
                 }
             }
+        }
+    }
+
+    /** Until 2026-12-28 the oldest of more than 16 on their way counted as processed: a client still flying failed. */
+    @Test
+    void abilitiesEveryTickBehindAFreeze() {
+        for (int d = 0; d <= 40; d += 8) {
+            FlightPacketTest t = new FlightPacketTest();
+            t.delay = d;
+            t.run(1500, 100 + d, Server.EVERY_TICK);
+            assertEquals(0, t.failures.size(), "delay " + d + ": " + t.failures);
         }
     }
 

@@ -16,7 +16,8 @@ import java.util.logging.Logger;
 /**
  * Reads what the kernel knows about the players' sockets ({@link TcpTable}, {@link SocketLoss}) and reports it to each
  * connection ({@code ConnectionEvents.socketSample}): once a second, every time an answer is {@value #LATE_MS} ms late
- * and for as long as it is, and once more after it came. Its own thread, asleep most of the time.
+ * and for as long as it is, and once more after it came. A new connection's first {@value #FIRST} samples come sooner: they
+ * tell how soon its other end acknowledges ({@code SocketAcks.relayed}). Its own thread, asleep most of the time.
  *
  * <p>One read of the table serves every player. The kernel's work for it grows with the machine, so the thread rests
  * {@value #REST} times as long as the last read took: at most 4 % of one core, however long a read takes.
@@ -31,6 +32,8 @@ final class SocketSampler implements Runnable {
     private static final long TABLE_EVERY_NANOS = 20L * MS;
     private static final long LOSS_EVERY_NANOS = 50L * MS;
     private static final long CALM_EVERY_NANOS = 1_000L * MS;
+    private static final int FIRST = 100;
+    private static final long FIRST_EVERY_NANOS = 100L * MS;
     /** An answer later than this is looked for once a second only: that connection is dead, or as good as. */
     private static final long GIVE_UP_NANOS = 10_000L * MS;
     private static final int REST = 25;
@@ -171,7 +174,8 @@ final class SocketSampler implements Runnable {
             if (socket.late && !late) {
                 answered.add(socket);
             }
-            if (late || socket.sampledNanos == Stamps.NEVER || now - socket.sampledNanos >= CALM_EVERY_NANOS) {
+            if (late || socket.sampledNanos == Stamps.NEVER || now - socket.sampledNanos
+                    >= (socket.samples < FIRST ? FIRST_EVERY_NANOS : CALM_EVERY_NANOS)) {
                 asked.add(socket);
             }
         }
@@ -180,8 +184,8 @@ final class SocketSampler implements Runnable {
         }
         if (!asked.isEmpty() && now - nextTable >= 0L) {
             sample();
-            long end = System.nanoTime();
-            nextTable = end + Math.max(TABLE_EVERY_NANOS, REST * (end - now));
+            // Half a pass early: a pass is a little over its time, and the third one is late by almost all of it.
+            nextTable = now + Math.max(TABLE_EVERY_NANOS - PASS_NANOS / 2L, REST * (System.nanoTime() - now));
         }
         return any;
     }
@@ -208,6 +212,7 @@ final class SocketSampler implements Runnable {
             long acknowledged = row.queuedBytes < 0L ? -1L : Math.max(0L, socket.sentBytes - row.queuedBytes);
             socket.late |= late(socket, read);
             socket.sampledNanos = read;
+            socket.samples++;
             socket.report(read, acknowledged, inOrderSince(), rttMicros(row),
                     (int) Math.min(Integer.MAX_VALUE, row.queuedBytes));
         }

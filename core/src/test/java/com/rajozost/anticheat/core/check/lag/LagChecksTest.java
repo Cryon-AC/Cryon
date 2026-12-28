@@ -710,7 +710,7 @@ class LagChecksTest {
     /** Blink In in one fight, 1.5 s every 4 s: a failure each, confirmed by the second. */
     @Test
     void repeatedInboundHoldsAreConfirmedBlinkG() {
-        long[][] holds = {{4_000, 5_500}, {8_000, 9_500}, {12_000, 13_500}, {16_000, 17_500}};
+        long[][] holds = {{6_000, 7_500}, {10_000, 11_500}, {14_000, 15_500}, {18_000, 19_500}};
         for (long ping : new long[]{4, 30, 60, 125}) {
             LagChecks checks = inbound(ping, holds, Held.CLIENT, Kernel.BYTES, new ArrayList<>());
             assertEquals(holds.length, checks.failures(CheckType.BLINK_G), "ping " + ping);

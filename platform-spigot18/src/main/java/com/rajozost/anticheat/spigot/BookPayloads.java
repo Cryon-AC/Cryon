@@ -1,12 +1,16 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.netty.buffer.UnpooledByteBufAllocationHelper;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.nbt.NBTCompound;
 import com.github.retrooper.packetevents.protocol.nbt.NBTList;
 import com.github.retrooper.packetevents.protocol.nbt.NBTString;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPluginMessage;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 
@@ -20,11 +24,21 @@ final class BookPayloads {
     static final String EDIT = "MC|BEdit";
     static final String SIGN = "MC|BSign";
 
+    /** From the server: the client opens the written book in its hand ({@code NetHandlerPlayClient.handleCustomPayload}). */
+    private static final String OPEN = "MC|BOpen";
+
     private BookPayloads() {
     }
 
     static boolean isBook(String channel) {
         return EDIT.equals(channel) || SIGN.equals(channel);
+    }
+
+    /** Whether a packet to a 1.8 client puts the sign editor or a book on its screen, where a window may be. */
+    static boolean coversWindow(PacketSendEvent event) {
+        PacketTypeCommon type = event.getPacketType();
+        return type == PacketType.Play.Server.OPEN_SIGN_EDITOR || type == PacketType.Play.Server.PLUGIN_MESSAGE
+                && OPEN.equals(new WrapperPlayServerPluginMessage(event).getChannelName());
     }
 
     /** True if the book failed CrasherC. A payload that is not a readable item fails too (a legit client's always reads). */

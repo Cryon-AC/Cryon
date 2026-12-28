@@ -3,14 +3,18 @@ package com.rajozost.anticheat.live.oracle;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.EntityList;
+import net.minecraft.entity.SharedMonsterAttributes;
+import net.minecraft.entity.monster.EntitySlime;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.util.AxisAlignedBB;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,10 +27,11 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A 1.7.10 client moves mobs by their own motion too ({@code OwnMotion}). Mojang's own zombie on the client, told what
+ * A 1.7.10 client moves mobs by their own motion too ({@code OwnMotion}). Mojang's own mob on the client, told what
  * a tracker sends of another one that walks, hops, is knocked back and falls off blocks, 0-6 ticks late: the box is
  * one the core holds possible, but for a mob within a rounding of an edge that falls off it on the client alone, or
- * that steps up a block there (32 of 476,000 ticks over 400 seeds): the core does not know the client's blocks.
+ * that steps up a block there (400 seeds, 11 of 476,000 ticks for slimes, 32 for zombies): the core does not know the
+ * client's blocks.
  */
 class MobMotionOracle17Test {
 
@@ -47,29 +52,32 @@ class MobMotionOracle17Test {
 
     @Test
     void clientsMobIsWhereTheCoreHoldsItPossible() throws ReflectiveOperationException {
+        check(54);
+    }
+
+    /** As above with sizes of 1 to 8, some changed on the way: a slime that gets its size moves too. */
+    @Test
+    void clientsSlimeIsWhereTheCoreHoldsItPossible() throws ReflectiveOperationException {
+        check(55);
+    }
+
+    private void check(int type) throws ReflectiveOperationException {
         for (int seed = 0; seed < SEEDS; seed++) {
-            run(seed);
+            run(seed, type);
         }
-        System.out.println("1.7 mobs outside the server's path: " + spread(beyond));
-        System.out.println("1.7 mobs, radius: " + spread(radii));
+        System.out.println("type " + type + ", 1.7 mobs outside the server's path: " + spread(beyond));
+        System.out.println("type " + type + ", 1.7 mobs, radius: " + spread(radii));
         assertTrue(missed <= beyond.size() / 10_000, missed + " of " + beyond.size() + " ticks outside");
         assertTrue(beyond.get(beyond.size() - 1) > 0.2D, "the client's own motion shows");
     }
 
-    private void run(int seed) throws ReflectiveOperationException {
+    private void run(int seed, int type) throws ReflectiveOperationException {
         Random random = new Random(seed);
-        VanillaWorld17 world = new VanillaWorld17();
-        for (int x = -40; x <= 40; x++) {
-            for (int z = -40; z <= 40; z++) {
-                world.set(x, 60, z, 1, 0);
-                if (Math.floorMod(x, 9) < 3) {
-                    world.set(x, 61, z, 1, 0);
-                    world.set(x, 62, z, 1, 0);
-                }
-            }
-        }
-        EntityLivingBase server = (EntityLivingBase) EntityList.createEntityByID(54, world);
-        EntityLivingBase client = (EntityLivingBase) EntityList.createEntityByID(54, world);
+        VanillaWorld17 world = ridges();
+        VanillaWorld17 clientWorld = ridges();
+        world.isRemote = type != 55; // a slime there would take its size as a client does
+        EntityLivingBase server = (EntityLivingBase) EntityList.createEntityByID(type, world);
+        EntityLivingBase client = (EntityLivingBase) EntityList.createEntityByID(type, clientWorld);
         server.setPosition(0.5D, 63.0D, 0.5D);
         // The same packets to a 1.7 and a 1.8 client: the second is the server's path alone.
         PlayerContext core = new PlayerContext(UUID.randomUUID(), "t");
@@ -83,8 +91,13 @@ class MobMotionOracle17Test {
         both.accept(c -> c.serverJoinGame(0L, 1));
         int[] start = {fixed(server.posX), fixed(server.posY), fixed(server.posZ)};
         int[] sent = start;
-        both.accept(c -> c.serverSpawnMob(0L, ID, 54, start[0], start[1], start[2]));
+        both.accept(c -> c.serverSpawnMob(0L, ID, type, start[0], start[1], start[2]));
         client.setPosition(sent[0] / 32.0D, sent[1] / 32.0D, sent[2] / 32.0D);
+        if (type == 55) {
+            byte size = (byte) (1 << random.nextInt(4));
+            spawnSlimes(server, client, size, random);
+            both.accept(c -> c.serverSlimeSize(0L, ID, size));
+        }
         double[] motion = new double[3];
         ArrayDeque<Runnable> line = new ArrayDeque<>();
         ArrayDeque<Integer> due = new ArrayDeque<>();
@@ -103,6 +116,12 @@ class MobMotionOracle17Test {
                 server.setPosition(0.5D, 63.0D, 0.5D);
             }
             server.onUpdate();
+            if (type == 55 && random.nextInt(200) == 0) {
+                byte size = (byte) (1 + random.nextInt(8));
+                resize(server, 0.51000005F * size);
+                both.accept(c -> c.serverSlimeSize(now, ID, size));
+                line.add(() -> client.getDataWatcher().updateObject(16, size));
+            }
             if (t % 3 == 0) {
                 double off = Math.max(Math.abs(server.motionX - motion[0]),
                         Math.max(Math.abs(server.motionY - motion[1]), Math.abs(server.motionZ - motion[2])));
@@ -162,6 +181,48 @@ class MobMotionOracle17Test {
                 radii.add(radius);
             }
         }
+    }
+
+    /** Sizes a server's slime and a client's, and seeds all that their constructors draw at random. */
+    private static void spawnSlimes(EntityLivingBase server, EntityLivingBase client, byte size, Random random)
+            throws ReflectiveOperationException {
+        Field rand = Entity.class.getDeclaredField("rand");
+        rand.setAccessible(true);
+        rand.set(server, random); // its hops
+        Field hop = EntitySlime.class.getDeclaredField("slimeJumpDelay");
+        hop.setAccessible(true);
+        hop.setInt(server, 10);
+        server.rotationYaw = 360.0F * random.nextFloat();
+        resize(server, 0.51000005F * size);
+        server.setPosition(server.posX, server.posY, server.posZ);
+        resize(client, 0.6F * (1 << random.nextInt(3))); // its constructor's, but the same each run
+        client.setPosition(client.posX, client.posY, client.posZ);
+        client.getDataWatcher().updateObject(16, size);
+        server.getDataWatcher().updateObject(16, size);
+        server.getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(1000.0D); // its falls hurt
+        server.setHealth(1000.0F);
+    }
+
+    /** A slime's box: 0.51 a step on a 1.8.8 server, 0.6 on a 1.7 client. */
+    private static void resize(EntityLivingBase slime, float width) throws ReflectiveOperationException {
+        Method set = Entity.class.getDeclaredMethod("setSize", float.class, float.class);
+        set.setAccessible(true);
+        set.invoke(slime, width, width);
+    }
+
+    /** Flat ground with ridges two blocks high. */
+    private static VanillaWorld17 ridges() {
+        VanillaWorld17 world = new VanillaWorld17();
+        for (int x = -40; x <= 40; x++) {
+            for (int z = -40; z <= 40; z++) {
+                world.set(x, 60, z, 1, 0);
+                if (Math.floorMod(x, 9) < 3) {
+                    world.set(x, 61, z, 1, 0);
+                    world.set(x, 62, z, 1, 0);
+                }
+            }
+        }
+        return world;
     }
 
     /** How far {@code shown} reaches outside the box of the nearest position {@code mob} may be at. */

@@ -40,6 +40,9 @@ final class BoundRule {
     /** Bit {@code k}: an interval of {@code k} ticks; one just too long to count. */
     private int seen;
     private boolean leftOut;
+    /** A gap of its shortest and one of its longest length was the clicker's own ({@link ClickInterval#read}). */
+    private boolean shortestRead;
+    private boolean longestRead;
     private boolean mixed;
     private boolean broken;
     private boolean stalled;
@@ -67,6 +70,7 @@ final class BoundRule {
         count = 0;
         shortest = Integer.MAX_VALUE;
         longest = 0;
+        longestRead = true;
         longestCount = 0;
         seen = 0;
         leftOut = false;
@@ -102,6 +106,8 @@ final class BoundRule {
             broken = false;
         }
         mixed |= i.eitherMixed;
+        shortestRead = i.ticks < shortest ? i.read : shortestRead || i.ticks == shortest && i.read;
+        longestRead = i.ticks > longest ? i.read : longestRead || i.ticks == longest && i.read;
         shortest = Math.min(shortest, i.ticks);
         longestCount = i.ticks > longest ? 1 : i.ticks == longest ? longestCount + 1 : longestCount;
         longest = Math.max(longest, i.ticks);
@@ -128,7 +134,7 @@ final class BoundRule {
             return;
         }
         boolean bounded = longest - shortest >= MIN_SPREAD && (longest <= TAIL_TICKS || longestCount >= TAIL_MIN)
-                && !(leftOut && longest == ClickInterval.MAX_TICKS);
+                && !(leftOut && longest == ClickInterval.MAX_TICKS) && shortestRead && longestRead;
         run = !bounded ? 0 : shortest == lastShortest && longest == lastLongest ? run + 1 : 1;
         fightRun = broken ? 0 : Math.min(run, fightRun + 1);
         cleanRun = broken || mixed ? 0 : Math.min(run, cleanRun + 1);

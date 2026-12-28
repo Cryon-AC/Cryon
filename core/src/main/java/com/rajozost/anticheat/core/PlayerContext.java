@@ -90,7 +90,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     /** PingSpoofE: the server-list ping before the join; -1 when unknown. */
     private long statusRttNanos = -1L;
-    /** PingSpoofF: the keep-alive round trip before JoinGame; -1 when unknown. */
+    /** PingSpoofF: the fastest keep-alive round trip at login, before the client had a world; -1 when unknown. */
     private long joinRttNanos = -1L;
     private final WindowState window = new WindowState();
     /** Sequence written before the last packet that moved the player from the server (velocity, explosion, S08). */
@@ -577,10 +577,10 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             listeners.onBlockPlace(face, nanos);
             return;
         }
-        if (Protocols.newerThan18(protocol) && Protocols.useSwings(protocol)) {
+        hand.used(nanos);
+        if (Protocols.newerThan18(protocol) ? Protocols.useSwings(protocol) : hand.usedItemId() == ITEM_FISHING_ROD) {
             clicks.mayUseSwing();
         }
-        hand.used(nanos);
     }
 
     @Override
@@ -676,7 +676,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         attacks.held.onUplinkPacket(nanos);
         long rtt = latency.keepAlives().onAnswer(id, nanos);
         if (rtt >= 0) {
-            socket.onKeepAlive(nanos, rtt);
+            socket.onNetworkAnswer(rtt);
             listeners.onKeepAliveAck(rtt, nanos);
         } else {
             listeners.onUnknownKeepAlive(id, nanos);
@@ -1906,17 +1906,19 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void statusPing(long nanos, long rttNanos, long ageNanos) {
         if (rttNanos > 0) {
             statusRttNanos = rttNanos;
+            socket.onNetworkAnswer(rttNanos);
         }
     }
 
     @Override
     public void joinPing(long nanos, long rttNanos) {
         if (rttNanos > 0) {
-            joinRttNanos = rttNanos;
+            joinRttNanos = joinRttNanos < 0L ? rttNanos : Math.min(joinRttNanos, rttNanos);
+            socket.onNetworkAnswer(rttNanos);
         }
     }
 
-    /** PingSpoofF: the keep-alive round trip before JoinGame, or -1. */
+    /** PingSpoofF: the fastest keep-alive round trip at login, before the client had a world, or -1. */
     public long joinRttNanos() {
         return joinRttNanos;
     }
