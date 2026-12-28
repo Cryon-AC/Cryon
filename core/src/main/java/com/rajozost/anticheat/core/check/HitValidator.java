@@ -91,10 +91,11 @@ public final class HitValidator implements AttackListener {
     /** {@link #REACH}, {@link #HITBOX} or {@link #BACKTRACK} if no legitimate interpretation of {@code a} connects, else {@link #ALLOW}. */
     public static int verdict(CheckConfig cfg, AttackResult a) {
         // Only attacks nothing else can judge: no attacker state (a teleport the stalled client never acknowledged), or
-        // no BacktrackE window (no floor left). A judged attack keeps the verdict below, as for a legit frozen downlink.
+        // no BacktrackE window (no floor left). A judged attack keeps the verdict below, as for a legit frozen downlink; a
+        // fresh view with nothing new to show is judged, too: the first hit after a freeze in the middle of a tick.
         double backtrack = backtrackExcess(a);
         if (a.answersStalled && cfg.get(CheckType.BACKTRACK_E).enabled
-                && (a.status != AttackResult.Status.OK || a.spectatorPossible || backtrack != backtrack)) {
+                && (a.status != AttackResult.Status.OK || a.spectatorPossible || a.floorNanos < 0)) {
             return STALLED;
         }
         if (a.status == AttackResult.Status.HELD && !a.spectatorPossible) {

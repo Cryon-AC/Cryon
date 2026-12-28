@@ -29,6 +29,7 @@ final class PendingAttack {
     long floor;
     long window;
     boolean stalled;
+    boolean uploadFull;
     /**
      * The newest own transaction a client answering within the window had answered when the attack arrived, or -1 when
      * there is no window (no floor yet).
@@ -44,6 +45,7 @@ final class PendingAttack {
         floor = -1L;
         window = -1L;
         stalled = false;
+        uploadFull = false;
         freshSeq = -1L;
         freshCount = 0;
     }
@@ -62,6 +64,7 @@ final class PendingAttack {
         r.floorNanos = floor;
         r.windowNanos = window;
         r.answersStalled = stalled;
+        r.uploadFull = uploadFull;
         r.answersHeld = freshSeq > acked;
     }
 }

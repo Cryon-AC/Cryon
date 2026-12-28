@@ -166,15 +166,21 @@ class AutoMineChecksTest {
     /** Digs blocks of the floor in front, aimed at {@code offset} from their middle; the look comes before the dig or after. */
     private void aimed(int blocks, double offset, boolean lookFirst) {
         for (int i = 0; i < blocks; i++) {
-            int x = i % 5 - 2;
-            int z = 2 + i / 5 % 2;
-            look(x + 0.5D + offset, 63.5D + offset / 2, z + 0.5D);
-            if (lookFirst) {
-                tick();
-            }
-            start(x, 63, z);
-            ticks(4);
+            aimed(i, offset, lookFirst, 1);
         }
+    }
+
+    /** The {@code i}th of these blocks, aimed only if it is one of {@code every}. */
+    private void aimed(int i, double offset, boolean lookFirst, int every) {
+        int x = i % 5 - 2;
+        int z = 2 + i / 5 % 2;
+        double beside = i % every == 0 ? offset : 0.03D;
+        look(x + 0.5D + beside, 63.5D + beside / 2, z + 0.5D);
+        if (lookFirst) {
+            tick();
+        }
+        start(x, 63, z);
+        ticks(4);
     }
 
     @Test
@@ -216,8 +222,19 @@ class AutoMineChecksTest {
             start(0, 63, 3);
             ticks(4);
         }
-        assertEquals(1, checks.failures(CheckType.AUTOMINE_B));
-        assertEquals(0, checks.violations(CheckType.AUTOMINE_B));
+        assertEquals(0, checks.failures(CheckType.AUTOMINE_B), "one look, and a lone one says nothing");
+    }
+
+    @Test
+    void aLoneExactLookIsChanceAndEveryOtherBlockIsNot() {
+        for (int i = 0; i < 200; i++) {
+            aimed(i, 0.0D, true, 4);
+        }
+        assertEquals(0, checks.failures(CheckType.AUTOMINE_B));
+        for (int i = 0; i < 6; i++) {
+            aimed(i, 0.0D, true, 2);
+        }
+        assertEquals(1, checks.violations(CheckType.AUTOMINE_B));
     }
 
     @Test

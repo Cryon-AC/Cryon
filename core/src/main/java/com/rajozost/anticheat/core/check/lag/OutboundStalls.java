@@ -15,6 +15,9 @@ import com.rajozost.anticheat.core.check.SubCheck;
  * every answer the freeze delayed in one row, and an outage both ways brings the held ticks before the late answers.
  * Packets held on the way out come in the order they were written, tick by tick: a stall is a hold only if its late
  * answers come in {@value #HELD_ROWS}+ rows with a flying packet between them.
+ *
+ * <p>A line with jitter and lost packets stalls like that by itself, and a short calm may not show how often ({@link
+ * #badLine}). There every stall in calm play counts, also one whose answers came in one row.
  */
 final class OutboundStalls {
 
@@ -23,6 +26,10 @@ final class OutboundStalls {
     static final int MAX_STALL_GAP_MS = 2000;
     static final double FAKELAG_RATIO = 2.5D;
     static final int HELD_ROWS = 2;
+    /** Answers that usually come this far above the floor: a line with jitter. Frames alone make about 10 ms. */
+    static final int JITTER_MS = 20;
+    /** Stalls a second a bad line makes at least: one of its ten calm seconds is that late. */
+    static final double BAD_LINE_RATE = 0.1D;
     /** How long after a stall its late answers are read, at most: a flush may reach the server in several parts. */
     static final long LATE_READ_NANOS = 250_000_000L;
 
@@ -116,23 +123,33 @@ final class OutboundStalls {
         if (skips && ticks < 2 || excess <= OUTBOUND_EXCESS_MS * MS + Math.round(check.settings().margin * MS)) {
             return;
         }
-        // All late answers in one frame: a freeze, which never fails and says nothing about the line.
+        boolean badLine = badLine(player);
+        // All late answers in one frame: a freeze, which never fails and says nothing about a good line.
         boolean proven = rows >= HELD_ROWS;
-        boolean combat = rate.inCombat(start);
-        check.judged += combat ? 1 : 0;
+        if (!rate.inCombat(start)) {
+            if (proven || badLine) {
+                rate.addCalm();
+            }
+            return;
+        }
+        check.judged++;
         if (!proven) {
             return;
         }
-        if (!combat) {
-            rate.addCalm();
-            return;
-        }
         int recent = rate.addCombat(end);
-        if (rate.tooOften(recent)) {
+        if (rate.tooOften(recent, badLine ? BAD_LINE_RATE : 0.0D)) {
             // Every failed hold is reported; only confirmed ones count as violations for punishment.
             check.failWeighted(player, FightHolds.weight(excess), excess / 1e6, String.format(
                     "%.0fms without ticks, then a burst with answers %.0fms above the %.0fms floor, %d combat holds in"
                             + " %ds", (end - start) / 1e6, excess / 1e6, floor / 1e6, recent, FightHolds.WINDOW_SECONDS));
         }
+    }
+
+    /**
+     * The line has jitter, and one of ten calm seconds has an answer as late as a stall's. A FakeLag that also holds in
+     * calm play makes such seconds too, but on its good line the answers between its holds are on time.
+     */
+    private boolean badLine(PlayerContext player) {
+        return line.meanExcess > JITTER_MS * MS && player.calmAllowanceNanos(end, floor) > OUTBOUND_EXCESS_MS * MS;
     }
 }

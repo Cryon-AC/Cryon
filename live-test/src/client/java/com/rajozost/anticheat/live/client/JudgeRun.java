@@ -94,6 +94,7 @@ final class JudgeRun {
     private PlayerContext player;
     private Wire wire;
     private Digs digs;
+    private Echoes echoes;
     private String now = "";
     private int teleports;
     /** Teleports and turns the client handled. */
@@ -124,6 +125,7 @@ final class JudgeRun {
         up.clear();
         answered = 0L;
         join();
+        echoes = new Echoes(client, player, SELF);
         JudgedWorld world = new JudgedWorld(client.blocks, scene.boots);
         client.packets = packet -> up.add(new Sent(at, packet));
         Company company = seed % 4 >= 2 ? new Company(client, new Random(seed)) : null;
@@ -133,6 +135,7 @@ final class JudgeRun {
             long arrives = begin + delay * TICK / 2;
             serve(server, t, begin, arrives);
             digs.serve(begin, SELF, what -> down.add(new Sent(arrives, what)));
+            echoes.serve(begin, what -> down.add(new Sent(arrives, what)));
             if (seed % 2 == 1) {
                 move(server, begin, arrives);
             }
@@ -166,6 +169,7 @@ final class JudgeRun {
             if (company != null) {
                 company.tick(false);
             }
+            up.add(new Sent(at, echoes.keep()));
             up.add(new Sent(at, "end"));
             deliver(begin + TICK - 1L, clicker);
             checks.drain(world, begin + TICK - 1L);
@@ -324,7 +328,7 @@ final class JudgeRun {
                 client.effect(given.name, given.amplifier);
             } else if (what instanceof Company.Place place) {
                 company.told(place);
-            } else {
+            } else if (!echoes.handled(what)) {
                 up.add(new Sent(at, what));
             }
         }
@@ -340,12 +344,15 @@ final class JudgeRun {
             } else if (what instanceof Hit hit) {
                 player.clientAttack(sent.at, hit.id);
                 player.clientSwing(sent.at);
+                echoes.hit();
             } else if (what instanceof Clicks.Click click) {
                 clicker.arrives(sent.at, click, digs);
             } else if (what instanceof Digs.Held held) {
                 digs.holds(sent.at, held);
             } else if (what.equals("swing")) {
                 player.clientSwing(sent.at);
+            } else if (what instanceof Echoes.Kept state) {
+                echoes.arrives(state);
             } else if (what.equals("use")) {
                 player.traceItemUse(sent.at, ConnectionEvents.USE_BOW);
                 player.clientBlockPlace(sent.at, ConnectionEvents.PLACE_FACE_USE_ITEM);

@@ -26,7 +26,7 @@ import java.util.function.Supplier;
  */
 public final class LagChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.TransactionListener, PlayerContext.KeepAliveListener, PlayerContext.MotionListener,
-        PlayerContext.SocketListener, AttackListener {
+        PlayerContext.SocketListener, PlayerContext.EntityMoveListener, AttackListener {
 
     private static final CheckType[] TYPES = {CheckType.BACKTRACK_A, CheckType.FAKELAG_A, CheckType.BLINK_B,
             CheckType.BACKTRACK_C, CheckType.BLINK_D, CheckType.FAKELAG_C, CheckType.BLINK_E, CheckType.BLINK_F,
@@ -121,9 +121,10 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         heldOrder.onTick(player, nanos);
         overtaken.onTick();
         unread.onTick(player, nanos, floor);
+        long packets = line.sentSinceTick(player);
         if (line.lastFlying >= 0 && line.judged()) {
             long gap = nanos - line.lastFlying;
-            accountTime(nanos, gap, player.skipsTicks());
+            accountTime(nanos, gap, player.skipsTicks(), packets);
         }
         if (line.lastFlying >= 0) {
             long gap = nanos - line.lastFlying;
@@ -143,7 +144,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
      * inbound one must last longer than the client's own gaps: a window in the background at a few fps would only add calm
      * time without holds. A client that skips idle ticks shows neither kind in a gap longer than a smooth one.
      */
-    private void accountTime(long nanos, long gap, boolean skips) {
+    private void accountTime(long nanos, long gap, boolean skips, long packets) {
         double keep = FightHolds.keep(gap);
         double inbound = line.slowFrames() || skips && gap > SMOOTH_GAP_MS * MS ? 0.0D : FightHolds.seconds(gap);
         double outbound = skips && gap > SMOOTH_GAP_MS * MS ? 0.0D : FightHolds.seconds(gap);
@@ -151,7 +152,12 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         inboundRate.addTime(keep, inbound, fighting);
         outboundRate.addTime(keep, outbound, fighting);
         equalHolds.addTime(nanos, inbound);
-        share.addTime(nanos, keep, inbound);
+        share.addTime(nanos, keep, gap, inbound, packets);
+    }
+
+    @Override
+    public void onEntityMove(PlayerContext player, int entityId, long seqBefore, long nanos) {
+        line.onEntityMove();
     }
 
     @Override

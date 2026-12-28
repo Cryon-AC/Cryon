@@ -38,7 +38,7 @@ final class FightHolds {
     private double calmSeconds;
     private double combatHolds;
     private double calmHolds;
-    private final RecentTimes holds = new RecentTimes(64);
+    private final RecentTimes ends = new RecentTimes(64);
 
     FightHolds(LagLine line, double ratio) {
         this.line = line;
@@ -78,23 +78,35 @@ final class FightHolds {
     /** Adds a combat hold that ended at {@code nanos}; returns how many the last seconds had. */
     int addCombat(long nanos) {
         combatHolds++;
-        holds.add(nanos);
-        return holds.within(nanos, WINDOW_SECONDS * SECOND);
+        ends.add(nanos);
+        return ends.within(nanos, WINDOW_SECONDS * SECOND);
     }
 
     static double weight(long excess) {
         return 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS);
     }
 
+    boolean tooOften(int recent) {
+        return tooOften(recent, 0.0D);
+    }
+
     /**
      * True after {@code recent} combat holds if this player holds packets clearly more often while fighting than out of
      * combat: more than chance would give a line that held {@link #ratio} times as often as in calm play.
+     *
+     * <p>{@code badLine}: the holds a second a line known to be bad makes at least, or 0. What a short calm showed of such
+     * a line is chance too, so the count in a fight is negative binomial there (Poisson with a gamma rate).
      */
-    boolean tooOften(int recent) {
+    boolean tooOften(int recent, double badLine) {
         if (recent < HOLDS_TO_FAIL || calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
             return false;
         }
-        double usual = (calmHolds + CALM_PRIOR_HOLDS) / (calmSeconds + CALM_PRIOR_SECONDS) * combatSeconds;
-        return Chance.poisson(Math.round(combatHolds), ratio * usual) < CHANCE;
+        double known = calmSeconds + CALM_PRIOR_SECONDS;
+        double usual = calmHolds + CALM_PRIOR_HOLDS;
+        long holds = Math.round(combatHolds);
+        double time = ratio * combatSeconds;
+        double chance = badLine == 0.0D ? Chance.poisson(holds, usual / known * time)
+                : Chance.negativeBinomial((int) holds, Math.max(usual, badLine * known), known / (known + time));
+        return chance < CHANCE;
     }
 }

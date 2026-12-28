@@ -2,9 +2,12 @@ package com.rajozost.anticheat.core.check.lag;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Config;
+import com.rajozost.anticheat.core.sim.SimSocket;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -50,6 +53,20 @@ class BacktrackWindowSimulationTest {
         return c;
     }
 
+    /** Confirmed failures of BacktrackE. */
+    private static int flags(Config cfg) {
+        cfg.movingTarget = true;
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        int[] flags = new int[1];
+        ctx.addListeners(new CombatChecks(CheckConfig::defaults, v -> {
+            if (v.check == CheckType.BACKTRACK_E) {
+                flags[0]++;
+            }
+        }));
+        new NetworkSimulation(cfg, ctx).run();
+        return flags[0];
+    }
+
     private static long[] sum(LagNetworkSimulationTest.Scenario s) {
         long[] sum = new long[4];
         for (long seed = 1; seed <= 3; seed++) {
@@ -62,19 +79,13 @@ class BacktrackWindowSimulationTest {
     }
 
     /**
-     * Legit connections whose downlink spikes while walking around too get a window as wide as those spikes, so no hit
-     * is refused. Some legit cases do lose hits during their holds, by design (the target was not there any more):
-     * bad wifi only while fighting and downlink holds only while fighting (the same signal as a cheat), a bad-wifi
-     * player who fights from the first second (no calm baseline yet), downlink freezes of 0.8-4.8 s (beyond the
-     * 1 s cap), a rare 5 % loss retransmission and bad wifi both ways (about 1 in 500 hits at any frame rate over 30
-     * seeds; seeds 1-3 happen to lose none at 60 fps). Those that are not the same as a cheat lose at most 1 in 8.
+     * No legit hit is refused: the window is as wide as the line's calm spikes, and where that is not known or not enough
+     * (a fight from the first second, a downlink frozen for seconds, a lost packet), the kernel's acknowledgements show that
+     * the client's machine had not received what the hit did not show. Only a line that holds packets in fights and never
+     * while calm loses some: the same as a cheat with a switch on the line.
      */
     @Test
     void legitConnectionsKeepTheirHits() {
-        java.util.Set<String> loses = new java.util.HashSet<>(java.util.Arrays.asList(
-                "bad wifi only while fighting (worst case)", "downlink holds only while fighting",
-                "bad wifi, fighting from the first second (duels)", "downlink holds 0.8-4.8 s every 8 s (alfa)",
-                "loss 5% both ways, 40 ms", "steady 20 fps, fighting, bad wifi both ways, 1 burst/s 100-500 ms"));
         for (LagNetworkSimulationTest.Scenario s : LagNetworkSimulationTest.legit()) {
             if (s.config(1).fights.length == 0) {
                 continue; // no fight, no hit to judge (the tabbed-out scenarios)
@@ -82,10 +93,8 @@ class BacktrackWindowSimulationTest {
             long[] c = sum(s);
             assertTrue(c[0] > 1000, s.name + ": too few hits judged (" + c[0] + ")");
             assertEquals(0, c[2], s.name + ": reach or hitbox refused a legit hit");
-            if (!loses.contains(s.name)) {
+            if (!s.indistinguishable) {
                 assertEquals(0, c[1], s.name + ": a legit hit was refused as Backtrack");
-            } else if (!s.indistinguishable) {
-                assertTrue(c[1] * 8 < c[0], s.name + ": more than 1 in 8 hits refused (" + c[1] + "/" + c[0] + ")");
             }
         }
     }
@@ -109,6 +118,50 @@ class BacktrackWindowSimulationTest {
                 assertTrue(c[1] * 5 > c[0], name + ": " + c[1] + "/" + c[0]);
             }
         }
+    }
+
+    /**
+     * An upload that only runs in the fights: the calm line shows no jitter, and every packet of the client's waits, its
+     * answers as well as its hits. Its machine's acknowledgements wait with them, so nothing shows that it had received what
+     * the hits do not show. Without them (a proxy) the hits are refused, but the ticks come as late: no flag.
+     */
+    @Test
+    void anUploadInAFightIsNoBacktrack() {
+        for (double depthMs : new double[]{100, 200, 400}) {
+            for (double rampMs : new double[]{60, 1_500}) {
+                for (long seed = 1; seed <= 2; seed++) {
+                    String name = depthMs + " ms within " + rampMs + ", seed " + seed;
+                    long[] c = run(upload(seed, depthMs, rampMs, 0));
+                    assertTrue(c[0] > 150, name + ": too few hits judged (" + c[0] + ")");
+                    assertEquals(0, c[1] + c[2], name + ": a legit hit was refused");
+                    assertEquals(0, flags(upload(seed, depthMs, rampMs, 0)), name);
+                    Config proxied = upload(seed, depthMs, rampMs, 0);
+                    proxied.socket.relayMs = 8;
+                    assertEquals(0, flags(proxied), name + ", behind a proxy");
+                }
+            }
+        }
+        long[] c = run(upload(1, 200, 1_500, 300));
+        assertTrue(c[1] * 3 > c[0], "Backtrack 300 ms and an upload: " + c[1] + "/" + c[0]);
+        assertTrue(flags(upload(1, 200, 1_500, 300)) > 5, "Backtrack 300 ms and an upload");
+    }
+
+    private static Config upload(long seed, double depthMs, double rampMs, long backtrackMs) {
+        Config c = new Config();
+        c.seed = seed;
+        c.socket = new SimSocket();
+        c.down.baseMs = 20;
+        c.up.baseMs = 20;
+        c.up.shareDepthMs = depthMs;
+        c.up.shareRampMs = rampMs;
+        c.up.shareEveryMs = 24_000;
+        c.up.shareOnMs = 5_000;
+        c.fights = new long[][]{{23_000, 31_000}, {47_000, 55_000}, {71_000, 79_000}, {95_000, 103_000}};
+        if (backtrackMs > 0) {
+            c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+            c.cheatMs = backtrackMs;
+        }
+        return c;
     }
 
     /** Slow lines (floor above 80 ms): judged since 2026-12-06, with a window of at least half the floor. */

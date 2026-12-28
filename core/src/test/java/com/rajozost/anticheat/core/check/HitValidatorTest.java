@@ -121,6 +121,11 @@ class HitValidatorTest {
         a.status = AttackResult.Status.NO_ATTACKER_STATE; // a teleport the client never acknowledged
         a.answersStalled = true;
         assertEquals(HitValidator.STALLED, HitValidator.verdict(CheckConfig.defaults(), a));
+        a.status = AttackResult.Status.OK;
+        assertEquals(HitValidator.STALLED, HitValidator.verdict(CheckConfig.defaults(), a), "no floor, so no window");
+        a.floorNanos = 20_000_000L;
+        assertEquals(HitValidator.ALLOW, HitValidator.verdict(CheckConfig.defaults(), a), "judged: nothing new to show");
+        a.status = AttackResult.Status.NO_ATTACKER_STATE;
         a.answersStalled = false;
         assertEquals(HitValidator.ALLOW, HitValidator.verdict(CheckConfig.defaults(), a));
     }

@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.HoldRate;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.ProxyLeg;
+import com.rajozost.anticheat.core.latency.SocketAcks;
 import com.rajozost.anticheat.core.latency.UplinkClock;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
@@ -14,11 +15,14 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 final class HeldAnswers {
 
     private static final long TICK_NANOS = 50_000_000L;
+    /** Frames and jitter alone make a tick come later than the soonest one by up to about half of this. */
+    private static final long FULL_UPLOAD_NANOS = 100_000_000L;
 
     private final LatencyTracker latency;
     private final ProxyLeg leg;
+    private final SocketAcks socket;
     private final CalmJitter calmJitter = new CalmJitter();
-    private final UplinkClock uplink = new UplinkClock();
+    private final UplinkClock uplink;
     /** The attack that just arrived and the latest flying packet, dated by {@link #uplink}. */
     private long arrivalDated;
     private long tickDated;
@@ -29,9 +33,11 @@ final class HeldAnswers {
     private final HoldRate holdRate = new HoldRate();
     private boolean pausedTick;
 
-    HeldAnswers(LatencyTracker latency, ProxyLeg leg) {
+    HeldAnswers(LatencyTracker latency, ProxyLeg leg, SocketAcks socket) {
         this.latency = latency;
         this.leg = leg;
+        this.socket = socket;
+        uplink = new UplinkClock(socket);
     }
 
     /** An attack arrived. {@code everyTick}: a flying packet ends every tick; only such a client keeps the tick clock. */
@@ -99,11 +105,12 @@ final class HeldAnswers {
         // Most ticks end here: nothing has waited longer than the smallest window.
         if (floor >= 0 && latency.oldestPendingAgeNanos(nanos) > floor + FreshWindow.freshToleranceNanos) {
             long window = window(nanos, floor);
-            long dated = dated(tickDated, nanos, floor + window);
-            fresh = Math.max(acked, latency.sequenceSentBy(dated - floor - window));
+            long dated = dated(tickDated, nanos, floor, window);
+            long due = latency.sequenceSentBy(dated - floor - window);
+            fresh = Math.max(acked, reached(due, dated, window));
             // A bad line's window forgets its calm in a long fight and falls back to the unknown one: its calm pauses
             // count from there on, not only those beyond the window it had then.
-            paused = fresh > acked || calm && window > FreshWindow.unknownWindowNanos
+            paused = due > acked || calm && window > FreshWindow.unknownWindowNanos
                     && latency.sequenceSentBy(dated - floor - FreshWindow.unknownWindowNanos) > acked;
         }
         onHold(nanos, calm, fresh > acked, paused);
@@ -142,12 +149,38 @@ final class HeldAnswers {
     }
 
     /**
-     * When a packet of the uplink clock's date {@code dated} is judged: at its arrival when the client held an answer
-     * beyond {@code allowed} even then, as nothing in the burst shows that it was sent early (a client that holds its
-     * answers and leaves out ticks would earn the credit).
+     * {@code due}, but no newer than what the client's machine had for {@code window} at {@code nanos}, as far as its
+     * kernel's acknowledgements tell ({@link SocketAcks#acknowledgedBy}): what the line has not brought yet, or brought as
+     * late as it takes the client's own packets back, the client did not hold. Not once the holds come more often in fights
+     * than while calm ({@link HoldRate#doubtful}): a switch on the line does that, too.
      */
-    private long dated(long dated, long arrival, long allowed) {
-        return dated < arrival && latency.oldestPendingAgeNanos(dated) > allowed ? arrival : dated;
+    private long reached(long due, long nanos, long window) {
+        return holdRate.doubtful() ? due
+                : Math.min(due, socket.acknowledgedBy(nanos - FreshWindow.sinceAcknowledged(window)));
+    }
+
+    /**
+     * The client's ticks come as late as its answers, which are {@code behind}: its upload is full, or it leaves out ticks
+     * to look like it.
+     */
+    private boolean uploadFull(long behind, long window) {
+        long late = socket.ticksLateNanos();
+        return late >= FULL_UPLOAD_NANOS && late >= behind - window && late <= behind + TICK_NANOS
+                && !holdRate.doubtful();
+    }
+
+    /**
+     * When a packet of the uplink clock's date {@code dated} is judged: at its arrival when the client held an answer
+     * beyond {@code window} even then, as nothing in the burst shows that it was sent early (a client that holds its
+     * answers and leaves out ticks would earn the credit). An answer that its machine had nothing for was not held: the
+     * line lost packets both ways.
+     */
+    private long dated(long dated, long arrival, long floor, long window) {
+        if (dated >= arrival || latency.oldestPendingAgeNanos(dated) <= floor + window) {
+            return dated;
+        }
+        return reached(latency.sequenceSentBy(dated - floor - window), dated, window) > latency.ackedSequence()
+                ? arrival : dated;
     }
 
     /**
@@ -164,10 +197,12 @@ final class HeldAnswers {
             return a.nanos;
         }
         long window = window(a.nanos, floor);
-        long dated = dated(Math.min(a.nanos, arrivalDated), a.nanos, floor + window);
-        a.held = Math.max(0L, latency.oldestPendingAgeNanos(dated) - floor - TICK_NANOS);
+        long dated = dated(Math.min(a.nanos, arrivalDated), a.nanos, floor, window);
+        long behind = latency.oldestPendingAgeNanos(dated) - floor;
+        a.held = Math.max(0L, behind - TICK_NANOS);
+        a.uploadFull = uploadFull(behind, window);
         long cutoff = dated - floor - window;
-        a.freshSeq = latency.sequenceSentBy(cutoff);
+        a.freshSeq = reached(latency.sequenceSentBy(cutoff), dated, window);
         if (target == null || target.degraded()) {
             return dated;
         }

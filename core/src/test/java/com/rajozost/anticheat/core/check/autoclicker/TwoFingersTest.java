@@ -15,6 +15,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.ToDoubleFunction;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -80,6 +81,36 @@ class TwoFingersTest {
             Map<CheckType, Integer> found = confirmed(10, r -> b[0] + r.nextDouble() * (b[1] - b[0]), null);
             assertTrue(found.values().stream().mapToInt(n -> n).max().orElse(0) >= 9, b[0] + "-" + b[1] + " ms " + found);
         }
+    }
+
+    /** Two seconds of more than a click a tick, six of nothing: no two fingers in turns are that fast. */
+    @Test
+    void burstsFasterThanTwoFingersAreCaught() {
+        double[] left = {2_000.0D};
+        Map<CheckType, Integer> found = confirmed(10, r -> {
+            double gap = 41.7D * (0.7D + 0.6D * r.nextDouble());
+            left[0] -= gap;
+            if (left[0] > 0.0D) {
+                return gap;
+            }
+            left[0] = 2_000.0D;
+            return 6_000.0D;
+        }, null);
+        assertTrue(found.values().stream().mapToInt(n -> n).max().orElse(0) >= 9, found.toString());
+    }
+
+    @Test
+    void fasterThanTicksNeedsAllTheGapsAskedFor() {
+        GapSpread spread = new GapSpread();
+        for (int k = 0; k < 600; k++) {
+            spread.add(k % 10 == 0 ? 0 : 1);
+            assertEquals(k >= 149, spread.fasterThanTicks(150));
+        }
+        assertTrue(spread.fasterThanTicks(700), "as many as it keeps");
+        for (int k = 0; k < 150; k++) {
+            spread.add(1);
+        }
+        assertFalse(spread.fasterThanTicks(150), "exactly a click a tick");
     }
 
     /** What two gaps in a row vary by more than one, and what eight do, with gaps of 1 and 2 ticks as they fall. */

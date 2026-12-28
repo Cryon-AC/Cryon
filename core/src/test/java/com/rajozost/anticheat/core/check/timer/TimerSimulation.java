@@ -34,6 +34,8 @@ public final class TimerSimulation {
         public double freezePerSecond = 0;
         public double freezeMinMs = 100;
         public double freezeMaxMs = 2000;
+        /** The freeze is in the frame's last tick, before that sends its packet, and not after the ticks. */
+        boolean freezeInTick;
         /** Chance per second of an uplink (client to server) stall, and its length range. */
         public double uplinkStallPerSecond = 0;
         public double downlinkStallPerSecond = 0;
@@ -354,6 +356,9 @@ public final class TimerSimulation {
                     }
                     double cost = t < busyUntil ? p.busyTickMs : p.tickMs;
                     now += cost > 0 ? cost * 2 * rnd.nextDouble() : 0;
+                    if (p.freezeInTick && i == n - 1 && rnd.nextDouble() < p.freezePerSecond * n / 20.0D) {
+                        now += freeze();
+                    }
                     if (!silent) {
                         uplink(now, CLIENT_FLYING, view == sentView ? 0 : view);
                         sentView = view;
@@ -376,8 +381,8 @@ public final class TimerSimulation {
             double frame = 1000.0D / fps * (p.steadyFrames ? 1.0D
                     : 1.0D + (rnd.nextDouble() * 2 - 1) * p.fpsJitter);
             double work = 0.0D;
-            if (rnd.nextDouble() < p.freezePerSecond * frame / 1000.0D) {
-                work = p.freezeMinMs + rnd.nextDouble() * (p.freezeMaxMs - p.freezeMinMs);
+            if (!p.freezeInTick && rnd.nextDouble() < p.freezePerSecond * frame / 1000.0D) {
+                work = freeze();
                 frame = work;
             }
             if (t >= pauseUntil && rnd.nextDouble() < p.tickPausePerSecond * frame / 1000.0D) {
@@ -428,6 +433,10 @@ public final class TimerSimulation {
             }
         }
         return ticks;
+    }
+
+    private double freeze() {
+        return p.freezeMinMs + rnd.nextDouble() * (p.freezeMaxMs - p.freezeMinMs);
     }
 
     /**
