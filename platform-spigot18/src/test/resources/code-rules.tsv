@@ -34,33 +34,14 @@ import	core.check.autoblock.AutoBlockChecks uses core.check.noslow.ServerEnds	0
 import	core.check.badpackets.SwordBlockRule uses core.check.noslow.SureUse	0
 import	core.check.fastbow.FastBowChecks uses core.check.autopot.AutoPotChecks	0
 import	core.check.interact.InteractChecks uses core.check.scaffold.ClickedBlocks	0
-import	core.check.interact.InteractChecks uses core.check.wall.AttackBoxes	0
-import	core.check.interact.InteractChecks uses core.check.wall.BlockCache	0
-import	core.check.interact.InteractChecks uses core.check.wall.BlockView	0
-import	core.check.interact.InteractChecks uses core.check.wall.EntityWallChecks	0
-import	core.check.interact.InteractChecks uses core.check.wall.LineOfSight	0
-import	core.check.interact.InteractChecks uses core.check.wall.LowPose	0
-import	core.check.interact.InteractChecks uses core.check.wall.PlayerCovers	0
-import	core.check.interact.InteractChecks uses core.check.wall.WallChecks	0
-import	core.check.killaura.LastHitChecks uses core.check.wall.EntityWallChecks	0
-import	core.check.killaura.LastHitProof uses core.check.wall.AttackBoxes	0
-import	core.check.killaura.LastHitProof uses core.check.wall.AttackLooks	0
-import	core.check.killaura.LastHitProof uses core.check.wall.EntityWallChecks	0
-import	core.check.killaura.LastHitProof uses core.check.wall.PlayerCovers	0
 import	core.check.killaura.UseCheck uses core.check.noslow.SureUse	0
 import	core.check.knockbackdisplace.KnockbackDisplaceChecks uses core.check.killaura.MouseStep	0
 import	core.check.noslow.SureUse uses core.check.autoblock.AutoBlockChecks	0
 import	core.check.nuker.NukerChecks uses core.check.scaffold.ClickedBlocks	0
-import	core.check.phase.ArrivedBlock uses core.check.wall.BlockView	0
-import	core.check.phase.CubeSweep uses core.check.wall.BlockView	0
-import	core.check.phase.MoveJudge uses core.check.wall.BlockView	0
 import	core.check.phase.PhaseChecks uses core.check.prediction.PredictionChecks	0
-import	core.check.phase.PhaseChecks uses core.check.wall.BlockView	0
-import	core.check.phase.ShapeSweep uses core.check.wall.BlockView	0
 import	core.check.prediction.HeldUse uses core.check.noslow.SureUse	0
 import	core.check.prediction.SprintFacts uses core.check.wtap.SprintEchoes	0
 import	core.check.refill.ModernRefillChecks uses core.check.inventory.InventoryWalkChecks	0
-import	core.tracking.ClientWorld uses core.check.wall.BlockView	0
 method	core.RidingReach.distance	100
 method	core.TeleportQueue.onFlying	100
 method	core.alt.AltMatcher.compare	75

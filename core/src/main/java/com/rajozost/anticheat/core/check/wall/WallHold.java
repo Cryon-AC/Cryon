@@ -1,10 +1,11 @@
 package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.sight.WallGeometry;
 
 /** An attack whose wall stood on one drain, waiting for the drain that confirms it. Main thread only. */
 final class WallHold {
-    /** WallA, WallC or WallD (WallD's proofs count ray shapes: {@link BlockCache#shapes}). */
+    /** WallA, WallC or WallD (WallD's proofs count ray shapes: {@code BlockCache.shapes}). */
     final CheckType type;
     final WallQuery query;
     /** The eye box of the proofs. */

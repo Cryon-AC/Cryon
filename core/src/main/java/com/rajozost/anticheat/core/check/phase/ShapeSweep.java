@@ -1,8 +1,8 @@
 package com.rajozost.anticheat.core.check.phase;
 
-import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.sight.BlockView;
 
 /** Main thread: PhaseC (into a collision box) and PhaseD (through one) over every shape of the client's version. */
 final class ShapeSweep extends Sweep {

@@ -1,5 +1,8 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.sight.BlockView;
+import com.rajozost.anticheat.core.sight.RayShapes;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -10,18 +13,18 @@ import java.util.Map;
  * by its {@link RayShapes} shape, fences, panes and walls with their neighbours, doors with their other half. Cells
  * never set are air the client certainly has.
  */
-final class ShapedWorld implements BlockView {
+public final class ShapedWorld implements BlockView {
 
-    static final int STONE = 1 << 4;
+    public static final int STONE = 1 << 4;
 
     private final Map<Long, Integer> states = new HashMap<>();
     /** Answers nothing (no wall at all) while false, as a view of blocks the client may not have had. */
-    boolean known = true;
+    public boolean known = true;
     /** The release whose outlines the shapes follow, and what ViaVersion joins for it. */
     int protocol = 47;
     int links = RayShapes.LINKS_ALL;
 
-    void set(int x, int y, int z, int state) {
+    public void set(int x, int y, int z, int state) {
         if (state == 0) {
             states.remove(key(x, y, z));
         } else {
@@ -29,7 +32,7 @@ final class ShapedWorld implements BlockView {
         }
     }
 
-    void clear() {
+    public void clear() {
         states.clear();
     }
 
@@ -58,7 +61,7 @@ final class ShapedWorld implements BlockView {
         return known ? state(x, y, z) >>> 4 : -1;
     }
 
-    int shapeAt(int x, int y, int z) {
+    public int shapeAt(int x, int y, int z) {
         int state = state(x, y, z);
         if (state <= 0 || state == STONE) {
             return RayShapes.NONE;
@@ -84,7 +87,7 @@ final class ShapedWorld implements BlockView {
     }
 
     /** Every box that stops the ray, in world coordinates: stone cubes and the shapes' boxes. */
-    List<double[]> boxes() {
+    public List<double[]> boxes() {
         List<double[]> out = new ArrayList<>();
         for (Map.Entry<Long, Integer> e : states.entrySet()) {
             long k = e.getKey();
@@ -101,7 +104,7 @@ final class ShapedWorld implements BlockView {
     }
 
     /** Segment parameter (0..1 from e to p) where it enters {@code box}, or NaN if it does not. */
-    static double entry(double[] e, double[] p, double[] box) {
+    public static double entry(double[] e, double[] p, double[] box) {
         double t0 = 0.0D;
         double t1 = 1.0D;
         for (int a = 0; a < 3; a++) {

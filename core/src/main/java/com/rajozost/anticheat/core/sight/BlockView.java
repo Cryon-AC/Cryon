@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.wall;
+package com.rajozost.anticheat.core.sight;
 
 /** The blocks WallA may count as walls, provided by the platform. */
 public interface BlockView {

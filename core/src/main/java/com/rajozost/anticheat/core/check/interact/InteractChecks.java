@@ -11,16 +11,17 @@ import com.rajozost.anticheat.core.check.PoseClicks;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.scaffold.ClickedBlocks;
-import com.rajozost.anticheat.core.check.wall.BlockCache;
-import com.rajozost.anticheat.core.check.wall.BlockView;
-import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
-import com.rajozost.anticheat.core.check.wall.LineOfSight;
-import com.rajozost.anticheat.core.check.wall.LowPose;
-import com.rajozost.anticheat.core.check.wall.PlayerCovers;
-import com.rajozost.anticheat.core.check.wall.AttackBoxes;
-import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.sight.AttackBoxes;
+import com.rajozost.anticheat.core.sight.BlockCache;
+import com.rajozost.anticheat.core.sight.BlockView;
+import com.rajozost.anticheat.core.sight.LineOfSight;
+import com.rajozost.anticheat.core.sight.LowPose;
+import com.rajozost.anticheat.core.sight.Occluders;
+import com.rajozost.anticheat.core.sight.PlayerCovers;
+import com.rajozost.anticheat.core.sight.Settling;
+import com.rajozost.anticheat.core.util.Stamps;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -45,9 +46,9 @@ public final class InteractChecks extends ClickFamily
 
     static final int MAX_QUEUED = 64;
     /** Interactions this close to a server teleport, respawn or world change are not judged by InteractA. */
-    public static final long GRACE_NANOS = WallChecks.GRACE_NANOS;
-    public static final long SETTLE_NANOS = WallChecks.SETTLE_NANOS;
-    public static final long NEVER = WallChecks.NEVER;
+    public static final long GRACE_NANOS = Settling.GRACE_NANOS;
+    public static final long SETTLE_NANOS = Settling.SETTLE_NANOS;
+    public static final long NEVER = Stamps.NEVER;
     private static final double CUBE = 1.0D / 16.0D;
     /** The cursor byte is {@code (int) ((float) f * 16)}: float rounding may put the true point just outside. */
     private static final double CURSOR_SLACK = 1.0e-4D;
@@ -118,7 +119,7 @@ public final class InteractChecks extends ClickFamily
         }
     }
 
-    private final EntityWallChecks.Occluders occluders;
+    private final Occluders occluders;
     private final SubCheck wallCheck = sub(CheckType.INTERACT_A);
     private final SubCheck playerCheck = sub(CheckType.INTERACT_B);
     private final SubCheck reachCheck = sub(CheckType.INTERACT_C);
@@ -176,10 +177,10 @@ public final class InteractChecks extends ClickFamily
 
     /** For replays and tests: every other player counts as cover. */
     public InteractChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this(config, sink, EntityWallChecks.Occluders.PACKETS_ONLY);
+        this(config, sink, Occluders.PACKETS_ONLY);
     }
 
-    public InteractChecks(Supplier<CheckConfig> config, ViolationSink sink, EntityWallChecks.Occluders occluders) {
+    public InteractChecks(Supplier<CheckConfig> config, ViolationSink sink, Occluders occluders) {
         super(config, sink, CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C,
                 CheckType.INTERACT_D, CheckType.INTERACT_E);
         this.occluders = occluders;
@@ -713,7 +714,7 @@ public final class InteractChecks extends ClickFamily
     // ---- main thread ------------------------------------------------------------------------------------------------
 
     /**
-     * InteractA: judges every captured interaction at least {@link #SETTLE_NANOS} old, as {@link WallChecks#drain}
+     * InteractA: judges every captured interaction at least {@link #SETTLE_NANOS} old, as {@code WallChecks.drain}
      * (same marks, same teleport grace). Call from the thread that may read {@code blocks}, once per server tick.
      */
     public void drain(BlockView blocks, long now, long serverTeleportNanos, long mark, long markDone) {

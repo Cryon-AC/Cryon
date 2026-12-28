@@ -14,6 +14,10 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.sight.AttackBoxes;
+import com.rajozost.anticheat.core.sight.AttackLooks;
+import com.rajozost.anticheat.core.sight.Occluders;
+import com.rajozost.anticheat.core.sight.PlayerCovers;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -29,7 +33,7 @@ import java.util.function.Supplier;
  * a painting in a doorway. A kill aura sends the attack for whatever it targets.
  *
  * <p>An attack fails when, for every candidate box at which the client may have shown the target, every part of that
- * box is hidden behind one other player ({@link WallGeometry#prove} with that player's box as the cover). The cover
+ * box is hidden behind one other player ({@code WallGeometry.prove} with that player's box as the cover). The cover
  * is the part every candidate position of the other player shares: its boxes grown by the border, shrunk by each
  * candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. The ray must enter it at least {@link PlayerCovers#GAP} before the
  * target (on equal distances the list order decides). Rotation-free: no look direction can explain the hit.
@@ -96,31 +100,6 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             this.maySwim = a.maySwim;
             this.acked = a.ackedSequenceAtArrival;
         }
-    }
-
-    /** What only the server knows about the players and entities around the attacker. Thread-safe. */
-    public interface Occluders {
-        /** Every player counts, no other entities: for replays, which carry no deaths or mobs. */
-        Occluders PACKETS_ONLY = new Occluders() {
-            @Override
-            public boolean unreliable(int entityId) {
-                return false;
-            }
-
-            @Override
-            public boolean otherEntityNearEye() {
-                return false;
-            }
-        };
-
-        /**
-         * True if the client may not ray-trace this player as a full player box right now: dead or dying, in spectator
-         * mode, sleeping, or one of those changed in the last few seconds.
-         */
-        boolean unreliable(int entityId);
-
-        /** True unless the server recently saw no non-player entity whose box could hold the attacker's eye. */
-        boolean otherEntityNearEye();
     }
 
     private final CameraWatch camera;

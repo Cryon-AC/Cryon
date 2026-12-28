@@ -47,6 +47,7 @@ import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
+import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.version.Protocols;
 import java.util.function.Supplier;
 
@@ -64,7 +65,7 @@ public final class CheckSet {
 
         CameraWatch camera();
 
-        EntityWallChecks.Occluders occluders();
+        Occluders occluders();
 
         PredictionChecks.FallDebt fallDebt();
 

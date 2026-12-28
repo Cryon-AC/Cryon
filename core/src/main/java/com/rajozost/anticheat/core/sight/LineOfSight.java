@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.wall;
+package com.rajozost.anticheat.core.sight;
 
 /**
  * Rotation-free proofs that full blocks hide a target box from an eye box ({@link WallGeometry}), for checks outside

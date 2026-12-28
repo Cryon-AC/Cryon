@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.wall;
+package com.rajozost.anticheat.core.sight;
 
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -9,7 +9,7 @@ import com.rajozost.anticheat.geometry.Aabb;
 /** Where the attacker's eye and the target's box may have been for an attack: what a line of sight runs between. */
 public final class AttackBoxes {
 
-    static final double EYE_SLACK = 1.0e-3D;
+    public static final double EYE_SLACK = 1.0e-3D;
     /**
      * Largest gap between the eye box and a target candidate that is judged: creative's entity reach plus a block. A
      * hit from further away lands on no candidate, and the work per judged attack stays bounded.
@@ -20,7 +20,7 @@ public final class AttackBoxes {
     }
 
     /** True if every candidate box lies within {@link #MAX_JUDGED_GAP} of the eye box (false for non-finite ones). */
-    static boolean withinReach(double[] eye, double[][] targets) {
+    public static boolean withinReach(double[] eye, double[][] targets) {
         for (double[] t : targets) {
             double gx = Math.max(0.0D, Math.max(t[0] - eye[3], eye[0] - t[3]));
             double gy = Math.max(0.0D, Math.max(t[1] - eye[4], eye[1] - t[4]));
@@ -74,7 +74,7 @@ public final class AttackBoxes {
      * As {@link #targetBoxes(TrackedPlayer, Aabb, double)}, into arrays reused per candidate count: {@code bySize} has
      * {@link TrackedPlayer#MAX_BRANCHES} + 1 slots and is filled on first use of each count.
      */
-    static double[][] targetBoxes(TrackedPlayer target, Aabb scratch, double border, double[][][] bySize) {
+    public static double[][] targetBoxes(TrackedPlayer target, Aabb scratch, double border, double[][][] bySize) {
         int n = target.branchCount();
         double[][] targets = bySize[n];
         if (targets == null) {

@@ -1,10 +1,10 @@
 package com.rajozost.anticheat.core.check.phase;
 
-import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.sight.BlockView;
 
 /**
  * Main thread: blocks that came to the client after the last position it sent. It may have been inside one already when

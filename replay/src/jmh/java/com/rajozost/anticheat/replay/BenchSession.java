@@ -54,6 +54,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
 import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
+import com.rajozost.anticheat.core.sight.Occluders;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -119,10 +120,10 @@ final class BenchSession {
         };
         TimerChecks timer = new TimerChecks(CFG, out);
         all[4] = timer;
-        EntityWallChecks entityWalls = new EntityWallChecks(CFG, out, camera, EntityWallChecks.Occluders.PACKETS_ONLY);
+        EntityWallChecks entityWalls = new EntityWallChecks(CFG, out, camera, Occluders.PACKETS_ONLY);
         WallChecks walls = new WallChecks(CFG, out, camera);
         JumpResetChecks velocity = new JumpResetChecks(CFG, out);
-        InteractChecks interact = new InteractChecks(CFG, out, EntityWallChecks.Occluders.PACKETS_ONLY);
+        InteractChecks interact = new InteractChecks(CFG, out, Occluders.PACKETS_ONLY);
         PhaseChecks phase = new PhaseChecks(CFG, out);
         PredictionChecks prediction = new PredictionChecks(CFG, out);
         CrasherChecks crasher = new CrasherChecks(CFG, out);

@@ -2,8 +2,8 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
-import com.rajozost.anticheat.core.check.wall.BlockView;
-import com.rajozost.anticheat.core.check.wall.RayShapes;
+import com.rajozost.anticheat.core.sight.BlockView;
+import com.rajozost.anticheat.core.sight.RayShapes;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.bukkit.Material;
 import org.bukkit.World;

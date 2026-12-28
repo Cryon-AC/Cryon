@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
+import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.util.Stamps;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Entity;
@@ -77,8 +78,8 @@ final class PlayerObstacles {
         session.setEntitiesClearUntil(now + CLEAR_NANOS);
     }
 
-    EntityWallChecks.Occluders view(Session session) {
-        return new EntityWallChecks.Occluders() {
+    Occluders view(Session session) {
+        return new Occluders() {
             @Override
             public boolean unreliable(int entityId) {
                 Long until = unreliableUntil.get(entityId);

@@ -1,5 +1,8 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.sight.BlockCache;
+import com.rajozost.anticheat.core.sight.BlockView;
+
 import java.util.Arrays;
 
 /**

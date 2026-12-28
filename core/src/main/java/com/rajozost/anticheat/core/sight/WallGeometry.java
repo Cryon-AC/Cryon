@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.wall;
+package com.rajozost.anticheat.core.sight;
 
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
@@ -23,7 +23,7 @@ import java.util.Arrays;
  * target box into parts until each part has a plane of its own: a ray that reaches the target enters it through some
  * part, and the line to that entry point is stopped before it. Real gaps stay unproven (no flag).
  */
-final class WallGeometry {
+public final class WallGeometry {
 
     /** Largest number of parts tried per target box (each try is one {@link Blocker} call). */
     static final int MAX_TRIES = 64;
@@ -32,18 +32,28 @@ final class WallGeometry {
     /** Grows the crossing rectangle for float error, so edge-touching lines are covered. */
     static final double EPSILON = 1.0e-4D;
     /** No blocking plane. */
-    static final long NONE = Long.MIN_VALUE;
+    public static final long NONE = Long.MIN_VALUE;
 
     /** Finds what stops every line from the eye box to one part of the target, as a code, or {@link #NONE}. */
-    interface Blocker {
+    public interface Blocker {
         long block(double[] eye, double[] part);
     }
 
     /** Target parts and, for each, the code of what stops the lines to it. */
-    static final class Proof {
+    public static final class Proof {
         double[][] parts = new double[4][];
         long[] codes = new long[4];
         int size;
+
+        /** The code of what stops the lines to the first part. */
+        public long firstPlane() {
+            return codes[0];
+        }
+
+        /** How many parts the target was split into: one plane each. */
+        public int planes() {
+            return size;
+        }
 
         void add(double[] part, long code) {
             if (size == parts.length) {
@@ -65,7 +75,7 @@ final class WallGeometry {
      * in {@code scratch} (one per thread or per owner that is never used by two threads at once): nothing is allocated
      * unless a proof is found, and the proof holds copies of its parts (the same numbers the splits produced).
      */
-    static Proof prove(double[] eye, double[] target, Blocker blocker, boolean grid, Scratch scratch) {
+    public static Proof prove(double[] eye, double[] target, Blocker blocker, boolean grid, Scratch scratch) {
         if (firstCode(eye, target, blocker, grid, scratch) == NONE) {
             return null;
         }
@@ -80,14 +90,14 @@ final class WallGeometry {
      * The code of the first part of the proof {@link #prove} would return, or {@link #NONE} without one, for callers
      * that only need what stands in the way: allocates nothing.
      */
-    static long firstCode(double[] eye, double[] target, Blocker blocker, boolean grid, Scratch scratch) {
+    public static long firstCode(double[] eye, double[] target, Blocker blocker, boolean grid, Scratch scratch) {
         scratch.tries = 0;
         scratch.size = 0;
         return prove(eye, target, blocker, grid, scratch, 0) ? scratch.codes[0] : NONE;
     }
 
     /** Reusable split state for {@link #prove}. */
-    static final class Scratch {
+    public static final class Scratch {
         /** Per recursion depth: the low and the high half (a depth's halves stay intact while the low one recurses). */
         private double[][] halves = new double[8][];
         /** Proven parts so far, 6 numbers each, and their codes. */
@@ -161,7 +171,7 @@ final class WallGeometry {
     }
 
     /** Largest distance between a point of box {@code a} and a point of box {@code b}. */
-    static double maxDistance(double[] a, double[] b) {
+    public static double maxDistance(double[] a, double[] b) {
         double sum = 0.0D;
         for (int axis = 0; axis < 3; axis++) {
             double d = Math.max(a[axis + 3] - b[axis], b[axis + 3] - a[axis]);
@@ -171,7 +181,7 @@ final class WallGeometry {
     }
 
     /** True if a rectangle on a plane of {@code axis} ({@link #lines}, {@link #beam}) lies inside {@code cover}. */
-    static boolean inside(double[] rect, double[] cover, int axis) {
+    public static boolean inside(double[] rect, double[] cover, int axis) {
         int b = (axis + 1) % 3;
         int c = (axis + 2) % 3;
         return rect[0] - EPSILON >= cover[b] && rect[1] + EPSILON <= cover[b + 3]
@@ -179,7 +189,7 @@ final class WallGeometry {
     }
 
     /** True if some ray along {@code dir} from {@code eye} enters {@code target} within {@code reach}. */
-    static boolean reaches(double[] eye, double[] target, double[] dir, double reach, Aabb scratch) {
+    public static boolean reaches(double[] eye, double[] target, double[] dir, double reach, Aabb scratch) {
         // From the eye box's centre into the target grown by the eye box's half size (their Minkowski sum).
         double hx = (eye[3] - eye[0]) * 0.5D;
         double hy = (eye[4] - eye[1]) * 0.5D;
@@ -190,7 +200,7 @@ final class WallGeometry {
     }
 
     /** As {@link #beam} for every line from {@code eye} to {@code target}, between the planes {@code near} and {@code far}. */
-    static void lines(double[] eye, double[] target, int axis, double near, double far, double[] out) {
+    public static void lines(double[] eye, double[] target, int axis, double near, double far, double[] out) {
         double tMin = crossing(eye, target, axis, near, false);
         double tMax = crossing(eye, target, axis, far, true);
         for (int i = 0; i < 2; i++) {
@@ -205,7 +215,7 @@ final class WallGeometry {
      * along {@code dir} from {@code eye} reach {@code target}, the other axes in the order {@code axis + 1}, {@code axis + 2}. Returns
      * false if it is empty. {@code dir[axis]} must not be 0.
      */
-    static boolean beam(double[] eye, double[] target, double[] dir, int axis, double k, double[] out) {
+    public static boolean beam(double[] eye, double[] target, double[] dir, int axis, double k, double[] out) {
         for (int i = 0; i < 2; i++) {
             int b = (axis + 1 + i) % 3;
             double r = dir[b] / dir[axis];

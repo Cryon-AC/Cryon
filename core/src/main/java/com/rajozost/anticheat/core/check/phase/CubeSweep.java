@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.phase;
 
-import com.rajozost.anticheat.core.check.wall.BlockView;
+import com.rajozost.anticheat.core.sight.BlockView;
+
 
 /** Main thread: PhaseA (into a full cube) and PhaseB (through one) over the cells {@link BlockView} counts as walls. */
 final class CubeSweep extends Sweep {

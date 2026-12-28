@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.live.oracle;
 
-import com.rajozost.anticheat.core.check.wall.RayShapes;
+import com.rajozost.anticheat.core.sight.RayShapes;
+
 import net.minecraft.server.AxisAlignedBB;
 import net.minecraft.server.Block;
 import net.minecraft.server.BlockPosition;

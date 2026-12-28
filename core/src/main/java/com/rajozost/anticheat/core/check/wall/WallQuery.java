@@ -2,6 +2,8 @@ package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.sight.BlockView;
+import com.rajozost.anticheat.core.sight.LowPose;
 import com.rajozost.anticheat.core.version.SwimPose;
 
 import java.util.UUID;
