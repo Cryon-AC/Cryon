@@ -1,8 +1,8 @@
-package com.rajozost.anticheat.core.check.wall;
+package com.rajozost.anticheat.core.sight;
 
 /**
  * Remembers {@link BlockView#solid} answers for one attack: its target candidates, planes and parts look at mostly the
- * same blocks, and the platform's answer (world lookup, {@link BlockSync}, recent changes) is the expensive part.
+ * same blocks, and the platform's answer (world lookup, {@code BlockSync}, recent changes) is the expensive part.
  * Valid for one {@link #reset} only, since the answer depends on the attack's acknowledged sequence and on the time.
  * Not thread-safe; one per check instance, used on the main thread.
  */

@@ -3,10 +3,10 @@ package com.rajozost.anticheat.core.check.phase;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.sight.BlockView;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /** Main thread: which of the four rules a move fails, from the reference or where the client may have been put back. */

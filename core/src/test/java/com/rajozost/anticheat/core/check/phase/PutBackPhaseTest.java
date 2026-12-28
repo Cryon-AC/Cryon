@@ -10,8 +10,8 @@ import java.util.UUID;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.sight.BlockView;
 
 import org.junit.jupiter.api.Test;
 

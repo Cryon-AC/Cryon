@@ -10,6 +10,10 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.sight.BlockCache;
+import com.rajozost.anticheat.core.sight.BlockView;
+import com.rajozost.anticheat.core.sight.BlockWalls;
+import com.rajozost.anticheat.core.sight.WallGeometry;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
 
@@ -56,7 +60,7 @@ import java.util.function.Supplier;
  *
  * <p>WallD judges the attacks WallA and WallC pass (or all, with them off) with the same two proofs, rotation-free and
  * along the look, through a view that also counts blocks the 1.8.9 ray stops on although they are not full cubes:
- * slabs, stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs ({@link RayShapes}). It is
+ * slabs, stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs ({@code RayShapes}). It is
  * confirmed on a later drain like WallA and does not refuse hits.
  *
  * <p>Hit gate ({@link #refuseHit}): with server-side hit validation the platform asks, as the server applies a hit,
@@ -295,12 +299,12 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
         WallGeometry.Proof last = p.proofs[n - 1];
         String through = shaped ? "blocks" : "a solid wall";
         String at = (shaped ? "blocks the 1.8.9 ray stops on" : "full blocks") + " at "
-                + BlockWalls.describe(last.codes[0]);
+                + BlockWalls.describe(last.firstPlane());
         sub(p.type).fail(q.player, q.name, q.pingNanos, settings(p.type), sink, 1.0D, p.dirs != null
                 ? "attack #" + q.targetId + " through " + through + " along the look: every ray of " + n
                 + " look direction" + (n == 1 ? "" : "s") + " that reaches the target first crosses the " + at
                 : "attack #" + q.targetId + " through " + through + ": every line of sight crosses the " + at
-                + (last.size > 1 ? " and " + (last.size - 1) + " more planes" : ""));
+                + (last.planes() > 1 ? " and " + (last.planes() - 1) + " more planes" : ""));
     }
 
     /** Attacks {@code type} (WallA, WallC or WallD) judged. Main thread. */

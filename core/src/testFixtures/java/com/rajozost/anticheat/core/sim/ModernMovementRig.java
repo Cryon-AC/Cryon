@@ -12,9 +12,9 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
-import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.MotionView;
+import com.rajozost.anticheat.core.sight.BlockView;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
 
 import java.util.function.Supplier;

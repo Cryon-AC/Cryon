@@ -1,9 +1,9 @@
 package com.rajozost.anticheat.core.tracking;
 
-import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.sight.BlockView;
 
 import java.util.Arrays;
 

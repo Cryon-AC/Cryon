@@ -3,6 +3,8 @@ package com.rajozost.anticheat.core.check.wall;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.sight.BlockView;
+import com.rajozost.anticheat.core.sight.LineOfSight;
 import org.junit.jupiter.api.Test;
 
 import java.lang.management.ManagementFactory;

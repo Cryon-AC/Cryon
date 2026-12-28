@@ -18,7 +18,8 @@ proofs with their release's facts ("1.9+ clients" at the end, 2026-12-22); the h
 Every failed attack is reported. The buffer works as for the KillAura checks: a failure adds 2, a judged attack that
 passes removes 0.05, and 2.5 is confirmed, so the second failure within 30 judged attacks confirms.
 
-Code: `core/.../check/wall/` (`WallChecks`, `WallProofs`, `WallGeometry`, `HitGate`, `BlockSync`, `BlockView`) and, on the server,
+Code: `core/.../check/wall/` (`WallChecks`, `WallProofs`, `HitGate`, `BlockSync`), `core/.../sight/` (what blocks
+hide, shared with Interact and Phase: `BlockView`, `WallGeometry`, `BlockWalls`, `RayShapes`) and, on the server,
 `platform-spigot18/.../WallService` and `BukkitBlockView`.
 `BlockSync` is the door to what one client was sent: `SentChunks`, `BlockRecords` (one `BlockRecord` per touched block),
 `UnsettledBlocks` (what the client holds there meanwhile), `SentPistons`, `GhostBlocks`, `ClickTargets`, `DoorClicks`.

@@ -21,7 +21,7 @@ import static com.rajozost.anticheat.core.check.wall.BlockRecord.SNOW_LAYER;
 import static com.rajozost.anticheat.core.check.wall.BlockRecord.UNANSWERED;
 
 /**
- * What one client was sent about blocks, so the platform's {@link BlockView} can tell whether a block was certainly on
+ * What one client was sent about blocks, so the platform's {@code BlockView} can tell whether a block was certainly on
  * the client's screen when it attacked. A packet's sequence is {@code LatencyTracker.sentSequence()} when it was
  * written: the client has processed it once it answered a later transaction, i.e. once its acknowledged sequence is
  * greater. A block is {@link #stable} for an attack only if its chunk had been delivered before the client's last

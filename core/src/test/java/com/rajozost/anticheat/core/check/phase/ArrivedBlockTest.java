@@ -52,7 +52,7 @@ class ArrivedBlockTest {
         }
     };
 
-    private final class Cubes implements com.rajozost.anticheat.core.check.wall.BlockView {
+    private final class Cubes implements com.rajozost.anticheat.core.sight.BlockView {
         private long nanos;
 
         @Override

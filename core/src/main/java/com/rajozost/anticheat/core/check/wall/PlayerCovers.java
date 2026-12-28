@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.ItemPick;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.sight.WallGeometry;
 import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;

@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.wall;
+package com.rajozost.anticheat.core.sight;
 
 import com.rajozost.anticheat.core.util.Cells;
 
@@ -15,7 +15,7 @@ import com.rajozost.anticheat.core.util.Cells;
  *
  * <p>Reused: {@link #set} before each proof. One per check, for one thread.
  */
-final class BlockWalls implements WallGeometry.Blocker {
+public final class BlockWalls implements WallGeometry.Blocker {
 
     /**
      * Most block layers tried per axis between the eye and the target. A hit or a dig lands within reach (5 blocks
@@ -46,15 +46,15 @@ final class BlockWalls implements WallGeometry.Blocker {
     private final double[] rect = new double[4];
     private final double[] farRect = new double[4];
 
-    BlockWalls() {
+    public BlockWalls() {
     }
 
-    BlockWalls(double[] dir, BlockView blocks, long ackedSequence) {
+    public BlockWalls(double[] dir, BlockView blocks, long ackedSequence) {
         set(dir, blocks, ackedSequence);
     }
 
     /** {@code ackedSequence} is passed on to {@link BlockView#solid}. */
-    BlockWalls set(double[] dir, BlockView blocks, long ackedSequence) {
+    public BlockWalls set(double[] dir, BlockView blocks, long ackedSequence) {
         this.dir = dir;
         this.blocks = blocks;
         this.ackedSequence = ackedSequence;
@@ -170,7 +170,7 @@ final class BlockWalls implements WallGeometry.Blocker {
     }
 
     /** True if every part of a proof is still stopped. */
-    boolean holds(double[] eye, WallGeometry.Proof proof) {
+    public boolean holds(double[] eye, WallGeometry.Proof proof) {
         for (int i = 0; i < proof.size; i++) {
             if (!holds(eye, proof.parts[i], proof.codes[i])) {
                 return false;
@@ -265,7 +265,7 @@ final class BlockWalls implements WallGeometry.Blocker {
      * block or entered a shape's box before it), so a clear line from an eye point to a target point means there is no
      * proof: the checks skip the search.
      */
-    boolean clear(double x0, double y0, double z0, double x1, double y1, double z1) {
+    public boolean clear(double x0, double y0, double z0, double x1, double y1, double z1) {
         int ax = (int) Math.floor(Math.min(x0, x1) - TOUCH);
         int ay = (int) Math.floor(Math.min(y0, y1) - TOUCH);
         int az = (int) Math.floor(Math.min(z0, z1) - TOUCH);
@@ -383,7 +383,7 @@ final class BlockWalls implements WallGeometry.Blocker {
         return true;
     }
 
-    static String describe(long plane) {
+    public static String describe(long plane) {
         int axis = axis(plane);
         boolean positive = positive(plane);
         int layer = layer(plane);

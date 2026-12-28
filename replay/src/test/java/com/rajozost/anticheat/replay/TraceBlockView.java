@@ -1,8 +1,8 @@
 package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.check.wall.BlockSync;
-import com.rajozost.anticheat.core.check.wall.BlockView;
-import com.rajozost.anticheat.core.check.wall.RayShapes;
+import com.rajozost.anticheat.core.sight.BlockView;
+import com.rajozost.anticheat.core.sight.RayShapes;
 
 /**
  * WallA's blocks from a trace with blocks (2026-11-17 on), as the plugin's {@code BukkitBlockView} counts them: a full

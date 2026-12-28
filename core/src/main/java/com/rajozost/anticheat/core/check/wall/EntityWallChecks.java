@@ -29,7 +29,7 @@ import java.util.function.Supplier;
  * a painting in a doorway. A kill aura sends the attack for whatever it targets.
  *
  * <p>An attack fails when, for every candidate box at which the client may have shown the target, every part of that
- * box is hidden behind one other player ({@link WallGeometry#prove} with that player's box as the cover). The cover
+ * box is hidden behind one other player ({@code WallGeometry.prove} with that player's box as the cover). The cover
  * is the part every candidate position of the other player shares: its boxes grown by the border, shrunk by each
  * candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. The ray must enter it at least {@link PlayerCovers#GAP} before the
  * target (on equal distances the list order decides). Rotation-free: no look direction can explain the hit.

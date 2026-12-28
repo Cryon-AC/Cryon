@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.sight.WallGeometry;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 

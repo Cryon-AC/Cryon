@@ -1,4 +1,6 @@
-package com.rajozost.anticheat.core.check.wall;
+package com.rajozost.anticheat.core.sight;
+
+import com.rajozost.anticheat.core.check.wall.ShapedWorld;
 
 import org.junit.jupiter.api.Test;
 
