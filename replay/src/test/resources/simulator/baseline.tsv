@@ -531,6 +531,9 @@ sim19-attribute-swap	cheat	AutoToolC=19
 sim19-stun-slam-macro	cheat	AutoToolC=16
 sim19-mace-macro-same-tick	cheat	PacketOrderC=600
 sim19-stun-slam-same-tick	cheat	PacketOrderC=591
+sim19-mace-kill	cheat	BadPacketsK=602 PacketOrderF=4214 TimerA=4201
+sim19-mace-kill-tick-ends	cheat	TimerA=4340
+sim19-mace-kill-1.21	cheat	BadPacketsK=42 BadPacketsL=15 TimerA=963
 sim-legit-sprint-lane	legit	-
 sim-legit-sprint-lane-150ms	legit	-
 sim-legit-sparring	legit	-

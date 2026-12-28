@@ -169,7 +169,8 @@ from a screen.
 | AutoTotem, AutoArmor, Refill, inventory cleaner | Window 0 clicked with no screen open | RefillA, InventoryWalkC (1.21.2+), RefillB (1.9+) | Yes (2026-12-22) |
 | AutoTotem: opens the inventory for a tick and swaps a totem | The cursor starts in the middle of the window; the mouse needs time to a slot | RefillB (1.21.2+) | Needs a modern server (#752) |
 | AutoTotem, Offhand, AutoDoubleHand: a new totem in a hand within 2 ticks of a pop, or always as many ticks after it | None; a hand needs 3 ticks and is not that regular | AutoTotemA | Needs a modern server (#372) |
-| MaceKill, TPAura, ElytraTarget | Movement no input gives | PredictionA, ReachA | Mace and elytra need a modern server |
+| MaceKill: a fall made up in the tick of the hit | One movement packet a tick | PacketOrderF (1.21.2+), TimerA | Needs a modern server (#754) |
+| MaceKill over several ticks, TPAura, ElytraTarget | Movement no input gives | PredictionA, ReachA | Mace and elytra need a modern server |
 
 On a modern server (#307) the engine feeds the same events: `serverSpawnObject` for crystals, the client's own keys and
 tick ends without ViaVersion. What needs new server facts there (anchor charges, attribute-based reach)
