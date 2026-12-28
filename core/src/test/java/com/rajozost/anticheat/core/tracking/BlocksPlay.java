@@ -398,7 +398,7 @@ class BlocksPlay implements ClientBlocks.World {
                 int n = d == 6 ? i : beside(i, d);
                 int state = pick();
                 // Nobody breaks a fence and hangs a vine there in one tick, or the other way round.
-                if (n >= 0 && !(joins(world[n]) && joins(state))) {
+                if (n >= 0 && !(joins(state) && (unsent[n] || joins(world[n])))) {
                     set(world, unsent, n, state);
                 }
             }
