@@ -78,7 +78,8 @@ final class SentColumns {
             c.sequence = Long.MIN_VALUE;
             columns.put(chunk, c);
         }
-        c.sure = c.sequence < settled || c.sequence == Long.MIN_VALUE || c.sure && c.before == c.now;
+        // The server sends no column the client has, as a rule: the first of one that may have been there shows it was not.
+        c.sure = c.sequence == Long.MIN_VALUE ? !(load && c.now) : c.sequence < settled || c.sure && c.before == c.now;
         c.before = c.now;
         c.now = load;
         c.sequence = sequence;

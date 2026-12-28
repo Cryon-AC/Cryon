@@ -66,6 +66,7 @@ Every `interval-minutes` (5) one daemon thread scans:
 | `traces/*.actrace` | `<server>/traces/<name>.gz` | the trace is stopped (`/ac trace` again or the player left) |
 | `replays/*.actrace`, `replays/kept/` | `<server>/replays/`, `<server>/replays/kept/` | written (`upload.replays`) |
 | `replays/test/*.actrace` | `<server>/replays/test/` | written (`upload.test-replays`) |
+| `recordings/*.actrace.gz` | `<server>/recordings/` | finished (`upload.recordings`, off by default) |
 | `telemetry/<day>.tsv` | `<server>/telemetry/<day>.tsv` | the day is over |
 
 Traces and replays are gzipped (`gunzip` gives the `.actrace` back). Each file is uploaded once and remembered in

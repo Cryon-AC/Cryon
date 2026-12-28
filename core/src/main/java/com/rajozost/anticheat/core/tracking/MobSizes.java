@@ -208,11 +208,6 @@ public final class MobSizes {
         return type == SLIME || type == MAGMA_CUBE;
     }
 
-    /** Whether slimes are tracked for a viewer on {@code protocol}. */
-    public static boolean slimesTracked(int protocol) {
-        return !Protocols.legacy(protocol);
-    }
-
     /** The width and height of a slime of {@code size} for a viewer on {@code protocol}. */
     public static double slimeWidth(int size, int protocol) {
         return (double) slime(size, protocol);
@@ -224,12 +219,13 @@ public final class MobSizes {
     }
 
     /**
-     * Up to 1.13 {@code EntitySlime.onDataWatcherUpdate} sets the size, from 1.14 {@code Slime.getDimensions} scales
-     * its type's: 2.04 by a quarter of the size, from 1.20.5 0.52 by the size.
+     * 1.7.10 sets the size at the end of {@code EntitySlime.onUpdate}, 1.8 to 1.13 in {@code onDataWatcherUpdate}; from
+     * 1.14 {@code Slime.getDimensions} scales its type's: 2.04 by a quarter of the size, from 1.20.5 0.52 by the size.
      */
     private static float slime(int size, int protocol) {
         return protocol >= Protocols.V1_20_5 ? 0.52F * (float) size
-                : protocol >= Protocols.V1_14 ? 2.04F * (0.255F * (float) size) : 0.51000005F * (float) size;
+                : protocol >= Protocols.V1_14 ? 2.04F * (0.255F * (float) size)
+                : (Protocols.legacy(protocol) ? 0.6F : 0.51000005F) * (float) size;
     }
 
     /** Half the width of a slime on {@code protocol} before its metadata: 1.14 to 1.20.4 give it its type's 2.04. */
@@ -241,10 +237,11 @@ public final class MobSizes {
      * How far from its position a slime's box reaches sideways when it gets {@code size}, before its next update: a
      * client up to 1.14 keeps the box's lowest corner, {@code corner} from the position ({@code Entity.setSize},
      * {@code refreshDimensions}), from 1.13 only when it grows. Newer ones put the box around the position again.
+     * On 1.7 the mob moves to its box instead ({@link OwnMotion#onShift}).
      */
     static double slimeReach(int size, double corner, int protocol) {
         double width = slimeWidth(size, protocol);
-        if (protocol >= Protocols.V1_15 || protocol >= Protocols.V1_13 && width < 2.0D * corner) {
+        if (Protocols.legacy(protocol) || protocol >= Protocols.V1_15 || protocol >= Protocols.V1_13 && width < 2.0D * corner) {
             return slimeHalfWidth(size, protocol);
         }
         return Math.max(corner, width - corner);

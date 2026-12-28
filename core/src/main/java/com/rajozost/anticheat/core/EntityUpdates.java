@@ -46,8 +46,6 @@ final class EntityUpdates {
     private final MobHulls mobHulls = new MobHulls(MAX_MOB_HULLS);
     /** What else the client can hit; ids only. */
     private final OtherTargets others = new OtherTargets();
-    /** A slime whose spawn was the last mob's and whose size comes next, or null. */
-    private TrackedPlayer sizelessSlime;
     /** Fireballs as the client moves them (AntiFireball); empty storage until one is spawned. */
     private final Fireballs fireballs = new Fireballs();
     /** The boats of a 1.8 client, which its player cannot move through (PredictionA). */
@@ -118,48 +116,31 @@ final class EntityUpdates {
         mobs.forget(entityId);
         mobHulls.forget(entityId);
         entitySpawned(entityId, nanos);
-        sizelessSlime = null;
-        if (MobSizes.slime(type) && MobSizes.slimesTracked(player.protocol()) && mobs.size() < MAX_MOBS) {
-            sizelessSlime = new TrackedPlayer(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence());
-            return;
-        }
-        if (!MobSizes.tracked(type, player.protocol())) {
+        boolean slime = MobSizes.slime(type);
+        if (!slime && !MobSizes.tracked(type, player.protocol())) {
             others.onSpawnMob(entityId, type);
             return;
         }
         if (mobs.size() >= MAX_MOBS) {
-            if (Protocols.legacy(player.protocol())) {
+            if (slime || Protocols.legacy(player.protocol())) {
+                // A hull has its type's box around the server's positions; a 1.7 client moves mobs beyond them.
                 others.onSpawnMob(entityId, type);
-                return; // A hull holds the server's positions; a 1.7 client moves mobs beyond them.
+                return;
             }
             mobHulls.onSpawn(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence(), latency.ackedSequence());
             return;
         }
         mobs.onSpawnMob(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence());
-        if (nanos == snapshotNanos) {
+        if (nanos == snapshotNanos && !slime) {
             snapshotView(mobs.get(entityId));
         }
     }
 
-    /**
-     * {@link ConnectionEvents#serverSlimeSize}: tracks the slime just spawned, or changes one that is. A size no slime
-     * has leaves it unknown.
-     */
+    /** {@link ConnectionEvents#serverSlimeSize}. */
     void slimeSize(long nanos, int entityId, int size) {
-        TrackedPlayer spawned = sizelessSlime;
-        sizelessSlime = null;
-        if (size <= 0) {
-            mobs.forget(entityId);
-        } else if (spawned != null && spawned.entityId() == entityId) {
-            mobs.onSpawnSlime(spawned, size);
-            if (nanos == snapshotNanos) {
-                snapshotView(spawned);
-            }
-        } else {
-            TrackedPlayer mob = mobs.get(entityId);
-            if (mob != null && MobSizes.slime(mob.mobType())) {
-                mob.onSlimeSize(size, latency.sentSequence());
-            }
+        TrackedPlayer spawned = mobs.onSlimeSize(entityId, size, latency.sentSequence());
+        if (spawned != null && nanos == snapshotNanos) {
+            snapshotView(spawned);
         }
     }
 

@@ -167,6 +167,17 @@ The last-hit trap, [KillAuraL](checks/killaura.md).
 | `replay.test-cooldown-seconds` | `5` | Test-mode replay cooldown; 0–3600 seconds. | `ReplaySettings` |
 | `replay.test-max-files` | `1000` | Maximum test replay files; 1–100000. | `ReplaySettings` |
 
+## `recording`
+
+[Constant recording](RECORDING.md).
+
+| Key | Shipped default | Meaning and range | Runtime reader |
+| --- | --- | --- | --- |
+| `recording.enabled` | `false` | Record every player all the time; boolean. | `RecordingSettings` |
+| `recording.max-disk-mb` | `2048` | Size limit of the folder, oldest files deleted first; 50–1000000 MiB. | `RecordingSettings` |
+| `recording.max-age-days` | `14` | Maximum age; 0 disables age pruning, maximum 3650. | `RecordingSettings` |
+| `recording.file-minutes` | `60` | Longest single file; 5–360 minutes. | `RecordingSettings` |
+
 ## `report`
 
 [Tester reports](REPORT.md).
@@ -291,6 +302,7 @@ The last-hit trap, [KillAuraL](checks/killaura.md).
 | `upload.replays` | `true` | Upload finished replays; boolean. | `UploadService` |
 | `upload.test-replays` | `true` | Upload finished test replays; boolean. | `UploadService` |
 | `upload.telemetry` | `true` | Upload finished telemetry days; boolean. | `UploadService` |
+| `upload.recordings` | `false` | Upload finished constant recordings (`recording.*`), a lot of data; boolean. | `UploadService` |
 | `upload.max-file-mb` | `40` | Compressed file size limit; minimum 1 MiB. | `UploadService` |
 | `upload.interval-minutes` | `5` | Upload scan cadence; minimum 1 minute. | `UploadService` |
 

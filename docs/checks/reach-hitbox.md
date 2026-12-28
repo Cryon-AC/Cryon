@@ -372,13 +372,15 @@ ocelot, iron golem, horse, rabbit, villager. Not tracked: giant, ender
 dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian, wither). Armor stands are objects
 (`S0E`). At most 96 mobs per player get the full model (`EntityUpdates.MAX_MOBS`); beyond that new ones are kept
 as the box of their server positions (ReachB only, up to 1,024; see the third review above).
-**Slimes and magma cubes (2026-12-28, 1.8 clients).** Their size comes from the metadata (`serverSlimeSize`, trace
+**Slimes and magma cubes (2026-12-28).** Their size comes from the metadata (`serverSlimeSize`, trace
 record 107): 0.51 a step wide and high. A new size keeps the box's lowest corner until the next update, so until then
 the box is the largest the client can show (`EntitySize.onSlimeSize`); a slime that splits is removed and the small ones
 spawn with their own size. Hops are the server's moves, as for every mob: a 1.8 client does not move a slime itself.
 `MobSizeOracleTest` compares every pair of sizes 1-10 with Mojang's own slimes. 1.9+ clients (since 2026-12-28)
 have the same size up to 1.13, 0.5202 a step from 1.14 and 0.52 from 1.20.5, and from 1.15 the box is around the
-slime at once (`MobSizes.slimeReach`). Not judged for 1.7 clients; traces from before have no size.
+slime at once (`MobSizes.slimeReach`). A 1.7 client's are 0.6 a step, and it moves a slime that gets its size: the box
+keeps its lowest corner, at the spawn that of a random size 1, 2 or 4, and the next tick puts the position in the middle
+of it, until an update's steps take that away (`OwnMotion.onShift`). Traces from before have no size.
 
 A 1.7 client also moves every mob by its own motion between the updates (its spawn packet's, `S12`, falling), which 1.8
 does only on the server. `OwnMotion` keeps where that may put it, as an offset and a radius on every candidate, from the

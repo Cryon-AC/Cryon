@@ -264,6 +264,19 @@ replay:
   test-cooldown-seconds: 5
   test-max-files: 1000
 
+# Recording: every player's packets from login to logout, for finding false flags and tuning the checks with ordinary
+# players. Off by default; /cryon record on|off turns it on and off. Files are written to plugins/Cryon/recordings/
+# under a pseudonym (player-xxxxxxxx): no names, UUIDs, addresses or chat (docs/RECORDING.md). A background thread
+# writes them; nothing runs on the main thread.
+recording:
+  enabled: false
+  # The folder never grows past this; the oldest files are deleted first.
+  max-disk-mb: 2048
+  # Older files are deleted (0 = only the disk limit counts).
+  max-age-days: 14
+  # A longer session is split into more files.
+  file-minutes: 60
+
 # /cryon report [reason]: players with the permission cryon.report (testers) keep the last minutes of their own
 # packets in a rolling buffer; the command saves it as a trace with the player's name and UUID replaced by a fixed
 # pseudonym (tester-xxxxxxxx; names of online players are removed from the reason), gzipped, in
@@ -432,6 +445,8 @@ upload:
   replays: true
   test-replays: true
   telemetry: true
+  # The constant recordings (recording.*): much more data than the rest, so only when asked for.
+  recordings: false
   # Larger files (after gzip) are skipped.
   max-file-mb: 40
   interval-minutes: 5

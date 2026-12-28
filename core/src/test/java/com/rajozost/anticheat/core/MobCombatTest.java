@@ -198,8 +198,28 @@ class MobCombatTest {
     }
 
     @Test
-    void slimesOf17ClientsAreUnknown() {
-        assertFalse(slime(5, 4, true));
+    void slimeOf17ClientsMovesAsItGetsItsSize() {
+        assertEquals(2.4 / 2, slimeReach(5, false), 1e-6);
+        // From the middle of a box of size 1 or 4 in the constructor, to be on x and z.
+        assertTrue(ctx.mobs().get(7).maxRadius() > 0.6, "" + ctx.mobs().get(7).maxRadius());
+        assertEquals(2.4 / 2, slimeReach(5, true), 1e-6);
+    }
+
+    /** Its spawn packet's motion comes before its size. */
+    @Test
+    void slimeOf17ClientsMovesByItsSpawnMotion() {
+        ctx.clientVersion(0, 5);
+        ctx.serverSpawnMob(10, 7, 55, 110, 63 * 32, 0);
+        ctx.serverSlimeSize(10, 7, 4);
+        ctx.serverSpawnMob(10, 8, 55, 110, 63 * 32, 0);
+        ctx.serverEntityVelocity(10, 8, 0, 4000, 0);
+        ctx.serverSlimeSize(10, 8, 4);
+        sync(11);
+        ctx.clientFlying(12, true, 0, 64, 0, true, -90F, 0F, true);
+        ctx.clientFlying(14, true, 0, 64, 0, true, -90F, 0F, true);
+        double still = ctx.mobs().get(7).maxRadius();
+        double hops = ctx.mobs().get(8).maxRadius();
+        assertTrue(hops > still + 0.05, still + ", " + hops);
     }
 
     /** How far a slime of size 4 reaches from its position as it is hit. */

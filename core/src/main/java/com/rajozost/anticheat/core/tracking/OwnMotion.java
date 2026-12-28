@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.tracking;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 import java.util.Arrays;
 
 /**
@@ -11,6 +13,9 @@ import java.util.Arrays;
  * <p>The client's blocks are not known here, and they only ever stop a motion, so each axis is a range from none of it
  * to all of it. A step towards an update takes away its share of what was off before (a third, half, all of it), so
  * the ranges are kept per number of steps left, and apart for a client that has an update we can't be sure of yet.
+ *
+ * <p>A slime that gets its size also moves: its box keeps the lowest corner, and the next tick's motion puts its
+ * position in the middle of the box, until steps towards an update take that away ({@link #onShift}).
  */
 final class OwnMotion {
 
@@ -53,6 +58,10 @@ final class OwnMotion {
     private double groundY;
     private int standing;
     private int quiet;
+    /** The least and most a slime's new sizes may still move it, and the transaction before the last of them, or -1. */
+    private double shiftLow;
+    private double shiftHigh;
+    private long shiftSeq = -1L;
 
     OwnMotion() {
         certain.start();
@@ -74,6 +83,25 @@ final class OwnMotion {
     private static void hold(double[] range, int at, double value) {
         range[at] = Math.min(range[at], value);
         range[at + 1] = Math.max(range[at + 1], value);
+    }
+
+    /**
+     * The size of a slime (0: no slime) in its spawn packet. Its constructor makes it size 1, 2 or 4 at random and its
+     * first tick gives it its own, from the lowest corner of that box.
+     */
+    void onSpawnSlime(int size, long seqBefore) {
+        if (size > 0) {
+            double half = MobSizes.slimeHalfWidth(size, Protocols.V1_7_6);
+            onShift(half - MobSizes.slimeHalfWidth(4, Protocols.V1_7_6),
+                    half - MobSizes.slimeHalfWidth(1, Protocols.V1_7_6), seqBefore);
+        }
+    }
+
+    /** A slime's size written after transaction {@code seqBefore} moves it by {@code low} to {@code high} on x and z. */
+    void onShift(double low, double high, long seqBefore) {
+        shiftLow += Math.min(low, 0.0D);
+        shiftHigh += Math.max(high, 0.0D);
+        shiftSeq = Math.max(seqBefore, 0L);
     }
 
     /** A move, turn or teleport written after transaction {@code seqBefore}. */
@@ -107,9 +135,21 @@ final class OwnMotion {
         }
         certain.step(off, floor, optional);
         maybe.step(off, floor, optional);
+        if (shiftSeq >= 0L && shiftSeq < acked && !optional) {
+            // It has happened now, or on an earlier tick and the steps since took some of it away.
+            certain.shift(shiftLow, shiftHigh);
+            maybe.shift(shiftLow, shiftHigh);
+            shiftSeq = -1L;
+            shiftLow = 0.0D;
+            shiftHigh = 0.0D;
+        }
         Arrays.fill(off, 0.0D);
         certain.addTo(off);
         maybe.addTo(off);
+        for (int i = 0; i < RANGE; i += 4) {
+            off[i] += shiftLow;
+            off[i + 1] += shiftHigh;
+        }
         slow(motion, 0, optional);
         for (int m = 0; m < possible; m++) {
             slow(sent, m * RANGE, true);

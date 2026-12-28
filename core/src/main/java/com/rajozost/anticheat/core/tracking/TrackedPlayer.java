@@ -212,11 +212,17 @@ public final class TrackedPlayer implements PickTarget {
     /** The size of a slime or magma cube in its spawn packet ({@link EntitySize#spawnSlime}). */
     public void spawnSlime(int slimeSize) {
         size.spawnSlime(slimeSize);
+        if (own != null) {
+            own.onSpawnSlime(slimeSize, spawnSeq);
+        }
     }
 
     /** A later size of a slime or magma cube ({@link EntitySize#onSlimeSize}). */
     public void onSlimeSize(int slimeSize, long seqBefore) {
-        size.onSlimeSize(slimeSize, seqBefore);
+        double by = size.onSlimeSize(slimeSize, seqBefore);
+        if (own != null && !sharesOwn) {
+            own.onShift(by, by, seqBefore);
+        }
         if (freshActive) {
             fresh.onSlimeSize(slimeSize, seqBefore);
         }
@@ -268,11 +274,12 @@ public final class TrackedPlayer implements PickTarget {
             own = null;
         } else if (own == null) {
             own = new OwnMotion();
+            own.onSpawnSlime(size.slimeSize(), spawnSeq);
         }
     }
 
     /** The mob's motion in its spawn packet or an {@code S12}, in 1/8000 of a block ({@link OwnMotion}). */
-    void onMotion(int x, int y, int z, long seqBefore) {
+    public void onMotion(int x, int y, int z, long seqBefore) {
         if (own != null) {
             own.onMotion(x / 8000.0D, y / 8000.0D, z / 8000.0D, seqBefore);
         }
@@ -690,7 +697,7 @@ public final class TrackedPlayer implements PickTarget {
      */
     void tick(long ackedLo, long ackedHi, boolean coarse, Generation next, boolean optional, double allowance,
               double cost) {
-        size.tick(ackedLo);
+        size.tick(ackedLo, optional);
         if (own != null && !sharesOwn) {
             own.tick(ackedLo, ackedHi, optional);
         }
