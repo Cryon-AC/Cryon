@@ -261,6 +261,9 @@ fishing with baits.
 | `sim19-stun-slam-macro` | axe, mace and sword 2 ticks apart | AutoToolC 16 |
 | `sim19-mace-macro-same-tick` | mace, hit and sword in one tick | PacketOrderC 600 |
 | `sim19-stun-slam-same-tick` | axe, hit, mace, hit and sword in one tick, on 1.21 | PacketOrderC 591 |
+| `sim19-mace-kill` | a fall of 22 blocks made up in the tick of every hit with the mace | PacketOrderF 4214, TimerA 4201, BadPacketsK 602 |
+| `sim19-mace-kill-tick-ends` | the same, each packet with a tick end of its own | TimerA 4340 |
+| `sim19-mace-kill-1.21` | the same on 1.21, which sends no tick ends, standing still | TimerA 963 |
 
 AutoFishB's bait is a `serverFishSignal` record (`FISH_BAIT`); `CorpusTest` calls `baitSent` on it as `FishBaitService` does, judging the invisible variants only (silent, move).
 `InventoryChecks` (InventoryWalkA-C) runs in `CorpusTest` and the simulator from 2026-12-22; it moved no flag on the
