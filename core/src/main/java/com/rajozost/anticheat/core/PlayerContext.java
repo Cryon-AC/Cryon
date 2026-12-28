@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.OtherTargets;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
@@ -57,6 +58,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public static final int RELATIVE_PITCH = 0x10;
     /** {@code S1C} flag byte: the player uses an item ({@code Entity.setEating}). */
     private static final int FLAG_USING_ITEM = 0x10;
+    /** Chunks this many own transactions (a second) apart were not written on end: {@link #chunkTicks}. */
+    public static final int CHUNK_PAUSE = 20;
     /** X (1), Y (2) and Z (4) bits of the S08 relative-flags field. */
     public static final int RELATIVE_POSITION = 0x07;
     private final UUID uuid;
@@ -125,6 +128,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
     private volatile int serverProtocol = Protocols.V1_8;
     private ModernSelf modernSelf;
+    /** What a modern server's client sees of the world, if the main thread reads it for this session. */
+    private ClientBlocks clientBlocks;
     /** Null for a client that is never put back ({@link Protocols#putsBack}). */
     private PutBacks putBacks;
     /** A modern server's rotations without a teleport; null on a 1.8.8 server. */
@@ -138,6 +143,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     private final KeyInput keys = new KeyInput();
     private final RespawnState respawns = new RespawnState(this, latency, self, keys);
     private long lastChunkSeq = -1;
+    private int chunkTicks;
     private final TickSpans spans = new TickSpans(this, latency, self, teleports, world);
     private final MoveProof moveProof = new MoveProof(this, self);
     private final UseTicks uses = new UseTicks();
@@ -383,6 +389,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         if (modernSelf != null && (moved || !loadingWorld())) {
             modernSelf.endTick(latency.ackedSequence());
         }
+        attacks.endTick(nanos);
         spans.endTick();
         if (tickRate != null) {
             tickRate.onTick(latency.ackedSequence());
@@ -416,6 +423,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
         listeners.onDecoy(action, decoyId, realId, value, nanos);
+    }
+
+    @Override
+    public void serverBlockBait(long nanos, int action, int x, int y, int z, int state) {
+        listeners.onBlockBait(action, x, y, z, nanos);
     }
 
     /**
@@ -798,6 +810,20 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         return modernSelf;
     }
 
+    /** On a modern server, before the first packet: the platform's main thread answers for this client's blocks. */
+    public void readsBlocks(ClientBlocks blocks) {
+        clientBlocks = blocks;
+    }
+
+    ClientBlocks clientBlocks() {
+        return clientBlocks;
+    }
+
+    /** Whether the blocks around the client tell its pose where its packets do not (a check's {@code drain}). */
+    public boolean blocksKnown() {
+        return modernSelf == null || clientBlocks != null;
+    }
+
     @Override
     public void serverTickRate(long nanos, float rate, boolean frozen) {
         if (tickRate == null) {
@@ -1026,7 +1052,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
         if (kind == CHUNK_LOAD || kind == CHUNK_UPDATE) {
-            lastChunkSeq = latency.sentSequence();
+            long sent = latency.sentSequence();
+            chunkTicks = sent - lastChunkSeq > CHUNK_PAUSE ? 1 : sent == lastChunkSeq ? chunkTicks : chunkTicks + 1;
+            lastChunkSeq = sent;
         }
         // Not what a trace starts with (or'ed with CHUNK_ANSWERED): what it hangs there was written after the column.
         if (kind == CHUNK_LOAD || kind == CHUNK_UNLOAD) {
@@ -1147,6 +1175,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** The last own transaction written before the last chunk; -1 without any. A client works on one for a while. */
     public long lastChunkSeq() {
         return lastChunkSeq;
+    }
+
+    /** The ticks in which the server wrote chunks, up to the last one, without a second between them. */
+    public int chunkTicks() {
+        return chunkTicks;
     }
 
     /** A chunk or a new world, which a client may work on for long, was written after the own transaction {@code sequence}. */

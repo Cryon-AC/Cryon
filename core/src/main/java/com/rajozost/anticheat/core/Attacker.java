@@ -76,12 +76,13 @@ final class Attacker {
         boolean low = self.sprinting() || !self.sprintKnown() || self.sprintChangedWithin(1);
         ModernSelf modern = owner.modernSelf();
         if (modern != null) {
-            low |= modern.lowPosePossible(owner.latency().sentSequence());
+            boolean lying = modern.lowPosePossible(owner.latency().sentSequence());
+            low |= lying;
+            geometry.eyes().setLying(lying);
             geometry.eyes().setScale(modern.scale());
         }
         geometry.eyes().setPose(low, owner.abilities().possiblyMayFly());
-        // A modern server's blocks are not looked up (CombatChecks.onAttack).
-        geometry.eyes().setWorldKnown(modern == null);
+        geometry.eyes().setWorldKnown(owner.blocksKnown());
     }
 
     /** As {@link #pose}, without the swimming pose. */
@@ -96,7 +97,15 @@ final class Attacker {
 
     /** {@link #eye()} at {@code a}, with the sneak state it arrived with if that is certain. */
     PickView eye(PendingAttack a) {
-        return sneakAtArrival ? eye(a.sneaking, false) : eye();
+        return sneakAtArrival ? eye(a.sneaking, toldOtherwise(a.sneaking)) : eye();
+    }
+
+    /** A modern server's word for its pose may have replaced the one of its own keys for this tick's pick. */
+    private boolean toldOtherwise(boolean sneaking) {
+        ModernSelf modern = owner.modernSelf();
+        long acked = owner.latency().ackedSequence();
+        return modern != null && (owner.blocksKnown() ? modern.otherPoseCame(sneaking, acked)
+                : modern.otherEyePossible(sneaking, acked));
     }
 
     private PickView eye(boolean sneaking, boolean uncertain) {

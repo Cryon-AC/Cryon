@@ -20,6 +20,7 @@ import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
@@ -295,6 +296,7 @@ class CorpusTest {
             case "AutoTool":
             case "Interact":
             case "Nuker":
+            case "AutoMine":
             case "BadPackets":
             case "PacketOrder":
             case "InventoryWalk":
@@ -408,6 +410,7 @@ class CorpusTest {
         AntiFireballChecks fireball = new AntiFireballChecks(cfg, rate);
         AutoFishChecks autoFish = new AutoFishChecks(cfg, rate);
         NukerChecks nuker = new NukerChecks(cfg, rate);
+        AutoMineChecks autoMine = new AutoMineChecks(cfg, rate);
         PacketOrderChecks packetOrder = new PacketOrderChecks(cfg, rate);
         AutoBlockChecks autoBlock = new AutoBlockChecks(cfg, rate, swords);
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
@@ -571,6 +574,7 @@ class CorpusTest {
             ctx.addListeners(fireball);
             ctx.addListeners(autoFish);
             ctx.addListeners(nuker);
+            ctx.addListeners(autoMine);
             ctx.addListeners(packetOrder);
             ctx.addListeners(autoBlock);
             ctx.addListeners(stealer);
@@ -622,6 +626,13 @@ class CorpusTest {
                 }
 
                 @Override
+                public void serverBlockBait(long nanos, int action, int x, int y, int z, int state) {
+                    super.serverBlockBait(nanos, action, x, y, z, state);
+                    // The plugin's BlockSync sees the block change on its way out (OutboundBridge).
+                    TraceBlockView.block(blocks, wallView, nanos, x, y, z, state);
+                }
+
+                @Override
                 public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
                     super.serverFishSignal(nanos, kind, hookId, b, c, d);
                     // FishBaitService calls baitSent right after this record; it judges the invisible variants only
@@ -663,7 +674,7 @@ class CorpusTest {
         for (RuleSource check : new RuleSource[]{
                 checks, timer, killAura, lag, velocity, clicker, criticals, knockbackDelay,
                 knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, interact, pingSpoof,
-                knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, packetOrder,
+                knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, autoMine, packetOrder,
                 autoBlock, stealer, autoPot, refill, refillPace, fastBow, tickBase, backtrackWait,
                 fightLift, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,
                 modernRefill, inventory, blockHit, entityWalls, walls}) {

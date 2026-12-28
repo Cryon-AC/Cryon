@@ -532,3 +532,28 @@ random neighbours): 415,975 cases each, 0 deviations. 1.13.2 is read from the de
 - Fewer shapes count than on 1.8.9: joined fences are thinner crosses, and a state that is not certain counts nothing.
 - A client of ViaVersion on the proxy gets no joins, no doors that are open or upper halves.
 - A 1.14+ player that lies under a low ceiling without sprinting: WallB and WallE judge it with the upright eye.
+
+# On a modern server (from 2026-12-28, #307)
+
+WallA, WallC and WallD judge 1.20.5+ clients on a 1.20.5+ server too, only flags, with the same proofs. Requires more
+testing. What differs:
+
+- **Blocks.** What the client itself saw when it picked (`ClientBlocks`, `docs/design/multi-server-version.md`): its own
+  digs and placements before the server answers, blocks shown to it alone, chunks on their way. A cell with two possible
+  states blocks only what both block, an unknown one nothing. So there is no wait for the block packets of the tick: an
+  attack is judged once, in the drain after its tick (`WallChecks.drainExact`).
+- **Outlines.** The server's own (`getShape` of every state, read at startup), joins and corners included, since the state
+  says them (`ClientSight.shapes`). A shape that depends on more than the state blocks nothing.
+- **Eye and place.** As for Reach and Hitbox (`docs/checks/reach-hitbox.md`, "Modern servers"): lower poses by the blocks
+  around it, the server's word for its pose, its scale, and where it may have been put back to.
+- **Look.** A client whose tick is known aims with the rotation that ends it, and no other (`AttackResult.oneLook`).
+- **Reach of the block trace.** A 1.20.5+ client traces blocks as far as entities, also in creative.
+
+| Measured | Result |
+|---|---|
+| Simulated 1.21.11 player among blocks that it, the server and others change (`ModernWallTest`, 9,300 fights of 60 s, 0-300 ms) | 733,000 hits, 0 failures |
+| The same, hitting through the blocks too | 49 % of 55,000 hits through a block fail (the rest are at an edge, through a thin outline or a block the client may not have shown) |
+| Three legit 1.21.11 clients in fights on Paper 1.21.11 (`LiveModernWallTest`, 50 and 180 ms, two runs) | 3,128 hits, 0 flags |
+| The fourth, hitting through blocks | 44 of 103 such hits flagged, confirmed in every run |
+
+WallB, WallE and the hit gate do not run there yet.

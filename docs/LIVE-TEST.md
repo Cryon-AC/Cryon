@@ -19,6 +19,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=recording -Dlive.java=... 
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...         # a flagged fight again (PLAYBACK.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...      # the same on every newer release
@@ -213,8 +214,8 @@ back.
 ## Blink In (`LiveBlinkInTest`, #241)
 
 `-Dlive.scenario=blinkin`: the only scenario with `local-network-test: true`, so the plugin reads the bots' own TCP connections.
-A bot that handles nothing the server sends for 1.2 s of every 4 s fails BlinkG in nearly every hold; a walker at 60 fps and
-one at 12 fps never do. Six more walk behind `LagProxy` (80 ms, 25 ms jitter, 1 % loss), which ends their connection and
+A bot that handles nothing the server sends for 1.2 s of every 4 s fails BlinkG in nearly every hold, and so does one that
+holds its own packets back as well; a walker at 60 fps and one at 12 fps never do. Six more walk behind `LagProxy` (80 ms, 25 ms jitter, 1 % loss), which ends their connection and
 acknowledges for them: they never fail BlinkG, BlinkH, BacktrackH or PingSpoofD.
 
 ## Human-like legit bots, synthetic legit corpus (`LiveHumansTest`, #275)
@@ -491,3 +492,12 @@ clients and by `liveblocks` as above. Their collision boxes are the server's own
 legit and may not be flagged at all; one walks through walls and one falls through floors every five seconds, and both
 must be caught by Phase. What Cryon said of the changing half is compared with what the four saw, as above.
 `-Dlive.phase.seconds` (60) and `-Dlive.phase.seed` (1). Report: `live-modern-phase-report.md`.
+
+### Wall (`LiveModernWallTest`)
+
+Two fights between 1.21.11 clients with 50 and 180 ms ping in the same arena, among blocks that they and the server dig
+and place meanwhile (`ModernFighter`). A fighter runs at its opponent, turns towards a point on its box and clicks. Three
+hit only what the client's own pick has under the crosshair: nothing before it by the server's outlines (`getShape`) on
+the blocks the client itself shows. They may not be flagged by Wall at all, nor confirmed by any other check but InteractF
+(their clicks on blocks are not aimed). The fourth also hits when a block is in between, and Wall must confirm it.
+`-Dlive.wall.seconds` (60) and `-Dlive.wall.seed` (1). Report: `live-modern-wall-report.md`.
