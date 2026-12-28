@@ -359,6 +359,18 @@ class TriggerTest {
         assertEquals(0, fightNextToAFriend(id, false), raised.toString());
     }
 
+    /** The crosshair is on one of the dragon's parts, never on the dragon itself. */
+    @Test
+    void hitsOnTheDragonNextToAPlayerPass() {
+        int dragon = 20;
+        if (server() != 47) {
+            ctx.serverEntitySpawn(t++, dragon, ConnectionEvents.SPAWN_DRAGON, 2.5, 64, 2.5);
+        } else {
+            ctx.serverSpawnMob(t++, dragon, 63, 80, 64 * 32, 80);
+        }
+        assertEquals(0, fightNextToAFriend(dragon + 3, false), raised.toString());
+    }
+
     /** What the client was never sent, or has no more, is no other target: the attack is no excuse. */
     @Test
     void hitsOnNothingNextToAPlayerStillCount() {

@@ -480,9 +480,10 @@ crystals stand in the End only, too few for a run.
 
 **Hits on anything but a player (2026-12-28).** A hit on a mob is left out, but only the mobs with a known box counted as
 one. A squid, a guardian, an armor stand, a boat, a minecart or an item frame hit next to a friend was a "hit while
-off", and so was every mob on a modern server. The ids of all of them are known now (`OtherTargets`); an attack on an id
+off", and so was every mob on a modern server. The ids of all of them are known now (`OtherTargets`), with those
+of the ender dragon's parts, which are what the crosshair hits; an attack on an id
 the client was never sent, or no longer has, still counts. In creative the crosshair reaches 6 blocks, not 3.
-`TriggerTest`: four tests, three failed before. No detection moves on the corpus and the simulator baseline.
+`TriggerTest`: five tests, four failed before. No detection moves on the corpus and the simulator baseline.
 
 **Tried and dropped (2026-12-28): no slip counts twice.** The next failure comes 10 clicks after the last, from much the
 same slips. Asking for new ones took a silent aura from 50 of 60 ten-minute sessions confirmed to 0; a slower decay gave

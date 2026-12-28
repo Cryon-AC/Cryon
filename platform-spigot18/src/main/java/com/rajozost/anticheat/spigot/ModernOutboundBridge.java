@@ -243,7 +243,7 @@ final class ModernOutboundBridge implements PacketListener {
                 if (kind != 0) {
                     Vector3d at = spawn.getPosition();
                     sink.serverEntitySpawn(now, spawn.getEntityId(), kind, at.getX(), at.getY(), at.getZ());
-                    if (kind != ConnectionEvents.SPAWN_OTHER) {
+                    if (kind < ConnectionEvents.SPAWN_OTHER) {
                         OutboundBridge.schedulePostTransaction(event, session);
                     }
                 }
@@ -375,6 +375,9 @@ final class ModernOutboundBridge implements PacketListener {
         }
         if (type == EntityTypes.END_CRYSTAL) {
             return ConnectionEvents.SPAWN_END_CRYSTAL;
+        }
+        if (type == EntityTypes.ENDER_DRAGON) {
+            return ConnectionEvents.SPAWN_DRAGON;
         }
         return type.isInstanceOf(EntityTypes.LIVINGENTITY) || type.isInstanceOf(EntityTypes.BOAT)
                 || type.isInstanceOf(EntityTypes.MINECART_ABSTRACT) || type.isInstanceOf(EntityTypes.ITEM_FRAME)

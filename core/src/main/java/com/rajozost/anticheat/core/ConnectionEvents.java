@@ -642,6 +642,8 @@ public interface ConnectionEvents {
      * the client has it, nothing more (from 2026-12-28).
      */
     int SPAWN_OTHER = 0x200;
+    /** {@link #SPAWN_OTHER} for the ender dragon, which is hit on its parts: 63 is its 1.8 id. */
+    int SPAWN_DRAGON = SPAWN_OTHER | 63;
 
     /**
      * {@link #traceUsedItem} and {@link #digTarget} ids of items newer than the numeric ids (1.8's, and 1.9-1.12's for

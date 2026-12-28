@@ -84,8 +84,8 @@ final class EntityUpdates {
 
     /** {@link ConnectionEvents#serverEntitySpawn}, on a modern server. */
     void spawnModern(long nanos, int entityId, int type, double x, double y, double z) {
-        if (type == ConnectionEvents.SPAWN_OTHER) {
-            others.onSpawn(entityId);
+        if (type >= ConnectionEvents.SPAWN_OTHER) {
+            others.onSpawnMob(entityId, type - ConnectionEvents.SPAWN_OTHER);
             return;
         }
         entitySpawned(entityId, nanos);

@@ -70,7 +70,7 @@ class SpawnObjectTest {
     @Test
     void modernServersReportWhatAPlayerCanHit() {
         PacketEventsForTests.install();
-        for (EntityType type : new EntityType[] {EntityTypes.ZOMBIE, EntityTypes.SQUID, EntityTypes.ENDER_DRAGON,
+        for (EntityType type : new EntityType[] {EntityTypes.ZOMBIE, EntityTypes.SQUID,
                 EntityTypes.ARMOR_STAND, EntityTypes.OAK_BOAT, EntityTypes.OAK_CHEST_BOAT, EntityTypes.CHEST_MINECART,
                 EntityTypes.GLOW_ITEM_FRAME, EntityTypes.PAINTING, EntityTypes.INTERACTION}) {
             assertEquals(ConnectionEvents.SPAWN_OTHER, ModernOutboundBridge.kind(type), type.getName().toString());
@@ -78,6 +78,7 @@ class SpawnObjectTest {
         for (EntityType type : new EntityType[] {EntityTypes.ITEM, EntityTypes.ARROW, EntityTypes.EXPERIENCE_ORB}) {
             assertEquals(0, ModernOutboundBridge.kind(type), type.getName().toString());
         }
+        assertEquals(ConnectionEvents.SPAWN_DRAGON, ModernOutboundBridge.kind(EntityTypes.ENDER_DRAGON));
         assertEquals(-1, ModernOutboundBridge.kind(EntityTypes.PLAYER));
     }
 
