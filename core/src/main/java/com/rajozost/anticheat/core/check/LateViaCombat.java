@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
- * Reach/Hitbox and AutoClicker (KillAura: {@link LateViaKillAura}) for a client whose version is named after it joined
+ * Reach/Hitbox and AutoClicker (KillAura: {@code LateViaKillAura}) for a client whose version is named after it joined
  * (ViaVersion on the proxy): it was attached as 1.8, so this stays idle until {@code active} says it is a 1.9+ client,
  * and then passes its attacks and ticks to the delegate as for a client the server's own ViaVersion translates. The
  * geometry follows the version by itself ({@code PlayerContext.clientVersion}), and so do the ticks it may skip

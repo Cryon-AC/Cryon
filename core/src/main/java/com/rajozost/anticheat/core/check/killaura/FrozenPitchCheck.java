@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.self.MouseStep;
 import com.rajozost.anticheat.core.util.Angles;
 
 /**

@@ -1,7 +1,6 @@
-package com.rajozost.anticheat.core.check;
+package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 
@@ -9,7 +8,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
- * KillAura for a client whose version is named after it joined ({@link LateViaCombat}): idle until {@code active} says
+ * KillAura for a client whose version is named after it joined ({@code LateViaCombat}): idle until {@code active} says
  * it is a 1.9+ client, then made by {@code factory} and fed everything {@link KillAuraChecks} listens to, as for a client
  * the server's own ViaVersion translates. A use or dig from before that is not known, so it is not judged. Network
  * thread, no allocation per packet.

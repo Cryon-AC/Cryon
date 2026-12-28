@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.self.MouseStep;
 
 /**
  * KillAuraD, second rule: the pitch turned by whole mouse steps and the yaw, in the same tick, did not. The game turns

@@ -4,8 +4,8 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.MoveOwner;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.sight.BlockView;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -23,7 +23,7 @@ import java.util.function.Supplier;
  * drain, once a mark queued on the network thread behind the packets of that world tick has run ({@link Marks}), and
  * only if the same block still explains it ({@link WaitingMoves}).
  */
-public final class PhaseChecks extends CheckFamily implements PlayerContext.TickListener, PredictionChecks.MoveOwner {
+public final class PhaseChecks extends CheckFamily implements PlayerContext.TickListener, MoveOwner {
 
     /**
      * A claimed position beyond these (CrasherD's bounds: the 30,000,000 world border, y within +-1,000,000) or not

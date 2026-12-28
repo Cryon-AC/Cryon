@@ -2,7 +2,7 @@ package com.rajozost.anticheat.core.check.badpackets;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.noslow.SureUse;
+import com.rajozost.anticheat.core.self.SureUse;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /** BadPacketsG: still sprinting while the client surely blocks with a sword ({@link SureUse}). */

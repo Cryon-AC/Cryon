@@ -4,13 +4,13 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-class MouseStepTest {
+class MouseStepLimitTest {
 
-    private final MouseStep mouse = new MouseStep();
+    private final MouseStepLimit mouse = new MouseStepLimit();
 
     @Test
     void theBoundIsTheSmallestChangeOfTheLastWindows() {
-        assertEquals(MouseStep.MAX, mouse.bound(), 0.0D);
+        assertEquals(MouseStepLimit.MAX, mouse.bound(), 0.0D);
         mouse.sample(2, 0.0F, 10.0F, true, 0.5F, 10.25F);
         assertEquals(0.25D, mouse.bound(), 0.0D);
         // Not from a look the server set, at the pitch clamp or at a yaw far from 0.
@@ -21,14 +21,14 @@ class MouseStepTest {
         mouse.sample(600, 0.0F, 0.0F, true, 0.0F, 0.0F);
         assertEquals(0.25D, mouse.bound(), 0.0D);
         mouse.sample(1200, 0.0F, 0.0F, true, 0.0F, 0.0F);
-        assertEquals(MouseStep.MAX, mouse.bound(), 0.0D);
+        assertEquals(MouseStepLimit.MAX, mouse.bound(), 0.0D);
     }
 
     @Test
     void aCommonReturnCountsOnlyWithAnother() {
-        double common = MouseStep.RETURN_CHANCE * 2.0D;
+        double common = MouseStepLimit.RETURN_CHANCE * 2.0D;
         assertEquals(0.0D, mouse.returnWeight(100, common), 0.0D);
-        assertEquals(0.0D, mouse.returnWeight(101 + MouseStep.RETURN_PAIR, common), 0.0D);
+        assertEquals(0.0D, mouse.returnWeight(101 + MouseStepLimit.RETURN_PAIR, common), 0.0D);
         assertEquals(2.0D, mouse.returnWeight(1400, common), 0.0D);
         assertEquals(1.0D, mouse.returnWeight(1500, common), 0.0D);
         assertEquals(0.0D, mouse.returnWeight(4000, common), 0.0D);
@@ -36,7 +36,7 @@ class MouseStepTest {
 
     @Test
     void aRareReturnCountsAtOnce() {
-        assertEquals(1.0D, mouse.returnWeight(100, MouseStep.RETURN_CHANCE), 0.0D);
+        assertEquals(1.0D, mouse.returnWeight(100, MouseStepLimit.RETURN_CHANCE), 0.0D);
         assertEquals(1.0D, mouse.returnWeight(200, 1.0D), 0.0D);
     }
 }

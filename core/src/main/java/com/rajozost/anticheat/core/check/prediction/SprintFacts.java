@@ -1,7 +1,6 @@
 package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
 import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;

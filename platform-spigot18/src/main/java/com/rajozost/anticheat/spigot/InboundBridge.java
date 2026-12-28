@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.ClickedBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
@@ -44,7 +45,6 @@ import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
-import com.rajozost.anticheat.core.check.scaffold.ClickedBlocks;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 

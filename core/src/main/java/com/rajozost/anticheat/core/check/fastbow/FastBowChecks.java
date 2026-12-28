@@ -8,8 +8,8 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.util.Angles;
 import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
@@ -71,7 +71,7 @@ public final class FastBowChecks extends CheckFamily implements PlayerContext.It
             CheckSettings s = settings(CheckType.FASTBOW_B);
             if (s.enabled) {
                 releasesJudged++;
-                float jump = AutoPotChecks.distance(yaw1, pitch1, yaw0, pitch0);
+                float jump = Angles.distance(yaw1, pitch1, yaw0, pitch0);
                 if (jump >= MIN_JUMP_DEGREES) {
                     // The return is measured on the raw yaw: the client's yaw is never wrapped, so a camera that
                     // spins 180 degrees per tick lands 360 away, not back.

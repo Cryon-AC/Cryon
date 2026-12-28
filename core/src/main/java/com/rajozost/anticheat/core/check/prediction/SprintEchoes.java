@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.wtap;
+package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.PlayerContext;
 

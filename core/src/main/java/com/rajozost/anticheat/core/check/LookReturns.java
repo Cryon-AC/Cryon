@@ -16,7 +16,7 @@ public final class LookReturns {
     /** ... and at least this far in pitch (degrees); the margin adds. */
     public static final double PITCH_MIN = 10.0D;
 
-    private final MouseStep mouse = new MouseStep();
+    private final MouseStepLimit mouse = new MouseStepLimit();
     private final float[] yaws = new float[RING];
     private final float[] pitches = new float[RING];
     private final boolean[] blind = new boolean[RING];
@@ -161,7 +161,7 @@ public final class LookReturns {
 
     /**
      * The weight of the return just found: a coarse mouse comes back like this now and then, which counts only with
-     * another one ({@link MouseStep#returnWeight}), so 0.
+     * another one ({@link MouseStepLimit#returnWeight}), so 0.
      */
     public double weight(long now) {
         chance = mouse.returnChance(devYaw, devPitch);

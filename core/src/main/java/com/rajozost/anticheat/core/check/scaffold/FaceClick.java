@@ -13,7 +13,6 @@ final class FaceClick {
     static final double CUBE = 1.0D / 16.0D;
     /** {@link #miss} of a look that never meets the face's plane, and the most it gives. */
     static final double MAX_MISS = 3.0D;
-    private static final String[] NAMES = {"down", "up", "north", "south", "west", "east"};
 
     int face;
     final int[] block = new int[3];
@@ -30,10 +29,6 @@ final class FaceClick {
 
     private final Vec3 look = new Vec3();
     private final double[] direction = new double[3];
-
-    static String name(int face) {
-        return NAMES[face];
-    }
 
     int axis() {
         return face >> 1;

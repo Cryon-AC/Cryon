@@ -8,7 +8,6 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -187,7 +186,7 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
     }
 
     private void judgeKeys(PlayerContext player, int slot, int mode, boolean opened) {
-        int keys = player.keys().inputKeys() & InventoryWalkChecks.screenReleases(player.protocol());
+        int keys = player.keys().inputKeys() & InputKeys.screenReleases(player.protocol());
         if (opened && playerTicked) {
             clicksJudged++;
             if (keys != 0) {

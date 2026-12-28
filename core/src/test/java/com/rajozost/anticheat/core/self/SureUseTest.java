@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.noslow;
+package com.rajozost.anticheat.core.self;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
