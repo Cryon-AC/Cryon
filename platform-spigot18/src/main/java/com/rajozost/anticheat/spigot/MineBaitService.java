@@ -41,7 +41,7 @@ final class MineBaitService {
 
     static final int MIN_SECONDS = 30;
     static final int MAX_SECONDS = 60;
-    static final int SHOWN_TICKS = 40;
+    static final int SHOWN_TICKS = 80;
     /** Once the player has turned to it. A bot at vanilla speed waits five ticks after each block before it starts on it. */
     private static final int TURNED_TICKS = 10;
     /** A test by staff waits this long for the player to dig in the open. */

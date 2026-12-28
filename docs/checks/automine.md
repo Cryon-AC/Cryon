@@ -17,7 +17,7 @@ and ForgeHax) sends what a finger on the button sends, and so does a macro that 
 ## AutoMineA: the bait
 
 **The block.** While a player starts 8 or more digs with at most 2 s between them, its client alone is sent one more of the
-block it is digging (`S23`), every 30-60 s at random, and at most 40 server ticks later the air that is really there. The server's
+block it is digging (`S23`), every 30-60 s at random, and at most 80 server ticks later (time for a bot to dig six blocks of stone first) the air that is really there. The server's
 world never changes, nobody else sees it, and digs at it stop in `InboundBridge`. A transaction follows both packets, so
 the check knows when the client had the block.
 
@@ -44,7 +44,7 @@ with AutoMineA off, and tells the result. It never counts.
 **Watch only.** With [`watch-only`](../CONFIG.md#watch-only) on, no bait is sent, by itself or by a probe, and one that is
 out is taken back.
 
-**Can be noticed.** In third person (F5) the block can be seen for up to two seconds, and under open sky the ground below it is a
+**Can be noticed.** In third person (F5) the block can be seen for up to four seconds, and under open sky the ground below it is a
 shade darker.
 
 ## AutoMineB: the middle of the block
