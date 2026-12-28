@@ -36,7 +36,7 @@ and the red team three times a week ([AGENTS.md](../AGENTS.md), "Daily checks").
 
 ## CI artifacts
 
-`Cryon-build<run>-<sha7>` (the jar; a local build is `0.1.0-SNAPSHOT`), `live-test-build<run>` and `live-test-daily<run>`
+`Cryon-build<run>-<sha7>` (the jar; a local build is `0.1.0-SNAPSHOT`), `live-test-build<run>-<part>` and `live-test-daily<run>`
 (reports, server logs, `violations.log`, traces), `coverage-build<run>`, `grim-benchmark-build<run>`. The simulator
 comments on the PR with every flag that moved against `main`. The test build (`testbuild.yml`) goes out at most once a
 day after the dev log: the newest build that passed the daily checks, or the newest green one
