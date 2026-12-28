@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core.blocks;
 
-import com.rajozost.anticheat.core.check.wall.ClickEffects;
 import com.rajozost.anticheat.core.movement.BlockHardness;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;

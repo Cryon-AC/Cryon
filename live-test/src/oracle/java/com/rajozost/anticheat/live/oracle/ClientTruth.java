@@ -1,8 +1,8 @@
 package com.rajozost.anticheat.live.oracle;
 
+import com.rajozost.anticheat.core.blocks.ClickEffects;
 import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.blocks.WorldBlocks;
-import com.rajozost.anticheat.core.check.wall.ClickEffects;
 import com.rajozost.anticheat.core.check.wall.RayShapes;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;

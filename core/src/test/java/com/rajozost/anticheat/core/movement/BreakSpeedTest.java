@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.fastbreak;
+package com.rajozost.anticheat.core.movement;
 
 import org.junit.jupiter.api.Test;
 

@@ -14,7 +14,7 @@ import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.movement.MotionView;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;

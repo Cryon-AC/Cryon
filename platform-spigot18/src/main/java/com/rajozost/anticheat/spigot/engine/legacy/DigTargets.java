@@ -2,7 +2,7 @@ package com.rajozost.anticheat.spigot.engine.legacy;
 
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.rajozost.anticheat.core.ConnectionEvents;
-import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
+import com.rajozost.anticheat.core.movement.BreakSpeed;
 import org.bukkit.World;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;

@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.blocks.ClickEffects;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.movement.PredictionWorld;

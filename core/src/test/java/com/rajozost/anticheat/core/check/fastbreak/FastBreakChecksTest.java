@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.fastbreak;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.movement.BreakSpeed;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;

@@ -1,11 +1,10 @@
-package com.rajozost.anticheat.core.check.fastbreak;
+package com.rajozost.anticheat.core.movement;
 
-import com.rajozost.anticheat.core.movement.BlockHardness;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * How fast a 1.8 client breaks a block with an item: {@code Block.getPlayerRelativeBlockHardness} without the parts the
- * server cannot see here (potion effects, on ground, in water), which {@link FastBreakChecks} applies per tick.
+ * server cannot see here (potion effects, on ground, in water), which {@code FastBreakChecks} applies per tick.
  *
  * <pre>
  * f = held.getStrVsBlock(block)                    1 for an empty hand or a non-tool
@@ -302,7 +301,7 @@ public final class BreakSpeed {
     }
 
     /** The caller already checked the block. The client applies Efficiency before effects and hardness. */
-    static float effectiveStrength(int blockId, int itemId, int efficiency) {
+    public static float effectiveStrength(int blockId, int itemId, int efficiency) {
         float f = strength(blockId, itemId);
         if (f > 1.0F && efficiency > 0) {
             f += (float) (efficiency * efficiency + 1);
@@ -310,16 +309,16 @@ public final class BreakSpeed {
         return f;
     }
 
-    static float relativeDamage(int blockId, float speed, boolean harvest) {
+    public static float relativeDamage(int blockId, float speed, boolean harvest) {
         return relativeDamage(HARDNESS[blockId], speed, harvest);
     }
 
-    static float relativeDamage(float hardness, float speed, boolean harvest) {
+    public static float relativeDamage(float hardness, float speed, boolean harvest) {
         return speed / hardness / (harvest ? 30.0F : 100.0F);
     }
 
     /** 1.8's hardness of a known block. */
-    static float hardness(int blockId) {
+    public static float hardness(int blockId) {
         return HARDNESS[blockId];
     }
 
@@ -335,7 +334,7 @@ public final class BreakSpeed {
      *   <li>shears on vines, 2.0, from 1.16.2 (1.21.4 {@code ShearsItem.createToolProperties}, not 1.16.1).</li>
      * </ul>
      */
-    static float modernStrength(int blockId, int itemId, int protocol) {
+    public static float modernStrength(int blockId, int itemId, int protocol) {
         if (!Protocols.newerThan18(protocol)) {
             return -1.0F;
         }
@@ -360,7 +359,7 @@ public final class BreakSpeed {
      * 0.5 in 1.14.4 and 1.8), infested blocks half their host's (1.21.4 {@code InfestedBlock}: 0.75 for stone and
      * stone bricks, 1.0 cobblestone; 0, broken at once, in 1.14.4-1.16.1), so 0.75 as in 1.8.
      */
-    static float modernHardness(int blockId, int protocol) {
+    public static float modernHardness(int blockId, int protocol) {
         return protocol >= Protocols.V1_16 && piston(blockId) ? 1.5F : HARDNESS[blockId];
     }
 
@@ -396,7 +395,7 @@ public final class BreakSpeed {
     }
 
     /** {@code EntityPlayer.canHarvestBlock}: no tool needed, or the held item can harvest it. */
-    static boolean canHarvest(int blockId, int itemId) {
+    public static boolean canHarvest(int blockId, int itemId) {
         byte material = MATERIAL[blockId];
         boolean requiresTool = material == ROCK || material == IRON || material == ANVIL || material == WEB
                 || material == SNOW;

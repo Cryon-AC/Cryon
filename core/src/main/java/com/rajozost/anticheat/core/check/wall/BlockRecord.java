@@ -15,7 +15,7 @@ final class BlockRecord {
     static final long BROKE = 16;
     /** Every change since the block was last settled is a click by the client that sets no block, or the echo. */
     static final long CLICK_ONLY = 32;
-    /** The client right-clicked the block ({@link ClickEffects#activatable} blocks may have changed). */
+    /** The client right-clicked the block ({@code ClickEffects.activatable} blocks may have changed). */
     static final long CLICKED = 64;
     /**
      * Every change since the block was last settled is a placing click by the client ({@link BlockSync#blockPlaced}),
@@ -25,14 +25,14 @@ final class BlockRecord {
     static final long PLACE_ONLY = 128;
     /** The server placed this player's block here ({@code BlockPlaceEvent}, not cancelled). */
     static final long PLACED = 256;
-    /** ... over a block the client moves through as air ({@link ClickEffects#airLike}). */
+    /** ... over a block the client moves through as air ({@code ClickEffects.airLike}). */
     static final long PRIOR_AIR = 512;
     /** A moving piston block (id 36) was sent: without the client's own TileEntityPiston it has no box. */
     static final long SENT_MOVING = 1024;
     /**
      * Every change since the block was last settled is a click (of any kind, with any item) on it or near it, or the
      * echo: only {@code onBlockActivated} of the clicks counted in {@link #actHere}/{@link #actAbove} may have
-     * changed it on the client, and only if it is a block that changes there ({@link ClickEffects#activation}).
+     * changed it on the client, and only if it is a block that changes there ({@code ClickEffects.activation}).
      */
     static final long ACT_ONLY = 2048;
     /** A click on the block right above ({@link BlockSync#ACTIVATE_BELOW}) no block change was written for since. */

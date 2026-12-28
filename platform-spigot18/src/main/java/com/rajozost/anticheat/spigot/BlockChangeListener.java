@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.blocks.ClickEffects;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
-import com.rajozost.anticheat.core.check.wall.ClickEffects;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.PistonMove;
 import org.bukkit.block.Block;

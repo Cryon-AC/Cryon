@@ -1,9 +1,9 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.blocks.ClickEffects;
 import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
-import com.rajozost.anticheat.core.check.wall.ClickEffects;
 
 /**
  * Blocks a 1.8.9 client changes in its own world before the server answers, marked on {@link BlockSync} the moment
