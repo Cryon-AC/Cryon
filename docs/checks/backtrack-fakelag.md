@@ -1049,7 +1049,8 @@ within 8 ms as at least 5 other such stalls in the same back-to-back chain (at m
 the next, all within 30 s; from 500 ms no chain, within 60 s), while the floor is at most 80 ms. Each further matching stall fails again. Weight and
 buffer as BlinkA (a 0.5 s blink adds 1.25, so the second failure confirms). Since 2026-12-28 a stall no longer than the floor
 + 240 ms needs 8 equal ones: one lost packet lasts that long, and a line that loses 4-5 % of them on a steady round trip
-repeats it (6,000 honest sessions of 10 minutes: 12 failures, 2 confirmed, now 5 and 1; blinks of 250 ms are still caught). Own ring of 16 stalls, so short stalls never
+repeats it (600 honest sessions of 10 minutes that lose 4.5 %: 13 confirmed, now 0). Blinks of 250 ms are still caught, three
+blinks later. `hitflick-vape-angle90-blink` (blinks of 200 ms) is now confirmed by FakeLagD alone. Own ring of 16 stalls, so short stalls never
 bridge or crowd out BlinkC's chain; no allocation.
 
 Why short stalls of one length are not the network: a lost uplink segment on a low-ping connection that keeps ticking

@@ -47,6 +47,8 @@ final class AnswerGap {
     /** Overtakes with a held answer proven that are needed in the window, and their share of all overtakes. */
     static final int MIN_PROOFS = 3;
     static final double PROOF_SHARE = 0.1D;
+    /** Overtakes without a proof that show the answers were not held. */
+    static final int ENOUGH_OVERTAKES = 15;
     /**
      * A tick at most this long after an answer shows the client was ticking (one tick, plus jitter), and a keep-alive this
      * long after the game's last packet that the game runs.
@@ -237,6 +239,14 @@ final class AnswerGap {
     /** What a frame-locked client may wait: a server tick, or the window's mean spacing on a slower server. */
     long frameNanos() {
         return answersHeld() ? 0L : Math.max(FRAME_BOUND_NANOS, SECONDS * SECOND / transactions);
+    }
+
+    /**
+     * Enough keep-alives overtook a transaction to prove held answers, and they did not: an answer held for more than a
+     * tick shows in nearly all of them. The line changed instead, and the fastest keep-alive found it empty.
+     */
+    boolean disproved() {
+        return windowOvertakes >= ENOUGH_OVERTAKES && !answersHeld();
     }
 
     private boolean answersHeld() {

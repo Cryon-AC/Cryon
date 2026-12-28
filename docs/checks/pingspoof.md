@@ -396,6 +396,12 @@ A computer whose ticks take most of 50 ms each runs several in one frame, that f
 came in the last 100 ms, the line may have been fast only then, with no transaction answered to show it: a download that
 pauses with the game, or uploads that share the line.
 
+**Many overtakes without the proof clear the player (2026-12-28).** An answer held for more than a tick is proven by nearly
+every keep-alive that overtakes it. So 15 overtakes in the window with fewer proofs than above say that the line changed, not
+the answers: a full uplink that empties for a moment while the game freezes lets one keep-alive through much faster than
+every answer. 6,000 random honest players of 10 minutes: 33 failed and 4 were confirmed, now 2 and 0. `C0F` held for 50 ms
+is still confirmed in 59 of 60, 60 ms and more in all.
+
 | Simulated, G failed / confirmed | Before | Now |
 |---|---|---|
 | Legit, 3,000 random players of 10 min (line, computer, frame rate, version) | 171 / 71 | 24 / 0 |

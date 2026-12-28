@@ -146,7 +146,7 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
         CheckSettings s = slower.settings();
         double limitMs = s.margin + gap.frameNanos() / 1e6;
         double gapMs = gap.nanos() / 1e6;
-        if (gapMs <= limitMs) {
+        if (gapMs <= limitMs || gap.disproved()) {
             slower.pass(s);
         } else if (s.enabled && gap.newestNanos() / 1e6 > limitMs) {
             slower.failWeighted(player, weight(gapMs - limitMs), gapMs, gap.toString());
