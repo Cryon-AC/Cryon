@@ -17,7 +17,7 @@ and ForgeHax) sends what a finger on the button sends, and so does a macro that 
 ## AutoMineA: the bait
 
 **The block.** While a player starts 8 or more digs with at most 2 s between them, its client alone is sent one more of the
-block it is digging (`S23`), every 30-60 s at random, and 20 server ticks later the air that is really there. The server's
+block it is digging (`S23`), every 30-60 s at random, and at most 40 server ticks later the air that is really there. The server's
 world never changes, nobody else sees it, and digs at it stop in `InboundBridge`. A transaction follows both packets, so
 the check knows when the client had the block.
 
@@ -25,7 +25,10 @@ the check knows when the client had the block.
 
 - wholly behind the plane through the eye across the look (0.4 blocks behind it): no field of view shows it;
 - 3 or more blocks above the feet: a player who turns round while digging does not sweep the crosshair over it, and
-  walking and jumping do not reach it. It goes at once when the player rises by 0.3;
+  walking and jumping do not reach it. It goes at once when the player rises by 0.3, and 10 ticks after the player has
+  turned to it: a bot has started on it by then, a person has hardly had time to see it, aim and dig;
+- as near as it gets: one farther than 2.5 blocks waits for a better moment (about 8 s on average), because a bot digs
+  the nearest block first;
 - at most 4.3 blocks from the eye with nothing in between, since LiquidBounce's Nuker leaves out what it cannot see.
 
 A two-high tunnel has no such place, so nobody is baited there. A nuker clears the space around it by itself. No bait for
@@ -38,7 +41,7 @@ digging, was teleported, or something was built there.
 **Staff test.** `/cryon probe <player> automine` sends one bait as soon as the player digs in the open (waits 60 s), also
 with AutoMineA off, and tells the result. It never counts.
 
-**Can be noticed.** In third person (F5) the block can be seen for a second, and under open sky the ground below it is a
+**Can be noticed.** In third person (F5) the block can be seen for up to two seconds, and under open sky the ground below it is a
 shade darker.
 
 ## AutoMineB: the middle of the block
@@ -63,5 +66,6 @@ look was, on both axes. Rotations set by the server are no turns, so a mine rese
 ## Tests
 
 `AutoMineChecksTest`, `BaitCellTest`; simulator: `sim-legit-mining-baits` (by hand, baits right behind it), `sim-automine-*`;
-`-Dlive.scenario=automine`: a hand and a nuker on a real 1.8.8 server with the baits. No trace of a real mining bot, and no
+`-Dlive.scenario=automine`: a hand and a mining bot, both at the pickaxe's speed, on a real 1.8.8 server: no flag by hand,
+the bot takes the baits. No trace of a real mining bot, and no
 long mining session by real players yet: requires more testing.

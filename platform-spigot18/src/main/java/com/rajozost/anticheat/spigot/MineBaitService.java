@@ -32,7 +32,7 @@ import java.util.function.IntConsumer;
  * AutoMineA's bait. While a player digs block after block, now and then (every {@value #MIN_SECONDS}-{@value #MAX_SECONDS}
  * s, at random) its client alone is shown one more of the block it is digging, for {@value #SHOWN_TICKS} ticks, in air
  * behind and above it ({@link BaitCell}). Only something that reads the client's world finds it. The server's world is
- * never changed, and digs at the bait stop in {@link InboundBridge}. It goes early if the player rises towards it.
+ * never changed, and digs at the bait stop in {@link InboundBridge}. It goes early if the player rises or turns towards it.
  *
  * <p>Main thread; the packets are written on the player's network thread. A tick costs a look at the baits that are out,
  * and once a second one volatile read per player.
@@ -41,10 +41,16 @@ final class MineBaitService {
 
     static final int MIN_SECONDS = 30;
     static final int MAX_SECONDS = 60;
-    static final int SHOWN_TICKS = 20;
+    static final int SHOWN_TICKS = 40;
+    /** Once the player has turned to it. A bot at vanilla speed waits five ticks after each block before it starts on it. */
+    private static final int TURNED_TICKS = 10;
     /** A test by staff waits this long for the player to dig in the open. */
     static final int WAIT_SECONDS = 60;
     private static final int SEARCH_TICKS = 20;
+    /** A bot digs the nearest block first, so a bait this near is dug soon; where it can be depends on the look. */
+    private static final double NEAR = 2.5D;
+    /** One in this many searches takes a farther one: some places have no better. */
+    private static final int PATIENCE = 8;
     /** Higher than the player stood when the bait came: it may be on its way up to it. */
     private static final double RISEN = 0.3D;
     /** Farther in a tick than anyone walks: a teleport. */
@@ -69,8 +75,8 @@ final class MineBaitService {
         final int x;
         final int y;
         final int z;
-        final int until;
         final double feetY;
+        int until;
         double lastX;
         double lastZ;
 
@@ -159,6 +165,9 @@ final class MineBaitService {
             run(bait, () -> record(bait, ConnectionEvents.BAIT_VOID, 0));
             return true;
         }
+        if (cell.turnedTo(at.getX(), at.getY(), at.getZ(), at.getYaw(), at.getPitch(), bait.x, bait.y, bait.z)) {
+            bait.until = Math.min(bait.until, ticks + TURNED_TICKS);
+        }
         boolean teleported = dx * dx + dz * dz > TELEPORTED * TELEPORTED;
         if (!teleported && ticks < bait.until && at.getY() - bait.feetY <= RISEN && air(bait.world, bait.x, bait.y, bait.z)) {
             return false;
@@ -206,7 +215,8 @@ final class MineBaitService {
         Location at = player.getLocation();
         World world = at.getWorld();
         if (!cell.find(at.getX(), at.getY(), at.getZ(), at.getYaw(), at.getPitch(), (x, y, z) -> air(world, x, y, z))
-                || session.blockSync().ghost(cell.x(), cell.y(), cell.z())) {
+                || session.blockSync().ghost(cell.x(), cell.y(), cell.z())
+                || cell.distance() > NEAR && ThreadLocalRandom.current().nextInt(PATIENCE) != 0) {
             return;
         }
         tests.remove(id);

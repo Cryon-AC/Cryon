@@ -17,6 +17,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=api -Dlive.java=...       
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=recording -Dlive.java=...     # the constant recording (RECORDING.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...      # the same on every newer release

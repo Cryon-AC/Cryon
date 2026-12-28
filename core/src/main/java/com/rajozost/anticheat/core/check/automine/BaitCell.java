@@ -24,11 +24,14 @@ public final class BaitCell {
      * with a few degrees turned before the block arrives.
      */
     static final double BEHIND = 0.4D;
+    /** Cosine of the angle from the look (78 degrees). */
+    private static final double ON_SCREEN = 0.2D;
     private static final int AROUND = 4;
     private static final double EYE = 1.62D;
     private static final double STEP = 0.1D;
 
     private final Vec3 look = new Vec3();
+    private double distance;
     private int x;
     private int y;
     private int z;
@@ -61,7 +64,7 @@ public final class BaitCell {
             for (int cx = centreX - AROUND; cx <= centreX + AROUND; cx++) {
                 for (int cz = centreZ - AROUND; cz <= centreZ + AROUND; cz++) {
                     double distance = distance(cx, cy, cz, eyeX, eyeY, eyeZ);
-                    if (distance > from && distance < nearest && behind(cx - eyeX, cy - eyeY, cz - eyeZ)) {
+                    if (distance > from && distance < nearest && forward(cx - eyeX, cy - eyeY, cz - eyeZ) <= -BEHIND) {
                         nearest = distance;
                         foundX = cx;
                         foundY = cy;
@@ -72,6 +75,7 @@ public final class BaitCell {
             }
         }
         if (found) {
+            distance = nearest;
             x = foundX;
             y = foundY;
             z = foundZ;
@@ -79,10 +83,19 @@ public final class BaitCell {
         return found;
     }
 
-    /** The corner farthest along the look is still behind the eye. */
-    private boolean behind(double dx, double dy, double dz) {
+    /** A player with its feet here has turned to this block: it may be at the edge of the widest screen. */
+    public boolean turnedTo(double feetX, double feetY, double feetZ, float yaw, float pitch, int x, int y, int z) {
+        LookVector.vanilla(yaw, pitch, look);
+        double dx = x + 0.5D - feetX;
+        double dy = y + 0.5D - feetY - EYE;
+        double dz = z + 0.5D - feetZ;
+        return look.x * dx + look.y * dy + look.z * dz > ON_SCREEN * Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** How far along the look the block's foremost corner lies; negative: all of it is behind the eye. */
+    private double forward(double dx, double dy, double dz) {
         return look.x * (look.x > 0.0D ? dx + 1.0D : dx) + look.y * (look.y > 0.0D ? dy + 1.0D : dy)
-                + look.z * (look.z > 0.0D ? dz + 1.0D : dz) <= -BEHIND;
+                + look.z * (look.z > 0.0D ? dz + 1.0D : dz);
     }
 
     private static double distance(int x, int y, int z, double eyeX, double eyeY, double eyeZ) {
@@ -117,6 +130,11 @@ public final class BaitCell {
             }
         }
         return true;
+    }
+
+    /** From the eye to the middle of the block found. */
+    public double distance() {
+        return distance;
     }
 
     public int x() {

@@ -623,8 +623,8 @@ class CorpusTest {
                 @Override
                 public void serverBlockBait(long nanos, int action, int x, int y, int z, int state) {
                     super.serverBlockBait(nanos, action, x, y, z, state);
-                    // The plugin sees the block change on its way out (OutboundBridge).
-                    blocks.blockSent(x, y, z, state, ctx.latency().sentSequence(), nanos, ctx.latency().ackedSequence());
+                    // The plugin's BlockSync sees the block change on its way out (OutboundBridge).
+                    TraceBlockView.block(blocks, wallView, nanos, x, y, z, state);
                 }
 
                 @Override

@@ -35,6 +35,7 @@ class BaitCellTest {
             }
             assertTrue(Math.sqrt(Math.pow(cell.x() + 0.5 - x, 2) + Math.pow(cell.y() + 0.5 - y - 1.62, 2)
                     + Math.pow(cell.z() + 0.5 - z, 2)) < 4.5D);
+            assertTrue(cell.distance() <= 4.3D);
         }
     }
 
@@ -52,6 +53,14 @@ class BaitCellTest {
         assertTrue(cell.find(0.5, 64, 0.5, 0F, 0F, (bx, by, bz) -> by >= 64 && !(bx == x && by == y && bz == z)));
         assertFalse(cell.x() == x && cell.y() == y && cell.z() == z);
         assertEquals(67, y);
+    }
+
+    @Test
+    void aPlayerWhoTurnsRoundHasTurnedToIt() {
+        assertTrue(cell.find(0.5, 64, 0.5, 0F, 10F, (x, y, z) -> y >= 64));
+        assertFalse(cell.turnedTo(0.5, 64, 0.5, 0F, 10F, cell.x(), cell.y(), cell.z()));
+        assertFalse(cell.turnedTo(0.5, 64, 0.5, 5F, 5F, cell.x(), cell.y(), cell.z()));
+        assertTrue(cell.turnedTo(0.5, 64, 0.5, 180F, 10F, cell.x(), cell.y(), cell.z()));
     }
 
     @Test
