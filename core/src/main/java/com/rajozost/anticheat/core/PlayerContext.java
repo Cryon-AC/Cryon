@@ -577,10 +577,10 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             listeners.onBlockPlace(face, nanos);
             return;
         }
-        if (Protocols.newerThan18(protocol) && Protocols.useSwings(protocol)) {
+        hand.used(nanos);
+        if (Protocols.newerThan18(protocol) ? Protocols.useSwings(protocol) : hand.usedItemId() == ITEM_FISHING_ROD) {
             clicks.mayUseSwing();
         }
-        hand.used(nanos);
     }
 
     @Override
