@@ -21,6 +21,7 @@ final class ClickRate {
 
     private final SubCheck rate;
     private final SubCheck burst;
+    private final TickTimes times;
     private final int[] window = new int[WINDOW_TICKS];
     /** Clicks in each of the last {@link #SPANS}. */
     private final int[] clicks = new int[SPANS.length];
@@ -31,12 +32,13 @@ final class ClickRate {
     int mostInSecond;
     int mostInBurst;
 
-    ClickRate(SubCheck rate, SubCheck burst) {
+    ClickRate(SubCheck rate, SubCheck burst, TickTimes times) {
         this.rate = rate;
         this.burst = burst;
+        this.times = times;
     }
 
-    /** A tick with {@code n} clicks ended. */
+    /** A tick with {@code n} clicks ended, the last one of {@link #times}. */
     void tick(PlayerContext player, int n) {
         int slot = (int) (ticks % WINDOW_TICKS);
         for (int i = 0; i < SPANS.length; i++) {
@@ -52,8 +54,8 @@ final class ClickRate {
         }
     }
 
-    private static double perSecond(int clicks, int ticks) {
-        return clicks * 20.0D / ticks;
+    private double perSecond(int clicks, int ticks) {
+        return clicks * 20.0D / times.took(ticks);
     }
 
     private void judgeRate(PlayerContext player) {

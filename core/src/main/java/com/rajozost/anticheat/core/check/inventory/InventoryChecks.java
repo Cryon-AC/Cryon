@@ -56,6 +56,8 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
 
     private boolean openLastTick;
     private boolean turnArmed;
+    /** InventoryWalkB failed in the window that is open. */
+    private boolean turnFailed;
     private boolean rotationKnown;
     private float lastYaw;
     private float lastPitch;
@@ -76,12 +78,15 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         SelfState self = player.self();
-        boolean pending = player.latency().ackedSequence() < player.serverMotionSeq();
+        boolean pending = player.latency().ackedSequence() <= player.serverMotionSeq();
         ticksSinceMotion = pending ? 0 : Math.min(MOTION_GRACE_TICKS, ticksSinceMotion + 1);
 
         // Not a click that was in flight when the server closed the window (S2E, S07): the client sends no C0D for that
         // close, so nothing would end the window again.
         int open = player.window().certainlyOpen() ? player.window().openWindow() : -1;
+        if (window >= 0 && open < 0 && player.window().closedSilently()) {
+            forgetPortalWindow();
+        }
         if (open != window) {
             endWindow(open);
         }
@@ -173,6 +178,7 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
             CheckSettings s = settings(CheckType.INVENTORY_WALK_B);
             if (s.enabled && (dYaw > s.margin || dPitch > s.margin)) {
                 turnArmed = false;
+                turnFailed = true;
                 b.failWeighted(player, s, sink, 2.0D, Math.max(dYaw, dPitch), String.format(
                         "turned %.2f/%.2f degrees with %s open", dYaw, dPitch,
                         player.window().openWindow() == 0 ? "the inventory" : "window "
@@ -202,6 +208,18 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
                 walkingTicks, window == 0 ? "the inventory" : "window " + window, speed));
     }
 
+    /** A portal closed the window right after its proof: what failed since was a client without a screen. */
+    private void forgetPortalWindow() {
+        if (windowFailed) {
+            a.forget();
+        }
+        if (turnFailed) {
+            b.forget();
+        }
+        windowFailed = false;
+        turnFailed = false;
+    }
+
     private void endWindow(int open) {
         if (window >= 0) {
             windowsJudged++;
@@ -214,6 +232,7 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
         walkingTicks = 0;
         nextFailAt = 0;
         windowFailed = false;
+        turnFailed = false;
     }
 
     public long failuresD() {

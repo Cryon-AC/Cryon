@@ -211,7 +211,7 @@ sim-legit-net-300ms-loss	legit	-
 sim-legit-net-80ms	legit	-
 sim-legit-net-150ms-bursts	legit	-
 sim-legit-net-165ms-uplink-loss	legit	-
-sim-constant-delay-200	pending	PingSpoofC=9
+sim-constant-delay-200	pending	PingSpoofC=8 PingSpoofD=72 PingSpoofF=2
 sim-backtrack-150	cheat	BacktrackE=55 BacktrackH=55 PingSpoofC=2 PingSpoofD=58
 sim-legit-net-long-fights	legit	-
 sim-legit-net-fights-12fps	legit	-
@@ -220,11 +220,11 @@ sim-legit-net-fights-heavy-ticks	legit	-
 sim-legit-net-tcp-loss	legit	-
 sim-legit-net-tcp-loss-proxy	legit	-
 sim-backtrack-30-long	cheat	BacktrackI=1
-sim-backtrack-50-long	cheat	BacktrackI=1 PingSpoofC=1
+sim-backtrack-50-long	cheat	BacktrackI=1 PingSpoofC=2
 sim-backtrack-onhit-50-long	cheat	BacktrackA=159 BacktrackI=1
 sim-fakelag-random-60-long	cheat	FakeLagE=2
 sim-backtrack-on-hit-300	cheat	BacktrackA=31 BacktrackB=7 BacktrackE=79 BacktrackH=48 PingSpoofD=58
-sim-fakelag-300	cheat	BlinkD=184 BlinkH=197 FakeLagA=194
+sim-fakelag-300	cheat	BlinkD=184 BlinkH=199 FakeLagA=194
 sim-blink-600	cheat	BlinkD=22 BlinkF=25 BlinkH=3
 sim-blink-600-every-8s	cheat	BlinkD=6 BlinkF=11 BlinkH=3
 sim-blink-1000	cheat	BlinkF=27 BlinkH=1
@@ -237,21 +237,21 @@ sim-timer-1.03	cheat	TimerA=69
 sim-timer-1.1	cheat	TimerA=236
 sim-timer-0.8	cheat	TimerB=436
 sim-autoclicker-20cps	cheat	AutoClickerD=108 AutoClickerE=104 AutoClickerI=58
-sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=3 BacktrackH=37 PingSpoofD=7
-sim-bypass-smart-backtrack-always	cheat	BacktrackA=199 BacktrackB=2 BacktrackE=7 BacktrackF=3 BacktrackH=50 PingSpoofD=39
+sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=3 BacktrackH=35 PingSpoofD=5
+sim-bypass-smart-backtrack-always	cheat	BacktrackA=199 BacktrackB=2 BacktrackE=7 BacktrackF=3 BacktrackH=49 PingSpoofD=39
 sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=8 BacktrackE=2 BacktrackF=3 BacktrackH=24
-sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=3 BacktrackH=25
+sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=3 BacktrackH=26
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=2 BacktrackH=23
-sim-bypass-random-fakelag	cheat	BlinkH=10 FakeLagA=11 FakeLagD=8
+sim-bypass-random-fakelag	cheat	BlinkH=11 FakeLagA=11 FakeLagD=8
 sim-bypass-lagrange-hold	cheat	FakeLagA=2 FakeLagD=19
 sim-bypass-lagrange-sleep	cheat	FakeLagD=9
 sim-bypass-lagrange-sleep-150ms	cheat	FakeLagD=7
 sim-bypass-lagrange-aura	cheat	FakeLagD=47
 sim-legit-net-strafing-stalls	legit	-
-sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 PingSpoofC=9
+sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 PingSpoofC=9 PingSpoofD=111 PingSpoofF=2
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478
-sim-bypass-transaction-delay-100	cheat	HitboxA=3 HitboxB=1 MisplaceB=1 PingSpoofD=5 PingSpoofG=22
-sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
+sim-bypass-transaction-delay-100	cheat	HitboxA=3 HitboxB=1 MisplaceB=1 PingSpoofD=1 PingSpoofF=2 PingSpoofG=22
+sim-bypass-transaction-delay-60-tick	cheat	PingSpoofF=2 PingSpoofG=22
 sim-disabler-transaction-drop	cheat	BadPacketsA=11
 sim-disabler-transaction-stop	cheat	BadPacketsB=12 BlinkG=1 HitboxA=72
 sim-disabler-keepalive-drop	cheat	PingSpoofA=432
@@ -317,7 +317,7 @@ sim-legit-combat-long	legit	-
 sim-shift-closet-aura	cheat	HitboxB=47 MisplaceB=6 ReachA=7 ReachB=6
 sim-legit-net-knockback	legit	-
 sim-legit-net-knockback-bad	legit	-
-sim-pingspoof-94-knockback	cheat	HitboxA=6 HitboxB=6 MisplaceB=1 PingSpoofC=9 PingSpoofH=91
+sim-pingspoof-94-knockback	cheat	HitboxA=6 HitboxB=6 MisplaceB=1 PingSpoofC=8 PingSpoofF=2 PingSpoofH=91
 sim-transaction-delay-30-knockback	cheat	PingSpoofH=23
 sim-legit-wtap-hand	legit	-
 sim-legit-wtap-hand-12cps	legit	-
@@ -533,7 +533,7 @@ sim-antifireball-small-no-rotate	cheat	AntiFireballB=65
 sim-legit-status-ping	legit	-
 sim-legit-status-ping-tabbed-out	legit	-
 sim-legit-join-ping	legit	-
-sim-constant-delay-200-status-ping	cheat	PingSpoofE=5
+sim-constant-delay-200-status-ping	cheat	PingSpoofE=5 PingSpoofF=5
 sim-constant-delay-100-join-ping	cheat	PingSpoofF=5
 sim-pingspoof-150-join-ping	cheat	HitboxA=160 HitboxB=32 PingSpoofF=5
 sim-legit-duel	legit	-
@@ -564,14 +564,14 @@ sim17-legit-combat-150ms-jitter	legit	-
 sim17-reach-3.4	cheat	ReachA=168 ReachB=143
 sim17-legit-net-clean	legit	-
 sim17-legit-net-80ms	legit	-
-sim17-backtrack-150	cheat	BacktrackE=55 BacktrackH=52 PingSpoofC=2 PingSpoofD=49
+sim17-backtrack-150	cheat	BacktrackE=55 BacktrackH=52 PingSpoofC=2 PingSpoofD=52
 sim17-timer-1.1	cheat	TimerA=236
 sim17-legit-wide-strafe-edge	legit	-
 sim17-legit-blockhit-40ms	legit	-
 sim17-legit-blockhit-300ms	legit	-
 sim17-autoblock-range-6	cheat	ReachC=132
 sim17-legit-net-knockback	legit	-
-sim17-pingspoof-94-knockback	cheat	HitboxA=6 HitboxB=6 MisplaceB=1 PingSpoofC=9 PingSpoofH=91
+sim17-pingspoof-94-knockback	cheat	HitboxA=6 HitboxB=6 MisplaceB=1 PingSpoofC=8 PingSpoofF=2 PingSpoofH=91
 sim17-legit-wtap-hand	legit	-
 sim17-legit-doubletap-sprint	legit	-
 sim17-wtap-module-random-hold	cheat	WTapD=9

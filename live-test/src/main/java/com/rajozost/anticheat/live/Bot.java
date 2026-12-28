@@ -291,6 +291,10 @@ public class Bot {
     public long transactionDelayNanos;
     /** Delayed transaction answers: {due nanos, window, action}, oldest first. Bot thread only. */
     private final java.util.ArrayDeque<long[]> delayedTransactions = new java.util.ArrayDeque<>();
+    /** The same for keep-alives, once the player is in a world (a lag module passes everything before it has one). */
+    public volatile long keepAliveDelayNanos;
+    /** Delayed keep-alive answers: {due nanos, id}, oldest first. */
+    private final java.util.Queue<long[]> delayedKeepAlives = new java.util.concurrent.ConcurrentLinkedQueue<>();
     /** Frames handle nothing the server sent while this is on (Blink In); the ticks go on. */
     public boolean holdInbound;
     /** Hold every outgoing packet (Blink) until {@link #releaseHeld}. */
@@ -348,7 +352,12 @@ public class Bot {
     protected void receive(int id, Buf in) {
         if (id == 0x00) {
             // NetHandlerPlayClient.handleKeepAlive runs on the network thread (T10).
-            send(C_KEEP_ALIVE, new Buf().writeVarInt(in.readVarInt()));
+            int answer = in.readVarInt();
+            if (keepAliveDelayNanos > 0 && spawned) {
+                delayedKeepAlives.add(new long[] {System.nanoTime() + keepAliveDelayNanos, answer});
+            } else {
+                send(C_KEEP_ALIVE, new Buf().writeVarInt(answer));
+            }
         } else if (id == 0x40) {
             disconnectReason = "kicked: " + in.readString();
         } else {
@@ -457,6 +466,9 @@ public class Bot {
                 while (!delayedTransactions.isEmpty() && frameStart - delayedTransactions.peek()[0] >= 0) {
                     long[] tx = delayedTransactions.poll();
                     send(C_TRANSACTION, new Buf().writeByte((int) tx[1]).writeShort((short) tx[2]).writeBoolean(true));
+                }
+                while (!delayedKeepAlives.isEmpty() && frameStart - delayedKeepAlives.peek()[0] >= 0) {
+                    send(C_KEEP_ALIVE, new Buf().writeVarInt((int) delayedKeepAlives.poll()[1]));
                 }
                 // 1.8.9 ticks from JoinGame on, also while the terrain downloads and where its chunk has not arrived
                 // (ChunkProviderClient.chunkExists is always true): the player falls at 0.098 a tick there.

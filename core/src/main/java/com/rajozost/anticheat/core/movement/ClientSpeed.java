@@ -40,6 +40,13 @@ public final class ClientSpeed {
 
     // Snapshots sent, not certainly processed, in order.
     private final long[] pSeq = new long[CAPACITY];
+    /**
+     * More snapshots on their way than are kept: the oldest is folded into the next, which the client may then hold from
+     * {@code pFrom} on, with other values ({@code pMixed}) or the other sprint modifier ({@code pServerEither}).
+     */
+    private final long[] pFrom = new long[CAPACITY];
+    private final boolean[] pMixed = new boolean[CAPACITY];
+    private final boolean[] pServerEither = new boolean[CAPACITY];
     private final float[] pWalk = new float[CAPACITY];
     private final float[] pSprint = new float[CAPACITY];
     private final boolean[] pServerSprint = new boolean[CAPACITY];
@@ -127,8 +134,7 @@ public final class ClientSpeed {
 
     private void push(long seq, float w, float s, boolean server, boolean newEntity) {
         if (size == CAPACITY) {
-            // More snapshots in flight than kept: the oldest is taken as processed.
-            promoteFirst();
+            fold();
         }
         int i = (head + size) % CAPACITY;
         pSeq[i] = seq;
@@ -136,7 +142,25 @@ public final class ClientSpeed {
         pSprint[i] = s;
         pServerSprint[i] = server;
         pEntity[i] = newEntity;
+        pFrom[i] = seq;
+        pMixed[i] = false;
+        pServerEither[i] = false;
         size++;
+    }
+
+    private void fold() {
+        int next = (head + 1) % CAPACITY;
+        pFrom[next] = pFrom[head];
+        pMixed[next] |= pMixed[head] || pWalk[head] != pWalk[next] || pSprint[head] != pSprint[next];
+        pServerEither[next] |= pServerEither[head] || pServerSprint[head] != pServerSprint[next];
+        pEntity[next] |= pEntity[head];
+        head = next;
+        size--;
+    }
+
+    /** The client may have processed the snapshot at {@code i}, which it has not certainly. */
+    private boolean maybe(int i) {
+        return pFrom[i] <= acked && acked <= pSeq[i];
     }
 
     private void promoteFirst() {
@@ -215,7 +239,7 @@ public final class ClientSpeed {
     public boolean unsure() {
         for (int k = 0; k < size; k++) {
             int i = (head + k) % CAPACITY;
-            if (pSeq[i] == acked && (pWalk[i] != walk || pSprint[i] != sprint)) {
+            if (maybe(i) && (pMixed[i] || pWalk[i] != walk || pSprint[i] != sprint)) {
                 return true;
             }
         }
@@ -231,8 +255,8 @@ public final class ClientSpeed {
         int count = 0;
         for (int k = 0; k < size; k++) {
             int i = (head + k) % CAPACITY;
-            if (pSeq[i] == acked) {
-                count++;
+            if (maybe(i)) {
+                count += pMixed[i] ? 2 : 1;
                 v = sprint ? pSprint[i] : pWalk[i];
             }
         }
@@ -249,7 +273,7 @@ public final class ClientSpeed {
         }
         for (int k = 0; k < size; k++) {
             int i = (head + k) % CAPACITY;
-            if (pSeq[i] == acked && pServerSprint[i] != sprinting) {
+            if (maybe(i) && (pServerEither[i] || pServerSprint[i] != sprinting)) {
                 return true;
             }
         }

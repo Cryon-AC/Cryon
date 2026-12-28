@@ -22,6 +22,8 @@ final class ClickInterval {
      */
     boolean mixed;
     boolean eitherMixed;
+    /** The game read the mouse before each of its ticks ({@link MouseReads}): it is the clicker's gap, not the frames'. */
+    boolean read;
     /** The server paused during it (of a longer gap, in its last {@link IntervalWindow#PAUSE_TICKS} ticks). */
     boolean stalled;
 

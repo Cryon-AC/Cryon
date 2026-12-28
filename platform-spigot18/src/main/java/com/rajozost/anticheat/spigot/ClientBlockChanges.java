@@ -55,7 +55,9 @@ final class ClientBlockChanges {
                 return;
             }
             if (own != null) {
-                own.clicked(x, y, z, face, (cursor >> 8 & 0xFF) / 16.0F, held == packetItem ? held : -1, damage,
+                // What the client says it held is what it placed, also where the server's inventory has moved on. (Any item
+                // it could be would leave blocks around unknown that the server's answer does not name: for good.)
+                own.clicked(x, y, z, face, (cursor >> 8 & 0xFF) / 16.0F, packetItem, damage,
                         session.context().self().sneaking(), acked, now);
             }
             // ScaffoldF/H: what the client held at the clicked block, before this click marks it.

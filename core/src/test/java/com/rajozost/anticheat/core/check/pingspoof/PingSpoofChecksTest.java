@@ -246,6 +246,33 @@ class PingSpoofChecksTest {
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_C));
     }
 
+    /** Behind an accelerator, 100 ms of the ping lie between it and the player, from the login on. */
+    @Test
+    void aPingBehindAnotherMachinePassesPingSpoofC() {
+        player.joinPing(0, 121 * MS);
+        play(0, 120, 120, 0, 20);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_C));
+        assertTrue(player.socket().relayed());
+    }
+
+    /** The same answers, but the ping at login says that they can come sooner. */
+    @Test
+    void aPingAboveTheOneAtLoginFailsPingSpoofC() {
+        player.joinPing(0, 20 * MS);
+        play(0, 60, 20, 100, 20);
+        assertTrue(checks.failures(CheckType.PINGSPOOF_C) >= 2);
+        assertTrue(player.socket().direct());
+    }
+
+    /** Fifteen seconds over the margin, a minute without a sample, fifteen more: not thirty in a row. */
+    @Test
+    void aRunEndsWhereNothingWasMeasuredPingSpoofC() {
+        long t = play(0, 10, 20, 0, 20);
+        t = play(t, 15, 20, 200, 20);
+        play(t + 60_000 * MS, 15, 20, 200, 20);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_C));
+    }
+
     /** The kernel value a standalone server reads: the RTO column's bound for this srtt ({@code KernelRto}). */
     private static long standaloneBound(long srttMs) {
         long rtoUs = srttMs * 1_000L + 200_000L;

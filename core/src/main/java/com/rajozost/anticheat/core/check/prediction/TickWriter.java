@@ -73,6 +73,7 @@ final class TickWriter {
             ghosts = skipped(player);
         }
         state.latency = player.latency();
+        state.window = player.window();
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
         if (state.uuid == null) {
@@ -190,6 +191,15 @@ final class TickWriter {
         return flags;
     }
 
+    private void putBack(int i, PutBacks back) {
+        ring.resetX[i] = back.x();
+        ring.resetY[i] = back.y();
+        ring.resetZ[i] = back.z();
+        ring.resetSlackX[i] = back.fromX();
+        ring.resetSlackY[i] = back.fromY();
+        ring.resetSlackZ[i] = back.fromZ();
+    }
+
     /** Hands the tick to the main thread. */
     private void queue(PlayerContext player, long nanos, int flags, int item, int ghosts, boolean teleported,
                        PutBacks back) {
@@ -212,12 +222,7 @@ final class TickWriter {
             long later = player.pendingTeleportMotions();
             ring.later[i] = later == Long.MAX_VALUE ? later : later - unseen;
             if (back != null) {
-                ring.resetX[i] = back.x();
-                ring.resetY[i] = back.y();
-                ring.resetZ[i] = back.z();
-                ring.resetSlackX[i] = back.fromX();
-                ring.resetSlackY[i] = back.fromY();
-                ring.resetSlackZ[i] = back.fromZ();
+                putBack(i, back);
             }
             if (teleported) {
                 // The client answered a teleport before this tick: it moved from there.
@@ -242,6 +247,7 @@ final class TickWriter {
             ring.yaw[i] = self.yaw();
             ring.pitch[i] = self.pitch();
             ring.acked[i] = acked;
+            ring.proofs[i] = player.window().proofs();
             ring.nanos[i] = nanos;
             ring.item[i] = item;
             ring.attacks[i] = player.clicks().movementAttacksThisTick();

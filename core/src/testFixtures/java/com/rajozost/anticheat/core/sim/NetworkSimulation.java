@@ -525,6 +525,12 @@ public final class NetworkSimulation {
          * keeps what it writes until the server has acknowledged what it wrote before (TCP_NODELAY off).
          */
         public boolean v17;
+        /**
+         * The ping at login ({@code ConnectionEvents.joinPing}), answered before the client has a world, where a cheat
+         * holds nothing yet: the lowest of a few. Held like the other answers with {@link #cheatHoldsLogin}.
+         */
+        public boolean loginPing = true;
+        public boolean cheatHoldsLogin;
     }
 
     private static final int SELF = 1;
@@ -534,6 +540,8 @@ public final class NetworkSimulation {
     /** An entity id the server never spawned ({@link Config#fillerAttackMs}). */
     private static final int FILLER = 4321;
     private static final long MS = 1_000_000L;
+    /** {@code StatusPingProbe}'s keep-alives at login. */
+    private static final int LOGIN_PINGS = 4;
 
     /**
      * What a lag cheat actually held (bookkeeping only, no draws): own flying packets for the outgoing cheats, the
@@ -782,6 +790,16 @@ public final class NetworkSimulation {
             upLosses = 0;
         }
         return d;
+    }
+
+    /** {@link Config#loginPing}: draws of its own, so the older scenarios' stay as they were. */
+    private long loginPing() {
+        Random draws = new Random(cfg.seed * 6_700_417L + 5);
+        double least = Double.MAX_VALUE;
+        for (int i = 0; i < LOGIN_PINGS; i++) {
+            least = Math.min(least, draws.nextDouble() * cfg.down.jitterMs + draws.nextDouble() * cfg.up.jitterMs);
+        }
+        return Math.round(cfg.down.baseMs + cfg.up.baseMs + least) + 2L * proxyMs();
     }
 
     /** Server writes at {@code t}: when does it reach the client? */
@@ -1288,6 +1306,10 @@ public final class NetworkSimulation {
                 sink.clientTickEnd(cfg.offsetNanos);
             }
             sink.serverJoinGame(cfg.offsetNanos, SELF);
+            if (cfg.loginPing) {
+                long held = cfg.cheatHoldsLogin ? cfg.cheatMs : 0L;
+                sink.joinPing(cfg.offsetNanos, (loginPing() + held) * MS);
+            }
             int targetZ = cfg.movingTarget ? (int) Math.round(cfg.targetDistance * 32.0D) : 64;
             if (cfg.mobType >= 0) {
                 sink.serverSpawnMob(cfg.offsetNanos, TARGET, cfg.mobType, 0, 64 * 32, targetZ);

@@ -9,6 +9,7 @@ and the red team three times a week ([AGENTS.md](../AGENTS.md), "Daily checks").
 | Unit tests | `./gradlew :core:test --tests '*TimerChecks*'` | One check's rules | |
 | `CorpusTest` | `:replay:test --tests '*CorpusTest*'` | Every real trace replayed, also under the ClaudeConfig preset | [TRACING.md](TRACING.md) |
 | `SimulatorTest` | `:replay:test --tests '*SimulatorTest*'` | Corpus, archive and synthetic patterns: no new false flag, no lost detection. Update: `-Dsimulator.update=true` | [SIMULATOR.md](SIMULATOR.md) |
+| `ReplayBlocksTest` | `:replay:test --tests '*ReplayBlocksTest*'` | PredictionA and Phase on every trace with blocks, read through the plugin's own block model (`client-blocks`) | [design](design/player-blocks.md) |
 | `HumanModelTest` | `:replay:test --tests '*HumanModelTest*'` | Legit hands and clicks fitted per trace; refit with `HumanFitTool` | [HUMAN-MODEL.md](HUMAN-MODEL.md) |
 | Packet fuzzer | `:replay:fuzz` (24 seeds in `:replay:test`) | Vanilla streams flag nothing, chaos throws nothing, bounded memory. One seed: `-Dfuzz.seed=<n>`, trace in `replay/build/fuzz/` | [FUZZ.md](FUZZ.md) |
 | Grim benchmark | `:replay:grimBenchmark` | We catch at least what Grim catches. Update: `-Dgrim.update=true` | [GRIM-BENCHMARK.md](GRIM-BENCHMARK.md) |
@@ -36,7 +37,7 @@ and the red team three times a week ([AGENTS.md](../AGENTS.md), "Daily checks").
 
 ## CI artifacts
 
-`Cryon-build<run>-<sha7>` (the jar; a local build is `0.1.0-SNAPSHOT`), `live-test-build<run>` and `live-test-daily<run>`
+`Cryon-build<run>-<sha7>` (the jar; a local build is `0.1.0-SNAPSHOT`), `live-test-build<run>-<part>` and `live-test-daily<run>`
 (reports, server logs, `violations.log`, traces), `coverage-build<run>`, `grim-benchmark-build<run>`. The simulator
 comments on the PR with every flag that moved against `main`. The test build (`testbuild.yml`) goes out at most once a
 day after the dev log: the newest build that passed the daily checks, or the newest green one

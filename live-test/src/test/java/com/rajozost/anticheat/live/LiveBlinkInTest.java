@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
  * The rules that read the kernel's TCP data, on a real server (docs/checks/backtrack-fakelag.md): the plugin counts the
  * bytes each connection is given and reads from the kernel which of them the bot's machine has acknowledged. A bot that
  * does not handle them for 1.2 s every 4 s fails BlinkG, two that do (60 and 12 fps) do not. Nor does one whose
- * connection ends in a proxy ({@link LagProxy}), which acknowledges for it whatever the line behind it loses.
+ * connection ends in a proxy ({@link LagProxy}), which acknowledges for it whatever the line behind it loses. A bot that
+ * holds every answer from its spawn on fails PingSpoofC: its pings at login prove that its own machine acknowledges.
  * {@code -Dlive.scenario=blinkin}.
  */
 class LiveBlinkInTest {
@@ -26,7 +27,9 @@ class LiveBlinkInTest {
     /** Bots behind a proxy: together they failed BlinkH a dozen times and more when it took the proxy for them. */
     private static final int RELAYED = 6;
     private static final LagProxy.Profile BEHIND = new LagProxy.Profile("80 ms", 40, 25, 1.0D).fastRetransmit();
-    private static final List<String> OF_THE_KERNEL = Arrays.asList("BlinkG", "BlinkH", "BacktrackH", "PingSpoofD");
+    private static final List<String> OF_THE_KERNEL = Arrays.asList("BlinkG", "BlinkH", "BacktrackH", "PingSpoofC",
+            "PingSpoofD");
+    private static final long HELD_NANOS = 150_000_000L;
 
     @Test
     void blinkIn() throws Exception {
@@ -45,8 +48,12 @@ class LiveBlinkInTest {
         for (int i = 0; i < RELAYED; i++) {
             legit.add(new Bot("Relayed" + i, 4L + i, new Walker(180.5 + 60 * i, 0.5, 8)));
         }
+        Bot pingSpoof = new Bot("PingSpoof", 4L + RELAYED, new Walker(180.5 + 60 * RELAYED, 0.5, 8));
+        pingSpoof.transactionDelayNanos = HELD_NANOS;
+        pingSpoof.keepAliveDelayNanos = HELD_NANOS;
         List<Bot> bots = new ArrayList<>(legit);
         bots.add(0, cheat);
+        bots.add(pingSpoof);
         List<LagProxy> proxies = new ArrayList<>();
         try (TestServer server = new TestServer(dir.resolve("server-blinkin"), cache, java,
                 Paths.get(System.getProperty("live.plugin")))) {
@@ -73,6 +80,7 @@ class LiveBlinkInTest {
             Thread.sleep(SECONDS * 1000L);
             bots.forEach(b -> b.go = false);
             server.command("cryon net " + cheat.name);
+            server.command("cryon net Relayed0");
             Thread.sleep(2_000);
             bots.forEach(Bot::disconnect);
             server.close();
@@ -84,6 +92,8 @@ class LiveBlinkInTest {
             int holds = SECONDS / 4;
             assertTrue(failed >= holds - 3 && confirmed >= holds - 5, () -> "BlinkG failed " + failed + " times in "
                     + holds + " holds, confirmed " + confirmed + ": " + server.tail(30));
+            assertTrue(log.byCheck(pingSpoof.name).get("PingSpoofC") != null, () -> pingSpoof.name + " passed PingSpoofC: "
+                    + server.tail(30));
             for (Bot bot : legit) {
                 for (String check : OF_THE_KERNEL) {
                     assertEquals(null, log.byCheck(bot.name).get(check), bot.name + " failed " + check);

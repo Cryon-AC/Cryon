@@ -8,9 +8,12 @@ gets: B `RhythmRule`, D, E and G `EvenRules` (one window of 100 gaps), H `BoundR
 
 ## What counts as a click
 
-A 1.8.9 client sends one `C0A` swing per left click (`clickMouse`), also when it misses. Two other things swing:
+A 1.8.9 client sends one `C0A` swing per left click (`clickMouse`), also when it misses. Three other things swing:
 
 - **A placed block**: the first swing after a `C08` with a block face (not 255) in the same tick.
+- **A fishing rod**, cast or reeled in (`ItemFishingRod.onItemRightClick`, 1.7 too): the swing directly after its `C08`
+  with face 255. Held down that is one every 4 ticks, 5 clicks/s and as even as a clicker (until 2026-12-28 it counted, and
+  AutoClickerG failed it after 35 s).
 - **The button held on a block** (`sendClickBlockToController`), the last thing of a tick (`runTick`) and at most one
   swing in it.
 
@@ -42,14 +45,49 @@ was, and no ABORT follows. A 1.7 client digs the block ViaRewind shows it (slime
 of a block with hardness (Efficiency, Haste) still counts as a running dig until the next ABORT, FINISH or attack, since
 effects, water and ground can make the same dig slow (`DigClickTest`).
 
-Clicks are counted per client tick (flying packet), not per arrival time, so ping, packet bursts and freezes never
-change the rate. Teleport answers are not ticks.
+Clicks are counted per client tick (flying packet), not per arrival time, so ping and packet bursts never change the
+gaps. Teleport answers are not ticks. What a client's own freezes and frames do to them: next section.
 
 1.9+ clients (ViaVersion, from 2026-12-21): the swing after an attack is the click, and the swing after a successful
 item use (`C08` face 255) is not one. 1.9-1.21.1 send no flying packet in an idle tick, so a span may hold skipped
 ticks: its clicks are spread over them for A and C, and B, D, E/G, H, I and J judge only intervals of known length
 (`docs/CLIENT-1.9.md`, "KillAura and AutoClicker"). Their held button swings once in each skipped tick, so a span of
 theirs counts no click while a dig runs or in the 6 spans after one.
+
+## Ticks that are not 50 ms (2026-12-28, #717)
+
+The game reads the mouse once a frame and gives every click it finds to the frame's first tick. So clicks per tick are
+only clicks per second while the game keeps up:
+
+- **A freeze** (a chunk that loads, garbage collection): at most ten ticks of it are caught up, up to 1.12.1 none after
+  more than a second, but every click made in it comes in the next ticks. A and C divide by the real time of their ticks
+  where that is longer (`TickTimes`). A line that stalls gives the ticks it held back, so the time a clicker's clicks
+  take does not grow there.
+- **The slow timer** after such a freeze (`FreezeDip`, up to 1.12.1): 50 ms of the game last up to 60 for some seconds,
+  and a hand at 17 clicks/s has one in every tick. AutoClickerI does not count runs there.
+- **Fewer than 20 frames a second**: two or three ticks run in one frame, and the later ones never have a click, so the
+  gaps are those of the frames: 1 and 2 ticks in turn, never 3. Ticks right behind the one before (under 25 ms) that
+  hold no click over 16 of them are such ticks, those that a line held up are not (`MouseReads`). B leaves out windows
+  where they make more than one in ten of the 2-tick gaps, H needs its shortest and longest gap once without them, and J
+  a shelf of gaps without them.
+
+| Simulated, sessions of 10 minutes | Before | After |
+|---|---|---|
+| A freeze of 0.3-2.5 s once a minute, hands from 13 clicks/s: confirmed by C | 22-24 of 24 | 0 |
+| The same, confirmed by A | 7-24 of 24 | 0 |
+| 264 sessions of 11 hands at 8 / 10 / 13 / 15 / 17 fps, confirmed by H | 98 / 84 / 81 / 80 / 80 | 0 / 0 / 0 / 0 / 1 |
+| The same by J | 145 / 18 / 1 / 43 / 13 | 0 |
+| The same by B at 15 / 17 fps | 44 / 20 | 0 |
+| Clickers of 23-60 clicks/s on a line that stalls, held or in bursts: caught by A and C | all that A and C judge | the same |
+| 213 recordings and the red team's 14 clickers | | flagged by the same rules |
+
+A 1.7 client's packets wait for the answer to the last ones (Nagle), which hides its frames: below 20 fps it still fails
+H now and then.
+
+**Evidence that counted twice.** The judgements within one fight that B, D, E, G and J count went on over a pause that
+started the rest over (two drags of 130 clicks failed E) and over a break in which nothing was judged. A run of I could
+begin at a double click, which made drag clicking fail (18 of 48 sessions, now 5). Tests: `ClickTimingTest`,
+`ClickEvidenceTest`.
 
 ## AutoClickerA
 
@@ -73,6 +111,9 @@ A human's gaps are close to independent: `ratio` is 0.2-1.0. Vape's Normal rando
 gap is never followed by another slow gap (`ratio` ≈ 0.04). `ratio` ≤ `margin` (0.10) fails that step: weight 1,
 threshold 2.5, a passed step removes 0.5.
 
+**Known false-positive risk:** butterfly clicking with two fingers in even turns. Simulated at 16 clicks/s it fails B and
+H; no recording of a real one that even exists, and measured hands do not come near. Requires more testing.
+
 Clicking almost only 1-tick gaps (~19-20 clicks/s) gives too few 2-tick gaps to judge; a clicker that randomises
 like a human (Vape Extra/Extra+, most Drip modes) passes. Other anticheats mostly use a CPS cap plus a "too even"
 standard deviation, which flags jitter and butterfly clickers; this check uses only the order of gaps.
@@ -85,8 +126,7 @@ Above `margin` (34 clicks/s, i.e. more than 17 clicks in 10 ticks) the tick fail
 weight 1-2 (2 at twice the margin), threshold 2.5. At 100 clicks/s the first alert comes after 3 ticks (0.15 s) and
 the confirmed flag after 8 ticks (0.4 s); at 50 clicks/s after 7 and 12 ticks, at 36 after 10 and 20.
 
-Counting per client tick keeps a client freeze from bunching clicks: clicks buffered during a freeze land in one tick,
-but the 10-tick window still covers the same half second of client time.
+The clicks of a freeze land in one tick, so their rate is over the time they were made in ("Ticks that are not 50 ms").
 
 | Traces | Most clicks in 10 ticks |
 |--------|-------------------------|

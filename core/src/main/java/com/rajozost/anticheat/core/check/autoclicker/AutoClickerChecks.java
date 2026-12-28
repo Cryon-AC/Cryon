@@ -11,7 +11,8 @@ import java.util.function.Supplier;
 
 /**
  * AutoClicker, judged on clicks per client tick ({@link Clicks#leftClicksThisTick()}) and the gaps between them in ticks,
- * so lag and packet bursts change nothing. How each rule was tuned is in {@code docs/checks/autoclicker.md}.
+ * so lag and packet bursts change nothing; {@link TickTimes} and {@link MouseReads} know the ticks a freeze or a low frame
+ * rate makes. How each rule was tuned is in {@code docs/checks/autoclicker.md}.
  */
 public final class AutoClickerChecks extends CheckFamily implements PlayerContext.TickListener {
 
@@ -22,12 +23,14 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     private static final int MAX_UNSURE_TICKS = 20;
 
     private final TickAnchors anchors = new TickAnchors();
-    final ClickRate rate = new ClickRate(sub(CheckType.AUTOCLICKER_A), sub(CheckType.AUTOCLICKER_C));
+    private final TickTimes times = new TickTimes();
+    private final MouseReads reads = new MouseReads();
+    final ClickRate rate = new ClickRate(sub(CheckType.AUTOCLICKER_A), sub(CheckType.AUTOCLICKER_C), times);
     final RhythmRule rhythm = new RhythmRule(sub(CheckType.AUTOCLICKER_B));
     final EvenRules even = new EvenRules(sub(CheckType.AUTOCLICKER_D), sub(CheckType.AUTOCLICKER_E),
             sub(CheckType.AUTOCLICKER_G), anchors);
     final BoundRule bound = new BoundRule(sub(CheckType.AUTOCLICKER_H));
-    final HeldRule held = new HeldRule(sub(CheckType.AUTOCLICKER_I));
+    final HeldRule held = new HeldRule(sub(CheckType.AUTOCLICKER_I), times);
     final ShelfRule shelf = new ShelfRule(sub(CheckType.AUTOCLICKER_J));
     private final ClickInterval interval = new ClickInterval();
 
@@ -55,13 +58,16 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         anchors.arrive(nanos);
+        reads.tick(nanos);
         // An attack is always a click (clickMouse), also when its swing was excluded as a dig or place swing.
         int attacks = player.clicks().attacksThisTick();
         int n = Math.max(player.clicks().leftClicksThisTick(), attacks);
         // A 1.9+ client's span since its last flying packet may hold ticks without one: its clicks may lie in any of
         // them. The rates take them spread evenly over all those ticks (never faster than they were).
         int hidden = Math.min(player.spans().skippedBeforeTick(), MAX_UNSURE_TICKS);
+        long last = times.last(nanos);
         for (int k = 0; k <= hidden; k++) {
+            times.add(last + (nanos - last) * (k + 1) / (hidden + 1));
             rate.tick(player, n / (hidden + 1) + (k < n % (hidden + 1) ? 1 : 0));
         }
         unsureSpans += hidden > 0 ? 1 : 0;
@@ -87,6 +93,7 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
         i.mixed = mixed;
         i.eitherMixed = mixed || lastClickMixed;
         i.floor = lastClickFloor;
+        i.read = reads.click(flyingsSinceClick);
         int floor = anchors.floorMs();
         if (lastClickTick >= 0) {
             i.stalled = player.latency().serverPausedNanos(Math.max(lastClickNanos,
@@ -106,13 +113,14 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
             if (fewest <= ClickInterval.MAX_TICKS) {
                 feed(player, i.of((int) fewest, (int) Math.min(most, ClickInterval.MAX_TICKS + 1)));
             } else {
-                rhythm.add(player, -1);
+                rhythm.add(player, -1, true);
             }
-            nextTick = n == 1 && fewest == 1 && most == 1 && !i.eitherMixed;
+            nextTick = fewest == 1 && most == 1 && !i.eitherMixed;
         }
-        held.click(player, ticks, nextTick);
+        held.click(player, ticks, n, nextTick);
         // Several clicks in one tick are zero-tick intervals; in a span with skipped ticks they may lie apart.
         i.floor = floor;
+        i.read = true;
         for (int k = 1; k < n; k++) {
             feed(player, i.of(0, (int) (ticks - first)));
         }
@@ -131,7 +139,7 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
         bound.add(player, i);
         shelf.add(player, i);
         even.add(player, i);
-        rhythm.add(player, i.known() ? i.ticks : -1);
+        rhythm.add(player, i.known() ? i.ticks : -1, i.read);
     }
 
     /** A pause of {@code pause} ticks since the last click. Every window and run without a word here goes on. */
@@ -139,8 +147,8 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
         bound.onPause(pause);
         if (pause >= IntervalWindow.BREAK_TICKS) {
             rhythm.onBreak();
-            even.window.onBreak();
-            shelf.window.onBreak();
+            even.onBreak();
+            shelf.onBreak();
             bound.onBreak();
         }
         if (pause >= IntervalWindow.PAUSE_TICKS) {

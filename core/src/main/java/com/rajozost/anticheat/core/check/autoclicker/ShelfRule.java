@@ -28,6 +28,9 @@ final class ShelfRule {
     private final SubCheck rule;
     final JudgedRun run;
     final IntervalWindow window = new IntervalWindow(INTERVALS);
+    /** Of each interval in the window whether it was the clicker's own ({@link ClickInterval#read}), and those of each length. */
+    private final boolean[] read = new boolean[INTERVALS];
+    private final int[] own = new int[ClickInterval.MAX_TICKS + 1];
     /**
      * Intervals seen when the last one of unknown length came: a window that holds it is not judged, since leaving it
      * out could make the rest look more even than they were.
@@ -39,11 +42,20 @@ final class ShelfRule {
         this.run = new JudgedRun(rule, LONG_RUN);
     }
 
+    void onBreak() {
+        window.onBreak();
+        run.onBreak();
+    }
+
     void add(PlayerContext player, ClickInterval i) {
         if (!i.known()) {
             unknownAt = window.count;
             return;
         }
+        int slot = window.slot();
+        own[window.at(slot)] -= read[slot] ? 1 : 0;
+        read[slot] = i.read;
+        own[i.ticks] += i.read ? 1 : 0;
         window.add(i.ticks);
         if (!window.due() || window.count - unknownAt < INTERVALS) {
             return;
@@ -74,7 +86,7 @@ final class ShelfRule {
             for (int k = 1; k <= CLIFF_TICKS; k++) {
                 above += histogram[g + k];
             }
-            if (histogram[g] >= MIN_COUNT && histogram[g] >= RATIO * histogram[g - 1] && above == 0) {
+            if (own[g] >= MIN_COUNT && histogram[g] >= RATIO * histogram[g - 1] && above == 0) {
                 return g;
             }
         }

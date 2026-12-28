@@ -23,6 +23,7 @@ final class PlayerSocket {
 
     // The sampler's thread only.
     long sampledNanos = Stamps.NEVER;
+    int samples;
     /** The last sample was read while an answer was late: one more follows once it has come. */
     boolean late;
     long sentBytes;
