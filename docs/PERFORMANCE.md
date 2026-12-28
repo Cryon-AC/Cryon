@@ -253,7 +253,7 @@ Writes in `replay/build/`:
 histogram (`jcmd GC.class_histogram`) from the memory measurement. Profiling: add
 `-XX:StartFlightRecording=filename=rec.jfr,settings=profile` to `JAVA_TOOL_OPTIONS` and read with `jfr print`.
 
-## Platform layer on a real server (`LivePerfTest`, CI job `Live-test`)
+## Platform layer on a real server (`LivePerfTest`, CI job `Live-test (legit)`)
 
 40 bots (fighter/target pairs 16 blocks apart) on PaperSpigot 1.8.8, once on plain Paper and once with PacketEvents +
 plugin; 15 s warm-up, 30 s window, server CPU per thread group from `/proc/<pid>/task` (docs/LIVE-TEST.md). Fails only
