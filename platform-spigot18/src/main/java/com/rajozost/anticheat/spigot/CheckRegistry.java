@@ -89,7 +89,7 @@ final class CheckRegistry {
             return;
         }
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
-        session.setSpoofNames(settings.shield().names());
+        session.setSpoofNames(settings.shieldInUse().names());
         CheckSet checks = new CheckSet(host(session), cfg, sink);
         checks.everyClient(session.protocol(), session.versionName());
         if (session.fullChecks()) {
@@ -160,7 +160,7 @@ final class CheckRegistry {
                 return;
             }
             float distance = damage + 3.0F + jumpBoost;
-            if (player.getFallDistance() < distance) {
+            if (player.getFallDistance() < distance && service.watch().allows(WatchOnly.Act.FALL, session)) {
                 player.setFallDistance(distance);
             }
         };

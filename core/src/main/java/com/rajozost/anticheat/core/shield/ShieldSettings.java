@@ -6,6 +6,10 @@ public final class ShieldSettings {
     /** The name every other player's entity is sent under when {@link ShieldOption#NAMES} is on. */
     public static final String DEFAULT_FAKE_NAME = "ANTICHEAT";
 
+    /** Nothing is hidden. */
+    public static final ShieldSettings OFF = new ShieldSettings(new boolean[ShieldOption.values().length],
+            DEFAULT_FAKE_NAME);
+
     private final boolean[] values;
     private final String fakeName;
 

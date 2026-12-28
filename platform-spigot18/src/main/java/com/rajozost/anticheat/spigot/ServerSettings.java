@@ -38,6 +38,8 @@ public final class ServerSettings {
     private final JavaPlugin plugin;
     private final ConfigFile file;
     private final Runnable replayChanged;
+    /** {@code watch-only} ({@link WatchOnly}): the getters of what acts on players by itself answer off. */
+    private volatile boolean watchOnly;
     private volatile long alertCooldownNanos;
     private volatile boolean technicalAlerts;
     private volatile boolean autoBan;
@@ -58,6 +60,7 @@ public final class ServerSettings {
     private volatile long velocityProbeIntervalSeconds = 60L;
     private volatile double velocityProbeVertical = 0.15D;
     private volatile ClientRules clientRules = ClientRules.DEFAULTS;
+    private volatile ClientRules silentClientRules = ClientRules.DEFAULTS.withoutModList();
     private volatile ReplaySettings replaySettings = ReplaySettings.DEFAULTS;
     private volatile RecordingSettings recordingSettings = RecordingSettings.DEFAULTS;
     private volatile boolean blinkSetback = true;
@@ -81,6 +84,9 @@ public final class ServerSettings {
 
     /** Applies the file's values. */
     void read(FileConfiguration values) {
+        // On before and off after everything else changes, so that nothing acts by half-read settings.
+        boolean watch = readWatchOnly(values);
+        watchOnly |= watch;
         List<Long> steps = new ArrayList<>();
         for (Object o : values.getList("punishment.escalation", new ArrayList<>())) {
             try {
@@ -117,6 +123,7 @@ public final class ServerSettings {
                 values.isList("client.brand-channels") ? values.getStringList("client.brand-channels")
                         : ClientRules.DEFAULT_BRAND_CHANNELS,
                 values.getInt("client.score-threshold", ClientRules.DEFAULT_SCORE_THRESHOLD));
+        silentClientRules = clientRules.withoutModList();
         replaySettings = ReplaySettings.read(values);
         recordingSettings = RecordingSettings.read(values);
         blinkSetback = values.getBoolean("mitigation.blink-setback", true);
@@ -148,6 +155,28 @@ public final class ServerSettings {
                     + " A-Z, a-z, 0-9, _); using " + nextShield.fakeName());
         }
         shield = nextShield;
+        watchOnly = watch;
+    }
+
+    /** Anything but on or off (a typo) counts as on: the owner meant to change something, and on harms nobody. */
+    private boolean readWatchOnly(FileConfiguration values) {
+        Object value = values.get("watch-only", false);
+        if (value instanceof Boolean) {
+            return (Boolean) value;
+        }
+        plugin.getLogger().warning("watch-only: '" + value + "' is not true or false; using true.");
+        return true;
+    }
+
+    /** See {@link WatchOnly}. */
+    boolean watchOnly() {
+        return watchOnly;
+    }
+
+    /** Only through {@link CheckService#setWatchOnly}. */
+    void setWatchOnly(boolean value, String actor) {
+        file.change("watch-only", value, actor, "set watch-only " + onOff(value));
+        watchOnly = value;
     }
 
     private static int clampCps(int value) {
@@ -176,17 +205,17 @@ public final class ServerSettings {
 
     /** End a sword block the server still holds when the player attacks, or opens or closes a window. */
     public boolean swordBlockFix() {
-        return swordBlockFix;
+        return swordBlockFix && !watchOnly;
     }
 
     /** End a meal, drink or bow draw the server goes on with when the player attacks in it. */
     public boolean itemUseFix() {
-        return itemUseFix;
+        return itemUseFix && !watchOnly;
     }
 
     /** Send the wear of a sword after its block instead of in it ({@link WornSword}). */
     public boolean swordWearWaits() {
-        return swordWearWaits;
+        return swordWearWaits && !watchOnly;
     }
 
     public boolean cancelImpossibleHits() {
@@ -244,9 +273,9 @@ public final class ServerSettings {
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, value));
     }
 
-    /** Forbidden brands, Forge mods and channels for ClientA-C. Any thread. */
+    /** Forbidden brands, Forge mods and channels for ClientA-C. Any thread. Watch-only asks no Forge client anything. */
     public ClientRules clientRules() {
-        return clientRules;
+        return watchOnly ? silentClientRules : clientRules;
     }
 
     public boolean timerDrop() {
@@ -377,9 +406,14 @@ public final class ServerSettings {
         banCommand = value;
     }
 
-    /** Anti-ESP switches; read on network threads for every shielded packet. */
+    /** Anti-ESP switches as the owner set them. */
     public ShieldSettings shield() {
         return shield;
+    }
+
+    /** Anti-ESP switches as they work now (none in watch-only mode); read on network threads for every shielded packet. */
+    ShieldSettings shieldInUse() {
+        return watchOnly ? ShieldSettings.OFF : shield;
     }
 
     /** Sets one anti-ESP switch, saves {@code config.yml} and applies it. */

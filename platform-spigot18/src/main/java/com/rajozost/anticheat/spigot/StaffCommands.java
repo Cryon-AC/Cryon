@@ -37,6 +37,8 @@ final class StaffCommands {
                 "Choose who is tested with the last-hit trap at the next guard kill."),
         PROBE("probe <player> autofish [variant] | lasthit | velocity",
                 "Request one staff diagnostic probe."),
+        WATCH("watch [on | off]",
+                "Only watch: flag and alert, but stop nobody. Shows what Cryon would have done."),
         PRESET("preset " + ClaudeConfig.NAME, "Apply the named configuration preset."),
         BANWAVE("banwave [run | cancel <player> | add <player> [reason] | clear | on | off]",
                 "Manage the ban-wave queue."),
@@ -71,6 +73,7 @@ final class StaffCommands {
             case "alt": command = "alts"; break;
             case "replay": command = "replays"; break;
             case "bw": command = "banwave"; break;
+            case "watch-only": command = "watch"; break;
             case "margin": command = "margins"; break;
             default: break;
         }
@@ -137,6 +140,7 @@ final class StaffCommands {
             case PRESET: options = Collections.singletonList(ClaudeConfig.NAME); break;
             case BANWAVE: options = Arrays.asList("run", "cancel", "add", "clear", "on", "off"); break;
             case MARGINS: options = Collections.singletonList("reset"); break;
+            case WATCH:
             case RECORD: options = Arrays.asList("on", "off"); break;
             case UPLOAD: options = Collections.singletonList("now"); break;
             case PERF: options = Arrays.asList("reset", "detail"); break;

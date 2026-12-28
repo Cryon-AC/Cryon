@@ -304,6 +304,11 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=api -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Live-test af watch-only (snydende bots, som der intet må ske med)
+        if: ${{ !cancelled() && matrix.part == 'snyd' }}
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=watch -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test af Anti-ESP (hvad en anden klient får at vide)
         if: ${{ !cancelled() && matrix.part == 'snyd' }}
         env:

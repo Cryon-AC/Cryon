@@ -82,11 +82,26 @@ final class BanService {
                         + CheckService.BYPASS_PERMISSION + "; not banned");
                 return;
             }
+            boolean told = service.watch().report().banned(v.player);
+            if (!service.watch().allows(WatchOnly.Act.BAN, v.player, v.playerName)) {
+                if (!told) {
+                    watched(entry);
+                }
+                return;
+            }
             if (enabled && queueBan(entry)) {
                 return;
             }
             enforce(entry);
         });
+    }
+
+    /** Watch-only mode: the log and staff hear of a player's first ban, the player does not. */
+    private void watched(BanWave.Entry entry) {
+        service.log().writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
+                + " WATCH-ONLY would have been banned " + entry.summary + " last=" + entry.last);
+        service.alerts().staff(ChatTheme.PREFIX + ChatColor.AQUA + entry.name + ChatColor.WHITE
+                + " would have been banned for " + ChatColor.RED + entry.summary + ChatColor.GRAY + " (watch-only)");
     }
 
     /**
@@ -115,6 +130,9 @@ final class BanService {
      * (history, read off the main thread; this uptime's count if the history is off). False if another plugin stopped it.
      */
     private boolean enforce(BanWave.Entry entry) {
+        if (service.watch().on()) {
+            return false;
+        }
         if (!ApiEvents.allowsBan(entry)) {
             plugin.getLogger().info(entry.name + " was not banned (" + entry.summary + "): another plugin stopped it");
             return false;
@@ -186,6 +204,9 @@ final class BanService {
     }
 
     private void tick() {
+        if (service.watch().on()) {
+            return; // the queue waits until Cryon may ban again
+        }
         List<BanWave.Entry> due = banWave.poll(System.currentTimeMillis(),
                 java.util.concurrent.ThreadLocalRandom.current().nextDouble());
         if (due == null) {
