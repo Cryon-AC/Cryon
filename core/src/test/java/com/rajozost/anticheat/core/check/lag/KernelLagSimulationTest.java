@@ -158,7 +158,7 @@ class KernelLagSimulationTest {
             c.down.burstMaxMs = 900;
         });
         lines.forEach((name, setup) -> {
-            for (int behindMs : new int[]{13, 35, 60, 100}) {
+            for (int behindMs : new int[]{5, 9, 13, 35, 60, 100}) {
                 for (int seed = 1; seed <= 3; seed++) {
                     LagChecks checks = run(line(seed, behindMs + 10, setup.andThen(c -> c.socket.relayMs = 10)));
                     for (CheckType rule : new CheckType[]{CheckType.BACKTRACK_H, CheckType.BLINK_G, CheckType.BLINK_H}) {

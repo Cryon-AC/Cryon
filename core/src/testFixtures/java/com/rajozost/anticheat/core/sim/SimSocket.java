@@ -26,9 +26,9 @@ public final class SimSocket {
      * nothing on the way up loses or holds that (a router that sends bare acknowledgements before what waits in it).
      */
     public boolean acksPass;
-    /** {@code SocketSampler}: an answer this late is looked for, this often. */
+    /** {@code SocketSampler}: an answer this late is looked for, this often, give or take what two looks take. */
     public long lateMs = 20;
-    public long everyMs = 25;
+    public long everyMs = 20;
     public long lossEveryMs = 50;
     /** Other players' lost segments per second: the kernel has one count for the whole server. */
     public double othersLost;
@@ -42,8 +42,14 @@ public final class SimSocket {
 
     private static final long MS = 1_000_000L;
     private static final long CALM_EVERY_MS = 1_000;
+    /** The first samples of a connection, and how long from one to the next. */
+    private static final int FIRST = 100;
+    private static final long FIRST_EVERY_MS = 100;
+    /** The sampler looks every 10 ms and a bit, so its samples keep no step with the server's ticks. */
+    private static final int LOOK_MS = 12;
 
     private Random random;
+    private final Random looks = new Random(5);
     private NetworkSimulation.Link up;
     private long offset;
     private final LatencyTracker latency = new LatencyTracker();
@@ -72,7 +78,8 @@ public final class SimSocket {
     private long inOrderSince = Long.MAX_VALUE;
     private long nextTable;
     private long nextLoss;
-    private long sampled = -CALM_EVERY_MS;
+    private long nextCalm;
+    private int samples;
     private boolean late;
 
     void begin(NetworkSimulation.Config cfg) {
@@ -183,9 +190,9 @@ public final class SimSocket {
             readLoss(t);
             sink.socketSample(nanos(t), nanos(t), peer, Stamps.NEVER, since(), -1, -1);
         }
-        if ((isLate || t - sampled >= CALM_EVERY_MS) && t >= nextTable) {
-            nextTable = t + everyMs;
-            sampled = t;
+        if ((isLate || t >= nextCalm) && t >= nextTable) {
+            nextTable = t + everyMs + looks.nextInt(3);
+            nextCalm = t + (++samples < FIRST ? FIRST_EVERY_MS : CALM_EVERY_MS) + looks.nextInt(LOOK_MS);
             late |= isLate;
             readLoss(t);
             sink.socketSample(nanos(t), nanos(t), peer,

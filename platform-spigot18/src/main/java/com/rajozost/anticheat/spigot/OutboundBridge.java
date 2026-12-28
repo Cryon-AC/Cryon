@@ -309,6 +309,8 @@ final class OutboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Server.CLOSE_WINDOW) {
             sink.serverCloseWindow(now, new WrapperPlayServerCloseWindow(event).getWindowId());
             session.closeOpenWindow();
+        } else if (BookPayloads.coversWindow(event)) {
+            sink.serverCloseWindow(now, 0);
         } else if (type == PacketType.Play.Server.HELD_ITEM_CHANGE) {
             int slot = new WrapperPlayServerHeldItemChange(event).getSlot();
             session.setHeldSlot(slot);

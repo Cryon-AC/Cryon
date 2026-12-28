@@ -25,6 +25,7 @@ final class TickReader {
     private ServerBlocks serverBlocks;
     final LegacyBlocks legacyWorld = new LegacyBlocks();
     final ModernBlocks modernWorld = new ModernBlocks();
+    private final PortalScreens portals = new PortalScreens();
     /** The last sent position drained (NaN none): the start of the box {@link PredictionWorld#alone} is asked for. */
     private double lastX = Double.NaN;
     private double lastY;
@@ -125,7 +126,9 @@ final class TickReader {
         t.itemUse = ring.item[i];
         t.itemSure = (flags & TickQueue.ITEM_SURE) != 0;
         // 1.9+: no window proofs yet.
-        t.windowSure = (flags & TickQueue.WINDOW_SURE) != 0 && !Protocols.newerThan18(t.protocol);
+        t.windowSure = (flags & TickQueue.WINDOW_SURE) != 0 && !portals.closed(world, state.window, ring.proofs[i],
+                Double.isNaN(lastX) ? t.x : lastX, Double.isNaN(lastX) ? t.y : lastY, Double.isNaN(lastX) ? t.z : lastZ)
+                && !Protocols.newerThan18(t.protocol);
         t.sneakStops = rules.sneakStops();
         t.hitSure = (flags & TickQueue.HIT_SURE) != 0;
         t.stopJudged = (flags & TickQueue.STOP_FREE) != 0;

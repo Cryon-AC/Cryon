@@ -222,6 +222,11 @@ final class ModernOutboundBridge implements PacketListener {
             case CLOSE_WINDOW:
                 sink.serverCloseWindow(now, new WrapperPlayServerCloseWindow(event).getWindowId());
                 break;
+            case OPEN_SIGN_EDITOR:
+            case OPEN_BOOK:
+                // The client puts it in the place of the open window without closing that one.
+                sink.serverCloseWindow(now, 0);
+                break;
             case HELD_ITEM_CHANGE: {
                 int slot = new WrapperPlayServerHeldItemChange(event).getSlot();
                 session.setHeldSlot(slot);
@@ -346,6 +351,8 @@ final class ModernOutboundBridge implements PacketListener {
             case OPEN_WINDOW:
             case OPEN_HORSE_WINDOW:
             case CLOSE_WINDOW:
+            case OPEN_SIGN_EDITOR:
+            case OPEN_BOOK:
             case HELD_ITEM_CHANGE:
             case SET_SLOT:
             case SET_PLAYER_INVENTORY:

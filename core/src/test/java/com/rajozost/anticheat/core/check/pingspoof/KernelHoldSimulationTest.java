@@ -40,15 +40,16 @@ class KernelHoldSimulationTest {
     }
 
     private static long failures(NetworkSimulation.Config c) {
-        return failures(c, CheckType.PINGSPOOF_D);
+        return run(c).failures(CheckType.PINGSPOOF_D);
     }
 
-    private static long failures(NetworkSimulation.Config c, CheckType type) {
+    /** Once: the simulated socket keeps its state. */
+    private static PingSpoofChecks run(NetworkSimulation.Config c) {
         PlayerContext player = new PlayerContext(new UUID(1, 2), "alfa");
         PingSpoofChecks checks = new PingSpoofChecks(CheckConfig::defaults, v -> { });
         player.addListeners(checks);
         new NetworkSimulation(c, player).run();
-        return checks.failures(type);
+        return checks;
     }
 
     @Test
@@ -109,8 +110,9 @@ class KernelHoldSimulationTest {
                     c.steadyFrames = true;
                     c.serverTickMs = serverTickMs;
                     String name = fps + " fps, a server tick of " + serverTickMs + " ms, seed " + seed;
-                    assertEquals(0, failures(c, CheckType.PINGSPOOF_C), name);
-                    assertEquals(0, failures(c, CheckType.PINGSPOOF_D), name);
+                    PingSpoofChecks checks = run(c);
+                    assertEquals(0, checks.failures(CheckType.PINGSPOOF_C), name);
+                    assertEquals(0, checks.failures(CheckType.PINGSPOOF_D), name);
                 }
             }
         }
@@ -119,13 +121,34 @@ class KernelHoldSimulationTest {
     /** A proxy or an accelerator acknowledges for the player, and the line behind it stops now and then. */
     @Test
     void linesBehindAnotherMachinePass() {
-        for (int behindMs : new int[]{13, 35, 100}) {
+        for (int behindMs : new int[]{5, 9, 13, 35, 60, 100, 160}) {
             for (long seed = 1; seed <= 3; seed++) {
                 NetworkSimulation.Config c = line(seed, behindMs + 10, false);
                 c.socket.relayMs = 10;
                 c.down.burstsPerSecond = 0.8;
                 c.down.burstMaxMs = 900;
-                assertEquals(0, failures(c), behindMs + " ms, seed " + seed);
+                PingSpoofChecks checks = run(c);
+                assertEquals(0, checks.failures(CheckType.PINGSPOOF_C), "C, " + behindMs + " ms, seed " + seed);
+                assertEquals(0, checks.failures(CheckType.PINGSPOOF_D), "D, " + behindMs + " ms, seed " + seed);
+            }
+        }
+    }
+
+    /** Every answer held from the first tick in the world on: the ping at login shows whose machine acknowledges. */
+    @Test
+    void answersHeldFromTheLoginOnFail() {
+        for (int ping : PINGS) {
+            for (int jitter : new int[]{1, 20}) {
+                NetworkSimulation.Config c = line(4, ping, false);
+                c.down.jitterMs = c.up.jitterMs = jitter;
+                c.cheat = NetworkSimulation.Cheat.PINGSPOOF;
+                c.cheatMs = 150;
+                c.durationMs = 200_000;
+                String name = ping + " ms, jitter " + jitter;
+                PingSpoofChecks checks = run(c);
+                assertTrue(checks.failures(CheckType.PINGSPOOF_F) > 0, "F, " + name);
+                // The ping at login is above the kernel's on a line this unsteady: F needs no kernel.
+                assertTrue(jitter > 1 || checks.failures(CheckType.PINGSPOOF_C) > 0, "C, " + name);
             }
         }
     }

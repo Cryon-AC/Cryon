@@ -23,6 +23,19 @@ possibly riding, and ticks whose positions the client omitted (under 0.03 blocks
 
 Needs traces: InvWalk cheats, and legit inventory use right after sprinting, on ice, in water and with knockback.
 
+## Screens that close without a packet (2026-12-28, #723)
+
+- **Nether portal.** In the tick after a move that ended in one, `EntityPlayerSP.onLivingUpdate` calls
+  `displayGuiScreen(null)` without a `C0D`; the inventory key in a portal still sends a `C16`. PredictionA sees it on
+  the main thread (`PortalScreens`: a proven window while the client stands in block 90) and tells `WindowState`
+  through which proof the screen is gone, so the window counts as closed until the next proof. What A and B counted in
+  that window meanwhile is forgotten. Before, every walking tick after it failed the InventoryWalk rule and A until
+  another window was opened and closed.
+- **Sign editor (`S36`) and book (`MC|BOpen`)** take the place of the open window: they count as a server close.
+
+A's grace after a knockback or teleport now lasts until a transaction written after it is answered: behind a line that
+was frozen for longer than the 20 ticks, the knockback's first tick counted as walking.
+
 ## InventoryWalkB (2026-11-19)
 
 `displayGuiScreen` calls `setIngameNotInFocus`, and `EntityRenderer.updateCameraAndRender` turns the player with the
@@ -34,7 +47,7 @@ no screen (a click can even be a world click buffered before an S2D opened the w
 either (the window is no longer proven when its flying packet arrives).
 
 Each failure adds 2 (threshold 2.5, decay 0.5 per window closed); after a failure the window must be proven again, so
-a screen closed without a packet (portal) fails at most once. Not judged: ticks that may carry a server rotation,
+a screen closed without a packet fails at most once ("Screens that close without a packet"). Not judged: ticks that may carry a server rotation,
 possibly riding. Catches InvMove that turns with the arrow keys, and auras, AimAssist, AutoArmor or AutoPot that turn
 the camera while a window is open. Alerts only, ban-vl 0.
 
