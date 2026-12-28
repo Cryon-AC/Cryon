@@ -17,10 +17,15 @@ final class MiddleAim {
     /** {@link #tick}: no block to judge. */
     static final int NONE = 0;
     static final int OFF = 1;
-    /** A rotation rounded to the steps of a mouse: half a step at the default sensitivity. */
+    /**
+     * A rotation rounded to the steps of a mouse: half a step at the default sensitivity. A lone one is a hand's chance
+     * and {@link #NONE}, until the next block makes it {@link #PAIR}.
+     */
     static final int CLOSE = 2;
     /** A rotation used as it was worked out. */
     static final int EXACT = 3;
+    /** The second close one in a row: it stands for both. */
+    static final int PAIR = 4;
 
     private static final double EXACT_DEGREES = 0.005D;
     private static final double CLOSE_DEGREES = 0.1D;
@@ -44,6 +49,8 @@ final class MiddleAim {
     private float judgedPitch;
     private boolean unturned;
     private double off;
+    /** Close and exact looks in a row. */
+    private int row;
     private long judged;
 
     /** The client started to dig this block; its look comes with the tick's flying packet. */
@@ -98,7 +105,16 @@ final class MiddleAim {
             nearest(self.baseX(), self.baseY() + eyes[h], self.baseZ(), self.yaw(), self.pitch());
         }
         judged++;
-        return off <= EXACT_DEGREES ? EXACT : off <= CLOSE_DEGREES ? CLOSE : OFF;
+        if (off > CLOSE_DEGREES) {
+            row = 0;
+            return OFF;
+        }
+        row = Math.min(row + 1, 3);
+        if (off <= EXACT_DEGREES) {
+            row = 2; // reported by itself: the next close one stands for itself only
+            return EXACT;
+        }
+        return row == 1 ? NONE : row == 2 ? PAIR : CLOSE;
     }
 
     private void nearest(double fromX, double fromY, double fromZ, float yaw, float pitch) {

@@ -196,6 +196,17 @@ class AutoMineChecksTest {
     }
 
     @Test
+    void aLoneCloseLookIsChanceAndARowOfThemIsNot() {
+        double close = 0.002D; // some 0.05 degrees
+        aimed(1, close, true);
+        aimed(3, 0.03D, true);
+        aimed(1, close, true);
+        assertEquals(0, checks.failures(CheckType.AUTOMINE_B));
+        aimed(5, close, true);
+        assertEquals(1, checks.violations(CheckType.AUTOMINE_B));
+    }
+
+    @Test
     void walkingOnWithoutTurningAimsAtNothingNew() {
         look(0.5D, 63.5D, 2.5D);
         tick();

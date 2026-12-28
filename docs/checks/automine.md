@@ -52,7 +52,8 @@ shade darker.
 **Rule.** At each START on another block than the last, after a turn of 1+ degree, the look is compared with the angles to
 seven points: the middle of the block and of its six faces, from the eye before and after the tick's movement. Within 0.005
 degrees on both axes is exact (weight 2), within 0.1 close (weight 1; a rotation rounded to mouse steps), anything else
-takes 0.5 off. Threshold 4.5: three exact ones, or five close ones in a row.
+takes 0.5 off. A lone close one counts only once the next block is hit as well, since a hand has one now and then.
+Threshold 4.5: three exact ones, or five close ones in a row.
 
 **By hand** (all bundled traces, 734 newly dug blocks): 70 within half a degree, 0 within 0.1. That spread leaves about 1 in
 250 within 0.1 degrees, and five in a row by chance 1 in 10^12. A look the server set (a teleport to the mine) is not aimed.

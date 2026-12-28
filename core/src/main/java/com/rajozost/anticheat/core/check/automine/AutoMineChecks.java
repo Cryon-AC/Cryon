@@ -96,8 +96,9 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
     public void onClientTick(PlayerContext player, long nanos) {
         action = -1;
         int looked = aim.tick(player);
-        if (looked == MiddleAim.EXACT || looked == MiddleAim.CLOSE) {
-            aimCheck.failWeighted(player, looked == MiddleAim.EXACT ? EXACT_WEIGHT : CLOSE_WEIGHT, 0.0D, String.format(
+        if (looked == MiddleAim.EXACT || looked == MiddleAim.CLOSE || looked == MiddleAim.PAIR) {
+            aimCheck.failWeighted(player, looked == MiddleAim.EXACT ? EXACT_WEIGHT
+                    : looked == MiddleAim.PAIR ? 2.0D * CLOSE_WEIGHT : CLOSE_WEIGHT, 0.0D, String.format(
                     "looked %.3f degrees from the exact middle of the block it dug, %d of %d blocks", aim.off(),
                     aimCheck.failures() + 1, aim.judged()));
         } else if (looked == MiddleAim.OFF) {
