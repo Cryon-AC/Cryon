@@ -46,6 +46,11 @@ class ModernUseAttackTest {
     }
 
     private static Outcome run(int protocol, long seed, Cheat cheat, boolean tickEnd, int swordBlocks, int known) {
+        return run(0, protocol, seed, cheat, tickEnd, swordBlocks, known);
+    }
+
+    private static Outcome run(int server, int protocol, long seed, Cheat cheat, boolean tickEnd, int swordBlocks,
+                               int known) {
         CheckConfig cfg = CheckConfig.defaults();
         Outcome out = new Outcome();
         out.aura = new KillAuraChecks(() -> cfg, v -> {
@@ -58,6 +63,7 @@ class ModernUseAttackTest {
         PlayerContext ctx = new PlayerContext(new UUID(protocol, seed), "sim");
         ctx.addListeners(out.aura);
         out.sim = new ModernMovementSimulation(protocol, seed, TICKS, cheat, tickEnd, ctx);
+        out.sim.server = server;
         out.sim.itemUse = true;
         out.sim.clicks = true;
         out.sim.screens = true;
@@ -127,6 +133,28 @@ class ModernUseAttackTest {
     @Test
     void attacksWhileUsingAreKillAuraE() {
         caught(Cheat.HIT_USING, CheckType.KILLAURA_E, 0.4D);
+    }
+
+    /** No ViaVersion in between: the server's use byte, not the shared flags, starts and stops the client's use. */
+    @Test
+    void onAServerOfTheirOwnReleaseTheSameHolds() {
+        long judged = 0;
+        for (int protocol : new int[] {Protocols.V1_21, Protocols.V1_21_4, Protocols.V1_21_11, Protocols.V26_1}) {
+            boolean tickEnd = Protocols.sendsTickEnd(protocol);
+            int flags = 0;
+            int cheated = 0;
+            for (long seed = 1; seed <= 6; seed++) {
+                Outcome legit = run(protocol, protocol, seed, Cheat.NONE, tickEnd, 0, 0);
+                assertEquals(0, legit.flags(CheckType.KILLAURA_A) + legit.flags(CheckType.KILLAURA_E)
+                        + legit.flags(CheckType.KILLAURA_J), protocol + " seed " + seed + " " + legit.details);
+                judged += legit.aura.judged(CheckType.KILLAURA_E);
+                Outcome cheat = run(protocol, protocol, seed, Cheat.HIT_USING, tickEnd, 0, 0);
+                flags += cheat.flags(CheckType.KILLAURA_E);
+                cheated += cheat.sim.cheatTicks;
+            }
+            assertTrue(flags >= 0.4D * cheated, protocol + ": " + flags + " of " + cheated);
+        }
+        assertTrue(judged > 5_000, "judged " + judged);
     }
 
     @Test

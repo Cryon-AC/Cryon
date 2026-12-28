@@ -10,7 +10,7 @@ import java.util.Arrays;
 /** The start of a recording ({@link KeyframeRecords}): the state the client is in, as records a trace can start with. */
 final class Keyframe {
 
-    private static final int EFFECTS = 32;
+    private static final int EFFECTS = 64;
 
     private final PlayerContext ctx;
     /** Writes what the platform adds, after the context's own records; null for nothing. */

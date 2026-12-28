@@ -15,7 +15,6 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * VelocityE, G and I on clients whose frames are longer than a tick or hang ({@link FrameDuel}): a knockback's tick then
@@ -38,6 +37,7 @@ class SlowFramesTest {
         SLOW.put("30 fps", FrameDuel.fps(30.0D));
         SLOW.put("25 fps", FrameDuel.fps(25.0D));
         SLOW.put("15 fps", FrameDuel.fps(15.0D));
+        SLOW.put("13 fps", FrameDuel.fps(13.0D));
         SLOW.put("12 fps", FrameDuel.fps(12.0D));
         SLOW.put("10 fps", FrameDuel.fps(10.0D));
         SLOW.put("60 fps, 3 % hang", FrameDuel.stutters(60.0D, 0.03D, 100.0D, 250.0D));
@@ -102,18 +102,15 @@ class SlowFramesTest {
     @ParameterizedTest
     @ValueSource(ints = {Protocols.V1_8, V1_12_2, Protocols.V1_21_11})
     void aHandThatTimesItsJumpsIsNoModule(int protocol) {
-        SLOW.forEach((name, frames) -> {
-            int[] confirmed = confirmed(duel -> {
+        for (double late : new double[] {0.0D, 30.0D}) {
+            SLOW.forEach((name, frames) -> assertArrayEquals(NONE, confirmed(duel -> {
                 duel.protocol = protocol;
                 duel.still = 0.4D;
                 duel.frames = frames;
                 duel.fight = SPACED;
-                duel.jumps = hand(0.0D);
-            }, CheckType.VELOCITY_E, CheckType.VELOCITY_I);
-            assertEquals(0, confirmed[0], name);
-            // A frame of 83 ms holds most of what such a good hand presses for a hit: half of them failed before.
-            assertTrue(confirmed[1] <= (name.equals("12 fps") ? 1 : 0), name + " " + confirmed[1]);
-        });
+                duel.jumps = hand(late);
+            }, CheckType.VELOCITY_E, CheckType.VELOCITY_I), name + ", " + late + " ms late"));
+        }
     }
 
     @ParameterizedTest

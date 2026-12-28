@@ -28,7 +28,7 @@ public final class AnswerFrames {
     private static final int MOST_IN_FRAME = 10;
     /** Ticks that ran behind another one while an answer was held: how many are remembered, and the fewest that tell. */
     static final int GAPS = 16;
-    static final int MIN_GAPS = 3;
+    static final int MIN_GAPS = 5;
     /** Only those this long after the tick before it: a frozen computer runs them sooner, an idle tick sends nothing. */
     private static final long MIN_GAP_NANOS = 20L * MS;
     private static final long MAX_GAP_NANOS = 80L * MS;
@@ -36,6 +36,12 @@ public final class AnswerFrames {
      * On average they come 50 ms after it on a client that runs each tick when it is due.
      */
     private static final long DUE_NANOS = 47L * MS;
+    /**
+     * The client reads its mouse once a frame: the view stood still in this many ticks in a row that a held answer waited
+     * for, while it turned in {@value #FIRST_TURNS} of the last {@value #TICKS} that came first after an answer.
+     */
+    static final int STILL = 3;
+    static final int FIRST_TURNS = 6;
 
     /** Per answered tick: whole ms from the last answer to the flying packet after it, one byte each, newest lowest. */
     private long delays;
@@ -49,6 +55,12 @@ public final class AnswerFrames {
     private final long[] gaps = new long[GAPS];
     private int gapCount;
     private long gapSum;
+    /** Per answered tick, newest lowest: the view turned in it. */
+    private int firstTurns;
+    /** It turned in a tick since the last answer that was not the first. */
+    private boolean turnedLater;
+    /** Ticks in a row that ran while an answer was held and did not turn it, up to {@link #STILL}. */
+    private int still;
 
     public void onAnswer(long nanos) {
         lastAnswer = nanos;
@@ -63,9 +75,12 @@ public final class AnswerFrames {
     void onTick(long nanos, boolean turned) {
         if (answered) {
             answered = false;
+            firstTurns = firstTurns << 1 | (turned ? 1 : 0);
+            turnedLater = false;
             delays = delays << 8 | Math.max(0L, Math.min(0xFFL, (nanos - lastAnswer) / MS));
             waitingTicks = 0;
         } else if (turned) {
+            turnedLater = true;
             waitingTicks = 0;
         } else if (lastTick != Stamps.NEVER && waitingTicks < waiting.length) {
             waiting[waitingTicks++] = nanos - lastTick;
@@ -87,17 +102,21 @@ public final class AnswerFrames {
                 gaps[slot] = gap;
             }
         }
+        still = turnedLater ? 0 : Math.min(STILL, still + waitingTicks);
+        turnedLater = false;
         waitingTicks = 0;
         return several;
     }
 
     /**
      * True if the client's ticks take most of the time they have, so its frames run several of them. An answer comes
-     * between two frames only, and it waits for all the ticks of one. Those come right behind each other, as far apart as
-     * one takes to run. On a quick computer whose answers are held each one runs when it is due, 50 ms after the last.
+     * between two frames only, and it waits for all the ticks of one. Only the first of those turns the view, and they come
+     * right behind each other, as far apart as one takes to run. On a quick computer whose answers are held any tick turns
+     * it, and each one runs when it is due, 50 ms after the last.
      */
     boolean slowTicks() {
-        return gapCount >= MIN_GAPS && gapSum < DUE_NANOS * Math.min(gapCount, GAPS);
+        return still == STILL && Integer.bitCount(firstTurns & (1 << TICKS) - 1) >= FIRST_TURNS
+                || gapCount >= MIN_GAPS && gapSum < DUE_NANOS * Math.min(gapCount, GAPS);
     }
 
     /**
