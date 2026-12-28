@@ -106,6 +106,26 @@ class ModernPacketsTest {
         }
     }
 
+    /** A plugin that shows something else under the id of a crystal it took away. */
+    @Test
+    void anIdShownAsSomethingElsePasses() {
+        PlayerContext player = new PlayerContext(UUID.randomUUID(), "t");
+        BadPacketsChecks checks = attach(player);
+        long now = 1_000L * MS;
+        player.serverVersion(now, Protocols.V1_21_11);
+        player.clientVersion(now, Protocols.V1_21_11);
+        player.serverJoinGame(now, 1);
+        player.clientFlying(now, true, 0.5D, 64D, 0.5D, true, -90F, 30F, true);
+        player.serverEntitySpawn(now, CRYSTAL, ConnectionEvents.SPAWN_END_CRYSTAL, 3.5D, 64D, 0.5D);
+        player.serverDestroyEntities(now, new int[] {CRYSTAL});
+        player.serverEntitySpawn(now, CRYSTAL, ConnectionEvents.SPAWN_OTHER, 3.5D, 64D, 0.5D);
+        player.serverTransaction(now, 0, (short) -1, false);
+        player.clientTransaction(now + 20L * MS, 0, (short) -1, true);
+        player.clientAttack(now + 21L * MS, CRYSTAL);
+        assertEquals(0L, checks.failures(CheckType.BADPACKETS_U));
+        assertEquals(0L, checks.failures(CheckType.BADPACKETS_C));
+    }
+
     /** A module that hits the crystal it stored once more after its client removed it. */
     @Test
     void aStoredCrystalIsCaughtOnceItIsGone() {

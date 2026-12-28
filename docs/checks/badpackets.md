@@ -551,6 +551,9 @@ packets, so for 1.7 the answer must have come before the previous tick-ending fl
 **Modern servers (2026-12-28).** End crystals count too (`RemovedEntities`), attacks and right clicks: an aura that hits the
 crystal it stored after it is gone. A respawn into a new world clears the list.
 
+**Fixed 2026-12-28.** Only a new player spawn took an id off the list. Disguise plugins remove the player and show a mob or
+an object under the same id, and every hit on it failed. Now any spawn does.
+
 **Buffer.** Like P. Alerts only, ban-vl 0.
 
 **Known false positives.** None.
