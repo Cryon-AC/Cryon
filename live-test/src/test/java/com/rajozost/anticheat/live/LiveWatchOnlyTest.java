@@ -41,7 +41,6 @@ class LiveWatchOnlyTest {
             server.helper(Paths.get(System.getProperty("live.helper")));
             server.start(CONFIG);
             assertTrue(String.join("\n", server.output(0)).contains("WATCH-ONLY is on"), "no word of it in the log");
-            server.command("op Staff1");
             watches();
             keepsItsReportOverAReload();
             actsWhenTurnedOff();
@@ -53,6 +52,12 @@ class LiveWatchOnlyTest {
     }
 
     private void watches() throws Exception {
+        // Op only once the server knows the bot: an unknown name may get the UUID of a real account from Mojang.
+        join("Staff1", new Dummy(), "0.5 4 300.5 0 0");
+        server.command("op Staff1");
+        server.waitFor(Pattern.compile("Opped Staff1"), 20);
+        leave();
+        server.waitFor(Pattern.compile("Staff1 left the game"), 20);
         Bot staff = join("Staff1", new Dummy(), "0.5 4 300.5 0 0");
         Bot dummy = join("ReachDummy", new Dummy(), "304.5 4 0.5 90 0");
         Bot fly = join("Fly", Cheats.fly(400.5, 300.5), "400.5 4 300.5 0 0");
