@@ -10,7 +10,7 @@ import com.rajozost.anticheat.core.util.Stamps;
 
 /**
  * Blink: the client's own packets held back at any time. Reads each long stall and its burst ({@link BlinkStall}) and
- * judges it: EqualStalls (BlinkD), then BlinkB, BlinkE, {@link BlinkSeries} (BlinkF) and BlinkH until one fails.
+ * judges it: {@link EqualStalls} (BlinkD), BlinkB, BlinkE, {@link BlinkSeries} (BlinkF) and BlinkH, until one fails.
  *
  * <p>A frozen client brings at most 10 ticks per frame and answers what waited before the frame's first one; a lost
  * segment holds the answers behind it with the ticks. So a burst of the whole stall with answers on time between its
@@ -202,15 +202,13 @@ final class BlinkStalls {
                 && sent - line.lastFlying >= (HELD_HIT_LEAD_MS + (player.skipsTicks() ? IDLE_SPAN_MS : 0)) * MS;
     }
 
-    /** The burst after a long stall has been read. One stall gives one failure of B, E, F and H at most. */
+    /** The burst after a long stall has been read. One stall gives one failure at most. */
     private void judge(PlayerContext player) {
         series.add(stall);
         // The server's own standstill (its transactions stopped too): the client's ticks waited unread on the server,
         // then came in at once. Only the rest of the silence can be the client's (BlinkE, F); D skips it.
-        if (stall.paused < TICK_NANOS) {
-            equal.judge(player, stall);
-        }
-        if (!provenHold(player) && !longSilence(player) && !series.judge(player, stall)) {
+        boolean equalStall = stall.paused < TICK_NANOS && equal.judge(player, stall);
+        if (!equalStall && !provenHold(player) && !longSilence(player) && !series.judge(player, stall)) {
             unordered = !player.legacyClient() && heldByMachine();
             judgeMachine(player);
         }
@@ -249,21 +247,19 @@ final class BlinkStalls {
         long sinceProof = Math.max(0L, line.lastFlying - stall.proofSent);
         long possibleTicks = FRAME_ALLOWANCE + sinceProof / PROOF_TICK_NANOS;
         if (stall.paused < TICK_NANOS && stall.ticks > possibleTicks) {
-            series.fail(player, proven, stalled, String.format(
+            return series.fail(player, proven, stalled, String.format(
                     "%.0fms without ticks with an answer in the silence; %d burst ticks exceed conservative"
                             + " catch-up bound %d",
                     stalled / 1e6, stall.ticks, possibleTicks));
-            return true;
         }
         // A frozen frame answers what waited, then writes its ticks. What reaches the client in between is answered in the
         // next frame, among the burst's ticks and on time, like a held answer. A hold keeps the first ones back too.
         if (stall.gameAnswered || !stall.handledOnTime() || stall.proven < MIN_PROVEN_ANSWERS) {
             return false;
         }
-        series.fail(player, proven, stalled, String.format("%.0fms without ticks while answers still came through"
+        return series.fail(player, proven, stalled, String.format("%.0fms without ticks while answers still came through"
                         + " (%.0fms into it), then %d ticks at once with %d of %d transactions handled on time",
                 stalled / 1e6, (stall.proofSent - stall.start) / 1e6, stall.ticks, stall.onTime, stall.answers));
-        return true;
     }
 
     /** BlinkE. */
@@ -273,9 +269,8 @@ final class BlinkStalls {
             return false;
         }
         long stalled = stall.length();
-        series.fail(player, longSilence, stalled, String.format(
+        return series.fail(player, longSilence, stalled, String.format(
                 "%.0fms without ticks, then %d ticks at once; %d of %d transactions sent meanwhile were handled on"
                         + " time", stalled / 1e6, stall.ticks, stall.onTime, stall.answers));
-        return true;
     }
 }

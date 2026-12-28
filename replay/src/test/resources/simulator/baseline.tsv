@@ -97,7 +97,7 @@ blink-slinky-in-0.5s.actrace	pending	-
 blink-slinky-in-2.0s.actrace	cheat	-
 blink-slinky-both-2.95s.actrace	cheat	BlinkF=6
 blink-slinky-out-1.95s.actrace	cheat	BlinkF=12
-blink-slinky-out-0.5s.actrace	cheat	BlinkD=24 BlinkF=26
+blink-slinky-out-0.5s.actrace	cheat	BlinkD=24 BlinkF=2
 blink-slinky-out-0.25s-disable-attack.actrace	cheat	BlinkD=4
 blink-slinky-both-0.5s.actrace	cheat	BlinkD=6
 autoclicker-drip-009.actrace	cheat	AutoClickerD=60 AutoClickerE=63 AutoClickerI=36
@@ -224,9 +224,9 @@ sim-backtrack-50-long	cheat	BacktrackI=1 PingSpoofC=1
 sim-backtrack-onhit-50-long	cheat	BacktrackA=159 BacktrackI=1
 sim-fakelag-random-60-long	cheat	FakeLagE=2
 sim-backtrack-on-hit-300	cheat	BacktrackA=31 BacktrackB=7 BacktrackE=79 BacktrackH=48 PingSpoofD=58
-sim-fakelag-300	cheat	BlinkD=184 BlinkH=197 FakeLagA=194
-sim-blink-600	cheat	BlinkD=22 BlinkF=25 BlinkH=3
-sim-blink-600-every-8s	cheat	BlinkD=6 BlinkF=11 BlinkH=3
+sim-fakelag-300	cheat	BlinkD=184 BlinkH=16 FakeLagA=194
+sim-blink-600	cheat	BlinkD=22 BlinkF=3 BlinkH=3
+sim-blink-600-every-8s	cheat	BlinkD=6 BlinkF=5 BlinkH=3
 sim-blink-1000	cheat	BlinkF=27 BlinkH=1
 sim-blink-2000	cheat	BlinkE=28 BlinkH=1
 sim-blink-vape-300	cheat	BlinkB=28
@@ -547,7 +547,7 @@ sim-scaffold-airplace-expand	cheat	ScaffoldB=144 ScaffoldF=2084 ScaffoldI=136
 sim-fastplace-delay-3	cheat	FastPlaceC=1978
 sim-hitselect-first-hit	cheat	HitSelectB=9
 sim-hitselect-first-hit-150ms	cheat	HitSelectB=9
-sim-blink-block	cheat	BadPacketsI=2 BlinkD=48 BlinkF=65 BlockHitA=22
+sim-blink-block	cheat	BadPacketsI=2 BlinkD=48 BlinkF=17 BlockHitA=22
 sim-aura-three-targets-200ms	cheat	KillAuraM=280
 sim-legit-crit-blockhit-50ms	legit	-
 sim-legit-crit-blockhit-200ms	legit	-

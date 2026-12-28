@@ -122,17 +122,13 @@ final class BlinkSeries {
             if (onlyPair) {
                 return deferPair(player, stalled, detail);
             }
-            fail(player, check, stalled, detail);
-            return true;
+            return fail(player, check, stalled, detail);
         }
-        if (steadyBlinks) {
-            fail(player, check, stalled, String.format(
-                    "%.0fms without ticks, then %d ticks at once (%d of %d transactions on time); %d of the last %d"
-                            + " stalls lasted over %.0fms, longer than a lost packet over %.0fms%s",
-                    stalled / 1e6, stall.ticks, stall.onTime, stall.answers, recentSteady, recent,
-                    stall.resend / 1e6 + ABOVE_FLOOR_MS, stall.resend / 1e6, stall.pausedNote()));
-        }
-        return steadyBlinks;
+        return steadyBlinks && fail(player, check, stalled, String.format(
+                "%.0fms without ticks, then %d ticks at once (%d of %d transactions on time); %d of the last %d stalls"
+                        + " lasted over %.0fms, longer than a lost packet over %.0fms%s",
+                stalled / 1e6, stall.ticks, stall.onTime, stall.answers, recentSteady, recent,
+                stall.resend / 1e6 + ABOVE_FLOOR_MS, stall.resend / 1e6, stall.pausedNote()));
     }
 
     /** True if that many of the full-burst stalls in the window of steady blinks are more than random loss gives. */
@@ -175,13 +171,16 @@ final class BlinkSeries {
         return need;
     }
 
-    /** A failure of any Blink rule, by the length of its stall. */
-    void fail(PlayerContext player, SubCheck failed, long stalled, String detail) {
-        fail(player, failed, weight(stalled), stalled, detail);
+    /** A failure of any Blink rule, by the length of its stall. False if the rule is off: the others may have it. */
+    boolean fail(PlayerContext player, SubCheck failed, long stalled, String detail) {
+        return fail(player, failed, weight(stalled), stalled, detail);
     }
 
     /** The same with the rule's own weight. */
-    void fail(PlayerContext player, SubCheck failed, double weight, long stalled, String detail) {
+    boolean fail(PlayerContext player, SubCheck failed, double weight, long stalled, String detail) {
+        if (!failed.settings().enabled) {
+            return false;
+        }
         failed.judged++;
         failedSince = true;
         if (firstPair != null) {
@@ -191,6 +190,7 @@ final class BlinkSeries {
             firstPair = null;
         }
         failed.failWeighted(player, weight, stalled / 1e6, detail);
+        return true;
     }
 
     private static double weight(long stalled) {

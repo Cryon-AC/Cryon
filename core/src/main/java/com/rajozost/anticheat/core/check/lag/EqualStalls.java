@@ -43,9 +43,10 @@ final class EqualStalls {
         this.series = series;
     }
 
-    void judge(PlayerContext player, BlinkStall stall) {
+    /** Remembers the stall. True if it failed. */
+    boolean judge(PlayerContext player, BlinkStall stall) {
         if (!counts(stall)) {
-            return;
+            return false;
         }
         long stalled = stall.length();
         boolean spaced = !stall.resendLow || stalled >= SPACED_MIN_STALL_MS * MS;
@@ -71,12 +72,13 @@ final class EqualStalls {
         }
         lengths[starts.add(stall.start)] = stalled;
         // Above the low floors the equal ones must also stand out from all recent full-burst stalls (as in BlinkF).
-        if (matches >= MATCHES && (stall.resendLow || series.beyondChance(recentEqual))) {
-            series.fail(player, check, stalled, String.format(
-                    "%.0fms without ticks, then %d ticks at once; %d earlier stalls %s lasted the same (%.0f-%.0fms)",
-                    stalled / 1e6, stall.ticks, matches, spaced ? "of the last " + SPACED_WINDOW_SECONDS + "s"
-                            : "in a row", shortest / 1e6, longest / 1e6));
+        if (matches < MATCHES || !stall.resendLow && !series.beyondChance(recentEqual)) {
+            return false;
         }
+        return series.fail(player, check, stalled, String.format(
+                "%.0fms without ticks, then %d ticks at once; %d earlier stalls %s lasted the same (%.0f-%.0fms)",
+                stalled / 1e6, stall.ticks, matches, spaced ? "of the last " + SPACED_WINDOW_SECONDS + "s"
+                        : "in a row", shortest / 1e6, longest / 1e6));
     }
 
     /**

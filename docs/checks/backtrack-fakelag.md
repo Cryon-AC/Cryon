@@ -1102,8 +1102,12 @@ server, the same 210-280 ms every time at a floor of 20-80 ms. There a stall mus
 
 Every Blink in the corpus keeps its flags (HitFlick 5, Slinky 24 / 6 / 4).
 
-Known false-positive risks: none measured. In theory a low-ping uplink that loses a segment every second and always
-recovers in the same time to 8 ms (a link whose retransmissions all end on the minimum timeout with no jitter). Live
+**One stall, one failure (2026-12-28).** A stall that fails BlinkD is not judged by BlinkB, E, F and H as well: before, a
+blink of 0.8 s every 2.8 s gave 73 failures for 41 stalls, and both counted in full. A rule that is switched off leaves
+its stalls to the others.
+
+Known false-positive risks: a low-ping uplink that loses 4-5 % of its packets at a steady round trip. Of 3,000 random
+simulated honest players of 10 minutes 10 failed BlinkD, and 3 of them were confirmed. Live
 violations of BlinkD on players with bad internet are wanted (`violations.log`).
 
 ## BlinkE
@@ -1161,7 +1165,7 @@ more at a floor of 80 ms or less: **0 in legit traces**. The legit ones (680-850
 
 BlinkF fails a full-burst stall of **700 ms** or more at a floor of **80 ms** or less when another one began within
 **30 s** before it, of any length and whether the server's packets were handled on time or not. Judged after BlinkB
-and BlinkE (one failure per stall), before BlinkA. Weight, buffer, setback and no ban as BlinkE.
+and BlinkE and after BlinkD (one failure per stall). Weight, buffer, setback and no ban as BlinkE.
 
 Why 700 ms: one lost uplink segment holds the ticks behind it until it gets through. Two losses of it (fast
 retransmit, then Windows' 300 ms timeout) stall ~0.45 s; a third (600 ms timeout) ~1.05 s. 700 ms needs the third
@@ -1199,7 +1203,7 @@ any floor a Blink of 0.5-0.7 s of changing length passed. Both follow from what 
 
 | Source | Before | Now |
 |---|---|---|
-| `blink-slinky-out-0.5s`, `sim-blink-600`, `sim-blink-600-every-8s` | BlinkF 0 / 0 / 0 (BlinkD 24 / 22 / 6) | BlinkF 26 / 25 / 11 |
+| `blink-slinky-out-0.5s`, `sim-blink-600`, `sim-blink-600-every-8s` | BlinkF 0 / 0 / 0 (BlinkD 24 / 22 / 6) | BlinkF 26 / 25 / 11; 2 / 3 / 5 from 2026-12-28, the rest is BlinkD's |
 | `sim-blink-random-150ms` (0.65-0.85 s, drawn) / `sim-blink-both-150ms` (0.95-1.25 s, line held both ways) | 0 / 0 | 25 / 27 |
 | Every legit and pending trace among the 353 of the simulator (corpus, archive, synthetic) | 0 | 0 |
 | Simulated legit lines, 90-400 ms, 0.2-10 % loss both ways, with and without uplink bursts, 784 hours | 0 | 0 |
@@ -1349,7 +1353,7 @@ a client that handled every transaction on time puts them) with this proof, and:
   a minute, 130 times, now 0);
 - not on 1.7: its socket keeps what comes after a lost packet, so the kernel sees nothing wait.
 
-It is judged after BlinkB, E and F, one failure per silence. It alerts and logs only; `mitigate: true` sets the player back.
+It is judged after BlinkD, B, E and F, one failure per silence. It alerts and logs only; `mitigate: true` sets the player back.
 
 **Limits.** Linux and the player's own connection.
 
