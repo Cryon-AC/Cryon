@@ -1,0 +1,155 @@
+# What broke the code rules when CodeRulesTest was written. May only shrink (-Dcoderules.update=true).
+# rule	what	most lines it may have (0: an import)
+file	core.EntityUpdates	525
+file	core.HeldItem	550
+file	core.TeleportQueue	700
+file	core.blocks.PlayerBlocks	550
+file	core.check.interact.ClickPointChecks	550
+file	core.check.interact.InteractChecks	875
+file	core.check.prediction.PredictionChecks	575
+file	core.check.prediction.TargetRun	525
+file	core.check.wall.BlockSync	775
+file	core.check.wtap.WTapChecks	550
+file	core.combat.AttackGeometry	525
+file	core.movement.InputSearch	550
+file	core.movement.PlayerPhysics	675
+file	core.movement.ShiftedStart	550
+file	core.tracking.ClientBlocks	1200
+file	core.tracking.Fireballs	800
+file	core.tracking.StepRows	800
+file	core.tracking.TrackedPlayer	1200
+file	core.tracking.WeightRows	675
+file	spigot.AntiCheatPlugin	575
+file	spigot.BukkitPredictionWorld	775
+file	spigot.EspShield	925
+file	spigot.FishBaitService	575
+file	spigot.InboundBridge	725
+file	spigot.ModernOutboundBridge	575
+file	spigot.OutboundBridge	850
+file	spigot.ReplayService	525
+file	spigot.Session	700
+file	spigot.UploadService	575
+file	spigot.WallService	575
+import	core.DigState uses core.check.fastbreak.BreakSpeed	0
+import	core.blocks.OwnClicks uses core.check.wall.ClickEffects	0
+import	core.blocks.WaitingClicks uses core.check.wall.ClickEffects	0
+import	core.check.CombatChecks uses core.check.velocity.MotionView	0
+import	core.check.LateViaKillAura uses core.check.killaura.KillAuraChecks	0
+import	core.check.SwimHits uses core.check.velocity.MotionView	0
+import	core.check.autoblock.AutoBlockChecks uses core.check.noslow.ServerEnds	0
+import	core.check.autotool.AutoToolChecks uses core.check.fastbreak.BreakSpeed	0
+import	core.check.badpackets.SwordBlockRule uses core.check.noslow.SureUse	0
+import	core.check.fastbow.FastBowChecks uses core.check.autopot.AutoPotChecks	0
+import	core.check.interact.InteractChecks uses core.check.scaffold.ClickedBlocks	0
+import	core.check.interact.InteractChecks uses core.check.wall.AttackBoxes	0
+import	core.check.interact.InteractChecks uses core.check.wall.BlockCache	0
+import	core.check.interact.InteractChecks uses core.check.wall.BlockView	0
+import	core.check.interact.InteractChecks uses core.check.wall.EntityWallChecks	0
+import	core.check.interact.InteractChecks uses core.check.wall.LineOfSight	0
+import	core.check.interact.InteractChecks uses core.check.wall.LowPose	0
+import	core.check.interact.InteractChecks uses core.check.wall.PlayerCovers	0
+import	core.check.interact.InteractChecks uses core.check.wall.WallChecks	0
+import	core.check.killaura.LastHitChecks uses core.check.wall.EntityWallChecks	0
+import	core.check.killaura.LastHitProof uses core.check.wall.AttackBoxes	0
+import	core.check.killaura.LastHitProof uses core.check.wall.AttackLooks	0
+import	core.check.killaura.LastHitProof uses core.check.wall.EntityWallChecks	0
+import	core.check.killaura.LastHitProof uses core.check.wall.PlayerCovers	0
+import	core.check.killaura.UseCheck uses core.check.noslow.SureUse	0
+import	core.check.knockbackdisplace.KnockbackDisplaceChecks uses core.check.killaura.MouseStep	0
+import	core.check.noslow.SureUse uses core.check.autoblock.AutoBlockChecks	0
+import	core.check.nuker.NukerChecks uses core.check.scaffold.ClickedBlocks	0
+import	core.check.phase.ArrivedBlock uses core.check.wall.BlockView	0
+import	core.check.phase.CubeSweep uses core.check.wall.BlockView	0
+import	core.check.phase.MoveJudge uses core.check.wall.BlockView	0
+import	core.check.phase.PhaseChecks uses core.check.prediction.PredictionChecks	0
+import	core.check.phase.PhaseChecks uses core.check.wall.BlockView	0
+import	core.check.phase.ShapeSweep uses core.check.wall.BlockView	0
+import	core.check.prediction.HeldUse uses core.check.noslow.SureUse	0
+import	core.check.prediction.SprintFacts uses core.check.wtap.SprintEchoes	0
+import	core.check.refill.ModernRefillChecks uses core.check.inventory.InventoryWalkChecks	0
+import	core.check.scaffold.ScaffoldChecks uses core.check.velocity.MotionView	0
+import	core.tracking.ClientWorld uses core.check.wall.BlockView	0
+method	core.RidingReach.distance	100
+method	core.TeleportQueue.onFlying	100
+method	core.alt.AltMatcher.compare	75
+method	core.blocks.PlayerBlocks.drain	75
+method	core.check.badpackets.ClickCounters.clicked	100
+method	core.check.cheststealer.ChestStealerChecks.onClientTick	75
+method	core.check.fastbreak.FastBreakChecks.onDigTarget	75
+method	core.check.hitselect.HitSelectChecks.onClientTick	75
+method	core.check.knockbackdisplace.KnockbackDisplaceChecks.judge	100
+method	core.check.phase.MoveReader.onClientTick	75
+method	core.check.prediction.SetbackTarget.take	100
+method	core.check.prediction.TargetRun.project	75
+method	core.check.prediction.TickReader.load	100
+method	core.check.prediction.VelocityQueue.consume	100
+method	core.check.prediction.VelocityQueue.offer	125
+method	core.check.velocity.VelocityHitChecks.sample	100
+method	core.check.wtap.WTapChecks.onFlagPacket	100
+method	core.combat.AttackGeometry.evaluateEyes	100
+method	core.movement.BlockShapes.special	175
+method	core.movement.BlockShapes.stairs	175
+method	core.movement.BoxClip.collideBoxes	75
+method	core.movement.FluidTravel.begin	75
+method	core.movement.FluidTravel.travel	75
+method	core.movement.IdleTicks.idleRuns	125
+method	core.movement.InputJudge.allowedOnly	100
+method	core.movement.InputJudge.judgeInput	75
+method	core.movement.KnockbackShare.find	150
+method	core.movement.LegacyMove.move	175
+method	core.movement.LegacyMove.step	125
+method	core.movement.ModernMove.move	225
+method	core.movement.MovementPredictor.run	75
+method	core.movement.MovingBlocks.box	75
+method	core.movement.PistonHypotheses.begin	125
+method	core.movement.PlayerPhysics.tick	75
+method	core.movement.ShiftedStart.explained	125
+method	core.movement.ShiftedStart.find	75
+method	core.movement.StartSearch.searchStart	75
+method	core.movement.TeleportStart.teleport	100
+method	core.movement.WaterFlow.flow	75
+method	core.movement.WaterFlow.waterPush	75
+method	core.profile.ProfileStore.load	75
+method	core.profile.ProfileStore.save	75
+method	core.tracking.ClientBlocks.ownStates	75
+method	core.tracking.ClientBlocks.settle	100
+method	core.tracking.EntityInterpolation.emit	150
+method	core.tracking.Fireballs.Fireball.beforePick	75
+method	core.tracking.FreshView.points	150
+method	core.tracking.Generation.compact	100
+method	core.tracking.Generation.insert	100
+method	core.tracking.PutBacks.judge	75
+method	core.tracking.StepRows.show	75
+method	core.tracking.StepRows.step	75
+method	core.tracking.TrackedPlayer.tick	100
+method	geometry.Intersections.rayEntryDistance	75
+method	replay.TraceReader.dispatch	375
+method	spigot.AntiCheatPlugin.onDisable	75
+method	spigot.AntiCheatPlugin.onEnable	175
+method	spigot.BanWaveCommand.banWave	100
+method	spigot.CheckRegistry.attach	150
+method	spigot.CheckRegistry.attachVia	125
+method	spigot.ClientBlockChanges.placed	125
+method	spigot.ConfigMigrations.run	100
+method	spigot.Diagnostics.onCommand	150
+method	spigot.EspShield.rewrite	125
+method	spigot.FishBaitService.tryBait	100
+method	spigot.InboundBridge.handleReceive	425
+method	spigot.InfoCommand.show	100
+method	spigot.ModernInboundBridge.handleReceive	150
+method	spigot.ModernOutboundBridge.handleSend	225
+method	spigot.OutboundBridge.handleSend	375
+method	spigot.PerfCommand.perf	75
+method	spigot.ProbeCommand.probe	75
+method	spigot.ProfileCommand.lines	100
+method	spigot.ReportService.write	75
+method	spigot.ServerSettings.read	75
+method	spigot.Setbacks.askedSetback	75
+method	spigot.StaffTabs.complete	100
+method	spigot.TraceCommand.startTrace	125
+method	spigot.UploadService.scan	75
+method	spigot.UploadService.upload	75
+method	spigot.menu.CheckMenu.onClick	75
+method	spigot.menu.CheckPages.clickCheck	75
+method	spigot.menu.SettingsPages.clickSettings	150
+method	spigot.menu.SettingsPages.renderSettings	150
