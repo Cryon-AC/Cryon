@@ -36,8 +36,9 @@ Reach, Hitbox and Misplace only flagged. Requires more testing with real 1.9+ cl
 
 - **Vanilla clients, decompiled** (Mojang's own jars, `piston-data.mojang.com`, Vineflower): 1.9.4, 1.10.2, 1.11,
   1.11.2, 1.12, 1.12.1, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.1, 1.16.2, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.1,
-  1.20.2, 1.20.4, 1.21.1, 1.21.4, 1.21.5, 1.21.8, 1.21.9, 1.21.10, 1.21.11, 26.1, 26.3, 26.4. Classes were found by their constants (the move threshold in `LocalPlayer`, the
-  sine scale in `Mth`, NBT keys in `Entity`), so obfuscated names did not matter. 26.1 ships unobfuscated.
+  1.20.2, 1.20.4, 1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.9, 1.21.10, 1.21.11, 26.1, 26.2, 26.3, 26.4,
+  26.4.1. Classes were found by their constants (the move threshold in `LocalPlayer`, the sine scale in `Mth`, NBT keys
+  in `Entity`), so obfuscated names did not matter. 26.1 ships unobfuscated.
 - **Paper 1.21.4** (`fill.papermc.io`, Mojang names): `Player`, `Entity`, `LivingEntity`, `ProjectileUtil`, `Mth`.
 - **ViaVersion** source (GPL-3.0): what reaches a 1.8 server (below).
 - **GrimAC** (GPL-3.0): its list of per-version eye heights and the 0.03/0.0002 movement threshold, checked against

@@ -213,12 +213,20 @@ order wrong: it read the key before it sent the slot, and sent a dig's START wit
 
 1. between the ticks: the answers to the server's packets, teleports and rotations included, and window clicks;
 2. `handleKeybinds`: slot, swap, drop, attacks, uses, digs;
-3. `LocalPlayer.tick`: `PLAYER_INPUT` if a key changed, the sneak and sprint actions, then the movement packet;
+3. `LocalPlayer.tick` (from 26.3 `sendChanges`, after every entity's tick): the sneak action (up to 1.21.5), `PLAYER_INPUT`
+   if a key changed, the sprint action, then the movement packet;
 4. `CLIENT_TICK_END`.
+
+Read in the decompiled 1.21.3, 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3 and 26.4.1 clients:
+`Minecraft.tick`, `runTick` (the server's packets are handled before the frame's ticks, from 1.21.9 by `PacketProcessor`)
+and every class that writes a packet.
 
 **F** counts the movement packets of 3: `sendPosition` sends at most one. Not counted, because the server side cannot tell
 them from another: a packet with a rotation while a teleport or rotation waits for its answer or was answered in that
-tick, a position-and-look packet at the last position (ViaVersion's for a use), and everything while riding.
+tick, a position-and-look packet at the last position (ViaVersion's for a use), and everything while riding (a sprint
+action and the vehicle's move follow the rider's packet). Known: up to 26.2 a client also sends one position-and-look
+packet when a modern server teleports the vehicle it has just removed under the player (`removedPlayerVehicleId`); one
+failure alone confirms nothing.
 
 **G** judges the key packet. `lastSentInput` keeps it from repeating the same keys, but for the first one of a new player
 (join, respawn). Up to 1.21.5 `sendShiftKeyState` sends the sneak action of the same key in the same tick, so what the
