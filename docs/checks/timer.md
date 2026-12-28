@@ -586,12 +586,14 @@ its packets, at most ten ticks, and only if a chunk or a new world was written s
 
 On **1.7** all that a tick does can take that time, so no answer counts for the frame it came in (`TurnedFrames`). The
 timer read its clock before the first of the frame's ticks, so it had come at least as far as the tick before that one
-proved. Which tick was the first shows in the view: the mouse is read once a frame, after its ticks. A view that turned
-since the last tick proves that the frame of that one is over; it began after the turn before, and at most ten ticks
-ago. Without a turn the frame may be any with the last tick in it, and may still have ticks to run: up to 450 ms less is
-proven. So a fast timer is caught as fast as on 1.8.9 but for one tick more, and one whose player never moves the mouse
-after about 0.5 s of extra ticks. The first way (a frame lasts for as long as its ticks come faster than the timer lets
-them after a pause of 75 ms) did not know a tick of 40-60 ms, which makes no pause.
+proved. Which tick was the first shows in the view: the mouse turns it once a frame, after its ticks (1.7.10's
+`Entity.setAngles` has one caller, `EntityRenderer.updateCameraAndRender`). Only a teleport, a new world and mounting a
+horse (`EntityHorse.mount`) turn it within a tick; those are no turn here. A view that turned since the last tick proves
+that the frame of that one is over; it began after the turn before, and at most ten ticks ago. Without a turn the frame
+may be any with the last tick in it, and may still have ticks to run: up to 450 ms less is proven. So a fast timer is
+caught as fast as on 1.8.9 but for one tick more, and one whose player never moves the mouse after about 0.5 s of extra
+ticks. The first way (a frame lasts for as long as its ticks come faster than the timer lets them after a pause of 75
+ms) did not know a tick of 40-60 ms, which makes no pause.
 
 **TimerB.** Ticks that take over 50 ms make a frame of ten ticks last over 0.5 s, and vanilla loses what else was due
 (up to 1.12.1 everything after a frame of over 1 s, and the timer dips). The first tick of the next frame showed the

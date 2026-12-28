@@ -56,4 +56,15 @@ class TurnedFramesTest {
         player.clientFlying(tick, true, 8.5D, 64.0D, 8.5D, true, 90F, 0F, false);
         assertEquals(50L * 11 - 450L, tick(90F));
     }
+
+    /** {@code EntityHorse.mount} gives the player the horse's look, in the tick of the click. */
+    @Test
+    void aHorseIsNoTurn() {
+        for (int i = 0; i < 12; i++) {
+            tick(0F);
+        }
+        frames.clicksEntity();
+        assertEquals(50L * 11 - 450L, tick(90F));
+        assertEquals(50L * 3, tick(91F), "the mouse again: the frame of ten ticks at most is over");
+    }
 }

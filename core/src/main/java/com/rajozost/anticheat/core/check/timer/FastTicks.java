@@ -80,6 +80,13 @@ final class FastTicks {
         frameBegins(clock, answer, Protocols.handlesPacketsAsTheyCome(protocol) ? catchUp : 0L);
     }
 
+    /** A right click on an entity before the tick's flying packet. */
+    void clicksEntity() {
+        if (turned != null) {
+            turned.clicksEntity();
+        }
+    }
+
     private void frameBegins(long clock, long answer, long work) {
         frame = answer;
         frameTicks = 0;

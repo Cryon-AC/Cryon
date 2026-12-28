@@ -22,7 +22,9 @@ final class TurnedFrames {
     private int sinceTurn = TICKS;
     private float yaw;
     private float pitch;
-    private long teleports;
+    /** Teleports and new worlds that set the view, and whether a click may have. */
+    private long set;
+    private boolean clicked;
 
     TurnedFrames() {
         Arrays.fill(clocks, UNKNOWN);
@@ -46,13 +48,19 @@ final class TurnedFrames {
         return least;
     }
 
-    /** Whether the player turned the view: a teleport turns it within a tick. */
+    /** A right click on an entity: a horse turns the view of who mounts it to its own, in that tick. */
+    void clicksEntity() {
+        clicked = true;
+    }
+
+    /** Whether the mouse turned the view: a teleport, a new world and a horse turn it within a tick. */
     private boolean turned(PlayerContext player) {
-        boolean turned = (player.self().yaw() != yaw || player.self().pitch() != pitch)
-                && player.teleportAnswers() == teleports;
+        long sets = player.teleportAnswers() + player.respawns();
+        boolean turned = (player.self().yaw() != yaw || player.self().pitch() != pitch) && sets == set && !clicked;
         yaw = player.self().yaw();
         pitch = player.self().pitch();
-        teleports = player.teleportAnswers();
+        set = sets;
+        clicked = false;
         return turned;
     }
 }
