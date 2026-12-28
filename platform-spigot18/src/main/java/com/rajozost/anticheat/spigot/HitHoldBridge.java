@@ -59,9 +59,11 @@ final class HitHoldBridge implements PacketListener {
             }
             return;
         }
-        PacketTypeCommon type = event.getPacketType();
-        if (hold.holding() && isFlying(type)
-                && session.context().attacksSettledThrough() >= hold.lastAttackSerial()) {
+        if (checks.watch().on()) {
+            watch(event, session, hold, serial, validator);
+            return;
+        }
+        if (tickOver(event, session, hold)) {
             // The tick is over and every held attack has its verdict. The flying packet itself follows them.
             hold.release(channel, validator, false);
             return;
@@ -81,6 +83,30 @@ final class HitHoldBridge implements PacketListener {
         if (hold.full()) {
             // No flying packet in time: a client that never ends its tick. Attacks without a verdict are dropped.
             hold.release(channel, validator, true);
+        }
+    }
+
+    /** The flying packet that ends the tick of every held attack, so that each has its verdict. */
+    private static boolean tickOver(PacketReceiveEvent event, Session session, HitHold hold) {
+        return hold.holding() && isFlying(event.getPacketType())
+                && session.context().attacksSettledThrough() >= hold.lastAttackSerial();
+    }
+
+    /** Watch-only mode: every packet goes on as it comes; the attacks are noted, and the refused ones counted. */
+    private void watch(PacketReceiveEvent event, Session session, HitHold hold, long serial, HitValidator validator) {
+        if (hold.holdsPackets()) {
+            // Turned on in the middle of this tick.
+            hold.release(event.getUser().getChannel(), null, false);
+        }
+        int refused = 0;
+        if (tickOver(event, session, hold)) {
+            refused = hold.judge(validator, false);
+        } else if (serial >= 0 && !event.isCancelled()) {
+            hold.add(null, serial);
+            refused = hold.full() ? hold.judge(validator, true) : 0;
+        }
+        for (; refused > 0; refused--) {
+            checks.watch().allows(WatchOnly.Act.HIT, session);
         }
     }
 

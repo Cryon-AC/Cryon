@@ -124,7 +124,7 @@ tasks.register<Test>("oracleTest") {
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-report.md").get().asFile.absolutePath)
     systemProperty("oracle.pistonReport", layout.buildDirectory.file("oracle/piston-oracle-report.md").get().asFile.absolutePath)
     systemProperty("oracle.jars", "$liveCache/oracle")
-    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug", "oracle.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    listOf("oracle.modernJava", "oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug", "oracle.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
     extensions.configure<JacocoTaskExtension> { isEnabled = false }

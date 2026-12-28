@@ -57,6 +57,29 @@ final class HitHold {
         }
     }
 
+    /** Whether packets wait here, and not only the numbers of attacks that went on ({@link #judge}). */
+    boolean holdsPackets() {
+        for (int i = 0; i < count; i++) {
+            if (buffers[i] != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Watch-only mode, where attacks are not held but only noted (a null buffer): the verdicts of those noted, as
+     * {@link #release} would have acted on them. Returns how many it would have dropped.
+     */
+    int judge(HitValidator validator, boolean closed) {
+        int refused = 0;
+        for (int i = 0; i < count; i++) {
+            refused += refuses(validator, serials[i], i + 1, closed) ? 1 : 0;
+        }
+        count = 0;
+        return refused;
+    }
+
     /**
      * Sends every held packet on to the server in order, through the handlers after PacketEvents' decoder (so no
      * listener sees them twice), except attacks {@code validator} refuses. An attack without a verdict passes, unless
@@ -69,33 +92,35 @@ final class HitHold {
         for (int i = 0; i < count; i++) {
             Object buffer = buffers[i];
             buffers[i] = null;
-            long serial = serials[i];
-            boolean drop = !open;
-            if (!drop && serial != NOT_ATTACK) {
-                int verdict = validator == null ? HitValidator.UNKNOWN : validator.verdictFor(serial);
-                if (++seenAttacks > MAX_ATTACKS || (closed && verdict == HitValidator.UNKNOWN)) {
-                    refusedOverflow++;
-                    drop = true;
-                } else if (verdict == HitValidator.REACH) {
-                    refusedReach++;
-                    drop = true;
-                } else if (verdict == HitValidator.HITBOX) {
-                    refusedHitbox++;
-                    drop = true;
-                } else if (verdict == HitValidator.BACKTRACK || verdict == HitValidator.STALLED) {
-                    refusedBacktrack++;
-                    drop = true;
-                } else {
-                    passed++;
-                }
+            if (buffer == null) {
+                continue; // noted in watch-only mode, which was turned off in the middle of this tick: it went on already
             }
-            if (drop) {
+            long serial = serials[i];
+            if (!open || serial != NOT_ATTACK && refuses(validator, serial, ++seenAttacks, closed)) {
                 ByteBufHelper.release(buffer);
             } else {
                 ChannelHelper.fireChannelReadInContext(channel, PacketEvents.DECODER_NAME, buffer);
             }
         }
         count = 0;
+    }
+
+    /** The verdict of the {@code nth} attack of the span, counted: true if it never reaches the server. */
+    private boolean refuses(HitValidator validator, long serial, int nth, boolean closed) {
+        int verdict = validator == null ? HitValidator.UNKNOWN : validator.verdictFor(serial);
+        if (nth > MAX_ATTACKS || (closed && verdict == HitValidator.UNKNOWN)) {
+            refusedOverflow++;
+        } else if (verdict == HitValidator.REACH) {
+            refusedReach++;
+        } else if (verdict == HitValidator.HITBOX) {
+            refusedHitbox++;
+        } else if (verdict == HitValidator.BACKTRACK || verdict == HitValidator.STALLED) {
+            refusedBacktrack++;
+        } else {
+            passed++;
+            return false;
+        }
+        return true;
     }
 
     /** Main thread: a hit refused as the server applied it, through a wall ({@code aim}: along the look, WallC). */

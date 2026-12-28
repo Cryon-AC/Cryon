@@ -28,6 +28,11 @@
 # Measured results and known false positives: docs/checks/ on GitHub.
 # Preset: `/cryon preset ClaudeConfig` writes the strictest settings the corpus allows (docs/checks/claudeconfig.md).
 
+# Watch only: try Cryon on a server without any risk. true: it flags, alerts and logs as always, and does nothing to any
+# player: no setbacks, refused hits, dropped or changed packets, probes, traps, anti-ESP, kicks or bans, whatever the
+# settings below say. /cryon watch shows what it would have done, /cryon watch on|off turns it on and off.
+watch-only: false
+
 checks: {}
 
 client:
