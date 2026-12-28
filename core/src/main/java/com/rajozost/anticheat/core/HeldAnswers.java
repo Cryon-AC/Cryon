@@ -15,6 +15,8 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 final class HeldAnswers {
 
     private static final long TICK_NANOS = 50_000_000L;
+    /** Frames and jitter alone make a tick come later than the soonest one by up to about half of this. */
+    private static final long FULL_UPLOAD_NANOS = 100_000_000L;
 
     private final LatencyTracker latency;
     private final ProxyLeg leg;
@@ -163,7 +165,8 @@ final class HeldAnswers {
      */
     private boolean uploadFull(long behind, long window) {
         long late = socket.ticksLateNanos();
-        return late >= behind - window && late <= behind + TICK_NANOS && !holdRate.doubtful();
+        return late >= FULL_UPLOAD_NANOS && late >= behind - window && late <= behind + TICK_NANOS
+                && !holdRate.doubtful();
     }
 
     /**
