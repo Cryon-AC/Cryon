@@ -61,6 +61,10 @@ public final class ModernMovementSimulation {
         FAST_FALL,
         /** Turns the sprint off for 1-3 ticks every 1.5-3.5 s with the forward key down (NoStop): PredictionA. */
         NO_STOP,
+        /** Sprints with the forward key alone, without the sprint key (AutoSprint): PredictionA, where keys are reported. */
+        AUTO_SPRINT,
+        /** Walks to the other side than its keys for half a second (Target strafe): PredictionA, where keys are reported. */
+        WRONG_KEYS,
         /** Walks at full speed while it uses an item, with {@link #itemUse} (NoSlow): PredictionA. */
         NO_SLOW,
         /** Attacks while it uses an item, with {@link #clicks} (KillAura): KillAuraE. */
@@ -207,9 +211,18 @@ public final class ModernMovementSimulation {
     public long jumpResets;
     /** With {@link #jumpResetChance}: the module calls the jump itself, without the jump key. */
     public boolean jumpResetCalls;
-    /** A 1.21.2+ client's keys reach the server ({@code PLAYER_INPUT}); false: ViaVersion runs on the proxy. */
+    /**
+     * A 1.21.2+ client's keys and the ends of its ticks reach the server ({@code PLAYER_INPUT}, {@code
+     * CLIENT_TICK_END}); false: ViaVersion runs on the proxy.
+     */
     public boolean keysReported = true;
     private int sentKeys;
+    private final SprintTap tap;
+    /** Sprints a double tap of the forward key started ({@link #keysReported}). */
+    public long tapSprints;
+    /** Never holds the sprint key and lets go of the forward key for a tick now and then: it double taps. */
+    public boolean doubleTaps;
+    private int strafeIn = 20;
     /** Pushes the cheat cut, transaction answers it held. */
     public long cuts;
     public long txHeld;
@@ -323,6 +336,7 @@ public final class ModernMovementSimulation {
         this.sr = new Random(seed * 32_452_843L + protocol);
         this.via = via;
         this.arena = new Arena(seed, features);
+        this.tap = new SprintTap(protocol);
     }
 
     /**
@@ -594,6 +608,9 @@ public final class ModernMovementSimulation {
                 jump = true;
                 sprintKey = true;
             }
+            boolean lettingGo = doubleTaps && or.nextInt(12) == 0;
+            forward = lettingGo ? 0 : forward;
+            sprintKey &= !doubleTaps;
             // The attack comes before the tick: what slows it is the sprint of the tick before.
             boolean hits = fights && ticks % 10 == 0 && !prevSprint;
             if (auraTurn > 0.0D) {
@@ -641,9 +658,12 @@ public final class ModernMovementSimulation {
             }
             boolean wall = client.collidedHorizontally;
             boolean canStart = !sprint && impulse >= 0.8F && fed && !item;
-            if (canStart && sprintKey) {
+            boolean tapped = reportsKeys() && tap.tick(canStart, client.onGround, prevSneak, item, sprintKey, forward,
+                    impulse);
+            if (canStart && (sprintKey || tapped)) {
                 sprint = true;
                 fast = true;
+                tapSprints += sprintKey ? 0 : 1;
             }
             if (sprint) {
                 boolean stop;
@@ -683,6 +703,13 @@ public final class ModernMovementSimulation {
                     if (slow && forward > 0 && fed && !item && !wall && !sprint && sprintKey) {
                         cheatTicks++;
                         sprint = true;
+                    }
+                    break;
+                case AUTO_SPRINT:
+                    if (canStart && !sprint && !sprintKey && !wall) {
+                        cheatTicks++;
+                        sprint = true;
+                        fast = true;
                     }
                     break;
                 case NO_STOP:
@@ -732,6 +759,12 @@ public final class ModernMovementSimulation {
             }
             double yBefore = client.y;
             int keys = keys(forward, strafe, jump && !(resetNow && jumpResetCalls && !keptJump), sneak, sprintKey);
+            int heldStrafe = strafe;
+            if (cheat == Cheat.WRONG_KEYS && --strafeIn <= 10) {
+                strafe = strafe > 0 ? -1 : 1;
+                strafeIn = strafeIn == 0 ? 30 + cr.nextInt(40) : strafeIn;
+                cheatTicks++;
+            }
             client.tick(w, forward, strafe, jump, item);
             client.endPose(w);
             if (resetNow) {
@@ -755,7 +788,8 @@ public final class ModernMovementSimulation {
             }
             minorLast = client.collidedHorizontally
                     && minor(yaw, strafe, forward, client.x - bx, client.z - bz);
-            if (moveFix) {
+            strafe = heldStrafe;
+            if (moveFix || lettingGo) {
                 forward = keptForward;
                 strafe = keptStrafe;
             }
@@ -834,6 +868,9 @@ public final class ModernMovementSimulation {
             packets++;
             lastArrival = at;
             sink.clientFlying(at, pos, client.x, client.y, client.z, look, yaw, pitch, ground);
+            if (reportsKeys()) {
+                sink.clientTickDone(at);
+            }
         }
     }
 
