@@ -30,8 +30,12 @@ class ClientOracleTest {
     /** Of a scene's ticks the engine may leave this part unjudged, and where the server puts blocks into the player. */
     private static final double UNCERTAIN = 0.05D;
     private static final double UNCERTAIN_PLACED = 0.15D;
-    /** And PredictionA has to judge this part of them. */
+    /**
+     * And PredictionA has to judge this part of them. A client before 1.21.2 does not say when a tick ends: one that moves
+     * slowly along walls may have run another in between, from which it would have met them elsewhere.
+     */
     private static final double JUDGED = 0.75D;
+    private static final double JUDGED_WITHOUT_ENDS = 0.5D;
 
     private static final Path WORK = Paths.get(System.getProperty("oracle.work", "build/oracle/client"));
     private static final Map<String, String> ROWS = new TreeMap<>();
@@ -87,6 +91,12 @@ class ClientOracleTest {
         int uncertain;
         long sent;
         long judged;
+        /** {@link #JUDGED}. */
+        private final double least;
+
+        Played(ClientRelease release) {
+            least = release.id().startsWith("1.20.") || release.id().equals("1.21.1") ? JUDGED_WITHOUT_ENDS : JUDGED;
+        }
 
         /** {@link ClientOracle#RESULT}: the engine's moves against the client's. */
         void engine(List<String> lines, int at) {
@@ -109,7 +119,7 @@ class ClientOracleTest {
             long seen = Long.parseLong(r[5]);
             sent += played;
             judged += seen;
-            if (!r[7].equals("{}") || seen < JUDGED * played) {
+            if (!r[7].equals("{}") || seen < least * played) {
                 wrong(lines, at);
             }
         }
@@ -123,7 +133,7 @@ class ClientOracleTest {
     }
 
     private static void judge(ClientRelease release, List<String> lines) {
-        Played p = new Played();
+        Played p = new Played(release);
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
             if (line.startsWith(ClientOracle.MISSED)) {

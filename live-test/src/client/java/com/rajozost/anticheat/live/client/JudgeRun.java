@@ -70,11 +70,8 @@ final class JudgeRun {
     /** Its hits neither slow it nor stop its sprint. */
     boolean keepsSprint;
 
-    /**
-     * Those the client told of: one before 1.21.2 sends nothing for a tick in which it stands still. Where it has
-     * {@link Company}, only that no rule fails counts: a tick that somebody may have touched is not judged.
-     */
-    long ticks;
+    /** Without {@link Company}: a tick that somebody may have touched is not judged, so there only a failure counts. */
+    int ticks;
     long judged;
     final Map<String, Integer> flags = new TreeMap<>();
     final List<String> examples = new ArrayList<>();
@@ -104,8 +101,6 @@ final class JudgeRun {
         PredictionChecks checks = new PredictionChecks(() -> config, this::flagged);
         player = new PlayerContext(new UUID(client.protocol, seed), "client");
         player.addListeners(checks);
-        long[] told = new long[1];
-        player.addTickListener((p, nanos) -> told[0]++);
         wire = new Wire(player, client.protocol);
         wire.alwaysGround = alwaysGround;
         wire.alwaysSneaks = alwaysSneaks;
@@ -153,7 +148,7 @@ final class JudgeRun {
             checks.drain(world, begin + TICK - 1L);
         }
         if (company == null) {
-            ticks += told[0];
+            ticks += length;
             judged += checks.judged();
         }
         deliver(Long.MAX_VALUE);
