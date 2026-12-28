@@ -16,7 +16,7 @@ timer-drip-5.0-to-slow-200ms.actrace	cheat	TimerA=2312 TimerB=45
 timer-drip-mixed-pulses.actrace	cheat	TimerA=479 TimerB=39
 timer-vape-slow-to-10.actrace	cheat	TimerA=1037 TimerB=164
 killaura-vape-wall.actrace	cheat	HitboxA=33 KillAuraI=5
-killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=30 HitboxA=250 KillAuraI=5 WallE=9
+killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=30 AutoClickerH=3 HitboxA=250 KillAuraI=5 WallE=9
 killaura-vape-2targets.actrace	cheat	AutoClickerA=31 HitboxA=94
 killaura-vape-lowangle-180ms.actrace	cheat	AutoClickerH=1 HitboxA=268 HitboxB=2 KillAuraI=4
 killaura-vape-lowangle-16ms.actrace	cheat	HitboxA=132 HitboxB=17 KillAuraI=2
