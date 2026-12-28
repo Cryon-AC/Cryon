@@ -1302,6 +1302,10 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+        if (motionX == 0.0F && motionY == 0.0F && motionZ == 0.0F) {
+            // The server writes one to everyone within 64 blocks; whom the blast did not reach adds nothing.
+            return;
+        }
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
         serverMotions++;
@@ -1855,6 +1859,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
      */
     public long pendingTeleportMotions() {
         return teleports.pendingMotions();
+    }
+
+    /** Own velocities ({@link #serverMotions}) written before the newest S08 not answered yet, or -1. */
+    public long newestTeleportMotions() {
+        return teleports.newestMotions();
     }
 
     /** Teleports given up without an answer matched to them: where the client went, and when, is not known. */

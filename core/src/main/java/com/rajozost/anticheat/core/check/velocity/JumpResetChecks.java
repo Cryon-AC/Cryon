@@ -159,9 +159,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
 
     @Override
     public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-        if (x != 0.0D || y != 0.0D || z != 0.0D) {
-            hideJumps(player);
-        }
+        hideJumps(player);
     }
 
     private void hideJumps(PlayerContext player) {

@@ -15,7 +15,7 @@ final class VelocityQueue {
     private final PredictionState state;
     private final TickQueue ring;
 
-    static final int MAX_VELOCITIES = 16;
+    static final int MAX_VELOCITIES = 32;
     final long[] sentTick = new long[MAX_VELOCITIES];
     private final long[] sentSeq = new long[MAX_VELOCITIES];
     /**
@@ -28,6 +28,8 @@ final class VelocityQueue {
     final double[] sentY = new double[MAX_VELOCITIES];
     final double[] sentZ = new double[MAX_VELOCITIES];
     final boolean[] sentAdds = new boolean[MAX_VELOCITIES];
+    /** Several written in one go as one ({@link #fold}): their motion once the client has all of them. */
+    private final boolean[] sentFolded = new boolean[MAX_VELOCITIES];
     /** Push order of each velocity ({@link #pushed} at its push), to void those a teleport cleared. */
     final long[] sentSerial = new long[MAX_VELOCITIES];
     int sentHead;
@@ -39,6 +41,7 @@ final class VelocityQueue {
     final double[] y = new double[MAX_VELOCITIES];
     final double[] z = new double[MAX_VELOCITIES];
     final boolean[] adds = new boolean[MAX_VELOCITIES];
+    private final boolean[] folded = new boolean[MAX_VELOCITIES];
     final long[] serial = new long[MAX_VELOCITIES];
     /** {@link #sentTick} of each pending velocity: when the client gets it ({@link TargetRun#project}). */
     final long[] tick = new long[MAX_VELOCITIES];
@@ -64,10 +67,11 @@ final class VelocityQueue {
     int optional;
     /** The tick's velocity choices: 1 (none) + the candidates offered ({@code Tick.vel*}, {@code Tick.alt*}). */
     private int choices = 1;
-    /** More distinct prefixes than the tick could try ({@link ClientTick#MAX_VELOCITY_ALTS}). */
+    /** More distinct prefixes than the tick could try ({@link ClientTick#MAX_VELOCITY_ALTS}), or unknown ones. */
     private boolean untried;
-    /** Choosing none drops the pending velocities through this index (owed ones taken earlier, pushes of nothing). */
-    private int noneThrough = -1;
+    /** The transactions before the first and last velocity there was no room for ({@link #lose}); -1 none. */
+    private long lostFrom = -1L;
+    private long lostTo = -1L;
     /** Per candidate (1 the newest, from 2 the alternatives): the first and last prefix that leaves its motion. */
     private final int[] choiceLo = new int[ClientTick.MAX_VELOCITY_ALTS + 2];
     private final int[] choiceHi = new int[ClientTick.MAX_VELOCITY_ALTS + 2];
@@ -116,39 +120,85 @@ final class VelocityQueue {
         long seq = l.sentSequence();
         long sent = l.lastSentNanos();
         long arrive = sent != Long.MIN_VALUE && player.serverMotionNanos() - sent < SAME_FRAME_NANOS ? seq : seq + 1L;
-        push(seq, arrive, player.serverMotionNanos(), x, y, z, adds);
+        synchronized (ring.lock) {
+            // An S08 between two: the client's answer clears only the one before it.
+            boolean apart = player.newestTeleportMotions() == player.serverMotions() - 1L;
+            if (sentSize >= MAX_VELOCITIES / 2 && !apart && fold(seq, x, y, z, adds)) {
+                return;
+            }
+            push(seq, arrive, player.serverMotionNanos(), x, y, z, adds);
+        }
+    }
+
+    /**
+     * A salvo of explosions, all written between the same two transactions: with half the room gone, one more is added
+     * to the last one. The client has all of them once it answered the later transaction; a tick that may have got only
+     * some of them is followed, not judged. False if the last one was written earlier.
+     */
+    private boolean fold(long seq, double x, double y, double z, boolean adds) {
+        int i = (sentHead + sentSize - 1) % MAX_VELOCITIES;
+        if (sentTick[i] != ring.written || sentSeq[i] != seq) {
+            return false;
+        }
+        sentX[i] = adds ? sentX[i] + x : x;
+        sentY[i] = adds ? sentY[i] + y : y;
+        sentZ[i] = adds ? sentZ[i] + z : z;
+        sentAdds[i] &= adds;
+        sentFolded[i] = true;
+        pushed++;
+        return true;
+    }
+
+    /** No room for a velocity written after transaction {@code seq}: until the client had it, no tick is judged. */
+    private void lose(long seq) {
+        lostFrom = lostFrom < 0L ? seq : Math.min(lostFrom, seq);
+        lostTo = Math.max(lostTo, seq);
+    }
+
+    /** A velocity that is lost may be in the motion of the tick (the last one that may have got it, too). */
+    private boolean lost(long acked) {
+        if (lostFrom < 0L || acked < lostFrom) {
+            return false;
+        }
+        if (acked > lostTo) {
+            lostFrom = -1L;
+            lostTo = -1L;
+        }
+        return true;
     }
 
     private void push(long seq, long arrive, long nanos, double x, double y, double z, boolean adds) {
-        synchronized (ring.lock) {
-            if (sentSize == MAX_VELOCITIES) {
-                sentHead = (sentHead + 1) % MAX_VELOCITIES;
-                sentSize--;
-            }
-            int i = (sentHead + sentSize) % MAX_VELOCITIES;
-            sentTick[i] = ring.written;
-            sentSeq[i] = seq;
-            sentArrive[i] = arrive;
-            sentNanos[i] = nanos;
-            sentX[i] = x;
-            sentY[i] = y;
-            sentZ[i] = z;
-            sentAdds[i] = adds;
-            sentSerial[i] = pushed++;
-            sentSize++;
+        if (sentSize == MAX_VELOCITIES) {
+            lose(sentSeq[sentHead]);
+            sentHead = (sentHead + 1) % MAX_VELOCITIES;
+            sentSize--;
         }
+        int i = (sentHead + sentSize) % MAX_VELOCITIES;
+        sentTick[i] = ring.written;
+        sentSeq[i] = seq;
+        sentArrive[i] = arrive;
+        sentNanos[i] = nanos;
+        sentX[i] = x;
+        sentY[i] = y;
+        sentZ[i] = z;
+        sentAdds[i] = adds;
+        sentFolded[i] = false;
+        sentSerial[i] = pushed++;
+        sentSize++;
     }
 
     /** The velocities sent before the tick's flying packet arrived are the client's to take from now on. */
     void receive() {
         while (sentSize > 0 && sentTick[sentHead] <= ring.read) {
             if (size == MAX_VELOCITIES) {
+                lose(seq[0]);
                 System.arraycopy(seq, 1, seq, 0, size - 1);
                 System.arraycopy(arrive, 1, arrive, 0, size - 1);
                 System.arraycopy(x, 1, x, 0, size - 1);
                 System.arraycopy(y, 1, y, 0, size - 1);
                 System.arraycopy(z, 1, z, 0, size - 1);
                 System.arraycopy(adds, 1, adds, 0, size - 1);
+                System.arraycopy(folded, 1, folded, 0, size - 1);
                 System.arraycopy(serial, 1, serial, 0, size - 1);
                 System.arraycopy(tick, 1, tick, 0, size - 1);
                 System.arraycopy(nanos, 1, nanos, 0, size - 1);
@@ -161,6 +211,7 @@ final class VelocityQueue {
             y[size] = sentY[sentHead];
             z[size] = sentZ[sentHead];
             adds[size] = sentAdds[sentHead];
+            folded[size] = sentFolded[sentHead];
             serial[size] = sentSerial[sentHead];
             tick[size] = sentTick[sentHead];
             nanos[size] = sentNanos[sentHead];
@@ -210,6 +261,7 @@ final class VelocityQueue {
             y[keep] = cy ? 0.0D : y[k];
             z[keep] = cz ? 0.0D : z[k];
             adds[keep] = adds[k];
+            folded[keep] = folded[k];
             this.serial[keep] = serial;
             tick[keep] = tick[k];
             nanos[keep] = nanos[k];
@@ -249,15 +301,15 @@ final class VelocityQueue {
         this.eligible = eligible;
         this.forced = forced;
         choices = 1;
-        untried = false;
-        noneThrough = forced;
+        untried = lost(acked);
+        t.noJudge |= untried;
         if (eligible < 0) {
             return;
         }
         // Nothing owed beyond what an earlier tick may have taken already (it ended alike with and without).
         boolean none = forced < optional;
         int from = Math.max(forced, 0);
-        boolean overflow = false;
+        boolean overflow = partly();
         int count = 0;
         // Those at the head an earlier tick may have taken are in its motion then: an explosion after them adds its
         // push alone. Every number of them left out, down to none.
@@ -283,12 +335,6 @@ final class VelocityQueue {
                 cZ[b] = z;
             }
             for (int b = eligible; b >= Math.max(from, skip); b--) {
-                if (cAdds[b] && cX[b] == 0.0D && cY[b] == 0.0D && cZ[b] == 0.0D) {
-                    // Explosions that push nothing: the same as none.
-                    none = true;
-                    noneThrough = Math.max(noneThrough, b);
-                    continue;
-                }
                 int same = -1;
                 for (int c = 0; c < count && same < 0; c++) {
                     boolean a = c == 0 ? t.velocityAdds : t.altAdds[c - 1];
@@ -337,6 +383,19 @@ final class VelocityQueue {
             t.noJudge = true;
             untried = true;
         }
+    }
+
+    /**
+     * The tick, or one before it, may have got only some of the velocities added together in an entry ({@link #fold}),
+     * and no knockback that certainly came after them replaced their motion.
+     */
+    private boolean partly() {
+        boolean partly = false;
+        for (int b = 0; b <= eligible; b++) {
+            partly &= adds[b] || b > forced;
+            partly |= folded[b] && (b > forced || b < optional);
+        }
+        return partly;
     }
 
     /**
@@ -404,8 +463,8 @@ final class VelocityQueue {
                 if ((mask & 1 << v) == 0) {
                     continue;
                 }
-                through = Math.min(through, v == 0 ? noneThrough : choiceLo[v]);
-                optional = Math.max(optional, v == 0 ? noneThrough : choiceHi[v]);
+                through = Math.min(through, v == 0 ? forced : choiceLo[v]);
+                optional = Math.max(optional, v == 0 ? forced : choiceHi[v]);
             }
             if (optional < 0) {
                 through = -1;
@@ -443,6 +502,7 @@ final class VelocityQueue {
         System.arraycopy(y, n, y, 0, size - n);
         System.arraycopy(z, n, z, 0, size - n);
         System.arraycopy(adds, n, adds, 0, size - n);
+        System.arraycopy(folded, n, folded, 0, size - n);
         System.arraycopy(serial, n, serial, 0, size - n);
         System.arraycopy(tick, n, tick, 0, size - n);
         System.arraycopy(nanos, n, nanos, 0, size - n);

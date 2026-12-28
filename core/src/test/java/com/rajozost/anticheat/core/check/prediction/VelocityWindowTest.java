@@ -216,6 +216,27 @@ class VelocityWindowTest {
         };
     }
 
+    /**
+     * {@code n} explosions in each of {@code ticks} server ticks after a knockback in the first (a cannon's salvo, a
+     * chain of TNT). A blast that is {@code far} pushes nothing: the server writes those to everyone within 64 blocks.
+     */
+    static Script salvo(int n, int ticks, boolean far) {
+        return (t, i) -> {
+            int phase = i % 80 - 40;
+            if (phase < 0 || phase >= ticks) {
+                return;
+            }
+            Random r = new Random(i * 31L + n);
+            if (phase == 0) {
+                t.velocity(0.4D, 0.36D, 0.1D);
+            }
+            float s = far ? 0.0F : 0.1F;
+            for (int k = 0; k < n; k++) {
+                t.explosion(s * (r.nextFloat() - 0.5F), s * r.nextFloat(), s * (r.nextFloat() - 0.5F));
+            }
+        };
+    }
+
     static VelocityWindowTest play(int delay, int jitter, boolean antiKb, long seed, Script script) {
         VelocityWindowTest t = new VelocityWindowTest();
         t.jitterRandom = new Random(seed * 31L + 7L);
@@ -277,6 +298,43 @@ class VelocityWindowTest {
                 for (int j = 0; j <= 2; j++) {
                     VelocityWindowTest t = play(d, j, false, 7000 + n * 100 + d * 7 + j, crowd(n));
                     assertEquals(0, t.failures.size(), n + " at once, delay " + d + " jitter " + j + ": " + t.failures);
+                }
+            }
+        }
+    }
+
+    /**
+     * Until 2026-12-28 the queue held 16 and forgot the oldest: a player hit while a cannon fired somewhere near failed,
+     * and so did one pushed by more than 16 blasts at once.
+     */
+    @Test
+    void legitPassesASalvo() {
+        for (int n : new int[]{8, 17, 40}) {
+            for (int ticks = 1; ticks <= 4; ticks += 3) {
+                for (int d = 0; d <= 6; d += 2) {
+                    for (int j = 0; j <= 2; j++) {
+                        long seed = 9000 + n * 100 + ticks * 50 + d * 7 + j;
+                        String what = n + " a tick for " + ticks + ", delay " + d + " jitter " + j;
+                        VelocityWindowTest near = play(d, j, false, seed, salvo(n, ticks, false));
+                        assertEquals(0, near.failures.size(), what + ": " + near.failures);
+                        VelocityWindowTest far = play(d, j, false, seed, salvo(n, ticks, true));
+                        assertEquals(0, far.failures.size(), "far, " + what + ": " + far.failures);
+                        assertTrue(far.checks.judged() > 1190, "far, " + what + " judged " + far.checks.judged());
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void ignoredKnockbackInASalvoFails() {
+        for (int n : new int[]{8, 17, 40}) {
+            for (int d = 0; d <= 6; d++) {
+                for (int far = 0; far <= 1; far++) {
+                    VelocityWindowTest t = play(d, 0, true, 9500 + n * 10 + d, salvo(n, 1, far == 1));
+                    // 15 salvos.
+                    assertTrue(t.windowFailures >= 15, n + (far == 1 ? " far" : " near") + " blasts, delay " + d
+                            + " window failures " + t.windowFailures);
                 }
             }
         }

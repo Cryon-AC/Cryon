@@ -27,6 +27,7 @@ class VelocityHitChecksTest {
         final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
         final List<Violation> raised = new ArrayList<>();
         final VelocityHitChecks checks = new VelocityHitChecks(CheckConfig::defaults, raised::add);
+        long ticks;
         long t = 10;
         short tx = -10;
 
@@ -41,6 +42,7 @@ class VelocityHitChecksTest {
         }
 
         void tick(boolean knockback, boolean click) {
+            t = ++ticks * 50_000_000L;
             if (knockback) {
                 ctx.serverTransaction(t++, 0, tx, false);
                 ctx.serverEntityVelocity(t++, 1, 3000, 3600, 1000);
@@ -185,7 +187,7 @@ class VelocityHitChecksTest {
     @Test
     void baselineIsNeverZero() {
         for (int knockbacks = 1; knockbacks <= VelocityHitChecks.WINDOW; knockbacks++) {
-            double p = VelocityHitChecks.baseline(0, knockbacks);
+            double p = VelocityHitChecks.baseline(0, knockbacks * VelocityHitChecks.BASE_TICKS);
             assertTrue(p > 0.0D && p < 1.0D, knockbacks + ": " + p);
             assertTrue(Double.isFinite(Chance.log10Binomial(knockbacks, knockbacks, p)), knockbacks + ": " + p);
         }
@@ -195,7 +197,7 @@ class VelocityHitChecksTest {
         for (int hits = 16; hits <= ticks / 2; hits += 16) {
             double raw = (double) hits / ticks;
             double before = raw + 2.0D * Math.sqrt(raw * (1.0D - raw) / (ticks * 0.5D));
-            double p = VelocityHitChecks.baseline(hits, VelocityHitChecks.WINDOW);
+            double p = VelocityHitChecks.baseline(hits, ticks);
             assertEquals(before, p, 0.01D, hits + " hits");
         }
     }
