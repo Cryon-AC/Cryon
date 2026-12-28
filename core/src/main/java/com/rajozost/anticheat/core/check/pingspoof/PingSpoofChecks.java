@@ -44,6 +44,8 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
     /** 1.19.4+: a keep-alive that looks ignored but may come with the next tick (-1: none), its count. */
     private long ignoredSeq = -1L;
     private long ignoredLater;
+    /** The last own transaction written before the newest keep-alive that counted as ignored, or -1. */
+    private long counted = -1L;
 
     public PingSpoofChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.PINGSPOOF_A, CheckType.PINGSPOOF_B, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D,
@@ -59,12 +61,13 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
     public void onKeepAliveAck(PlayerContext player, long rttNanos, long nanos) {
         LatencyTracker latency = player.latency();
         long before = latency.keepAlives().lastSequence();
-        if (before >= ignoredSeq) {
+        if (before == ignoredSeq) {
             ignoredSeq = -1L;
         }
         gap.onKeepAlive(latency, rttNanos, nanos);
         kernelPing.onKeepAlive(rttNanos, nanos);
-        if (before <= 0 || latency.hasOverflowed()) {
+        // One that counted when it was overdue does not count again when it comes at last.
+        if (before <= 0 || before <= counted || latency.hasOverflowed()) {
             return;
         }
         long ahead = latency.ackedSequence() - before;
@@ -97,12 +100,13 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
             ignoredSeq = before;
             ignoredLater = later;
         } else {
-            ignored(player, later);
+            ignored(player, before, later);
         }
     }
 
-    private void ignored(PlayerContext player, long later) {
+    private void ignored(PlayerContext player, long before, long later) {
         if (!player.latency().hasOverflowed()) {
+            counted = before;
             order.failWeighted(player, 2.0D, FULL_WEIGHT_AT, "keep-alive not answered, " + later
                     + " later transactions were");
         }
@@ -121,8 +125,8 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
     public void onClientTick(PlayerContext player, long nanos) {
         ackedAtTick = player.latency().ackedSequence();
         if (ignoredSeq >= 0L) {
+            ignored(player, ignoredSeq, ignoredLater);
             ignoredSeq = -1L;
-            ignored(player, ignoredLater);
         }
         gap.onTick(nanos);
     }

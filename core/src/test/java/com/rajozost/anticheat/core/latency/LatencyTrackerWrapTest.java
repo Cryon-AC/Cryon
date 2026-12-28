@@ -91,9 +91,11 @@ class LatencyTrackerWrapTest {
             tracker.keepAlives().onSent(id, now += TICK);
         }
         assertEquals(TICK, tracker.keepAlives().onAnswer(Long.MIN_VALUE, now - 2 * TICK));
-        assertEquals(0L, tracker.keepAlives().onAnswer(Long.MAX_VALUE, now), "skipping ahead drops the older ones");
+        assertEquals(0L, tracker.keepAlives().onAnswer(Long.MAX_VALUE, now), "ahead of older ones");
         assertTrue(tracker.keepAlives().idsReliable());
-        assertTrue(tracker.keepAlives().onAnswer(-1L, now) < 0, "already passed: unknown");
+        assertEquals(TICK * 2, tracker.keepAlives().onAnswer(-1L, now), "passed over, but sent");
+        assertTrue(tracker.keepAlives().onAnswer(-1L, now) < 0, "answered twice: unknown");
+        assertTrue(tracker.keepAlives().onAnswer(Long.MAX_VALUE, now) < 0, "answered twice: unknown");
 
         // Far more unanswered keep-alives than the ring holds: the oldest are forgotten, ids are no longer trusted.
         for (int i = 0; i < 10_000; i++) {
@@ -102,5 +104,10 @@ class LatencyTrackerWrapTest {
         assertFalse(tracker.keepAlives().idsReliable());
         assertTrue(tracker.keepAlives().onAnswer(0L, now) < 0, "the oldest was dropped");
         assertEquals(TICK, tracker.keepAlives().onAnswer(9_999L, now + TICK));
+        for (int i = 9_936; i < 9_999; i++) {
+            assertFalse(tracker.keepAlives().idsReliable(), "the forgotten ones may still come before " + i);
+            assertTrue(tracker.keepAlives().onAnswer(i, now + TICK) > 0);
+        }
+        assertTrue(tracker.keepAlives().idsReliable(), "all that were sent after the forgotten ones are answered");
     }
 }
