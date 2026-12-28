@@ -396,7 +396,9 @@ reach the checks ("Idle packets"); the most ticks that can have run before a pac
 `TickSpans.skippedBeforeTick()` (at most 20, the position refresh). A tick no input explains from
 the last state is tried again from the end of every idle run (one input held for 1 to `ghosts` ticks, the last tick's
 or this tick's sneak, sprint and item, no jump), each tick within the threshold with the last sent on-ground; a run
-stops at a fixed point. After a tie (inputs that ended alike and left different states) the runs start from each of
+stops at a fixed point. A client that crouches where it
+stands and then sets off is slowed in its first step already (1.14+, `IdleKeysTest`; until 2026-12-28 that tick was flagged,
+0.0114 off). After a tie (inputs that ended alike and left different states) the runs start from each of
 the states kept (from #263; before, a tick after a tie was not tried after skipped ticks). The client sends its sneak and sprint changes in skipped ticks too: two or more since the last
 flying packet mean a skipped tick may have run with the other state, which the runs then try (from #230); the tick
 after a run takes the run's sprint as the one before it (the air speed reads it up to 1.18.1). On a ladder or vine the

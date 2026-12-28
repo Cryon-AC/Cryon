@@ -72,6 +72,11 @@ public final class LegacyBlocks implements PredictionWorld {
     }
 
     @Override
+    public int serverState(int x, int y, int z) {
+        return map(world.serverState(x, y, z));
+    }
+
+    @Override
     public boolean legacy() {
         return true;
     }
@@ -94,6 +99,11 @@ public final class LegacyBlocks implements PredictionWorld {
     @Override
     public boolean columnLoaded(int x, int z) {
         return world.columnLoaded(x, z);
+    }
+
+    @Override
+    public boolean columnInFlight(int x, int z) {
+        return world.columnInFlight(x, z);
     }
 
     @Override

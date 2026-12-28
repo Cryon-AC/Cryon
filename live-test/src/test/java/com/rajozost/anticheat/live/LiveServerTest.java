@@ -409,7 +409,7 @@ class LiveServerTest {
         return w;
     }
 
-    private static String chestItems() {
+    static String chestItems() {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 27; i++) {
             if (i > 0) {
