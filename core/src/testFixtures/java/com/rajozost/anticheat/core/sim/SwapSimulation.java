@@ -59,7 +59,16 @@ public final class SwapSimulation {
         public boolean still;
         /** The server's plugin sets the sword's slot after every hit with the weapon. */
         public boolean serverSlot;
+        /**
+         * MaceKill: a fall made up right before each hit with the weapon, as so many status packets (the server allows a
+         * longer move for each), a position {@link #FALL} up and the old one again; {@code -1}: none.
+         */
+        public int fakeFall = -1;
+        /** The module ends a tick after each packet of the made-up fall, as if it had been one (1.21.2+). */
+        public boolean fakeTickEnds;
     }
+
+    private static final double FALL = 22D;
 
     private static final double TICK = 50D;
     private static final double MS = 1_000_000D;
@@ -279,16 +288,39 @@ public final class SwapSimulation {
         boolean hasLook = yaw != sentYaw;
         if (hasPos || hasLook || keyed()) {
             float py = yaw;
-            double z = cfg.still ? 0.5D : 0.5D + 0.2D * Math.abs(tick % 40L - 20L);
+            double z = z(tick);
             up(() -> {
                 sink.clientFlying(nanos(), hasPos, 0.5D, 64D, z, hasLook, py, 0F, true);
-                if (keyed()) {
-                    sink.clientTickEnd(nanos());
-                }
+                tickDone();
             });
         }
         sinceMoved = hasPos ? 0 : sinceMoved;
         sentYaw = yaw;
+    }
+
+    private double z(long tick) {
+        return cfg.still ? 0.5D : 0.5D + 0.2D * Math.abs(tick % 40L - 20L);
+    }
+
+    private void tickDone() {
+        if (keyed()) {
+            sink.clientTickDone(nanos());
+        }
+    }
+
+    /** {@link Config#fakeFall}: all in one tick, between the slot and the attack. */
+    private void fall() {
+        double z = z(tick - 1L);
+        for (int i = 0; i < cfg.fakeFall + 2; i++) {
+            boolean hasPos = i >= cfg.fakeFall;
+            double y = i == cfg.fakeFall ? 64D + FALL : 64D;
+            up(() -> {
+                sink.clientFlying(nanos(), hasPos, 0.5D, y, z, false, 0F, 0F, false);
+                if (cfg.fakeTickEnds) {
+                    tickDone();
+                }
+            });
+        }
     }
 
     private void syncSlot() {
@@ -329,6 +361,9 @@ public final class SwapSimulation {
         if (hit) {
             syncSlot();
             weaponHits += slot == cfg.weapon ? 1 : 0;
+            if (cfg.fakeFall >= 0 && slot == cfg.weapon) {
+                fall();
+            }
             if (cfg.serverSlot && slot == cfg.weapon) {
                 at(now + late(), () -> {
                     sink.serverHeldItemChange(nanos(), cfg.sword);

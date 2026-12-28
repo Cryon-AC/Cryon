@@ -23,8 +23,8 @@ final class ReplayBlocks implements PredictionWorld {
     /** As {@code OwnBlocks}: drains after which no tick of then is read again, and drains without a read. */
     private static final int KEEP = 10;
     private static final int IDLE = 40;
-    /** Ticks after a click in which its block shows in the trace. */
-    private static final int PLACED = 4;
+    /** Ticks after a click in which its block shows in the trace; a server that catches up runs a few at once. */
+    private static final int PLACED = 6;
     private static final int[][] FACES = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
 
     private final BlockScript script;
@@ -42,8 +42,11 @@ final class ReplayBlocks implements PredictionWorld {
     private long tickNanos;
     private long tickSequence;
 
-    /** Blocks the client clicked or dug since the last tick, {@code x, y, z}: the server answers them in this one. */
-    private int[] asked = new int[48];
+    /**
+     * Blocks the client clicked or dug since the last tick, {@code x, y, z, state}: the server answers them in this one.
+     * The state is what the trace shows a few ticks later, when a busy server got to the click only then, or 0.
+     */
+    private int[] asked = new int[64];
     private int askedSize;
 
     private long acked;
@@ -106,7 +109,7 @@ final class ReplayBlocks implements PredictionWorld {
                     || BreakSpeed.mayBreakAtOnce(blockId, itemId, efficiency, 0, ClientChecks.PROTOCOL_1_8);
             blocks.dug(x, y, z, finished, atOnce, player.latency().ackedSequence(), at);
             if (atOnce) {
-                ask(x, y, z);
+                ask(x, y, z, 0);
             }
         }
 
@@ -133,18 +136,17 @@ final class ReplayBlocks implements PredictionWorld {
             int nz = z + FACES[face][2];
             // A trace does not say what the client held: the block that came of it, or of the click before with the same
             // slot (the server refused this one), or else nothing that places one.
-            int placed = script.becomes(x, y, z, tick, PLACED);
-            if (placed == 0) {
-                placed = script.becomes(nx, ny, nz, tick, PLACED);
-            }
+            int here = script.becomes(x, y, z, tick, PLACED);
+            int next = script.becomes(nx, ny, nz, tick, PLACED);
+            int placed = here == 0 ? next : here;
             if (placed == 0) {
                 placed = held;
             }
             held = placed;
             blocks.clicked(x, y, z, face, cursorY / 16.0F, item(placed >>> 4), placed & 15,
                     player.self().sneaking(), player.latency().ackedSequence(), at);
-            ask(x, y, z);
-            ask(nx, ny, nz);
+            ask(x, y, z, here);
+            ask(nx, ny, nz, next);
         }
 
         @Override
@@ -187,13 +189,14 @@ final class ReplayBlocks implements PredictionWorld {
         }
     }
 
-    private void ask(int x, int y, int z) {
-        if (askedSize + 3 > asked.length) {
+    private void ask(int x, int y, int z, int becomes) {
+        if (askedSize + 4 > asked.length) {
             asked = Arrays.copyOf(asked, 2 * asked.length);
         }
         asked[askedSize++] = x;
         asked[askedSize++] = y;
         asked[askedSize++] = z;
+        asked[askedSize++] = becomes;
     }
 
     /** Before the drains of a server tick, whose transaction is written: true if there was one since the last call. */
@@ -240,8 +243,8 @@ final class ReplayBlocks implements PredictionWorld {
             blocks.packet(tickNanos);
             blocks.sent(changed[i], changed[i + 1], changed[i + 2], changed[i + 3], tickSequence);
         }
-        for (int i = 0; i < askedSize; i += 3) {
-            int state = server.state(asked[i], asked[i + 1], asked[i + 2]);
+        for (int i = 0; i < askedSize; i += 4) {
+            int state = asked[i + 3] != 0 ? asked[i + 3] : server.state(asked[i], asked[i + 1], asked[i + 2]);
             for (int j = 0; j < changed.length; j += BlockScript.STRIDE) {
                 if (changed[j] == asked[i] && changed[j + 1] == asked[i + 1] && changed[j + 2] == asked[i + 2]) {
                     state = changed[j + 3];

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.replay;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import com.rajozost.anticheat.core.self.InputKeys;
@@ -156,6 +157,31 @@ class ReplayRecorderTest {
         assertEquals(0, replayed.keys().inputPackets(), "the keyframe is no packet");
         assertTrue(replayed.viaSettingsReported());
         assertEquals(settings, replayed.viaSettings());
+    }
+
+    /** Sneak and sprint are sent only when they change: a capture starts with the ones the client has. */
+    @Test
+    void captureStartsWithTheSneakAndSprintHeld() throws Exception {
+        for (int started : new int[]{ConnectionEvents.ACTION_START_SNEAKING, ConnectionEvents.ACTION_START_SPRINTING}) {
+            UUID uuid = UUID.randomUUID();
+            PlayerContext live = new PlayerContext(uuid, "live");
+            List<ReplayRecorder.Capture> out = new ArrayList<>();
+            ReplayRecorder recorder = new ReplayRecorder(live, out::add, SECOND, SECOND, 3600 * SECOND, 1 << 16);
+            ConnectionEventsTee sink = new ConnectionEventsTee(recorder, live);
+            sink.clientEntityAction(0L, started);
+            for (long t = SECOND / 2; t <= 10 * SECOND; t += SECOND / 20) {
+                sink.clientFlying(t, true, 0.5D, 64.0D, 0.5D, true, 0F, 0F, true);
+                if (t == 8 * SECOND) {
+                    assertTrue(recorder.trigger(t, "TimerA"));
+                }
+            }
+            assertEquals(1, out.size());
+            PlayerContext replayed = new PlayerContext(uuid, "replayed");
+            new TraceReader(new ByteArrayInputStream(out.get(0).trace)).replay(replayed);
+            boolean sprints = started == ConnectionEvents.ACTION_START_SPRINTING;
+            assertEquals(sprints, replayed.self().sprinting());
+            assertEquals(!sprints, replayed.self().sneaking());
+        }
     }
 
     @Test
