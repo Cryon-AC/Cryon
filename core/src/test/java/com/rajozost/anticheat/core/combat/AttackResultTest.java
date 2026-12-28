@@ -24,7 +24,7 @@ class AttackResultTest {
             }
             f.setAccessible(true);
             value++;
-            if (f.getType().getName().endsWith("$Distances")) {
+            if (f.getType().getSimpleName().equals("Distances")) {
                 for (Field d : f.getType().getDeclaredFields()) {
                     if (Modifier.isStatic(d.getModifiers())) {
                         continue;
@@ -44,6 +44,9 @@ class AttackResultTest {
                 f.setByte(from, (byte) value);
             } else if (f.getType() == boolean.class) {
                 f.setBoolean(from, true);
+            } else if (f.getName().equals("returns")) {
+                from.returns = new double[3 * (value + 1)]; // returnCount, the next field, counts in threes
+                java.util.Arrays.fill(from.returns, value);
             } else if (f.getType() == double[].class) {
                 java.util.Arrays.fill((double[]) f.get(from), value);
             } else {
@@ -60,7 +63,7 @@ class AttackResultTest {
             f.setAccessible(true);
             if (f.getType() == double[].class) {
                 assertArrayEquals((double[]) f.get(from), (double[]) f.get(to), f.getName());
-            } else if (f.getType().getName().endsWith("$Distances")) {
+            } else if (f.getType().getSimpleName().equals("Distances")) {
                 for (Field d : f.getType().getDeclaredFields()) {
                     if (Modifier.isStatic(d.getModifiers())) {
                         continue;

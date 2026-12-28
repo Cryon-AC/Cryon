@@ -84,8 +84,10 @@ class RepeatedTargetTest {
         // Judged on its own in the next tick, with the same position and look: the same answer apart from the tick.
         Map<String, Object> next = new LinkedHashMap<>(results.get(4));
         Map<String, Object> first = new LinkedHashMap<>(results.get(0));
-        next.remove("clientTick");
-        first.remove("clientTick");
+        for (String ofTheTick : new String[] {"clientTick", "tickNanos"}) {
+            next.remove(ofTheTick);
+            first.remove(ofTheTick);
+        }
         assertEquals(first, next);
     }
 }

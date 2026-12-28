@@ -29,6 +29,28 @@ C16 tick, the mouse starts in the middle, and a human needs 150 ms+ to see and h
 **Buffer.** A failure adds 1, a slower first click subtracts 1. Threshold 2.5: the third fast opening in a row is
 confirmed. A click pressed right before the screen appeared lands once.
 
+## RefillC: far slots as fast as near ones (2026-12-28)
+
+A refill that opens the inventory, waits like a hand and takes a potion every 50-300 ms passes A and B. RefillC judges
+the way from slot to slot of the three rows above the hotbar exactly as [ChestStealerD](cheststealer.md) does in a chest
+(`SlotPace`, the same limits and the same evidence, kept apart from the chests'): only shift-clicks, and clicks that move
+nothing speak for a hand. Class `RefillPaceChecks`. Not judged: creative, and clients from 1.17 on, whose clicks do not
+carry the stack.
+
+**Results** (`LootSimulation` with `refill`: 3-8 potions at a time). Refills until the confirmed flag, median of 30:
+
+| Delay | full of potions, in order | full, any order | 60 % potions, in order | 60 %, any order |
+|---|---|---|---|---|
+| 50-100 ms | 70 | 37 | 37 | 42 |
+| 150-200 ms | 74 | 41 | 40 | 40 |
+| 200-250 ms | 67 | 60 | 54 | 64 |
+| 250-300 ms | 71 | 138 | 79 | 147 |
+
+Hands (16,800 players of 150 refills): 8, 10 and 12 bits a second in four orders, a beat of 200 ms, frames that hang,
+sweeps with 7-25 clicks a second, drags: 0 flags, the highest evidence 5.8 of the 13.8 a report needs. Tests:
+`RefillPaceTest`; simulator `sim-refill-slow`, `sim-legit-refill-fast`. Alerts and `violations.log` only. Requires more
+testing.
+
 ## 1.9+ clients (2026-12-22)
 
 1.9-1.11.2 send `C16` before the own inventory as 1.8.9 does and are judged by A and B alike. 1.12+ send none (1.12.2's

@@ -108,12 +108,12 @@ abstract class PvpPlayer implements ModernClient.Script {
     }
 
     @Override
-    public float yaw(int tick) {
+    public float yaw(int tick, float now) {
         return yaw;
     }
 
     @Override
-    public float pitch(int tick) {
+    public float pitch(int tick, float now) {
         float sent = pitch;
         if (cameraYaw == cameraYaw) {
             yaw = cameraYaw;

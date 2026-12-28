@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.HitPointResult;
 import com.rajozost.anticheat.core.combat.PickLooks;
 import com.rajozost.anticheat.core.movement.MotionView;
+import com.rajozost.anticheat.core.sight.BlockView;
 
 import java.util.function.Supplier;
 
@@ -92,6 +93,14 @@ public final class CombatChecks extends CheckFamily implements AttackListener, P
         }
     }
 
+    /** {@link #drain(MotionView)} on a modern server, whose clients' blocks are known for each of their ticks. */
+    public void drain(BlockView blocks) {
+        SwimHits hits = swimHits;
+        if (hits != null) {
+            hits.answer(blocks);
+        }
+    }
+
     /** Judges the hits {@link #drain} has answered, in order. */
     private void judgeAnswered(PlayerContext player) {
         SwimHits hits = swimHits;
@@ -122,8 +131,7 @@ public final class CombatChecks extends CheckFamily implements AttackListener, P
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
         judgeAnswered(player);
-        // A modern server's blocks are not looked up (yet): a hit there is judged with the swimming eye at once.
-        if (a.swimEye && !a.spectatorPossible && player.modernSelf() == null) {
+        if (a.swimEye && !a.spectatorPossible && player.blocksKnown() && !a.lying) {
             SwimHits hits = swimHits;
             if (hits == null) {
                 swimHits = hits = new SwimHits();

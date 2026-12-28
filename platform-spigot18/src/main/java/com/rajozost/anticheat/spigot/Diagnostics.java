@@ -34,6 +34,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private final ProfileCommand profile;
     private final SessionProfiles profiles;
     private final ReplayCommand replay;
+    private final PlaybackCommand playback;
     private final RecordingService recordings;
     private final PerfCommand perf;
     private final MarginsCommand margins;
@@ -45,7 +46,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private final WatchCommand watch;
 
     Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir,
-                ReplayService replays, RecordingService recordings, MarginService marginService) {
+                ReplayService replays, PlaybackService watching, RecordingService recordings,
+                MarginService marginService) {
         this.plugin = plugin;
         this.sessions = sessions;
         this.checks = checks;
@@ -61,6 +63,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.profile = new ProfileCommand(checks, sessions);
         this.profiles = new SessionProfiles(checks);
         this.replay = new ReplayCommand(plugin, checks, replays, traceDir);
+        this.playback = new PlaybackCommand(watching);
         this.recordings = recordings;
         this.perf = new PerfCommand(plugin);
         this.margins = new MarginsCommand(marginService);
@@ -172,6 +175,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "view":
                 replay.view(sender, args);
                 return true;
+            case "play":
+                playback.play(sender, args);
+                return true;
             case "test":
                 replay.test(sender, args);
                 return true;
@@ -215,39 +221,44 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 telemetry.upload(sender, args);
                 return true;
             default:
-                break;
+                onPlayer(sender, args);
+                return true;
         }
+    }
+
+    /** {@code /cryon <command> <player>}: the commands about someone's connection. */
+    private void onPlayer(CommandSender sender, String[] args) {
         StaffCommands.Entry entry = StaffCommands.entry(args[0]);
         if (entry == null || args.length < 2) {
             showHelp(sender, args[0]);
-            return true;
+            return;
         }
         Player target = Bukkit.getPlayerExact(args[1]);
         Session session = target == null ? null : sessions.get(target.getUniqueId());
         if (session == null && target == null && args[0].equalsIgnoreCase("trace")) {
             traces.toggleArmed(sender, args[1]);
-            return true;
+            return;
         }
         if (session == null) {
             sender.sendMessage(ChatColor.RED + "No anti-cheat session for " + args[1]);
-            return true;
+            return;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "info":
                 info.show(sender, session, args.length > 2 && InfoCommand.verbose(args[2]));
-                return true;
+                return;
             case "debug":
                 debug.toggle(sender, session);
-                return true;
+                return;
             case "trace":
                 traces.toggleTrace(sender, session);
-                return true;
+                return;
             case "probe":
                 probes.probe(sender, target, session, args);
-                return true;
+                return;
             default:
                 showHelp(sender, null);
-                return true;
+                return;
         }
     }
 

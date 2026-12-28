@@ -45,12 +45,14 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private TraceCommand traces;
     private CheckMenu menu;
     private ReplayService replays;
+    private PlaybackService watching;
     private RecordingService recordings;
     private TcpQueueProbe tcpProbe;
     private StatusPingProbe statusProbe;
     private PacketListenerCommon statusListener;
     private VelocityProbe velocityProbe;
     private LastHitService lastHits;
+    private MineBaitService mineBaits;
     private MarginService margins;
     private TelemetryService telemetry;
     /** The engine for this server, and why there is none: then nothing is loaded and nothing starts. */
@@ -228,6 +230,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         velocityProbe.start();
         lastHits = new LastHitService(this, sessions, checks);
         lastHits.start();
+        mineBaits = new MineBaitService(this, sessions, checks);
+        mineBaits.start();
         tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();
         versions.logSetup();
@@ -251,10 +255,13 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getDataFolder().mkdirs();
         margins = new MarginService(this, sessions, checks, new File(getDataFolder(), "margins.properties"));
         margins.start();
-        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, recordings, margins);
+        watching = new PlaybackService(this, sessions, replays);
+        watching.start(mainTick);
+        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, watching, recordings,
+                margins);
         getServer().getPluginManager().registerEvents(diagnostics.watch(), this);
         diagnostics.net().setTcpProbe(tcpProbe);
-        diagnostics.probes().setDecoys(fishBaits, velocityProbe, lastHits);
+        diagnostics.probes().setDecoys(fishBaits, velocityProbe, lastHits, mineBaits);
         diagnostics.lastHit().setService(lastHits);
         diagnostics.net().setStatusProbe(statusProbe);
         // Telemetry (A3) counts every session from the first join; the uploader (A2) sends finished files to GitHub.
@@ -500,8 +507,15 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (mainTick != null) {
             mainTick.stop();
         }
+        if (watching != null) {
+            // First of what players see: it puts staff back where they were.
+            watching.stop();
+        }
         if (lastHits != null) {
             lastHits.stop();
+        }
+        if (mineBaits != null) {
+            mineBaits.stop();
         }
         if (walls != null) {
             walls.stop();

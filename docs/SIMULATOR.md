@@ -91,12 +91,13 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | `KillAuraSimulation` with `Profile.human` (a hand and clicks fitted to a legit corpus trace, `docs/HUMAN-MODEL.md`; opponents stand still) | Aim, KillAura, Reach, Hitbox, Misplace, AutoClicker | legit only: each of the 14 fitted hands with its trace's clicks (or another player's), 40/80/150 ms, 60-240 fps, 2-12 s fights; `NetworkSimulation.Clicker.HUMAN`: each of the 7 fitted clickers in 6-15 s fights (network scope) |
 | `KillAuraSimulation` with `SprintReset` / `hitSelectWait` (1.8.9 click, sprint and flying order, mouse-over; a 9-12 CPS hand; `reportSelfFlags`: the server's echo of the own flags, as live servers report it) | WTap, HitSelect | legit: hand W-tap (9 and 12 CPS), double-tap sprinter (exact toggle timer), blockhitting hand, two 30-minute stress hands (`resetRepeat`: a rhythm; `handDelays`: the most hit-locked and the most regular delay measured); sprint reset module (perfect, random hold with and without echo reports, fixed delay), HitSelect 10 ticks |
 | `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastBow, AutoFish, HorseJump, AutoBlock, AntiFireball, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports, fireballs hit back (40 and 150 ms; also as 1.12.2, 1.21.1, 1.21.4 and 1.21.11 clients, `Config.protocol`) and a blaze's; the player-automation modules below |
-| `LootSimulation` (a player who empties chests with shift-clicks: a mouse that moves by Fitts' law, clicks read per tick) | ChestStealer | legit: a fast hand, 12 clicks a second while sweeping over the rows; stealers that start like a hand |
+| `LootSimulation` (a player who empties chests, or refills the hotbar, with shift-clicks: a mouse that moves by Fitts' law, clicks read per tick) | ChestStealer, Refill | legit: a fast hand, 12 clicks a second while sweeping over the rows, a fast refill; stealers and a refill that start like a hand |
+| `ThrowSimulation` (a player who throws potions at the ground: a mouse read per frame in whole counts, looks in floats) | AutoPot | legit: turns of 80 ms down and back; a silent look held for three ticks |
 | `CrystalSimulation` (a 1.9-1.21.11 player on a modern server who places and hits end crystals: the client in frames, its keys and clicks per tick, the server's tick, explosions that drop frames, ping swings, an own proxy) | CrystalAura, AnchorAura, AutoClicker, BadPackets, FastPlace, KillAura, PacketOrder | legit by hand: in turn, spamming, use held down, following a swinging ping, waiting for each crystal; a crystal aura (also with random and long delays and on 1.12) and a crystal triggerbot |
 | `AnchorSimulation` (a 1.16-1.21.11 player on a modern server who places, charges and sets off respawn anchors) | as above | legit by hand: key and click in turn, and slot keys rolled under a burst of clicks; anchor auras |
 | `TotemSimulation` (a 1.11-26.4 player on a modern server whose totems pop: the client in frames, the swap key in ticks or on a screen, key repeats) | AutoTotem, AnchorAura, CrystalAura, PacketOrder | legit by hand: slot key and swap key once it sees the pop, the mouse on a totem in the open inventory, the swap key held or pressed all the time, totems taken from the hotbar; AutoTotem and AutoDoubleHand modules |
 | `BridgeSimulation` (a 1.8.9 client that bridges and towers over the void; `docs/REDTEAM.md`) | Scaffold, Tower, FastPlace, PacketOrder, Prediction, Sprint, GroundSpoof, Timer, NoSlow, Jump | 5 minutes each. legit: ninja, speed and telly bridges, a tower; scaffolds with silent rotations, a motion tower; places ahead of the player (`expand`) or into air (`airPlace`), FastPlace (`clickDelay`). With `scans` the trace names the boxes the platform read, as a click on air needs |
-| `MiningSimulation` (a 1.8.9 client that digs the inside of a closed stone room: `PlayerControllerMP`'s START, FINISH and ABORT, the 5-tick pause, blocks that come back) | Nuker, Interact, FastBreak, AutoTool, BadPackets, PacketOrder | legit: by hand at 40 and 150 ms; Nuker that names a fixed face, packet mine with instant rebreak |
+| `MiningSimulation` (a 1.8.9 client that digs the inside of a closed stone room: `PlayerControllerMP`'s START, FINISH and ABORT, the 5-tick pause, blocks that come back) | Nuker, AutoMine, Interact, FastBreak, AutoTool, BadPackets, PacketOrder | legit: by hand at 40 and 150 ms; Nuker that names a fixed face, packet mine with instant rebreak |
 | `MovementSimulation` (1.8.9 movement over a world the trace holds every cell of; `docs/checks/prediction.md`) | the walk: NoSlow, Timer; the duel: KnockbackDelay, Timer | legit: a walk and a duel (a hit every 14-25 ticks), 5 minutes each; two timers on the knockback |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
@@ -197,15 +198,17 @@ fishing with baits.
 
 | Pattern | Module (defaults) | Caught by (violations, 3-10 min, 40 ms line) |
 |---|---|---|
-| `autopot` | AutoPot: below 15 health every 500 ms, switch, one tick at pitch 90 (server-side), throw and switch back after that tick's flying packet | AutoPotB 70, PacketOrderC 70, BadPacketsK 68, AutoPotC 4 |
+| `autopot` | AutoPot: below 15 health every 500 ms, switch, one tick at pitch 90 (server-side), throw and switch back after that tick's flying packet | AutoPotB 70, PacketOrderC 70, BadPacketsK 68, AutoPotD 18, AutoPotC 4 |
 | `autopot-spread` | AutoPot over three ticks with a visible look down, in the first tick the health is low | AutoPotC 3 (the reflex share, over the long-term profile) |
 | `autosoup` | AutoSoup: switch, eat, drop the bowl, switch back in one tick | PacketOrderC 75, PacketOrderD 75, AutoPotC 4 |
-| `refill-no-open` | Refill/AutoArmor/InvManager without opening the inventory, a shift-click every 100 ms | RefillA 12 |
+| `refill-no-open` | Refill/AutoArmor/InvManager without opening the inventory, a shift-click every 100 ms | RefillA 12, RefillC 1 |
 | `refill-simulated` | the same with "simulate inventory": open, click and close in one tick | RefillB 69 |
 | `cheststealer` | ChestStealer: the first click in the first tick the window is seen, then one every 150-200 ms | ChestStealerA 35 |
 | `cheststealer-instant` | ChestStealer with delay 0: every item in the first tick | ChestStealerA 43, ChestStealerB 38, ChestStealerC 6 |
 | `cheststealer-slow` | ChestStealer that starts like a hand, then a slot every 150-200 ms, in order | ChestStealerD 28 |
 | `cheststealer-slow-shuffled` | the same every 200-250 ms, in any order | ChestStealerD 13 |
+| `refill-slow` | Refill that opens the inventory, starts like a hand, then a potion every 150-200 ms | RefillC 17 |
+| `autopot-held` | AutoPot whose silent look down lasts three ticks | AutoPotD 51 |
 | `fastuse-instant`, `-ncp` | FastUse Instant (35 flying packets and the release in the use tick), NCP (20 after 14 ticks) | TimerA 450 / 235, BadPacketsE 26 / 12 |
 | `fastuse-timer` | FastUse with the game timer at 1.22x while eating | TimerA 64 |
 | `regen-100`, `-10` | Regen: 100 / 10 extra flying packets per tick while health is below 18 | TimerA, BadPacketsE |
@@ -308,8 +311,10 @@ least three now; the other four (AimB, FastBowA, StepA, StepB) are gone (`docs/c
 | `hitselect-first-hit`, `-150ms` | no click until the opponent's hit, 10 minutes | HitSelectB 9 / 9 |
 | `blink-block` | holds its packets while it blocks | BlockHitA 22, BlinkD/F |
 | `aura-three-targets-200ms` | switch aura over three players, a hit every 4 ticks | KillAuraM 280 |
-| `nuker-face-down`, `-up` | Nuker that names the bottom or the top of every block | InteractE 449 / 506 |
+| `nuker-face-down`, `-up` | Nuker that names the bottom or the top of every block | InteractE 449 / 506, AutoMineB 420 |
 | `packetmine-rebreak` | a FINISH at the hole every 10 ticks | NukerB 521, BadPacketsX 597 |
+| `automine-scanner`, `-rounded` | mining bot with vanilla's timing and faces that turns to the nearest block's exact middle, or to it in whole mouse steps; with AutoMineA's baits | AutoMineA 3 / 5, AutoMineB 419 / 173 |
+| `automine-route` | macro: the button held down, a quarter turn every 2-3 s | AutoMineC 116 |
 
 What a pattern cannot carry is a unit test: `MovementRulesTest` (the families that follow PredictionA's engine:
 KillAuraH, mini jumps, FastLadderA, PhaseD, each next to a legit control), and in the core's `ClientChecksTest`

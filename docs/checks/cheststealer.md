@@ -115,7 +115,7 @@ corner of the chest as for the slot beside. A hand does not: a way takes `log2(d
 and the hands measured so far move at a median of 6-10 bits a second (`docs/research/motor-coupling.md`, F4; aim only,
 without the click).
 
-**Rule.** Code: `ChestPace`. Only shift-clicks from one slot of a chest to another, less than a second apart, in client
+**Rule.** Code: `SlotPace` (RefillC uses it for the own inventory). Only shift-clicks from one slot of a chest to another, less than a second apart, in client
 ticks (or by the clock, when a frame that hung brought the ticks late). One pool of evidence (`Evidence`) with two kinds;
 the stronger one counts, less ln 2. A report needs ln 1,000,000, the next one ln 10 more; the second confirms.
 

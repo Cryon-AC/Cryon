@@ -88,7 +88,7 @@ class StaffCommandsTest {
 
     @Test
     void commandIntegrationDoesNotRequireLivePlayerLookup(@TempDir File directory) throws Exception {
-        Diagnostics d = new Diagnostics(null, new SessionRegistry(null), null, null, directory, null, null, null);
+        Diagnostics d = new Diagnostics(null, new SessionRegistry(null), null, null, directory, null, null, null, null);
         List<String> messages = new ArrayList<>();
         CommandSender allowed = sender(true, messages);
         assertEquals(Collections.emptyList(), d.onTabComplete(sender(false, messages), null, "ac", new String[]{""}));

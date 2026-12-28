@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.sight;
 
+import com.rajozost.anticheat.core.version.SwimPose;
+
 /** The blocks WallA may count as walls, provided by the platform. */
 public interface BlockView {
 
@@ -34,6 +36,14 @@ public interface BlockView {
      */
     default int type(int x, int y, int z, long ackedSequence) {
         return -1;
+    }
+
+    /**
+     * The lowest pose the client can have attacked in ({@link SwimPose}): one that had no room to stand, or that swam, has
+     * a lower eye than its packets say.
+     */
+    default int lowestPose(Stance s) {
+        return LowPose.lowest(this, s.x, s.y, s.z, s.maySwim, s.slack, s.ackedSequence);
     }
 
     /** True if proofs through this view may count {@link #rayShape}s as well as full cubes (WallD). */

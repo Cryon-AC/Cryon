@@ -117,8 +117,9 @@ public final class AttackResult {
      * highest eye height above it, the border around entity boxes and the look formula
      * ({@code LookVector.FORMULA_LEGACY} and on). {@code eyeLowUpright} is the lowest one without the swimming pose, and
      * {@code eyeLowest} the one of the lowest pose a client of the release can have without its packets telling (NaN up to
-     * 1.8.9): whether it could be in it depends on the blocks around it. For proofs about the same attack (WallA to
-     * WallE). Set with the rotations above.
+     * 1.8.9), {@code eyeHighest} the one a modern server's client has where it is stuck in a block: whether it could be in
+     * them depends on the blocks around it. For proofs about the same attack (WallA to WallE). Set with the rotations
+     * above.
      */
     public double eyeX;
     public double eyeY;
@@ -128,8 +129,23 @@ public final class AttackResult {
     public double eyeLowUpright;
     public double eyeLowest = Double.NaN;
     public double eyeHigh;
+    public double eyeHighest;
     public double pickBorder;
     public int lookFormula;
+    /** The most the client's box may be scaled by, and whether a modern server has it in a pose with the low eye. */
+    public double scale = 1.0D;
+    public boolean lying;
+    /** A modern server's client certainly aimed with {@link #curYaw} and {@link #curPitch} and nothing else. */
+    public boolean oneLook;
+    /** What the client had answered at the end of its last tick before the attack, and when that came. */
+    public long tickAcked;
+    public long tickNanos;
+    /**
+     * Feet its client may have put it back to since that tick, without a word in its packets ({@code
+     * ClientBlocks.returns}): three numbers each, {@link #returnCount} of them. The distances count them; null on 1.8.8.
+     */
+    public double[] returns;
+    public int returnCount;
     /** The client may have picked with an item's attack range ({@code AttackGeometry.itemPick}, 1.21.11+). */
     public boolean itemPick;
 
@@ -167,52 +183,6 @@ public final class AttackResult {
     /** Without the lower poses' eyes, and with only the crouching one's of a client without room to stand. */
     private final Distances upright = new Distances();
     private final Distances crouched = new Distances();
-
-    /** What the geometry measured from some of the eyes. */
-    private static final class Distances {
-        private double ray;
-        private double vanillaRay;
-        private double point;
-        private double expansion;
-        private double reachExpansion;
-        private double freshRay;
-        private double freshPoint;
-
-        /** The eyes measured so far; no fresh view yet. */
-        private void keep(AttackResult r) {
-            ray = r.minRayDistance;
-            vanillaRay = r.vanillaRayDistance;
-            point = r.minPointDistance;
-            expansion = r.requiredExpansion;
-            reachExpansion = r.reachExpansion;
-            fresh(Double.NaN, Double.NaN);
-        }
-
-        private void fresh(double ray, double point) {
-            freshRay = ray;
-            freshPoint = point;
-        }
-
-        private void restore(AttackResult r) {
-            r.minRayDistance = ray;
-            r.vanillaRayDistance = vanillaRay;
-            r.minPointDistance = point;
-            r.requiredExpansion = expansion;
-            r.reachExpansion = reachExpansion;
-            r.freshRayDistance = freshRay;
-            r.freshPointDistance = freshPoint;
-        }
-
-        private void copyFrom(Distances d) {
-            ray = d.ray;
-            vanillaRay = d.vanillaRay;
-            point = d.point;
-            expansion = d.expansion;
-            reachExpansion = d.reachExpansion;
-            freshRay = d.freshRay;
-            freshPoint = d.freshPoint;
-        }
-    }
 
     // Packet-order facts recorded when the attack arrived (set by PlayerContext, not by the geometry).
 
@@ -360,6 +330,24 @@ public final class AttackResult {
         (lowest == SwimPose.CROUCHED ? crouched : upright).restore(this);
     }
 
+    /**
+     * The same attack measured from another place the client may have stood at ({@link #returns}), in any pose: the
+     * nearest of both, on the fresh view too.
+     */
+    public void alsoFrom(AttackResult other) {
+        Distances all = new Distances();
+        all.keep(this);
+        all.fresh(freshRayDistance, freshPointDistance);
+        all.nearer(other);
+        all.restore(this);
+        upright.nearer(other);
+        crouched.nearer(other);
+        reachInterpretations |= other.reachInterpretations;
+        for (int i = 0; i < interpretationRayDistance.length; i++) {
+            interpretationRayDistance[i] = Math.min(interpretationRayDistance[i], other.interpretationRayDistance[i]);
+        }
+    }
+
     /** Takes every value of {@code a}: a listener that judges an attack later keeps a copy ({@link AttackListener}). */
     public void copyFrom(AttackResult a) {
         status = a.status;
@@ -387,18 +375,7 @@ public final class AttackResult {
         targetCandidates = a.targetCandidates;
         lowResolution = a.lowResolution;
         attackerPositionApproximate = a.attackerPositionApproximate;
-        eyeX = a.eyeX;
-        eyeY = a.eyeY;
-        eyeZ = a.eyeZ;
-        eyeSlack = a.eyeSlack;
-        eyeLow = a.eyeLow;
-        eyeLowUpright = a.eyeLowUpright;
-        maySwim = a.maySwim;
-        eyeLowest = a.eyeLowest;
-        eyeHigh = a.eyeHigh;
-        pickBorder = a.pickBorder;
-        lookFormula = a.lookFormula;
-        itemPick = a.itemPick;
+        copyEye(a);
         swimEye = a.swimEye;
         upright.copyFrom(a.upright);
         crouched.copyFrom(a.crouched);
@@ -416,6 +393,35 @@ public final class AttackResult {
         freshPointDistance = a.freshPointDistance;
         floorNanos = a.floorNanos;
         windowNanos = a.windowNanos;
+    }
+
+    /** Where it stood and how it picks. */
+    private void copyEye(AttackResult a) {
+        eyeX = a.eyeX;
+        eyeY = a.eyeY;
+        eyeZ = a.eyeZ;
+        eyeSlack = a.eyeSlack;
+        eyeLow = a.eyeLow;
+        eyeLowUpright = a.eyeLowUpright;
+        maySwim = a.maySwim;
+        eyeLowest = a.eyeLowest;
+        eyeHigh = a.eyeHigh;
+        eyeHighest = a.eyeHighest;
+        pickBorder = a.pickBorder;
+        lookFormula = a.lookFormula;
+        itemPick = a.itemPick;
+        scale = a.scale;
+        lying = a.lying;
+        oneLook = a.oneLook;
+        tickAcked = a.tickAcked;
+        tickNanos = a.tickNanos;
+        returnCount = a.returnCount;
+        if (returnCount > 0) {
+            if (returns == null) {
+                returns = new double[a.returns.length];
+            }
+            System.arraycopy(a.returns, 0, returns, 0, 3 * returnCount);
+        }
     }
 
     /** Back to an attack not yet evaluated: {@link Status#OK}, no geometry, no fresh view. */

@@ -344,7 +344,7 @@ public final class ClickPointChecks extends CheckFamily
      * server refused a block, and what stood there before collides with the player ({@link ClientBlocks#returns}).
      */
     private boolean fromBefore(PlayerContext player, int i, float yaw, float pitch, long nanos) {
-        int n = client == null ? 0 : client.returns(player.latency().ackedSequence(), nanos, back);
+        int n = client == null ? 0 : client.returns(Long.MIN_VALUE, player.latency().ackedSequence(), nanos, back);
         if (n == 0) {
             return false;
         }

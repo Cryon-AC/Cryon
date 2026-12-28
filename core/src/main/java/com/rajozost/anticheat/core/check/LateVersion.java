@@ -20,7 +20,7 @@ public final class LateVersion {
             "Client", "Crasher", "Timer", "Velocity",
             "Prediction", "GroundSpoof", "Jump", "Phase",
             "Wall", "Criticals", "AutoBlock", "BlockHit", "WTap", "HitSelect",
-            "Scaffold", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
+            "Scaffold", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker", "AutoMine",
             "BadPackets", "PacketOrder",
             "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastBow",
             "Backtrack", "FakeLag", "Blink", "TickBase", "PingSpoof", "KnockbackDelay", "KnockbackDisplace",

@@ -25,6 +25,7 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
@@ -168,9 +169,9 @@ final class CheckRegistry {
     }
 
     /** What {@link #attachModern} registers, for the server log. */
-    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, F, G, I and M, Aim,"
-            + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U, CrystalAuraA, AnchorAuraA,"
-            + " AutoTotemA, InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC";
+    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D, KillAuraA, F, G, I and"
+            + " M, Aim, AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U, CrystalAuraA,"
+            + " AnchorAuraA, AutoTotemA, InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -188,20 +189,27 @@ final class CheckRegistry {
             // C and U: clicks on an entity not sent to the client yet, or gone from its world. Any age of client.
             packets.addTargetListeners(session.context());
         }
+        // BlockService reads the blocks as the client saw them.
+        boolean blocks = session.blocks() != null && !session.startedLate();
+        if (blocks) {
+            session.context().readsBlocks(session.blocks().client());
+        }
         if (ModernOutboundBridge.tracksEntities(session.engine().protocol())
                 && session.protocol() >= Protocols.V1_20_5 && !session.startedLate()) {
             // Reach and Hitbox with the release's geometry, the server's own reach attribute and every player's pose and
             // scale, on positions as exact as the server sends them. Clients before 1.20.5 (ViaBackwards) know neither
             // attribute: not judged yet, and neither are hits on mobs. A session that began after its player joined
             // (/reload) never saw the reach and scale the server had told the client: not until the next join.
-            CombatChecks combat = session.keep(new CombatChecks(cfg, sink));
+            CombatChecks combat = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink)));
             session.context().addAttackListener(combat);
             session.context().addTickListener(combat); // releases held reports (CombatReports)
             // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            if (blocks) {
+                session.register(new WallChecks(cfg, sink, session.camera()));
+            }
         }
-        if (session.blocks() != null && !session.startedLate()) {
-            // Judged by BlockService against the blocks the client sees.
+        if (blocks) {
             session.register(new PhaseChecks(cfg, sink));
         }
         // Clicks need no position: right clicks, digs and drops that swing are told apart by their packets.

@@ -140,7 +140,7 @@ jobs:
       - name: Live-rapport
         if: always()
         run: |
-          for r in via viapvp versions modern modern-pvp modern-blocks modern-phase; do cat "live-test/build/live/live-$r-report.md" || true; done >> "$GITHUB_STEP_SUMMARY"
+          for r in via viapvp versions modern modern-pvp modern-blocks modern-phase modern-wall; do cat "live-test/build/live/live-$r-report.md" || true; done >> "$GITHUB_STEP_SUMMARY"
       # Its own step: a step's summary holds at most 1 MiB.
       - name: Live-rapport under lag
         if: always()

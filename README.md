@@ -28,7 +28,7 @@ Progress: [`STATUS.md`](STATUS.md) · The 22 checks: [`docs/CHECKS.md`](docs/CHE
 - **Movement:** full 1.8.9 movement prediction (PredictionA: speed, fly, step, spider, strafe) with setbacks, Phase, Jump, NoSlow,
   GroundSpoof, Sprint, HorseJump.
 - **Player/world:** InventoryWalk, ChestStealer, AutoPot, Refill, FastBreak, FastPlace, Nuker, Scaffold,
-  Tower, FastBow, AutoFish, Interact, BadPackets, Crasher, client brand checks.
+  Tower, FastBow, AutoFish, AutoMine, Interact, BadPackets, Crasher, client brand checks.
 - **Anti-ESP:** hides other players' health, effects, gear details and (optionally) names from cheat clients.
 
 ## Project status
@@ -137,6 +137,7 @@ alias; if another plugin already owns `/ac` on your server, use `/cryon`.
 | `/cryon info <player>` | Live numbers of every check for one player. |
 | `/cryon debug <player>` | Live attack geometry (reach, hitbox, look rays) in chat. |
 | `/cryon trace <player>` | Starts/stops a replayable trace in `plugins/Cryon/traces/` ([`docs/TRACING.md`](docs/TRACING.md)). Arms it for the next join if the player is offline. |
+| `/cryon play <nr>` | Plays a saved replay of a flagged fight again in the world, visible only to the staff member who asked ([`docs/PLAYBACK.md`](docs/PLAYBACK.md)). Requires more testing. |
 | `/cryon view <nr>` / `/cryon view trace <nr>` | Writes a web page that replays that auto-replay or trace in 3D with flags and reach lines, for staff and appeals ([`docs/VIEWER.md`](docs/VIEWER.md)). Works from the console. |
 | `/cryon lookup <player> [page]` | The player's flags with date and time, newest first, also for offline players. Totals and evidence show with the mouse over a line. |
 | `/cryon profile <player>` | Long-term combat profile over all stored sessions. |
@@ -145,7 +146,7 @@ alias; if another plugin already owns `/ac` on your server, use `/cryon`.
 | `/cryon test [on\|off\|list [player]\|zip\|clear]` | Test mode: every flag of every player saves a replay. |
 | `/cryon lasthit [add <player>\|remove <player>\|list\|clear]` | Choose who is tested with the last-hit trap at the next guard kill. |
 | `/cryon lasthit [add <player>\|remove <player>\|list\|clear]` | Chooses who is tested with the last-hit trap (KillAuraL, experimental) at the next guard kill. |
-| `/cryon probe <player> autofish\|lasthit\|velocity` | Forces one decoy probe on a suspect, also with its check off; `lasthit` needs no guard. |
+| `/cryon probe <player> autofish\|automine\|lasthit\|velocity` | Forces one decoy probe on a suspect, also with its check off; `lasthit` needs no guard. |
 | `/cryon banwave [run\|cancel <player>\|add <player> [reason]\|clear\|on\|off]` | The ban wave queue ([`docs/checks/punishment.md`](docs/checks/punishment.md)). |
 | `/cryon perf [reset\|detail [seconds]]` | CPU and memory the anticheat uses, in total or per check. |
 | `/cryon margins [reset]` | The closest any legit player came to each limit. |

@@ -22,12 +22,16 @@ public final class AttackLooks {
     private final Vec3 look = new Vec3();
     private int count;
 
-    /** Fills the directions (yaws previous, attack, tick; pitches attack, previous, tick) by the release's formula. */
+    /**
+     * Fills the directions (yaws previous, attack, tick; pitches attack, previous, tick) by the release's formula, or the
+     * attack's alone if it is certain ({@link AttackResult#oneLook}).
+     */
     public void fill(AttackResult a) {
         int n = 0;
-        for (int y = 0; y < 3; y++) {
-            float yaw = y == 0 ? a.prevYaw : y == 1 ? a.curYaw : a.tickYaw;
-            for (int p = 0; p < 3; p++) {
+        int rotations = a.oneLook ? 1 : 3;
+        for (int y = 0; y < rotations; y++) {
+            float yaw = y == 1 || a.oneLook ? a.curYaw : y == 0 ? a.prevYaw : a.tickYaw;
+            for (int p = 0; p < rotations; p++) {
                 float pitch = p == 0 ? a.curPitch : p == 1 ? a.prevPitch : a.tickPitch;
                 for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
                     LookVector.variant(a.lookFormula, trig, yaw, pitch, look);

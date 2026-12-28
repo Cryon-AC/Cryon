@@ -103,6 +103,11 @@ public final class SocketAcks {
         return behindNanos() > 0L;
     }
 
+    /** The game's fastest answer since the login, or MAX_VALUE. */
+    public long fastestNanos() {
+        return game;
+    }
+
     /** The machine that acknowledges was shown to be the player's: the game once answered as soon as the kernel. */
     public boolean direct() {
         return !relayed() && kernel() != Long.MAX_VALUE && game != Long.MAX_VALUE && readNanos - firstRead >= NEW_NANOS;

@@ -604,6 +604,8 @@ class LagChecksTest {
         BOTH_WAYS,
         /** In the client, after its machine acknowledged them (Blink In). */
         CLIENT,
+        /** The same, and the client keeps its own packets back as well (Blink in both directions). */
+        CLIENT_BOTH_WAYS,
         /** In a game that is frozen and does not tick either. */
         FROZEN
     }
@@ -621,6 +623,8 @@ class LagChecksTest {
     }
 
     private CheckConfig config = CheckConfig.defaults();
+    /** The server writes chunks in every tick from the first ms to the second. */
+    private long[] chunks = {0, 0};
 
     /**
      * Ticks and transactions every 50 ms at {@code ping} ms each way; what reaches the client in [{@code from},
@@ -640,34 +644,34 @@ class LagChecksTest {
             long handled = t + ping;
             for (long[] hold : holds) {
                 ticks &= held != Held.FROZEN || t < hold[0] || t >= hold[1];
-                ticked = held == Held.BOTH_WAYS && ticked >= hold[0] && ticked < hold[1] ? hold[1] : ticked;
+                ticked = (held == Held.BOTH_WAYS || held == Held.CLIENT_BOTH_WAYS) && ticked >= hold[0] && ticked < hold[1] ? hold[1] : ticked;
                 handled = t + ping >= hold[0] && t + ping < hold[1] ? hold[1] : handled;
             }
             if (ticks) {
-                events.add(new long[]{ticked + ping, 0, 0});
+                events.add(new long[]{ticked + ping, 0, 0, t + 25});
             }
             came.add(held == Held.NETWORK || held == Held.BOTH_WAYS ? handled : t + ping);
-            events.add(new long[]{handled + ping, 2, -came.size()});
+            events.add(new long[]{handled + ping, 2, -came.size(), handled});
         }
         return play(events, came, ping, kernel, refused);
     }
 
     /**
-     * {@code events}: {ms, kind (0 tick, 2 answer), id}, as the server reads them. A transaction every 50 ms, which
-     * {@code came} to the client's machine at these times. The kernel is asked every 100 ms, just after a line of 4 ms has
-     * brought a tick's acknowledgement.
+     * {@code events}: {ms, kind (0 tick, 2 answer), id, ms the client wrote it}, as the server reads them; of those read
+     * in one ms, first what was written first. A transaction every 50 ms, which {@code came} to the client's machine at
+     * these times. The kernel is asked every 100 ms, just after a line of 4 ms has brought a tick's acknowledgement.
      */
     private LagChecks play(List<long[]> events, List<Long> came, long ping, Kernel kernel, List<Long> refused) {
         for (int n = 0; n < came.size(); n++) {
-            events.add(new long[]{n * 50L, 1, -1 - n});
+            events.add(new long[]{n * 50L, 1, -1 - n, 0});
         }
         for (long t = 10; t < came.size() * 50L; t += 100) {
             long asked = t;
             events.add(new long[]{t, 3, kernel == Kernel.RELAY ? (t - 10) / 50 + 1
                     : kernel == Kernel.FAR_RELAY ? (t + 10) / 50
-                    : came.stream().filter(c -> c + ping <= asked).count()});
+                    : came.stream().filter(c -> c + ping <= asked).count(), asked});
         }
-        events.sort(Comparator.<long[]>comparingLong(e -> e[0]).thenComparingLong(e -> e[1]));
+        events.sort(Comparator.<long[]>comparingLong(e -> e[0]).thenComparingLong(e -> e[3]));
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         LagChecks checks = new LagChecks(() -> config, v -> { });
         ctx.addListeners(checks);
@@ -680,6 +684,9 @@ class LagChecksTest {
                 ctx.clientFlying(nanos, true, 0, 64, 0, true, 0, 0, true);
             } else if (e[1] == 1) {
                 ctx.serverTransaction(nanos, 0, (short) e[2], false);
+                if (e[0] >= chunks[0] && e[0] < chunks[1]) {
+                    ctx.traceChunk(nanos, ConnectionEvents.CHUNK_LOAD, 0, 0);
+                }
             } else if (e[1] == 2) {
                 ctx.clientTransaction(nanos, 0, (short) e[2], true);
             } else {
@@ -718,6 +725,31 @@ class LagChecksTest {
         }
     }
 
+    /** A Blink in both directions: its ticks all come at once, before its first answer, more of them than a frame runs. */
+    @Test
+    void ticksHeldWithTheServersPacketsFailBlinkG() {
+        for (long length : new long[]{800, 2_000, 3_000}) {
+            for (long ping : new long[]{4, 30, 60, 125}) {
+                assertEquals(1, inbound(ping, 5_000, 5_000 + length, Held.CLIENT_BOTH_WAYS, Kernel.BYTES)
+                        .failures(CheckType.BLINK_G), "ping " + ping + " hold " + length);
+            }
+        }
+        // A frame's ten ticks, and the one before it.
+        assertEquals(0, inbound(4, 5_000, 5_550, Held.CLIENT_BOTH_WAYS, Kernel.BYTES).failures(CheckType.BLINK_G));
+    }
+
+    /** Each tick of chunks may keep the client's network thread busy for a tick: a new row does not hide a Blink. */
+    @Test
+    void chunksBeforeAHoldCountATickEach() {
+        chunks = new long[]{4_600, 4_800};
+        assertEquals(1, inbound(4, 5_000, 6_200, Held.CLIENT_BOTH_WAYS, Kernel.BYTES).failures(CheckType.BLINK_G), "a row");
+        assertEquals(0, inbound(4, 5_000, 5_750, Held.CLIENT_BOTH_WAYS, Kernel.BYTES).failures(CheckType.BLINK_G), "a row");
+        chunks = new long[]{2_800, 5_000};
+        assertEquals(0, inbound(4, 5_000, 6_200, Held.CLIENT_BOTH_WAYS, Kernel.BYTES).failures(CheckType.BLINK_G), "a world");
+        chunks = new long[]{1_000, 3_200};
+        assertEquals(1, inbound(4, 5_000, 6_200, Held.CLIENT_BOTH_WAYS, Kernel.BYTES).failures(CheckType.BLINK_G), "long ago");
+    }
+
     /** A 1.9+ player who stands still sends nothing for up to a second: that time does not count, the rest does. */
     @Test
     void aHoldInWhichThePlayerStandsStillFailsBlinkG() {
@@ -727,9 +759,9 @@ class LagChecksTest {
             came.add(t + 4);
             // From 5, 10 and 15 s on: 1.7 s, the first second of it without a tick.
             long start = Math.max(5_000, t / 5_000 * 5_000);
-            events.add(new long[]{(t + 4 >= start && t + 4 < start + 1_700 ? start + 1_700 : t + 4) + 4, 2, -came.size()});
+            events.add(new long[]{(t + 4 >= start && t + 4 < start + 1_700 ? start + 1_700 : t + 4) + 4, 2, -came.size(), t + 4});
             if (t < start || t >= start + 1_000) {
-                events.add(new long[]{t + 25 + 4, 0, 0});
+                events.add(new long[]{t + 25 + 4, 0, 0, t + 25});
             }
         }
         assertEquals(3, play(events, came, 4, Kernel.BYTES, new ArrayList<>()).failures(CheckType.BLINK_G));
@@ -745,9 +777,9 @@ class LagChecksTest {
         List<Long> came = new ArrayList<>();
         for (long t = 0; t < 20_000; t += 50) {
             came.add(t + 125);
-            events.add(new long[]{(t + 125 >= 5_000 && t + 125 < 5_800 ? 5_800 : t + 125) + 125, 2, -came.size()});
+            events.add(new long[]{(t + 125 >= 5_000 && t + 125 < 5_800 ? 5_800 : t + 125) + 125, 2, -came.size(), t + 125});
             if (t < 2_000 || t >= 3_000) {
-                events.add(new long[]{t + 25 + 125, 0, 0});
+                events.add(new long[]{t + 25 + 125, 0, 0, t + 25});
             }
         }
         assertEquals(1, play(events, came, 125, Kernel.BYTES, new ArrayList<>()).failures(CheckType.BLINK_G));
@@ -794,13 +826,13 @@ class LagChecksTest {
 
     /**
      * The network behind a relay holds the server's packets, which the relay has acknowledged: far nearer than the game,
-     * or close to it, with the client's own packets waiting too (its ticks all come at once, before its first answer).
+     * or 4 ms nearer, with the client's own packets waiting too (its ticks all come at once, before its first answer).
      */
     @Test
     void aRelayThatAcknowledgesForTheClientProvesNothingBlinkG() {
         assertEquals(0, inbound(60, 5_000, 8_000, Held.NETWORK, Kernel.RELAY).failures(CheckType.BLINK_G));
         assertEquals(0, inbound(125, 5_000, 8_000, Held.NETWORK, Kernel.RELAY).failures(CheckType.BLINK_G));
-        assertEquals(0, inbound(4, 5_000, 8_000, Held.BOTH_WAYS, Kernel.RELAY).failures(CheckType.BLINK_G));
+        assertEquals(0, inbound(7, 5_000, 8_000, Held.BOTH_WAYS, Kernel.RELAY).failures(CheckType.BLINK_G));
         assertEquals(0, inbound(35, 5_000, 8_000, Held.NETWORK, Kernel.FAR_RELAY).failures(CheckType.BLINK_G));
     }
 
@@ -819,10 +851,10 @@ class LagChecksTest {
                     for (long t = 4; t < 20_000; t += 50) {
                         came.add(t);
                         long handled = t < 3_000 ? t : 3_000 + (t - 3_000 + 10 * tick - 1) / (10 * tick) * 10 * tick;
-                        events.add(new long[]{handled + queue + 4, 2, -came.size()});
+                        events.add(new long[]{handled + queue + 4, 2, -came.size(), handled});
                     }
                     for (long t = 0; t < 20_000; t += t < 3_000 ? 50 : tick) {
-                        events.add(new long[]{t + queue + 4, 0, 0});
+                        events.add(new long[]{t + queue + 4, 0, 0, t + 1});
                     }
                     assertEquals(0, play(events, came, 4, kernel, new ArrayList<>()).failures(CheckType.BLINK_G),
                             kernel + ", ticks of " + tick + " ms, " + queue + " ms in the uplink");
@@ -844,8 +876,9 @@ class LagChecksTest {
                 List<Long> came = new ArrayList<>();
                 for (long t = 0; t < 20_000; t += 50) {
                     came.add(t + 4 >= 8_000 && t + 4 < 9_000 ? 9_000 : t + 4);
-                    events.add(new long[]{uplink(came.get(came.size() - 1), filling), 2, -came.size()});
-                    events.add(new long[]{uplink(t + 25, filling), 0, 0});
+                    long arrived = came.get(came.size() - 1);
+                    events.add(new long[]{uplink(arrived, filling), 2, -came.size(), arrived});
+                    events.add(new long[]{uplink(t + 25, filling), 0, 0, t + 25});
                 }
                 assertEquals(0, play(events, came, 4, kernel, new ArrayList<>()).failures(CheckType.BLINK_G),
                         kernel + ", filled in " + filling + " ms");
