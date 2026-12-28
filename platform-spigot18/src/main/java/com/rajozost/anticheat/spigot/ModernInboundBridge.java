@@ -45,10 +45,12 @@ import org.bukkit.entity.Player;
 final class ModernInboundBridge implements PacketListener {
 
     private final SessionRegistry sessions;
+    private final FailureLog failures;
     private final ModernWindows windows;
 
-    ModernInboundBridge(SessionRegistry sessions, int serverProtocol) {
+    ModernInboundBridge(SessionRegistry sessions, int serverProtocol, FailureLog failures) {
         this.sessions = sessions;
+        this.failures = failures;
         this.windows = new ModernWindows(serverProtocol);
     }
 
@@ -67,6 +69,9 @@ final class ModernInboundBridge implements PacketListener {
         long t0 = System.nanoTime();
         try {
             handleReceive(event, t0);
+        } catch (RuntimeException e) {
+            // Goes on to the server. No MissedPackets: the client may have caused it.
+            failures.failed("Reading a client's " + event.getPacketType().getName(), e);
         } finally {
             Perf.record(Perf.Section.INBOUND, System.nanoTime() - t0);
         }
