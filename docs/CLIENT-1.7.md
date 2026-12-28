@@ -73,6 +73,10 @@ unchanged), and 1.7.10 has no near-teleport rule (1.8 keeps an entity within 1/3
 "pick", "gameMode", "mouse", "level"; `bje.updateController` calls `NetworkManager.processReceivedPackets`; the `S08`
 handler (`bjb`) sets the position and sends the `C06` at once. Tests: `LegacyPickTest`.
 
+Mobs move on the client by their own motion as well (`EntityLivingBase.onLivingUpdate` runs `moveEntityWithHeading` for
+every mob; 1.8 only on the server): `OwnMotion`, `docs/checks/reach-hitbox.md` "Mobs". Players
+(`EntityOtherPlayerMP`) do not.
+
 ## Packets
 
 | 1.7.10 | Check |

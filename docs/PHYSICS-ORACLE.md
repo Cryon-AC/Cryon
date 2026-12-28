@@ -152,6 +152,17 @@ those left out on purpose. 2026-12-28: every size was right; the wither skeleton
 (`docs/checks/reach-hitbox.md`, "Mobs"). Slimes and magma cubes: every pair of sizes 1-10, moved
 or not in between, against the tracked box. The 1.9+ sizes are not covered: they have no oracle.
 
+`MobSizeModernOracleTest` (in `oracleTest`): the 1.9+ sizes against the numbers in Mojang's own server jars, read from
+the classes without running them (`MojangMobs`), for 1.10.2, 1.13.2, 1.16.5, 1.20.4, 1.21.11 and 26.4.1: every type and
+slimes of size 1-127. Also run once on 20 more releases from 1.9 to 26.3 (2026-12-28): all passed, and only the rabbit
+differs between them (larger from 26.1). ViaVersion's own changes are not in it: a type's size is its largest variant's.
+
+`MobMotionOracle17Test` (1.7.10): a zombie that walks, hops, is knocked back and falls off blocks on a server, its
+tracker's packets 0-6 ticks late, and Mojang's own zombie on the client. The client also moves it by its own motion, up
+to 2.47 blocks outside the server's path (1 tick in 10 more than 0.18). `OwnMotion` holds all but 32 of 476,000 ticks.
+Those are mobs within a rounding of an edge, which fall off it or step up it on the client only. The radius it gives is
+0.05 (median), 0.68 (90%), 1.36 (99%).
+
 ## Pistons
 
 `PistonOracleTest` (same task, report `build/oracle/piston-oracle-report.md`): pistons fire at random next to a walking

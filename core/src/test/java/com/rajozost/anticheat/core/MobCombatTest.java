@@ -125,6 +125,46 @@ class MobCombatTest {
         assertEquals(0.36, skeletonRay(47, () -> ctx.serverEntityRotation(12, 7, true)), 1e-5);
     }
 
+    /** Hits a zombie 3.5 away (3.1 by the server's path) two ticks after an {@code S12} towards the attacker. */
+    private int knockedZombie(int protocol, int velocityX) {
+        ctx.clientVersion(0, protocol);
+        ctx.serverSpawnMob(10, 7, 54, 112, 64 * 32, 0);
+        ctx.serverEntityRotation(10, 7, true);
+        long t = 11;
+        for (int i = 0; i < 12; i++) {
+            sync(t++);
+            ctx.clientFlying(t++, true, 0, 64, 0, true, -90F, 0F, true);
+        }
+        ctx.serverEntityVelocity(t++, 7, velocityX, 0, 0);
+        for (int i = 0; i < 2; i++) {
+            sync(t++);
+            ctx.clientFlying(t++, true, 0, 64, 0, true, -90F, 0F, true);
+        }
+        ctx.clientSwing(t);
+        ctx.clientAttack(t, 7);
+        ctx.clientFlying(t + 1, false, 0, 0, 0, true, -90F, 0F, true);
+        return verdicts.get(0);
+    }
+
+    /** A 1.7 client moves the mob by its motion before any update shows it; a 1.8 one waits for the update. */
+    @Test
+    void mobMovesByItsOwnMotionOn17Only() {
+        assertEquals(HitValidator.ALLOW, knockedZombie(5, -1600));
+        verdicts.clear();
+        assertEquals(HitValidator.REACH, knockedZombie(47, -1600));
+    }
+
+    @Test
+    void standingMobIsJudgedAsStrictlyOn17() {
+        assertEquals(HitValidator.REACH, knockedZombie(5, 0));
+    }
+
+    /** Knocked away from the attacker, it comes no nearer. */
+    @Test
+    void mobKnockedAwayIsNoNearerOn17() {
+        assertEquals(HitValidator.REACH, knockedZombie(5, 1600));
+    }
+
     /** Hits a slime of {@code size} 110/32 away, which the server moved before or not; false if it is unknown. */
     private boolean slime(int protocol, int size, boolean moves) {
         ctx.clientVersion(0, protocol);
@@ -158,10 +198,31 @@ class MobCombatTest {
     }
 
     @Test
-    void slimesOfOtherReleasesAreUnknown() {
+    void slimesOf17ClientsAreUnknown() {
         assertFalse(slime(5, 4, true));
+    }
+
+    /** How far a slime of size 4 reaches from its position as it is hit. */
+    private double slimeReach(int protocol, boolean moves) {
         verdicts.clear();
-        assertFalse(slime(774, 4, true));
+        assertTrue(slime(protocol, 4, moves), "known on " + protocol);
+        return ctx.mobs().get(7).halfWidth();
+    }
+
+    @Test
+    void slimeHasTheBoxOfTheClientsRelease() {
+        assertEquals(2.04 / 2, slimeReach(340, true), 1e-6);
+        assertEquals(2.0808 / 2, slimeReach(765, true), 1e-6);
+        assertEquals(2.08 / 2, slimeReach(774, true), 1e-6);
+    }
+
+    /** Up to 1.14 the box keeps its lowest corner at the spawn, 0.3 (1.14: 1.02) from the position; newer are around it. */
+    @Test
+    void slimeGrowsFromItsCornerOnOldClientsOnly() {
+        assertEquals(2.04 - 0.3, slimeReach(340, false), 1e-6);
+        assertEquals(2.0808 - 1.02, slimeReach(498, false), 1e-6);
+        assertEquals(2.0808 / 2, slimeReach(573, false), 1e-6);
+        assertEquals(2.08 / 2, slimeReach(774, false), 1e-6);
     }
 
     @Test

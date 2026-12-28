@@ -242,7 +242,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/anticheat-live
-          key: live-paper-1.8.8-445-pe-2.14.0-oracle-3
+          key: live-paper-1.8.8-445-pe-2.14.0-oracle-4
           restore-keys: live-paper-1.8.8-445-pe-2.14.0
       - name: Live-test (21 bots, 60 s)
         env:

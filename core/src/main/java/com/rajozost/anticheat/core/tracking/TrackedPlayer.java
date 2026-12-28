@@ -74,6 +74,9 @@ public final class TrackedPlayer implements PickTarget {
     private final int mobType;
     final UpdateQueue queue = new UpdateQueue();
     private final EntitySize size;
+    /** What a 1.7 client moves this mob by itself, or null: no mob, or another release. {@link #fresh} shares it. */
+    private OwnMotion own;
+    private boolean sharesOwn;
     /** Only while {@link #degraded}. */
     private final ViewHull hull = new ViewHull();
 
@@ -261,6 +264,42 @@ public final class TrackedPlayer implements PickTarget {
             queueSteps(queue.rules.queued);
         }
         size.setVersion(protocol);
+        if (mobType < 0 || mobType == MobSizes.ENDER_CRYSTAL || !Protocols.legacy(protocol)) {
+            own = null;
+        } else if (own == null) {
+            own = new OwnMotion();
+        }
+    }
+
+    /** The mob's motion in its spawn packet or an {@code S12}, in 1/8000 of a block ({@link OwnMotion}). */
+    void onMotion(int x, int y, int z, long seqBefore) {
+        if (own != null) {
+            own.onMotion(x / 8000.0D, y / 8000.0D, z / 8000.0D, seqBefore);
+        }
+    }
+
+    /** The {@code onGround} of the update just written ({@link OwnMotion}). */
+    public void onGround(boolean ground, long seqBefore) {
+        if (own != null) {
+            own.onGround(ground, serverY, seqBefore);
+        }
+    }
+
+    private double ownRadius() {
+        return own == null ? 0.0D : own.radius();
+    }
+
+    private double ownMiddle(int axis) {
+        return own == null ? 0.0D : own.middle(axis);
+    }
+
+    /** Moves and grows a box of positions on the updates' path to where the client may show them. */
+    private void addOwn(double[] box) {
+        double r = ownRadius();
+        for (int i = 0; i < 3 && own != null; i++) {
+            box[i] += own.middle(i) - r;
+            box[i + 3] += own.middle(i) + r;
+        }
     }
 
     /** Turns the queues of steps on or off for the branches there are ({@link QueueRows}). */
@@ -486,6 +525,9 @@ public final class TrackedPlayer implements PickTarget {
 
     private void enqueue(byte kind, double x, double y, double z, long seq) {
         size.onUpdate(seq);
+        if (own != null && !sharesOwn) {
+            own.onUpdate(seq);
+        }
         if (queue.full()) {
             // The client is far behind; we can no longer reconstruct its view exactly.
             markDegraded();
@@ -525,6 +567,8 @@ public final class TrackedPlayer implements PickTarget {
 
     private void copyFrom(TrackedPlayer from) {
         size.copyFrom(from.size);
+        own = from.own;
+        sharesOwn = true;
         serverX = from.serverX;
         serverY = from.serverY;
         serverZ = from.serverZ;
@@ -647,6 +691,9 @@ public final class TrackedPlayer implements PickTarget {
     void tick(long ackedLo, long ackedHi, boolean coarse, Generation next, boolean optional, double allowance,
               double cost) {
         size.tick(ackedLo);
+        if (own != null && !sharesOwn) {
+            own.tick(ackedLo, ackedHi, optional);
+        }
         // Updates are queued in wire order, so seqBefore is non-decreasing along the queue.
         long must = queue.writtenThrough(queue.head, ackedLo - 1L);
         long may = queue.writtenThrough(must, ackedHi);
@@ -859,7 +906,7 @@ public final class TrackedPlayer implements PickTarget {
         if (hull.active) {
             return;
         }
-        viewBounds(hull.box);
+        pathBounds(hull.box);
         hull.active = true;
         hull.work = 0.0D;
         if (steps != null) {
@@ -879,6 +926,11 @@ public final class TrackedPlayer implements PickTarget {
      * carries only the server position. O(branches + queue), no allocation.
      */
     public void viewBounds(double[] out) {
+        pathBounds(out);
+        addOwn(out);
+    }
+
+    private void pathBounds(double[] out) {
         ViewHull.empty(out);
         if (hull.active) {
             System.arraycopy(hull.box, 0, out, 0, 6);
@@ -968,7 +1020,14 @@ public final class TrackedPlayer implements PickTarget {
 
     /** Where a client with every update before {@code freshSeq} could show this entity ({@link FreshView#points}). */
     public int freshView(long freshSeq, long oldSeq, boolean withBranches, double[] out, int max) {
-        return FreshView.points(this, freshSeq, oldSeq, withBranches, out, max);
+        int count = FreshView.points(this, freshSeq, oldSeq, withBranches, out, max);
+        for (int i = 0; i < count && own != null; i++) {
+            for (int axis = 0; axis < 3; axis++) {
+                out[4 * i + axis] += own.middle(axis);
+            }
+            out[4 * i + 3] += own.radius();
+        }
+        return count;
     }
 
     /** Half width of the box ({@code Entity.setPosition}): 0.3 for a player, the mob's own otherwise. */
@@ -1018,6 +1077,7 @@ public final class TrackedPlayer implements PickTarget {
         if (queued) {
             growQueued(out);
         }
+        addOwn(out);
     }
 
     /**
@@ -1043,16 +1103,21 @@ public final class TrackedPlayer implements PickTarget {
         }
         double halfWidth = size.halfWidth;
         double[] b = hull.box;
-        out.set(b[0] - halfWidth, b[1], b[2] - halfWidth, b[3] + halfWidth, b[4] + size.height, b[5] + halfWidth);
+        double x = ownMiddle(0);
+        double y = ownMiddle(1);
+        double z = ownMiddle(2);
+        out.set(b[0] + x - halfWidth, b[1] + y, b[2] + z - halfWidth,
+                b[3] + x + halfWidth, b[4] + y + size.height, b[5] + z + halfWidth);
+        out.expand(ownRadius());
         return true;
     }
 
     /** Writes the (unexpanded) hitbox of candidate {@code index} into {@code out}. */
     public Aabb branchBox(int index, Aabb out) {
         int o = index * STRIDE;
-        double x = state[o + X];
-        double y = state[o + Y];
-        double z = state[o + Z];
+        double x = state[o + X] + ownMiddle(0);
+        double y = state[o + Y] + ownMiddle(1);
+        double z = state[o + Z] + ownMiddle(2);
         double halfWidth = size.halfWidth;
         return out.set(x - halfWidth, y, z - halfWidth, x + halfWidth, y + size.height, z + halfWidth);
     }
@@ -1060,34 +1125,34 @@ public final class TrackedPlayer implements PickTarget {
     /** {@link #branchBox} with {@link #certainHeight}: the box the client shows at least. */
     public Aabb certainBox(int index, Aabb out) {
         branchBox(index, out);
-        out.maxY = state[index * STRIDE + Y] + certainHeight();
+        out.maxY = out.minY + certainHeight();
         return out;
     }
 
     public double branchX(int index) {
-        return state[index * STRIDE + X];
+        return state[index * STRIDE + X] + ownMiddle(0);
     }
 
     public double branchY(int index) {
-        return state[index * STRIDE + Y];
+        return state[index * STRIDE + Y] + ownMiddle(1);
     }
 
     public double branchZ(int index) {
-        return state[index * STRIDE + Z];
+        return state[index * STRIDE + Z] + ownMiddle(2);
     }
 
     /** Radius of candidate {@code index}: every position it stands for is within this distance of its center. */
     public double branchRadius(int index) {
-        return state[index * STRIDE + R];
+        return state[index * STRIDE + R] + ownRadius();
     }
 
     /** True if some candidate stands for a spread of positions larger than the merge tolerance. */
     public boolean lowResolution() {
-        return maxRadius > MERGE_DISTANCE;
+        return maxRadius + ownRadius() > MERGE_DISTANCE;
     }
 
     public double maxRadius() {
-        return maxRadius;
+        return maxRadius + ownRadius();
     }
 
     /** True if updates were lost because the client fell too far behind; geometry must not be trusted. */

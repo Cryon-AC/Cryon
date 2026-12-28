@@ -120,6 +120,9 @@ final class EntityUpdates {
             return;
         }
         if (mobs.size() >= MAX_MOBS) {
+            if (Protocols.legacy(player.protocol())) {
+                return; // A hull holds the server's positions; a 1.7 client moves mobs beyond them.
+            }
             mobHulls.onSpawn(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence(), latency.ackedSequence());
             return;
         }
@@ -139,8 +142,7 @@ final class EntityUpdates {
         if (size <= 0) {
             mobs.forget(entityId);
         } else if (spawned != null && spawned.entityId() == entityId) {
-            spawned.spawnSlime(size);
-            mobs.onSpawnSlime(spawned);
+            mobs.onSpawnSlime(spawned, size);
             if (nanos == snapshotNanos) {
                 snapshotView(spawned);
             }
@@ -236,7 +238,7 @@ final class EntityUpdates {
             promoteMob(entityId);
             mobHulls.onRelativeMove(entityId, deltaX, deltaY, deltaZ);
         }
-        mobMoved(mobs.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence()));
+        mobMoved(mobs.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence()), onGround);
         if (moved != null) {
             listeners.onEntityMove(entityId, latency.sentSequence(), nanos);
         }
@@ -253,7 +255,10 @@ final class EntityUpdates {
             promoteMob(entityId);
             mobHulls.onRelativeMove(entityId, 0, 0, 0);
         }
-        mobs.onRotation(entityId, latency.sentSequence());
+        TrackedPlayer mob = mobs.onRotation(entityId, latency.sentSequence());
+        if (mob != null) {
+            mob.onGround(onGround, latency.sentSequence());
+        }
         if (turned != null) {
             listeners.onEntityMove(entityId, latency.sentSequence(), nanos);
         }
@@ -271,14 +276,17 @@ final class EntityUpdates {
             promoteMob(entityId);
             mobHulls.onTeleport(entityId, fixedX, fixedY, fixedZ);
         }
-        mobMoved(mobs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence()));
+        mobMoved(mobs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence()), onGround);
         if (moved != null) {
             listeners.onEntityMove(entityId, latency.sentSequence(), nanos);
         }
     }
 
     /** End crystals have no interpolation model: the server never moves one, so one a plugin moves is not judged. */
-    private void mobMoved(TrackedPlayer mob) {
+    private void mobMoved(TrackedPlayer mob, boolean onGround) {
+        if (mob != null) {
+            mob.onGround(onGround, latency.sentSequence());
+        }
         if (mob != null && mob.mobType() == MobSizes.ENDER_CRYSTAL) {
             mobs.forget(mob.entityId());
         }
