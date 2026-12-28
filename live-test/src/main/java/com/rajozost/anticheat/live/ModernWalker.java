@@ -9,7 +9,7 @@ import java.util.Random;
  * ({@link ModernMover}), and clicks the ones near it. Where the server refuses a dig it had walked into, its client puts
  * it back ({@code ClientLevel.syncBlockState}).
  */
-public final class ModernWalker extends ModernBuilder implements ModernWorld.Body {
+public class ModernWalker extends ModernBuilder implements ModernWorld.Body {
 
     /** What it does now and then in spite of the blocks. */
     public enum Cheat {
@@ -26,7 +26,7 @@ public final class ModernWalker extends ModernBuilder implements ModernWorld.Bod
     private static final double REACH = 4.0D;
     private static final double EYE = 1.62D;
 
-    private final ModernMover mover = new ModernMover(world::boxes);
+    final ModernMover mover = new ModernMover(world::boxes);
     private final Random random;
     private final Cheat cheat;
     private int lastCheat;
@@ -58,6 +58,21 @@ public final class ModernWalker extends ModernBuilder implements ModernWorld.Bod
     @Override
     public void placed(double x, double y, double z) {
         mover.place(x, y, z);
+    }
+
+    @Override
+    public double eye() {
+        return mover.eyeY() - mover.y;
+    }
+
+    @Override
+    public boolean sneaks() {
+        return mover.sneak;
+    }
+
+    @Override
+    public void told(int pose) {
+        mover.told(pose == ModernPlayer.CROUCHING ? 1 : pose == ModernPlayer.SWIMMING ? 2 : 0);
     }
 
     @Override

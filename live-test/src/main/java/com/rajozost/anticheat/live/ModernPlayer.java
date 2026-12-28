@@ -18,12 +18,13 @@ final class ModernPlayer {
     private static final int OPTIONAL_COMPONENT = 6;
     private static final int BOOLEAN = 8;
     private static final int POSE = 20;
-    /** {@code Pose.CROUCHING}; the others keep the standing box here (no fighter glides, swims or sleeps). */
-    private static final int CROUCHING = 5;
+    /** {@code Pose} ids. A sleeper keeps the standing box here: no fighter sleeps. */
+    static final int CROUCHING = 5;
+    static final int SWIMMING = 3;
 
     final UUID uuid;
     final ClientEntityView view;
-    private boolean crouching;
+    private int pose;
     private float scale = 1.0F;
     private float nextScale = 1.0F;
 
@@ -37,13 +38,17 @@ final class ModernPlayer {
         nextScale = (float) value;
     }
 
-    /** {@code ClientboundSetEntityDataPacket} after the id: the pose is field 6 of every entity. */
     void data(Buf in) {
+        int told = pose(in);
+        pose = told == -1 ? pose : told;
+    }
+
+    /** {@code ClientboundSetEntityDataPacket} after the id: the pose, field 6 of every entity, or -1 without one. */
+    static int pose(Buf in) {
         for (int field = in.readUnsignedByte(); field <= 6; field = in.readUnsignedByte()) {
             int serializer = in.readVarInt();
             if (serializer == POSE) {
-                crouching = in.readVarInt() == CROUCHING;
-                return;
+                return in.readVarInt();
             } else if (serializer == BYTE || serializer == BOOLEAN) {
                 in.readByte();
             } else if (serializer == INT) {
@@ -52,6 +57,7 @@ final class ModernPlayer {
                 throw new IllegalStateException("entity data field " + field + " with serializer " + serializer);
             }
         }
+        return -1;
     }
 
     void tick() {
@@ -62,7 +68,7 @@ final class ModernPlayer {
     /** {@code EntityDimensions.makeBoundingBox}. */
     Aabb box() {
         float half = 0.6F * scale / 2.0F;
-        float height = (crouching ? 1.5F : 1.8F) * scale;
+        float height = (pose == CROUCHING ? 1.5F : pose == SWIMMING ? 0.6F : 1.8F) * scale;
         return new Aabb().set(view.x - half, view.y, view.z - half, view.x + half, view.y + height, view.z + half);
     }
 }

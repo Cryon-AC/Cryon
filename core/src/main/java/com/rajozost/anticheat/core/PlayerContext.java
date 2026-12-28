@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.OtherTargets;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
@@ -125,6 +126,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
     private volatile int serverProtocol = Protocols.V1_8;
     private ModernSelf modernSelf;
+    /** What a modern server's client sees of the world, if the main thread reads it for this session. */
+    private ClientBlocks clientBlocks;
     /** Null for a client that is never put back ({@link Protocols#putsBack}). */
     private PutBacks putBacks;
     /** A modern server's rotations without a teleport; null on a 1.8.8 server. */
@@ -383,6 +386,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         if (modernSelf != null && (moved || !loadingWorld())) {
             modernSelf.endTick(latency.ackedSequence());
         }
+        attacks.endTick(nanos);
         spans.endTick();
         if (tickRate != null) {
             tickRate.onTick(latency.ackedSequence());
@@ -796,6 +800,20 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** Reach, scale and pose the server gives this client; null on a 1.8.8 server. */
     public ModernSelf modernSelf() {
         return modernSelf;
+    }
+
+    /** On a modern server, before the first packet: the platform's main thread answers for this client's blocks. */
+    public void readsBlocks(ClientBlocks blocks) {
+        clientBlocks = blocks;
+    }
+
+    ClientBlocks clientBlocks() {
+        return clientBlocks;
+    }
+
+    /** Whether the blocks around the client tell its pose where its packets do not (a check's {@code drain}). */
+    public boolean blocksKnown() {
+        return modernSelf == null || clientBlocks != null;
     }
 
     @Override

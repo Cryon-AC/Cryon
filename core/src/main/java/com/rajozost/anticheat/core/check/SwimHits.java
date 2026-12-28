@@ -2,6 +2,8 @@ package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.movement.MotionView;
+import com.rajozost.anticheat.core.sight.BlockView;
+import com.rajozost.anticheat.core.sight.Stance;
 import com.rajozost.anticheat.core.version.SwimPose;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -18,6 +20,11 @@ import java.util.concurrent.atomic.AtomicIntegerArray;
  * answered; the state's volatile writes hand its values over. No allocation after the constructor.
  */
 final class SwimHits {
+
+    /** {@link SwimPose#lowest} for the attacker of a hit. */
+    private interface Poses {
+        int lowest(AttackResult hit);
+    }
 
     /** Hits waiting at once; one more is judged with the swimming eye (no detection, never a false flag). */
     static final int SIZE = 16;
@@ -77,6 +84,15 @@ final class SwimHits {
 
     /** Main thread: answers every waiting hit. */
     void answer(MotionView world) {
+        answer((Poses) a -> world.lowestPose(a.eyeX, a.eyeY, a.eyeZ, a.maySwim, a.eyeSlack, a.ackedSequenceAtArrival));
+    }
+
+    /** {@link #answer(MotionView)} on a modern server. */
+    void answer(BlockView blocks) {
+        answer((Poses) a -> blocks.lowestPose(new Stance(a)));
+    }
+
+    private void answer(Poses poses) {
         for (int i = 0; i < SIZE; i++) {
             if (states.get(i) != ASKED) {
                 continue;
@@ -84,8 +100,7 @@ final class SwimHits {
             AttackResult hit = hits[i];
             int lowest = SwimPose.LYING;
             try {
-                lowest = world.lowestPose(hit.eyeX, hit.eyeY, hit.eyeZ, hit.maySwim, hit.eyeSlack,
-                        hit.ackedSequenceAtArrival);
+                lowest = poses.lowest(hit);
             } finally {
                 asked.decrementAndGet();
                 states.set(i, ANSWERED + lowest);

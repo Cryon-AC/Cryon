@@ -166,6 +166,7 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
 
     /** Judges {@link #move}, and makes it the reference unless it fails. */
     private void look() {
+        judge.next(move);
         // Outside the world (or NaN): neither judged nor a reference. The next position in the world is judged
         // against the last one, so this cannot skip a wall.
         boolean inWorld = Math.abs(move.x) <= MAX_XZ && Math.abs(move.z) <= MAX_XZ && Math.abs(move.y) <= MAX_Y;

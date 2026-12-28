@@ -72,6 +72,7 @@ public final class AttackGeometry {
     private double border = Aabb.COLLISION_BORDER;
     private double omittedRadius = SelfState.OMITTED_POSITION_RADIUS;
     private boolean skipsTicks;
+    private boolean nativeItems;
     /** The attack may belong to a tick without a flying packet ({@link #setSpan}, {@link #setHiddenTick}). */
     private boolean idleTicks;
 
@@ -94,6 +95,8 @@ public final class AttackGeometry {
      * picks without them. An item that has one of its own is not modelled, but for a spear ({@link #setSpear}).
      */
     public void nativeItems() {
+        nativeItems = true;
+        eyes.keepsPose();
         item.setActive(false);
         looks.setItemPick(false);
     }
@@ -270,6 +273,7 @@ public final class AttackGeometry {
         eyes.facts(eyeCount, out);
         out.pickBorder = border;
         out.itemPick = item.active();
+        out.oneLook = nativeItems && !idleTicks && looks.current();
         out.lookFormula = looks.formula();
         out.prevYaw = view.prevYaw;
         out.prevPitch = view.prevPitch;
