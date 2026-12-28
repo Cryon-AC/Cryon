@@ -34,6 +34,8 @@ final class RotationCheck {
     static final int SMOOTH_MIN_RUN = 3;
     /** Pitch closer than this to +-90 degrees is not used: a frame inside the tick may have been clamped. */
     static final double CLAMP_GUARD = 15.0D;
+    /** The most a zoom divides the mouse step by (the spyglass). */
+    private static final int MAX_ZOOM = 8;
     /** Two consecutive changes of a run glide when the angle between them is below this. */
     private static final double GLIDE_COS = Math.cos(Math.toRadians(35.0D));
 
@@ -276,7 +278,11 @@ final class RotationCheck {
         return Math.abs(delta) > rounding;
     }
 
-    /** True if every telling change of the run is a whole number of steps of one other sensitivity. */
+    /**
+     * True if every telling change of the run is a whole number of steps of one other sensitivity, or of a fraction of
+     * the player's own too small to be one: a spyglass (1.17+) turns by an eighth of the step, zooms that scale the
+     * mouse by a fourth or less.
+     */
     private boolean otherStep(int n) {
         int m = 0;
         for (int i = 0; i < n; i++) {
@@ -289,7 +295,24 @@ final class RotationCheck {
                 stepRounding[m++] = runYawRounding[i];
             }
         }
-        return MouseStep.commonStep(stepValues, stepRounding, m);
+        if (MouseStep.commonStep(stepValues, stepRounding, m)) {
+            return true;
+        }
+        for (int divisor = 4; divisor <= MAX_ZOOM; divisor++) {
+            if (mouse.step() / divisor < MouseStep.MIN_STEP && fractions(m, divisor)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean fractions(int m, int divisor) {
+        for (int i = 0; i < m; i++) {
+            if (mouse.residual(stepValues[i], divisor) > mouse.tolerance(stepValues[i], stepRounding[i])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String angle(double d) {

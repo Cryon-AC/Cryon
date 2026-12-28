@@ -217,6 +217,14 @@ the error: legit windows come down to 0.02, the assist at full noise to -0.2 (no
 turn into the next turn instead of starting over: catches an assist that holds still every third tick, but a hand at
 12-15 FPS (one frame covering 1-2 ticks) failed every window.
 
+**The fitted hands against a strafing opponent (2026-12-28).** In `AimReflexTest.strafes` (an opponent who turns back every
+0.3-1.5 s for ten minutes) 155 of 1,196 simulated sessions are confirmed, 150 of them by hands 7, 9, 10 and 12. We read
+that as the model, not players: the faster the opponent moves, the more momentum the hands lose (median score -0.34
+below 1 degree a tick, -0.14 at 3-4), while the players of the traces keep it (-0.47 to -0.37 at every speed, 123
+windows of 150 ticks). In the fights of the legit traces the same hands fail 18 of 1,116 windows, twice in 1 of 629
+sessions. The limit stays; more ticks of the opponent's motion in the fit (up to 9) did not help. A legit trace against
+an opponent who strafes hard for minutes would settle it.
+
 **Known risk:** a player whose hand has no momentum in fights at all and corrects fast (none of 51 traces comes within
 0.35 of the limit); clients under 20 FPS are judged only in stretches with a frame before every tick (the simulated
 hand at 15-18 FPS stays under 0.06).

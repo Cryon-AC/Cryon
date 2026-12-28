@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.tracking.Generation;
 import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.tracking.OtherTargets;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -23,13 +24,6 @@ final class EntityUpdates {
     static final int MAX_MOBS = 96;
     /** Mobs beyond {@link #MAX_MOBS} kept as a box each; beyond this, the rest of a mob farm is not judged. */
     static final int MAX_MOB_HULLS = 1024;
-    /**
-     * Traces before {@code traceEntityView}: how far the client may show an entity the trace starts with from its
-     * server position, in blocks (half the box). About the lag of a moving player's view: 3 interpolation ticks and a
-     * few in flight at a sprint-jump.
-     */
-    static final double SNAPSHOT_VIEW_HORIZONTAL = 1.5D;
-    static final double SNAPSHOT_VIEW_VERTICAL = 1.0D;
 
     private final PlayerContext player;
     private final LatencyTracker latency;
@@ -43,6 +37,8 @@ final class EntityUpdates {
     private final EntityTracker mobs = new EntityTracker(branchScratch);
     /** Mobs of a tracked type beyond {@link #MAX_MOBS}: the box of their server positions only (ReachB). */
     private final MobHulls mobHulls = new MobHulls(MAX_MOB_HULLS);
+    /** What else the client can hit; ids only. */
+    private final OtherTargets others = new OtherTargets();
     /** Fireballs as the client moves them (AntiFireball); empty storage until one is spawned. */
     private final Fireballs fireballs = new Fireballs();
     /** The boats of a 1.8 client, which its player cannot move through (PredictionA). */
@@ -55,8 +51,8 @@ final class EntityUpdates {
     /** Clicks of a 1.9+ client on entities it was never sent (crystal auras that guess the next entity id). */
     private final UnspawnedTargets unspawned = new UnspawnedTargets();
     private final double[] dismountScratch = new double[6];
-    /** Time of the last {@code traceSelfState}: spawns written with it start a trace or replay segment. */
-    private long snapshotNanos = Long.MIN_VALUE;
+    /** What a trace or replay segment starts with. */
+    private final SnapshotView snapshot = new SnapshotView();
 
     EntityUpdates(PlayerContext player, LatencyTracker latency, ContextListeners listeners) {
         this.player = player;
@@ -73,14 +69,16 @@ final class EntityUpdates {
         mobs.forget(entityId);
         mobHulls.forget(entityId);
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
-        if (nanos == snapshotNanos) {
-            snapshotView(entities.get(entityId));
-        }
+        snapshot.spawned(entities.get(entityId), nanos);
         entitySpawned(entityId, nanos);
     }
 
     /** {@link ConnectionEvents#serverEntitySpawn}, on a modern server. */
     void spawnModern(long nanos, int entityId, int type, double x, double y, double z) {
+        if (type >= ConnectionEvents.SPAWN_OTHER) {
+            others.onSpawnMob(entityId, type - ConnectionEvents.SPAWN_OTHER);
+            return;
+        }
         entitySpawned(entityId, nanos);
         if (type == ConnectionEvents.SPAWN_END_CRYSTAL) {
             int fixedX = (int) Math.floor(x * 32.0D);
@@ -100,9 +98,7 @@ final class EntityUpdates {
             removed.remove(entityId);
         }
         entities.onSpawnAt(entityId, x, y, z, latency.sentSequence());
-        if (nanos == snapshotNanos) {
-            snapshotView(entities.get(entityId));
-        }
+        snapshot.spawned(entities.get(entityId), nanos);
     }
 
     void spawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
@@ -111,28 +107,27 @@ final class EntityUpdates {
         entitySpawned(entityId, nanos);
         boolean slime = MobSizes.slime(type);
         if (!slime && !MobSizes.tracked(type, player.protocol())) {
+            others.onSpawnMob(entityId, type);
             return;
         }
         if (mobs.size() >= MAX_MOBS) {
             if (slime || Protocols.legacy(player.protocol())) {
                 // A hull has its type's box around the server's positions; a 1.7 client moves mobs beyond them.
+                others.onSpawnMob(entityId, type);
                 return;
             }
             mobHulls.onSpawn(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence(), latency.ackedSequence());
             return;
         }
         mobs.onSpawnMob(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence());
-        if (nanos == snapshotNanos && !slime) {
-            snapshotView(mobs.get(entityId));
+        if (!slime) {
+            snapshot.spawned(mobs.get(entityId), nanos);
         }
     }
 
     /** {@link ConnectionEvents#serverSlimeSize}. */
     void slimeSize(long nanos, int entityId, int size) {
-        TrackedPlayer spawned = mobs.onSlimeSize(entityId, size, latency.sentSequence());
-        if (spawned != null && nanos == snapshotNanos) {
-            snapshotView(spawned);
-        }
+        snapshot.spawned(mobs.onSlimeSize(entityId, size, latency.sentSequence()), nanos);
     }
 
     /** {@code S0E}; {@code floor}: {@link TickSpans#skipClockFloor}. */
@@ -143,6 +138,9 @@ final class EntityUpdates {
             return;
         }
         entitySpawned(entityId, nanos);
+        if (OtherTargets.isObject(type)) {
+            others.onSpawn(entityId);
+        }
         if (type == Boats.TYPE && followsBoats) {
             boats.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         }
@@ -155,6 +153,7 @@ final class EntityUpdates {
     /** {@link ConnectionEvents#serverSpawnHanging}. */
     void spawnHanging(long nanos, int entityId, int width, int height, int x, int y, int z, int facing) {
         entitySpawned(entityId, nanos);
+        others.onSpawn(entityId);
         hangings.onSpawn(entityId, width, height, x, y, z, facing, latency.sentSequence(), latency.ackedSequence());
     }
 
@@ -169,28 +168,6 @@ final class EntityUpdates {
         if (unspawned.spawned(id, latency.sentSequence())) {
             listeners.onUnspawnedTarget(id, false, nanos);
         }
-    }
-
-    /**
-     * A spawn written with the start of a trace or replay segment (same time as its {@code traceSelfState}) is the
-     * server position; the client may still be interpolating towards it or not have the latest moves. Traces from
-     * 2026-12-22 on follow it with the box the live tracker knew ({@code traceEntityView}, which replaces this one);
-     * older ones get {@link #SNAPSHOT_VIEW_HORIZONTAL} / {@link #SNAPSHOT_VIEW_VERTICAL} around it.
-     */
-    private static void snapshotView(TrackedPlayer p) {
-        if (p == null) {
-            return;
-        }
-        double x = p.serverX();
-        double y = p.serverY();
-        double z = p.serverZ();
-        p.viewWithin(x - SNAPSHOT_VIEW_HORIZONTAL, y - SNAPSHOT_VIEW_VERTICAL, z - SNAPSHOT_VIEW_HORIZONTAL,
-                x + SNAPSHOT_VIEW_HORIZONTAL, y + SNAPSHOT_VIEW_VERTICAL, z + SNAPSHOT_VIEW_HORIZONTAL);
-    }
-
-    /** The spawns written with this time start a trace or replay segment. */
-    void snapshotAt(long nanos) {
-        snapshotNanos = nanos;
     }
 
     // ---- moves -------------------------------------------------------------------------------------------------
@@ -306,6 +283,7 @@ final class EntityUpdates {
         fireballs.onDestroy(entityId, seq);
         boats.onDestroy(entityId, seq);
         hangings.onDestroy(entityId, seq);
+        others.onDestroy(entityId, seq);
         unspawned.destroyed(entityId);
     }
 
@@ -325,6 +303,7 @@ final class EntityUpdates {
         fireballs.clear();
         boats.clear();
         hangings.clear();
+        others.clear();
         entities.destroyAll(latency.sentSequence());
         mobs.destroyAll(latency.sentSequence());
         decoys.destroyAll(latency.sentSequence());
@@ -476,6 +455,14 @@ final class EntityUpdates {
 
     MobHulls mobHulls() {
         return mobHulls;
+    }
+
+    SnapshotView snapshot() {
+        return snapshot;
+    }
+
+    OtherTargets others() {
+        return others;
     }
 
     Fireballs fireballs() {

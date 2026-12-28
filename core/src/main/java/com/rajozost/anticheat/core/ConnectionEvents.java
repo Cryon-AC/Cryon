@@ -119,7 +119,8 @@ public interface ConnectionEvents {
 
     /**
      * {@code S0E SpawnObject}: {@code type} is the packet's own 1.8 object type, not an {@code EntityList} id. Sent for
-     * a fireball (63 large, 64 small, 66 wither skull) and, to a 1.9+ client, an end crystal. {@code speed*} are the
+     * a fireball (63 large, 64 small, 66 wither skull), a boat, an end crystal and, from 2026-12-28, a minecart and an
+     * armor stand (before, boats only to a 1.8 client and crystals only to a 1.9+ one). {@code speed*} are the
      * packet's shorts, for a fireball its acceleration times 8000, all 0 when the packet carried none (no shooter, a
      * crystal). Recorded from 2026-12-22.
      */
@@ -639,6 +640,13 @@ public interface ConnectionEvents {
      */
     int SPAWN_OBJECT = 0x100;
     int SPAWN_END_CRYSTAL = SPAWN_OBJECT | 51;
+    /**
+     * {@link #serverEntitySpawn} type of anything else a player can hit (a mob, an armor stand, a vehicle, a hanging):
+     * the client has it, nothing more (from 2026-12-28).
+     */
+    int SPAWN_OTHER = 0x200;
+    /** {@link #SPAWN_OTHER} for the ender dragon, which is hit on its parts: 63 is its 1.8 id. */
+    int SPAWN_DRAGON = SPAWN_OTHER | 63;
 
     /**
      * {@link #traceUsedItem} and {@link #digTarget} ids of items newer than the numeric ids (1.8's, and 1.9-1.12's for

@@ -224,7 +224,8 @@ public final class TraceFormat {
      * {@code int entityId, byte type, int fixedX, fixedY, fixedZ, short speedX, speedY, speedZ}: an {@code S0E} object,
      * its raw 1.8 type and the packet's speed shorts, from 2026-12-22: fireballs (63 large, 64 small, 66 wither skull;
      * the speed is the acceleration times 8000, their {@code S12}s are {@link #SERVER_ENTITY_VELOCITY}) and, for 1.9+
-     * clients, end crystals (51). See {@code ConnectionEvents.serverSpawnObject}.
+     * clients, end crystals (51). From 2026-12-28 for every client boats (1), minecarts (10), end crystals and armor
+     * stands (78). See {@code ConnectionEvents.serverSpawnObject}.
      */
     public static final byte SERVER_SPAWN_OBJECT = 84;
 

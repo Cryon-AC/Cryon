@@ -71,7 +71,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
      * id nobody has costs a cheat nothing, so it must not stop its other turns from being calm.
      */
     private boolean knownAttack;
-    /** Those on a mob the client was sent. */
+    /** Those on anything but a player the client was sent. */
     private int mobAttacks;
     /**
      * The first player among them that the client knows, and the first end crystal of a 1.9+ client, or -1: what the
@@ -109,7 +109,8 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         multiTarget.onAttack(player, a);
         TrackedPlayer mob = unknownPlayer ? player.mobs().get(a.targetId) : null;
         knownAttack |= mob != null || player.entities().get(a.targetId) != null;
-        if (mob != null || unknownPlayer && player.mobHulls().get(a.targetId) != null) {
+        if (mob != null || unknownPlayer && (player.mobHulls().get(a.targetId) != null
+                || player.otherTargets().mayHave(a.targetId, player.latency().ackedSequence()))) {
             mobAttacks++;
         }
         if (count == MAX_TICK_ATTACKS) {
@@ -174,6 +175,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
 
     @Override
     public void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
+        order.onDigTarget(player, x, y, z);
     }
 
     @Override

@@ -312,6 +312,34 @@ class AutoBlockTest {
         assertEquals(0, failures(), raised.toString());
     }
 
+    /** A server whose own item-use fix ends a flicked meal early: those are meals too, and few of all of them. */
+    @Test
+    void luckyFlicksInMealsTheServerEndsEarlyPass() {
+        ctx.clientHeldItemChange(t++, 0);
+        for (int i = 0; i < 40; i++) {
+            if (i % 8 < 5) {
+                meal(() -> { }, true, false);
+                continue;
+            }
+            eat();
+            tick();
+            serverTick();
+            ctx.serverSelfFlags(t++, 16);
+            flickSlot();
+            tick();
+            for (int k = 0; k < 7; k++) {
+                serverTick();
+                attack();
+                tick();
+            }
+            ctx.serverSelfFlags(t++, 0);
+            serverTick();
+            serverTick();
+            tick();
+        }
+        assertEquals(0, failures(), raised.toString());
+    }
+
     @Test
     void attacksAfterAGivenUpMealPass() {
         ctx.clientHeldItemChange(t++, 0);

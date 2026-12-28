@@ -26,6 +26,7 @@ class TriggerTest {
     private final List<Violation> raised = new ArrayList<>();
     private final KillAuraChecks checks = new KillAuraChecks(CheckConfig::defaults, raised::add);
     private long t = 10;
+    private short transaction = -1;
 
     TriggerTest() {
         if (server() != 47) {
@@ -332,19 +333,74 @@ class TriggerTest {
     /** A hand that fights zombies next to a friend: its hits on a zombie are not hits on a player it does not look at. */
     @Test
     void hitsOnAMobNextToAPlayerPass() {
+        int zombie = 9;
+        if (server() != 47) {
+            ctx.serverEntitySpawn(t++, zombie, ConnectionEvents.SPAWN_OTHER, 2.5, 64, 2.5);
+        } else {
+            ctx.serverSpawnMob(t++, zombie, 54, 80, 64 * 32, 80);
+        }
+        assertEquals(0, fightNextToAFriend(zombie, false), raised.toString());
+    }
+
+    /** As with the zombie, for what the client moves itself or no check has a box of: a squid, a boat, a frame. */
+    @Test
+    void hitsOnAnythingElseNextToAPlayerPass() {
         if (server() != 47) {
             return;
         }
-        int zombie = 9;
-        ctx.serverSpawnMob(t++, zombie, 54, 80, 64 * 32, 80);
-        ctx.serverTransaction(t++, 0, (short) -2, false);
-        ctx.clientTransaction(t++, 0, (short) -2, true);
+        int id = 20;
+        ctx.serverSpawnMob(t++, id, 94, 80, 64 * 32, 80); // a squid
+        assertEquals(0, fightNextToAFriend(id++, false), raised.toString());
+        for (int type : new int[] {1, 10, 78}) { // a boat, a minecart, an armor stand
+            ctx.serverSpawnObject(t++, id, type, 80, 64 * 32, 80, 0, 0, 0);
+            assertEquals(0, fightNextToAFriend(id++, false), type + ": " + raised);
+        }
+        ctx.serverSpawnHanging(t++, id, 12, 12, 2, 65, 2, 0);
+        assertEquals(0, fightNextToAFriend(id, false), raised.toString());
+    }
+
+    /** The crosshair is on one of the dragon's parts, never on the dragon itself. */
+    @Test
+    void hitsOnTheDragonNextToAPlayerPass() {
+        int dragon = 20;
+        if (server() != 47) {
+            ctx.serverEntitySpawn(t++, dragon, ConnectionEvents.SPAWN_DRAGON, 2.5, 64, 2.5);
+        } else {
+            ctx.serverSpawnMob(t++, dragon, 63, 80, 64 * 32, 80);
+        }
+        assertEquals(0, fightNextToAFriend(dragon + 3, false), raised.toString());
+    }
+
+    /** What the client was never sent, or has no more, is no other target: the attack is no excuse. */
+    @Test
+    void hitsOnNothingNextToAPlayerStillCount() {
+        assertTrue(fightNextToAFriend(4711, true) > 0, raised.toString());
+        long before = checks.failures(CheckType.KILLAURA_I);
+        if (server() == 47) {
+            ctx.serverSpawnObject(t++, 21, 78, 80, 64 * 32, 80, 0, 0, 0);
+            ctx.serverDestroyEntities(t++, new int[] {21});
+            answer();
+            assertTrue(fightNextToAFriend(21, true) > before, raised.toString());
+        }
+    }
+
+    private void answer() {
+        short id = --transaction;
+        ctx.serverTransaction(t++, 0, id, false);
+        ctx.clientTransaction(t++, 0, id, true);
+    }
+
+    /**
+     * Every third tick a hit, on {@code other} in the south-east (yaw -45); now and then the crosshair passes the
+     * friend, who is hit too.
+     */
+    private long fightNextToAFriend(int other, boolean brief) {
+        answer();
         boolean modern = Protocols.swingsAfterAttack(protocol());
-        for (int i = 0; i < 1200; i++) {
-            // The zombie stands south-east (yaw -45); now and then the crosshair passes the friend, who is hit too.
+        for (int i = 0; i < (brief ? 300 : 1200); i++) {
             boolean friend = i % 24 < 3;
             if (i % 3 == 1) {
-                int hit = (i + 23) % 24 < 3 ? TARGET : zombie;
+                int hit = (i + 23) % 24 < 3 ? TARGET : other;
                 if (!modern) {
                     ctx.clientSwing(t++);
                 }
@@ -354,6 +410,34 @@ class TriggerTest {
                 }
             }
             tick(friend ? ON : -45.0F);
+        }
+        return checks.failures(CheckType.KILLAURA_I);
+    }
+
+    /** In creative the client hits from up to 6 blocks: a look at a player 4 blocks away is on that player. */
+    @Test
+    void creativeHitsFromFarAwayPass() {
+        if (server() != 47) {
+            return;
+        }
+        int far = 8;
+        ctx.serverGameMode(t++, ConnectionEvents.GAME_MODE_CREATIVE);
+        ctx.serverSpawnPlayer(t++, far, 16, 64 * 32, 16 + 4 * 32); // 4 blocks south, yaw 0
+        answer();
+        boolean modern = Protocols.swingsAfterAttack(protocol());
+        for (int i = 0; i < 1200; i++) {
+            boolean near = i % 24 < 3;
+            if (i % 3 == 1) {
+                int hit = (i + 23) % 24 < 3 ? TARGET : far;
+                if (!modern) {
+                    ctx.clientSwing(t++);
+                }
+                ctx.clientAttack(t++, hit);
+                if (modern) {
+                    ctx.clientSwing(t++);
+                }
+            }
+            tick(near ? ON : 0.0F);
         }
         assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
     }

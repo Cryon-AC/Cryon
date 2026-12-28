@@ -132,6 +132,8 @@ A hand keeps its crosshair on the opponent 40 % of the fight time here (it hits 
 
 - The scenarios of "In the simulator" have opponents that stand still, so the target's direction changes only by the own
   strafe: slower than in the fights the hands were fitted on.
+- Against an opponent who strafes hard the hands lose momentum that players keep (`docs/checks/aim.md`, AimM): a failure
+  of AimM there is no evidence against its limit.
 - Short traces fit loosest: `keepsprint-slinky-trace6` (293 fight ticks) and `legit-highping-200ms-25min` (69 ticks
   for AimM's fit).
 - Seven clickers and fourteen hands from a handful of players; more legit traces (`/cryon trace`, any skill) widen it.

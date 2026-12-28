@@ -3,7 +3,9 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.Clicks;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.ItemPick;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -111,7 +113,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private double sneakEye;
     private boolean swimEye;
     private boolean itemPick;
-    /** How far the client may hit a player: {@link #NEAR}, or what a modern server tells it. */
+    /** How far the client may hit a player: {@link #NEAR}, more in creative, or what a modern server tells it. */
     private double near = NEAR;
     /** A modern server's scale of the player, times its eye heights; NaN while it is on its way. */
     private double eyeScale = 1.0D;
@@ -128,7 +130,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
 
     /**
      * {@code oneTick}: the span was one tick; {@code blockClick}: it had a C07 START, the attack key on a block;
-     * {@code mobHits}: its attacks on mobs.
+     * {@code mobHits}: its attacks on anything but a player.
      */
     void onTick(AimTick t, boolean oneTick, boolean blockClick, int mobHits) {
         total.tick++;
@@ -292,6 +294,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         formula = Protocols.lookFormula(protocol);
         sneakEye = Protocols.sneakEyeHeight(protocol);
         swimEye = Protocols.swims(protocol);
+        near = player.gameMode().possibly(GameModeTracker.CREATIVE) ? AttackResult.CREATIVE_REACH : NEAR;
         skipped = player.skipsTicks() ? Protocols.movementThreshold(protocol) : 0.0D;
         itemPick = Protocols.picksWithItemRange(protocol);
         ModernSelf self = player.modernSelf();

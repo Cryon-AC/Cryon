@@ -1857,6 +1857,11 @@ public final class KillAuraSimulation {
         return p.protocol >= Protocols.V1_17;
     }
 
+    /** How much of the mouse step a count turns now: a zoom mod's quarter, the spyglass's eighth, nothing in between. */
+    private double zoomed() {
+        return !scaledZoom ? 1.0D : legacyMouse() ? 0.25D : spyglass() ? 0.125D : 1.0D;
+    }
+
     /** 1.13+: {@code turnPlayer}'s factor per count. */
     private double mouseFactor() {
         double d = sensitivityD * (double) 0.6F + (double) 0.2F;
@@ -1941,7 +1946,7 @@ public final class KillAuraSimulation {
             targetYaw += 360.0D * Math.round((yaw - targetYaw) / 360.0D);
             double targetPitch = -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
             float f = sensitivity * 0.6F + 0.2F;
-            double step = 0.15D * f * f * f * 8.0D * (scaledZoom ? 0.25D : 1.0D);
+            double step = 0.15D * f * f * f * 8.0D * zoomed();
             human.frame(t, dtMs, targetYaw, targetPitch, yaw, pitch, step, humanCounts);
             if (p.assistShare > 0.0D) {
                 assist(dtMs, targetYaw, targetPitch, step);
@@ -1969,9 +1974,9 @@ public final class KillAuraSimulation {
         double step;
         if (legacyMouse()) {
             float f = sensitivity * 0.6F + 0.2F;
-            step = 0.15D * f * f * f * 8.0D * (scaledZoom ? 0.25D : 1.0D);
+            step = 0.15D * f * f * f * 8.0D * zoomed();
         } else {
-            step = mouseStep() * (scaledZoom && spyglass() ? 0.125D : 1.0D);
+            step = mouseStep() * zoomed();
         }
         double tau = smoothCamera() ? 600.0D : (fight ? 90.0D : 160.0D);
         double vYaw = (desiredYaw - yaw) / tau + rnd.nextGaussian() * 0.01D;

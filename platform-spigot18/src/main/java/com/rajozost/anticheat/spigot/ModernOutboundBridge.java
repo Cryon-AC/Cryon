@@ -7,7 +7,6 @@ import com.github.retrooper.packetevents.protocol.attribute.Attribute;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
-import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -37,7 +36,6 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPl
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingStep;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
@@ -241,17 +239,9 @@ final class ModernOutboundBridge implements PacketListener {
             case WINDOW_ITEMS:
                 windows.windowItems(event.getByteBuf(), sink, now);
                 break;
-            case SPAWN_ENTITY: {
-                WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(event);
-                int kind = spawn.getEntityType() == EntityTypes.PLAYER ? -1
-                        : spawn.getEntityType() == EntityTypes.END_CRYSTAL ? ConnectionEvents.SPAWN_END_CRYSTAL : 0;
-                if (kind != 0) {
-                    Vector3d at = spawn.getPosition();
-                    sink.serverEntitySpawn(now, spawn.getEntityId(), kind, at.getX(), at.getY(), at.getZ());
-                    OutboundBridge.schedulePostTransaction(event, session);
-                }
+            case SPAWN_ENTITY:
+                ModernSpawns.spawn(event, session, sink, now);
                 break;
-            }
             case ENTITY_RELATIVE_MOVE:
                 if (steps) {
                     steppedMove(event, session, now, false);
