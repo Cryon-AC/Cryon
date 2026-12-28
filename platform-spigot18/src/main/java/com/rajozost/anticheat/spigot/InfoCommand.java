@@ -56,6 +56,10 @@ final class InfoCommand {
                 + " input packets; JumpA/B, VelocityE/I, InventoryWalkC"
                 + " and RefillA/B judge them)" : ""))
                 + "; version from " + session.versionSource() + ")");
+        if (checks.watch().on()) {
+            sender.sendMessage(ChatColor.YELLOW + " watch-only is on: Cryon does nothing to this player; what is refused or"
+                    + " set back below only would have been");
+        }
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
             // The client's own word (brand, Forge mods, channels): evidence, not proof.

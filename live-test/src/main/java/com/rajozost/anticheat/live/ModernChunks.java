@@ -13,7 +13,7 @@ import java.util.Arrays;
  * Reads the chunk and block-change packets of 1.12.2, 1.16.5, 1.20.1 and 1.21.4 into a {@link ClientWorld} (1.8
  * states, {@code id << 4 | meta}). 1.12 states are already 1.8 states; 1.13+ global state ids go through the release's
  * table ({@code modern-blocks/<release>.tsv}, generated from the vanilla data report by
- * {@code live-test/tools/modern_blocks.py}): air, water and lava levels, chests and the common full blocks are named,
+ * {@code live-test/tools/modern_blocks.py}): air, water and lava levels, chests, ladders, slabs, stairs, carpet and the common full blocks are named,
  * every other state is read as stone (a full cube). Formats: 1.12 sections with values spanning longs; 1.16 values
  * packed per long, heightmaps NBT and biomes before the sections; 1.18+ every section with a block count, a block
  * paletted container (0 bits: one value) and a biome container.

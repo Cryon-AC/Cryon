@@ -378,12 +378,12 @@ sim-scaffold-silent-100	cheat	ScaffoldI=526
 sim-scaffold-telly-90	cheat	ScaffoldI=291
 sim-legit-pots	legit	-
 sim-legit-pots-150ms	legit	-
-sim-autopot	cheat	AutoPotB=70 AutoPotC=4 BadPacketsK=68 PacketOrderC=70
+sim-autopot	cheat	AutoPotB=70 AutoPotC=4 AutoPotD=18 BadPacketsK=68 PacketOrderC=70
 sim-autopot-spread	cheat	AutoPotC=3 PacketOrderC=60
 sim-legit-soup	legit	-
 sim-autosoup	cheat	AutoPotC=4 PacketOrderC=75 PacketOrderD=75
 sim-legit-refill	legit	-
-sim-refill-no-open	cheat	RefillA=12
+sim-refill-no-open	cheat	RefillA=12 RefillC=1
 sim-refill-simulated	cheat	PacketOrderD=69 RefillB=69
 sim-legit-eat	legit	-
 sim-legit-eat-300ms	legit	-
@@ -420,6 +420,10 @@ sim-disabler-dig	cheat	BadPacketsT=1199 BadPacketsX=1198
 sim-disabler-not-accepted	cheat	BadPacketsQ=1199
 sim-disabler-spectate	cheat	BadPacketsW=1199
 sim-disabler-keepalive-fake	cheat	PingSpoofB=59
+sim-legit-refill-fast	legit	-
+sim-refill-slow	cheat	RefillC=17
+sim-legit-pots-flick	legit	-
+sim-autopot-held	cheat	AutoPotD=51
 sim-refill-fixed-action	cheat	BadPacketsS=94
 sim-aura-in-inventory	cheat	BadPacketsH=126
 sim-aura-while-dead	cheat	BadPacketsM=6 BadPacketsN=66

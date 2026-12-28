@@ -28,6 +28,11 @@ final class CertainShapes {
         public int state(int x, int y, int z) {
             return world.serverState(x, y, z);
         }
+
+        @Override
+        public boolean legacy() {
+            return world.legacy();
+        }
     }
 
     /**

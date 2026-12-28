@@ -151,6 +151,24 @@ class LookVectorTest {
         assertTrue(indexDiffers > 0, "float and double table index differ: " + indexDiffers);
     }
 
+    /** 26.4+: the nearest entry, twice as close to the exact look, and straight down has no sideways part. */
+    @Test
+    void nearestIndexIsCloserToTheExactLook() {
+        Random random = new Random(12);
+        Vec3 nearest = new Vec3();
+        Vec3 exact = new Vec3();
+        for (int i = 0; i < 20_000; i++) {
+            float yaw = random.nextFloat() * 720F - 360F;
+            float pitch = random.nextFloat() * 180F - 90F;
+            LookVector.variant(LookVector.FORMULA_NEAREST_INDEX, 0, yaw, pitch, nearest);
+            assertTrue(angle(nearest, LookVector.exact(yaw, pitch, exact)) < 7.5e-5, yaw + " " + pitch);
+        }
+        LookVector.variant(LookVector.FORMULA_NEAREST_INDEX, 0, 37.0F, 90.0F, nearest);
+        assertEquals(0.0D, Math.abs(nearest.x));
+        assertEquals(-1.0D, nearest.y);
+        assertEquals(0.0D, Math.abs(nearest.z));
+    }
+
     /** The 1.13+ formula by hand: x = sin(-yaw) cos(pitch), y = -sin(pitch), z = cos(-yaw) cos(pitch). */
     @Test
     void modernFormulaIsCalculateViewVector() {

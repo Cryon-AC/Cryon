@@ -354,7 +354,7 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Step | lift, across, down by the lift | 1.14-1.20.6: three tries (up and across, up from the box grown along the move then across), down by the requested y; 1.21+: each height of the boxes met (`collectCandidateStepUpHeights`), lowest first |
 | Clip | exact compare | 1.14+ `horizontalCollision` only if an axis lost `1.0E-5F` (`Mth.equal`; bytecode of 1.14.4 and 1.16.5); 1.18.2+ its motion stops only then too |
 | Friction block | `floor(y) - 1` | 1.15+ `floor(y - 0.5000001)`; 1.20+ the supporting block: of those under the box, the one whose centre is nearest to the feet (of two as near, the later in y, z, x), found after each move that ends on the ground |
-| Sine table | vanilla, OptiFine | the same; 1.21.11+ vanilla is `Mth.sin(double)` (`DoubleIndexMath`) |
+| Sine table | vanilla, OptiFine | the same; 1.21.11+ vanilla is `Mth.sin(double)`, 26.4+ with the nearest entry (`DoubleIndexMath`) |
 | Ladder box | 2/16 deep | 3/16 deep (from #230) |
 | Climbing (ladder, vine) | x/z clamped to `0.15F`, y to `-0.15D`, sneak holds; lift 0.2 after a move against a wall | the same up to 1.13; 1.14+ y to `(double) -0.15F` and the lift also with the jump key (`(horizontalCollision \|\| jumping) && onClimbable()`), in the air too; the fall distance is cleared |
 | Soul sand | 7/8 high, x0.4 per block the box touches after the move | the same up to 1.14; 1.15+ x`(double) 0.4F` once, the speed factor of the block at the feet or else the one at the friction height (1.20+: under the supporting block; a box over cells that differ is not judged) |
@@ -396,7 +396,9 @@ reach the checks ("Idle packets"); the most ticks that can have run before a pac
 `TickSpans.skippedBeforeTick()` (at most 20, the position refresh). A tick no input explains from
 the last state is tried again from the end of every idle run (one input held for 1 to `ghosts` ticks, the last tick's
 or this tick's sneak, sprint and item, no jump), each tick within the threshold with the last sent on-ground; a run
-stops at a fixed point. After a tie (inputs that ended alike and left different states) the runs start from each of
+stops at a fixed point. A client that crouches where it
+stands and then sets off is slowed in its first step already (1.14+, `IdleKeysTest`; until 2026-12-28 that tick was flagged,
+0.0114 off). After a tie (inputs that ended alike and left different states) the runs start from each of
 the states kept (from #263; before, a tick after a tie was not tried after skipped ticks). The client sends its sneak and sprint changes in skipped ticks too: two or more since the last
 flying packet mean a skipped tick may have run with the other state, which the runs then try (from #230); the tick
 after a run takes the run's sprint as the one before it (the air speed reads it up to 1.18.1). On a ladder or vine the
@@ -487,6 +489,37 @@ nothing, and 65-90 % of its ticks are judged. The clients are not in the repo (M
 (`VanillaClientRun`, whose random numbers must not change: a new arena or key means new recordings). The `cheats-`
 files are the same clients on other blocks than they are told (solid or missing liquid, no cobweb) or 5 % faster in
 water: PredictionA fails each within a second.
+
+### Special mechanics of 1.9+ (from 2026-12-22, #382)
+
+Read in the decompiled 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15, 1.15.2, 1.16.5, 1.17.1, 1.18, 1.18.1, 1.18.2, 1.19.4,
+1.20.1, 1.20.4, 1.20.6, 1.21.1, 1.21.2, 1.21.4, 1.21.5, 1.21.8 and 1.21.11 clients (Mojang's mappings from 1.14.4), and the
+1.21.4 server's enchantment data. A 1.8 server has none of these items, effects or blocks, so they matter for clients
+on modern servers (#307).
+The rules of the motion are in `SpecialMotion` (`core/movement`); nothing calls it yet. Glide, rocket and riptide equal
+Mojang's own code bit by bit on 1.20.6, 1.21.1, 1.21.4, 1.21.11 and 26.4.1 (`SpecialMotionOracleTest`,
+[PHYSICS-ORACLE.md](PHYSICS-ORACLE.md)).
+
+| Mechanic | Rule | Changes |
+|---|---|---|
+| Elytra glide | `travel` (1.21.2+ `updateFallFlyingMovement`): `y += g(-1 + 0.75c)`, `c = cos²(pitch)`; a falling tick turns `0.1 c` of the fall forward; pitch below 0 trades `0.04 h sin(-pitch)` of the speed `h` for `3.2×` lift; `0.1` of the gap to `h` along the look; drag `0.99F/0.98F/0.99F` | 1.9-1.12: `y += -0.08 + 0.06c`, no guard on a vertical look. `c` from the float table up to 1.18.1, `Math.cos` from 1.18.2. Gravity from the attribute (1.20.5+). 1.21.5+: on a climbable block it walks instead and stops gliding |
+| Glide start | jump pressed in the air, chest elytra usable (damage below max - 1), not in water, not flying, not a passenger, not on a ladder; by 1.16.5 also not under Levitation | 1.9-1.14 only send `START_FALL_FLYING` and glide once the server's flag 7 arrives; from 1.15 the client sets the flag itself. Only the server clears it (landing, levitation, broken elytra) |
+| Firework | each attached rocket, in its own tick, while the player glides: `m += 0.1·look + 0.5(1.5·look - m)` | same 1.11.1-26.x |
+| Riptide (1.13+) | key released after 10+ ticks in water or rain: push of strength `3(1 + level)/4` along the trident's float look; on the ground first a move of `1.1999999` up; spin pose 20 ticks, a hit reverses the motion `×(-0.2)` | 1.21+: the enchantment's `trident_spin_attack_strength` (the same values); 1.21.x refuses a trident about to break |
+| Levitation (1.9+) | in the air instead of gravity: `y += (0.05(amp + 1) - y) · 0.2`, then `×0.98F` | same in every release |
+| Slow falling (1.13+) | gravity 0.01 while the tick starts without rising (air, glide, water, lava) | 1.20.5+: `min(gravity attribute, 0.01)` |
+| Bubble column (1.13+) | above the top: down `max(-0.9, y - 0.03)`, up `min(1.8, y + 0.1)`; inside: `max(-0.3, y - 0.03)`, `min(0.7, y + 0.06)` | "top" = air above, from 1.21.5 a block with no collision and no fluid |
+| Honey block (1.15+) | box inset 1/16, 15/16 high; speed factor 0.4, jump factor 0.5; falling faster than 0.08 beside it: down at 0.05, sideways scaled `-0.05/y` below -0.13 | 1.21.2+ converts to and from the motion before gravity and drag |
+| Powder snow (1.17+) | motion inside `×(0.9, 1.5, 0.9)`; solid only with leather boots, feet above it and sneak up; a box 0.9 high after a fall over 2.5; with leather boots it climbs like a ladder | 1.21.5: fall distance is a double |
+| Scaffolding (1.14+) | solid (top slab and corner legs) when the feet are above it and sneak is up; a hanging bottom piece has a 2/16 slab; climbable, and sneaking does not hold the player on it | 1.14 tests the sneaking pose, 1.15+ the sneak key |
+| Soul speed (1.16+) | the speed bonus `0.03(1 + 0.35·level)` comes from the server as an attribute; the client walks soul sand at block factor 1.0 with the enchantment | 1.21+: both are attributes from the server (`movement_speed` +0.0405/+0.0105, `movement_efficiency` +1) |
+
+Block effects (bubble columns, honey, powder snow, cobwebs) run at the end of the move up to 1.21.1, so that tick's
+gravity and drag still act on them; from 1.21.2 they run after the whole travel, once per block along the tick's path
+(`applyEffectsFromBlocks`).
+
+A wind charge has no motion of its own on the client: the server works out the push and sends it in the explosion packet,
+which the client adds to its motion.
 
 ## GroundSpoof, FastLadder and the input rules (from 2026-12-22)
 

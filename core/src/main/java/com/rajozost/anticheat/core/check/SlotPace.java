@@ -1,11 +1,10 @@
-package com.rajozost.anticheat.core.check.cheststealer;
+package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.Evidence;
 import com.rajozost.anticheat.core.version.TickGrid;
 
 /**
- * ChestStealerD: the way from slot to slot of a chest. A hand needs longer the farther the next slot is (Fitts' law:
+ * The way from slot to slot of a chest (ChestStealerD) or the own inventory (RefillC). A hand needs longer the farther the next slot is (Fitts' law:
  * {@code log2(distance / width + 1)} bits, at some bits a second); a stealer waits as long for the far corner as for the
  * slot beside. One {@link Evidence} of two kinds, both of shift-clicks on one slot after another:
  *
@@ -21,7 +20,7 @@ import com.rajozost.anticheat.core.version.TickGrid;
  *
  * <p>Network thread only, no allocation unless it reports. See {@code docs/checks/cheststealer.md}.
  */
-final class ChestPace implements TickGrid.Ticks {
+public final class SlotPace implements TickGrid.Ticks {
 
     private static final int COLUMNS = 9;
     private static final int MODE_SHIFT = 1;
@@ -47,11 +46,11 @@ final class ChestPace implements TickGrid.Ticks {
     private static final double SAME = Math.log(MODULE_SAME / HAND_SAME);
     private static final double LONGER = Math.log((1D - MODULE_SAME) / (1D - HAND_SAME));
     /**
-     * A click on an empty slot, or two slots in one tick: a mouse that sweeps over the chest with quick clicks (or a mod
+     * A click on an empty slot, or two slots in one tick: a mouse that sweeps over the slots with quick clicks (or a mod
      * that takes what it passes) goes any way at any speed. A slow stealer does neither: once in 50 clicks at most.
      */
     private static final double SWEEP = Math.log(0.02D);
-    /** A way of more ticks is no way: the player read the chest. */
+    /** A way of more ticks is no way: the player read the slots. */
     private static final int LONGEST = 20;
 
     /** {@code log2(distance + 1)} by columns and rows apart. */
@@ -70,8 +69,9 @@ final class ChestPace implements TickGrid.Ticks {
     private final TickGrid grid = new TickGrid(this);
     private final Evidence evidence = new Evidence(2);
 
-    /** The window judged and its slots; -1 for none. */
+    /** The window judged, its first slot and how many; -1 for none. */
     private int window = -1;
+    private int firstSlot;
     private int slots;
     /** The slot clicked last (-1: none to go by), its item, tick and time. */
     private int slot = -1;
@@ -91,24 +91,26 @@ final class ChestPace implements TickGrid.Ticks {
     private int same;
     private int sameOf;
 
-    /** The server opens {@code windowId}, a chest of {@code chestSlots}; 0 for any other window. */
-    void open(int windowId, int chestSlots) {
-        window = chestSlots > 0 && chestSlots <= 6 * COLUMNS ? windowId : -1;
-        slots = chestSlots;
+    /** {@code windowId} opens; judged are {@code count} slots from {@code first} on, {@value #COLUMNS} a row; 0 for none. */
+    public void open(int windowId, int first, int count) {
+        window = count > 0 && count <= 6 * COLUMNS ? windowId : -1;
+        firstSlot = first;
+        slots = count;
         slot = -1;
     }
 
-    void close() {
+    public void close() {
         window = -1;
         slot = -1;
     }
 
     /** @return {@link Evidence#settle()} */
-    int click(PlayerContext player, int windowId, int clicked, int mode, int stack, long nanos) {
+    public int click(PlayerContext player, int windowId, int windowSlot, int mode, int stack, long nanos) {
         if (windowId != window) {
             return 0;
         }
         grid.arrive(player, nanos);
+        int clicked = windowSlot - firstSlot;
         if (mode != MODE_SHIFT || clicked < 0 || clicked >= slots || stack == PlayerContext.NO_ITEM) {
             slot = -1;
             return 0;
@@ -194,11 +196,11 @@ final class ChestPace implements TickGrid.Ticks {
 
     // ---- ticks -----------------------------------------------------------------------------------------------------
 
-    void acked(PlayerContext player, long sequence, long nanos) {
+    public void acked(PlayerContext player, long sequence, long nanos) {
         grid.acked(player, sequence, nanos);
     }
 
-    void tick(PlayerContext player, long nanos) {
+    public void tick(PlayerContext player, long nanos) {
         grid.tick(player, nanos);
     }
 
@@ -211,18 +213,20 @@ final class ChestPace implements TickGrid.Ticks {
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
-    String detail() {
+    /** {@code where}: whose slots. */
+    public String detail(String where) {
         return evidence.strongest() == SPEED
-                ? String.format("reached %d of %d far chest slots faster than a hand", fast, fastOf)
-                : String.format("reached %d of %d far chest slots as fast as the one beside", same, sameOf);
+                ? String.format("reached %d of %d far slots of %s faster than a hand", fast, fastOf, where)
+                : String.format("reached %d of %d far slots of %s as fast as the one beside", same, sameOf,
+                        where);
     }
 
     /** Ways from slot to slot that were judged. */
-    long judged() {
+    public long judged() {
         return judged;
     }
 
-    double evidence() {
+    public double evidence() {
         return evidence.value();
     }
 }

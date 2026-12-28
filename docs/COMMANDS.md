@@ -19,6 +19,7 @@ and `cryon.report` (default: operators), and `cryon.lasthit` for the guards of t
 | `/cryon menu` | Open settings and check menu. |
 | `/cryon checks [check]` | List the [22 checks](CHECKS.md), or one check's rules with their settings. |
 | `/cryon toggle <check>` | Toggle a check (`Reach`) or one of its rules (`ReachA`) and persist it. |
+| `/cryon watch [on\|off]` | [Watch only](CONFIG.md#watch-only): flag, alert and log without doing anything to a player. Without an argument the state and what Cryon would have done. |
 | `/cryon alerts` | Toggle your own chat alerts. |
 | `/cryon reload` | Reload configuration; a failed reload retains current settings. |
 | `/cryon version` | Show installed build. |
@@ -30,6 +31,7 @@ and `cryon.report` (default: operators), and `cryon.lasthit` for the guards of t
 | `/cryon profile <player>` | Long-term combat profile. |
 | `/cryon alts <player>` | Informational account similarity, not a ban verdict. Alias: `alt`. |
 | `/cryon replays [player]` or `/cryon replays keep <nr>` | List or retain a replay. Alias: `replay`. |
+| `/cryon play <nr> [seconds]`, then `pause\|slow\|again\|eyes\|stop` | [See the fight again](PLAYBACK.md) in the world; only you see it. |
 | `/cryon view <nr>` or `/cryon view trace <nr>` | Generate a staff replay/trace viewer page. |
 | `/cryon test [on\|off\|list [player]\|zip\|clear]` | Manage test capture. `clear` deletes test replay files. |
 | `/cryon record [on\|off]` | [Record every player](RECORDING.md) all the time, under pseudonyms; without an argument the state and the space used. |
