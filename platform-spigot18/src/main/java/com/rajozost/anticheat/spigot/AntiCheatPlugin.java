@@ -147,7 +147,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getLogger().info("Server engine: " + engine.describe());
         sessions.engine(engine);
         // Before the first listener and channel: injects into the server's connections (also those already online).
-        PacketEvents.getAPI().init();
+        Reloads.start(getServer().getOnlinePlayers(), getLogger());
         if (!engine.fullPlatform()) {
             enableModern();
             return;
@@ -566,13 +566,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         sessions.clear();
         checks.close();
         checks.history().close();
-        terminatePacketEvents();
-    }
-
-    /** Last: removes our handlers from every channel and the server's, and stops PacketEvents' own tasks. */
-    private void terminatePacketEvents() {
-        if (PacketEvents.getAPI() != null) {
-            PacketEvents.getAPI().terminate();
-        }
+        // Last: our handlers off every channel and the server's, and PacketEvents' own tasks.
+        Reloads.end();
     }
 }

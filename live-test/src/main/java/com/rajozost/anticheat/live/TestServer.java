@@ -62,6 +62,8 @@ public final class TestServer implements Closeable {
     /** A data folder under the plugin's old name, holding {@link #OLD_MARKER}: the rename must move it. */
     private boolean oldDataFolder;
     public static final String OLD_MARKER = "moved-from-anticheat189.txt";
+    /** {@code server-ip}: where the server listens. */
+    private String listen = "127.0.0.1";
     /** JVM options of this server, before {@code -jar}. */
     private final List<String> jvmArgs = new ArrayList<>();
     private Process process;
@@ -113,6 +115,12 @@ public final class TestServer implements Closeable {
         try (ServerSocket s = new ServerSocket(0)) {
             return s.getLocalPort();
         }
+    }
+
+    /** Listens on every address, as a server with an empty {@code server-ip} (the default is 127.0.0.1 alone). */
+    public TestServer everyAddress() {
+        listen = "";
+        return this;
     }
 
     /** One more JVM option for the server. */
@@ -228,7 +236,7 @@ public final class TestServer implements Closeable {
         write("eula.txt", "eula=true\n");
         write("server.properties", String.join("\n",
                 "online-mode=false",
-                "server-ip=127.0.0.1",
+                "server-ip=" + listen,
                 "server-port=" + port,
                 "level-type=FLAT",
                 "generate-structures=false",

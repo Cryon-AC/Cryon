@@ -4,9 +4,7 @@ import com.rajozost.anticheat.live.script.Fighter;
 import com.rajozost.anticheat.live.script.Walker;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -36,8 +34,6 @@ class LivePerfTest {
     private static final double MAX_EXTRA_CORE_PERCENT = 60.0D;
     /** And its extra main-thread CPU per server tick, in ms. */
     private static final double MAX_EXTRA_MAIN_MS_PER_TICK = 5.0D;
-
-    private static final long CLOCK_TICKS = 100L; // USER_HZ on Linux
 
     /**
      * The same on a modern server (Paper 1.21.11): pairs of 1.21.11 clients that walk and hit each other, on plain Paper
@@ -96,15 +92,15 @@ class LivePerfTest {
                 c.fight("ModernPerf" + (n ^ 1));
             }
             Thread.sleep(20_000);
-            Map<String, Long> t0 = threads(server.pid());
+            Map<String, Long> t0 = ServerCpu.threads(server.pid());
             long n0 = System.nanoTime();
             Thread.sleep(seconds * 1000L);
-            Map<String, Long> t1 = threads(server.pid());
+            Map<String, Long> t1 = ServerCpu.threads(server.pid());
             double wall = (System.nanoTime() - n0) / 1e9;
-            run.rssMb = rssMb(server.pid());
+            run.rssMb = ServerCpu.rssMb(server.pid());
             double total = 0.0D;
             for (Map.Entry<String, Long> e : t1.entrySet()) {
-                double ms = (e.getValue() - t0.getOrDefault(e.getKey(), 0L)) * 1000.0D / CLOCK_TICKS / wall;
+                double ms = (e.getValue() - t0.getOrDefault(e.getKey(), 0L)) * 1000.0D / ServerCpu.CLOCK_TICKS / wall;
                 run.cpu.put(e.getKey(), ms);
                 total += ms;
             }
@@ -273,12 +269,12 @@ class LivePerfTest {
                 server.command("ac perf reset");
                 server.command("ac perf detail"); // measures every check for 30 s, inside the window
             }
-            Map<String, Long> t0 = threads(server.pid());
+            Map<String, Long> t0 = ServerCpu.threads(server.pid());
             long n0 = System.nanoTime();
             Thread.sleep(seconds * 1000L);
-            Map<String, Long> t1 = threads(server.pid());
+            Map<String, Long> t1 = ServerCpu.threads(server.pid());
             double wall = (System.nanoTime() - n0) / 1e9;
-            run.rssMb = rssMb(server.pid());
+            run.rssMb = ServerCpu.rssMb(server.pid());
             if (plugin) {
                 server.command("ac perf");
                 Thread.sleep(Math.max(1500L, 33_000L - seconds * 1000L));
@@ -289,7 +285,7 @@ class LivePerfTest {
             if (!t0.isEmpty()) {
                 double total = 0.0D;
                 for (Map.Entry<String, Long> e : t1.entrySet()) {
-                    double ms = (e.getValue() - t0.getOrDefault(e.getKey(), 0L)) * 1000.0D / CLOCK_TICKS / wall;
+                    double ms = (e.getValue() - t0.getOrDefault(e.getKey(), 0L)) * 1000.0D / ServerCpu.CLOCK_TICKS / wall;
                     run.cpu.put(e.getKey(), ms);
                     total += ms;
                 }
@@ -303,68 +299,5 @@ class LivePerfTest {
             server.close();
         }
         return run;
-    }
-
-    /** CPU clock ticks (user + system) per thread group: main, Netty, the plugin's own threads, GC, the rest. */
-    private static Map<String, Long> threads(long pid) throws IOException {
-        Map<String, Long> m = new LinkedHashMap<>();
-        for (String g : new String[] {"Server thread", "Netty (netværk)", "Cryon-tråde", "GC", "JIT", "Andre"}) {
-            m.put(g, 0L);
-        }
-        Path tasks = Paths.get("/proc/" + pid + "/task");
-        if (pid < 0 || !Files.isDirectory(tasks)) {
-            return new LinkedHashMap<>();
-        }
-        try (DirectoryStream<Path> ds = Files.newDirectoryStream(tasks)) {
-            for (Path t : ds) {
-                String stat;
-                try {
-                    stat = new String(Files.readAllBytes(t.resolve("stat")), StandardCharsets.UTF_8);
-                } catch (IOException gone) {
-                    continue; // the thread ended
-                }
-                int open = stat.indexOf('(');
-                int close = stat.lastIndexOf(')');
-                String name = stat.substring(open + 1, close);
-                String[] f = stat.substring(close + 2).split(" ");
-                long ticks = Long.parseLong(f[11]) + Long.parseLong(f[12]); // utime, stime (fields 14, 15)
-                m.merge(group(name), ticks, Long::sum);
-            }
-        }
-        return m;
-    }
-
-    /** Linux keeps 15 characters of a thread name. */
-    private static String group(String name) {
-        if (name.equals("Server thread")) {
-            return "Server thread";
-        }
-        if (name.startsWith("Netty")) {
-            return "Netty (netværk)";
-        }
-        if (name.startsWith("Cryon")) {
-            return "Cryon-tråde";
-        }
-        if (name.startsWith("GC") || name.startsWith("G1") || name.startsWith("Gang worker")
-                || name.startsWith("Concurrent") || name.startsWith("VM Thread")) {
-            return "GC";
-        }
-        if (name.startsWith("C1 ") || name.startsWith("C2 ")) {
-            return "JIT";
-        }
-        return "Andre";
-    }
-
-    private static long rssMb(long pid) {
-        try {
-            for (String line : Files.readAllLines(Paths.get("/proc/" + pid + "/status"))) {
-                if (line.startsWith("VmRSS:")) {
-                    return Long.parseLong(line.replaceAll("\\D", "")) / 1024L;
-                }
-            }
-        } catch (IOException | RuntimeException e) {
-            return -1L;
-        }
-        return -1L;
     }
 }
