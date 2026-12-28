@@ -124,6 +124,9 @@ final class ClientBlockChanges {
         if (!self.hasPosition() || !self.hasLook()) {
             return;
         }
+        if (own != null) {
+            own.used(packetItem, self.x(), self.y(), self.z(), acked, now);
+        }
         // The ray from the eyes (1.62, 1.54 sneaking) along the look, as Entity.getLook builds it.
         double yawRad = -self.yaw() * 0.017453292F - (float) Math.PI;
         double pitchRad = -self.pitch() * 0.017453292F;
@@ -147,26 +150,19 @@ final class ClientBlockChanges {
                 }
                 if (lastX != Integer.MIN_VALUE) {
                     // A diagonal step passes one of the cells between: mark both sides.
-                    changed(sync, own, cx, lastY, lastZ, sent, now, acked);
-                    changed(sync, own, lastX, cy, lastZ, sent, now, acked);
-                    changed(sync, own, lastX, lastY, cz, sent, now, acked);
+                    sync.blockChanged(cx, lastY, lastZ, sent, now, acked);
+                    sync.blockChanged(lastX, cy, lastZ, sent, now, acked);
+                    sync.blockChanged(lastX, lastY, cz, sent, now, acked);
                 }
-                changed(sync, own, cx, cy, cz, sent, now, acked);
+                sync.blockChanged(cx, cy, cz, sent, now, acked);
                 if (lilyPad) {
                     // ItemLilyPad.onItemRightClick: on the client too, on the water the ray reaches, one block up.
-                    changed(sync, own, cx, cy + 1, cz, sent, now, acked);
+                    sync.blockChanged(cx, cy + 1, cz, sent, now, acked);
                 }
                 lastX = cx;
                 lastY = cy;
                 lastZ = cz;
             }
-        }
-    }
-
-    private static void changed(BlockSync sync, PlayerBlocks own, int x, int y, int z, long sent, long now, long acked) {
-        sync.blockChanged(x, y, z, sent, now, acked);
-        if (own != null) {
-            own.touched(x, y, z, acked, now);
         }
     }
 

@@ -29,11 +29,14 @@ class PlayerBlocksTest {
         next();
     }
 
+    /** Where the client looks. */
+    private float pitch;
+
     /** The tick's packets are written; the next one begins. */
     private void next() {
         int over = tick;
         player.tickBegins(++tick, tick);
-        player.flying(0.0F, Long.MAX_VALUE);
+        player.flying(0.0F, pitch, Long.MAX_VALUE);
         world.harvest(over, !player.take(world));
         player.drain(world);
     }
@@ -182,19 +185,53 @@ class PlayerBlocksTest {
         join();
         player.clicked(X, Y - 1, Z, 1, 1.0F, 53, 0, false, 0, 100);
         player.drain(world);
-        player.flying(90.0F, 101);
+        player.flying(90.0F, 0.0F, 101);
         player.drain(world);
         assertEquals(either(0, 53 << 4 | 1), at(0, 101));
         assertEquals(BlockStates.UNKNOWN, at(0, 102), "more may have been done before that tick");
     }
 
     @Test
-    void aBucketMayChangeTheBlock() {
+    void aBucketPoursWhereTheLookMeetsABlock() {
+        server.set(X, Y - 1, Z, STONE);
         join();
-        player.touched(X, Y, Z, 0, 100);
+        pitch = 90.0F;
+        player.used(326, X + 0.5, Y + 2, Z + 0.5, 0, 100);
         next();
-        assertEquals(BlockStates.UNKNOWN, at(0, 100));
-        assertEquals(0, player.state(X + 1, Y, Z, 0, 100));
+        assertEquals(either(0, 8 << 4), at(0, 100));
+        assertEquals(STONE, player.state(X, Y - 1, Z, 0, 100));
+        for (int[] at : new int[][] {{X, Y + 1, Z}, {X, Y + 2, Z}, {X, Y - 2, Z}, {X + 1, Y, Z}}) {
+            assertEquals(0, player.state(at[0], at[1], at[2], 0, 100));
+        }
+        assertEquals("", answers());
+        next();
+        next();
+        assertEquals(X + "," + Y + "," + Z + "=0 ", answers(), "the server says nothing itself");
+    }
+
+    @Test
+    void aBucketUsedInTheOpenChangesNothing() {
+        for (int item : new int[] {325, 326, 327, 111}) {
+            join();
+            player.used(item, X + 0.5, Y, Z + 0.5, 0, 100);
+            next();
+            for (int i = 0; i < 7; i++) {
+                assertEquals(0, player.state(X, Y + 1, Z + i, 0, 100));
+            }
+            assertEquals(0, player.size());
+        }
+    }
+
+    @Test
+    void anEmptyBucketTakesASource() {
+        server.set(X, Y, Z, 9 << 4);
+        server.set(X, Y - 1, Z, 9 << 4 | 3);
+        join();
+        pitch = 90.0F;
+        player.used(325, X + 0.5, Y + 2, Z + 0.5, 0, 100);
+        next();
+        assertEquals(9 << 4 | BlockStates.OR_AIR, at(0, 100));
+        assertEquals(9 << 4 | 3, player.state(X, Y - 1, Z, 0, 100));
     }
 
     @Test

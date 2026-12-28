@@ -45,6 +45,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.scaffold.ClickedBlocks;
+import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 import java.util.ArrayList;
@@ -404,7 +405,8 @@ final class InboundBridge implements PacketListener {
                 return;
             }
             if (session.ownBlocks() != null) {
-                session.ownBlocks().flying(hasLook ? loc.getYaw() : session.context().self().yaw(), now);
+                SelfState self = session.context().self();
+                session.ownBlocks().flying(hasLook ? loc.getYaw() : self.yaw(), hasLook ? loc.getPitch() : self.pitch(), now);
             }
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());

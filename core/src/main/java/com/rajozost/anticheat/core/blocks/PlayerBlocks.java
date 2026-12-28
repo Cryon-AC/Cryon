@@ -130,7 +130,7 @@ public final class PlayerBlocks {
 
     /**
      * {@code C08} on a block's side {@code face}, clicked {@code hitY} up it, with the item in hand (0 none, -1 not
-     * known) and its damage. {@link #flying} tells the yaw.
+     * known) and its damage. {@link #flying} tells the look.
      */
     public void clicked(int x, int y, int z, int face, float hitY, int item, int data, boolean sneaking, long acked,
             long nanos) {
@@ -138,14 +138,19 @@ public final class PlayerBlocks {
                 Float.floatToRawIntBits(hitY), acked, nanos);
     }
 
-    /** The client may have changed the block in a way that is not known (a bucket, a lily pad). */
-    public void touched(int x, int y, int z, long acked, long nanos) {
-        log.add(BlockLog.TOUCHED, 0, 0, false, BlockKeys.key(x, y, z), 0L, acked, nanos);
+    /** {@code C08} in the air with the item in hand, the feet at {@code x, y, z}. {@link #flying} tells the look. */
+    public void used(int item, double x, double y, double z, long acked, long nanos) {
+        // Higher or lower no look reaches a block.
+        if (UsedItems.follows(item) && y > -8.0D && y < 264.0D) {
+            log.add(BlockLog.USE, 0, item, false,
+                    BlockKeys.key((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)), BlockLog.parts(x, y, z),
+                    acked, nanos);
+        }
     }
 
-    /** A flying packet of any kind, before the checks have it: {@code yaw} is what the client looked along in its tick. */
-    public void flying(float yaw, long nanos) {
-        log.look(yaw, nanos);
+    /** A flying packet of any kind, before the checks have it, with what the client looked along in its tick. */
+    public void flying(float yaw, float pitch, long nanos) {
+        log.look(yaw, pitch, nanos);
     }
 
     // Main thread.
@@ -232,13 +237,11 @@ public final class PlayerBlocks {
                     }
                     break;
                 case BlockLog.CLICK:
+                case BlockLog.USE:
                     clicks.add(a, i);
                     break;
                 case BlockLog.LOOK:
-                    clicks.look(Float.intBitsToFloat((int) value));
-                    break;
-                case BlockLog.TOUCHED:
-                    own(key, OwnClicks.UNSURE, 0, 0, sequence, a[i + 4]);
+                    clicks.look(Float.intBitsToFloat((int) value), Float.intBitsToFloat((int) (value >> 32)));
                     break;
                 default:
                     own(key, kind == BlockLog.DIG_FINISH ? OwnClicks.GONE : OwnClicks.START, 0, (int) value,

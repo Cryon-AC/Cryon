@@ -21,10 +21,12 @@ final class OwnClicks {
     /** The click opens or eats the block, or the lower half of the door clicked right above it ({@link #ABOVE}). */
     static final int TOGGLE = 5;
     static final int ABOVE = 6;
-    /** Anything ({@link PlayerBlocks#touched}). */
-    static final int UNSURE = 7;
+    /** An item used in the air sets its block, if the one there makes way for a liquid. */
+    static final int POUR = 7;
     /** As {@link #NEXT}, for a snow layer that goes on behind that cell. */
     static final int BEHIND = 8;
+    /** An empty bucket takes a liquid's source. */
+    static final int SCOOP = 9;
 
     /** {@link #placed}: the item sets nothing here. */
     static final int NOTHING = -3;
@@ -43,12 +45,53 @@ final class OwnClicks {
     private static final int[] STAIRS_DATA = {2, 1, 3, 0};
     private static final int[] LADDER_SIDES = {2, 5, 3, 4};
 
+    /** {@code Material.isSolid} is false: asked in vanilla 1.8.8 for every block. */
+    private static final boolean[] WASHED_AWAY = new boolean[4096];
+
+    static {
+        for (int id : new int[] {0, 6, 8, 9, 10, 11, 27, 28, 31, 32, 37, 38, 39, 40, 50, 51, 55, 59, 65, 66, 69, 75, 76, 77,
+                78, 83, 90, 93, 94, 104, 105, 106, 111, 115, 119, 127, 131, 132, 140, 141, 142, 143, 144, 149, 150, 157,
+                171, 175}) {
+            WASHED_AWAY[id] = true;
+        }
+    }
+
     private OwnClicks() {
+    }
+
+    private static boolean source(int state) {
+        int id = state >>> 4;
+        return id >= 8 && id <= 11 && (state & 15) == 0;
+    }
+
+    /** Whether a cell with this block is {@code what} {@link Around} is asked for. */
+    static boolean matches(int what, int state) {
+        int id = state >>> 4;
+        switch (what) {
+            case CUBE:
+                return BlockShapes.normalCube(id);
+            case ROOM:
+                return ClickEffects.replaceable(id);
+            case SOURCE:
+                return source(state);
+            case WASHED:
+                return WASHED_AWAY[id];
+            case HIT:
+                return id != 0 && (id < 8 || id > 11) && id != 51;
+            default:
+                return id == what;
+        }
     }
 
     /** What {@link Around} asks of a cell, or the id of a block. */
     static final int CUBE = -1;
     static final int ROOM = -2;
+    /** The source of a liquid. */
+    static final int SOURCE = -3;
+    /** A block a poured liquid replaces: air, or one of a material that is not solid. */
+    static final int WASHED = -4;
+    /** A block a look can end on, liquids aside. */
+    static final int HIT = -5;
 
     /** Whether a cell near the clicked one holds a full cube, has room for a block, or holds that block. */
     interface Around {
@@ -72,8 +115,15 @@ final class OwnClicks {
                     out.add(0);
                 }
                 return;
-            case UNSURE:
-                out.add(BlockStates.UNKNOWN);
+            case POUR:
+                if (WASHED_AWAY[state >>> 4]) {
+                    out.add(arg);
+                }
+                return;
+            case SCOOP:
+                if (source(state)) {
+                    out.add(0);
+                }
                 return;
             case TOGGLE:
             case ABOVE:

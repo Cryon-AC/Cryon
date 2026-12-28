@@ -58,7 +58,7 @@ class ClientBlockChangesTest {
         }
         long acked = session.context().latency().ackedSequence();
         ClientBlockChanges.placed(session, LADDER, 0, 63, 0, 1, 8 << 16 | 16 << 8 | 8, COBBLESTONE, 0, 100L);
-        blocks.flying(0.0F, 101L);
+        blocks.flying(0.0F, 0.0F, 101L);
         blocks.take(world);
         world.harvest(1);
         blocks.drain(world);

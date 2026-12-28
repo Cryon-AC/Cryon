@@ -73,8 +73,10 @@ class BlockChangesTest {
     private static final int COLUMNS = 512;
     /** What is placed reaches past the two cells the server answers a click for, and {@code Unanswered} sends the rest. */
     private static final int FAR = 1024;
+    /** Buckets and lily pads used in the air, which the server answers with no block; {@code Unanswered} does. */
+    private static final int USE = 2048;
     private static final String[] NAMES = {"dig", "place", "click", "refuse", "others", "late", "jitter", "mass", "own",
-            "columns", "far"};
+            "columns", "far", "use"};
     private static final int[] SETS = {DIG, PLACE, OTHERS, DIG | REFUSE, PLACE | REFUSE, DIG | LATE, DIG | PLACE,
             CLICK | REFUSE, DIG | PLACE | CLICK | REFUSE | OTHERS | LATE | JITTER};
     private static final int[] MASS_SETS = {MASS, MASS | JITTER,
@@ -82,6 +84,8 @@ class BlockChangesTest {
             COLUMNS | DIG | PLACE | CLICK | REFUSE | OTHERS | LATE | JITTER | MASS};
     private static final int[] FAR_SETS = {FAR | PLACE, FAR | PLACE | REFUSE, FAR | PLACE | CLICK | REFUSE | JITTER,
             FAR | PLACE | REFUSE | OTHERS | LATE | JITTER};
+    private static final int[] USE_SETS = {USE, USE | REFUSE, USE | REFUSE | JITTER, USE | PLACE | REFUSE | OTHERS | JITTER};
+    private static final int[] USE_ITEMS = {325, 325, 326, 326, 327, 111};
     private static final long TICK = VanillaClientTest.TICK;
     private static final int TICKS = VanillaClientTest.TICKS;
     private static final int SELF = VanillaClientTest.SELF;
@@ -162,7 +166,7 @@ class BlockChangesTest {
     /** The same with each player's own blocks: never a wrong one, and PredictionA still flags nothing. */
     @TestFactory
     Stream<DynamicTest> ownBlocksAreTheClients() {
-        return runs(Stream.of(SETS, MASS_SETS, FAR_SETS).flatMapToInt(IntStream::of).map(e -> e | OWN).toArray());
+        return runs(Stream.of(SETS, MASS_SETS, FAR_SETS, USE_SETS).flatMapToInt(IntStream::of).map(e -> e | OWN).toArray());
     }
 
     private static Stream<DynamicTest> runs(int[] sets) {
@@ -495,6 +499,9 @@ class BlockChangesTest {
             } else if ((events & CLICK) != 0 && r.nextInt(6) == 0) {
                 click(0);
             }
+            if ((events & USE) != 0 && r.nextInt(6) == 0) {
+                useInAir(USE_ITEMS[r.nextInt(USE_ITEMS.length)]);
+            }
             Scenario.Input in = keys.next(v.locX, v.locZ);
             // The clicks were made along the last yaw here; a real client turns between ticks.
             float clickYaw = v.yaw;
@@ -553,7 +560,7 @@ class BlockChangesTest {
             }
             out.add(n -> {
                 tick = t;
-                truth.player.flying(clickYaw, n);
+                truth.player.flying(clickYaw, pitch, n);
                 truth.sent(blocks, ctx.latency().ackedSequence(), n);
                 ctx.clientFlying(n, moved, x, y, z, rotated, yaw, pitch, ground);
                 if (moved) {
@@ -706,7 +713,7 @@ class BlockChangesTest {
                 double ay = v.getBoundingBox().b;
                 idleUntil = r.nextInt(3) == 0 ? 0 : tickNow + r.nextInt(16);
                 out.add(m -> {
-                    truth.player.flying(0.0F, m);
+                    truth.player.flying(0.0F, 0.0F, m);
                     ctx.clientFlying(m, true, x, ay, z, true, 0.0F, 0.0F, false);
                     main.add(l -> sv.setLocation(x, ay, z, 0.0F, 0.0F));
                 });
@@ -875,6 +882,40 @@ class BlockChangesTest {
                 truth.player.clicked(at.getX(), at.getY(), at.getZ(), side.a(), cy, item, 0, ctx.self().sneaking(),
                         ctx.latency().ackedSequence(), n);
                 main.add(m -> serverClick(m, at, side, cx, cy, cz, item));
+            });
+        }
+
+        /** {@code PlayerControllerMP.sendUseItem}: the packet, then the client's own use along its look. */
+        private void useInAir(int item) {
+            v.pitch = r.nextInt(181) - 90;
+            recent.append(" USE ").append(item).append(" pitch ").append(v.pitch);
+            Item i = Item.getById(item);
+            tally.clicks++;
+            i.a(new ItemStack(i, 1), world, v);
+            out.add(n -> {
+                ctx.clientBlockPlace(n, ConnectionEvents.PLACE_FACE_USE_ITEM);
+                truth.player.used(item, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.latency().ackedSequence(), n);
+                main.add(m -> serverUse(i));
+            });
+        }
+
+        /** The server uses it too, along the look it had before that tick's packet, or refuses and says nothing. */
+        private void serverUse(Item item) {
+            if ((events & REFUSE) != 0 && r.nextInt(2) == 0) {
+                tally.refused++;
+                return;
+            }
+            Map<BlockPosition, Integer> before = new HashMap<>();
+            for (int k = 0; k < 14 * 14 * 14; k++) {
+                BlockPosition p = new BlockPosition(Math.floor(sv.locX) + k % 14 - 7, Math.floor(sv.locY) + k / 196 - 6,
+                        Math.floor(sv.locZ) + k / 14 % 14 - 7);
+                before.put(p, state(server, p));
+            }
+            item.a(new ItemStack(item, 1), server, sv);
+            before.forEach((p, s) -> {
+                if (state(server, p) != s) {
+                    dirty.add(p);
+                }
             });
         }
 
@@ -1055,7 +1096,7 @@ class BlockChangesTest {
             // The scheduler (Pinger, then the drains) runs before the packets that arrived since the last tick.
             short id = nextId--;
             truth.drain(serverTick - 1);
-            if ((events & FAR) != 0) {
+            if ((events & (FAR | USE)) != 0) {
                 truth.player.answer(n, (x, y, z, s) -> send(n0, new BlockPosition(x, y, z)));
             }
             ctx.serverTransaction(n, 0, id, false);
