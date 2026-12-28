@@ -70,7 +70,10 @@ final class JudgeRun {
     /** Its hits neither slow it nor stop its sprint. */
     boolean keepsSprint;
 
-    /** Those the client told of: one before 1.21.2 sends nothing for a tick in which it stands still. */
+    /**
+     * Those the client told of: one before 1.21.2 sends nothing for a tick in which it stands still. Where it has
+     * {@link Company}, only that no rule fails counts: a tick that somebody may have touched is not judged.
+     */
     long ticks;
     long judged;
     final Map<String, Integer> flags = new TreeMap<>();
@@ -149,8 +152,10 @@ final class JudgeRun {
             deliver(begin + TICK - 1L);
             checks.drain(world, begin + TICK - 1L);
         }
-        ticks += told[0];
-        judged += checks.judged();
+        if (company == null) {
+            ticks += told[0];
+            judged += checks.judged();
+        }
         deliver(Long.MAX_VALUE);
         if (player.packetAnswers() != answered || player.unansweredTeleports() != 0L) {
             throw new IllegalStateException("seed " + seed + ": " + player.packetAnswers() + " of " + answered
