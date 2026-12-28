@@ -536,6 +536,17 @@ public final class Session {
         lastHitDummy = dummy;
     }
 
+    /** The replay this staff member watches, or null; the main thread sets it. */
+    private volatile PlaybackStage playbackStage;
+
+    PlaybackStage playbackStage() {
+        return playbackStage;
+    }
+
+    void setPlaybackStage(PlaybackStage stage) {
+        playbackStage = stage;
+    }
+
     private volatile CombatChecks modernCombat;
 
     /** Reach/Hitbox judging this client as 1.9+: attached for one, or waiting for the proxy to name it one. */

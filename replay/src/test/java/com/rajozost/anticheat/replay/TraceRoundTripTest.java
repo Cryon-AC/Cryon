@@ -360,6 +360,8 @@ class TraceRoundTripTest {
             writer.serverSpawnMob(1L, 4242, 120, -3200, 2048, 99);
             writer.serverSlimeSize(2L, 4242, 127);
             writer.serverMobBaby(3L, 4242, true);
+            writer.serverEntityLook(4L, 4242, -128, 127);
+            writer.serverEntityCue(5L, 4242, 1);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -377,8 +379,19 @@ class TraceRoundTripTest {
             public void serverMobBaby(long nanos, int entityId, boolean baby) {
                 seen.add(nanos + " " + entityId + " baby " + baby);
             }
+
+            @Override
+            public void serverEntityLook(long nanos, int entityId, int yaw, int pitch) {
+                seen.add(nanos + " " + entityId + " look " + yaw + " " + pitch);
+            }
+
+            @Override
+            public void serverEntityCue(long nanos, int entityId, int cue) {
+                seen.add(nanos + " " + entityId + " cue " + cue);
+            }
         });
-        assertEquals(java.util.Arrays.asList("1 4242 120 -3200 2048 99", "2 4242 size 127", "3 4242 baby true"), seen);
+        assertEquals(java.util.Arrays.asList("1 4242 120 -3200 2048 99", "2 4242 size 127", "3 4242 baby true",
+                "4 4242 look -128 127", "5 4242 cue 1"), seen);
     }
 
     @Test

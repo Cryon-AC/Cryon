@@ -327,6 +327,12 @@ public final class TraceFormat {
     /** {@code int id, boolean baby} (from 2026-12-28). See {@code ConnectionEvents.serverMobBaby}. */
     public static final byte SERVER_MOB_BABY = 109;
 
+    /** {@code int id, byte yaw, pitch} (from 2026-12-28). See {@code ConnectionEvents.serverEntityLook}. */
+    public static final byte SERVER_ENTITY_LOOK = 110;
+
+    /** {@code int id, byte cue} (from 2026-12-28). See {@code ConnectionEvents.serverEntityCue}. */
+    public static final byte SERVER_ENTITY_CUE = 111;
+
     /**
      * No payload: a 1.21.2+ client's {@code CLIENT_TICK_END} (from 2026-12-28). See
      * {@code ConnectionEvents.clientTickDone}.

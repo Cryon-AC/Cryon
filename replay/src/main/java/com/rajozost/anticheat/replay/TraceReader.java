@@ -415,6 +415,12 @@ public final class TraceReader {
             case TraceFormat.SERVER_MOB_BABY:
                 sink.serverMobBaby(nanos, in.readInt(), in.readBoolean());
                 break;
+            case TraceFormat.SERVER_ENTITY_LOOK:
+                sink.serverEntityLook(nanos, in.readInt(), in.readByte(), in.readByte());
+                break;
+            case TraceFormat.SERVER_ENTITY_CUE:
+                sink.serverEntityCue(nanos, in.readInt(), in.readByte());
+                break;
             case TraceFormat.SERVER_DECOY:
                 sink.serverDecoy(nanos, in.readByte(), in.readInt(), in.readInt(), in.readInt());
                 break;

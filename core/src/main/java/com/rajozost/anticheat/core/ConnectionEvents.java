@@ -739,6 +739,26 @@ public interface ConnectionEvents {
     }
 
     /**
+     * Where another player close to this one looks, as the client is sent it (yaw and pitch in 1/256 turns, signed bytes),
+     * after the move it came with. For the staff who watch the fight again ({@code FightClip}); no check reads it (from
+     * 2026-12-28).
+     */
+    default void serverEntityLook(long nanos, int entityId, int yaw, int pitch) {
+    }
+
+    /** {@link #serverEntityCue}: the player swung its arm ({@code S0B}, animation 0). */
+    int CUE_SWING = 0;
+    /** {@link #serverEntityCue}: the player was hurt ({@code S19}, status 2). */
+    int CUE_HURT = 1;
+
+    /**
+     * What a player close to this one, or this one itself, is shown to do ({@link #CUE_SWING}, {@link #CUE_HURT}). Read as
+     * {@link #serverEntityLook} is (from 2026-12-28).
+     */
+    default void serverEntityCue(long nanos, int entityId, int cue) {
+    }
+
+    /**
      * Not a packet, a fact of the connection like {@link #clientVersion}, right after it: the translator ends each tick
      * of this (1.21.2+) client with a flying packet when the tick sent none (ViaVersion 5.13+ on this server turns
      * {@code CLIENT_TICK_END} into one), so a flying packet ends every tick as for 1.8 (from 2026-12-20).

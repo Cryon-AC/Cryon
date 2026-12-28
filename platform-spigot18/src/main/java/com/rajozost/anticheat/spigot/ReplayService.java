@@ -228,6 +228,7 @@ final class ReplayService {
             if (player == null) {
                 continue;
             }
+            r.world(player.getWorld().getName());
             TraceBlocks b = TraceBlocks.of(blocks, id, r);
             player.getLocation(at);
             b.prepare(player.getWorld(), at.getX(), at.getY(), at.getZ());
@@ -297,7 +298,7 @@ final class ReplayService {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     if (p.hasPermission(Alerts.ALERT_PERMISSION)) {
-                        p.sendMessage(line);
+                        PlaybackText.saved(p, line, number);
                     }
                 }
             });
@@ -420,7 +421,8 @@ final class ReplayService {
         return viewer.dir();
     }
 
-    private File replayFile(int number) {
+    /** Reads the folders: not on the main thread. */
+    File replayFile(int number) {
         for (File d : new File[]{dir, new File(dir, SAVED), testDir()}) {
             File f = numbered(d, number);
             if (f != null) {
