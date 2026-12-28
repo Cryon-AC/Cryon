@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.self.MouseStep;
 
 /**
  * KillAuraD: rotations in combat that are not whole mouse steps ({@link MouseStep}) while the player's other rotations

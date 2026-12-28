@@ -60,7 +60,7 @@ block. The same eye and rotation candidates as Scaffold are used.
   30°+ in yaw and 10°+ in pitch away for a dig (ScaffoldI's rule; a hand moves the mouse by another count on the way
   back). Weight 1 per return. A coarse mouse does come back to the exact look by chance (fuzzer: 4 returns in 1,200
   sessions, steps of 0.20-0.44 degrees, #325), so a return that a hand with this player's mouse step makes more often
-  than 2e-5 (`MouseStep.returnChance`) is held: another one within a minute counts for both, alone it is no failure.
+  than 2e-5 (`MouseStepLimit.returnChance`) is held: another one within a minute counts for both, alone it is no failure.
   From 2026-12-26 (#469) the dig itself must have been made at least half that far away (15° and 5°, in its tick or the
   one before): a player who turned to a fight starts the same block again on the way back to it, and a coarse mouse
   stopped twice within a minute on the look it left. A silent rotation looks at the block it digs; a dig whose own look

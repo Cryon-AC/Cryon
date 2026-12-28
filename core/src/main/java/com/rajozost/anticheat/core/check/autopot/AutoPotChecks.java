@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.util.Angles;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.TickSpans;
 
@@ -157,7 +158,7 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
         if (yaw != useYaw || pitch != usePitch) {
             rotation.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format("used an item at %.1f/%.1f, but the"
                     + " tick ended at %.1f/%.1f (%.2f degrees away)", useYaw, usePitch, yaw, pitch,
-                    distance(useYaw, usePitch, yaw, pitch)));
+                    Angles.distance(useYaw, usePitch, yaw, pitch)));
         }
     }
 
@@ -258,8 +259,8 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
             CheckSettings s = settings(CheckType.AUTOPOT_B);
             if (s.enabled) {
                 usesJudged++;
-                float jump = distance(yaw1, pitch1, yaw0, pitch0);
-                float back = distance(yaw, pitch, yaw0, pitch0);
+                float jump = Angles.distance(yaw1, pitch1, yaw0, pitch0);
+                float back = Angles.distance(yaw, pitch, yaw0, pitch0);
                 if (jump >= MIN_JUMP_DEGREES && back <= s.margin) {
                     rotation.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format("turned %.1f degrees for an item use (pitch"
                             + " %.1f -> %.1f) and %.2f degrees from where it was the tick after", jump, pitch0, pitch1,
@@ -277,17 +278,6 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
         yaw1 = yaw;
         pitch1 = pitch;
         forcedLast = forced;
-    }
-
-    /** Largest of the pitch change and the yaw change (wrapped to -180..180), degrees. */
-    public static float distance(float yawA, float pitchA, float yawB, float pitchB) {
-        float dYaw = (yawA - yawB) % 360.0F;
-        if (dYaw > 180.0F) {
-            dYaw -= 360.0F;
-        } else if (dYaw < -180.0F) {
-            dYaw += 360.0F;
-        }
-        return Math.max(Math.abs(dYaw), Math.abs(pitchA - pitchB));
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------

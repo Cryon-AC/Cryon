@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.scaffold;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.ClickedBlocks;
 import com.rajozost.anticheat.core.check.SubCheck;
 
 /**
@@ -73,7 +74,7 @@ final class AnchorRule {
         }
         rule.failWeighted(player, 1.0D, shift, String.format("hit point %.3f,%.3f of %s face again at %d,%d,%d "
                         + "(%d clicks in a row); the last look lands %.2f away from here",
-                point[click.axis() == 2 ? 1 : 2], point[click.axis() == 0 ? 1 : 0], FaceClick.name(face),
+                point[click.axis() == 2 ? 1 : 2], point[click.axis() == 0 ? 1 : 0], ClickedBlocks.faceName(face),
                 click.block[2], click.block[0], click.block[1], run + 1, shift + click.slack + s.margin));
     }
 

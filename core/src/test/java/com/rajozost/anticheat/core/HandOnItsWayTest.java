@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core;
 
+import com.rajozost.anticheat.core.self.SureUse;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -11,7 +13,6 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.rajozost.anticheat.core.check.noslow.SureUse;
 
 /** The stack in the client's hand while the packet that changes it (S2F, S30, S09, S06) is on its way. */
 class HandOnItsWayTest {

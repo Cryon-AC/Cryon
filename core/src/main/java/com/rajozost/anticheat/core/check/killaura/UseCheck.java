@@ -3,8 +3,8 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.check.noslow.SureUse;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.SureUse;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**

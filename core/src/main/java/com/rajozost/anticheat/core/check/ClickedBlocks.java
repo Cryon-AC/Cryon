@@ -1,7 +1,6 @@
-package com.rajozost.anticheat.core.check.scaffold;
+package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.version.BlockPick;
@@ -15,6 +14,7 @@ import java.util.concurrent.atomic.AtomicLongArray;
  */
 public final class ClickedBlocks {
 
+    private static final String[] FACES = {"down", "up", "north", "south", "west", "east"};
     /** A failure of either weighs this much (exact: the second within the decay is confirmed). */
     private static final double WEIGHT = 2.0D;
     /** Farmland: a full cell for collision, but its pick box is 15/16 high. */
@@ -28,10 +28,10 @@ public final class ClickedBlocks {
     private final AtomicLongArray insideClicks = new AtomicLongArray(INSIDE_KEPT);
     private int insideNext;
     /** Clicks on a block that was certain on the client (F), and on a full cube or a slab-like box (H). */
-    volatile long clicksJudged;
-    volatile long facesJudged;
+    public volatile long clicksJudged;
+    public volatile long facesJudged;
 
-    ClickedBlocks(SubCheck unpickable, SubCheck offFace) {
+    public ClickedBlocks(SubCheck unpickable, SubCheck offFace) {
         this.unpickable = unpickable;
         this.offFace = offFace;
         for (int k = 0; k < INSIDE_KEPT; k++) {
@@ -44,7 +44,7 @@ public final class ClickedBlocks {
     }
 
     /** Network thread: a 1.14+ click on this block may have been picked from inside it ({@link BlockPick#insideHits}). */
-    void insideOf(int x, int y, int z) {
+    public void insideOf(int x, int y, int z) {
         insideClicks.set(insideNext, key(x, y, z));
         insideNext = (insideNext + 1) & (INSIDE_KEPT - 1);
     }
@@ -77,8 +77,8 @@ public final class ClickedBlocks {
         return blockId == FIRE ? !Protocols.picksFire(protocol) : unpickable(blockId);
     }
 
-    /** ScaffoldF and H ({@link ScaffoldChecks#clickedBlock}). */
-    void clicked(PlayerContext player, int x, int y, int z, int state, int info) {
+    /** ScaffoldF and H ({@code ScaffoldChecks.clickedBlock}). */
+    public void clicked(PlayerContext player, int x, int y, int z, int state, int info) {
         if (player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
@@ -96,8 +96,8 @@ public final class ClickedBlocks {
                 : id <= 9 ? "water" : "lava") + " at " + x + " " + y + " " + z + " (the look ray cannot stop there)");
     }
 
-    /** ScaffoldH alone ({@link ScaffoldChecks#ownBlockClicked}). */
-    void ownClicked(PlayerContext player, int x, int y, int z, int state, int info) {
+    /** ScaffoldH alone ({@code ScaffoldChecks.ownBlockClicked}). */
+    public void ownClicked(PlayerContext player, int x, int y, int z, int state, int info) {
         if (!player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             judgeHit(player, x, y, z, state, info, false);
         }
@@ -180,9 +180,14 @@ public final class ClickedBlocks {
             offFace.pass();
             return;
         }
-        offFace.failWeighted(player, WEIGHT, 0.0D, "clicked " + FaceClick.name(face) + " face of " + x + " " + y + " " + z
-                + " at cursor " + cx + "," + cy + "," + cz + " sixteenths (the block's " + FaceClick.name(face)
+        offFace.failWeighted(player, WEIGHT, 0.0D, "clicked " + faceName(face) + " face of " + x + " " + y + " " + z
+                + " at cursor " + cx + "," + cy + "," + cz + " sixteenths (the block's " + faceName(face)
                 + " face lies at " + want + (top - bottom < 16 ? ", its box spans y " + bottom + "-" + top : "")
                 + ")");
+    }
+
+    /** The name of a clicked face, for alerts. */
+    public static String faceName(int face) {
+        return FACES[face];
     }
 }

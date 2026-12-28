@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.ClickFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.ClickedBlocks;
 import com.rajozost.anticheat.core.check.PoseClicks;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.movement.MotionView;
@@ -250,7 +251,7 @@ public final class ScaffoldChecks extends ClickFamily
                 return;
             }
         }
-        failFace(player, s, behind, FaceClick.name(faces[i]), blockX[i], blockY[i], blockZ[i], behind + sl);
+        failFace(player, s, behind, ClickedBlocks.faceName(faces[i]), blockX[i], blockY[i], blockZ[i], behind + sl);
     }
 
     private void failFace(PlayerContext player, CheckSettings s, double behind, String face, int x, int y, int z,
@@ -355,7 +356,7 @@ public final class ScaffoldChecks extends ClickFamily
             if (clicks.possible(k) || !s.enabled) {
                 pass(check, s);
             } else if (check == 0) {
-                failFace(player, s, miss, FaceClick.name(clicks.face[k]), clicks.blockX[k], clicks.blockY[k], clicks.blockZ[k], miss);
+                failFace(player, s, miss, ClickedBlocks.faceName(clicks.face[k]), clicks.blockX[k], clicks.blockY[k], clicks.blockZ[k], miss);
             } else if (check == 1) {
                 fail(player, 1, s, miss, weight(1, miss), String.format("look missed the clicked point of %d,%d,%d by "
                         + "%.2f, with room to stand and no water around", clicks.blockX[k], clicks.blockY[k],

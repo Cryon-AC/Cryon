@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.self;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 /**
  * The keys of a 1.21.2+ client's {@code PLAYER_INPUT} packet ({@code ConnectionEvents.clientInput}), one bit each in
  * the packet's order. The client sends it in {@code LocalPlayer.tick} after the tick's movement and before its
@@ -27,6 +29,14 @@ public final class InputKeys {
     public static final int STATE = 1 << 8;
 
     private InputKeys() {
+    }
+
+    /**
+     * The keys a client of this 1.21.2+ protocol cannot hold in a tick with any screen open: the movement keys, and
+     * from 1.21.9 sneak and sprint, which toggled stay down behind a screen before that.
+     */
+    public static int screenReleases(int protocol) {
+        return FORWARD | BACKWARD | LEFT | RIGHT | (protocol >= Protocols.V1_21_9 ? SHIFT | SPRINT : 0);
     }
 
     /** The forward impulse of {@code KeyboardInput.calculateImpulse}: 1 forward, -1 backward, 0 both or neither. */

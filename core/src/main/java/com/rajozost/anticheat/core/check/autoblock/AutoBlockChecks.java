@@ -8,8 +8,9 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.noslow.ServerEnds;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.ServerEnds;
+import com.rajozost.anticheat.core.self.SureUse;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 
@@ -29,14 +30,6 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
 
     private static final int USE_THEN_RELEASE = 1;
     private static final int RELEASE_THEN_USE = 2;
-    /**
-     * Transactions that may be written between ViaVersion's handling of a client packet and the shield packet it
-     * sends for it: ViaVersion queues that packet on the connection's event loop ({@code scheduleSend}), behind
-     * transaction writes already queued there (one per server tick, {@code Pinger}). The client has processed it once
-     * it answered the {@code VIA_MARGIN}th transaction written after the moment: 3 covers two queued writes (100 ms
-     * of backlog on the event loop). {@code ModernAutoBlockTest} fails with 1 when a write is queued.
-     */
-    public static final int VIA_MARGIN = 3;
 
     /** {@link SwordBlocking} feature bits of this server's ViaVersion (0: none or unknown). */
     private final int via;
@@ -202,7 +195,7 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
     /** A moment ViaVersion may send the client a shield packet of its own; {@code blocking}: its flag after it. */
     private void viaShield(PlayerContext player, boolean blocking) {
         viaBlocking = blocking;
-        viaShieldSeq = player.latency().sentSequence() + VIA_MARGIN - 1;
+        viaShieldSeq = player.latency().sentSequence() + SureUse.VIA_MARGIN - 1;
     }
 
     @Override

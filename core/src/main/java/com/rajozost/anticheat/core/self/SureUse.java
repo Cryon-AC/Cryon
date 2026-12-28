@@ -1,9 +1,8 @@
-package com.rajozost.anticheat.core.check.noslow;
+package com.rajozost.anticheat.core.self;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.UsableItems;
-import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 
@@ -25,6 +24,14 @@ import com.rajozost.anticheat.core.version.SwordBlocking;
  */
 public final class SureUse {
 
+    /**
+     * Transactions that may be written between ViaVersion's handling of a client packet and the shield packet it
+     * sends for it: ViaVersion queues that packet on the connection's event loop ({@code scheduleSend}), behind
+     * transaction writes already queued there (one per server tick, {@code Pinger}). The client has processed it once
+     * it answered the {@code VIA_MARGIN}th transaction written after the moment: 3 covers two queued writes (100 ms
+     * of backlog on the event loop). {@code ModernAutoBlockTest} fails with 1 when a write is queued.
+     */
+    public static final int VIA_MARGIN = 3;
     /**
      * Transactions past the one written before a food/potion {@code C08} that the client may answer while it surely
      * still uses it: the server handles the packet in the tick that wrote that transaction at the earliest, finishes
@@ -154,7 +161,7 @@ public final class SureUse {
         } else if (!flagged && judged(sent) && !judged(kind)) {
             // ViaVersion's shield packet for the C08 may come after the byte and end a block with the shield before it.
             restartSeq = player.latency().sentSequence()
-                    + (sent == ConnectionEvents.USE_BLOCK ? AutoBlockChecks.VIA_MARGIN - 1 : 0);
+                    + (sent == ConnectionEvents.USE_BLOCK ? VIA_MARGIN - 1 : 0);
         }
         flagged = using;
     }

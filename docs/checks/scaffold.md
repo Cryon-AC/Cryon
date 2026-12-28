@@ -216,7 +216,7 @@ the turn in and out to be one tick each; ScaffoldI does not care how fast the mo
 **Buffer.** An exact return weighs 1, once per excursion; a click that no return covered within the window removes
 0.25. Threshold 4.5: about five returns with no more than a few uncovered clicks between them. Alerts and
 `violations.log` only, ban-vl 0, nothing cancelled. From 2026-12-22 (#325) the first return of a coarse mouse is held:
-if a hand with the player's mouse step (`MouseStep`: at most the smallest single-axis look change of the last 30-60 s) makes it more often than 2e-5, it is no failure
+if a hand with the player's mouse step (`MouseStepLimit`: at most the smallest single-axis look change of the last 30-60 s) makes it more often than 2e-5, it is no failure
 alone, and the next return within a minute counts for both. A module returns after every click, so it is confirmed at
 the same return as before.
 

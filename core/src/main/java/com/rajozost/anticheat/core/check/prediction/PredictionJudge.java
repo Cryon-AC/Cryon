@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.MoveOwner;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.InputRule;
@@ -20,7 +21,7 @@ final class PredictionJudge {
     final SubCheck predictionA;
     final KnockbackMisses knockbacks = new KnockbackMisses();
     /** The check that names a move PredictionA also fails (Phase); null: none. */
-    PredictionChecks.MoveOwner moveOwner;
+    MoveOwner moveOwner;
     long judged;
     double maxOffset;
     double maxPassed;

@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.killaura;
+package com.rajozost.anticheat.core.self;
 
 import org.junit.jupiter.api.Test;
 

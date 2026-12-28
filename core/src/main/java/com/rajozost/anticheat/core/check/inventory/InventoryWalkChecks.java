@@ -8,7 +8,6 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.InputKeys;
-import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
 
@@ -28,9 +27,6 @@ import java.util.function.Supplier;
  */
 public final class InventoryWalkChecks extends CheckFamily implements PlayerContext.TickListener {
 
-    static final int MOVE_KEYS = InputKeys.FORWARD | InputKeys.BACKWARD | InputKeys.LEFT | InputKeys.RIGHT;
-    static final int TOGGLE_KEYS = InputKeys.SHIFT | InputKeys.SPRINT;
-
     private final SubCheck walkC = sub(CheckType.INVENTORY_WALK_C);
 
     /** The previous tick ended with the window certainly open and the jump key down. */
@@ -40,11 +36,6 @@ public final class InventoryWalkChecks extends CheckFamily implements PlayerCont
 
     public InventoryWalkChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.INVENTORY_WALK_C);
-    }
-
-    /** The keys ({@code InputKeys}) a client of this 1.21.2+ protocol cannot hold in a tick with any screen open. */
-    public static int screenReleases(int protocol) {
-        return MOVE_KEYS | (protocol >= Protocols.V1_21_9 ? TOGGLE_KEYS : 0);
     }
 
     @Override
@@ -61,7 +52,7 @@ public final class InventoryWalkChecks extends CheckFamily implements PlayerCont
             return;
         }
         int keys = player.keys().inputKeys();
-        int held = keys & screenReleases(player.protocol());
+        int held = keys & InputKeys.screenReleases(player.protocol());
         boolean jump = (keys & InputKeys.JUMP) != 0;
         if (jump && jumpHeld) {
             held |= InputKeys.JUMP;

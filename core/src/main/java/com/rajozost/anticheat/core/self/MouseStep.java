@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.killaura;
+package com.rajozost.anticheat.core.self;
 
 /**
  * The player's mouse step: the angle one mouse count turns the camera. In 1.8.9
@@ -13,15 +13,15 @@ package com.rajozost.anticheat.core.check.killaura;
  */
 public final class MouseStep {
 
-    static final double MIN_STEP = 0.15D * 0.064D * 0.999D;
-    static final double MAX_STEP = 0.15D * 8.0D * 1.001D;
+    public static final double MIN_STEP = 0.15D * 0.064D * 0.999D;
+    public static final double MAX_STEP = 0.15D * 8.0D * 1.001D;
     /**
      * Float rounding allowed in one tick's pitch change: half an ulp of a pitch near 90 degrees per frame in which the
      * mouse moved, for about 80 such frames. The real corpus stays below a sixth of it.
      */
     public static final double PITCH_TOLERANCE = 3.0e-4D;
     /** Yaw is unbounded, so its rounding grows with its magnitude: this many ulps of the larger yaw. */
-    static final int YAW_TOLERANCE_ULPS = 64;
+    public static final int YAW_TOLERANCE_ULPS = 64;
     static final int CAPACITY = 32;
     static final int MIN_SAMPLES = 24;
     static final double MIN_FIT = 0.95D;
@@ -79,14 +79,14 @@ public final class MouseStep {
     }
 
     /** Distance in degrees from {@code delta} to the nearest whole multiple of {@code step / divisor}. */
-    double residual(double delta, int divisor) {
+    public double residual(double delta, int divisor) {
         double s = step / divisor;
         double k = Math.rint(delta / s);
         return Math.abs(delta - k * s);
     }
 
     /** Tolerance for {@code delta}: the rounding allowance plus the estimate's error times the number of steps. */
-    double tolerance(double delta, double rounding) {
+    public double tolerance(double delta, double rounding) {
         return rounding + Math.abs(delta) / step * stepError;
     }
 
@@ -191,12 +191,12 @@ public final class MouseStep {
      * the candidate's remaining error, and refines the candidate by least squares. Random angles of an aura fit with a
      * chance of roughly {@code (2 * rounding / step)^(n - 1)} per candidate, so a handful of values settles it.
      */
-    static boolean commonStep(double[] v, double[] r, int n) {
+    public static boolean commonStep(double[] v, double[] r, int n) {
         return commonStep(v, r, n, MIN_STEP);
     }
 
     /** As above, for a step of at least {@code minStep}: one the values' rounding cannot imitate. */
-    static boolean commonStep(double[] v, double[] r, int n, double minStep) {
+    public static boolean commonStep(double[] v, double[] r, int n, double minStep) {
         if (n == 0) {
             return false;
         }

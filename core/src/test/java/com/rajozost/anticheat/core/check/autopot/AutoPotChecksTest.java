@@ -124,12 +124,6 @@ class AutoPotChecksTest {
         assertEquals(0, checks.failures(CheckType.AUTOPOT_B));
     }
 
-    @Test
-    void distanceWrapsYaw() {
-        assertEquals(2F, AutoPotChecks.distance(179F, 0F, -179F, 0F), 1e-4);
-        assertEquals(30F, AutoPotChecks.distance(0F, 30F, 10F, 0F), 1e-4);
-    }
-
     private short txId;
     private float health = 20.0F;
 

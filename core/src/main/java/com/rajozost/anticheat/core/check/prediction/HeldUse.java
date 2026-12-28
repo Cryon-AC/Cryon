@@ -3,7 +3,7 @@ package com.rajozost.anticheat.core.check.prediction;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.UsableItems;
-import com.rajozost.anticheat.core.check.noslow.SureUse;
+import com.rajozost.anticheat.core.self.SureUse;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**

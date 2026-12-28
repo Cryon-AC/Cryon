@@ -4,8 +4,8 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
+import com.rajozost.anticheat.core.check.ClickedBlocks;
 import com.rajozost.anticheat.core.check.Violation;
-import com.rajozost.anticheat.core.check.scaffold.ClickedBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import org.junit.jupiter.api.Test;
 

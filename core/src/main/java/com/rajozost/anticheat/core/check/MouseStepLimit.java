@@ -5,7 +5,7 @@ package com.rajozost.anticheat.core.check;
  * look by chance: a hand changes the look by whole steps, so a coarse step has few looks to land on. One per check
  * instance, fed once per client tick; O(1), no allocation, netty thread only.
  */
-public final class MouseStep {
+public final class MouseStepLimit {
 
     /** The largest 1.8.9 mouse step (sensitivity 200 %: {@code 0.15 * 8}), the bound while none is seen. */
     public static final double MAX = 0.15D * 8.0D;
