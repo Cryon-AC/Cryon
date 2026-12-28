@@ -345,6 +345,8 @@ final class PacketFuzzer {
         VANILLA,
         /** Neither moves nor answers (AntiSetback). */
         IGNORED,
+        /** Does not move and answers all the same. */
+        NOT_TAKEN,
         /** Moves, and answers 1-3 ticks later; its transaction answers do not wait. */
         LATE,
         /** Answers twice: one more flying packet. */
@@ -1269,6 +1271,9 @@ final class PacketFuzzer {
         }
         switch (teleportCheat) {
             case IGNORED:
+                return false;
+            case NOT_TAKEN:
+                send(at, vanilla);
                 return false;
             case LATE:
                 if (lateAnswer != null) {
