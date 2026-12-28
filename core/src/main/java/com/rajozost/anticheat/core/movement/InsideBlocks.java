@@ -2,11 +2,15 @@ package com.rajozost.anticheat.core.movement;
 
 import com.rajozost.anticheat.core.version.Protocols;
 
-/** The blocks the player's box is in: cobwebs, and what 1.14+ meets on its way. */
+/** The blocks the player's box is in: cobwebs, and what 1.14+ meets on its way ({@link InsideWalk}). */
 final class InsideBlocks {
+
+    private static final int SOUL_SAND = 88;
 
     private final PlayerPhysics p;
     private final PlayerBox box;
+    /** Only a 1.14+ client has one. */
+    private InsideWalk walk;
 
     InsideBlocks(PlayerPhysics p, PlayerBox box) {
         this.p = p;
@@ -49,23 +53,15 @@ final class InsideBlocks {
     /**
      * The cobweb test of {@code Entity.doBlockCollisions} for the box at {@link PlayerPhysics#x}, {@link
      * PlayerPhysics#y}, {@link PlayerPhysics#z}: 1 in a web, 0 not (or flying: {@code EntityPlayer.setInWeb} ignores
-     * the web), -1 a block there is unknown. For a position moved after the tick (the client's, sent).
+     * the web), -1 a block there is unknown. For a position moved after the tick (the client's, sent). A modern
+     * server's web is any block that holds, {@link PlayerPhysics#stuckIn} then says which.
      */
     public int webAt(BlockStates w) {
         if (p.flying) {
             return 0;
         }
         if (Protocols.modernCollision(p.protocol)) {
-            box.build();
-            double e = insideMargin();
-            boolean wasUncertain = p.uncertain;
-            p.uncertain = false;
-            int b = p.body;
-            boolean web = touchBlocks(w, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, e, false);
-            boolean unknown = p.uncertain;
-            p.uncertain = wasUncertain;
-            p.body = b;
-            return web ? 1 : unknown ? -1 : 0;
+            return stuckAt(w);
         }
         int x0 = PlayerPhysics.floor(p.x - PlayerPhysics.HALF_WIDTH + 0.001D);
         int y0 = PlayerPhysics.floor(p.y + 0.001D);
@@ -89,6 +85,34 @@ final class InsideBlocks {
         return result;
     }
 
+    /** {@link #webAt} of a 1.14+ client. */
+    private int stuckAt(BlockStates w) {
+        double e = Protocols.insideMargin(p.protocol);
+        int x1 = PlayerPhysics.floor(p.x + PlayerPhysics.HALF_WIDTH - e);
+        int y1 = PlayerPhysics.floor(p.y + box.height() - e);
+        int z1 = PlayerPhysics.floor(p.z + PlayerPhysics.HALF_WIDTH - e);
+        int feet = w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y), PlayerPhysics.floor(p.z));
+        boolean snow = feet > 0 && BlockEffects.kind(w, BlockStates.first(feet)) == BlockTable.POWDER_SNOW;
+        int found = 0;
+        boolean unknown = false;
+        for (int i = PlayerPhysics.floor(p.x - PlayerPhysics.HALF_WIDTH + e); i <= x1; i++) {
+            for (int j = PlayerPhysics.floor(p.y + e); j <= y1; j++) {
+                for (int k = PlayerPhysics.floor(p.z - PlayerPhysics.HALF_WIDTH + e); k <= z1; k++) {
+                    int s = w.state(i, j, k);
+                    int kind = s > 0 && BlockEffects.mayStick(w, s) ? BlockEffects.kind(w, BlockStates.first(s)) : 0;
+                    boolean holds = kind != 0 && (snow || kind != BlockTable.POWDER_SNOW);
+                    unknown |= s == BlockStates.UNKNOWN || holds && found != 0 && found != kind;
+                    found = holds ? kind : found;
+                }
+            }
+        }
+        if (found == 0) {
+            return unknown ? -1 : 0;
+        }
+        p.stuckIn = found == BlockTable.COBWEB && p.own.weaving ? InsideWalk.WEAVING_WEB : found;
+        return 1;
+    }
+
     /** True if a cobweb is within {@code m} of the box. */
     public boolean webNear(BlockStates w, double m) {
         int x0 = PlayerPhysics.floor(p.x - PlayerPhysics.HALF_WIDTH - m);
@@ -100,8 +124,7 @@ final class InsideBlocks {
         for (int i = x0; i <= x1; i++) {
             for (int j = y0; j <= y1; j++) {
                 for (int k = z0; k <= z1; k++) {
-                    int s = w.state(i, j, k);
-                    if (s != BlockStates.UNKNOWN && (s & ~BlockStates.OR_AIR) >>> 4 == 30) {
+                    if (BlockEffects.mayStick(w, w.state(i, j, k))) {
                         return true;
                     }
                 }
@@ -110,135 +133,50 @@ final class InsideBlocks {
         return false;
     }
 
-    /**
-     * 1.14+ {@code Entity.checkInsideBlocks} after a move from {@code x0, y0, z0}: a cobweb holds the next move, soul
-     * sand slows (1.14), lava sets the flag (1.14, 1.15). The box less 0.001 (1.19.3: 1.0E-7, 1.21.2: 1.0E-5) and
-     * {@link #webOnTheWay}.
-     */
+    /** 1.14+ {@code Entity.checkInsideBlocks} after a move from {@code x0, y0, z0}. */
     void enter(BlockStates w, double x0, double y0, double z0) {
-        p.body &= ~Body.TOUCHED_LAVA;
-        double e = insideMargin();
-        boolean web = touchBlocks(w, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, e, true);
-        if (!web && p.protocol >= Protocols.V1_21_2 && !p.flying && !dryOfWebs(w, x0, y0, z0)) {
-            web = webOnTheWay(w, x0, y0, z0, e);
+        p.body &= ~(Body.TOUCHED_LAVA | Body.IN_SNOW);
+        if (p.protocol < Protocols.V1_16) {
+            touch(w);
         }
-        if (web && !p.flying) {
-            p.inWeb = true;
-            p.fallDistance = 0.0D;
-            p.fallSlack = 0.0D;
+        if (walk == null) {
+            walk = new InsideWalk(p, box);
+        }
+        walk.pass(w, x0, y0, z0);
+    }
+
+    /** {@code Entity.applyEffectsFromBlocks}, from 1.21.2 behind the whole travel, with the motion it leaves. */
+    void travelled(BlockStates w, double x0, double y0, double z0) {
+        if (p.protocol >= Protocols.V1_21_2) {
+            p.footing.stepOnSlime(w);
+            enter(w, x0, y0, z0);
+        }
+        if (p.protocol >= Protocols.V26_4) {
+            p.falls.travelled(y0);
         }
     }
 
-    /**
-     * 1.21.2+: a cobweb the move touched before its end. Up to 1.21.4 only a move of a block or more looks; 1.21.5+
-     * takes the axes in turn (in the order of the collision) and looks where each ends; 1.21.9+ also where the first
-     * began. What a part longer than the box crossed is not played.
-     */
-    private boolean webOnTheWay(BlockStates w, double x0, double y0, double z0, double e) {
-        if (p.protocol < Protocols.V1_21_5) {
-            p.uncertain |= lsq(p.x - x0, p.y - y0, p.z - z0) >= 0.9999D;
-            return false;
-        }
-        double h = box.height();
-        boolean first = p.protocol >= Protocols.V1_21_9;
-        boolean zFirst = p.protocol >= Protocols.V1_21_9 ? Math.abs(p.wantedX) < Math.abs(p.wantedZ)
-                : Math.abs(p.x - x0) < Math.abs(p.z - z0);
-        double px = x0;
-        double py = y0;
-        double pz = z0;
-        boolean gap = false;
-        for (int i = 0; i < 3; i++) {
-            boolean alongY = i == 0;
-            boolean alongZ = !alongY && (i == 1) == zFirst;
-            double d = alongY ? p.y - y0 : alongZ ? p.z - z0 : p.x - x0;
-            if (d == 0.0D) {
-                continue;
-            }
-            if (first && Math.abs(d) >= (double) 1.0E-5F && webIn(w, px, py, pz, h, e)) {
-                return true;
-            }
-            first = false;
-            gap |= Math.abs(d) >= (alongY ? Math.min(h, 0.9999D) : 0.6D);
-            if (alongY) {
-                py = p.y;
-            } else if (alongZ) {
-                pz = p.z;
-            } else {
-                px = p.x;
-            }
-            if (webIn(w, px, py, pz, h, e)) {
-                return true;
-            }
-        }
-        p.uncertain |= gap;
-        return false;
-    }
-
-    private boolean webIn(BlockStates w, double px, double py, double pz, double h, double e) {
-        return touchBlocks(w, px - PlayerPhysics.HALF_WIDTH, py, pz - PlayerPhysics.HALF_WIDTH, px
-                + PlayerPhysics.HALF_WIDTH, py + h, pz + PlayerPhysics.HALF_WIDTH, e, false);
-    }
-
-    double insideMargin() {
-        return Protocols.insideMargin(p.protocol);
-    }
-
-    private static double lsq(double dx, double dy, double dz) {
-        return dx * dx + dy * dy + dz * dz;
-    }
-
-    /** No cobweb in the box around the whole move. */
-    private boolean dryOfWebs(BlockStates w, double x0, double y0, double z0) {
-        int ax = PlayerPhysics.floor(Math.min(x0, p.x) - PlayerPhysics.HALF_WIDTH);
-        int bx = PlayerPhysics.floor(Math.max(x0, p.x) + PlayerPhysics.HALF_WIDTH);
-        int ay = PlayerPhysics.floor(Math.min(y0, p.y));
-        int by = PlayerPhysics.floor(Math.max(y0, p.y) + box.height());
-        int az = PlayerPhysics.floor(Math.min(z0, p.z) - PlayerPhysics.HALF_WIDTH);
-        int bz = PlayerPhysics.floor(Math.max(z0, p.z) + PlayerPhysics.HALF_WIDTH);
-        for (int i = ax; i <= bx; i++) {
-            for (int j = ay; j <= by; j++) {
-                for (int k = az; k <= bz; k++) {
-                    int s = w.state(i, j, k);
-                    if (s != BlockStates.UNKNOWN && s >>> 4 == 30) {
-                        return false;
-                    }
-                }
-            }
-        }
-        return true;
-    }
-
-    /** The cells of the box less {@code e}: true if one is a cobweb; the other effects only if {@code all}. */
-    boolean touchBlocks(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
-                                double maxZ, double e, boolean all) {
-        int x0 = PlayerPhysics.floor(minX + e);
-        int y0 = PlayerPhysics.floor(minY + e);
-        int z0 = PlayerPhysics.floor(minZ + e);
-        int x1 = PlayerPhysics.floor(maxX - e);
-        int y1 = PlayerPhysics.floor(maxY - e);
-        int z1 = PlayerPhysics.floor(maxZ - e);
-        boolean web = false;
-        for (int i = x0; i <= x1; i++) {
-            for (int j = y0; j <= y1; j++) {
-                for (int k = z0; k <= z1; k++) {
+    /** What 1.14 and 1.15 did to a player in it beside {@link InsideWalk}: soul sand slows (1.14), lava sets the flag. */
+    void touch(BlockStates w) {
+        double e = Protocols.insideMargin(p.protocol);
+        int x1 = PlayerPhysics.floor(p.x + PlayerPhysics.HALF_WIDTH - e);
+        int y1 = PlayerPhysics.floor(p.y + box.height() - e);
+        int z1 = PlayerPhysics.floor(p.z + PlayerPhysics.HALF_WIDTH - e);
+        for (int i = PlayerPhysics.floor(p.x - PlayerPhysics.HALF_WIDTH + e); i <= x1; i++) {
+            for (int j = PlayerPhysics.floor(p.y + e); j <= y1; j++) {
+                for (int k = PlayerPhysics.floor(p.z - PlayerPhysics.HALF_WIDTH + e); k <= z1; k++) {
                     int s = w.state(i, j, k);
                     if (s == BlockStates.UNKNOWN) {
                         p.uncertain = true;
-                        continue;
-                    }
-                    int id = s >>> 4;
-                    if (id == 30) {
-                        web = true;
-                    } else if (all && id == 88 && p.protocol < Protocols.V1_15) {
+                    } else if (s >>> 4 == SOUL_SAND && p.protocol < Protocols.V1_15) {
                         // From 1.15 soul sand slows by its speed factor instead (speedFactor).
                         p.motionX *= 0.4D;
                         p.motionZ *= 0.4D;
-                    } else if (all && Materials.lava(id) && p.protocol < Protocols.V1_16) {
+                    } else if (Materials.lava(s >>> 4)) {
                         p.body |= Body.TOUCHED_LAVA;
                     }
                 }
             }
         }
-        return web;
     }
 }

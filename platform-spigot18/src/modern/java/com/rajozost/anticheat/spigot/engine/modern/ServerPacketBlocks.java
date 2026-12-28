@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot.engine.modern;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
+import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.WorldBlocks;
 import org.bukkit.Material;
@@ -10,11 +11,14 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
 import java.lang.reflect.Method;
+import java.util.HashSet;
+import java.util.Set;
 
 /** {@link PacketBlocks} by {@link ServerBlocks}, and what each item sets, asked of the server once at startup. */
 final class ServerPacketBlocks implements PacketBlocks {
 
     private final short[] placed;
+    private final Set<Short> doors = new HashSet<>();
     private final short[] poured;
     private final int mud;
     private final int piston;
@@ -26,10 +30,10 @@ final class ServerPacketBlocks implements PacketBlocks {
         placed = new short[all.length];
         poured = new short[all.length];
         Method item = Class.forName("org.bukkit.craftbukkit.util.CraftMagicNumbers").getMethod("getItem", Material.class);
-        Class<?> blockItem = ServerBlocks.type("net.minecraft.world.item.BlockItem");
-        Class<?> wallItem = ServerBlocks.type("net.minecraft.world.item.StandingAndWallBlockItem");
-        Class<?> waterItem = ServerBlocks.type("net.minecraft.world.item.PlaceOnWaterBlockItem");
-        Class<?> bucket = ServerBlocks.type("net.minecraft.world.item.BucketItem");
+        Class<?> blockItem = ServerBlockReader.type("net.minecraft.world.item.BlockItem");
+        Class<?> wallItem = ServerBlockReader.type("net.minecraft.world.item.StandingAndWallBlockItem");
+        Class<?> waterItem = ServerBlockReader.type("net.minecraft.world.item.PlaceOnWaterBlockItem");
+        Class<?> bucket = ServerBlockReader.type("net.minecraft.world.item.BucketItem");
         Method block = blockItem.getMethod("getBlock");
         int water = ServerBlockReader.onlyState("water");
         for (Material m : all) {
@@ -43,7 +47,12 @@ final class ServerPacketBlocks implements PacketBlocks {
                 placed[i] = (short) BlockStates.UNKNOWN;
             } else if (blockItem.isInstance(it)) {
                 Object b = block.invoke(it);
-                placed[i] = (short) (ServerBlockReader.door(b) ? DOOR : ServerBlockReader.onlyState(b));
+                int only = ServerBlockReader.onlyState(b);
+                placed[i] = (short) (only != BlockStates.UNKNOWN ? only
+                        : ClientBlocks.stateOf(ServerBlockReader.blockOf(b)));
+                if (ServerBlockReader.door(b)) {
+                    doors.add(placed[i]);
+                }
             } else if (bucket.isInstance(it)) {
                 poured[i] = (short) (m == Material.BUCKET ? 0
                         : m == Material.LAVA_BUCKET ? ServerBlockReader.onlyState("lava") : water);
@@ -71,14 +80,24 @@ final class ServerPacketBlocks implements PacketBlocks {
 
     @Override
     public int at(Object bukkitPlayer, int x, int y, int z) {
+        return at(bukkitPlayer, x, y, z, false);
+    }
+
+    @Override
+    public int stateOfBlockAt(Object bukkitPlayer, int x, int y, int z) {
+        return at(bukkitPlayer, x, y, z, true);
+    }
+
+    private static int at(Object bukkitPlayer, int x, int y, int z, boolean block) {
         if (!(bukkitPlayer instanceof Player)) {
             return BlockStates.UNKNOWN;
         }
         World world = ((Player) bukkitPlayer).getWorld();
+        int lowest = world.getMinHeight() >> 4;
         try {
             Object[] sections = ServerBlocks.sections(ServerBlocks.level(world), x >> 4, z >> 4);
-            return sections == null ? BlockStates.UNKNOWN
-                    : ServerBlocks.state(sections, world.getMinHeight() >> 4, x, y, z);
+            return sections == null ? BlockStates.UNKNOWN : !block ? ServerBlocks.state(sections, lowest, x, y, z)
+                    : ClientBlocks.stateOf(ServerBlocks.block(sections, lowest, x, y, z));
         } catch (RuntimeException e) {
             // The main thread was making room for one more block in the section (MissingPaletteEntryException and others).
             return BlockStates.UNKNOWN;
@@ -125,6 +144,11 @@ final class ServerPacketBlocks implements PacketBlocks {
     public int placedBy(Object bukkitPlayer, int slot) {
         Material held = ModernItems.type(bukkitPlayer, slot);
         return held == null ? NOTHING : placed[held.ordinal()];
+    }
+
+    @Override
+    public boolean door(int placed) {
+        return placed < NOTHING && doors.contains((short) placed);
     }
 
     @Override

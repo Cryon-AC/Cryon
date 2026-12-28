@@ -44,6 +44,7 @@ final class ModernFluid {
         flowY = 0.0D;
         flowZ = 0.0D;
         double bottom = minY + 0.001D;
+        double from = protocol >= Protocols.V26_1 ? minY : bottom;
         int x0 = PlayerPhysics.floor(minX + 0.001D);
         int x1 = ceil(maxX - 0.001D);
         int y0 = PlayerPhysics.floor(bottom);
@@ -58,12 +59,12 @@ final class ModernFluid {
                     if (!is(s)) {
                         continue;
                     }
-                    double surface = (double) ((float) y + fluidHeight(s, x, y, z));
+                    double surface = top(y, fluidHeight(s, x, y, z));
                     if (surface < bottom) {
                         continue;
                     }
                     found = true;
-                    height = Math.max(surface - bottom, height);
+                    height = Math.max(surface - from, height);
                     if (push) {
                         flow(s, x, y, z);
                         if (height < 0.4D) {
@@ -80,7 +81,9 @@ final class ModernFluid {
             }
         }
         if (count > 0) {
-            double mean = 1.0D / (double) count;
+            boolean none = protocol >= Protocols.V26_1
+                    && flowX * flowX + flowY * flowY + flowZ * flowZ < (double) 1.0E-5F;
+            double mean = none ? 0.0D : 1.0D / (double) count;
             flowX *= mean;
             flowY *= mean;
             flowZ *= mean;
@@ -89,16 +92,35 @@ final class ModernFluid {
     }
 
     /**
-     * The surface of water in the block, or NaN if there is none, for the eye test; {@link #uncertain} if not known.
+     * The surface of water in the block, or NaN if there is none; {@code eyes}: for the eye test. {@link #uncertain} if
+     * not known.
      */
-    double surface(BlockStates w, int x, int y, int z) {
+    double surface(BlockStates w, int x, int y, int z, boolean eyes) {
         this.w = w;
         this.lava = false;
         uncertain = false;
         int s = w.state(x, y, z);
-        double h = is(s) ? (double) ((float) y + fluidHeight(s, x, y, z)) : Double.NaN;
+        double h = !is(s) ? Double.NaN : eyes && roofed(s, x, y, z) ? (double) (y + 1)
+                : top(y, fluidHeight(s, x, y, z));
         this.w = null;
         return h;
+    }
+
+    /** 26.4+ {@code FluidState.getHeightForCamera}: a source under a block with a whole underside is full. */
+    private boolean roofed(int s, int x, int y, int z) {
+        if (w.protocol() < Protocols.V26_4 || BlockEffects.level(w, BlockStates.first(s)) != 0) {
+            return false;
+        }
+        boxes.clear();
+        BlockShapes.collect(w, x, y + 1, z, x, y + 1, z, x + 1, y + 2, z + 1, boxes);
+        uncertain |= boxes.uncertain();
+        double covered = 0.0D;
+        for (int i = 0; i < boxes.size(); i++) {
+            if (boxes.minY(i) == y + 1) {
+                covered += (boxes.maxX(i) - boxes.minX(i)) * (boxes.maxZ(i) - boxes.minZ(i));
+            }
+        }
+        return covered > 1.0D - 1.0E-6D;
     }
 
     /** Whether the state is this liquid (not known: no, and the scan is {@link #uncertain}). */
@@ -107,7 +129,7 @@ final class ModernFluid {
             uncertain = true;
             return false;
         }
-        if (s <= 0xFFF) {
+        if (!BlockStates.twoStates(s)) {
             return kind(s);
         }
         boolean first = kind(BlockStates.first(s));
@@ -118,7 +140,12 @@ final class ModernFluid {
     }
 
     private boolean kind(int s) {
-        return lava ? Materials.lava(s >>> 4) : Materials.water(s >>> 4);
+        return lava ? BlockEffects.lava(w, s) : BlockEffects.water(w, s);
+    }
+
+    /** The surface of a liquid in a cell at {@code y}: a float's sum until 26.1. */
+    private double top(int y, float height) {
+        return w.protocol() >= Protocols.V26_1 ? (double) y + (double) height : (double) ((float) y + height);
     }
 
     /** {@code FluidState.getHeight}: full with the same liquid above. */
@@ -127,8 +154,8 @@ final class ModernFluid {
     }
 
     /** {@code getOwnHeight}: level 0 a source, 1-7 flowing, 8 and up falling. */
-    private static float ownHeight(int s) {
-        int level = s & 15;
+    private float ownHeight(int s) {
+        int level = BlockEffects.level(w, s);
         return level == 0 || level >= 8 ? FULL : (float) (8 - level) / 9.0F;
     }
 
@@ -157,7 +184,7 @@ final class ModernFluid {
                 fz += (double) ((float) oz * drop);
             }
         }
-        if ((here & 15) >= 8) {
+        if (BlockEffects.level(w, here) >= 8) {
             for (int d = 0; d < 4; d++) {
                 int ox = d == 1 ? 1 : d == 3 ? -1 : 0;
                 int oz = d == 0 ? -1 : d == 2 ? 1 : 0;
@@ -190,14 +217,13 @@ final class ModernFluid {
         return protocol >= Protocols.V1_17 ? Math.sqrt(lsq) : (double) (float) Math.sqrt(lsq);
     }
 
-    private static boolean anyLiquid(int s) {
-        int id = BlockStates.first(s) >>> 4;
-        return Materials.water(id) || Materials.lava(id);
+    private boolean anyLiquid(int s) {
+        return BlockEffects.liquid(w, BlockStates.first(s));
     }
 
     private boolean blocksMotion(int s) {
-        boolean first = BlockShapes.blocksMovement(BlockStates.first(s) >>> 4);
-        if (BlockStates.twoStates(s) && first != BlockShapes.blocksMovement(BlockStates.second(s) >>> 4)) {
+        boolean first = BlockEffects.blocksMotion(w, BlockStates.first(s));
+        if (BlockStates.twoStates(s) && first != BlockEffects.blocksMotion(w, BlockStates.second(s))) {
             uncertain = true;
         }
         return first;
@@ -212,11 +238,14 @@ final class ModernFluid {
         if (is(s) || s == BlockStates.UNKNOWN) {
             return false;
         }
-        int id = BlockStates.first(s) >>> 4;
         if (BlockStates.twoStates(s)) {
             uncertain = true;
             return false;
         }
+        if (BlockEffects.tabled(w, s)) {
+            return w.table().is(s, BlockTable.STURDY << d);
+        }
+        int id = s >>> 4;
         if (id == 0 || id == 79 || Materials.water(id) || Materials.lava(id)) {
             return false;
         }

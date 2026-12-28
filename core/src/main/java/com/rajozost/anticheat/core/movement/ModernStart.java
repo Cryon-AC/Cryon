@@ -19,4 +19,14 @@ final class ModernStart {
     /** {@code LocalPlayer.isMovingSlowly}. */
     boolean slow;
     int body;
+    /** The motion a push out of a block leaves ({@link PushOut}), NaN: none. */
+    double outX = Double.NaN;
+    double outZ = Double.NaN;
+
+    void clear() {
+        inWater = false;
+        inLava = false;
+        water = waterX = waterY = waterZ = 0.0D;
+        lava = lavaX = lavaY = lavaZ = 0.0D;
+    }
 }

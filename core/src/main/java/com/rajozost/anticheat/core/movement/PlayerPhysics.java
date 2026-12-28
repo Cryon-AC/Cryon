@@ -32,6 +32,7 @@ public final class PlayerPhysics {
     final StartScan around = new StartScan(this, clip, footing, box, flowing);
     final WallProbe walls = new WallProbe(this, clip, box);
     final PoseFit poses = new PoseFit(this, clip, inside, box);
+    final FallCount falls = new FallCount(this);
     final FluidTravel fluids = new FluidTravel(this, box, poses, around, walls);
     private final LegacyMove legacyMove = new LegacyMove(this, clip, inside, limit, box, flowing);
     private final ModernMove modernMove = new ModernMove(this, clip, fluids, footing, inside, limit, box);
@@ -53,6 +54,8 @@ public final class PlayerPhysics {
     /** With {@link #collidedHorizontally}: how much of the wanted horizontal move a wall took (largest axis). */
     public double clipH;
     public boolean inWeb;
+    /** With {@link #inWeb} on a modern server: which block holds the next move ({@link InsideWalk}); else a cobweb. */
+    int stuckIn;
     public int jumpTicks;
     // ---- per-tick facts the server knows -------------------------------------------------------------------------
     public float yaw;
@@ -70,6 +73,8 @@ public final class PlayerPhysics {
     public int jumpBoost;
     /** Depth Strider: the highest level on any armor piece ({@code EnchantmentHelper.getDepthStriderModifier}), 0-3. */
     public int depthStrider;
+    /** What only a newer server changes in its movement. */
+    public OwnTraits own = OwnTraits.PLAIN;
     /** {@code capabilities.isFlying} during this tick's move. */
     public boolean flying;
     /** {@code capabilities.getFlySpeed()}. */
@@ -210,6 +215,7 @@ public final class PlayerPhysics {
         collidedHorizontally = o.collidedHorizontally;
         clipH = o.clipH;
         inWeb = o.inWeb;
+        stuckIn = o.stuckIn;
         jumpTicks = o.jumpTicks;
         yaw = o.yaw;
         sprinting = o.sprinting;
@@ -218,6 +224,7 @@ public final class PlayerPhysics {
         moveSpeed = o.moveSpeed;
         jumpBoost = o.jumpBoost;
         depthStrider = o.depthStrider;
+        own = o.own;
         otherMotionY = o.otherMotionY;
         liftEither = o.liftEither;
         flying = o.flying;
@@ -294,19 +301,25 @@ public final class PlayerPhysics {
         keys.press(strafe, forward, usingItem, first != null ? first.slow : sneaking);
         if (jump) {
             if (first != null) {
-                fluids.jump(first);
+                fluids.jump(w, first);
             } else if (inWater) {
                 motionY += 0.03999999910593033D;
             } else if (flowing.inLava()) {
                 motionY += 0.03999999910593033D;
             } else if (onGround && jumpTicks == 0) {
-                jump();
+                jump(w);
                 jumpTicks = 10;
             }
         } else {
             jumpTicks = 0;
         }
         keys.damp();
+        if (own.slowFalling || own.levitation != 0) {
+            falls.reset();
+        }
+        double x0 = x;
+        double y0 = y;
+        double z0 = z;
         if (flying) {
             // EntityPlayer.moveEntityWithHeading: the vertical motion after the move is the one before it x 0.6,
             // whatever the move, the liquid or the gravity did to it (the correction is part of the motion before).
@@ -316,10 +329,7 @@ public final class PlayerPhysics {
         } else if (first == null || !fluids.travel(w, first, keys.strafe, keys.forward)) {
             moveWithHeading(w, keys.strafe, keys.forward);
         }
-        if (protocol >= Protocols.V1_21_2) {
-            // Entity.applyEffectsFromBlocks, from 1.21.2 behind the whole travel, with the motion it leaves.
-            footing.stepOnSlime(w);
-        }
+        inside.travelled(w, x0, y0, z0);
     }
 
     /**
@@ -341,18 +351,14 @@ public final class PlayerPhysics {
             inWater = first.inWater;
             inLava = first.inLava;
             body = first.body;
-            if (inWater) {
-                fallDistance = 0.0D;
-                fallSlack = 0.0D;
-            }
-            if (inLava) {
-                fallDistance = protocol >= Protocols.V1_21_5 ? fallDistance * 0.5D
-                        : (double) ((float) fallDistance * 0.5F);
+            if (protocol < Protocols.V26_4) {
+                falls.inLiquid();
             }
             if (!flewBefore) {
-                fluids.flowPush(first.waterX, first.waterY, first.waterZ);
-                fluids.flowPush(first.lavaX, first.lavaY, first.lavaZ);
+                fluids.push(first);
             }
+            motionX = first.outX == first.outX ? first.outX : motionX;
+            motionZ = first.outZ == first.outZ ? first.outZ : motionZ;
             return first;
         }
         if (around.recalled) {
@@ -420,7 +426,13 @@ public final class PlayerPhysics {
     public void push(BlockStates w, double dx, double dy, double dz) {
         legacy = w.legacy();
         protocol = w.protocol();
+        double x0 = x;
+        double y0 = y;
+        double z0 = z;
         moveAny(w, dx, dy, dz);
+        if (protocol >= Protocols.V1_21_2) {
+            inside.enter(w, x0, y0, z0);
+        }
     }
 
     /** {@code Entity.move} of the client's release. */
@@ -432,11 +444,11 @@ public final class PlayerPhysics {
         }
     }
 
-    void jump() {
+    void jump(BlockStates w) {
         if (protocol >= Protocols.V1_14) {
             // LivingEntity.jumpFromGround: the power in float; 1.20.5+ no jump without power, 1.21.2+ keeps a faster
             // upward motion.
-            float f = JUMP_MOTION;
+            float f = own.jumpStrength * footing.jumpFactor(w);
             if (jumpBoost != 0) {
                 f += 0.1F * (float) jumpBoost;
             }
@@ -483,26 +495,9 @@ public final class PlayerPhysics {
 
     private void moveWithHeading(BlockStates w, float strafe, float forward) {
         // EntityLivingBase.moveEntityWithHeading: a flying player takes neither liquid branch (isInWater still holds).
-        if (!flying && !Protocols.modernCollision(protocol)) {
-            // travelInFluid took a 1.14+ client's.
-            if (inWater) {
-                float drag = 0.8F;
-                float speed = 0.02F;
-                float strider = (float) Math.min(3, depthStrider);
-                if (!onGround) {
-                    strider *= 0.5F;
-                }
-                if (strider > 0.0F) {
-                    drag += (0.54600006F - drag) * strider / 3.0F;
-                    speed += (moveSpeed * 1.0F - speed) * strider / 3.0F;
-                }
-                moveInLiquid(w, strafe, forward, speed, (double) drag, 0.800000011920929D);
-                return;
-            }
-            if (flowing.inLava()) {
-                moveInLiquid(w, strafe, forward, 0.02F, 0.5D, 0.5D);
-                return;
-            }
+        // travelInFluid took a 1.14+ client's.
+        if (!flying && !Protocols.modernCollision(protocol) && movedInLiquid(w, strafe, forward)) {
+            return;
         }
         float f4 = 0.91F;
         float slip = 0.6F;
@@ -521,9 +516,12 @@ public final class PlayerPhysics {
         keys.push(strafe, forward, f5);
         // moveEntityWithHeading reads the same block's friction again here.
         onLadder = around.startLadder(w);
-        boolean ladderHeld = onLadder && holdLadder();
+        boolean ladderHeld = onLadder && holdLadder(w);
         correct();
+        double fall = motionY;
         moveAny(w, motionX, motionY, motionZ);
+        // Slow Falling asks whether it falls: up to 1.21.1 before the move, then after it.
+        double gravity = own.gravity(protocol >= Protocols.V1_21_2 ? motionY : fall);
         if (ladderHeld) {
             // Flying, the move took the clamped motion but the flight keeps 0.6 of the one before it: as a ceiling.
             bumped = true;
@@ -531,15 +529,37 @@ public final class PlayerPhysics {
         }
         // 1.14+: (horizontalCollision || jumping) && onClimbable(); before, the wall only.
         double other = 0.2D;
-        if ((collidedHorizontally || jumpKey && protocol >= Protocols.V1_14) && around.onLadder(w)) {
+        if ((collidedHorizontally || jumpKey && protocol >= Protocols.V1_14) && around.lifts(w)) {
             other = motionY;
             motionY = 0.2D;
         }
-        otherMotionY = (other - 0.08D) * DRAG;
-        sink(w);
+        otherMotionY = (other - gravity) * DRAG;
+        sink(w, gravity);
         motionY *= DRAG;
         motionX *= (double) f4;
         motionZ *= (double) f4;
+    }
+
+    private boolean movedInLiquid(BlockStates w, float strafe, float forward) {
+        if (inWater) {
+            float drag = 0.8F;
+            float speed = 0.02F;
+            float strider = (float) Math.min(3, depthStrider);
+            if (!onGround) {
+                strider *= 0.5F;
+            }
+            if (strider > 0.0F) {
+                drag += (0.54600006F - drag) * strider / 3.0F;
+                speed += (moveSpeed * 1.0F - speed) * strider / 3.0F;
+            }
+            moveInLiquid(w, strafe, forward, speed, (double) drag, 0.800000011920929D);
+            return true;
+        }
+        if (flowing.inLava()) {
+            moveInLiquid(w, strafe, forward, 0.02F, 0.5D, 0.5D);
+            return true;
+        }
+        return false;
     }
 
     /** {@code moveEntityWithHeading} in a liquid (up to 1.13), lifted out of it at a wall. */
@@ -560,7 +580,7 @@ public final class PlayerPhysics {
     }
 
     /** A ladder or vine holds the motion. True if it held a flying player's vertical one. */
-    private boolean holdLadder() {
+    private boolean holdLadder(BlockStates w) {
         float f6 = 0.15F;
         motionX = clamp(motionX, -f6, f6);
         motionZ = clamp(motionZ, -f6, f6);
@@ -571,18 +591,21 @@ public final class PlayerPhysics {
         if (motionY < down) {
             motionY = down;
         }
-        if (sneaking && motionY < 0.0D) {
+        if (sneaking && motionY < 0.0D && (w.table() == null || !around.inKind(w, BlockTable.SCAFFOLDING))) {
             motionY = 0.0D;
         }
         if (Protocols.newerThan18(protocol)) {
-            fallDistance = 0.0D;
-            fallSlack = 0.0D;
+            falls.reset();
         }
         return flying && motionY != free;
     }
 
     /** The gravity after a move out of liquids. */
-    private void sink(BlockStates w) {
+    private void sink(BlockStates w, double gravity) {
+        if (own.levitation != 0) {
+            motionY = SpecialMotion.levitation(motionY, own.levitation - 1);
+            return;
+        }
         // The client sinks at 0.1 instead when the chunk at ((int) posX, (int) posZ) is not loaded on it
         // (moveEntityWithHeading, isRemote). Truncation, not floor: for a negative coordinate just below a chunk edge
         // that is the neighbouring chunk, which the moves read nowhere else.
@@ -598,7 +621,7 @@ public final class PlayerPhysics {
                     && w.state(cx, floor(y), cz) == BlockStates.UNKNOWN) {
                 uncertain = true;
             }
-            motionY -= 0.08D;
+            motionY -= gravity;
         }
     }
 

@@ -73,7 +73,6 @@ class BlocksPlay implements ClientBlocks.World {
     private static final int ALL = 6;
 
     final Random random;
-    final boolean predicts;
     final ClientBlocks blocks;
     private final int[] world = new int[W * W * H];
     private final boolean[] unsent = new boolean[W * W * H];
@@ -114,8 +113,7 @@ class BlocksPlay implements ClientBlocks.World {
 
     BlocksPlay(int seed) {
         random = new Random(seed);
-        predicts = seed % 4 != 0;
-        blocks = new ClientBlocks(TABLE, predicts);
+        blocks = new ClientBlocks(TABLE);
         blocks.newWorld();
         for (int i = 0; i < world.length; i++) {
             world[i] = first(i);
@@ -239,9 +237,8 @@ class BlocksPlay implements ClientBlocks.World {
         for (int t = 0; t < serverTicks; t++) {
             // The packets that came before the tick, then the scheduler: transaction and judging.
             handle();
-            long handled = now * 1000L + 1000L;
             transaction();
-            judge(handled);
+            judge();
             change();
             serverTick();
             broadcast();
@@ -377,7 +374,8 @@ class BlocksPlay implements ClientBlocks.World {
     }
 
     private void handle() {
-        while (!handling.isEmpty()) {
+        // The network thread may not have come to hand one over yet.
+        while (!handling.isEmpty() && random.nextInt(50) != 0) {
             long[] p = handling.poll();
             int i = (int) p[2];
             boolean refused = random.nextInt(8) == 0;
@@ -394,7 +392,21 @@ class BlocksPlay implements ClientBlocks.World {
                 update(i, world[i]);
             }
             ack = (int) p[1];
+            if (random.nextInt(8) == 0) {
+                // Another player's, in the same tick.
+                int d = random.nextInt(7);
+                int n = d == 6 ? i : beside(i, d);
+                int state = pick();
+                // Nobody breaks a fence and hangs a vine there in one tick, or the other way round.
+                if (n >= 0 && !(joins(state) && (unsent[n] || joins(world[n])))) {
+                    set(world, unsent, n, state);
+                }
+            }
         }
+    }
+
+    private static boolean joins(int state) {
+        return state >= FENCE && state != SLAB;
     }
 
     private void arrive() {
@@ -438,13 +450,14 @@ class BlocksPlay implements ClientBlocks.World {
             }
             kind = ClientBlocks.LATE;
         }
-        blocks.act(kind, x(i), y(i), z(i), world[i], begun ? 0 : set >= FENCE ? UNKNOWN : set, number, nanos,
+        blocks.act(kind, x(i), y(i), z(i), world[i],
+                begun ? 0 : set >= FENCE ? ClientBlocks.stateOf(block(set)) : set, number, nanos,
                 answered, sequence);
     }
 
-    private void judge(long handled) {
+    private void judge() {
         boolean whole = crossed == drawn;
-        blocks.settle(this, answered, handled, whole);
+        blocks.settle(this, answered, whole);
         if (!whole) {
             return;
         }
@@ -497,7 +510,7 @@ class BlocksPlay implements ClientBlocks.World {
                     break;
                 case 1:
                     // updateKnownServerState comes first, also without the chunk.
-                    if (predicts && retained.containsKey(i)) {
+                    if (retained.containsKey(i)) {
                         retained.get(i)[1] = (int) p[3];
                     } else if (has[column(i)]) {
                         shown[i] = (int) p[3];
@@ -585,7 +598,7 @@ class BlocksPlay implements ClientBlocks.World {
      * neighbours. One that this changed again has kept the state in between by then, not the first one.
      */
     private void retain(int k, int before) {
-        if (predicts && has[column(k)]) {
+        if (has[column(k)]) {
             int[] r = retained.get(k);
             if (r == null) {
                 retained.put(k, new int[] {number, before});
@@ -707,6 +720,20 @@ class BlocksPlay implements ClientBlocks.World {
     @Override
     public boolean breaks(int x, int y, int z) {
         return soft(world[index(x, y, z)]);
+    }
+
+    @Override
+    public int block(int x, int y, int z) {
+        return block(state(x, y, z));
+    }
+
+    private static int block(int state) {
+        return state > VINE ? VINE + 1 : state >= FENCE && state < SLAB ? FENCE : state;
+    }
+
+    @Override
+    public int handled() {
+        return ack;
     }
 
     static int index(int x, int y, int z) {
