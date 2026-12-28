@@ -83,7 +83,6 @@ method	core.check.prediction.TargetRun.project	75
 method	core.check.prediction.TickReader.load	100
 method	core.check.prediction.VelocityQueue.consume	100
 method	core.check.prediction.VelocityQueue.offer	125
-method	core.check.velocity.VelocityHitChecks.sample	100
 method	core.check.wtap.WTapChecks.onFlagPacket	100
 method	core.combat.AttackGeometry.evaluateEyes	100
 method	core.movement.BlockShapes.special	175
