@@ -45,6 +45,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private TraceCommand traces;
     private CheckMenu menu;
     private ReplayService replays;
+    private RecordingService recordings;
     private TcpQueueProbe tcpProbe;
     private StatusPingProbe statusProbe;
     private PacketListenerCommon statusListener;
@@ -187,6 +188,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         // Before the packet listeners, so every new session gets its replay buffer.
         replays = new ReplayService(this, sessions, checks, new File(getDataFolder(), "replays"));
         replays.start(mainTick);
+        recordings = new RecordingService(this, sessions, checks, new File(getDataFolder(), "recordings"));
+        checks.setRecordings(recordings);
+        recordings.settingsChanged();
         checks.alts().start(sessions);
         // Each client's own version, also behind a proxy with ViaVersion on it; before the first session.
         VersionGate versionGate = new VersionGate(this, sessions);
@@ -246,7 +250,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getDataFolder().mkdirs();
         margins = new MarginService(this, sessions, checks, new File(getDataFolder(), "margins.properties"));
         margins.start();
-        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, margins);
+        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, recordings, margins);
         diagnostics.net().setTcpProbe(tcpProbe);
         diagnostics.probes().setDecoys(fishBaits, velocityProbe, lastHits);
         diagnostics.lastHit().setService(lastHits);
@@ -259,7 +263,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
             checks.setTelemetry(telemetry);
             margins.setTelemetry(telemetry);
         }
-        upload = new UploadService(this, getDataFolder(), diagnostics.traces(), replays, telemetry);
+        upload = new UploadService(this, getDataFolder(), diagnostics.traces(), replays, recordings.dir(),
+                telemetry);
         upload.start();
         diagnostics.telemetry().services(telemetry, upload);
         // /cryon report: testers send the last minutes of their own trace (pseudonymized).
@@ -545,6 +550,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (replays != null) {
             replays.stop();
+        }
+        if (recordings != null) {
+            recordings.stop();
         }
         if (diagnostics != null) {
             // Sessions still online keep their combat counters (the history thread writes them on close).

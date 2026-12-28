@@ -30,7 +30,7 @@ import java.util.ArrayDeque;
  * {@code afterNanos} or when it holds {@code SEGMENTS * maxSegmentBytes}. The buffers' chunks
  * ({@link ChunkBytes}) are reused: after warm-up recording allocates nothing (the {@code S20} movement speed record, sent rarely, copies its arrays).
  */
-public final class ReplayRecorder extends TraceRecords {
+public final class ReplayRecorder extends KeyframeRecords {
 
     /** A finished replay: the complete trace bytes, and what triggered it. */
     public static final class Capture {
@@ -99,17 +99,11 @@ public final class ReplayRecorder extends TraceRecords {
     private volatile boolean blocksReset;
     /** Takes the events once the recorder is closed; null until then. */
     private TraceRecord closed;
-    private final Keyframe keyframe;
 
     /** Records a segment's keyframe needs from outside the context (the platform's chunk columns). */
     public interface KeyframeExtra {
         /** Netty thread; allocates nothing. */
         void write(ConnectionEvents w, long nanos);
-    }
-
-    /** Written into every keyframe from now on, after the context's own records. */
-    public void keyframeExtra(KeyframeExtra extra) {
-        keyframe.extra = extra;
     }
 
     /**
@@ -126,8 +120,8 @@ public final class ReplayRecorder extends TraceRecords {
     /** As above, with {@code kind} as the first word of the trace's header comment. */
     public ReplayRecorder(PlayerContext context, Output output, String kind, long segmentNanos, long afterNanos,
                           long cooldownNanos, int maxSegmentBytes) {
+        super(context);
         this.context = context;
-        this.keyframe = new Keyframe(context);
         this.kind = kind;
         this.output = output;
         this.segmentNanos = Math.max(1L, segmentNanos);
@@ -368,51 +362,5 @@ public final class ReplayRecorder extends TraceRecords {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-    }
-
-    // ---- events the next keyframe repeats, after their own record ----------------------------------------------
-
-    @Override
-    public void serverRespawn(long nanos) {
-        super.serverRespawn(nanos);
-        keyframe.onRespawn();
-    }
-
-    @Override
-    public void serverJoinGame(long nanos, int selfEntityId) {
-        super.serverJoinGame(nanos, selfEntityId);
-        keyframe.onJoin();
-    }
-
-    @Override
-    public void serverWorldBorder(long nanos, int action, double centerX, double centerZ, double oldDiameter,
-                                  double newDiameter, long lerpMillis, int worldSize) {
-        super.serverWorldBorder(nanos, action, centerX, centerZ, oldDiameter, newDiameter, lerpMillis, worldSize);
-        keyframe.onWorldBorder(nanos, action, centerX, centerZ, oldDiameter, newDiameter, lerpMillis, worldSize);
-    }
-
-    @Override
-    public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
-        super.serverEntityEffect(nanos, entityId, effectId, amplifier);
-        keyframe.onEffect(entityId, effectId, amplifier + 1);
-    }
-
-    @Override
-    public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
-        super.serverRemoveEntityEffect(nanos, entityId, effectId);
-        keyframe.onEffect(entityId, effectId, 0);
-    }
-
-    @Override
-    public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
-        super.serverAbilities(nanos, flags, flySpeed, walkSpeed);
-        keyframe.onAbilities(flags, flySpeed, walkSpeed);
-    }
-
-    @Override
-    public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
-                                    int[] operations) {
-        super.serverMovementSpeed(nanos, base, uuidMost, uuidLeast, amounts, operations);
-        keyframe.onMovementSpeed(base, uuidMost, uuidLeast, amounts, operations);
     }
 }
