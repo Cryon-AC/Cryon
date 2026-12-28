@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.timer;
 
 import com.rajozost.anticheat.core.util.MinWindow;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * What the client's transaction answers tell about its frames: a client answers at the start of a frame, before the
@@ -38,6 +39,12 @@ final class FrameLengths {
      */
     private static final long SAME_ANSWERS_NANOS = 16_000_000L;
 
+    /**
+     * 1.14+ also answers what arrives while the frame works on other packets: answers further apart than this, one after
+     * the other without a tick, may all be from one frame.
+     */
+    static final long BUSY_NANOS = 75_000_000L;
+
     private final TickLength length;
 
     /** The latest answer-to-tick gaps over {@link #SAME_FRAME_NANOS} (ring). */
@@ -54,6 +61,8 @@ final class FrameLengths {
     private long answers;
     private long answerNanos;
     private long answerRtt;
+    /** The time since the last tick in which every answer came {@link #BUSY_NANOS} after the one before it. */
+    private long busy;
     /** When the first answer of the newest place in {@link #bounds} came. */
     private long placeNanos;
     /** The latest bound over {@link #LONG_FRAME_TICKS}, and the answer after it. */
@@ -76,6 +85,7 @@ final class FrameLengths {
      * network arrive together with the answers) says nothing about the frames.
      */
     void onFirstTick(long nanos, long gap, long tickGap) {
+        busy = 0L;
         if (gap > SAME_FRAME_NANOS) {
             gaps[gapsSeen++ % GAPS] = gap;
             tickFrameSince = nanos;
@@ -111,11 +121,16 @@ final class FrameLengths {
     /**
      * How far apart the client's frames were, from the arrival gap before each answer: a frame answers everything that
      * waited, and the answer before the gap may have come late by as much as its round trip was above the lowest.
-     * Returns that bound for this answer.
+     * Returns that bound for this answer. {@code asTheyCome}: {@link Protocols#handlesPacketsAsTheyCome}.
      */
-    long onAnswer(long nanos, long rtt, long lowestRtt) {
+    long onAnswer(long nanos, long rtt, long lowestRtt, boolean asTheyCome) {
+        long gap = nanos - answerNanos;
         long bound = answers == 0 ? length.scaled(FastTicks.CATCH_UP_NANOS)
-                : nanos - answerNanos + Math.max(0L, answerRtt - lowestRtt);
+                : gap + Math.max(0L, answerRtt - lowestRtt);
+        if (gap > SAME_ANSWERS_NANOS) {
+            bound += busy;
+            busy = asTheyCome && answers > 0 && gap > length.scaled(BUSY_NANOS) ? busy + gap : 0L;
+        }
         if (answers == 0 || nanos - placeNanos > SAME_ANSWERS_NANOS) {
             placeNanos = nanos;
             bounds[(int) (++answers % ANSWERS)] = bound;

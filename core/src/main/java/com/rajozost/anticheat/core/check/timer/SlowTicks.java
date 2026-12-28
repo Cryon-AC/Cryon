@@ -66,6 +66,10 @@ final class SlowTicks {
     private boolean frameCounted;
     /** The balance where the current stretch began. */
     private long stretchStart;
+    /** The frame since the last new answer: its ticks, the last tick before it, and the balance after that one. */
+    private int frameTicks;
+    private long frameSince;
+    private long frameStart;
     /** The balance before the last proven frame, if it may have run more ticks than the ones that moved. */
     private long beforeFrame = Long.MAX_VALUE;
     private final MinWindow lowest = new MinWindow(WINDOW_NANOS);
@@ -89,7 +93,31 @@ final class SlowTicks {
         balance = floor();
         stretchStart = balance;
         beforeFrame = Long.MAX_VALUE;
+        frameStart = balance;
+        frameTicks = 0;
         dip.afterGap(protocol, nanos);
+    }
+
+    /**
+     * This tick's new answer ended the frame of the ticks before it. Up to 1.12.1 a frame of over a second gives the next
+     * one no ticks and slows the timer, whether it stood still or ran ticks that took so long. Returns the most the
+     * balance can be after this tick.
+     */
+    private long frameEnds(int protocol, long nanos, long gap) {
+        boolean lost = frameTicks > 1 && frameTicks <= FastTicks.CATCH_UP_TICKS
+                && nanos - frameSince > FreezeDip.GAP_NANOS && !Protocols.steadyTimer(protocol);
+        if (lost) {
+            dip.afterGap(protocol, nanos);
+        }
+        frameTicks = 1;
+        frameSince = nanos - gap;
+        frameStart = balance;
+        return lost ? balance : Long.MAX_VALUE;
+    }
+
+    /** One more tick of the frame. Ten are the most: what else was due is lost, however long they took. */
+    private long afterTicks() {
+        return ++frameTicks == FastTicks.CATCH_UP_TICKS ? frameStart : Long.MAX_VALUE;
     }
 
     /** A tick that sent no packet of its own. */
@@ -116,11 +144,12 @@ final class SlowTicks {
         if (Protocols.newerThan18(player.protocol())) {
             lags.add(nanos, nanos - clock);
         }
-        boolean sameFrame = gap <= FrameLengths.SAME_FRAME_NANOS && clock == seenClock;
+        boolean sameRead = gap <= FrameLengths.SAME_FRAME_NANOS && clock == seenClock;
         seenClock = clock;
         long answered = seenAnswer;
         seenAnswer = player.latency().ackedSequence();
-        if (!sameFrame) {
+        long most = seenAnswer != answered ? frameEnds(player.protocol(), nanos, gap) : afterTicks();
+        if (!sameRead) {
             frameCounted = proven;
             if (proven) {
                 beforeFrame = room >= length.longest ? balance : Long.MAX_VALUE;
@@ -148,6 +177,7 @@ final class SlowTicks {
         balance = Math.max(floor(), balance + credit + waited - waiting - length.longest - length.scaled(LEAK_NANOS));
         // Behind a queue the loss shows first when its answers come, and the allowance may have ended by then.
         balance -= dip.absorbs(nanos, gap, waiting > length.scaled(CREDIT_NANOS) ? balance + waiting : balance);
+        balance = Math.min(balance, most);
         judge(player, nanos);
     }
 
@@ -217,7 +247,8 @@ final class SlowTicks {
         // ticks that catch up only the first has come.
         lowest.hold(nanos);
         lowest.add(nanos, balance);
-        long behind = lowest.min(nanos);
+        // Until the frame is over, the ticks it still has to run look lost: a busy client takes long for each.
+        long behind = Math.min(frameStart, lowest.min(nanos));
         maxSlow = Math.max(maxSlow, behind);
         CheckSettings s = rule.settings();
         if (!s.enabled) {
@@ -232,6 +263,7 @@ final class SlowTicks {
         balance -= length.longest;
         stretchStart -= length.longest;
         beforeFrame -= length.longest;
+        frameStart -= length.longest;
         lowest.shift(-length.longest);
         double magnitude = (behind - margin) / 1e6;
         rule.failWeighted(player, 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT_MS), magnitude,
