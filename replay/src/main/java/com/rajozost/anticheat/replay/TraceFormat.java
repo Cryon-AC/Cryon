@@ -333,6 +333,9 @@ public final class TraceFormat {
     /** {@code int id, byte cue} (from 2026-12-28). See {@code ConnectionEvents.serverEntityCue}. */
     public static final byte SERVER_ENTITY_CUE = 111;
 
+    /** {@code byte action, int x, short y, int z, short state} (from 2026-12-28). See {@code ConnectionEvents.serverBlockBait}. */
+    public static final byte SERVER_BLOCK_BAIT = 113;
+
     private TraceFormat() {
     }
 }

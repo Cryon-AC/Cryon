@@ -20,6 +20,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=soak -Dlive.java=...      
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...         # a flagged fight again (PLAYBACK.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...      # the same on every newer release
@@ -219,8 +220,8 @@ back.
 ## Blink In (`LiveBlinkInTest`, #241)
 
 `-Dlive.scenario=blinkin`: the only scenario with `local-network-test: true`, so the plugin reads the bots' own TCP connections.
-A bot that handles nothing the server sends for 1.2 s of every 4 s fails BlinkG in nearly every hold; a walker at 60 fps and
-one at 12 fps never do. Six more walk behind `LagProxy` (80 ms, 25 ms jitter, 1 % loss), which ends their connection and
+A bot that handles nothing the server sends for 1.2 s of every 4 s fails BlinkG in nearly every hold, and so does one that
+holds its own packets back as well; a walker at 60 fps and one at 12 fps never do. Six more walk behind `LagProxy` (80 ms, 25 ms jitter, 1 % loss), which ends their connection and
 acknowledges for them: they never fail BlinkG, BlinkH, BacktrackH or PingSpoofD.
 
 ## Human-like legit bots, synthetic legit corpus (`LiveHumansTest`, #275)

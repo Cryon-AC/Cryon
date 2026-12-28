@@ -16,7 +16,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** BlinkG on simulated lines whose answers are late for another reason than Blink In, and Blink In itself, at any ping. */
+/** BlinkG on simulated lines whose answers are late for another reason than a Blink, and Blinks themselves, at any ping. */
 class BlinkInSimulationTest {
 
     private static final int[] PROTOCOLS = {Protocols.V1_8, 340, 755};
@@ -166,5 +166,37 @@ class BlinkInSimulationTest {
             }
         }
         assertTrue(problems.isEmpty(), problems.size() + " sessions with Blink In got through: " + problems);
+    }
+
+    /** The client keeps its own packets back as well: every hold ends with all its ticks at once, then the answers. */
+    @Test
+    void packetsHeldBothWaysFailAtAnyPing() {
+        List<String> problems = new ArrayList<>();
+        for (int hold : new int[]{800, 1_500}) {
+            for (int protocol : PROTOCOLS) {
+                for (int ping : new int[]{8, 60, 160, 250}) {
+                    for (int fps : new int[]{60, 20}) {
+                        Config c = new Config();
+                        c.seed = ping;
+                        client(c, protocol, ping);
+                        c.fps = fps;
+                        c.cheat = Cheat.BLINK;
+                        c.cheatMs = hold;
+                        c.blinkEveryMs = 8_000;
+                        c.blinkHoldsKeepAlives = true;
+                        c.blinkHoldsIncoming = true;
+                        c.blinkInFights = true;
+                        c.fights = new long[][]{{5_000, 118_000}};
+                        c.movingTarget = true;
+                        int failures = LagNetworkSimulationTest.run(c).getOrDefault(CheckType.BLINK_G, 0);
+                        if (failures < 13) {
+                            problems.add(hold + " ms, " + ping + " ms ping, " + protocol + ", " + fps + " fps: "
+                                    + failures + " of 14 holds");
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.size() + " sessions with a Blink both ways got through: " + problems);
     }
 }

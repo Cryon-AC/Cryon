@@ -58,6 +58,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public static final int RELATIVE_PITCH = 0x10;
     /** {@code S1C} flag byte: the player uses an item ({@code Entity.setEating}). */
     private static final int FLAG_USING_ITEM = 0x10;
+    /** Chunks this many own transactions (a second) apart were not written on end: {@link #chunkTicks}. */
+    public static final int CHUNK_PAUSE = 20;
     /** X (1), Y (2) and Z (4) bits of the S08 relative-flags field. */
     public static final int RELATIVE_POSITION = 0x07;
     private final UUID uuid;
@@ -141,6 +143,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     private final KeyInput keys = new KeyInput();
     private final RespawnState respawns = new RespawnState(this, latency, self, keys);
     private long lastChunkSeq = -1;
+    private int chunkTicks;
     private final TickSpans spans = new TickSpans(this, latency, self, teleports, world);
     private final MoveProof moveProof = new MoveProof(this, self);
     private final UseTicks uses = new UseTicks();
@@ -420,6 +423,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
         listeners.onDecoy(action, decoyId, realId, value, nanos);
+    }
+
+    @Override
+    public void serverBlockBait(long nanos, int action, int x, int y, int z, int state) {
+        listeners.onBlockBait(action, x, y, z, nanos);
     }
 
     /**
@@ -1044,7 +1052,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
         if (kind == CHUNK_LOAD || kind == CHUNK_UPDATE) {
-            lastChunkSeq = latency.sentSequence();
+            long sent = latency.sentSequence();
+            chunkTicks = sent - lastChunkSeq > CHUNK_PAUSE ? 1 : sent == lastChunkSeq ? chunkTicks : chunkTicks + 1;
+            lastChunkSeq = sent;
         }
         // Not what a trace starts with (or'ed with CHUNK_ANSWERED): what it hangs there was written after the column.
         if (kind == CHUNK_LOAD || kind == CHUNK_UNLOAD) {
@@ -1165,6 +1175,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** The last own transaction written before the last chunk; -1 without any. A client works on one for a while. */
     public long lastChunkSeq() {
         return lastChunkSeq;
+    }
+
+    /** The ticks in which the server wrote chunks, up to the last one, without a second between them. */
+    public int chunkTicks() {
+        return chunkTicks;
     }
 
     /** A chunk or a new world, which a client may work on for long, was written after the own transaction {@code sequence}. */

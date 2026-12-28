@@ -653,6 +653,9 @@ final class InboundBridge implements PacketListener {
             sink.clientRawFields(now, ConnectionEvents.RAW_DIG, action.getId(ServerVersion.V_1_8_8), digPos.getX(),
                     digPos.getY(), digPos.getZ(), dig.getBlockFaceId());
             sink.clientDigging(now, action.getId(ServerVersion.V_1_8_8));
+            if (MineBaitService.baited(session, digPos)) {
+                event.setCancelled(true);
+            }
             int state = -1;
             // Whether a START may have broken the block at once on the client; a cancel never does.
             boolean mayBreak = action != DiggingAction.CANCELLED_DIGGING;
@@ -660,7 +663,7 @@ final class InboundBridge implements PacketListener {
                 Object player = event.getPlayer();
                 if (player instanceof org.bukkit.entity.Player) {
                     state = engine.digTarget(sink, now, (org.bukkit.entity.Player) player,
-                            session.context().hand().heldSlot(), dig.getBlockPosition());
+                            session.context().hand().heldSlot(), digPos);
                     mayBreak = action == DiggingAction.FINISHED_DIGGING
                             || session.context().gameMode().possibly(GameModeTracker.CREATIVE)
                             || engine.mayBreakAtOnce((org.bukkit.entity.Player) player,
@@ -669,8 +672,7 @@ final class InboundBridge implements PacketListener {
                     if (state >= 0 && ClickedBlocks.unpickable(state >>> 4)
                             && session.check(NukerChecks.class) != null) {
                         // NukerB: the server has no block there; before blockDug marks it, whether the client had one.
-                        Vector3i p = dig.getBlockPosition();
-                        session.blockSync().digTarget(p.getX(), p.getY(), p.getZ(),
+                        session.blockSync().digTarget(digPos.getX(), digPos.getY(), digPos.getZ(),
                                 action == DiggingAction.FINISHED_DIGGING, state, now,
                                 session.context().latency().ackedSequence());
                     }
@@ -682,13 +684,12 @@ final class InboundBridge implements PacketListener {
                 // the server answers, which may refuse (WorldGuard) and send the block back: for WallA and PredictionA
                 // the block is unsettled until the server's answer has been processed (a cobweb broken while
                 // standing in it, then restored).
-                Vector3i p = dig.getBlockPosition();
-                session.blockSync().blockDug(p.getX(), p.getY(), p.getZ(),
+                session.blockSync().blockDug(digPos.getX(), digPos.getY(), digPos.getZ(),
                         action == DiggingAction.FINISHED_DIGGING, mayBreak, state,
                         session.context().latency().sentSequence(), now, session.context().latency().ackedSequence());
                 if (session.ownBlocks() != null && action != DiggingAction.CANCELLED_DIGGING) {
-                    session.ownBlocks().dug(p.getX(), p.getY(), p.getZ(), action == DiggingAction.FINISHED_DIGGING, mayBreak,
-                            session.context().latency().ackedSequence(), now);
+                    session.ownBlocks().dug(digPos.getX(), digPos.getY(), digPos.getZ(),
+                            action == DiggingAction.FINISHED_DIGGING, mayBreak, session.context().latency().ackedSequence(), now);
                 }
             }
         }

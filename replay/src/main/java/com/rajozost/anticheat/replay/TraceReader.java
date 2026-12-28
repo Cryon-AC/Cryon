@@ -421,6 +421,10 @@ public final class TraceReader {
             case TraceFormat.SERVER_DECOY:
                 sink.serverDecoy(nanos, in.readByte(), in.readInt(), in.readInt(), in.readInt());
                 break;
+            case TraceFormat.SERVER_BLOCK_BAIT:
+                sink.serverBlockBait(nanos, in.readByte(), in.readInt(), in.readShort(), in.readInt(),
+                        in.readUnsignedShort());
+                break;
             case TraceFormat.SERVER_SLOT_KNOCKBACK:
                 sink.serverSlotKnockback(nanos, in.readByte());
                 break;

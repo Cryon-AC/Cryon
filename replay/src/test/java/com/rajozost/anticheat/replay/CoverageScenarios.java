@@ -221,12 +221,21 @@ final class CoverageScenarios {
             m.pingMs = 150;
             m.jitterMs = 50;
         }));
-        s.add(dig("sim-nuker-face-down", "cheat", "InteractE", "Nuker, one block at a time with the pickaxe's own timing,"
+        s.add(dig("sim-nuker-face-down", "cheat", "InteractE,AutoMineB", "Nuker, one block at a time with the pickaxe's own timing,"
                 + " that names the bottom of every block", 473, Digger.NUKER_DOWN, m -> { }));
-        s.add(dig("sim-nuker-face-up", "cheat", "InteractE", "the same with the top of every block", 474, Digger.NUKER_UP,
+        s.add(dig("sim-nuker-face-up", "cheat", "InteractE,AutoMineB", "the same with the top of every block", 474, Digger.NUKER_UP,
                 m -> { }));
         s.add(dig("sim-packetmine-rebreak", "cheat", "NukerB,BadPacketsX", "packet mine with instant rebreak: a FINISH at"
                 + " the hole every 10 ticks until the block is back", 475, Digger.REBREAK, m -> { }));
+        s.add(dig("sim-legit-mining-baits", "legit", "-", "by hand, with AutoMineA's baits", 476, Digger.HAND,
+                m -> m.baits = true));
+        s.add(dig("sim-automine-scanner", "cheat", "AutoMineA,AutoMineB", "mining bot: turns to the nearest block's exact"
+                + " middle, digs it with vanilla's timing and face; with the baits", 477, Digger.SCANNER,
+                m -> m.baits = true));
+        s.add(dig("sim-automine-scanner-rounded", "cheat", "AutoMineA,AutoMineB", "the same with its look rounded to the steps of a"
+                + " mouse", 478, Digger.SCANNER_ROUNDED, m -> m.baits = true));
+        s.add(dig("sim-automine-route", "cheat", "AutoMineC", "macro: the button held down, a quarter turn every 2-3 s",
+                479, Digger.ROUTE, m -> { }));
     }
 
     /** A legit walk over every kind of block. */
@@ -245,7 +254,7 @@ final class CoverageScenarios {
     /** {@link MiningSimulation} for 5 minutes; the look is a hand's, but only what it digs is counted. */
     private static Scenario dig(String name, String label, String expected, String notes, long seed, Digger digger,
                                 Consumer<MiningSimulation> tweak) {
-        return new Scenario(name, label, expected, "-", notes, new String[]{"Nuker", "Interact", "FastBreak", "AutoTool",
+        return new Scenario(name, label, expected, "-", notes, new String[]{"Nuker", "AutoMine", "Interact", "FastBreak", "AutoTool",
                 "BadPackets", "PacketOrder"}, sink -> {
             MiningSimulation sim = new MiningSimulation(seed, 6_000, digger, sink);
             tweak.accept(sim);
