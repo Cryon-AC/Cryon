@@ -91,7 +91,7 @@ client's `Player.getDestroySpeed`: Efficiency, Haste and Conduit Power, Mining F
 
 | Measured | Breaks | Failures |
 |---|---|---|
-| Mojang's own clients, 1.20.6 to 26.4.1 (`clientOracleTest`), blocks back at once, flowers, effects, attributes | ORACLE | 0 |
+| Mojang's own clients, 1.20.6 to 26.4.1 (`clientOracleTest`), blocks back at once, flowers, effects, attributes | 1,900, every one timed | 0 |
 | 2,000 random digs per client with tools, effects and attributes (`ModernServerDigTest`) | every one timed | 0 |
 | The same clients saying that a block is broken at 70 % of its damage | | every release fails |
 | Paper 1.21.11 (`LiveModernMoveTest`), runners that build and dig | | 0; the same cheat is confirmed |

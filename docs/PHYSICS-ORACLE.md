@@ -383,8 +383,11 @@ judged, and they follow it closely: about a quarter of these ticks are judged, a
 2026-12-28, 13 releases, 6 seeds of 600 ticks for each of 40 scenes (1.9 million ticks): 0 failures. Judged: 90 % on 1.20.6 and
 1.21.1, 94 % from 1.21.2 on, whose clients say when a tick ends.
 
+The attack button is held now and then (`Digs`): the client digs what it looks at with the damage its own
+`BlockState.getDestroyProgress` gives, and FastBreakA hears it. The block is there again at once.
+
 `Cheats`: the same client moved from behind its back has to fail on every release: 2 % faster, 2 % less gravity, 5 % higher
 jumps, a step of a block, shift or a drawn bow without the slowdown, no cobwebs, hovering, jumping in the air, climbing walls,
-no knockback, always on the ground.
+no knockback, always on the ground, a block broken at 70 % of its damage.
 
 What differs between the releases is in [CLIENT-1.9.md](CLIENT-1.9.md).

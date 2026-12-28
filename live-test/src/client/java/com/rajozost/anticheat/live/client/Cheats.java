@@ -35,6 +35,7 @@ enum Cheats {
     FAST_BREAK("says that a block is broken at 70 % of its damage", "slowness", (c, t) -> { });
 
     private static final int TICKS = 600;
+    private static final int RUNS = 3;
     /** A seed whose {@link Company} has a player. */
     private static final int WITH_RIVAL = 2;
 
@@ -56,7 +57,7 @@ enum Cheats {
         return this != KEEP_SPRINT || Protocols.sendsTickEnd(client.protocol);
     }
 
-    /** Whether it is caught in one run, by any rule. */
+    /** Whether it is caught by any rule: one run may give it no occasion (no step in its way, no block to break). */
     boolean caught(RealClient client, List<Scene> scenes) throws ReflectiveOperationException {
         for (Scene s : scenes) {
             if (s.name.equals(scene)) {
@@ -66,7 +67,12 @@ enum Cheats {
                 run.alwaysSneaks = this == SNEAK;
                 run.keepsSprint = this == KEEP_SPRINT;
                 run.digsUntil = this == FAST_BREAK ? 0.7F : 1.0F; // what a server takes
-                run.run(this == KEEP_SPRINT ? WITH_RIVAL : 0, TICKS);
+                if (this == KEEP_SPRINT) {
+                    run.run(WITH_RIVAL, TICKS);
+                }
+                for (int seed = 0; seed < RUNS && run.flags.isEmpty(); seed++) {
+                    run.run(seed, TICKS);
+                }
                 return !run.flags.isEmpty();
             }
         }
