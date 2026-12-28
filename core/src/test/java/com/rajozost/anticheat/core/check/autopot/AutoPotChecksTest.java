@@ -182,6 +182,51 @@ class AutoPotChecksTest {
         assertEquals(0, raised.stream().filter(v -> v.check == CheckType.AUTOPOT_C).count());
     }
 
+    /** A hit, the switch to a meal in the same tick and back to the sword after it. */
+    private void meal(int itemId, int data) {
+        hit();
+        ctx.clientHeldItemChange(t, 3);
+        heal(itemId, data);
+        tick();
+        for (int k = 0; k < 15; k++) {
+            tick();
+        }
+        ctx.clientHeldItemChange(t, 0);
+        tick();
+    }
+
+    @Test
+    void goldenApplesAndHeadsAreHeals() {
+        checks.setLongTermHeals(30, 30);
+        for (int i = 0; i < 5; i++) {
+            meal(322, i % 2);
+            meal(397, 3);
+        }
+        assertEquals(10, checks.heals());
+        assertEquals(10, checks.reflexHeals());
+        assertEquals(1, raised.stream().filter(v -> v.check == CheckType.AUTOPOT_C).count());
+    }
+
+    @Test
+    void mealsStartedAgainByAHeldButtonAreNotCounted() {
+        // A plugin resends the inventory at every hit: the client's meal ends and the held button starts the next one.
+        ctx.clientHeldItemChange(t, 3);
+        tick();
+        for (int i = 0; i < 20; i++) {
+            hit();
+            heal(322, 0);
+            for (int k = 0; k < 10; k++) {
+                tick();
+            }
+        }
+        assertEquals(1, checks.heals());
+        // Other skulls are no meal.
+        ctx.clientHeldItemChange(t, 4);
+        hit();
+        heal(397, 1);
+        assertEquals(1, checks.heals());
+    }
+
     @Test
     void otherItemsAndOldTracesAreNotHeals() {
         checks.setLongTermHeals(39, 39);

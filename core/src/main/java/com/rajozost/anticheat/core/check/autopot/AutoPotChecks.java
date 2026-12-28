@@ -15,7 +15,7 @@ import com.rajozost.anticheat.core.version.TickSpans;
 import java.util.function.Supplier;
 
 /**
- * Silent rotations around an item use and heals timed to the damage, exact per client tick. Measurements and the client's order of
+ * Silent rotations around an item use ({@link ThrowLook} over any ticks) and heals timed to the damage, exact per client tick. Measurements and the client's order of
  * keys, uses and slot packets: {@code docs/checks/autopot.md}.
  */
 public final class AutoPotChecks extends CheckFamily implements PlayerContext.FlagListener,
@@ -33,8 +33,19 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     /** AutoPotC: mushroom stew. */
     static final int SOUP = 282;
     static final int POTION = 373;
+    /** The data bit of a splash potion, and the items of their own from 1.9 on. */
+    static final int SPLASH = 0x4000;
+    static final int SPLASH_POTION = 438;
+    static final int LINGERING_POTION = 441;
+    static final int PEARL = 368;
+    static final int WATER_BUCKET = 326;
+    static final int EXPERIENCE_BOTTLE = 384;
     /** AutoPotC: the potion type (damage value bits 0-3) of Instant Health. */
     static final int HEALING_TYPE = 5;
+    /** AutoPotC: meals of a fight, golden apples and player heads (UHC and kit servers). */
+    static final int GOLDEN_APPLE = 322;
+    static final int SKULL = 397;
+    static final int PLAYER_HEAD = 3;
     /** AutoPotC: a heal this many client ticks or fewer after the drop could be handled is a reflex. */
     static final int REFLEX_TICKS = 2;
     /** AutoPotC: a heal later than this after the drop is not timed to it and not counted. */
@@ -46,7 +57,11 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
 
     private final SubCheck rotation = sub(CheckType.AUTOPOT_B);
     private final SubCheck reaction = sub(CheckType.AUTOPOT_C);
+    private final SubCheck look = sub(CheckType.AUTOPOT_D);
     private final TickSpans spans = new TickSpans();
+    private final ThrowLook throwLook = new ThrowLook();
+    /** AutoPotD: an item was thrown since the last flying packet. */
+    private boolean threw;
 
     // AutoPotB: rotations of the last two ticks and whether an item use followed the last one.
     private boolean have0;
@@ -83,13 +98,15 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     private long dropSeq = -1;
     private long dropTick = -1;
     private long ticks;
+    /** The slot of the last meal while it stays in hand, or -1. */
+    private int mealSlot = -1;
     private long heals;
     private long reflexHeals;
     private volatile long priorHeals;
     private volatile long priorReflexHeals;
 
     public AutoPotChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C);
+        super(config, sink, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.AUTOPOT_D);
     }
 
     @Override
@@ -97,7 +114,10 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
         if (cause == PlayerContext.FlagCause.USE_ITEM) {
             useAfterLast = true;
             useWithRotation(player);
-            if (heal(player.hand().usedItemId(), player.hand().usedItemData())) {
+            int item = player.hand().usedItemId();
+            int data = player.hand().usedItemData();
+            threw |= thrown(item, data);
+            if (heal(item, data) || meal(item, data) && mealStarts(player)) {
                 healed(player);
             }
         }
@@ -166,6 +186,21 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
 
     static boolean heal(int itemId, int data) {
         return itemId == SOUP || itemId == POTION && (data & 0xF) == HEALING_TYPE;
+    }
+
+    static boolean meal(int itemId, int data) {
+        return itemId == GOLDEN_APPLE || itemId == SKULL && data == PLAYER_HEAD;
+    }
+
+    /**
+     * Only the first use after the item came to hand: a use button held down starts the next meal by itself, also right
+     * after a hit where a plugin resends the inventory and so ends the one before.
+     */
+    private boolean mealStarts(PlayerContext player) {
+        int slot = player.hand().heldSlot();
+        boolean starts = slot < 0 || slot != mealSlot;
+        mealSlot = slot;
+        return starts;
     }
 
     @Override
@@ -241,11 +276,36 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         noteDropHandled(player);
+        if (player.hand().heldSlot() != mealSlot) {
+            mealSlot = -1;
+        }
         ticks += player.skipsTicks() ? 1 + player.spans().skippedBeforeTick() : 1;
         boolean oneTick = spans.next(player);
         boolean skip = player.camera().cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.CREATIVE)
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR);
         judgeRotation(player, skip, oneTick);
+        judgeLook(player, skip, nanos);
+    }
+
+    // ---- AutoPotD: the look around a throw --------------------------------------------------------------------------
+
+    /** Items a module looks away for: thrown at the ground, or a bucket emptied on it. */
+    static boolean thrown(int itemId, int data) {
+        return itemId == POTION && (data & SPLASH) != 0 || itemId == LINGERING_POTION || itemId == SPLASH_POTION
+                || itemId == PEARL || itemId == WATER_BUCKET || itemId == EXPERIENCE_BOTTLE;
+    }
+
+    private void judgeLook(PlayerContext player, boolean skip, long nanos) {
+        CheckSettings s = settings(CheckType.AUTOPOT_D);
+        boolean unknown = skip || player.rotationForcedThisTick() || !player.selfCertainlyNotRiding();
+        int result = throwLook.tick(nanos, player.self().yaw(), player.self().pitch(), threw, unknown,
+                s.margin);
+        threw = false;
+        if (result < 0) {
+            look.pass(s);
+        } else if (result > 0 && s.enabled) {
+            look.fail(player, s, sink, 1.0D, throwLook.detail());
+        }
     }
 
     private void judgeRotation(PlayerContext player, boolean skip, boolean oneTick) {
@@ -281,6 +341,16 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
+
+    /** Throws judged by AutoPotD. */
+    public long throwsJudged() {
+        return throwLook.judged();
+    }
+
+    /** AutoPotD: what speaks against a hand, reported from {@code Evidence.FIRST} on. */
+    public double lookEvidence() {
+        return throwLook.evidence();
+    }
 
     /** Item uses judged by AutoPotB. */
     public long usesJudged() {
