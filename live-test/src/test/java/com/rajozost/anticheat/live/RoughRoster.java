@@ -11,6 +11,7 @@ import com.rajozost.anticheat.live.script.Fighter;
 import com.rajozost.anticheat.live.script.Walker;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -36,7 +37,9 @@ final class RoughRoster {
         UPLOAD("delay=25 jitter=3 loss=0.5 fill=12 fillfor=5 fillms=220"),
         MOBILE("delay=45 jitter=15 loss=1.5 burst=30 stall=8 stallmin=80 stallmax=500 wander=40"),
         /** A gaming VPN: the player's 60 ms behind it are not the server's to see. */
-        VPN("delay=10 jitter=1");
+        VPN("delay=10 jitter=1"),
+        /** The same with uploads behind it: nothing tells the server's kernel that the line is full. */
+        VPN_UPLOAD("delay=5 jitter=1");
 
         final String line;
 
@@ -45,8 +48,10 @@ final class RoughRoster {
         }
 
         Link link() {
-            return new Link(name().toLowerCase(Locale.ROOT).replace("_", ""),
-                    this == VPN ? new LagProxy.Profile("60 ms", 30, 12, 1.0D).fastRetransmit() : null).tcp(line);
+            LagProxy.Profile between = this == VPN ? new LagProxy.Profile("60 ms", 30, 12, 1.0D).fastRetransmit()
+                    : this == VPN_UPLOAD
+                    ? new LagProxy.Profile("40 ms", 20, 3, 0.3D).fastRetransmit().uploads(12.0D, 5.0D, 250.0D) : null;
+            return new Link(name().toLowerCase(Locale.ROOT).replace("_", ""), between).tcp(line);
         }
     }
 
@@ -91,16 +96,27 @@ final class RoughRoster {
         random = new Random(seed);
     }
 
-    /** {@code seed} 0 is the one CI plays; another draws other players and other duels. */
-    static List<Human> of(long seed) {
+    /**
+     * {@code seed} 0 is the one CI plays; another draws other players and other duels. {@code only}: the ways to play on,
+     * by name and with a comma between them, each as much more often; empty for all.
+     */
+    static List<Human> of(long seed, String only) {
         RoughRoster r = new RoughRoster(seed);
-        Way[] ways = Way.values();
+        List<Integer> ways = new ArrayList<>();
+        int wanted = only.isEmpty() ? Way.values().length : only.split(",").length;
+        for (int copy = 0; copy < Way.values().length / wanted; copy++) {
+            for (Way w : Way.values()) {
+                if (only.isEmpty() || Arrays.asList(only.split(",")).contains(w.name())) {
+                    ways.add(w.ordinal());
+                }
+            }
+        }
         Machine[] machines = Machine.values();
         String[] styles = {"combo", "knockback", "blockhit", "bridgefight", "eater"};
         // Every way with every machine once. The opponent is one of them too: another way, another machine.
         List<int[]> players = new ArrayList<>();
         for (int m = 0; m < machines.length; m++) {
-            for (int w = 0; w < ways.length; w++) {
+            for (int w : ways) {
                 players.add(new int[] {w, m});
             }
         }
@@ -109,9 +125,10 @@ final class RoughRoster {
             r.duel(styles[(i / 2 + (int) seed) % styles.length], players.get(i), players.get(i + 1));
         }
         String[] calm = {"walk", "build", "bridge", "chest"};
-        for (int w = 0; w < ways.length; w++) {
+        for (int i = 0; i < ways.size(); i++) {
             for (int k = 0; k < 2; k++) {
-                r.alone(calm[(w + 2 * k + (int) seed) % calm.length], new int[] {w, (w + 2 * k + 1) % machines.length});
+                r.alone(calm[(i + 2 * k + (int) seed) % calm.length],
+                        new int[] {ways.get(i), (i + 2 * k + 1) % machines.length});
             }
         }
         return r.humans;
@@ -166,7 +183,7 @@ final class RoughRoster {
 
     private void alone(String what, int[] player) {
         int z = row++ * 40;
-        String name = "R" + tag(player) + what;
+        String name = "R" + tag(player) + what.charAt(0) + row;
         if (what.equals("walk")) {
             Walker w = new Walker(0.5D, z + 0.5D, 8);
             Human h = add(name, what, player, 0.5D, GROUND, z + 0.5D, 0.0F, w);

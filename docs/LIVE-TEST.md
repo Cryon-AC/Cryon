@@ -2,7 +2,7 @@
 
 A real PaperSpigot 1.8.8 server (build 445, Java 8) with the plugin (PacketEvents 2.14.0 shaded in), played by scripted 1.8.9
 bots over protocol 47. Module `live-test/`. The 1.8.9 scenarios and the 1.8.8 and 1.7.10
-oracles run on every push and PR (`build.yml`, the three `Live-test` jobs); `via`, `vialag`, `viapvp` and `modern`
+oracles run on every push and PR (`build.yml`, the three `Live-test` jobs); `via`, `vialag`, `viapvp`, `rough` and `modern`
 run once a day on `main` (`daily.yml`), and by hand on a branch that touches 1.9+ clients or modern
 servers.
 
@@ -19,6 +19,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...    
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=rough -Dlive.java=...         # legit, bad lines, slow computers (root)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...      # the same on every newer release
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arena -Dlive.humans.seconds=40 -Dlive.java=...  # blocks set by commands
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
@@ -44,7 +45,9 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.lasthit.client` | 47 | lasthit scenario: the players' protocol; 340, 754, 763, 769 join through ViaVersion on `live.java17` |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
-| `live.humans.seconds` | 120 | play time of the `humans`, `via`, `pvp` and `viapvp` scenarios (CI: 100 for the last two) |
+| `live.humans.seconds` | 120 | play time of the `humans`, `via`, `pvp`, `rough` and `viapvp` scenarios (CI: 100 for the last two) |
+| `live.rough.seed` | 0 | rough scenario: which lines, computers and hands meet |
+| `live.rough.ways` | all | rough scenario: only these lines (`RoughRoster.Way`), e.g. `JITTER,UPLOAD`, for as many bots |
 | `live.java17` | the test JVM | Java 17+ for the `via` and `viapvp` scenarios' server (ViaVersion 5) |
 
 Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problems, violations.log), `live-perf-report.md`,
@@ -345,6 +348,26 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 `LiveHumansTest` has no list of known false flags: any confirmed flag on a legit bot fails the run. The report then
 holds what the bot's trace has around its first confirmed flags (`FlagWindow`): moves, transactions, own velocities,
 teleports and block changes.
+
+### Bad lines and slow computers (`-Dlive.scenario=rough`)
+
+70 honest 1.8.9 bots with everything that makes a player lag, all at once. It fails on any confirmed flag, and
+(`HonestCost`, read from `/ac info <bot> verbose`) on any hit refused or dropped, any setback and any movement packet
+thrown away. `-Dlive.rough.seed=<n>` picks other lines, computers and hands. Linux with `cc`, `ip` and root (or `sudo`
+without a password). Report `live-rough-report.md`, traces in `rough/corpus/`.
+
+- **Real TCP lines** (`TcpLines`, `tools/lines.c`): the server runs in a network namespace of its own, and a small program
+  between two TUN devices delays, loses, stalls and fills each bot's line. So both kernels send lost
+  packets again themselves, and the server's kernel acknowledges as with a player, which `LagProxy` hides: it ends TCP.
+  Lines: near, far, very far, jitter, loss in bursts, Wi-Fi pauses, uploads that fill the queue, mobile, and a VPN that
+  ends TCP (`LagProxy` in front of such a line), with uploads and without.
+- **Computers** (`Computer`): good, low frame rate, slow ticks (the time is spent before the clicks, before the move or
+  after it), freezes of up to 1.5 s and stutter. A freeze comes anywhere, also in the middle of a tick, and two in five
+  stop the network thread as well.
+- **Styles**: the fights of `pvp`, a player who eats and fights, and lone bots that walk, build, bridge and empty chests.
+
+The bot follows the client in two more things since: `Minecraft.Timer` loses what is over ten ticks in a frame, and the
+network thread waits while a frame empties its queue (`Minecraft.scheduledTasks` is locked), so keep-alives wait as well.
 
 ## Platform CPU (`LivePerfTest`, B4)
 

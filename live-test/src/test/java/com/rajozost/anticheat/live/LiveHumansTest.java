@@ -56,6 +56,24 @@ class LiveHumansTest {
             return this;
         }
 
+        /** {@code what} of the TCP line ({@code tools/lines.c}), 0 if it has none. */
+        private double line(String what) {
+            for (String part : tcp == null ? new String[0] : tcp.split(" ")) {
+                if (part.startsWith(what + "=")) {
+                    return Double.parseDouble(part.substring(what.length() + 1));
+                }
+            }
+            return 0.0D;
+        }
+
+        /** Round trip and jitter in ms and loss in percent, the machine in between included: the manifest's columns. */
+        String columns() {
+            return String.format(Locale.ROOT, "%.0f\t%.0f\t%.1f",
+                    2.0D * (line("delay") + (profile == null ? 0 : profile.oneWayMs)),
+                    line("jitter") + (profile == null ? 0 : profile.jitterMs),
+                    line("loss") + (profile == null ? 0.0D : profile.lossPercent));
+        }
+
         String describe() {
             String way = profile == null ? "direkte" : profile.toString();
             return tcp == null ? way : profile == null ? tcp : tcp + ", then " + way;
@@ -514,7 +532,8 @@ class LiveHumansTest {
             run(pvp(47), false, "pvp", "live-pvp-report.md",
                     "1.8.9-PvP: combos, knockback, blockhit og bridging (syntetisk legit-corpus, Paper 1.8.8, ");
         } else if ("rough".equals(scenario)) {
-            run(RoughRoster.of(Long.getLong("live.rough.seed", 0L)), false, "rough", "live-rough-report.md",
+            run(RoughRoster.of(Long.getLong("live.rough.seed", 0L), System.getProperty("live.rough.ways", "")), false,
+                    "rough", "live-rough-report.md",
                     "Honest 1.8.9 players on bad lines and slow computers (Paper 1.8.8, ");
         } else if ("arena".equals(scenario)) {
             run(arena(), false, "arena", "live-arena-report.md",
@@ -728,11 +747,8 @@ class LiveHumansTest {
                     problems.add(x.name + ": no trace written");
                     file = "-";
                 }
-                LagProxy.Profile pr = x.link.profile;
                 manifest.append(file).append('\t').append(x.behaviour).append('\t').append(x.clientName()).append('\t').append(x.link.tag)
-                        .append('\t').append(pr == null ? 0 : 2 * pr.oneWayMs)
-                        .append('\t').append(pr == null ? 0 : pr.jitterMs)
-                        .append('\t').append(pr == null ? "0" : String.format(Locale.ROOT, "%.1f", pr.lossPercent))
+                        .append('\t').append(x.link.columns())
                         .append('\t').append(x.seed).append('\t').append(x.bot.fps)
                         .append('\t').append(String.format(Locale.ROOT, "%.2f", x.bot.sensitivity))
                         .append('\t').append(seconds).append('\t').append(n).append(' ').append(x.activity)

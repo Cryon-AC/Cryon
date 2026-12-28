@@ -508,9 +508,10 @@ refused for it; until then such a view returned -1 and the hit was not judged at
 Most real Backtrack traces were recorded against players standing still or walking straight at the attacker, where
 an old position is hardly anywhere else: the cheat gains nothing there and nothing is refused.
 
-Known false positives (hits lost, never a ban): a legit player whose downlink stalls only in fights, or who fights from
-the first second on a bad line and stalls more than 200 ms, or whose downlink freezes for more than a second; in each
-case the target was not where they hit any more. Raise `margin` (blocks; 0.28 is one tick of sprinting) or disable
+Known false positives (hits lost, never a ban): a legit player whose downlink stalls only in fights; behind a proxy that
+ends TCP also one who fights from the first second on a bad line and stalls more than 200 ms, whose upload fills in a
+fight, or whose downlink freezes for more than a second (elsewhere the kernel tells, see 2026-12-28 below); in each case
+the target was not where they hit any more. Raise `margin` (blocks; 0.28 is one tick of sprinting) or disable
 BacktrackE to give them the hit.
 
 **Behind a proxy (2026-12-26).** The floor in the next section is the player's own part of it behind TCPShield, HAProxy and
@@ -711,6 +712,43 @@ No Backtrack or lag switch is confirmed in fewer sessions than before, and some 
 release: 14 / 13 more). The ones that hold now and then take as long as on 1.8.9: a lag switch of 200 ms on a 20 ms line
 12 → 34 s, 1.8.9 30 s. With 400 seeds on the worst lines (300 ms, loss 0.2-4 %) 9 of 2,400 sessions of 1.12.2 are
 confirmed, 2 of 1.8.9. `HeldViewTest`.
+
+**The kernel's word: full uploads, lost packets, freezes (2026-12-28, #751).** Honest bots on real TCP lines with loss,
+Wi-Fi pauses and uploads, on slow computers that freeze (`docs/LIVE-TEST.md`, `rough`), lost 41 of 28,779 hits, and
+BacktrackE was confirmed on one of them in two runs of seven. Three causes:
+
+- *The line, not the client.* An upload that starts in a fight keeps the client's hits waiting as long as its answers, but
+  only silences were dated (`UplinkClock`), not a queue that fills. A lost packet on the way down holds the view for
+  several round trips. The kernel knows better (`SocketAcks.acknowledgedBy`): what the player's machine had not acknowledged
+  `window` before the hit, the client did not hold. Its acknowledgements wait in the same upload as its hits, and it sends
+  none for what was lost. The window is 40 ms shorter for that (at least 50 ms, or the window): an honest answer takes
+  the acknowledgement along, only a client that holds its answers leaves it to wait. No such credit where the kernel only
+  sees a machine in between, or once the holds come much more often in fights than while calm (`HoldRate.doubtful`): a
+  switch on the line looks the same.
+- *A loss that took more than three timeouts.* With a loss the kernel counted during it, the one long silence in 30 s may last
+  1.5 s (its credit is still at most 1 s). A second lost segment gives a second silence right after the burst: what follows is
+  dated on from that burst, not from its arrival.
+- *A freeze in the middle of a tick.* The client then writes the rest of that tick, with its hit, before it answers a second of
+  transactions. The hit was refused as `STALLED`, although it could be judged: the fresh view had nothing else to show. Now
+  `STALLED` is only for hits without an attacker state or without a floor, as it was meant.
+
+Behind a proxy that ends TCP the kernel cannot tell. The hits on a full upload are still refused there, but BacktrackE
+reports nothing when the client's ticks come as late as its answers, one after the other (`TickDue.steadyLateNanos`). A
+client that leaves out ticks to look like that gains nothing: its hits are refused.
+
+| Hits refused (network simulator, 3 seeds) | Before | Now |
+|---|---|---|
+| the 28,779 hits of the honest bots, replayed | 41 | 0 |
+| legit: an upload of 200 / 400 ms in the fights only | 106-134 / 155-166 of 650 | 0 / 0 |
+| the same behind a proxy: refused; BacktrackE failures | 106-166; 27-45 | the same; 0 |
+| legit: downlink frozen 0.8-4.8 s every 8 s | 72 of 1,201 | 0 |
+| legit: bad wifi, fighting from the first second | 6 of 2,429 | 0 |
+| legit: 160 ms line, 3 % loss / the same from the first second | 5 / 3 | 2 / 0 (silences beyond 1 s) |
+| legit, same as a cheat: bad wifi / downlink holds only while fighting | 301 / 115 of ~1,300 | 286 / 111 |
+| Backtrack 150 / 250 / 400 ms | 302 / 973 / 999 of ~1,280 | 300 / 964 / 996 |
+| Backtrack 250 / 400 / 600 ms on a 160 ms line | 793 / 1,003 / 971 | 792 / 1,003 / 971 |
+| Backtrack 300 / 600 ms on a 300 ms line | 769 / 985 | 759 / 979 |
+| Blink 1.5 / 3 s | 117 / 472 of 1,250 | 101 / 458 (the first hit of a burst) |
 
 ## FakeLagC
 
@@ -1510,7 +1548,7 @@ every lag cheat caught before is caught again.
 - **Bad wifi only while fighting** is the same signal as a lag cheat and cannot be told apart.
 - **Uplink credit (BacktrackE, 2026-12-21).** A tick in an uplink burst is dated by the client's tick clock, so a
   client that sends fewer ticks than time passed during a hold gets its hit dated up to the silence (at most twice
-  floor + 200 ms, once in 30 s three times) too early. A 1.8 client sends a flying packet every tick, and 1.9+ clients (which may skip ticks) are never dated;
+  floor + 200 ms, once in 30 s three times or, with a loss the kernel counted, 1 s) too early. A 1.8 client sends a flying packet every tick, and 1.9+ clients (which may skip ticks) are never dated;
   a cheat that drops ticks to earn the credit still has to hold its uplink, which FakeLagA-D and the Blink checks
   judge on their own.
 
