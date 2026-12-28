@@ -29,7 +29,7 @@ class LiveModernWallTest {
     /** Hits through a block that the cheat needs: a fight by chance in the open goes on, to three times as long. */
     private static final int BEHIND = 40;
     /** Of those hits: what the client saw there may be unknown, or its pose; a flag takes two failures. */
-    private static final double CAUGHT = 0.1D;
+    private static final double CAUGHT = 0.3D;
 
     @Test
     void fightsAmongBlocks() throws Exception {
@@ -125,7 +125,13 @@ class LiveModernWallTest {
             }
             // Still at first: a client puts a player who came from far away there at once, and where it shows one is known
             // again when its updates pause (TrackedPlayer.degraded).
-            Thread.sleep(1_500L);
+            Thread.sleep(1_000L);
+            // Between the cheat and its target: how often the changing blocks come between them is chance.
+            for (int up = 0; up < 2; up++) {
+                server.command("execute at LegitHit facing entity Walls feet rotated ~ 0 run setblock ^ ^" + up
+                        + " ^1 stone");
+            }
+            Thread.sleep(500L);
             for (ModernFighter f : fighters.values()) {
                 f.on(true);
             }
