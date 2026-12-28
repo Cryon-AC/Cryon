@@ -5,8 +5,10 @@ import com.github.retrooper.packetevents.protocol.player.Equipment;
 import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.player.TextureProperty;
 import io.github.retrooper.packetevents.util.SpigotConversionUtil;
+import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -42,6 +44,19 @@ final class CopyLooks {
         for (int i = 0; i < ARMOR.length; i++) {
             gear.add(new Equipment(ARMOR[i], item(new org.bukkit.inventory.ItemStack(IRON[i]), false)));
         }
+        return gear;
+    }
+
+    /** An iron sword and a leather tunic in {@code color}. */
+    static List<Equipment> dyed(Color color) {
+        org.bukkit.inventory.ItemStack tunic = new org.bukkit.inventory.ItemStack(Material.LEATHER_CHESTPLATE);
+        LeatherArmorMeta meta = (LeatherArmorMeta) tunic.getItemMeta();
+        meta.setColor(color);
+        tunic.setItemMeta(meta);
+        List<Equipment> gear = new ArrayList<>(2);
+        gear.add(new Equipment(EquipmentSlot.MAIN_HAND, item(new org.bukkit.inventory.ItemStack(Material.IRON_SWORD),
+                false)));
+        gear.add(new Equipment(EquipmentSlot.CHEST_PLATE, item(tunic, false)));
         return gear;
     }
 

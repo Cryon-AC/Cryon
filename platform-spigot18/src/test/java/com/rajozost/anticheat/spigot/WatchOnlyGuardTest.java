@@ -47,6 +47,8 @@ class WatchOnlyGuardTest {
     private static final String OWN_PING = "-ping";
     /** The staff member who uses the menu. */
     private static final String MENU = "-menu";
+    /** The staff member who asked to see a replay with {@code /cryon play}: nobody else is moved or sent anything. */
+    private static final String PLAYBACK = "-playback";
     /** What acts, how many times it does, and what asks for it. */
     private static final Map<String, Known> KNOWN = new TreeMap<>();
 
@@ -95,6 +97,15 @@ class WatchOnlyGuardTest {
         known("StatusPingProbe.new", 1, OWN_PING);
         known("OwnPackets.sendBlocks", 1, "Setbacks.guard");
         known("OwnPackets.sendSelfVelocity", 1, "Setbacks.guard");
+        known("PlaybackFigure.act", 3, PLAYBACK);
+        known("PlaybackFigure.hide", 1, PLAYBACK);
+        known("PlaybackFigure.move", 2, PLAYBACK);
+        known("PlaybackFigure.pose", 1, PLAYBACK);
+        known("PlaybackFigure.spawn", 3, PLAYBACK);
+        known("PlaybackHomes.back", 4, PLAYBACK);
+        known("PlaybackService.moveTo", 3, PLAYBACK);
+        known("PlaybackStage.look", 1, PLAYBACK);
+        known("PlaybackStage.takes", 1, PLAYBACK);
         known("SetbackTeleport.send", 1, "Setbacks.guard");
         known("Setbacks.askedSetback", 1, "Setbacks.guard");
         known("Setbacks.blinkSetback", 1, "Setbacks.guard");

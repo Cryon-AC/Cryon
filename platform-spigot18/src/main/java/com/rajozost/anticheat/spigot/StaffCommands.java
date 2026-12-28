@@ -29,6 +29,8 @@ final class StaffCommands {
         ALTS("alts <player>", "Show account similarity information."),
         REPLAYS("replays [player | keep <nr>]", "List or keep automatic replays."),
         VIEW("view <nr> | view trace <nr>", "Create a replay or trace viewer."),
+        PLAY("play <nr> [seconds] | play pause | slow | again | eyes | stop",
+                "See a replay's fight again in the world; only you see it (in game).", true),
         TEST("test [on | off | list [player] | zip | clear]", "Manage test replay capture and files."),
         RECORD("record [on | off]", "Record every player all the time, under pseudonyms."),
         LASTHIT("lasthit [add <player> | remove <player> | clear]",
@@ -144,7 +146,7 @@ final class StaffCommands {
             case PERF: options = Arrays.asList("reset", "detail"); break;
             case TEST: options = Arrays.asList("on", "off", "list", "zip", "clear"); break;
             case INFO: case DEBUG: case TRACE: case LOOKUP: case PROFILE: case ALTS:
-            case REPLAYS: case VIEW: case PROBE: case NET: case LASTHIT:
+            case REPLAYS: case VIEW: case PLAY: case PROBE: case NET: case LASTHIT:
                 return null;
             default: return Collections.emptyList();
         }

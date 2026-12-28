@@ -74,6 +74,16 @@ final class CopyIdentity {
         return new CopyIdentity(nextEntityId(), profile, line, info);
     }
 
+    /**
+     * Main thread. An identity under {@code name}, whoever else has it, with a visible name tag. Null if this PacketEvents
+     * cannot write its packets.
+     */
+    static CopyIdentity named(String name, List<TextureProperty> skin) {
+        UserProfile profile = new UserProfile(UUID.randomUUID(), name, skin);
+        WrapperPlayServerPlayerInfo.PlayerData line = tabLine(profile, 0);
+        return line == null ? null : new CopyIdentity(nextEntityId(), profile, line, null);
+    }
+
     /** Network thread, before the spawn. */
     void writeJoin(User user) {
         user.sendPacketSilently(new WrapperPlayServerPlayerInfo(WrapperPlayServerPlayerInfo.Action.ADD_PLAYER, tabLine));

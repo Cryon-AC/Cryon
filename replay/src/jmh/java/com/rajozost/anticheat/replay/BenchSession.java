@@ -39,6 +39,7 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
+import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -162,6 +163,7 @@ final class BenchSession {
                 crasher,
                 new AutoPotChecks(CFG, out),
                 new RefillChecks(CFG, out),
+                new RefillPaceChecks(CFG, out),
                 new FastBowChecks(CFG, out),
                 new HorseJumpChecks(CFG, out),
                 new AntiFireballChecks(CFG, out),
