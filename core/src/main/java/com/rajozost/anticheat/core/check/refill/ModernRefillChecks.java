@@ -32,7 +32,9 @@ import java.util.function.Supplier;
  *       mouse turned the player ({@code MouseHandler.turnPlayer} needs a grabbed mouse), as if a {@code C16} had come
  *       then. An armour slot, or a second slot, clicked within {@value RefillChecks#FAST_TICKS} tick and
  *       {@value RefillChecks#FAST_MS} ms of that is faster than a hand. One click alone may be a fight's click that
- *       landed on the new screen, where the cursor starts in the middle of the inventory (never on armour). For a
+ *       landed on the new screen, where the cursor starts in the middle of the inventory (never on armour). Nor does a
+ *       fight press the swap key there: on a slot {@value #AWAY} pixels and more from where the cursor starts, the key
+ *       came sooner than a hand moves the mouse and lets it rest (AutoTotem that opens the inventory itself). For a
  *       client that skips idle ticks (1.12-1.21.1) every tick it may have run without a packet counts
  *       ({@link TickSpans#tickGap}, {@link TickSpans#ticksEndedBeforeClick}): packets that arrive bunched after
  *       a stall prove nothing.</li>
@@ -48,7 +50,16 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
     /** The action's own tick may be the one that opened the screen, or the next one. */
     private static final int FAST_TICKS_SINCE_ACTION = RefillChecks.FAST_TICKS + 1;
     private static final int NO_SLOT = Integer.MIN_VALUE;
+    private static final int MODE_SWAP = 2;
     private static final int MODE_DRAG = 5;
+    private static final int OFFHAND_BUTTON = 40;
+    /** Two slots, in the window's pixels. */
+    private static final int AWAY = 36;
+    /** Weight of such a swap: four in a row are confirmed. */
+    private static final double SLIP = 0.7D;
+    private static final int FIRST_MAIN = 9;
+    private static final int LAST_MAIN = 35;
+    private static final int LAST_HOTBAR = 44;
 
     private final SubCheck unopened = sub(CheckType.REFILL_A);
     private final SubCheck reaction = sub(CheckType.REFILL_B);
@@ -181,7 +192,7 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
             judgeKeys(player, slot, mode, opened);
         }
         if (heldKeys == 0) {
-            judgeReaction(player, slot, mode, opened, nanos);
+            judgeReaction(player, slot, mode == MODE_SWAP && button == OFFHAND_BUTTON, mode, opened, nanos);
         }
     }
 
@@ -200,7 +211,7 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
         }
     }
 
-    private void judgeReaction(PlayerContext player, int slot, int mode, boolean opened, long nanos) {
+    private void judgeReaction(PlayerContext player, int slot, boolean swapKey, int mode, boolean opened, long nanos) {
         if (mode == MODE_DRAG) {
             // Sends its slots at once when the button is let go.
             return;
@@ -226,15 +237,35 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
                 return;
             }
             fastSlot = slot;
+            if (swapKey && !away(slot)) {
+                // A practised hand: the inventory key, the swap key where the cursor starts, and out again.
+                reaction.pass(s);
+            }
         }
-        if (fast && fastSlot != NO_SLOT && (slot != fastSlot
+        if (fast && fastSlot != NO_SLOT && (slot != fastSlot || swapKey && opened && away(slot)
                 || slot >= RefillChecks.FIRST_ARMOR_SLOT && slot <= RefillChecks.LAST_ARMOR_SLOT)) {
+            // The mouse of a practised hand slips now and then; two slots or armour are out of its reach.
+            double weight = slot == fastSlot && away(slot) ? SLIP : 1.0D;
             fastSlot = NO_SLOT;
-            reaction.fail(player, s, sink, 0.0D, String.format("%s %.0f ms after a tick that %s, with no time to"
+            reaction.failWeighted(player, weight, 0.0D, String.format("%s %.0f ms after a tick that %s, with no time to"
                     + " open the inventory", RefillChecks.describe(player.window().clickedItem(), slot, mode),
                     elapsed / 1e6,
                     ticksSinceAction == FAST_TICKS_SINCE_ACTION ? "still turned or acted" : "acted on the world"));
         }
+    }
+
+    /**
+     * The mouse has to travel to this slot: {@code setScreen} puts the cursor in the middle of the game's window ({@code
+     * MouseHandler.releaseMouse}), 88 by 83 pixels into the inventory's (176 by 166), or 77 less to the left beside an
+     * open recipe book.
+     */
+    private static boolean away(int slot) {
+        if (slot < FIRST_MAIN || slot > LAST_HOTBAR) {
+            return false;
+        }
+        int x = 16 + 18 * (slot % 9);
+        int y = slot > LAST_MAIN ? 150 : 74 + 18 * (slot / 9);
+        return Math.min(Math.hypot(x - 88, y - 83), Math.hypot(x - 11, y - 83)) >= AWAY;
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------

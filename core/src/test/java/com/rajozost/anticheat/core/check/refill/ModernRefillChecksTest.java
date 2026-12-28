@@ -126,6 +126,65 @@ class ModernRefillChecksTest {
         assertTrue(flags.isEmpty(), flags.toString());
     }
 
+    /** The swap key on this slot, so many ms after the last tick's packet; then the inventory key again. */
+    private void swapAndClose(int slot, long afterTickMs, long closeMs) {
+        ctx.clientWindowClick(t * TICK + afterTickMs * MS, 0, slot, 40, SWAP);
+        for (; closeMs > 50L; closeMs -= 50L) {
+            tick(0);
+        }
+        close(closeMs);
+    }
+
+    /**
+     * Inventory key, swap key, inventory key, rolled in 50 ms each while the player turns: the totem lies where the
+     * cursor starts. Now and then the mouse still moves and the key meets another slot.
+     */
+    @Test
+    void practisedHandsPass() {
+        Random r = new Random(5L);
+        start(774);
+        turn = 7F;
+        long fast = 0L;
+        for (int round = 0; round < 2000; round++) {
+            ticks(4 + r.nextInt(8), WALK);
+            // The tick that opened the screen: the keys go up, the mouse turned the player until then.
+            tick(0);
+            turn = 0F;
+            double sinceTick = 50D + 12D * r.nextGaussian() - 50D * r.nextDouble();
+            for (; sinceTick > 50D; sinceTick -= 50D) {
+                tick(0);
+            }
+            if (sinceTick > 1D) {
+                swapAndClose(r.nextInt(8) == 0 ? 9 + r.nextInt(36) : 13, (long) sinceTick, (long) sinceTick + 50L);
+                fast++;
+            }
+            turn = 7F;
+        }
+        assertTrue(fast > 1500L, "fast " + fast);
+        assertTrue(refill.failures(CheckType.REFILL_B) > 50L, "failures " + refill.failures(CheckType.REFILL_B));
+        assertEquals(0L, confirmed(CheckType.REFILL_B));
+    }
+
+    /** It opens the inventory itself (the keys go up), swaps a totem in the next tick and closes in the one after. */
+    @Test
+    void anAutoTotemThatOpensTheInventoryIsFlagged() {
+        for (int seed = 0; seed < 20; seed++) {
+            Random r = new Random(seed);
+            flags.clear();
+            start(774);
+            turn = 7F;
+            for (int round = 0; round < 40; round++) {
+                ticks(20 + r.nextInt(20), WALK);
+                tick(0);
+                turn = 0F;
+                swapAndClose(9 + r.nextInt(27), 45L, 90L);
+                turn = 7F;
+            }
+            assertTrue(confirmed(CheckType.REFILL_B) > 0L, "seed " + seed);
+            assertEquals(0L, refill.failures(CheckType.REFILL_A));
+        }
+    }
+
     /** From 1.21.9 an attack click can still run in the tick that opened the screen: one accidental click passes. */
     @Test
     void anAttackInTheOpeningTickPasses() {
