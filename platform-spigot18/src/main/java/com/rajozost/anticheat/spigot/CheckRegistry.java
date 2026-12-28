@@ -179,8 +179,8 @@ final class CheckRegistry {
             + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
             + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolA and C, FastPlaceA-C,"
             + " InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC, and for clients of"
-            + " the server's own version InteractA, D and E, ScaffoldF and H, NukerB, FastBreakA, and from 1.21 on PredictionA,"
-            + " GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
+            + " the server's own version InteractA, D and E, ScaffoldF and H, NukerB, FastBreakA, and from 1.21 on"
+            + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
