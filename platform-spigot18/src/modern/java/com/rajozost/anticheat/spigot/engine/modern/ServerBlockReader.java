@@ -10,8 +10,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import static com.rajozost.anticheat.spigot.engine.modern.ServerBlocks.type;
-
 /**
  * Asks a modern server for the shape and the effects of every block state it has, once at startup, so nothing about
  * them is written down here per release. Plain reflection: about 30,000 states, a dozen questions each.
@@ -32,6 +30,16 @@ final class ServerBlockReader {
     private final Method getFluid = method(STATE, "getFluidState");
     private final Method suffocates = method(STATE, "isSuffocating", type(GETTER), type(POSITION));
     private final Method replaceable = method(STATE, "canBeReplaced");
+    /** What a flow does not go through: a method of the state, a tag from 26.3. */
+    private final Method motion;
+    private final Object blocksFlow;
+    private final Method sturdy = method(STATE, "isFaceSturdy", type(GETTER), type(POSITION),
+            type("net.minecraft.core.Direction"));
+    /** North, east, south, west: the order of {@link BlockTable#STURDY}. */
+    private final Object[] around = {constant("net.minecraft.core.Direction", "NORTH"),
+        constant("net.minecraft.core.Direction", "EAST"), constant("net.minecraft.core.Direction", "SOUTH"),
+        constant("net.minecraft.core.Direction", "WEST")};
+    private final Class<?> ice = type(BLOCKS + "IceBlock");
     private final Method offset = method(STATE, "hasOffsetFunction");
     private final Method isTagged = method(STATE, "is", type("net.minecraft.tags.TagKey"));
     private final Method toBoxes = method("net.minecraft.world.phys.shapes.VoxelShape", "toAabbs");
@@ -48,7 +56,12 @@ final class ServerBlockReader {
     private final Class<?> trapdoor = type(BLOCKS + "TrapDoorBlock");
     private final Class<?> ladder = type(BLOCKS + "LadderBlock");
     private final Class<?> bed = type(BLOCKS + "BedBlock");
-    /** Whose {@code updateShape} gives another shape, asked of every state of 1.21.11 (names a release lacks: null). */
+    private final Class<?> piston = type(BLOCKS + "piston.PistonBaseBlock");
+    private final Class<?> pistonHead = type(BLOCKS + "piston.PistonHeadBlock");
+    /**
+     * Whose {@code updateShape} gives another shape, asked of every state of 1.21.11. {@link #known}: a name a release
+     * lacks, 26.x has others for two of them.
+     */
     private final Class<?>[] joining = {type(BLOCKS + "CrossCollisionBlock"), type(BLOCKS + "WallBlock"),
         type(BLOCKS + "StairBlock"), type(BLOCKS + "DoorBlock"), type(BLOCKS + "ChestBlock"),
         type(BLOCKS + "PipeBlock"), gate, type(BLOCKS + "VineBlock"), type(BLOCKS + "MultifaceBlock"),
@@ -67,6 +80,14 @@ final class ServerBlockReader {
 
     private ServerBlockReader() throws ReflectiveOperationException {
         String[] names = {"minX", "minY", "minZ", "maxX", "maxY", "maxZ"};
+        Method blocks = null;
+        try {
+            blocks = type(STATE).getMethod("blocksMotion");
+        } catch (NoSuchMethodException e) {
+            // 26.3+
+        }
+        motion = blocks;
+        blocksFlow = blocks != null ? null : constant("net.minecraft.tags.BlockTags", "BLOCKS_FLUID_FLOW");
         for (int i = 0; i < 6; i++) {
             sides[i] = type("net.minecraft.world.phys.AABB").getField(names[i]);
         }
@@ -107,6 +128,31 @@ final class ServerBlockReader {
         Object block = constant(BLOCKS + "Blocks", name.toUpperCase(Locale.ROOT));
         return name.equals("water") || name.equals("lava")
                 ? ServerBlocks.state(id(method(BLOCKS + "Block", "defaultBlockState").invoke(block))) : onlyState(block);
+    }
+
+    /** Which block each state id is of, counted from 0: a block's ids follow each other. */
+    static short[] blocks(int size) {
+        try {
+            Object registry = constant(BLOCKS + "Block", "BLOCK_STATE_REGISTRY");
+            Method byId = method("net.minecraft.core.IdMapper", "byId", int.class);
+            Method getBlock = method(STATE, "getBlock");
+            short[] blocks = new short[size];
+            Object last = null;
+            for (int id = 0; id < size; id++) {
+                Object state = byId.invoke(registry, id);
+                Object block = state == null ? null : getBlock.invoke(state);
+                blocks[id] = (short) (id == 0 ? 0 : block == last ? blocks[id - 1] : blocks[id - 1] + 1);
+                last = block;
+            }
+            return blocks;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot read this server's blocks", e);
+        }
+    }
+
+    /** {@link ServerBlocks#block} of a block. */
+    static int blockOf(Object block) throws ReflectiveOperationException {
+        return ServerBlocks.block(id(method(BLOCKS + "Block", "defaultBlockState").invoke(block)));
     }
 
     /** The table's state if all of the block's are the same there, else {@link BlockStates#UNKNOWN}. */
@@ -157,35 +203,66 @@ final class ServerBlockReader {
         if ((Boolean) offset.invoke(state)) {
             traits |= BlockTable.OFFSET;
         }
-        if (ladder.isInstance(block)) {
-            traits |= BlockTable.LADDER | facing(state);
-        } else if (trapdoor.isInstance(block) && property(state, "open").equals("true")) {
-            traits |= BlockTable.TRAPDOOR_OPEN | facing(state);
-        } else if ((traits & BlockTable.BUBBLES_UP) != 0 && property(state, "drag").equals("true")) {
-            traits += BlockTable.BUBBLES_DOWN - BlockTable.BUBBLES_UP;
+        if ((Boolean) (motion != null ? motion.invoke(state) : isTagged.invoke(state, blocksFlow))) {
+            traits |= BlockTable.MOTION;
         }
-        return table.add(boxes(getCollision.invoke(state, nowhere, origin)),
-                boxes(getOutline.invoke(state, nowhere, origin)), (Float) friction.invoke(block),
-                (Float) speed.invoke(block), (Float) jump.invoke(block), fluid(getFluid.invoke(state)), traits);
+        for (int d = 0; d < 4; d++) {
+            if (!ice.isInstance(block) && (Boolean) sturdy.invoke(state, nowhere, origin, around[d])) {
+                traits |= BlockTable.STURDY << d;
+            }
+        }
+        double[] boxes = boxes(getCollision.invoke(state, nowhere, origin));
+        return table.add(boxes, boxes(getOutline.invoke(state, nowhere, origin)), (Float) friction.invoke(block),
+                (Float) speed.invoke(block), (Float) jump.invoke(block), fluid(getFluid.invoke(state)),
+                traits | stateKind(block, state, boxes));
+    }
+
+    /** What the state makes of the block: the way it faces, open or not, which way it carries. */
+    private int stateKind(Object block, Object state, double[] boxes) {
+        if (ladder.isInstance(block)) {
+            return BlockTable.Builder.kind(BlockTable.LADDER) | facing(state);
+        }
+        if (trapdoor.isInstance(block) && property(state, "open").equals("true")) {
+            return BlockTable.Builder.kind(BlockTable.TRAPDOOR_OPEN) | facing(state);
+        }
+        if (pistonHead.isInstance(block) && property(state, "short").equals("false")) {
+            for (int i = 0; i < boxes.length; i++) {
+                // The arm's part in the piston's own cell: BlockTable.PISTON.
+                boxes[i] = Math.max(0.0D, Math.min(1.0D, boxes[i]));
+            }
+            return BlockTable.Builder.kind(BlockTable.PISTON_HEAD) | facing(state);
+        }
+        if (piston.isInstance(block) && property(state, "extended").equals("true")) {
+            return BlockTable.Builder.kind(BlockTable.PISTON) | facing(state);
+        }
+        String drag = property(state, "drag");
+        if (!drag.isEmpty()) {
+            return BlockTable.Builder.kind(drag.equals("true") ? BlockTable.BUBBLES_DOWN : BlockTable.BUBBLES_UP);
+        }
+        return property(state, "bottom").equals("true") && !property(state, "distance").equals("0")
+                ? BlockTable.HANGS : 0;
     }
 
     private int blockTraits(Object block) throws ReflectiveOperationException {
         int traits = (Boolean) dynamic.invoke(block) ? BlockTable.UNSURE : 0;
         switch ((String) describe.invoke(block)) {
             case "block.minecraft.cobweb":
-                traits |= BlockTable.COBWEB;
+                traits |= BlockTable.Builder.kind(BlockTable.COBWEB);
                 break;
             case "block.minecraft.sweet_berry_bush":
-                traits |= BlockTable.BERRY_BUSH;
+                traits |= BlockTable.Builder.kind(BlockTable.BERRY_BUSH);
+                break;
+            case "block.minecraft.powder_snow":
+                traits |= BlockTable.Builder.kind(BlockTable.POWDER_SNOW);
                 break;
             case "block.minecraft.slime_block":
-                traits |= BlockTable.SLIME;
+                traits |= BlockTable.Builder.kind(BlockTable.SLIME);
                 break;
             case "block.minecraft.honey_block":
-                traits |= BlockTable.HONEY;
+                traits |= BlockTable.Builder.kind(BlockTable.HONEY);
                 break;
-            case "block.minecraft.bubble_column":
-                traits |= BlockTable.BUBBLES_UP;
+            case "block.minecraft.scaffolding":
+                traits |= BlockTable.Builder.kind(BlockTable.SCAFFOLDING);
                 break;
             default:
                 break;
@@ -194,7 +271,7 @@ final class ServerBlockReader {
             traits |= BlockTable.TALL;
         }
         if (bed.isInstance(block)) {
-            traits |= BlockTable.BED;
+            traits |= BlockTable.Builder.kind(BlockTable.BED);
         }
         for (Class<?> c : joining) {
             if (c != null && c.isInstance(block)) {
@@ -213,9 +290,14 @@ final class ServerBlockReader {
         if ((Boolean) fluidEmpty.invoke(fluid)) {
             return BlockTable.DRY;
         }
-        return (Integer) fluidAmount.invoke(fluid)
-                | (property(fluid, "falling").equals("true") ? BlockTable.FALLING : 0)
+        int amount = (Integer) fluidAmount.invoke(fluid);
+        return amount | (falling(fluid, amount) ? BlockTable.FALLING : 0)
                 | ((Boolean) fluidTagged.invoke(fluid, lava) ? BlockTable.LAVA : 0);
+    }
+
+    /** {@code FluidState.isFalling}: a property of its own until 26.3, a full amount that is no source from 26.4. */
+    private static boolean falling(Object fluid, int amount) {
+        return property(fluid, "falling").equals("true") || property(fluid, "source").equals("false") && amount == 8;
     }
 
     private double[] boxes(Object shape) throws ReflectiveOperationException {
@@ -249,6 +331,24 @@ final class ServerBlockReader {
         int from = at + name.length() + 2;
         int comma = s.indexOf(',', from);
         return s.substring(from, comma < 0 ? s.indexOf(']', from) : comma);
+    }
+
+    static Class<?> type(String name) {
+        switch (name) {
+            case "int":
+                return int.class;
+            case "float":
+                return float.class;
+            case "boolean":
+                return boolean.class;
+            default:
+                break;
+        }
+        try {
+            return Class.forName(name);
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException("this server has no " + name, e);
+        }
     }
 
     /** A block of a later release, null if this one has none. */

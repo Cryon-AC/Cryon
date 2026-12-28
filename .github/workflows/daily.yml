@@ -102,6 +102,7 @@ jobs:
         with:
           distribution: temurin
           java-version: |
+            25
             21
             17
       - uses: gradle/actions/setup-gradle@v4
@@ -137,6 +138,13 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java
+      # Their jars (1 GB) are not cached: they would push the other caches out.
+      - name: Rigtige 1.20.6-26.4-klienter mod bevægelsesmotoren
+        if: ${{ !cancelled() }}
+        run: ./gradlew :live-test:clientOracleTest --no-daemon -Doracle.seeds=4 -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Doracle.java25=$JAVA_HOME_25_X64/bin/java
+      - name: Klient-rapport
+        if: always()
+        run: cat live-test/build/oracle/client-oracle-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport
         if: always()
         run: |
@@ -151,6 +159,7 @@ jobs:
           name: live-test-daily${{ github.run_number }}
           path: |
             live-test/build/oracle/*.md
+            live-test/build/oracle/client/*/output.txt
             live-test/build/live/*.md
             live-test/build/live/vialag/console.log
             live-test/build/live/vialag/plugins/Cryon/violations.log

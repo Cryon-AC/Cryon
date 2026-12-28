@@ -267,8 +267,9 @@ final class WallProbe {
             return false;
         }
         // World.isAnyLiquid: floor(min) to floor(max), inclusive; from 1.9 to before ceil(max), so a box against a wall
-        // does not reach the liquid beside it. 1.7.10 starts one block lower on each axis whose min is negative.
-        boolean modern = Protocols.newerThan18(p.protocol);
+        // does not reach the liquid beside it; from 26.3 floor(max) again. 1.7.10 starts one block lower on each
+        // axis whose min is negative.
+        boolean modern = Protocols.newerThan18(p.protocol) && p.protocol < Protocols.V26_3;
         int y0 = PlayerPhysics.floor(minY) - (p.legacy && minY < 0.0D ? 1 : 0);
         int y1 = PlayerPhysics.floor(modern ? Math.nextDown(maxY) : maxY);
         boolean free = !liquidBeside(w, minX, minZ, maxX, maxZ, y0, y1, modern ? -PlayerBox.TOUCH : 0.0D);
@@ -296,8 +297,11 @@ final class WallProbe {
                         p.uncertain = true;
                         continue;
                     }
-                    int id = s >>> 4;
-                    if (Materials.water(id) || Materials.lava(id)) {
+                    boolean liquid = BlockEffects.liquid(w, BlockStates.first(s));
+                    if (BlockStates.twoStates(s) && w.table() != null) {
+                        p.uncertain |= liquid != BlockEffects.liquid(w, BlockStates.second(s));
+                    }
+                    if (liquid) {
                         return true;
                     }
                 }

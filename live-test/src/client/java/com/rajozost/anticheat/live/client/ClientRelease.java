@@ -1,0 +1,150 @@
+package com.rajozost.anticheat.live.client;
+
+import com.rajozost.anticheat.live.TestServer;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+/**
+ * The releases whose real client the movement engine is held to: Mojang's own files, downloaded and checked, never
+ * committed or shipped. The libraries come out of the server's jar, which has all that a player without a screen needs.
+ */
+enum ClientRelease {
+
+    V1_20_6(21, "05b6f1c6b46a29d6ea82b4e0d42190e42402030f/client.jar",
+            "02dfd345ac1ad55692d5dbc8486ac7e4fea72cd54ac494a79cd48963048e56b2",
+            "145ff0858209bcfc164859ba735d4199aafa1eea/server.jar",
+            "c6d01d018ca782e506f0ec60652d47fd565078be9122b625c1681bc86c29c7ec",
+            "de46c8f33d7826eb83e8ef0e9f80dc1f08cb9498/client.txt",
+            "27f4ef3a9362e9874e2c33edac981b6f485ad97f92c4e35b497525b646aae745"),
+    V1_21_1(21, "30c73b1c5da787909b2f73340419fdf13b9def88/client.jar",
+            "499f6897d1837516680f3114072d8106e11c9adcd933fe5cf051b551089b0c99",
+            "59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar",
+            "e3bc55693e93cda0188f2e60aea28113fc647c5e85a15fa3d1b347349231b4bb",
+            "2244b6f072256667bcd9a73df124d6c58de77992/client.txt",
+            "140c47931cccc8fc9e4c22d7603e2d714d1a953a146f51ea7397d95c955536ec"),
+    V1_21_3(21, "6f67d19b4467240639cb2c368ffd4b94ba889705/client.jar",
+            "25190c556bc56d11070638ccab3b3c6efd76bb9684c92a2680a4de01c3c7138b",
+            "45810d238246d90e811d896f87b14695b7fb6839/server.jar",
+            "e153b89b02c0839cdf5e8c1d57c80dd42a3fffb80c60817632080c041bf8afb5",
+            "42c2292dfc21de314dee5205760332c807cad411/client.txt",
+            "e92a9cb01c233075b51a6233d0c22f56dcda3fcab46438d3f7a1781d104dcd41"),
+    V1_21_4(21, "a7e5a6024bfd3cd614625aa05629adf760020304/client.jar",
+            "c17c450c6e72cc51297daa57ce38f800aa01cf022b743daa21a0512d326d894e",
+            "4707d00eb834b446575d89a61a11b5d548d8c001/server.jar",
+            "1066970b09e9c671844572291c4a871cc1ac2b85838bf7004fa0e778e10f1358",
+            "0cf2a0b7f056da1a5a5dd99fc6dc752f33987150/client.txt",
+            "48b502ccc5e855b49da8aa9c0c0d7c565bec54c9f5da3a3664528aff7b9fdf23"),
+    V1_21_5(21, "b88808bbb3da8d9f453694b5d8f74a3396f1a533/client.jar",
+            "522672ad20b460c02c2e39b6c5035ef6a849af28eb11ab2ac7eb293d395a8c11",
+            "e6ec2f64e6080b9b5d9b471b291c33cc7f509733/server.jar",
+            "ae7681dadce21b6b4017d28e7eb567d86b6c100a6969994f540b9e54f812dc29",
+            "57669731d542f98646772e91a0d68628f9827a5c/client.txt",
+            "3907657ade3e61bc8cffb4ca0a1bcba15f57986be4e613900947119364a206e5"),
+    V1_21_6(21, "740a125b83dd3447feaa3c5e891ead7fbb21ae28/client.jar",
+            "9592df8587d6d3ec0334c873ad432dc76006d6129afdce9a7eac52638339a24a",
+            "6e64dcabba3c01a7271b4fa6bd898483b794c59b/server.jar",
+            "08abf384c48afb9e822144ad8a99166482857994389269e26c6a04c6c91d9171",
+            "848855615bc81e3db1c85e69b6afb150807a1261/client.txt",
+            "2ff82b34ce5f849aaafdff51e23b9448c4263881238b780a441fe1061a6fc261"),
+    V1_21_8(21, "a19d9badbea944a4369fd0059e53bf7286597576/client.jar",
+            "ea74e9c5e92d01f95f3d39196ddb734e19a077a58b4c433c34109487d600276f",
+            "6bce4ef400e4efaa63a13d5e6f6b500be969ef81/server.jar",
+            "2349d9a8f0d4be2c40e7692890ef46a4b07015e7955b075460d02793be7fbbe7",
+            "bdeb624c3aefba11d9d40f34bc96176350b549b6/client.txt",
+            "dce035fedcc047ce0306c69892176b5eb9036bcc2845c87198163f12bb1d67ca"),
+    V1_21_10(21, "d3bdf582a7fa723ce199f3665588dcfe6bf9aca8/client.jar",
+            "e65ca028bc58da12bf8413066c90ecd4d48c94fb351d9bbd22ecdff5c87f9482",
+            "95495a7f485eedd84ce928cef5e223b757d2f764/server.jar",
+            "5bb64dc47379903e8f288bd6a4b276e889075c5c0f4c0b714e958d835c1874e7",
+            "7e62354a697f95cf5e7d5981face0583676a9ef7/client.txt",
+            "2a6f53f4c1fd048e8fa956e3a3fbbb0afc02d5bbc23e52a16b328aed61b9bf39"),
+    V1_21_11(21, "ba2df812c2d12e0219c489c4cd9a5e1f0760f5bd/client.jar",
+            "1473c9489ac50fda3c435049a76a70d61a10b8610db27f5ba9d8756b686cd3bd",
+            "64bb6d763bed0a9f1d632ec347938594144943ed/server.jar",
+            "f83b8e093865806f931c7e34aae41b177d4c076335263dd124c75d6d65dd1726",
+            "031a68bebf55d824f66d6573d8c752f0e1bf232a/client.txt",
+            "517799a8485e107e932dc1bd27c002b2d0b9207eb2396b685bcfe6c3321a9fbd"),
+    /** From 26.1 on the jar has Mojang's own names. */
+    V26_1(25, "191771837687b766537a8c4607cb6fad79c533a1/client.jar",
+            "bc6194c61566b587f196090d730698f2191170f7580adb143e4ff839939d3840",
+            "3872a7f07a1a595e651aef8b058dfc2bb3772f46/server.jar",
+            "98ab064389a8b34d48ac3d4c5ed858dd9433d0dfd1a12e1cbbda916448d92994"),
+    V26_2(25, "2dc72797acbc1b63fc16a11c4ac393605f453754/client.jar",
+            "40896ee9f1e2bec3c934daac7e93d41e9e3d9c2f8ae0ca366d52ffbfd1afa290",
+            "823e2250d24b3ddac457a60c92a6a941943fcd6a/server.jar",
+            "cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5"),
+    V26_3(25, "e877b6a07acd633fb3bb475002175cec036e7b87/client.jar",
+            "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+            "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c/server.jar",
+            "d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64"),
+    V26_4_1(25, "c51ee711a01fe08367403248f57ab6be85b372ac/client.jar",
+            "32a48281531d930e37901a7dda4bfa945f4ad92cbd3bd00308bfcc63a52809a1",
+            "20079a472e74225dc17f924ae69eb7710b372f58/server.jar",
+            "ca9ff6a1b27e603d4abb3660eb00884019675471f8cfe99a4f4659d2c79ffa96");
+
+    private static final String FILES = "https://piston-data.mojang.com/v1/objects/";
+
+    /** The Java it runs on. */
+    final int java;
+    private final String[] files;
+
+    ClientRelease(int java, String... files) {
+        this.java = java;
+        this.files = files;
+    }
+
+    /** As Mojang writes it: {@code 1.21.11}. */
+    String id() {
+        return name().substring(1).replace('_', '.');
+    }
+
+    static ClientRelease of(String id) {
+        return valueOf("V" + id.replace('.', '_'));
+    }
+
+    /** Mojang's names for what the jar calls {@code a}, {@code b}; null for a jar that has them itself. */
+    Path names(Path dir) {
+        return files.length < 6 ? null : dir.resolve("names.txt");
+    }
+
+    /** The client's jar first, then its libraries; all of it in {@code dir} after {@link #download}. */
+    static List<Path> jars(Path dir) throws IOException {
+        List<Path> jars = new ArrayList<>();
+        jars.add(dir.resolve("client.jar"));
+        try (var libraries = Files.list(dir.resolve("libraries"))) {
+            libraries.sorted().forEach(jars::add);
+        }
+        return jars;
+    }
+
+    void download(Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("libraries"));
+        TestServer.download(FILES + files[0], files[1], dir.resolve("client.jar"));
+        if (files.length == 6) {
+            TestServer.download(FILES + files[4], files[5], dir.resolve("names.txt"));
+        }
+        Path done = dir.resolve("unpacked");
+        if (Files.exists(done)) {
+            return;
+        }
+        Path server = TestServer.download(FILES + files[2], files[3], dir.resolve("server.jar"));
+        try (ZipFile zip = new ZipFile(server.toFile())) {
+            for (ZipEntry e : zip.stream().filter(z -> z.getName().startsWith("META-INF/libraries/")
+                    && z.getName().endsWith(".jar")).toList()) {
+                Path target = dir.resolve("libraries").resolve(e.getName().substring(e.getName().lastIndexOf('/') + 1));
+                try (InputStream in = zip.getInputStream(e)) {
+                    Files.write(target, in.readAllBytes());
+                }
+            }
+        }
+        Files.delete(server);
+        Files.createFile(done);
+    }
+}

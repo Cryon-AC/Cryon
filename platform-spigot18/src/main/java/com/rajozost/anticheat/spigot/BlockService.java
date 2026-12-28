@@ -38,10 +38,7 @@ import java.util.function.Consumer;
  */
 final class BlockService implements Listener {
 
-    private static final String TICK_START = "com.destroystokyo.paper.event.server.ServerTickStartEvent";
     private static final String TICK_END = "com.destroystokyo.paper.event.server.ServerTickEndEvent";
-    /** From a packet's time ({@code nanos}, as Cryon reads it) until it lies in the server's own queue. */
-    private static final long QUEUE_NANOS = 1_000_000L;
 
     /** A task of one event loop, drawn behind what the main thread has sent by the end of a tick. */
     static final class Line implements Runnable {
@@ -85,8 +82,6 @@ final class BlockService implements Listener {
     private final ParallelDrain.Job job = this::drain;
     private ParallelDrain pool;
     private Lane[] lanes;
-    /** The server has handled what arrived before this. */
-    private long handled;
     // This tick's sessions, for the lanes.
     private Session[] tickSessions = new Session[64];
     private Player[] tickPlayers = new Player[64];
@@ -100,12 +95,10 @@ final class BlockService implements Listener {
         this.blocks = sessions.engine().blocks();
         this.shapes = ClientSight.shapes(blocks.table());
         this.dug = blocks.reader();
-        this.handled = System.nanoTime();
     }
 
     void start(MainTick main) {
-        // Paper's: the packets that came before a tick are handled right before it, and nothing is sent behind its end.
-        on(TICK_START, e -> handled = System.nanoTime() - QUEUE_NANOS);
+        // Paper's: nothing is sent behind its end.
         on(TICK_END, e -> drawLines());
         on(PlayerInteractEvent.class, e -> hit((PlayerInteractEvent) e));
         pool = main.pool();
@@ -217,7 +210,7 @@ final class BlockService implements Listener {
         boolean whole = feed.line != null && feed.line.isCrossed() && feed.lineWorld == player.getWorld();
         feed.whole = whole;
         lane.world.enter(player);
-        feed.client().settle(lane.world, session.context().latency().ackedSequence(), handled, whole);
+        feed.client().settle(lane.world, session.context().latency().ackedSequence(), whole);
         if (!whole) {
             return;
         }

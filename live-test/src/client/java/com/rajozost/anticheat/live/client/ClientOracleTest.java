@@ -1,0 +1,118 @@
+package com.rajozost.anticheat.live.client;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
+
+/**
+ * Every release's real client against the movement engine (docs/PHYSICS-ORACLE.md), each in a JVM of its own.
+ * {@code -Doracle.java21} and {@code -Doracle.java25}: the Java they run on; {@code -Doracle.releases}: only those that
+ * match; {@code -Doracle.only}, {@code .seeds}, {@code .ticks} go on to {@link ClientOracle}.
+ */
+class ClientOracleTest {
+
+    /** Of a scene's ticks the engine may leave this part unjudged, and where the server puts blocks into the player. */
+    private static final double UNCERTAIN = 0.05D;
+    private static final double UNCERTAIN_PLACED = 0.15D;
+
+    private static final Path WORK = Paths.get(System.getProperty("oracle.work", "build/oracle/client"));
+    private static final Map<String, String> ROWS = new TreeMap<>();
+
+    @TestFactory
+    Stream<DynamicTest> everyReleaseMovesAsTheEngineSays() {
+        String only = System.getProperty("oracle.releases", ".*");
+        List<ClientRelease> releases = Stream.of(ClientRelease.values()).filter(r -> r.id().matches(only)).toList();
+        Assertions.assertFalse(releases.isEmpty(), "no release matches " + only);
+        ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, Runtime.getRuntime().availableProcessors()
+                - 1));
+        List<DynamicTest> tests = new ArrayList<>();
+        for (ClientRelease release : releases) {
+            Future<List<String>> output = pool.submit(() -> play(release));
+            tests.add(DynamicTest.dynamicTest(release.id(), () -> judge(release, output.get())));
+        }
+        pool.shutdown();
+        return tests.stream();
+    }
+
+    private static List<String> play(ClientRelease release) throws IOException, InterruptedException {
+        String java = System.getProperty("oracle.java" + release.java);
+        Assertions.assertNotNull(java, "-Doracle.java" + release.java + " is needed for " + release.id());
+        Path files = Paths.get(System.getProperty("oracle.jars", "build/oracle/jars"))
+                .resolve("client-" + release.id());
+        release.download(files);
+        Path dir = Files.createDirectories(WORK.resolve(release.id()));
+        List<String> command = new ArrayList<>(List.of(java, "-Xmx1g", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=4",
+                // The loader's hollow classes keep their real supertypes, which the verifier would load as well.
+                "-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote",
+                "-cp", System.getProperty("java.class.path")));
+        for (String key : new String[] {"oracle.only", "oracle.seed", "oracle.seeds", "oracle.ticks"}) {
+            if (System.getProperty(key) != null) {
+                command.add("-D" + key + "=" + System.getProperty(key));
+            }
+        }
+        command.addAll(List.of(ClientOracle.class.getName(), release.id(), files.toAbsolutePath().toString()));
+        Path log = dir.resolve("output.txt");
+        Process process = new ProcessBuilder(command).directory(dir.toFile()).redirectErrorStream(true)
+                .redirectOutput(log.toFile()).start();
+        int code = process.waitFor();
+        List<String> lines = Files.readAllLines(log, StandardCharsets.UTF_8);
+        Assertions.assertEquals(0, code, () -> release.id() + " ended early, see " + log + "\n" + String.join("\n",
+                lines.subList(Math.max(0, lines.size() - 30), lines.size())));
+        return lines;
+    }
+
+    private static void judge(ClientRelease release, List<String> lines) {
+        List<String> wrong = new ArrayList<>();
+        int scenes = 0;
+        int ticks = 0;
+        int uncertain = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (line.startsWith(ClientOracle.MISSED)) {
+                wrong.add("a wrong model was not caught: " + line);
+            } else if (line.startsWith(ClientOracle.RESULT)) {
+                String[] r = line.split(" ");
+                int played = Integer.parseInt(r[3]);
+                int unjudged = Integer.parseInt(r[7]);
+                scenes++;
+                ticks += played;
+                uncertain += unjudged;
+                double most = r[1].equals("placed") ? UNCERTAIN_PLACED : UNCERTAIN;
+                if (Integer.parseInt(r[5]) > 0 || unjudged > most * played) {
+                    wrong.add(line);
+                    for (int k = i + 1; k < lines.size() && lines.get(k).startsWith(ClientOracle.EXAMPLE); k++) {
+                        wrong.add("  " + lines.get(k).replace(" // ", "\n    "));
+                    }
+                }
+            }
+        }
+        ROWS.put(release.id(), "| " + release.id() + " | " + scenes + " | " + ticks + " | " + uncertain + " | "
+                + (wrong.isEmpty() ? "0" : "**see the log**") + " |");
+        Assertions.assertTrue(scenes > 0, release.id() + " played no scene");
+        Assertions.assertTrue(wrong.isEmpty(), () -> release.id() + ":\n" + String.join("\n", wrong));
+    }
+
+    @AfterAll
+    static void report() throws IOException {
+        List<String> lines = new ArrayList<>(List.of("### Real clients against the movement engine", "",
+                "| Client | Scenes | Ticks | Not judged | Different |", "|---|---|---|---|---|"));
+        lines.addAll(ROWS.values());
+        Path report = Paths.get(System.getProperty("oracle.report", "build/oracle/client-oracle-report.md"));
+        Files.createDirectories(report.toAbsolutePath().getParent());
+        Files.write(report, lines, StandardCharsets.UTF_8);
+    }
+}

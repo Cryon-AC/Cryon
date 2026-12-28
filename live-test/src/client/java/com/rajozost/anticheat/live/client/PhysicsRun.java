@@ -1,0 +1,216 @@
+package com.rajozost.anticheat.live.client;
+
+import com.rajozost.anticheat.core.movement.Body;
+import com.rajozost.anticheat.core.movement.OwnTraits;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import java.util.function.Consumer;
+
+/**
+ * The same keys through {@link RealClient} and through the core's {@link PlayerPhysics}, position, motion and what the
+ * next tick starts from compared after every one. After a difference the model is put back on the client's state, so
+ * one mistake counts once, not for every tick after it.
+ */
+final class PhysicsRun {
+
+    static final double TOLERANCE = 1.0E-9D;
+    private static final int EXAMPLES = 4;
+
+    private final RealClient client;
+    private final Scene scene;
+    /** Changes the model before every tick: a model made wrong on purpose has to be caught. */
+    private final Consumer<PlayerPhysics> sabotage;
+
+    int ticks;
+    int different;
+    /** Ticks the model did not vouch for. */
+    int uncertain;
+    double farthest;
+    final List<String> examples = new ArrayList<>();
+
+    PhysicsRun(RealClient client, Scene scene, Consumer<PlayerPhysics> sabotage) {
+        this.client = client;
+        this.scene = scene;
+        this.sabotage = sabotage;
+    }
+
+    void run(int seed, int length) throws ReflectiveOperationException {
+        Random r = new Random(scene.name.hashCode() * 31L + seed);
+        client.blocks.clear();
+        scene.layout.build((x, y, z, block) -> {
+            try {
+                client.blocks.put(x, y, z, Scene.choose(block, r));
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(block, e);
+            }
+        }, r);
+        client.spawn(scene.startX, scene.startY, scene.startZ);
+        client.dress(scene);
+        Scene.Keys keys = scene.new Keys(r);
+        PlayerPhysics p = new PlayerPhysics();
+        p.protocol = client.protocol();
+        p.own = traits();
+        copy(p);
+        String last = "";
+        Random r2 = new Random(r.nextLong());
+        for (int t = 0; t < length; t++) {
+            server(r2, p);
+            Scene.Input in = keys.next(client.number("getX"), client.number("getZ"));
+            String before = state();
+            boolean sprinted = client.is("isSprinting");
+            press(in);
+            client.tick();
+            p.yaw = in.yaw;
+            p.pitch = in.pitch;
+            p.airSprinting = sprinted;
+            p.sprinting = client.is("isSprinting");
+            p.crouched = p.sneaking;
+            p.sneaking = in.sneak;
+            p.moveSpeed = (float) client.attribute("MOVEMENT_SPEED");
+            p.jumpBoost = scene.effects.getOrDefault("JUMP_BOOST", -1) + 1;
+            sabotage.accept(p);
+            p.tick(client.blocks, in.forward, in.strafe, in.jump, in.using);
+            p.endPose(client.blocks);
+            ticks++;
+            String difference = difference(p);
+            if (p.uncertain) {
+                uncertain++;
+                difference = "not judged";
+            } else if (difference != null) {
+                different++;
+            }
+            if (difference != null) {
+                if (p.uncertain ? examples.size() < EXAMPLES : different <= EXAMPLES) {
+                    examples.add(p.uncertain ? examples.size() : 0, String.format(Locale.ROOT,
+                            "seed %d tick %d, %s: %s%n  before %s%n  client %s%n  model  %s%n  blocks %s%n  last   %s",
+                            seed, t, difference, in, before, state(), state(p), client.blocks.around(
+                                    client.number("getX"), client.number("getY"), client.number("getZ")), last));
+                }
+            }
+            if (difference != null) {
+                copy(p);
+            }
+            last = in.toString();
+        }
+    }
+
+    /** What the server does between two ticks. */
+    private void server(Random r, PlayerPhysics p) throws ReflectiveOperationException {
+        if (scene.placed != null && r.nextInt(8) == 0) {
+            int x = (int) Math.floor(client.number("getX")) + r.nextInt(3) - 1;
+            // Not what holds it up: the client remembers that block, the model looks for it again.
+            int y = (int) Math.ceil(client.number("getY")) + r.nextInt(3);
+            int z = (int) Math.floor(client.number("getZ")) + r.nextInt(3) - 1;
+            client.blocks.put(x, y, z, Scene.choose(scene.placed[r.nextInt(scene.placed.length)], r));
+        }
+        if (scene.thrown > 0.0D && r.nextInt(25) == 0) {
+            p.motionX = (r.nextDouble() - 0.5D) * scene.thrown;
+            p.motionY = (r.nextDouble() - 0.4D) * 2.0D * scene.thrown;
+            p.motionZ = (r.nextDouble() - 0.5D) * scene.thrown;
+            client.push(p.motionX, p.motionY, p.motionZ);
+        }
+    }
+
+    private OwnTraits traits() throws ReflectiveOperationException {
+        OwnTraits own = new OwnTraits();
+        own.stepHeight = (float) client.attribute("STEP_HEIGHT");
+        own.gravity = client.attribute("GRAVITY");
+        own.jumpStrength = (float) client.attribute("JUMP_STRENGTH");
+        if (client.knows("SNEAKING_SPEED")) {
+            own.sneakSpeed = (float) client.attribute("SNEAKING_SPEED");
+            own.movementEfficiency = (float) client.attribute("MOVEMENT_EFFICIENCY");
+            own.waterEfficiency = (float) client.attribute("WATER_MOVEMENT_EFFICIENCY");
+        }
+        own.levitation = scene.effects.getOrDefault("LEVITATION", -1) + 1;
+        own.slowFalling = scene.effects.containsKey("SLOW_FALLING");
+        own.dolphinsGrace = scene.effects.containsKey("DOLPHINS_GRACE");
+        own.weaving = scene.effects.containsKey("WEAVING");
+        own.leatherBoots = scene.boots;
+        return own;
+    }
+
+    private void press(Scene.Input in) throws ReflectiveOperationException {
+        client.key("Up", in.forward > 0);
+        client.key("Down", in.forward < 0);
+        client.key("Left", in.strafe > 0);
+        client.key("Right", in.strafe < 0);
+        client.key("Jump", in.jump);
+        client.key("Shift", in.sneak);
+        client.key("Sprint", in.sprint);
+        client.use(in.using);
+        client.look(in.yaw, in.pitch);
+    }
+
+    /** What is not the same after a tick, null if all of it is. */
+    private String difference(PlayerPhysics p) throws ReflectiveOperationException {
+        double[] at = client.vector("position");
+        double[] motion = client.vector("getDeltaMovement");
+        double place = Math.max(Math.abs(at[0] - p.x), Math.max(Math.abs(at[1] - p.y), Math.abs(at[2] - p.z)));
+        double speed = Math.max(Math.abs(motion[0] - p.motionX),
+                Math.max(Math.abs(motion[1] - p.motionY), Math.abs(motion[2] - p.motionZ)));
+        if (!p.uncertain) {
+            farthest = Math.max(farthest, place);
+        }
+        return place > TOLERANCE ? "position " + place : speed > TOLERANCE ? "motion " + speed
+                : client.is("onGround") != p.onGround ? "ground" : stuck() != p.inWeb ? "stuck"
+                : client.is("isInWater") != p.inWater ? "water" : body() != (p.body & BODY) ? "body"
+                : Math.abs(((Number) client.field("fallDistance")).doubleValue() - p.fallDistance) > p.fallSlack + 1.0E-5D
+                ? "fall" : null;
+    }
+
+    private static final int BODY = Body.POSE | Body.SWIMS | Body.EYES_WET;
+
+    private boolean stuck() throws ReflectiveOperationException {
+        return RealClient.numbers(client.field("stuckSpeedMultiplier"))[0] != 0.0D;
+    }
+
+    /** The eyes are the ones the next tick asks for ({@code Player.updateIsUnderwater}). */
+    private int body() throws ReflectiveOperationException {
+        int pose = switch (client.call("getPose").toString()) {
+            case "CROUCHING" -> Body.CROUCHING;
+            case "SWIMMING" -> Body.SWIMMING;
+            default -> Body.STANDING;
+        };
+        return pose | (client.is("isSwimming") ? Body.SWIMS : 0)
+                | ((Boolean) client.call("isEyeInFluid", client.water) ? Body.EYES_WET : 0);
+    }
+
+    /** Puts the model on the client's state. */
+    private void copy(PlayerPhysics p) throws ReflectiveOperationException {
+        double[] at = client.vector("position");
+        double[] motion = client.vector("getDeltaMovement");
+        p.x = at[0];
+        p.y = at[1];
+        p.z = at[2];
+        p.motionX = motion[0];
+        p.motionY = motion[1];
+        p.motionZ = motion[2];
+        p.onGround = client.is("onGround");
+        p.collidedHorizontally = (Boolean) client.field("horizontalCollision");
+        p.inWeb = stuck();
+        p.jumpTicks = (Integer) client.field("noJumpDelay");
+        p.inWater = client.is("isInWater");
+        p.fallDistance = ((Number) client.field("fallDistance")).doubleValue();
+        p.fallSlack = 0.0D;
+        p.body = body() | ((Boolean) client.field("isInPowderSnow") ? Body.IN_SNOW : 0);
+        p.placed();
+    }
+
+    private String state() throws ReflectiveOperationException {
+        double[] at = client.vector("position");
+        double[] motion = client.vector("getDeltaMovement");
+        return String.format(Locale.ROOT, "%s %s %s motion %s %s %s ground %b stuck %b water %b body %d fall %s jump %s",
+                at[0], at[1], at[2], motion[0], motion[1], motion[2], client.is("onGround"), stuck(),
+                client.is("isInWater"), body(), client.field("fallDistance"), client.field("noJumpDelay"));
+    }
+
+    private static String state(PlayerPhysics p) {
+        return String.format(Locale.ROOT, "%s %s %s motion %s %s %s ground %b stuck %b water %b body %d fall %s jump %s",
+                p.x, p.y, p.z, p.motionX, p.motionY, p.motionZ, p.onGround, p.inWeb, p.inWater, p.body & BODY,
+                p.fallDistance, p.jumpTicks);
+    }
+}

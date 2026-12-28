@@ -18,9 +18,7 @@ final class Surroundings {
         for (int x = x0; x <= x1; x++) {
             for (int y = y0; y <= y1; y++) {
                 for (int z = z0; z <= z1; z++) {
-                    int s = w.state(x, y, z);
-                    int id = s >>> 4;
-                    if (s == BlockStates.UNKNOWN || (id >= 8 && id <= 11)) {
+                    if (BlockEffects.mayBeLiquid(w, w.state(x, y, z))) {
                         return true;
                     }
                 }
@@ -53,8 +51,8 @@ final class Surroundings {
             for (int by = y0; by <= y1; by++) {
                 for (int bz = z0; bz <= z1; bz++) {
                     int s = w.state(bx, by, bz);
-                    int id = (s & ~(BlockStates.OR_AIR | BlockStates.OR_STATE)) >>> 4;
-                    if (s == BlockStates.UNKNOWN || (s & BlockStates.OR_STATE) != 0 || id == 65 || id == 106) {
+                    if (s == BlockStates.UNKNOWN || (s & BlockStates.OR_STATE) != 0
+                            || BlockEffects.mayClimb(w, BlockStates.first(s))) {
                         return true;
                     }
                 }
@@ -80,9 +78,7 @@ final class Surroundings {
         for (int x = x0; x <= x1; x++) {
             for (int y = y0; y <= y1; y++) {
                 for (int z = z0; z <= z1; z++) {
-                    int s = w.state(x, y, z);
-                    int id = s >>> 4;
-                    if (s == BlockStates.UNKNOWN || (id >= 8 && id <= 11)) {
+                    if (BlockEffects.mayBeLiquid(w, w.state(x, y, z))) {
                         return true;
                     }
                 }
@@ -102,12 +98,12 @@ final class Surroundings {
                     return false;
                 }
                 int f = w.state(x, floorY, z);
-                if (f < 0 || !PLAIN_FLOOR[f >>> 4] || !BlockShapes.fullCube(f >>> 4, w.protocol())) {
+                if (f < 0 || BlockStates.twoStates(f) || !BlockEffects.plainFloor(w, f)) {
                     return false;
                 }
                 for (int y = floorY + 1; y <= y1; y++) {
                     int s = w.state(x, y, z);
-                    if (s != 0 && (s < 0 || !OPEN[s >>> 4])) {
+                    if (s != 0 && (s < 0 || BlockStates.twoStates(s) || !BlockEffects.open(w, s))) {
                         return false;
                     }
                 }

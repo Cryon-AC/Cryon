@@ -240,6 +240,10 @@ network thread:
   meanwhile (`BlockStatePredictionHandler`). A click is about the block the client saw: the world may already hold one
   that is sent a moment later, so what a check last read in the cell comes before it, and where nobody had read it the
   drain settles it once all is told (`LATE`);
+- when the server has handled such a click is its own word, the number it is about to answer with
+  (`World.handled`), and only then is its world the outcome. Where somebody else changed a block beside it in that same
+  tick (`apart`), or another block than the client's stands there, a fence need not have joined the same on both sides:
+  not known until the answer;
 - what the server shows to one player alone, and blocks its own packets are late for.
 
 The world is read once per tick, before the server changes any block, by `BlockService` in the drain lanes: a cell without
@@ -330,6 +334,7 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-28): WallA, C and D on them; Reach and Hitbox ask them for the player's pose, water and place | 733,000 simulated hits among changing blocks without a failure; live test on Paper 1.21.11: 0 Wall flags on legit fighters, hits through blocks caught |
 | | Built (2026-12-28): what the server tells the player about itself (§3.3), read by one class (`P/ModernOwnPlayer`); PredictionA comes on top of it | Every packet of 2,000 fuzzed connections per release range reaches the core as it was sent |
 | 4 | Modern movement and blocks: every collision shape (Grim's `CollisionData` as the base, proven by the oracle), water/lava flow, swimming, crawling, elytra, riptide, powder snow, honey, bubble columns, scaffolding | PredictionA judges every block of 26.x |
+| | Built (2026-12-28): the engine plays every one of these on the table's blocks but elytra and riptide, with the player's attributes, effects and boots; no check asks it on a modern server yet | Mojang's own clients of 13 releases, 1.20.6 to 26.4.1, tick for tick: 0 differences (`clientOracleTest`) |
 | 5 | Modern combat: attack cooldown, sweep, crits, shields, crystals, totems, mace, spears; interaction-range attributes | Red team holes for each mechanic tracked |
 | 6 | Older and newer clients on modern servers (ViaBackwards, ViaRewind, 1.8.9 included), with Via's mapping chain | 1.8.9 bots through ViaRewind: 0 flags legit |
 | 7 | Paper 1.17-1.20.4, Spigot, 1.9-1.12.2 servers | Live test per version |

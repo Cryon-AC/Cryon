@@ -1,0 +1,257 @@
+package com.rajozost.anticheat.live.client;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/** Every {@link Scene}: each surface, shape and liquid a player of 1.20.5+ moves on, in and through. */
+final class Scenes {
+
+    private static final int SIZE = 12;
+
+    private static final String SIDES = "facing={north|south|east|west}";
+    private static final String HALF = "half={top|bottom}";
+    private static final String WET = "waterlogged={true|false}";
+    private static final String JOINS = "[north={true|false},south={true|false},east={true|false},west={true|false}]";
+
+    static final String[] SOLIDS = {"stone", "glass", "ice", "packed_ice", "blue_ice", "slime_block", "soul_sand",
+        "soul_soil", "clay", "honey_block", "mud"};
+    static final String[] STAIRS = {
+        "oak_stairs[" + SIDES + "," + HALF + ",shape={straight|inner_left|inner_right|outer_left|outer_right}]",
+        "stone_slab[type={top|bottom|double}]", "snow[layers={1|2|3|4|5|6|7|8}]"};
+    static final String[] THIN = {"oak_fence" + JOINS, "nether_brick_fence" + JOINS, "glass_pane" + JOINS,
+        "iron_bars" + JOINS, "oak_fence_gate[" + SIDES + ",open={true|false}]",
+        "cobblestone_wall[north={none|low|tall},south={none|low|tall},east={none|low|tall},west={none|low|tall}"
+            + ",up={true|false}]"};
+    static final String[] DOORS = {"oak_door[" + SIDES + ",half={lower|upper},hinge={left|right},open={true|false}]",
+        "oak_trapdoor[" + SIDES + "," + HALF + ",open={true|false}]"};
+    static final String[] SHAPES = {"white_carpet", "farmland", "dirt_path", "campfire", "lantern[hanging={true|false}]",
+        "cake[bites={0|1|2|3|4|5|6}]", "red_bed[" + SIDES + ",part={head|foot}]", "anvil[" + SIDES + "]",
+        "chest[" + SIDES + ",type={single|left|right}]", "ender_chest", "lectern", "stonecutter",
+        "grindstone[face={floor|wall|ceiling}," + SIDES + "]", "bell[attachment={floor|ceiling|single_wall|double_wall},"
+            + SIDES + "]", "composter[level={0|3|8}]", "cauldron", "hopper[facing={down|north|south|east|west}]",
+        "brewing_stand", "end_rod[facing={up|down|north|east}]", "amethyst_cluster[facing={up|down|north|east}]",
+        "big_dripleaf[tilt=none," + SIDES + "]", "sculk_sensor", "azalea", "conduit", "turtle_egg[eggs={1|4}]",
+        "sea_pickle[pickles={1|4},waterlogged=false]", "decorated_pot", "skeleton_skull", "flower_pot",
+        "end_portal_frame[eye={true|false}]", "daylight_detector", "cocoa[age={0|1|2}," + SIDES + "]", "cactus",
+        "lily_pad", "chorus_plant", "chorus_flower",
+        "dragon_egg", "enchanting_table", "repeater", "candle[candles={1|4}]", "chain[axis={x|y|z}]",
+        "respawn_anchor", "sniffer_egg", "cobweb", "ladder[" + SIDES + "]"};
+    /** Heights a player walks up. */
+    static final String[] HILLS = {"stone_slab[type=bottom]", "oak_stairs[" + SIDES + ",half=bottom,shape=straight]",
+        "snow[layers={2|3|4|5|6|7}]", "white_carpet"};
+    static final String[] CLIMBS = {"ladder[" + SIDES + "," + WET + "]",
+        "vine[north={true|false},south={true|false},east={true|false},west={true|false}]", "cave_vines_plant",
+        "twisting_vines_plant", "weeping_vines_plant"};
+    static final String[] WATER = {"water[level={0|1|2|3|4|5|6|7}]", "water[level={8|9|15}]", "water",
+        "kelp_plant", "seagrass"};
+    static final String[] LAVA = {"lava[level={0|0|0|1|2|4|6|7|8}]"};
+    static final String[] SLOWING = {"cobweb", "sweet_berry_bush[age={0|1|2|3}]", "powder_snow"};
+
+    private Scenes() {
+    }
+
+    // ---- layouts ----------------------------------------------------------------------------------------------------
+
+    static Scene.Layout floor(int y, String... palette) {
+        return (b, r) -> {
+            for (int x = -SIZE; x <= SIZE; x++) {
+                for (int z = -SIZE; z <= SIZE; z++) {
+                    b.put(x, y, z, palette[r.nextInt(palette.length)]);
+                }
+            }
+        };
+    }
+
+    /** Columns up to {@code height} high from {@code y} on, not where the player starts. */
+    static Scene.Layout scatter(int y, int height, double part, String... palette) {
+        return (b, r) -> {
+            for (int x = -SIZE; x <= SIZE; x++) {
+                for (int z = -SIZE; z <= SIZE; z++) {
+                    if ((x != 0 || z != 0) && r.nextDouble() < part) {
+                        String block = Scene.choose(palette[r.nextInt(palette.length)], r);
+                        int h = 1 + r.nextInt(height);
+                        for (int k = 0; k < h; k++) {
+                            b.put(x, y + k, z, block);
+                        }
+                    }
+                }
+            }
+        };
+    }
+
+    static Scene.Layout all(Scene.Layout... parts) {
+        return (b, r) -> {
+            for (Scene.Layout part : parts) {
+                part.build(b, r);
+            }
+        };
+    }
+
+    static String[] join(String[]... palettes) {
+        List<String> all = new ArrayList<>();
+        for (String[] palette : palettes) {
+            all.addAll(List.of(palette));
+        }
+        return all.toArray(new String[0]);
+    }
+
+    /** A pool up to {@code depth} deep with an uneven floor. */
+    private static Scene.Layout pool(int y, int depth, String liquid) {
+        return (b, r) -> {
+            for (int x = -SIZE; x <= SIZE; x++) {
+                for (int z = -SIZE; z <= SIZE; z++) {
+                    int floor = r.nextInt(depth + 1);
+                    for (int k = 0; k < depth; k++) {
+                        b.put(x, y + k, z, k < floor / 2 ? "stone" : liquid);
+                    }
+                }
+            }
+        };
+    }
+
+    /** A ceiling 1 to 2 blocks over the floor, with holes: to crouch and crawl under. */
+    private static void low(Scene.Blocks b, Random r) {
+        for (int x = -SIZE; x <= SIZE; x++) {
+            for (int z = -SIZE; z <= SIZE; z++) {
+                double f = r.nextDouble();
+                if (f < 0.25D) {
+                    b.put(x, 65, z, "stone_slab[type={top|bottom}]");
+                } else if (f < 0.4D) {
+                    b.put(x, 65, z, "stone");
+                } else if (f < 0.5D) {
+                    b.put(x, 65, z, "oak_trapdoor[half=top,open=false]");
+                } else if (f < 0.6D) {
+                    b.put(x, 64, z, "snow[layers={2|3|5}]");
+                }
+            }
+        }
+    }
+
+    /** A shaft of 1x1, climbable, with an open trapdoor at the top of a ladder. */
+    private static void shaft(Scene.Blocks b, Random r) {
+        String climb = Scene.choose(CLIMBS[r.nextInt(CLIMBS.length)], r);
+        b.put(0, 63, 0, "stone");
+        for (int k = 0; k < SIZE; k++) {
+            b.put(0, 64 + k, -1, "stone");
+            b.put(0, 64 + k, 1, "stone");
+            b.put(-1, 64 + k, 0, "stone");
+            b.put(1, 64 + k, 0, "stone");
+            if (k < 8) {
+                b.put(0, 64 + k, 0, climb);
+            }
+        }
+        if (climb.startsWith("ladder")) {
+            int from = climb.indexOf("facing=") + 7;
+            String facing = climb.substring(from, climb.indexOf(',', from));
+            b.put(0, 72, 0, "oak_trapdoor[open=true,half={top|bottom},facing={" + facing + "|north}]");
+        }
+    }
+
+    /** Extended pistons, most of them with the head they need. */
+    private static void pistons(Scene.Blocks b, Random r) {
+        String[] sides = {"down", "up", "north", "south", "west", "east"};
+        for (int x = -SIZE; x <= SIZE; x += 3) {
+            for (int z = -SIZE; z <= SIZE; z += 3) {
+                int d = r.nextInt(6);
+                int way = (d & 1) == 0 ? -1 : 1;
+                int y = d == 0 ? 65 : 64;
+                b.put(x, y, z, "piston[extended=true,facing=" + sides[d] + "]");
+                if (r.nextInt(5) > 0) {
+                    b.put(x + (d >= 4 ? way : 0), y + (d < 2 ? way : 0), z + (d == 2 || d == 3 ? way : 0),
+                            "piston_head[facing=" + sides[d] + "]");
+                }
+            }
+        }
+    }
+
+    private static void columns(Scene.Blocks b, Random r) {
+        for (int x = -SIZE; x <= SIZE; x++) {
+            for (int z = -SIZE; z <= SIZE; z++) {
+                String liquid = r.nextInt(3) == 0 ? "water" : "bubble_column[drag={true|false}]";
+                String column = Scene.choose(liquid, r);
+                int height = 3 + r.nextInt(4);
+                for (int k = 0; k < height; k++) {
+                    b.put(x, 61 + k, z, column);
+                }
+            }
+        }
+    }
+
+    // ---- the scenes -------------------------------------------------------------------------------------------------
+
+    static List<Scene> all() {
+        List<Scene> s = new ArrayList<>();
+        Scene.Layout stone = floor(63, "stone");
+        s.add(new Scene("stone", 0.5D, 64.0D, 0.5D, stone));
+        for (String block : new String[] {"ice", "blue_ice", "slime_block", "honey_block", "soul_sand", "red_bed"}) {
+            s.add(new Scene(block, 0.5D, 70.0D, 0.5D, floor(63, block)).keys(0.4D, 0.25D, 0.5D, 0.05D));
+        }
+        s.add(new Scene("floors", 0.5D, 66.0D, 0.5D, floor(63, SOLIDS)));
+        s.add(new Scene("steps", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 3, 0.45D, SOLIDS))));
+        s.add(new Scene("stairs", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 2, 0.6D, STAIRS))));
+        s.add(new Scene("hills", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 1, 0.7D, HILLS)))
+                .keys(0.12D, 0.2D, 0.5D, 0.05D));
+        s.add(new Scene("thin", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 2, 0.45D, THIN))));
+        s.add(new Scene("doors", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 2, 0.4D, DOORS))));
+        s.add(new Scene("shapes", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 1, 0.5D, SHAPES))));
+        s.add(new Scene("shapes-sneak", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 1, 0.5D, join(SHAPES, STAIRS))))
+                .keys(0.25D, 0.7D, 0.2D, 0.05D));
+        s.add(new Scene("slowing", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 2, 0.35D, SLOWING))));
+        s.add(new Scene("low", 0.5D, 64.0D, 0.5D, all(stone, Scenes::low)).keys(0.25D, 0.4D, 0.4D, 0.05D));
+        s.add(new Scene("climbs", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 6, 0.1D, CLIMBS)))
+                .keys(0.5D, 0.25D, 0.3D, 0.0D));
+        s.add(new Scene("shaft", 0.5D, 64.0D, 0.5D, Scenes::shaft).keys(0.5D, 0.3D, 0.3D, 0.05D).radius(0.2D));
+        s.add(new Scene("pool", 0.5D, 64.0D, 0.5D, all(floor(58, "stone"), pool(59, 5, "water")))
+                .keys(0.4D, 0.15D, 0.7D, 0.05D).pitch(70.0F));
+        s.add(new Scene("flows", 0.5D, 66.0D, 0.5D, all(floor(61, "stone"), scatter(62, 1, 0.9D, WATER)))
+                .keys(0.4D, 0.15D, 0.6D, 0.05D));
+        s.add(new Scene("bubbles", 0.5D, 68.0D, 0.5D, all(floor(60, "stone"), Scenes::columns))
+                .keys(0.4D, 0.15D, 0.6D, 0.05D).pitch(60.0F));
+        s.add(new Scene("lava", 0.5D, 66.0D, 0.5D, all(floor(60, "stone"), scatter(61, 3, 0.9D, LAVA)))
+                .keys(0.5D, 0.1D, 0.5D, 0.05D));
+        s.add(new Scene("mixed", 0.5D, 68.0D, 0.5D, all(floor(62, SOLIDS), scatter(63, 1, 0.5D,
+                join(SOLIDS, STAIRS, THIN, SHAPES, WATER, LAVA, SLOWING)), scatter(64, 1, 0.25D,
+                join(SOLIDS, STAIRS, THIN, SHAPES, WATER, CLIMBS)))));
+        s.add(new Scene("speed-jump", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 3, 0.4D, SOLIDS)))
+                .effect("SPEED", 1).effect("JUMP_BOOST", 1));
+        s.add(new Scene("slowness", 0.5D, 67.0D, 0.5D, all(floor(63, "ice"), scatter(64, 2, 0.3D, SOLIDS)))
+                .effect("SLOWNESS", 1));
+        s.add(new Scene("pistons", 0.5D, 67.0D, 0.5D, all(stone, Scenes::pistons)).keys(0.4D, 0.4D, 0.3D, 0.05D));
+        s.add(new Scene("placed", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 2, 0.3D, SOLIDS)))
+                .placed(join(SOLIDS, STAIRS, THIN, DOORS, SHAPES, SLOWING, CLIMBS, WATER, new String[] {"air", "air"})));
+        s.add(new Scene("thrown", 0.5D, 67.0D, 0.5D, all(floor(50, SOLIDS), scatter(51, 30, 0.12D,
+                join(CLIMBS, SLOWING, WATER, SOLIDS)))).thrown(4.0D));
+        worn(s, stone);
+        return s;
+    }
+
+    /** What the player has of attributes, effects and boots, over blocks that make it matter. */
+    private static void worn(List<Scene> s, Scene.Layout stone) {
+        String[] slow = {"soul_sand", "soul_soil", "honey_block", "stone"};
+        Scene.Layout steps = all(floor(63, slow), scatter(64, 2, 0.4D, join(STAIRS, slow)));
+        Scene.Layout water = all(floor(58, slow), pool(59, 5, "water"));
+        s.add(new Scene("step-height", 0.5D, 67.0D, 0.5D, steps).attribute("STEP_HEIGHT", 1.1D)
+                .keys(0.2D, 0.3D, 0.5D, 0.0D));
+        s.add(new Scene("gravity", 0.5D, 67.0D, 0.5D, all(steps)).attribute("GRAVITY", 0.05D)
+                .attribute("JUMP_STRENGTH", 0.6D));
+        s.add(new Scene("no-gravity", 0.5D, 67.0D, 0.5D, all(steps)).attribute("GRAVITY", 0.0D)
+                .keys(0.1D, 0.2D, 0.5D, 0.0D));
+        s.add(new Scene("swift-sneak", 0.5D, 67.0D, 0.5D, steps).attribute("SNEAKING_SPEED", 0.75D)
+                .keys(0.2D, 0.8D, 0.3D, 0.05D));
+        s.add(new Scene("soul-speed", 0.5D, 67.0D, 0.5D, steps).attribute("MOVEMENT_EFFICIENCY", 0.6D));
+        s.add(new Scene("strider", 0.5D, 64.0D, 0.5D, water).attribute("WATER_MOVEMENT_EFFICIENCY", 0.7D)
+                .keys(0.4D, 0.15D, 0.7D, 0.05D).pitch(70.0F));
+        s.add(new Scene("dolphin", 0.5D, 64.0D, 0.5D, water).effect("DOLPHINS_GRACE", 0)
+                .keys(0.4D, 0.15D, 0.7D, 0.05D).pitch(70.0F));
+        s.add(new Scene("slow-falling", 0.5D, 80.0D, 0.5D, all(floor(61, "slime_block"), scatter(62, 3, 0.5D,
+                join(SOLIDS, WATER, LAVA)))).effect("SLOW_FALLING", 0));
+        s.add(new Scene("levitation", 0.5D, 64.0D, 0.5D, all(stone, scatter(64, 1, 0.3D, join(WATER, STAIRS)),
+                floor(75, "stone_slab[type={top|bottom}]"))).effect("LEVITATION", 1));
+        s.add(new Scene("weaving", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 2, 0.5D, SLOWING))).effect("WEAVING", 0));
+        s.add(new Scene("leather-boots", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 4, 0.4D, "powder_snow", "powder_snow",
+                "stone"))).boots().keys(0.4D, 0.3D, 0.4D, 0.0D));
+        s.add(new Scene("scaffolding", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 3, 0.5D,
+                "scaffolding[bottom={true|false},distance={0|1|3}]"))).keys(0.4D, 0.4D, 0.3D, 0.0D));
+    }
+}

@@ -86,6 +86,17 @@ final class WorldReader implements WorldBlocks {
                 || ServerBlocks.digging(player, level, s, minSection, x, y, z) >= (onGround() ? AT_ONCE : AT_ONCE / IN_AIR));
     }
 
+    @Override
+    public int block(int x, int y, int z) {
+        Object[] s = sections[chunk(x, z)];
+        return s == NONE ? -1 : ServerBlocks.block(s, minSection, x, y, z);
+    }
+
+    @Override
+    public int handled() {
+        return ServerBlocks.handled(player);
+    }
+
     @SuppressWarnings("deprecation") // the client's own word: that is what its dig went by
     private boolean onGround() {
         return player.isOnGround();

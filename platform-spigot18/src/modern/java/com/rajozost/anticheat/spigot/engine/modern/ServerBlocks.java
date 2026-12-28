@@ -13,6 +13,8 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Queue;
 
+import static com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader.type;
+
 /**
  * Reads blocks out of a modern server's own chunks as states of {@link #TABLE}, without the {@code BlockData} that the
  * Bukkit API allocates for each. The vanilla classes are reached through method handles that are looked up once: Paper
@@ -63,6 +65,10 @@ final class ServerBlocks {
             .asType(MethodType.methodType(Object.class, Object.class));
     private static final MethodHandle GET_QUEUED = field("net.minecraft.network.Connection", "pendingActions")
             .asType(MethodType.methodType(Queue.class, Object.class));
+    /** The last of a player's digs and clicks that was handled since the last BLOCK_CHANGED_ACK, or -1. */
+    private static final MethodHandle GET_HANDLED = field(
+            "net.minecraft.server.network.ServerGamePacketListenerImpl", "ackBlockChangesUpTo")
+            .asType(MethodType.methodType(int.class, Object.class));
     private static final MethodHandle NEW_POSITION = position();
     private static final MethodHandle GET_PROGRESS = find(
             "net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase", "getDestroyProgress", "float",
@@ -72,6 +78,8 @@ final class ServerBlocks {
 
     /** What each of the server's block state ids is in {@link #TABLE}. */
     private static final short[] STATES;
+    /** Which block each of the ids is a state of, counted from 0. */
+    private static final short[] BLOCKS;
     /** What breaking each of the table's states leaves: its water. */
     private static final short[] REMAINS;
     static final BlockTable TABLE;
@@ -80,6 +88,7 @@ final class ServerBlocks {
         BlockTable.Builder builder = new BlockTable.Builder();
         STATES = ServerBlockReader.read(builder);
         TABLE = builder.build();
+        BLOCKS = ServerBlockReader.blocks(STATES.length);
         REMAINS = new short[TABLE.size()];
         int water = STATES[ServerBlockReader.waterSource()];
         for (int i = 0; i < REMAINS.length; i++) {
@@ -118,16 +127,29 @@ final class ServerBlocks {
      * world's lowest section. 0 above and below the world.
      */
     static int state(Object[] sections, int minSection, int x, int y, int z) {
+        return state(id(sections, minSection, x, y, z));
+    }
+
+    /** As {@link #state(Object[], int, int, int, int)}, the {@link #block} there. */
+    static int block(Object[] sections, int minSection, int x, int y, int z) {
+        return block(id(sections, minSection, x, y, z));
+    }
+
+    private static int id(Object[] sections, int minSection, int x, int y, int z) {
         int i = (y >> 4) - minSection;
         if (i < 0 || i >= sections.length) {
             return 0;
         }
         try {
-            return state((int) GET_ID.invokeExact(
-                    (Object) GET_STATE.invokeExact(sections[i], x & 15, y & 15, z & 15)));
+            return (int) GET_ID.invokeExact((Object) GET_STATE.invokeExact(sections[i], x & 15, y & 15, z & 15));
         } catch (Throwable e) {
             throw failed(e);
         }
+    }
+
+    /** Which block a block state id is a state of. */
+    static int block(int serverId) {
+        return BLOCKS[serverId];
     }
 
     /** The table's state for a block state id of the server's protocol (as its packets carry them). */
@@ -172,6 +194,16 @@ final class ServerBlocks {
             Object state = (Object) GET_STATE.invokeExact(sections[i], x & 15, y & 15, z & 15);
             return (float) GET_PROGRESS.invokeExact(state, (Object) GET_PLAYER.invokeExact((Object) player), level,
                     (Object) NEW_POSITION.invokeExact(x, y, z));
+        } catch (Throwable e) {
+            throw failed(e);
+        }
+    }
+
+    /** {@code ClientBlocks.World.handled}. Main thread, or a drain lane. */
+    static int handled(Player player) {
+        try {
+            Object listener = (Object) GET_LISTENER.invokeExact((Object) GET_PLAYER.invokeExact((Object) player));
+            return listener == null ? -1 : (int) GET_HANDLED.invokeExact(listener);
         } catch (Throwable e) {
             throw failed(e);
         }
@@ -236,24 +268,6 @@ final class ServerBlocks {
                     .asType(MethodType.methodType(Object.class, int.class, int.class, int.class));
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("this server has no BlockPos(int, int, int)", e);
-        }
-    }
-
-    static Class<?> type(String name) {
-        switch (name) {
-            case "int":
-                return int.class;
-            case "float":
-                return float.class;
-            case "boolean":
-                return boolean.class;
-            default:
-                break;
-        }
-        try {
-            return Class.forName(name);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalStateException("this server has no " + name, e);
         }
     }
 
