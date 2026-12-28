@@ -290,6 +290,11 @@ final class RealClient {
         call("setDeltaMovement", x, y, z);
     }
 
+    /** Out of the cobweb it was in. */
+    void unstick() throws ReflectiveOperationException {
+        Reach.set(player, "stuckSpeedMultiplier", vector(new double[3]));
+    }
+
     /** The server's {@code ClientboundPlayerPositionPacket}, its relative axes as the protocol's bits. */
     void teleport(int id, double[] to, double[] motion, float yaw, float pitch, int relative)
             throws ReflectiveOperationException {

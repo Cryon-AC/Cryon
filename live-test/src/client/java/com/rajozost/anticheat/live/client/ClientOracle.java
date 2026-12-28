@@ -19,7 +19,7 @@ public final class ClientOracle {
     static final String EXAMPLE = "EXAMPLE ";
     /** A scene against PredictionA. */
     static final String JUDGED = "JUDGED ";
-    /** A model made wrong on purpose passed. */
+    /** A model made wrong on purpose, or a cheat, passed. */
     static final String MISSED = "MISSED ";
 
     private ClientOracle() {
@@ -60,6 +60,9 @@ public final class ClientOracle {
         }
         if (only.isEmpty()) {
             wrongModels(client, out);
+            for (Cheats cheat : Cheats.values()) {
+                out.println((cheat.caught(client, Scenes.all()) ? "caught " : MISSED) + cheat.text);
+            }
         }
         out.println("unanswered " + client.unanswered);
     }

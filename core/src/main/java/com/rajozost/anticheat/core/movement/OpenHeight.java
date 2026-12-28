@@ -379,7 +379,7 @@ final class OpenHeight {
                     if (!BlockEffects.one(state)) {
                         return true;
                     }
-                    if (BlockEffects.climbable(w, state)) {
+                    if (BlockEffects.climbable(w, state) && !BlockEffects.liquid(w, state)) {
                         ladderNear = true;
                     } else if (BlockEffects.moves(w, state) && !BlockEffects.bounces(w, state)) {
                         return true;

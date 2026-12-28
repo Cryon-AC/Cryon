@@ -45,7 +45,7 @@ final class MoveReach {
             } else {
                 dy = outside(y, start.y, p.y, toY);
                 if ((faces & WallProbe.FACE_FEET) != 0) {
-                    dy = Math.min(dy, outside(y, start.y, p.y, start.y + PlayerPhysics.STEP_HEIGHT));
+                    dy = Math.min(dy, outside(y, start.y, p.y, start.y + (double) start.own.stepHeight));
                 }
             }
         }

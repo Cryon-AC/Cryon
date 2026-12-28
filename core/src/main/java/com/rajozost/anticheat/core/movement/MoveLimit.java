@@ -54,7 +54,7 @@ final class MoveLimit {
             return false;
         }
         double ox = openSides ? aimX - p.x - dx : outside(aimX - p.x, dx, 0.0D);
-        double oy = outside(aimY - p.y, dy, PlayerPhysics.STEP_HEIGHT);
+        double oy = outside(aimY - p.y, dy, (double) p.own.stepHeight);
         double oz = openSides ? aimZ - p.z - dz : outside(aimZ - p.z, dz, 0.0D);
         if (ox * ox + oy * oy + oz * oz <= aimReach * aimReach) {
             return false;
