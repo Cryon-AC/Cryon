@@ -32,7 +32,7 @@ final class SentMove {
     double backZ;
     long acked;
     long nanos;
-    /** With {@link #AFTER_OMITTED}: the transaction answered, and the time, at the last position sent before it. */
+    /** The transaction answered, and the time, at the last position sent before it. */
     long sentAcked;
     long sentNanos;
     int flags;

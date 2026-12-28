@@ -30,6 +30,7 @@ final class StaffCommands {
         REPLAYS("replays [player | keep <nr>]", "List or keep automatic replays."),
         VIEW("view <nr> | view trace <nr>", "Create a replay or trace viewer."),
         TEST("test [on | off | list [player] | zip | clear]", "Manage test replay capture and files."),
+        RECORD("record [on | off]", "Record every player all the time, under pseudonyms."),
         LASTHIT("lasthit [add <player> | remove <player> | clear]",
                 "Choose who is tested with the last-hit trap at the next guard kill."),
         PROBE("probe <player> autofish [variant] | lasthit | velocity",
@@ -134,6 +135,7 @@ final class StaffCommands {
             case PRESET: options = Collections.singletonList(ClaudeConfig.NAME); break;
             case BANWAVE: options = Arrays.asList("run", "cancel", "add", "clear", "on", "off"); break;
             case MARGINS: options = Collections.singletonList("reset"); break;
+            case RECORD: options = Arrays.asList("on", "off"); break;
             case UPLOAD: options = Collections.singletonList("now"); break;
             case PERF: options = Arrays.asList("reset", "detail"); break;
             case TEST: options = Arrays.asList("on", "off", "list", "zip", "clear"); break;

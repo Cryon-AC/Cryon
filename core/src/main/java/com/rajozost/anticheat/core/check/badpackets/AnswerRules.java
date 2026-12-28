@@ -105,7 +105,7 @@ final class AnswerRules {
      */
     private void judgeOvertaken(PlayerContext player, LatencyTracker latency) {
         long oldest = latency.oldestPendingSequence();
-        if (oldest < 0 || oldest > latency.keepAlives().lastSequence()) {
+        if (oldest < 0 || oldest > latency.keepAlives().newestSequence()) {
             overtakenSeq = -1;
             return;
         }

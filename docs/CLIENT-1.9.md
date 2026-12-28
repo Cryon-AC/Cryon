@@ -1111,7 +1111,7 @@ Rules:
   fight with a mob is a fight for every check above, as on 1.8.9.
 - PingSpoofA for 1.19.4+: a keep-alive answered after a later transaction counts only when a flying packet came between
   the first transaction answer that overtook it and its own answer; without one it may be a frozen window's deferral.
-- PingSpoofG: an overtake that closed without the skipped-frame proof counts for a client that skips idle ticks only
+- PingSpoofG: an overtake that closed without the proof of a held answer counts for a client that skips idle ticks only
   when a tick came within 100 ms of it (the client was ticking, not standing still).
 - KnockbackDelay A-C and E judge as for 1.8.9; a hold while the client stands still has no smooth ticks and counts for E
   on its knockbacks and its other answer pairs alike. D: a window counts (reference or knockback) only when each tick
