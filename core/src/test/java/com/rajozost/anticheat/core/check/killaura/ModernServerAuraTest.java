@@ -88,7 +88,7 @@ class ModernServerAuraTest {
         }
     }
 
-    /** 1.21.11: every tick is seen, so a clicker is caught as on 1.8 (the bounded one within 2 minutes on most seeds). */
+    /** 1.21.11: every tick is seen, so a clicker is caught as on 1.8 (the bounded one within 5 minutes on most seeds). */
     @Test
     void clickersAreConfirmed() {
         for (double[] delay : new double[][]{{50, 50}, {70, 130}, {63, 70}}) {
@@ -98,6 +98,7 @@ class ModernServerAuraTest {
                 Profile p = new Profile().named(delay[0] + "-" + delay[1] + " ms");
                 p.clickMinMs = delay[0];
                 p.clickMaxMs = delay[1];
+                p.durationMs = 300_000;
                 Run r = run(p, Protocols.V1_21_11, seed);
                 failed.append(' ').append(r.failed);
                 for (CheckType t : r.confirmed.keySet()) {

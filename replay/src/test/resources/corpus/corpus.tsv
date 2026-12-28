@@ -100,7 +100,7 @@ blink-slinky-out-0.5s.actrace	cheat	BlinkD	Slinky Blink, Direction Out, Maximum 
 blink-slinky-out-0.25s-disable-attack.actrace	cheat	BlinkD	Slinky Blink, Direction Out, Maximum duration 0.25 s, Disable on attack (2026-10-26); 13 holds of 200-261 ms, most 246-261 ms; floor 8 ms
 blink-slinky-both-0.5s.actrace	cheat	BlinkD	Slinky Blink, Direction Both, Maximum duration 0.5 s (2026-10-26), walking; 14 holds of 496-523 ms; floor 9-12 ms; server packets held too
 autoclicker-drip-009.actrace	cheat	AutoClickerD	Drip Lite autoclicker (2026-10-21, trace 009 of 11, mode not noted), ~19 clicks/s in the air; 99 of 100 click gaps exactly 1 tick; AutoClickerA/B never fail
-autoclicker-vape-normal-001.actrace	cheat	AutoClickerD	Vape v4 autoclicker, Normal randomisation (2026-10-21, trace 001), ~19 clicks/s; 98 of 100 gaps 1 tick; too few 2-tick gaps for AutoClickerB
+autoclicker-vape-normal-001.actrace	cheat	AutoClickerD	Vape v4 autoclicker, Normal randomisation (2026-10-21, trace 001), ~19 clicks/s; 98 of 100 gaps 1 tick
 autoclicker-drip-005.actrace	cheat	AutoClickerD	Drip Lite autoclicker (2026-10-21, trace 005 of 11, mode not noted), ~19 clicks/s, 47 attacks; 98 of 100 gaps 1 tick; AutoClickerA/B never fail
 legit-charli-walking-downlink-holds.actrace	legit	-	Charli walking alone, no hits or knockback (2026-11-17); RTT ~20 ms with ~150-400 ms downlink holds about once a second for 4 s, ticks smooth (bad wifi): failed BacktrackB live and offline before BacktrackB judged combat only
 legit-alfa-standing-downlink-lag.actrace	legit	-	alfa standing, no hits (2026-11-17); downlink held 0.8-4.8 s with ticks smooth: flagged Backtrack live

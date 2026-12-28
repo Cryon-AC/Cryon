@@ -12,7 +12,8 @@ config or a violation history that still names one is read without an error. How
 | AimI | hits on one spot of a moving target | AimM, KillAuraD, G |
 | AimK, AimL | whole mouse steps added once per tick (GCD fix, smoothing) | AimH, M |
 | AimG, AimN | a mouse step of its own in fights; even acceleration | AimH, M, P, KillAuraD (requires more testing) |
-| AutoClickerF | tight click windows over all sessions | AutoClickerA-E, G-J |
+| AutoClickerB (2026-12-28) | slow click gaps that never come in pairs | AutoClickerE, H and I. Two fingers in turns (butterfly clicking) have the same gaps, and failed it at 13+ clicks a second (`autoclicker.md`). The clicker recordings it caught fail E too |
+| AutoClickerF | tight click windows over all sessions | AutoClickerA, C-E, G-J |
 | BacktrackG (2026-12-27) | a step of the fastest answers in 3 fights | BacktrackI, which sees holds a fifth as long, from a few more fights. Settings of BacktrackG in `config.yml` are removed at startup and not moved to BacktrackI |
 | BlinkA, BlinkC | long uplink stalls (log only); holds of one length over 1 s | BlinkB, D, E, F |
 | FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerD, I) and the late answers to knockbacks (KnockbackDelayE) |

@@ -1,0 +1,118 @@
+package com.rajozost.anticheat.core.check.autoclicker;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.sim.TwoFingers;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.function.ToDoubleFunction;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Butterfly clicking with two steady fingers passes, and programs as fast as they are do not. */
+class TwoFingersTest {
+
+    private static final int SESSIONS = 40;
+    private static final double SESSION_MS = 180_000.0D;
+
+    /** Sessions with a confirmed flag, per rule. */
+    private static Map<CheckType, Integer> confirmed(int sessions, ToDoubleFunction<Random> delay, TwoFingers hand) {
+        Map<CheckType, Integer> all = new EnumMap<>(CheckType.class);
+        for (int k = 0; k < sessions; k++) {
+            Random r = new Random(k * 7_919L + 17);
+            List<Double> presses = hand != null ? hand.session(r, SESSION_MS) : new ArrayList<>();
+            for (double t = 1_000.0D; hand == null && t < SESSION_MS; t += delay.applyAsDouble(r)) {
+                presses.add(t);
+            }
+            PlayerContext player = new PlayerContext(new UUID(1L, k), "p");
+            AutoClickerChecks checks = new AutoClickerChecks(CheckConfig::defaults, v -> { });
+            player.addTickListener(checks);
+            int next = 0;
+            for (long tick = 1; tick * 50 <= SESSION_MS; tick++) {
+                long nanos = tick * 50_000_000L;
+                for (; next < presses.size() && presses.get(next) < tick * 50; next++) {
+                    player.clientSwing(nanos);
+                }
+                player.clientFlying(nanos, false, 0, 0, 0, false, 0, 0, true);
+            }
+            for (CheckType rule : CheckType.values()) {
+                if (rule.family().equals("AutoClicker") && checks.violations(rule) > 0) {
+                    all.merge(rule, 1, Integer::sum);
+                }
+            }
+        }
+        return all;
+    }
+
+    /** Before {@link GapSpread} four of five sessions at 16 clicks a second had a confirmed flag. */
+    @Test
+    void twoFingersInTurnsPass() {
+        Map<String, Map<CheckType, Integer>> flagged = new TreeMap<>();
+        for (double cps = 11.0D; cps <= 17.0D; cps++) {
+            for (double turn : new double[]{0.5D, 0.35D, 0.2D}) {
+                TwoFingers hand = new TwoFingers();
+                hand.cps = cps;
+                hand.turn = turn;
+                Map<CheckType, Integer> found = confirmed(SESSIONS, null, hand);
+                if (!found.isEmpty()) {
+                    flagged.put(cps + " CPS, turn " + turn, found);
+                }
+            }
+        }
+        // 40 hours of clicking, by a hand steadier than any recorded one: one session of 12 CPS in uneven turns.
+        assertTrue(flagged.size() <= 1 && flagged.values().stream().flatMap(m -> m.values().stream())
+                .mapToInt(n -> n).sum() <= 1, flagged.toString());
+    }
+
+    @Test
+    void randomDelaysAreCaught() {
+        int[][] bounds = {{50, 100}, {60, 90}, {62, 83}, {65, 80}, {70, 130}, {83, 125}, {60, 150}};
+        for (int[] b : bounds) {
+            Map<CheckType, Integer> found = confirmed(10, r -> b[0] + r.nextDouble() * (b[1] - b[0]), null);
+            assertTrue(found.values().stream().mapToInt(n -> n).max().orElse(0) >= 9, b[0] + "-" + b[1] + " ms " + found);
+        }
+    }
+
+    /** What two gaps in a row vary by more than one, and what eight do, with gaps of 1 and 2 ticks as they fall. */
+    @Test
+    void spreadTellsDrawnFromScheduled() {
+        Random r = new Random(1);
+        GapSpread drawn = new GapSpread();
+        GapSpread schedule = new GapSpread();
+        for (int k = 0, at = 0; k < 200; k++) {
+            drawn.add(r.nextDouble() < 0.6D ? 1 : 2);
+            int next = (int) ((k + 1) * 1.4D);
+            schedule.add(next - at);
+            at = next;
+        }
+        assertTrue(drawn.drawn(200));
+        assertTrue(drawn.drawnWide(200));
+        assertTrue(drawn.slowInPairs(150));
+        assertFalse(drawn.scheduled(200));
+        assertFalse(schedule.drawn(200));
+        assertFalse(schedule.slowInPairs(150));
+        assertTrue(schedule.scheduled(200));
+    }
+
+    @Test
+    void onlyOnesGoesOnOverAPause() {
+        GapSpread spread = new GapSpread();
+        for (int k = 0; k < 24; k++) {
+            spread.add(k == 12 ? 9 : 1);
+        }
+        assertTrue(spread.onlyOnes(20));
+        assertFalse(spread.onlyOnes(24), "more than there were");
+        spread.add(2);
+        spread.add(1);
+        assertFalse(spread.onlyOnes(20));
+    }
+}

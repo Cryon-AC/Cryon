@@ -6,7 +6,8 @@ import com.rajozost.anticheat.core.check.SubCheck;
 
 /**
  * AutoClickerJ: a fast delay with a bounded drop, seen in the last 200 intervals as a shelf (a gap about as common as the
- * one a tick shorter) and a cliff (none above it). O(1) per interval, O(21) per judgement, no allocation.
+ * one a tick shorter) and a cliff (none above it), of delays drawn one by one ({@link GapSpread}): two fingers in uneven
+ * turns make a shelf too. O(1) per interval, O(21) per judgement and O(200) for one with a shelf, no allocation.
  */
 final class ShelfRule {
 
@@ -26,6 +27,7 @@ final class ShelfRule {
     private static final int LONG_RUN = 25;
 
     private final SubCheck rule;
+    private final GapSpread spread;
     final JudgedRun run;
     final IntervalWindow window = new IntervalWindow(INTERVALS);
     /** Of each interval in the window whether it was the clicker's own ({@link ClickInterval#read}), and those of each length. */
@@ -37,8 +39,9 @@ final class ShelfRule {
      */
     private long unknownAt = -INTERVALS;
 
-    ShelfRule(SubCheck rule) {
+    ShelfRule(SubCheck rule, GapSpread spread) {
         this.rule = rule;
+        this.spread = spread;
         this.run = new JudgedRun(rule, LONG_RUN);
     }
 
@@ -61,7 +64,7 @@ final class ShelfRule {
             return;
         }
         int shelf = shelfTick(window.histogram);
-        run.add(shelf > 0, window.oneFight());
+        run.add(shelf > 0 && spread.drawnWide(INTERVALS), window.oneFight());
         CheckSettings s = rule.settings();
         if (run.fails(s.margin)) {
             rule.failWeighted(player, 1.0D, run.length - s.margin + 1, String.format(

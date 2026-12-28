@@ -342,9 +342,9 @@ class ModernAuraTest {
     @Test
     void clicksOfSpansWithSkippedTicksAreNoIntervals() {
         assertEquals(0, heldBursts(false));
-        assertEquals(60L, clicker.clicks());
-        assertEquals(60L, clicker.unsureSpans(), "every span of the bursts");
-        assertEquals(59L, clicker.unknownIntervals());
+        assertEquals(90L, clicker.clicks());
+        assertEquals(90L, clicker.unsureSpans(), "every span of the bursts");
+        assertEquals(89L, clicker.unknownIntervals());
     }
 
     @Test
@@ -353,10 +353,10 @@ class ModernAuraTest {
         assertEquals(0L, clicker.unsureSpans());
     }
 
-    /** Four bursts of 15 ticks with a click each, after two ticks without (sent, or skipped); AutoClickerI fails. */
+    /** Six bursts of 15 ticks with a click each, after two ticks without (sent, or skipped); AutoClickerI fails. */
     private int heldBursts(boolean sent) {
         start(340);
-        for (int round = 0; round < 4; round++) {
+        for (int round = 0; round < 6; round++) {
             for (int i = 0; i < 2; i++) {
                 if (sent) {
                     tick();
