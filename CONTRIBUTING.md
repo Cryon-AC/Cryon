@@ -55,7 +55,8 @@ JDK 17 is required (everything compiles to Java 8 bytecode). The build runs all 
 1. Add a constant to `core/.../check/CheckType.java`: texts, default settings and what it may do (`Rule`).
 2. Implement it in `core/.../check/<family>/<Family>Checks.java` using `SubCheck` (`pass`/`fail`/`failWeighted`, no
    own buffer code). Tests in `core/src/test/java/.../check/<family>/`.
-3. Register it in `CheckRegistry.attach(Session)` with `session.register(...)`.
+3. Register it in `CheckSet` (`native18` for 1.8 and 1.7 clients, `via` for 1.9+ ones) with `host.add(...)`, and for
+   modern servers in `CheckRegistry.attachModern`. The load test runs the same `CheckSet`.
 4. New family: add it to one `Check` (`docs/CHECKS.md`) and a tile to `menu/Category.CATEGORIES`. `config.yml` ships no
    check values.
 5. Document it in `docs/checks/<family>.md` (including known false positives and which legit traces were run) and

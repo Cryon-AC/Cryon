@@ -41,7 +41,7 @@ a primitive hash map, so the test world does not allocate on lookups.
 
 A full server, offline: 200 simulated players, each a corpus trace (in its own shuffled order, the next trace joins on
 the slot when one ends) replayed side by side one server tick (50 ms) at a time through every check
-`CheckRegistry.attach` registers for a 1.8 client, plus the main-thread drains `WallService` runs once per server tick
+`CheckSet` registers for a 1.8 client in the plugin, plus the main-thread drains `WallService` runs once per server tick
 (motion checks, PhaseA, PredictionA, WallA, InteractA) against the trace's blocks. On top of its own trace every player
 sees N other simulated players walking around it (spawn, then one relative move per server tick each), so the per-entity
 tracking (`TrackedPlayer`) costs what it costs on a crowded server. Runs as its own CI step after the jar is uploaded
@@ -52,7 +52,7 @@ SERVER_LOAD=1 ./gradlew :replay:test --tests '*ServerLoadTest*' [-Dload.players=
 ```
 
 The first load runs once more with 30 % 1.9-1.21 clients (`-Dload.modern` for one share only): the packet fuzzer's
-vanilla clients, one per release, through the checks `attach` gives a ViaVersion client, with CPU and allocation split
+vanilla clients, one per release, through the checks `CheckSet` gives a ViaVersion client, with CPU and allocation split
 per client group. They are played by a class loader of their own: the fuzzer's world class in the same `PlayerPhysics`
 made the measured checks' block reads megamorphic and PredictionA 28 % dearer, which no server sees.
 
