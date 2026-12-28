@@ -85,7 +85,10 @@ class ParallelDrainTest {
             // 40 items of a microsecond: waking a worker would take longer than the run.
             for (int run = 0; run < 200; run++) {
                 pool.run((lane, i) -> {
-                    spin(1_000L);
+                    // No yield: on a busy machine that gives the core away, and the item is not a short one.
+                    long until = System.nanoTime() + 1_000L;
+                    while (System.nanoTime() < until) {
+                    }
                     if (lane != 0) {
                         helped.incrementAndGet();
                     }

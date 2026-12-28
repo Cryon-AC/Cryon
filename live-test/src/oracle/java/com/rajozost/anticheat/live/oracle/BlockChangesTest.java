@@ -71,13 +71,17 @@ class BlockChangesTest {
     private static final int OWN = 256;
     /** Columns the client loses and gets again, also its own, after which a teleport puts it above the blocks. */
     private static final int COLUMNS = 512;
+    /** What is placed reaches past the two cells the server answers a click for, and {@code Unanswered} sends the rest. */
+    private static final int FAR = 1024;
     private static final String[] NAMES = {"dig", "place", "click", "refuse", "others", "late", "jitter", "mass", "own",
-            "columns"};
+            "columns", "far"};
     private static final int[] SETS = {DIG, PLACE, OTHERS, DIG | REFUSE, PLACE | REFUSE, DIG | LATE, DIG | PLACE,
             CLICK | REFUSE, DIG | PLACE | CLICK | REFUSE | OTHERS | LATE | JITTER};
     private static final int[] MASS_SETS = {MASS, MASS | JITTER,
             DIG | PLACE | CLICK | REFUSE | OTHERS | LATE | JITTER | MASS, COLUMNS, COLUMNS | OTHERS | JITTER,
             COLUMNS | DIG | PLACE | CLICK | REFUSE | OTHERS | LATE | JITTER | MASS};
+    private static final int[] FAR_SETS = {FAR | PLACE, FAR | PLACE | REFUSE, FAR | PLACE | CLICK | REFUSE | JITTER,
+            FAR | PLACE | REFUSE | OTHERS | LATE | JITTER};
     private static final long TICK = VanillaClientTest.TICK;
     private static final int TICKS = VanillaClientTest.TICKS;
     private static final int SELF = VanillaClientTest.SELF;
@@ -87,6 +91,8 @@ class BlockChangesTest {
     private static final int BEDROCK = 7;
     /** Items placed: the plain blocks builders use most, then shapes PredictionA follows less. */
     private static final int[] ITEMS = {1, 1, 1, 24, 35, 20, 79, 165, 30, 44, 85, 53, 65, 88, 96, 102, 171, 78};
+    /** Doors, tall plants, beds (which a client leaves to the server) and snow layers. */
+    private static final int[] FAR_ITEMS = {324, 324, 330, 427, 431, 175, 355, 78, 1};
     private static final int[] KINDS = {0, 0, 1 << 4, 24 << 4, 44 << 4, 85 << 4, 30 << 4, 65 << 4 | 2, 53 << 4 | 1, 9 << 4};
     private static final List<Tally> RESULTS = Collections.synchronizedList(new ArrayList<>());
 
@@ -144,7 +150,8 @@ class BlockChangesTest {
         "slime mass+own | 217",
         "slime dig+place+click+refuse+others+late+jitter+mass+own | 128 229",
         "ladders dig+place+click+refuse+others+late+jitter+mass+own+columns | 705",
-        "fences-panes-walls dig+place+click+refuse+others+late+jitter+mass+own+columns | 502 701"
+        "fences-panes-walls dig+place+click+refuse+others+late+jitter+mass+own+columns | 502 701",
+        "shapes place+refuse+own+far | 14"
     };
 
     @TestFactory
@@ -155,7 +162,7 @@ class BlockChangesTest {
     /** The same with each player's own blocks: never a wrong one, and PredictionA still flags nothing. */
     @TestFactory
     Stream<DynamicTest> ownBlocksAreTheClients() {
-        return runs(IntStream.concat(IntStream.of(SETS), IntStream.of(MASS_SETS)).map(e -> e | OWN).toArray());
+        return runs(Stream.of(SETS, MASS_SETS, FAR_SETS).flatMapToInt(IntStream::of).map(e -> e | OWN).toArray());
     }
 
     private static Stream<DynamicTest> runs(int[] sets) {
@@ -483,7 +490,8 @@ class BlockChangesTest {
             } else if ((events & DIG) != 0 && r.nextInt(6) == 0) {
                 startDig();
             } else if ((events & PLACE) != 0 && r.nextInt(6) == 0) {
-                click(ITEMS[r.nextInt(ITEMS.length)]);
+                int[] items = (events & FAR) != 0 ? FAR_ITEMS : ITEMS;
+                click(items[r.nextInt(items.length)]);
             } else if ((events & CLICK) != 0 && r.nextInt(6) == 0) {
                 click(0);
             }
@@ -848,9 +856,9 @@ class BlockChangesTest {
             float cy = r.nextInt(16) / 16.0F;
             float cz = r.nextInt(16) / 16.0F;
             int next = Block.getId(world.getType(p.shift(side)).getBlock());
-            if (item == 78 && next != 0 && (next < 8 || next > 11) && next != 78) {
+            if (item == 78 && (events & FAR) == 0 && next != 0 && (next < 8 || next > 11) && next != 78) {
                 // ItemSnow goes on to the cell behind a block that is no room for it. The server sends that one to nobody,
-                // so a refused layer stays there for good.
+                // so a refused layer stays there for good without FAR.
                 return;
             }
             if (item == 0) {
@@ -937,7 +945,7 @@ class BlockChangesTest {
                 }
             } else {
                 Map<BlockPosition, Integer> before = new HashMap<>();
-                BlockPosition[] cells = {p.down(), p, p.up(), next, next.up(), next.down()};
+                BlockPosition[] cells = {p.down(), p, p.up(), next, next.up(), next.down(), next.shift(side)};
                 for (BlockPosition c : cells) {
                     before.put(c, state(server, c));
                 }
@@ -992,6 +1000,7 @@ class BlockChangesTest {
             int was = before.get(placed);
             boolean airLike = ClickEffects.airLike(was >>> 4);
             if (cancel) {
+                before.forEach((p, s) -> server.set(p.getX(), p.getY(), p.getZ(), s >>> 4, s & 15));
                 server.set(placed.getX(), placed.getY(), placed.getZ(), was >>> 4, was & 15);
                 tally.refused++;
                 view.mark(placed, by == SELF && sync.placing(placed.getX(), placed.getY(), placed.getZ()) ? SELF : 0, n,
@@ -1042,9 +1051,13 @@ class BlockChangesTest {
         }
 
         private void serverTick(long n) {
+            long n0 = n;
             // The scheduler (Pinger, then the drains) runs before the packets that arrived since the last tick.
             short id = nextId--;
             truth.drain(serverTick - 1);
+            if ((events & FAR) != 0) {
+                truth.player.answer(n, (x, y, z, s) -> send(n0, new BlockPosition(x, y, z)));
+            }
             ctx.serverTransaction(n, 0, id, false);
             truth.player.tickBegins(serverTick, ctx.latency().sentSequence());
             written.add(() -> out.add(m -> ctx.clientTransaction(m, 0, id, true)));

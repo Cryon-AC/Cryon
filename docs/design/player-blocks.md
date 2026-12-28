@@ -14,6 +14,7 @@ else.
 | `OwnClicks` | What a dig, a click or a placed item leaves of a block. |
 | `SentSections`, `LostSections` | Whole sections sent, noted once each and not per block (a cell gets its own history only from its own packet or action); and those the server changed so much after that it no longer knows what it sent. |
 | `SentColumns` | Which chunk columns the client has: a column it has yet to be sent, or that was taken from it, is air to it. |
+| `Unanswered` | Blocks a click may have changed that the server's answer leaves out: sent once it has handled the click. |
 | `WaitingClicks` | Block clicks until the flying packet that says where the client looked. |
 
 ## Rules
@@ -32,6 +33,9 @@ else.
   Its first load shows it was not: not known until that is answered.
 - A block click is played with the item its packet names. The server answers a click for two blocks only, so a guess at
   any item would leave the ones around them unknown.
+- Where a click may reach further (the top of a door or a tall plant, a snow layer behind the next block), `Unanswered`
+  has the server send that block too, two ticks later, if the client may still hold another. That also takes a refused
+  door's top off the client's screen.
 - A reader may keep a block for the other ticks with the same answer only if `timed()` says it is the same in them.
 - `state` is what the movement engine reads (data only where it shapes the collision); `exact` is the one block with its
   data, for the ray traces, or not known.
@@ -40,7 +44,7 @@ else.
 ## Order in a server tick
 
 1. `WorldBlocks.harvest(T - 1)`: before anything changes in tick `T`, so it holds what tick `T - 1` sent.
-2. `PlayerBlocks.drain()`, then the checks read, then `settle` and `near`.
+2. `PlayerBlocks.drain()`, then the checks read, then `answer`, `settle` and `near`.
 3. The tick's transaction is written, then `tickBegins(T, its sequence)` on the network thread.
 
 A player whose packets are written late reads the shared copy as it was at its own last finished tick.

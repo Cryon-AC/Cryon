@@ -189,16 +189,12 @@ class PlayerBlocksTest {
     }
 
     @Test
-    void aBedOrABucketMayChangeTheBlocksAround() {
-        server.set(X, Y - 1, Z, STONE);
+    void aBucketMayChangeTheBlock() {
         join();
-        player.clicked(X, Y - 1, Z, 1, 1.0F, 355, 0, false, 0, 100);
-        player.touched(X, Y + 3, Z, 0, 100);
+        player.touched(X, Y, Z, 0, 100);
         next();
-        for (int[] at : new int[][] {{X, Y, Z}, {X - 1, Y, Z}, {X + 1, Y, Z}, {X, Y, Z - 1}, {X, Y, Z + 1}, {X, Y + 3, Z}}) {
-            assertEquals(BlockStates.UNKNOWN, player.state(at[0], at[1], at[2], 0, 100));
-        }
-        assertEquals(0, player.state(X + 1, Y, Z + 1, 0, 100));
+        assertEquals(BlockStates.UNKNOWN, at(0, 100));
+        assertEquals(0, player.state(X + 1, Y, Z, 0, 100));
     }
 
     @Test
@@ -210,6 +206,78 @@ class PlayerBlocksTest {
         for (int[] at : new int[][] {{X - 1, Y, Z}, {X + 1, Y, Z}, {X, Y, Z - 1}, {X, Y, Z + 1}, {X, Y + 1, Z}}) {
             assertEquals(0, player.state(at[0], at[1], at[2], 0, 100));
         }
+    }
+
+    @Test
+    void aBedIsLeftToTheServer() {
+        server.set(X, Y - 1, Z, STONE);
+        join();
+        player.clicked(X, Y - 1, Z, 1, 1.0F, 355, 0, false, 0, 100);
+        next();
+        for (int[] at : new int[][] {{X, Y, Z}, {X - 1, Y, Z}, {X + 1, Y, Z}, {X, Y, Z - 1}, {X, Y, Z + 1}}) {
+            assertEquals(0, player.state(at[0], at[1], at[2], 0, 100));
+        }
+    }
+
+    @Test
+    void theTopOfARefusedDoorIsAnswered() {
+        clickOnFloor(324);
+        // Looking south: facing west in its data; nothing beside it, so the hinge is on the left.
+        assertEquals(either(0, 64 << 4 | 1), at(0, 100));
+        assertEquals(either(0, 64 << 4 | 8), player.state(X, Y + 1, Z, 0, 100));
+        send(0);
+        assertEquals("", answers(), "the server may not have handled the click");
+        next();
+        next();
+        assertEquals(X + "," + (Y + 1) + "," + Z + "=0 ", answers());
+        player.packet(-900);
+        player.sent(X, Y + 1, Z, 0, tick);
+        next();
+        next();
+        assertEquals(0, player.state(X, Y + 1, Z, tick - 1, 200));
+        assertEquals("", answers(), "once");
+    }
+
+    @Test
+    void aTallPlantThatStandsNeedsNoAnswer() {
+        clickOnFloor(175);
+        assertEquals(either(0, 175 << 4), at(0, 100));
+        send(175 << 4);
+        server.set(X, Y + 1, Z, 175 << 4 | 8);
+        player.sent(X, Y + 1, Z, 175 << 4 | 8, tick);
+        for (int i = 0; i < 4; i++) {
+            next();
+            assertEquals("", answers());
+        }
+    }
+
+    @Test
+    void aBlockOnlyThisClientWasSentIsNotAnswered() {
+        server.set(X, Y - 1, Z, STONE);
+        join();
+        player.packet(-1000);
+        player.sent(X, Y + 1, Z, 31 << 4 | 1, tick);
+        next();
+        next();
+        player.clicked(X, Y - 1, Z, 1, 1.0F, 324, 0, false, tick, 100);
+        for (int i = 0; i < 30; i++) {
+            next();
+            assertEquals("", answers());
+        }
+    }
+
+    private void clickOnFloor(int item) {
+        server.set(X, Y - 1, Z, STONE);
+        join();
+        player.clicked(X, Y - 1, Z, 1, 1.0F, item, 0, false, 0, 100);
+        next();
+    }
+
+    private String answers() {
+        StringBuilder sent = new StringBuilder();
+        player.answer(300, (x, y, z, state) -> sent.append(x).append(',').append(y).append(',').append(z).append('=')
+                .append(state).append(' '));
+        return sent.toString();
     }
 
     @Test

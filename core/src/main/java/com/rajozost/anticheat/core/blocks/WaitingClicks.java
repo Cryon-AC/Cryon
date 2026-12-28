@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.blocks;
 
 import com.rajozost.anticheat.core.check.wall.ClickEffects;
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
 
 import java.util.Arrays;
@@ -11,21 +12,17 @@ import java.util.Arrays;
  */
 final class WaitingClicks {
 
-    /** The item: its head goes one block along the look. */
-    private static final int BED = 355;
-
     private final PlayerBlocks blocks;
     /** As {@link BlockLog} has them. */
     private long[] clicks = new long[4 * BlockLog.STRIDE];
     private int waiting;
-    /** The client tick of the click, for {@link #solid}. */
+    /** The client tick of the click, for {@link #is}. */
     private long acked;
     private long nanos;
-    private final OwnClicks.Solid solid;
+    private final OwnClicks.Around around = this::is;
 
     WaitingClicks(PlayerBlocks blocks) {
         this.blocks = blocks;
-        solid = (x, y, z) -> blocks.solid(x, y, z, acked, nanos);
     }
 
     void clear() {
@@ -68,9 +65,18 @@ final class WaitingClicks {
         // A snow layer on a full block goes on to the cell behind.
         int reach = item == OwnClicks.SNOW ? 3 : 2;
         for (int i = 0; i < reach; i++) {
-            int placed = OwnClicks.placed(item, data, face, hitY, yaw, x, y, z, solid);
+            int placed = OwnClicks.placed(item, data, face, hitY, yaw, x, y, z, around);
             if (placed != OwnClicks.NOTHING) {
-                place(x, y, z, i == 0 ? OwnClicks.PLACE : OwnClicks.NEXT, face, item, placed);
+                int kind = i == 0 ? OwnClicks.PLACE : i == 1 ? OwnClicks.NEXT : OwnClicks.BEHIND;
+                blocks.own(BlockKeys.key(x, y, z), kind, face, placed, acked, nanos);
+                if (i == 2) {
+                    blocks.unanswered.add(BlockKeys.key(x, y, z));
+                }
+                if (ClickEffects.twoHigh(item) && is(OwnClicks.ROOM, x, y, z) != 0) {
+                    blocks.own(BlockKeys.key(x, y + 1, z), OwnClicks.NEXT, face, OwnClicks.above(placed, x, y, z, around),
+                            acked, nanos);
+                    blocks.unanswered.add(BlockKeys.key(x, y + 1, z));
+                }
             }
             x += face == 4 ? -1 : face == 5 ? 1 : 0;
             y += face == 0 ? -1 : face == 1 ? 1 : 0;
@@ -78,16 +84,23 @@ final class WaitingClicks {
         }
     }
 
-    private void place(int x, int y, int z, int kind, int face, int item, int placed) {
-        blocks.own(BlockKeys.key(x, y, z), kind, face, placed, acked, nanos);
-        if (ClickEffects.twoHigh(item)) {
-            blocks.own(BlockKeys.key(x, y + 1, z), kind, face, BlockStates.UNKNOWN, acked, nanos);
-        }
-        if (item == BED || item < 0) {
-            for (int side = 0; side < 4; side++) {
-                blocks.own(BlockKeys.key(x + (side - 1) % 2, y, z + (side - 2) % 2), OwnClicks.NEXT, face,
-                        BlockStates.UNKNOWN, acked, nanos);
+    /** {@link OwnClicks.Around} in the client tick of the click. */
+    private int is(int what, int x, int y, int z) {
+        StateSet states = blocks.read(x, y, z, acked, nanos);
+        int all = -2;
+        for (int i = 0; i < states.size; i++) {
+            int s = states.states[i];
+            if (s == BlockStates.UNKNOWN) {
+                return -1;
             }
+            int id = s >>> 4;
+            int one = (what == OwnClicks.CUBE ? BlockShapes.normalCube(id)
+                    : what == OwnClicks.ROOM ? ClickEffects.replaceable(id) : id == what) ? 1 : 0;
+            if (all != -2 && all != one) {
+                return -1;
+            }
+            all = one;
         }
+        return all;
     }
 }

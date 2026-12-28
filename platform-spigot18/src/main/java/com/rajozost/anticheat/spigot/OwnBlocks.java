@@ -71,6 +71,13 @@ final class OwnBlocks {
         readNanos = Long.MAX_VALUE;
     }
 
+    /** Main thread, after the drains: sends the blocks the server's answers to clicks leave out. */
+    void answer(OwnPackets packets, long now) {
+        if (used && copy != null) {
+            blocks.answer(now, packets);
+        }
+    }
+
     /** Whether the last {@link #drain} had all there is to know for this client tick. */
     boolean noted(long answered, long tickNanos) {
         return copy == null || blocks.noted(answered, tickNanos);

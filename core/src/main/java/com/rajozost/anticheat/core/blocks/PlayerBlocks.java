@@ -61,11 +61,11 @@ public final class PlayerBlocks {
     private boolean timed;
     private final StateSet states = new StateSet();
     private final StateSet scratch = new StateSet();
-    private final StateSet around = new StateSet();
     private long settledAcked = Long.MIN_VALUE;
     private long settledNanos = Long.MIN_VALUE;
     private long[] settled = new long[16];
     private final WaitingClicks clicks = new WaitingClicks(this);
+    final Unanswered unanswered = new Unanswered();
 
     /** {@code world}: null for a client that has yet to be sent one ({@link #newWorld}). */
     public PlayerBlocks(WorldBlocks world) {
@@ -268,6 +268,7 @@ public final class PlayerBlocks {
 
     private void forget() {
         clicks.clear();
+        unanswered.clear();
         cells.clear(64);
         sentSections.clear();
         lostSections.clear();
@@ -334,30 +335,23 @@ public final class PlayerBlocks {
         }
     }
 
-    /** {@link OwnClicks.Solid} in such a client tick. */
-    int solid(int x, int y, int z, long acked, long nanos) {
-        read(x, y, z, acked, nanos);
-        around.copyFrom(states);
-        int all = -2;
-        for (int i = 0; i < around.size; i++) {
-            int s = around.states[i];
-            int one = s == BlockStates.UNKNOWN ? -1 : BlockShapes.normalCube(s >>> 4) ? 1 : 0;
-            if (all != -2 && all != one) {
-                return -1;
-            }
-            all = one;
-        }
-        return all;
-    }
-
     /** Leaves in {@link #states} what the block may be in that client tick. */
-    private void read(int x, int y, int z, long acked, long nanos) {
+    StateSet read(int x, int y, int z, long acked, long nanos) {
         CellHistory h = y < 0 || y > 255 ? null : cells.get(BlockKeys.key(x, y, z));
         if (h == null) {
             sentSections.read(world, x, y, z, acked, nanos, columns.followed(x, z, done), states);
         } else {
             h.fold(h.size, acked, nanos, states, scratch);
         }
+        return states;
+    }
+
+    /**
+     * After {@link #drain}: hands over the blocks the client may hold differently after a click whose answer does not name
+     * them, for the server to send as it holds them. {@code nanos}: now.
+     */
+    public void answer(long nanos, Unanswered.Answer to) {
+        unanswered.answer(this, done, nanos, to);
     }
 
     /**
