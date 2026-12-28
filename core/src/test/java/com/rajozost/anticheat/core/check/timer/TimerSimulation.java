@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.timer;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -116,9 +117,9 @@ public final class TimerSimulation {
          */
         Handling handling = Handling.FRAME;
         /** Packets that take the client long (chunks, a new world): bursts per second, packets in one, ms for each. */
-        double loadsPerSecond = 0;
+        public double loadsPerSecond = 0;
         int loadPackets = 20;
-        double loadMs = 5;
+        public double loadMs = 5;
         /** How long a tick takes the client, up to twice as long, and while it is busy (chance per second, for up to). */
         double tickMs = 0;
         double busyPerSecond = 0;
@@ -128,6 +129,14 @@ public final class TimerSimulation {
         double[][] tickRates = new double[0][];
         /** The timer runs only until this time (ms); after it the client keeps real time again. */
         double cheatUntilMs = Double.MAX_VALUE;
+
+        /** The timer and the packet handling of a client of {@code protocol}. */
+        public Profile client(int protocol) {
+            modern = protocol == Protocols.V1_21_11;
+            handling = Protocols.legacy(protocol) ? Handling.TICK
+                    : protocol >= Protocols.V1_14 ? Handling.DRAIN : Handling.FRAME;
+            return this;
+        }
 
         Profile named(String n) {
             name = n;
@@ -256,6 +265,7 @@ public final class TimerSimulation {
             }
             if (p.loadsPerSecond > 0 && rnd.nextDouble() < p.loadsPerSecond / 20.0D) {
                 for (int i = 0; i < p.loadPackets; i++) {
+                    add(write, SERVER_LOAD, (short) i);
                     downlink.add(new double[]{arrive, p.loadMs * 2 * rnd.nextDouble(), SERVER_LOAD});
                 }
             }
@@ -392,6 +402,9 @@ public final class TimerSimulation {
                     break;
                 case SERVER_CAMERA:
                     sink.serverCamera(nanos, e.id == CAMERA_AWAY ? SELF + 1 : SELF);
+                    break;
+                case SERVER_LOAD:
+                    sink.traceChunk(nanos, ConnectionEvents.CHUNK_LOAD, e.id, 0);
                     break;
                 case CLIENT_TX:
                     sink.clientTransaction(nanos, 0, e.id, true);

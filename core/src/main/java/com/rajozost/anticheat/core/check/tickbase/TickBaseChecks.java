@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
 
@@ -124,6 +125,10 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
         if (lastFlying == NONE || sequence < MIN_ANSWERS) {
             return;
         }
+        if (mayHaveWorked(player, sequence)) {
+            anchor(Math.max(anchor, nanos - tickNanos));
+            return;
+        }
         floorNanos = floor.nanos(player, nanos);
         maxExcess = Math.max(maxExcess, rttNanos - floorNanos);
         if (firstAnswer == NONE) {
@@ -206,6 +211,15 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
         lastFlying = nanos;
         gapTeleports = player.teleportAnswers();
         gapAcked = player.latency().ackedSequence();
+    }
+
+    /**
+     * The client may have worked on a chunk since the answer before {@code sequence}. One that also handles what comes
+     * while a frame works answers all of it in that frame, and the frame may have begun before the tick was due: the
+     * proof begins again, with the frames after this answer.
+     */
+    private static boolean mayHaveWorked(PlayerContext player, long sequence) {
+        return player.lastChunkSeq() >= sequence - 1 && Protocols.handlesPacketsAsTheyCome(player.protocol());
     }
 
     /** A tick or an answer arrived: whether a possible freeze ended with it, and the longest vanilla tick from here on. */

@@ -481,6 +481,47 @@ class TickBaseChecksTest {
         assertTrue(failures <= 1, failures + " failures in 10 hours");
     }
 
+    /**
+     * 1.7 and 1.14+ also handle what comes while a frame works on chunks: many answers in one frame, before the ticks it
+     * was too late for. An attack in every tick.
+     */
+    @Test
+    void loadingChunksIsNotAPause() {
+        for (int protocol : new int[]{Protocols.V1_7_6, Protocols.V1_21_11}) {
+            for (int seed = 1; seed <= 12; seed++) {
+                TimerSimulation.Profile p = new TimerSimulation.Profile();
+                p.pingMs = 5 + seed * 47 % 150;
+                p.jitterMs = seed % 3 * 3;
+                p.fps = new double[]{30, 60, 200}[seed % 3];
+                p.loadsPerSecond = 0.5D;
+                p.loadMs = seed % 2 == 0 ? 5 : 10;
+                long run = seed * 7919L;
+                TickBaseChecks c = simulated(ctx -> {
+                    ctx.clientVersion(0, protocol);
+                    new TimerSimulation(p.client(protocol), run).run(120_000, 1.0D, 0, ctx);
+                });
+                assertEquals(0, c.failures(CheckType.TICKBASE_A) + c.failures(CheckType.TICKBASE_B),
+                        protocol + ", seed " + seed);
+            }
+        }
+    }
+
+    /** A chunk early in the pause only starts the proof again: the frames after it still skip the ticks. */
+    @Test
+    void aChunkDoesNotHideAPause() {
+        ctx.clientVersion(0, Protocols.V1_21_11);
+        warm();
+        for (int use = 0; use < 3; use++) {
+            while (ctx.latency().sentSequence() < seq) {
+                ctx.serverTransaction(now, 0, (short) (-1 - ctx.latency().sentSequence()), false);
+            }
+            ctx.traceChunk(now, ConnectionEvents.CHUNK_LOAD, 0, 0);
+            pause(5, true, 6, true);
+            ticks(40);
+        }
+        assertTrue(violations.stream().anyMatch(v -> v.confirmed), violations.size() + " failures");
+    }
+
     /** Passes everything on, its status-only packets as a client that skips idle ticks would send them. */
     private static ConnectionEvents skipping(PlayerContext ctx, Random rnd) {
         int[] state = {0, 0};
