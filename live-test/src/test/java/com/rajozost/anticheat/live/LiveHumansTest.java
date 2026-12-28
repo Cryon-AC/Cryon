@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.live.net.LagProxy;
+import com.rajozost.anticheat.live.net.TcpLines;
 import com.rajozost.anticheat.live.script.Bridger;
 import com.rajozost.anticheat.live.script.Duelist;
 import com.rajozost.anticheat.live.script.Fighter;
@@ -11,6 +12,8 @@ import com.rajozost.anticheat.live.script.Walker;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -40,14 +43,22 @@ class LiveHumansTest {
     static final class Link {
         final String tag;
         final LagProxy.Profile profile;
+        /** On {@link TcpLines}: the line as it reads it. {@link #profile} is then a machine in between (a VPN). */
+        String tcp;
 
         Link(String tag, LagProxy.Profile profile) {
             this.tag = tag;
             this.profile = profile;
         }
 
+        Link tcp(String line) {
+            tcp = line;
+            return this;
+        }
+
         String describe() {
-            return profile == null ? "direkte" : profile.toString();
+            String way = profile == null ? "direkte" : profile.toString();
+            return tcp == null ? way : profile == null ? tcp : tcp + ", then " + way;
         }
     }
 
@@ -83,6 +94,9 @@ class LiveHumansTest {
         /** Fixed frame rate, 0 = one of {@link #FPS}; frame hitches per second. */
         int fps;
         double hitches;
+        /** A slow or freezing one (null = neither), and its name for the report. */
+        Computer computer;
+        String machine = "";
         String activity;
         IntSupplier activityCount;
         int activityMin;
@@ -238,11 +252,11 @@ class LiveHumansTest {
     private static int hands;
 
     /** The hand of one corpus player each, with that player's sensitivity (docs/HUMAN-MODEL.md). */
-    private static HumanHand.Skill nextHand() {
+    static HumanHand.Skill nextHand() {
         return HumanHand.CORPUS[hands++ % HumanHand.CORPUS.length];
     }
 
-    private static Duelist duelist(String target, double cps, double reset, double block, double jumpReset) {
+    static Duelist duelist(String target, double cps, double reset, double block, double jumpReset) {
         Duelist d = new Duelist(target);
         d.cps = cps;
         d.cpsDrift = 1.5D;
@@ -499,6 +513,9 @@ class LiveHumansTest {
         } else if ("pvp".equals(scenario)) {
             run(pvp(47), false, "pvp", "live-pvp-report.md",
                     "1.8.9-PvP: combos, knockback, blockhit og bridging (syntetisk legit-corpus, Paper 1.8.8, ");
+        } else if ("rough".equals(scenario)) {
+            run(RoughRoster.of(Long.getLong("live.rough.seed", 0L)), false, "rough", "live-rough-report.md",
+                    "Honest 1.8.9 players on bad lines and slow computers (Paper 1.8.8, ");
         } else if ("arena".equals(scenario)) {
             run(arena(), false, "arena", "live-arena-report.md",
                     "Blocks set and removed by commands over players who jump (Paper 1.8.8, ");
@@ -530,7 +547,17 @@ class LiveHumansTest {
         StringBuilder report = new StringBuilder();
         StringBuilder starts = new StringBuilder();
         Path out = dir.resolve(outName);
-        try (TestServer server = new TestServer(out.resolve("server"), cache, java, plugin)) {
+        boolean rough = "rough".equals(outName);
+        List<String> tcp = new ArrayList<>();
+        for (Human x : humans) {
+            tcp.add(x.link.tcp);
+        }
+        try (TcpLines lines = rough ? new TcpLines(out.resolve("lines"), Paths.get("tools", "lines.c"), tcp,
+                Long.getLong("live.rough.seed", 0L)) : null;
+             TestServer server = new TestServer(out.resolve("server"), cache, java, plugin)) {
+            if (rough) {
+                server.at(TcpLines.SERVER, lines.onServer());
+            }
             String helper = System.getProperty("live.helper");
             if (helper != null) {
                 server.helper(Paths.get(helper));
@@ -564,12 +591,8 @@ class LiveHumansTest {
                 x.bot.hitchPerSecond = x.hitches;
                 x.bot.carrySubCounts = true;
                 x.bot.knockbackSword = x.knockbackSword;
-                int port = server.port;
-                if (x.link.profile != null) {
-                    x.proxy = new LagProxy(server.port, x.link.profile, x.seed * 7919L + x.name.hashCode());
-                    port = x.proxy.port;
-                }
-                x.bot.connect("127.0.0.1", port);
+                x.bot.computer = x.computer;
+                connect(x, rough ? TcpLines.address(humans.indexOf(x)) : null, server.port);
                 Thread.sleep(120);
             }
             waitUntil(() -> humans.stream().allMatch(x -> x.bot.spawned || !x.bot.connected()), 60);
@@ -626,6 +649,9 @@ class LiveHumansTest {
             }
             if ("pvp".equals(outName)) {
                 problems.addAll(HeldHits.problems(server, humans, report));
+            }
+            if (rough) {
+                problems.addAll(HonestCost.problems(server, humans, report));
             }
             for (Human x : humans) {
                 if (x.bot.disconnectReason != null) {
@@ -714,7 +740,7 @@ class LiveHumansTest {
                         .append('\t').append(confirmed).append('\n');
                 report.append("| ").append(x.name).append(" | ").append(x.clientName()).append(" | ")
                         .append(x.behaviour).append(" | ")
-                        .append(x.link.describe()).append(" | ").append(x.bot.fps).append(" | ").append(n).append(' ')
+                        .append(x.link.describe()).append(" | ").append(x.bot.fps).append(' ').append(x.machine).append(" | ").append(n).append(' ')
                         .append(x.activity).append(" | ").append(all.isEmpty() ? "-" : all.toString()
                                 .replaceAll("[{}]", "")).append(" | ").append(conf.length() == 0 ? "-" : conf)
                         .append(" | ").append(result).append(" |\n");
@@ -763,6 +789,19 @@ class LiveHumansTest {
         if (!problems.isEmpty()) {
             fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
         }
+    }
+
+    /** Straight to the server or through a {@link LagProxy}; {@code from}: its own address on {@link TcpLines}. */
+    private static void connect(Human x, InetAddress from, int port) throws IOException {
+        String host = from == null ? "127.0.0.1" : TcpLines.SERVER;
+        if (x.link.profile == null) {
+            x.bot.from = from;
+            x.bot.connect(host, port);
+            return;
+        }
+        x.proxy = new LagProxy(new InetSocketAddress(host, port), from, x.link.profile,
+                x.seed * 7919L + x.name.hashCode());
+        x.bot.connect("127.0.0.1", x.proxy.port);
     }
 
     /** The bot's trace: {@code <nr>_<player>-<time>.actrace}, the newest if there are several. */

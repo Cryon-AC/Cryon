@@ -121,6 +121,13 @@ public final class TestServer implements Closeable {
         return this;
     }
 
+    /** Runs at {@code address}, behind a command that puts it there ({@code TcpLines.onServer}). */
+    public TestServer at(String address, List<String> command) {
+        this.address = address;
+        this.launcher = command;
+        return this;
+    }
+
     /** Downloads {@code url} to {@code target} unless it is already there with the right hash. */
     public static Path download(String url, String sha256, Path target) throws IOException {
         if (Files.exists(target) && sha256(target).equals(sha256)) {
@@ -190,6 +197,8 @@ public final class TestServer implements Closeable {
     }
 
     private String oldConfig;
+    private String address = "127.0.0.1";
+    private List<String> launcher = new ArrayList<>();
     private Path via;
 
     /** Also loads the LiveHelper plugin (a spawn plugin and slow join handlers, as on a real server). */
@@ -228,7 +237,7 @@ public final class TestServer implements Closeable {
         write("eula.txt", "eula=true\n");
         write("server.properties", String.join("\n",
                 "online-mode=false",
-                "server-ip=127.0.0.1",
+                "server-ip=" + address,
                 "server-port=" + port,
                 "level-type=FLAT",
                 "generate-structures=false",
@@ -256,7 +265,8 @@ public final class TestServer implements Closeable {
             write("plugins/Cryon/config.yml", extraPluginConfig);
         }
         outputFile = new PrintWriter(Files.newBufferedWriter(dir.resolve("console.log"), StandardCharsets.UTF_8), true);
-        List<String> cmd = new ArrayList<>(Arrays.asList(java.toString(), "-Xms1G", "-Xmx1G", "-XX:+UseG1GC",
+        List<String> cmd = new ArrayList<>(launcher);
+        cmd.addAll(Arrays.asList(java.toString(), "-Xms1G", "-Xmx1G", "-XX:+UseG1GC",
                 "-Dfile.encoding=UTF-8"));
         cmd.addAll(jvmArgs);
         String extra = System.getProperty("live.serverArgs", "").trim();

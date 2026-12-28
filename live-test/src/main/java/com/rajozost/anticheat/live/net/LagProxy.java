@@ -68,7 +68,9 @@ public final class LagProxy implements Closeable {
     public final int port;
     public final Profile profile;
     private final ServerSocket listener;
-    private final int targetPort;
+    private final InetSocketAddress target;
+    /** The address the server sees; null = any of this machine's. */
+    private final InetAddress from;
     private final long seed;
     private volatile boolean closed;
     private volatile Socket client;
@@ -77,7 +79,13 @@ public final class LagProxy implements Closeable {
     private final AtomicInteger stalls = new AtomicInteger();
 
     public LagProxy(int targetPort, Profile profile, long seed) throws IOException {
-        this.targetPort = targetPort;
+        this(new InetSocketAddress(InetAddress.getLoopbackAddress(), targetPort), null, profile, seed);
+    }
+
+    /** A machine on the player's way that ends its connection (a gaming VPN) and goes on from {@code from}. */
+    public LagProxy(InetSocketAddress target, InetAddress from, Profile profile, long seed) throws IOException {
+        this.target = target;
+        this.from = from;
         this.profile = profile;
         this.seed = seed;
         listener = new ServerSocket(0, 4, InetAddress.getLoopbackAddress());
@@ -138,7 +146,10 @@ public final class LagProxy implements Closeable {
             try {
                 Socket c = listener.accept();
                 Socket u = new Socket();
-                u.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), targetPort), 10_000);
+                if (from != null) {
+                    u.bind(new InetSocketAddress(from, 0));
+                }
+                u.connect(target, 10_000);
                 c.setTcpNoDelay(true);
                 u.setTcpNoDelay(true);
                 client = c;
