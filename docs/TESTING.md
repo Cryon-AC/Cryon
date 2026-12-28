@@ -31,7 +31,8 @@ and the red team three times a week ([AGENTS.md](../AGENTS.md), "Daily checks").
   (`replay/src/test/resources/corpus/` + `corpus.tsv`) or the archive (`.../archive/` + `archive.tsv`), always
   pseudonymized first (`TracePrivacyTest`, `-Dtraces.pseudonymize=true`).
 - Read a trace: `./gradlew :replay:traceSummary -Dsummary=<file|folder> [-Dsummary.check=ReachA]`
-  ([TRACE-SUMMARY.md](TRACE-SUMMARY.md)); in the browser: `/ac view <nr>` ([VIEWER.md](VIEWER.md)).
+  ([TRACE-SUMMARY.md](TRACE-SUMMARY.md)); a whole folder of recordings through every check:
+  `./gradlew :replay:recordings -Drecordings=<folder>` ([RECORDING.md](RECORDING.md#report)); in the browser: `/ac view <nr>` ([VIEWER.md](VIEWER.md)).
 - Reports from testers: [REPORT.md](REPORT.md). Upload and telemetry, and limits from it
   (`./gradlew :replay:thresholds -Dtelemetry=<folder>`): [TELEMETRY.md](TELEMETRY.md).
 

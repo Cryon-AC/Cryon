@@ -9,6 +9,8 @@ analysing whole traces from scratch in every thread costs far more.
 ./gradlew :replay:traceSummary -Dsummary=<file.actrace or folder> [-Dsummary.check=ReachA,Timer] \
     [-Dsummary.window=10] [-Dsummary.windows=6] [-Dsummary.out=<file or folder>]
 ```
+- Reads `.actrace` and `.actrace.gz`, subfolders too. For a whole folder of recordings, start with
+  [the report](RECORDING.md#report).
 - Without `summary.out`, `<trace>.actrace.summary.txt` is written next to the trace. A folder (e.g. an unpacked
   `/ac test zip` or `replays/`) gives one summary per `.actrace`.
 - `summary.check`: only flags from checks whose ID starts with one of the values (`Reach` = ReachA+ReachB). Without a
@@ -16,7 +18,7 @@ analysing whole traces from scratch in every thread costs far more.
 - Use absolute paths (Gradle runs in `replay/`).
 
 ## Contents
-1. Header: player, comment, duration, ticks, attacks, transactions out/in, whether the trace has blocks, median RTT.
+1. Header: player, client version, comment, duration, ticks, attacks, transactions out/in, whether the trace has blocks, median RTT.
 2. `stats:` the corpus line for the trace (same replay as `CorpusTest`, default settings), only checks with something
    to say (`ID failures/violations (details)`), plus the cheat rating.
 3. `flags:` number of flags per check (and confirmed). PredictionA is skipped without blocks.
@@ -30,4 +32,4 @@ analysing whole traces from scratch in every thread costs far more.
 - The replay is the corpus replay: checks that need the server's world (InteractA) are not judged. WallA, WallC
   and hit validation's wall rule are only judged on traces with blocks (`walls (blocks recorded): ...` in the stats
   line).
-- There is no client version/brand in traces; it is in the file name/comment.
+- There is no client brand in traces; it is in the file name/comment.
