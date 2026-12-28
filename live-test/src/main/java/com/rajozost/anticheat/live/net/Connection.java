@@ -72,7 +72,16 @@ public final class Connection implements Closeable {
      * the known packs, keep-alives and pings answered, and the finish acknowledged).
      */
     public static Connection login(String host, int port, String name, int protocol) throws IOException {
+        return login(host, port, name, protocol, null);
+    }
+
+    /** From the address {@code from} (null = any). */
+    public static Connection login(String host, int port, String name, int protocol, java.net.InetAddress from)
+            throws IOException {
         Socket s = new Socket();
+        if (from != null) {
+            s.bind(new InetSocketAddress(from, 0));
+        }
         s.connect(new InetSocketAddress(host, port), 10_000);
         s.setSoTimeout(30_000);
         Connection c = new Connection(s);

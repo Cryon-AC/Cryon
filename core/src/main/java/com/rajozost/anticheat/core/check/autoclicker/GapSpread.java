@@ -72,6 +72,16 @@ final class GapSpread {
         return ones == n;
     }
 
+    /** The last {@code n} gaps hold more than a click a tick (20 clicks/s): two fingers in turns are slower. */
+    boolean fasterThanTicks(int n) {
+        int asked = Math.min(n, KEPT);
+        int sum = 0;
+        for (long k = Math.max(0L, count - asked); k < count; k++) {
+            sum += at(k) & APART - 1;
+        }
+        return count >= asked && sum < asked;
+    }
+
     /**
      * Near a click in every tick, gaps of two ticks follow each other as often as chance has it among the last {@code n}:
      * each click was drawn on its own. A beat that needs one every so often never needs two in a row.

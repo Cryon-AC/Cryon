@@ -41,6 +41,10 @@ final class BlinkStall {
     private int runs;
     private int run;
     private int longestRun;
+    /** The first tick of the second run, how many came after that run, and whether they were more than due since. */
+    private long caughtUp;
+    private int later;
+    private boolean tooMany;
     /** The last own transaction answered when the burst began, and at its last tick. */
     private long answeredBefore;
     private long answeredAtTick;
@@ -69,6 +73,8 @@ final class BlinkStall {
         runs = 1;
         run = 1;
         longestRun = 1;
+        later = 0;
+        tooMany = false;
         owedSent = Long.MAX_VALUE;
         owedReceived = Stamps.NEVER;
         ticks = 1;
@@ -84,7 +90,10 @@ final class BlinkStall {
         if (acked > answeredAtTick) {
             runs++;
             run = 0;
+            caughtUp = runs == 2 ? nanos : caughtUp;
         }
+        later += runs > 2 ? 1 : 0;
+        tooMany |= later > RunningGame.SPARE_TICKS + (nanos - caughtUp) / TICK_NANOS;
         answeredAtTick = acked;
         longestRun = Math.max(longestRun, ++run);
         if (owedSent == Long.MAX_VALUE && acked > answeredBefore) {
@@ -114,10 +123,11 @@ final class BlinkStall {
 
     /**
      * True if a game that stood still in the middle of a tick brings such a burst: the rest of that frame's ticks, the
-     * answers to all that came meanwhile, and the ticks of the next frame.
+     * answers to all that came meanwhile, and the ticks of the next frame. On a slow computer those take a tick's time or
+     * more, and the frames after it bring what was due since.
      */
     boolean ofFreeze() {
-        return runs <= 2 && longestRun <= FRAME_TICKS;
+        return !tooMany && longestRun <= FRAME_TICKS;
     }
 
     long length() {

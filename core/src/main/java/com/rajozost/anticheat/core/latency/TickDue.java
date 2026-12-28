@@ -54,6 +54,9 @@ final class TickDue {
     static final long MAX_LATE_NANOS = TICK_NANOS;
     /** A 1.7 client's socket keeps them waiting itself ({@link SocketAcks}). */
     static final long MAX_GATHERED_LATE_NANOS = 75L * MS;
+    static final long STEADY_MS = 400;
+    private static final long STEADY_NANOS = STEADY_MS * MS;
+    private static final long BURST_NANOS = TICK_NANOS / 2L;
     private static final double LATE_SHARE = 1.5D;
     private static final double LATE_WEIGHT = 1.0D / 64.0D;
 
@@ -80,6 +83,11 @@ final class TickDue {
     private double usuallyLate;
     private boolean legacy;
     private long due = Stamps.NEVER;
+    /** The last tick: when it came and how late. */
+    private long last = Stamps.NEVER;
+    private long late;
+    /** When a tick last came right after another one. */
+    private long burst = Stamps.NEVER;
 
     void onAnswer(long nanos, long roundTrip) {
         lastAnswer = nanos;
@@ -113,7 +121,11 @@ final class TickDue {
         lastOffset = offset;
         fastBefore = answered && fast;
         answered = false;
-        long late = shown == 0 ? 0L : Math.max(0L, offset - offsets.min(age));
+        late = shown == 0 ? 0L : Math.max(0L, offset - offsets.min(age));
+        if (last != Stamps.NEVER && nanos - last < BURST_NANOS) {
+            burst = nanos;
+        }
+        last = nanos;
         usuallyLate += (Math.min(late, MAX_BEHIND_NANOS) - usuallyLate) * LATE_WEIGHT;
         due = alone < MIN_TICKS || shown < MIN_FAST_TICKS || late > MAX_BEHIND_NANOS
                 || usuallyLate > (legacy ? MAX_GATHERED_LATE_NANOS : MAX_LATE_NANOS) ? Stamps.NEVER
@@ -137,6 +149,15 @@ final class TickDue {
      */
     long dueNanos() {
         return due;
+    }
+
+    /**
+     * How late the last tick came by that clock, 0 if nothing shows it or if two came at once in the last {@value
+     * #STEADY_MS} ms. A full upload keeps each waiting about as long as the one before; a client or a line that holds them
+     * back lets several go together.
+     */
+    long steadyLateNanos() {
+        return burst != Stamps.NEVER && last - burst < STEADY_NANOS ? 0L : late;
     }
 
     /**

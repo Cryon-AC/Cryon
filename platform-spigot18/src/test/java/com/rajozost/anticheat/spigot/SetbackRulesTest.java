@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import org.bukkit.Location;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -130,16 +131,21 @@ class SetbackRulesTest {
 
     /**
      * Only a place the server chose becomes the safe position: not its own corrections and our setbacks (both
-     * {@code UNKNOWN}), every other cause.
+     * {@code UNKNOWN} and short), every other cause and {@code /tp} with coordinates.
      */
     @Test
-    void onlyTeleportsWithACauseSeedTheSafePosition() {
+    void onlyPlacesTheServerChoseSeedTheSafePosition() {
+        Location from = new Location(null, 0.0D, 64.0D, 0.0D);
+        Location near = new Location(null, 3.0D, 60.0D, 4.0D);
+        Location far = new Location(null, 0.5D, 5.0D, 440.5D);
         for (org.bukkit.event.player.PlayerTeleportEvent.TeleportCause c
                 : org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.values()) {
             assertEquals(c != org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.UNKNOWN,
-                    SetbackRules.placesSafely(c), c.name());
+                    SetbackRules.placesSafely(c, from, near), c.name());
+            assertTrue(SetbackRules.placesSafely(c, from, far), c.name());
         }
-        assertFalse(SetbackRules.placesSafely(null));
+        assertFalse(SetbackRules.placesSafely(null, from, far));
+        assertFalse(SetbackRules.placesSafely(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN, from, null));
     }
 
     /**

@@ -69,8 +69,6 @@ public final class TestServer implements Closeable {
     /** A data folder under the plugin's old name, holding {@link #OLD_MARKER}: the rename must move it. */
     private boolean oldDataFolder;
     public static final String OLD_MARKER = "moved-from-anticheat189.txt";
-    /** {@code server-ip}: where the server listens. */
-    private String listen = "127.0.0.1";
     /** JVM options of this server, before {@code -jar}. */
     private final List<String> jvmArgs = new ArrayList<>();
     private Process process;
@@ -126,13 +124,20 @@ public final class TestServer implements Closeable {
 
     /** Listens on every address, as a server with an empty {@code server-ip} (the default is 127.0.0.1 alone). */
     public TestServer everyAddress() {
-        listen = "";
+        address = "";
         return this;
     }
 
     /** One more JVM option for the server. */
     public TestServer jvmArg(String arg) {
         jvmArgs.add(arg);
+        return this;
+    }
+
+    /** Runs at {@code address}, behind a command that puts it there ({@code TcpLines.onServer}). */
+    public TestServer at(String address, List<String> command) {
+        this.address = address;
+        this.launcher = command;
         return this;
     }
 
@@ -217,6 +222,9 @@ public final class TestServer implements Closeable {
     }
 
     private String oldConfig;
+    /** {@code server-ip}: where the server listens. */
+    private String address = "127.0.0.1";
+    private List<String> launcher = new ArrayList<>();
     private final List<Path> via = new ArrayList<>();
     private boolean mobs;
 
@@ -256,7 +264,7 @@ public final class TestServer implements Closeable {
         write("eula.txt", "eula=true\n");
         write("server.properties", String.join("\n",
                 "online-mode=false",
-                "server-ip=" + listen,
+                "server-ip=" + address,
                 "server-port=" + port,
                 "level-type=FLAT",
                 "generate-structures=false",
@@ -284,7 +292,8 @@ public final class TestServer implements Closeable {
             write("plugins/Cryon/config.yml", extraPluginConfig);
         }
         outputFile = new PrintWriter(Files.newBufferedWriter(dir.resolve("console.log"), StandardCharsets.UTF_8), true);
-        List<String> cmd = new ArrayList<>(Arrays.asList(java.toString(), "-Xms1G", "-Xmx1G", "-XX:+UseG1GC",
+        List<String> cmd = new ArrayList<>(launcher);
+        cmd.addAll(Arrays.asList(java.toString(), "-Xms1G", "-Xmx1G", "-XX:+UseG1GC",
                 "-Dfile.encoding=UTF-8"));
         cmd.addAll(jvmArgs);
         String extra = System.getProperty("live.serverArgs", "").trim();

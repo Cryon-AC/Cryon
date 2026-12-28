@@ -54,7 +54,7 @@ final class PlacementListener implements Listener {
     public void onTeleport(PlayerTeleportEvent event) {
         Location to = event.getTo();
         teleported(event.getPlayer(), to != null && to.getWorld() != event.getFrom().getWorld(),
-                to != null && SetbackRules.placesSafely(event.getCause()) ? to : null);
+                SetbackRules.placesSafely(event.getCause(), event.getFrom(), to) ? to : null);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

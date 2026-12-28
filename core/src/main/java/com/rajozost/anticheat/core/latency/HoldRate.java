@@ -12,6 +12,8 @@ public final class HoldRate {
     static final double MIN_RATE = 0.02D;
     static final double DRIFT = 2.0D;
     static final double LIMIT = 10.0D;
+    /** From here the line gets no more credit for its holds (measured: 3.3 at most in 27,000 hits on bad lines). */
+    static final double DOUBT = 7.0D;
     static final long SAME_PAUSE_MS = 400L;
     static final long BEFORE_FIGHT_MS = 5_000L;
     /** Calm time after which both sums are halved: the line of ten minutes ago counts half. */
@@ -74,6 +76,11 @@ public final class HoldRate {
         double p = -Math.expm1(-rate * Math.max(TICK_SECONDS, fightSeconds));
         evidence = Math.max(0.0D, Math.min(2.0D * LIMIT, evidence - DRIFT - Math.log(p)));
         fightSeconds = 0.0D;
+    }
+
+    /** The holds in fights come so much more often than the line's that they may not be the line's. */
+    public boolean doubtful() {
+        return evidence >= DOUBT;
     }
 
     /** The holds in fights come more often than the line's. */

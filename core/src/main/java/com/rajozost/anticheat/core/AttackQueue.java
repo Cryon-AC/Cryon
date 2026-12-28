@@ -83,7 +83,7 @@ final class AttackQueue {
         this.listeners = listeners;
         attacker = new Attacker(owner, self, gameMode);
         geometry = attacker.geometry;
-        held = new HeldAnswers(latency, owner.leg());
+        held = new HeldAnswers(latency, owner.leg(), owner.socket());
         riding = new RidingReach(owner, self, entities, mobs, geometry);
         bounds = new PickBounds(owner, attacker, self, entities, mobs, riding);
         returned = new ReturnedEyes(attacker);

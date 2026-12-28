@@ -48,6 +48,9 @@ final class HeldViewRule {
             }
             return;
         }
+        if (a.uploadFull) {
+            return;
+        }
         double share = share(a);
         if (share == 0.0D) {
             return;

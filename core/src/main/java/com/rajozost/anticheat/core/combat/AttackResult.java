@@ -220,6 +220,11 @@ public final class AttackResult {
     /** {@code PlayerContext.answersStalled} when the attack arrived: own transactions unanswered 1 s beyond the floor. */
     public boolean answersStalled;
     /**
+     * Whether the client's ticks came as late as its answers, one after the other: a full upload holds both. BacktrackE
+     * then reports nothing, but the hit is refused all the same: a client could leave out a few ticks to get there.
+     */
+    public boolean uploadFull;
+    /**
      * Shortest legitimate ray distance to the target as a client whose downlink is not held would have shown it (every
      * update written more than floor + one tick + tolerance before the attack applied), or NaN when that view is the
      * same as the client's own (not held back, or nothing new to show) or could not be built. Together with
@@ -395,6 +400,7 @@ public final class AttackResult {
         teleportAnswersAtArrival = a.teleportAnswersAtArrival;
         heldNanos = a.heldNanos;
         answersStalled = a.answersStalled;
+        uploadFull = a.uploadFull;
         heldSerial = a.heldSerial;
         heldOften = a.heldOften;
         answersHeld = a.answersHeld;
@@ -453,6 +459,7 @@ public final class AttackResult {
         spectatorPossible = false;
         heldNanos = -1;
         answersStalled = false;
+        uploadFull = false;
         answersHeld = false;
         freshRayDistance = Double.NaN;
         freshPointDistance = Double.NaN;
