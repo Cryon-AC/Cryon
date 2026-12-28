@@ -19,9 +19,11 @@ public final class SilentClickChecks extends CheckFamily implements PlayerContex
 
     /** Modules that keep the look for some ticks after the click: 4 is common. */
     private static final int LONGEST = 6;
+    /** Four clicks in a row are confirmed, one more than of a scaffold: a hand that fights glances about. */
+    private static final double WEIGHT = 0.8D;
 
     private final LookBack looks = new LookBack(sub(CheckType.SCAFFOLD_D), sub(CheckType.SCAFFOLD_I),
-            LONGEST);
+            LONGEST, WEIGHT);
     private final SkipClock skips = new SkipClock();
     /** The most client ticks so far: one per flying packet plus the ticks each span may have skipped. */
     private long mostTicks;

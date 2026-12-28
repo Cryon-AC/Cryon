@@ -26,6 +26,8 @@ final class LookBack {
     private final LookReturns returns = new LookReturns();
     /** The held look lasts at most this many ticks. */
     private final int longest;
+    /** What one such click adds. */
+    private final double weight;
     /** Ticks a click waits: the held look may end {@link #longest} - 1 ticks after it, then the return and a calm tick. */
     private final int wait;
     /** Ticks before the click that are read: the held look may start {@link #longest} before it, after a turn and a calm tick. */
@@ -41,10 +43,11 @@ final class LookBack {
     long snapsJudged;
     long returnsJudged;
 
-    LookBack(SubCheck snaps, SubCheck exact, int longest) {
+    LookBack(SubCheck snaps, SubCheck exact, int longest, double weight) {
         this.snaps = snaps;
         this.exact = exact;
         this.longest = longest;
+        this.weight = weight;
         wait = longest + 1;
         back = longest + 2;
     }
@@ -101,8 +104,8 @@ final class LookBack {
                 snaps.pass();
                 continue;
             }
-            snaps.failWeighted(player, 1.0D, snap, String.format("turned %.0f deg to a block for the click and back the "
-                    + "next tick (yaw %.1f, pitch %.1f)", snap, returns.yaw(t), returns.pitch(t)));
+            snaps.failWeighted(player, weight, snap, String.format("turned %.0f deg to a block for the click and back "
+                    + "the next tick (yaw %.1f, pitch %.1f)", snap, returns.yaw(t), returns.pitch(t)));
         }
         waiting = kept;
     }

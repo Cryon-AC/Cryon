@@ -55,8 +55,8 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
     private static final int OFFHAND_BUTTON = 40;
     /** Two slots, in the window's pixels. */
     private static final int AWAY = 36;
-    /** Weight of such a swap: four in a row are confirmed. */
-    private static final double SLIP = 0.7D;
+    /** Weight of such a swap: five in a row are confirmed. */
+    private static final double SLIP = 0.6D;
     private static final int FIRST_MAIN = 9;
     private static final int LAST_MAIN = 35;
     private static final int LAST_HOTBAR = 44;

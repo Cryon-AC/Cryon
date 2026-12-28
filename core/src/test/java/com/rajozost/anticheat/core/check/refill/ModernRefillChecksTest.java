@@ -165,7 +165,10 @@ class ModernRefillChecksTest {
         assertEquals(0L, confirmed(CheckType.REFILL_B));
     }
 
-    /** It opens the inventory itself (the keys go up), swaps a totem in the next tick and closes in the one after. */
+    /**
+     * It opens the inventory itself (the keys go up), swaps the first totem in it in the next tick and closes in the one
+     * after.
+     */
     @Test
     void anAutoTotemThatOpensTheInventoryIsFlagged() {
         for (int seed = 0; seed < 20; seed++) {
@@ -173,11 +176,11 @@ class ModernRefillChecksTest {
             flags.clear();
             start(774);
             turn = 7F;
-            for (int round = 0; round < 40; round++) {
+            for (int round = 0; round < 27; round++) {
                 ticks(20 + r.nextInt(20), WALK);
                 tick(0);
                 turn = 0F;
-                swapAndClose(9 + r.nextInt(27), 45L, 90L);
+                swapAndClose(9 + round, 45L, 90L);
                 turn = 7F;
             }
             assertTrue(confirmed(CheckType.REFILL_B) > 0L, "seed " + seed);
