@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
+import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
@@ -202,6 +203,11 @@ public final class ModernMovementSimulation {
     public long explosionsTaken;
     public long groundKnockbacks;
     public long jumpResets;
+    /** With {@link #jumpResetChance}: the module calls the jump itself, without the jump key. */
+    public boolean jumpResetCalls;
+    /** A 1.21.2+ client's keys reach the server ({@code PLAYER_INPUT}); false: ViaVersion runs on the proxy. */
+    public boolean keysReported = true;
+    private int sentKeys;
     /** Pushes the cheat cut, transaction answers it held. */
     public long cuts;
     public long txHeld;
@@ -345,6 +351,9 @@ public final class ModernMovementSimulation {
         sink.clientVersion(nanos, protocol);
         if (tickEnd) {
             sink.clientTickEnd(nanos);
+        }
+        if (reportsKeys()) {
+            sink.clientInput(nanos, InputKeys.STATE);
         }
         sink.serverJoinGame(nanos, SELF);
         sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
@@ -713,6 +722,7 @@ public final class ModernMovementSimulation {
                 cuts++;
             }
             double yBefore = client.y;
+            int keys = keys(forward, strafe, jump && !(resetNow && jumpResetCalls && !keptJump), sneak, sprintKey);
             client.tick(w, forward, strafe, jump, item);
             client.endPose(w);
             if (resetNow) {
@@ -782,6 +792,7 @@ public final class ModernMovementSimulation {
             // LocalPlayer.tick/sendPosition: the shift key and the sprint, then the movement packet.
             if (shiftFirst) {
                 sentSneak = sendSneak(at, sneak, sentSneak);
+                sendKeys(at, keys);
                 sentSprint = sendSprint(at, sprint, sentSprint);
             } else {
                 sentSprint = sendSprint(at, sprint, sentSprint);
@@ -815,6 +826,24 @@ public final class ModernMovementSimulation {
             lastArrival = at;
             sink.clientFlying(at, pos, client.x, client.y, client.z, look, yaw, pitch, ground);
         }
+    }
+
+    /** {@code LocalPlayer.tick}: the keys of the tick's movement, when they changed. */
+    private void sendKeys(long at, int keys) {
+        if (reportsKeys() && keys != sentKeys) {
+            sink.clientInput(at, keys);
+            sentKeys = keys;
+        }
+    }
+
+    private boolean reportsKeys() {
+        return keysReported && tickEnd && Protocols.playerInputPacketId(protocol) >= 0;
+    }
+
+    private static int keys(int forward, int strafe, boolean jump, boolean sneak, boolean sprint) {
+        return (forward > 0 ? InputKeys.FORWARD : forward < 0 ? InputKeys.BACKWARD : 0)
+                | (strafe > 0 ? InputKeys.LEFT : strafe < 0 ? InputKeys.RIGHT : 0)
+                | (jump ? InputKeys.JUMP : 0) | (sneak ? InputKeys.SHIFT : 0) | (sprint ? InputKeys.SPRINT : 0);
     }
 
     /** The keys of {@link #itemUse}: the use key held, let go and tapped, another slot now and then. */
