@@ -469,6 +469,12 @@ final class FishBaitService implements Listener {
             return;
         }
         String name = player.getName();
+        if (checks.watch().on()) {
+            if (staff != null) {
+                tell(staff, name, WatchCommand.NO_PROBES);
+            }
+            return;
+        }
         if (!sameHook(session.fishHook(), hook) || !hook.isValid()) {
             if (staff != null) {
                 tell(staff, name, "the hook was reeled in before the bait could be sent; try again");

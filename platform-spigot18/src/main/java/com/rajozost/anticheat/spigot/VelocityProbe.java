@@ -88,7 +88,8 @@ final class VelocityProbe implements Listener {
     }
 
     private void tick() {
-        if (!checks.settings().velocityProbe() || !checks.rules().config().get(CheckType.PREDICTION_A).enabled) {
+        if (checks.watch().on() || !checks.settings().velocityProbe()
+                || !checks.rules().config().get(CheckType.PREDICTION_A).enabled) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -114,6 +115,9 @@ final class VelocityProbe implements Listener {
      * (PredictionA must be on: it judges it). Returns null when sent (the result follows in 2 s), else why not.
      */
     String force(Player player, CommandSender staff) {
+        if (checks.watch().on()) {
+            return WatchCommand.NO_PROBES;
+        }
         if (!checks.rules().config().get(CheckType.PREDICTION_A).enabled) {
             return "PredictionA is disabled, so the probe cannot be judged";
         }
