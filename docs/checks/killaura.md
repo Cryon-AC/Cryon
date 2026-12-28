@@ -71,6 +71,9 @@ next to a nuker or bed breaker. Judged at that ABORT or FINISH, which proves the
 leaves none), once per dig. A dig the held button resumed after its ABORT (`docs/checks/badpackets.md`, BadPacketsX)
 sends none and is not judged. 1.8.x clients only. Red team (`aura-digging-40ms/-250ms`): 75-76 attacks a minute passed
 every check before, 0 after. 0 failures on the corpus, the archive and 1,300 fuzz seeds.
+From 2026-12-28 a FINISH counts only on the block of the last START: a 1.14+ client that breaks another block at once
+still has the one it dug before, goes on with it without a START, and its FINISH there says nothing about an attack in
+between (`KillAuraPacketTest.attackAfterABlockBrokenAtOnceBeforeTheHeldDigGoesOnPasses` failed before).
 
 ## KillAuraM: several targets within half a second (2026-12-06)
 
@@ -135,7 +138,10 @@ camera (consecutive changes keep their direction), or is made of whole steps of 
 scales the mouse). A run that crosses a server-set rotation (any `S08`, respawn), spectator mode or a change of the
 learned step is dropped too. A fight that goes on for 200 ticks (10 s) without plain mouse movement is judged at that
 point and a new run starts. A failed run is one failure, however many rotations it holds; passes are the on-rotations
-in combat while armed.
+in combat while armed. A zoom at a low sensitivity turns by less than any sensitivity's own step (a spyglass by an
+eighth of the player's, so below about 65 % sensitivity): a run whose every change is a whole fourth to eighth of the
+player's step is dropped too (2026-12-28). `ZoomedTurnsTest`: failed before; random angles at 5-30 % sensitivity fail
+in 49 of 50 fights, as before.
 
 Pitch is the main axis. Yaw is used only while its magnitude keeps float rounding below an eighth of a step (yaw is
 unbounded; at 3,000,000 degrees one float ulp is 0.25 degrees). Pitch within 15 degrees of +-90 is not used, since a
@@ -154,6 +160,10 @@ Measured on a public dataset of aim recorded as legit (2,219 players, 282 hours,
 rounded to 0.15 degrees whatever the player's own step, which no mouse makes. Of the other 2,209 players, 2 failed
 once each, unconfirmed. Corpus and project traces (374, 0.5 million ticks): 0 failures. `YawStepTest`. Requires more
 testing.
+
+The yaw turn is taken as the client counted it (2026-12-28). Wrapped into half a circle, a flick of more than 180
+degrees in one tick was off the step by whatever 360 degrees leave
+(`YawStepTest.flicksOfMoreThanHalfACirclePass` failed before).
 
 ## KillAuraE: attacks while blocking (2026-11-17)
 
@@ -247,6 +257,10 @@ Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces
 570+ attack-then-block ticks, 300+ uses with item records): **0 failures**. No trace with AutoBlock exists yet. Exact,
 so `margin` is unused; new check: alerts and `violations.log`, ban-vl 0, until a live or recorded AutoBlock confirms
 it. Unit tests: `AutoBlockTest`.
+
+A meal only the server still eats is counted among all meals from its first such attack (2026-12-28): one the server
+ended within 10 transactions was in the share's numerator and not in its denominator, so 3 lucky flicks in 8 meals read
+as 3 of 5 and failed (`AutoBlockTest.luckyFlicksInMealsTheServerEndsEarlyPass`).
 
 ## KillAuraG: silent aim (2026-11-21)
 
@@ -463,6 +477,18 @@ are the same number of ticks apart 87 % of the time; the rest comes late or, too
 first tick is not certain are left out. Simulated (`CrystalRhythmTest`): 20,000 crystals at 29 rhythms, longest run 37;
 3,000 by reaction (180 ms, spread 25 ms), under 30; an aura at the spawn and one 100 ms later are confirmed. On a 1.8 server
 crystals stand in the End only, too few for a run.
+
+**Hits on anything but a player (2026-12-28).** A hit on a mob is left out, but only the mobs with a known box counted as
+one. A squid, a guardian, an armor stand, a boat, a minecart or an item frame hit next to a friend was a "hit while
+off", and so was every mob on a modern server. The ids of all of them are known now (`OtherTargets`); an attack on an id
+the client was never sent, or no longer has, still counts. In creative the crosshair reaches 6 blocks, not 3.
+`TriggerTest`: four tests, three failed before. No detection moves on the corpus and the simulator baseline.
+
+**Tried and dropped (2026-12-28): no slip counts twice.** The next failure comes 10 clicks after the last, from much the
+same slips. Asking for new ones took a silent aura from 50 of 60 ten-minute sessions confirmed to 0; a slower decay gave
+back at most 42, and more false flags with it. It would have saved simulated hands on opponents that stand still (12 of
+404 ten-minute sessions confirmed). On moving opponents they never fail (1,196 sessions, and 392 in the fights of the
+legit traces).
 
 No real triggerbot trace yet: wanted is Vape/Slinky/Drip "TriggerBot" (or AutoClicker "only on entity") in a 1v1
 where the opponent strafes, plus a legit trace of fast, accurate clicking against a strafing opponent.
