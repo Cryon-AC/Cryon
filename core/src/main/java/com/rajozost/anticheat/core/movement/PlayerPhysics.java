@@ -96,7 +96,7 @@ public final class PlayerPhysics {
     /** The jump key this tick (1.14+ climbs with it, {@code LivingEntity.jumping}). */
     boolean jumpKey;
     public boolean uncertain;
-    /** {@link #uncertain} before the move: an unknown block decides its motion (a flow, a ladder), not what stops it. */
+    /** {@link #uncertain} before the move: an unknown block decides its motion (a flow, a ladder), not its end. */
     boolean unsureMotion;
     /**
      * The move stopped vertically on slime, which turns a fall around (as fast as it was) and leaves a lift as it is:
