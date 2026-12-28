@@ -212,6 +212,12 @@ public final class CrasherChecks extends CheckFamily {
         return Math.min(ANY_WINDOW, own + 36);
     }
 
+    /** Slots of a chest window (9 in a row) for an {@code S2D} of {@code type}, or 0 for any other window. */
+    public static int chestSlots(String type, int count) {
+        boolean chest = "minecraft:chest".equals(type) || "minecraft:container".equals(type);
+        return chest && count > 0 && count <= 54 && count % 9 == 0 ? count : 0;
+    }
+
     /** CrasherC: a book edit, sign update or other plugin message ({@link #PAYLOAD_BOOK} ...). */
     public boolean onPayload(PlayerContext player, long nanos, int kind) {
         CheckSettings s = settings(CheckType.CRASHER_C);

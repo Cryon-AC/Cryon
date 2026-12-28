@@ -111,6 +111,15 @@ class CrasherChecksTest {
     }
 
     @Test
+    void onlyChestsHaveChestSlots() {
+        assertEquals(27, CrasherChecks.chestSlots("minecraft:chest", 27));
+        assertEquals(54, CrasherChecks.chestSlots("minecraft:container", 54));
+        assertEquals(0, CrasherChecks.chestSlots("minecraft:dispenser", 9));
+        assertEquals(0, CrasherChecks.chestSlots("minecraft:container", 63));
+        assertEquals(0, CrasherChecks.chestSlots(null, 27));
+    }
+
+    @Test
     void windowSlotsMatchThe188Containers() {
         assertEquals(90, CrasherChecks.windowSlots("minecraft:chest", 54));
         assertEquals(90, CrasherChecks.windowSlots("minecraft:container", 200)); // never above the old 0-89 range

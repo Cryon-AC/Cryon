@@ -455,6 +455,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverChestSlots(long nanos, int slots) {
+        record(TraceFormat.SERVER_CHEST_SLOTS, nanos).i8(slots).end();
+    }
+
+    @Override
     public void serverSlimeSize(long nanos, int entityId, int size) {
         record(TraceFormat.SERVER_SLIME_SIZE, nanos).i32(entityId).i8(size).end();
     }

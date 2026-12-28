@@ -26,6 +26,8 @@ public final class WindowState {
      */
     private long proofAcked = Long.MIN_VALUE;
     private long serverCloseSeq = Long.MIN_VALUE;
+    /** Slots of the chest the {@code S2D} being dispatched opens, 0 for another window. */
+    private int chestSlots;
     /** World actions that arrived this tick while the window was certainly open. */
     private int worldActionsThisTick;
     private int worldAction;
@@ -81,6 +83,10 @@ public final class WindowState {
         openWindow = -1;
         serverWindow = -1;
         proven = false;
+    }
+
+    void chestSlots(int slots) {
+        chestSlots = slots;
     }
 
     /** {@code S2D}: open on the client only once it processed the packet, proven by the first click. */
@@ -150,6 +156,14 @@ public final class WindowState {
      */
     public int clickedItem() {
         return clickedItem;
+    }
+
+    /**
+     * Slots of the chest (9 in a row) the {@code S2D} being dispatched opens, or 0 for any other window; only valid
+     * inside {@link PlayerEvents.WindowListener#onServerOpenWindow}.
+     */
+    public int chestSlots() {
+        return chestSlots;
     }
 
     /**

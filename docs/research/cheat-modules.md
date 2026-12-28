@@ -93,7 +93,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Refill (Replenish, AutoRefill, Restock) | LBn MT WU | `sim-refill-no-open`, `sim-refill-simulated` | RefillA/B | ✅ |
 | AutoArmor | all | same clicks as `sim-refill-*` | RefillA/B (named AutoArmor), AutoClickerF | ✅ #223 |
 | InvManager (InventoryCleaner, ChestCleaner, AutoDrop) | all | `sim-invmanager-silent`, `sim-invmanager-no-open`, `sim-refill-*` | RefillA/B (named InvManager), InventoryWalkA/B | ✅ #223 |
-| ChestStealer (AutoSteal) | all | `sim-cheststealer`, `sim-cheststealer-instant` | ChestStealerA-C | ✅ |
+| ChestStealer (AutoSteal) | all | `sim-cheststealer`, `sim-cheststealer-instant`, `sim-cheststealer-slow*` | ChestStealerA-D | ✅ |
 | FastUse, FastEat (Instant, NCP, Timer) | LB LBn FDP | `sim-fastuse-*` | FastEatA, TimerA, BadPacketsE | ✅ |
 | Regen, Zoot | LB FDP | `sim-regen-100`, `sim-regen-10` | RegenA, TimerA, BadPacketsE | ✅ |
 | PotionSaver | LB | none public | Timer, Blink | 🔒 #241 |
