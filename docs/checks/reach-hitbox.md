@@ -379,6 +379,13 @@ spawn with their own size. Hops are the server's moves, as for every mob: a 1.8 
 `MobSizeOracleTest` compares every pair of sizes 1-10 with Mojang's own slimes. Not judged for 1.7 clients (they move
 mobs by their own motion as well) and 1.9+ clients (sizes not written down yet); traces from before have no size.
 
+A 1.7 client also moves every mob by its own motion between the updates (its spawn packet's, `S12`, falling), which 1.8
+does only on the server. `OwnMotion` keeps where that may put it, as an offset and a radius on every candidate, from the
+mobs' `S12`s (recorded for 1.7 viewers since 2026-12-28) and the `onGround` of their moves. A mob that stands gets 0.05
+at most, one knocked away comes no nearer the attacker. Measured in `docs/PHYSICS-ORACLE.md`. With 96 mobs tracked, a
+1.7 client's hits on any more are not judged. Not modelled: a mob that falls off an edge or steps up it on the client
+only, or climbs or swims there.
+
 1.7 and 1.9+ clients track the other mobs with their own release's boxes (`MobSizes`; 1.9+ since 2026-12-22, #376): 4,608
 two-minute fights with a zombie on 1.12.2 and 1.21.11, 10-60 fps and four lines, no Reach, Hitbox or Misplace flag.
 

@@ -333,7 +333,8 @@ public interface ConnectionEvents {
 
     /**
      * {@code S12 EntityVelocity}. Velocity as the raw protocol shorts, in 1/8000 block per tick. Sent for the own
-     * player and, from 2026-12-22, for a fireball {@link #serverSpawnObject} announced.
+     * player and, from 2026-12-22, for a fireball {@link #serverSpawnObject} announced. From 2026-12-28 for the mobs a
+     * 1.7 client has too, with the motion of the {@link #serverSpawnMob} right after it.
      */
     void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ);
 
