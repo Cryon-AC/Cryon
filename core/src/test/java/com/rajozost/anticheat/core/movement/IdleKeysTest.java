@@ -127,6 +127,31 @@ class IdleKeysTest {
         assertEquals(0.0D, predictor.offset(), 1.0E-9D);
     }
 
+    /** It crouches where it stands and then sets off: the first step is slowed already and stays within the 0.03. */
+    @Test
+    void sneakingBeforeTheFirstStepIsFollowed() {
+        for (int still = 1; still <= 4; still++) {
+            client.x = 0.5D;
+            client.y = 1.0D;
+            client.z = 0.5D;
+            client.onGround = true;
+            for (int i = 0; i < 20; i++) {
+                tick(0, 0, false, true);
+            }
+            assertTrue(predictor.strict());
+            for (int i = 0; i < still; i++) {
+                tick(0, 0, true, false);
+            }
+            tick(1, 0, true, false);
+            assertEquals(still + 1, hidden);
+            tick(1, 0, true, false);
+            assertEquals(0, hidden);
+            assertTrue(predictor.judged());
+            assertEquals(0.0D, predictor.offset(), 1.0E-9D, still + " ticks crouched");
+            t.reset = true;
+        }
+    }
+
     /** A hit that lifts a falling player by less than the threshold: the tick that takes it is not sent. */
     @Test
     void anIdleTickMayTakeTheKnockback() {

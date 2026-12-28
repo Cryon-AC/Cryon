@@ -125,6 +125,11 @@ public class Fighter implements Bot.Script {
         return targetName;
     }
 
+    /** How high on {@code t} it aims, from the height it would aim at on a player. */
+    protected double aimHeight(RemotePlayer t, double onPlayer) {
+        return onPlayer;
+    }
+
     protected RemotePlayer target(Bot b) {
         return b.player(targetName);
     }
@@ -163,7 +168,7 @@ public class Fighter implements Bot.Script {
         int back = Math.min(reaction, hn - 1);
         int i = (hn - 1 - back) % HISTORY;
         double ax = hx[i];
-        double ay = hy[i] + aimHeight;
+        double ay = hy[i] + aimHeight(t, aimHeight);
         double az = hz[i];
         double dx = t.x - b.p.x;
         double dz = t.z - b.p.z;
@@ -173,8 +178,8 @@ public class Fighter implements Bot.Script {
         az += dx / Math.max(dist, 0.1D) * aimSide;
         float[] rot = b.rotationTo(ax, ay, az);
         if (hand != null) {
-            float[] now = b.rotationTo(t.x, t.y + 1.2D, t.z);
-            handTowards(b, now[0], Math.min(now[1], 14.0F));
+            float[] now = b.rotationTo(t.x, t.y + aimHeight(t, 1.2D), t.z);
+            handTowards(b, now[0], Math.min(now[1], maxPitch - 2.0F));
         } else {
             aim.toward(b, rot[0], Math.min(rot[1], maxPitch));
         }
