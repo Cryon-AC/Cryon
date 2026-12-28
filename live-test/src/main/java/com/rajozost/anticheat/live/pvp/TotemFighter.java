@@ -81,7 +81,7 @@ public final class TotemFighter extends PvpPlayer {
 
     private void keys() throws IOException {
         if (phase == 1) {
-            slot = (slot + between(1, 3)) % 9; // the test has filled the last ones again when their turn comes
+            slot = (slot + between(1, 2)) % 9; // the test has filled the last ones again when their turn comes
             if (way == Way.MODULE_KEYS) {
                 syncSlot(); // a module sends it itself
                 refilled();
@@ -104,7 +104,7 @@ public final class TotemFighter extends PvpPlayer {
     private void inventory() throws IOException {
         boolean module = way == Way.MODULE_INVENTORY;
         if (phase == 1) {
-            from = FIRST_MAIN + (from - FIRST_MAIN + between(1, 9)) % MAIN;
+            from = FIRST_MAIN + (from - FIRST_MAIN + between(1, 5)) % MAIN;
             nextPress += module ? TICK : around(260.0D, 40.0D);
             phase = 2;
         } else if (phase == 2) {

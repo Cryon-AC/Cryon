@@ -182,7 +182,7 @@ class LiveModernPvpTest {
                     server.command("damage " + totemNames.get(i) + " 1000 minecraft:magic");
                 }
             }
-            if (round % 40 == 0) {
+            if (round % 20 == 0) {
                 for (Map.Entry<String, Fighter> e : fighters.entrySet()) {
                     give(server, e.getKey(), e.getValue());
                 }
