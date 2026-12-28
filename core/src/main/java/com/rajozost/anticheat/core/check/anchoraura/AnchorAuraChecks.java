@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Evidence;
+import com.rajozost.anticheat.core.check.ExactAim;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.version.TickGrid;
@@ -19,7 +20,7 @@ import java.util.function.Supplier;
  * needs another item in the main hand: {@code handleKeybinds} reads the hotbar keys before the clicks, so two of them
  * never share a tick (PacketOrderC has the ones that do) and a hand presses a slot key before the second and the third.
  *
- * <p>AnchorAuraA is one {@link Evidence} of three kinds:
+ * <p>AnchorAuraA is one {@link Evidence} of four kinds:
  *
  * <ul>
  *   <li><b>Fast</b>: from the first click to the third in 2 ticks or less (under 150 ms), nearly every time. The fastest
@@ -35,6 +36,8 @@ import java.util.function.Supplier;
  *       next click. The wheel can (it turns between ticks), one slot at a time: a slot further away takes several
  *       notches between two ticks, time after time ({@link #WHEEL}). A module or a macro that readies its next item does
  *       it every time, whatever it waits before the click.</li>
+ *   <li><b>Aim</b>: the clicks go through the exact middle of the block ({@link ExactAim}), whatever the module waits
+ *       and however long it holds the look.</li>
  * </ul>
  *
  * <p>Only spans proven one tick each count, and only if they took no longer than their ticks do: a frame that stalls
@@ -66,14 +69,16 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
     private static final int SPEED = 0;
     private static final int RHYTHM = 1;
     private static final int SLOTS = 2;
+    private static final int AIM = 3;
     /** An anchor set off later than this was left standing. */
     private static final int LONGEST = 40;
     private static final long TICK = 50_000_000L;
     private static final long LATE = 25_000_000L;
 
     private final SubCheck check = checks[0];
-    private final Evidence evidence = new Evidence(3);
+    private final Evidence evidence = new Evidence(4);
     private final TickGrid grid = new TickGrid(this);
+    private final ExactAim aim = new ExactAim();
 
     // Anchors: ticks of the three clicks (placed 0: free), the spot and the clicked block (tall grass is replaced).
     private final long[] placed = new long[ANCHORS];
@@ -130,11 +135,13 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
                 continue;
             }
             if (item == ConnectionEvents.ITEM_GLOWSTONE) {
+                aim.block(player, x, y, z, face);
                 charged[i] = charged[i] == 0L ? grid.open() : charged[i];
                 used(player);
                 return;
             }
             if (charged[i] != 0L) {
+                aim.block(player, x, y, z, face);
                 setOff[i] = grid.open();
                 usedSlot = player.hand().heldSlot();
                 lastClicked = clicked[i];
@@ -149,6 +156,7 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
             misclicked(player);
         }
         if (item == ConnectionEvents.ITEM_RESPAWN_ANCHOR) {
+            aim.block(player, x, y, z, face);
             int i = next;
             next = (next + 1) % ANCHORS;
             placed[i] = grid.open();
@@ -217,6 +225,13 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
 
     @Override
     public void onTickClosed(PlayerContext player, boolean idle) {
+        double aimed = aim.tick(player);
+        if (aimed != 0D) {
+            if (!evidence.add(AIM, aimed)) {
+                aim.restart();
+            }
+            settle(player);
+        }
         if (switchedAt != 0L && usedAt != 0L) {
             judgeSlot(player, idle);
         }
@@ -289,6 +304,8 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
             check.fail(player, s, sink, 1.0D, kind == SPEED
                     ? String.format("placed, charged and set off %d of %d respawn anchors within 2 ticks, with two slot"
                             + " changes each", fast, fastOf)
+                    : kind == AIM ? String.format("aimed at the exact middle of the block in %d of %d clicks with respawn"
+                            + " anchors", aim.met(), aim.judged())
                     : kind == SLOTS ? String.format("%d of %d times the next item was in hand in the tick after a respawn"
                             + " anchor's click, which no slot key can do", readied, readiedOf)
                     : String.format("charged %d of %d respawn anchors exactly %d and set them off exactly %d ticks after"

@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.sim.AnchorSimulation;
+import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -66,6 +67,29 @@ class AnchorAuraChecksTest {
         }
         assertEquals(new ArrayList<Violation>(), raised);
         assertTrue(judged > 40_000L, "judged " + judged);
+    }
+
+    /** Real hands on the mouse, at the middle of the block as well as they can. */
+    @Test
+    void aimingHandsNeverFlag() {
+        fights(56, c -> {
+            c.human = HumanHand.CORPUS[(int) (c.seed % HumanHand.CORPUS.length)];
+            c.gap = 60D + c.seed % 3 * 30D;
+        });
+        assertEquals(new ArrayList<Violation>(), raised);
+        assertTrue(judged > 10_000L, "judged " + judged);
+    }
+
+    /** Whatever it waits and however long it holds the look: it turns to the exact middle of the block. */
+    @Test
+    void slowAurasAreCaughtByTheirAim() {
+        assertEquals(16, fights(16, c -> {
+            c.delayMin = 3;
+            c.delayMax = 14;
+            c.turns = 0D;
+            c.hold = c.seed % 2 == 0 ? 0 : 4;
+            c.ticks = 1200;
+        }));
     }
 
     @Test

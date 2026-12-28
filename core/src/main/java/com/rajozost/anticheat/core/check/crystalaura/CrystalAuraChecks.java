@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Evidence;
+import com.rajozost.anticheat.core.check.ExactAim;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.MobSizes;
@@ -28,7 +29,8 @@ import java.util.function.Supplier;
  *   <li><b>Both</b> together: an aura does both, and is known in half the time.</li>
  *   <li><b>Pace</b>: the next crystal is hit exactly as many ticks after the last one, whenever there is one to hit
  *       ({@link HitPace}): a module that waits out its own delay between two hits.</li>
- *   <li><b>Aim</b> goes through the exact middle of the crystals ({@link ExactAim}).</li>
+ *   <li><b>Aim</b> goes through the exact middle of the crystals, or of the blocks they are placed on ({@link
+ *       ExactAim}).</li>
  * </ul>
  *
  * <p>Network thread only. No allocation unless the check reports.
@@ -54,8 +56,10 @@ public final class CrystalAuraChecks extends CheckFamily implements PlayerContex
     private final TickClicks.Look look = new TickClicks.Look();
     private final TickClicks left = new TickClicks(look);
     private final TickClicks right = new TickClicks(look);
-    /** A click on a block whose place has not come yet. */
+    /** A click on a block whose place has not come yet, its face, and whether an end crystal was in hand. */
     private boolean blockClick;
+    private int face;
+    private boolean withCrystal;
     /** Attacks of the running tick whose swing has not come yet. */
     private int swingsDue;
 
@@ -69,6 +73,8 @@ public final class CrystalAuraChecks extends CheckFamily implements PlayerContex
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
         rightClick(player, nanos);
         blockClick = true;
+        this.face = face;
+        withCrystal = player.hand().usedItemId() == ConnectionEvents.ITEM_END_CRYSTAL;
     }
 
     @Override
@@ -77,6 +83,9 @@ public final class CrystalAuraChecks extends CheckFamily implements PlayerContex
         long block = key(x, y, z);
         right.click(block);
         hits.cause(grid, block);
+        if (withCrystal) {
+            aim.block(player, x, y, z, face);
+        }
     }
 
     @Override
@@ -123,7 +132,7 @@ public final class CrystalAuraChecks extends CheckFamily implements PlayerContex
         long block = key(crystal);
         left.click(block);
         // A click on its block before the hit placed nothing: the crystal stood there.
-        aim.hit(player, crystal);
+        aim.crystal(player, crystal);
         hits.forget(block);
         pace.hit(grid, block);
         places.cause(grid, block);
@@ -232,7 +241,8 @@ public final class CrystalAuraChecks extends CheckFamily implements PlayerContex
                 return String.format("hit %d of %d end crystals exactly %d ticks after the last one, whenever one was there",
                         pace.met(), pace.judged(), pace.pace());
             default:
-                return String.format("aimed at the exact middle of %d of %d end crystals", aim.met(), aim.judged());
+                return String.format("aimed at the exact middle of %d of %d end crystals and the blocks under them", aim.met(),
+                        aim.judged());
         }
     }
 

@@ -1,0 +1,77 @@
+package com.rajozost.anticheat.core.check.scaffold;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.tracking.SkipClock;
+
+import java.util.function.Supplier;
+
+/**
+ * ScaffoldD and ScaffoldI on a modern server, for every right click on a block and either hand: a look turned to the
+ * block for the click only ({@link LookBack}). They need nothing but the looks and the ticks of the clicks. Network
+ * thread only, no allocation.
+ */
+public final class SilentClickChecks extends CheckFamily implements PlayerContext.TickListener,
+        PlayerContext.PlaceListener, PlayerContext.BlockClickListener {
+
+    /** Modules that keep the look for some ticks after the click: 4 is common. */
+    private static final int LONGEST = 6;
+
+    private final LookBack looks = new LookBack(sub(CheckType.SCAFFOLD_D), sub(CheckType.SCAFFOLD_I),
+            LONGEST);
+    private final SkipClock skips = new SkipClock();
+    /** The most client ticks so far: one per flying packet plus the ticks each span may have skipped. */
+    private long mostTicks;
+    private boolean clicked;
+
+    public SilentClickChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        super(config, sink, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_I);
+    }
+
+    @Override
+    public void onBlockPlace(PlayerContext player, int face, long nanos) {
+        click();
+    }
+
+    @Override
+    public void onClickPoint(PlayerContext player, boolean offHand, int x, int y, int z, int face, float cursorX,
+                             float cursorY, float cursorZ, long nanos) {
+        click();
+    }
+
+    @Override
+    public void onBlockSequence(PlayerContext player, int sequence, long nanos) {
+    }
+
+    private void click() {
+        clicked = true;
+        looks.click();
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        int gap = 0;
+        if (player.skipsTicks()) {
+            gap = skips.most(player, nanos);
+            skips.take(gap);
+            skips.settle(player);
+        }
+        mostTicks += 1L + gap;
+        boolean blind = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick()
+                || player.selfPossiblyRiding() || !player.self().hasLook();
+        looks.tick(player, nanos, mostTicks, blind);
+        looks.judgeSnaps(player);
+        looks.judgeReturn(player, clicked && !blind);
+        clicked = false;
+    }
+
+    // ---- for tests -------------------------------------------------------------------------------------------------
+
+    /** Clicks whose looks around them were judged by ScaffoldD, and by ScaffoldI. */
+    public long judged(CheckType type) {
+        return type == CheckType.SCAFFOLD_D ? looks.snapsJudged : looks.returnsJudged;
+    }
+}

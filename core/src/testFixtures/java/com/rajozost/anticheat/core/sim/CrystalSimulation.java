@@ -116,6 +116,10 @@ public final class CrystalSimulation {
         public boolean repeat;
         /** A module that turns to its target ({@link #rotate}) misses the middle by this much, degrees (one sigma). */
         public double aimError;
+        /** A module that turns to its target keeps that look for so many ticks after its last click. */
+        public int hold;
+        /** The module clicks once the packet with its turn is sent, not before it. */
+        public boolean late;
         /** A hand fitted to a real player aims, frame by frame ({@link HumanHand}); null: a simple one, tick by tick. */
         public HumanHand.Skill human;
         /** Chance per tick that the hand flicks to another block, mostly the one it came from. */
@@ -223,6 +227,11 @@ public final class CrystalSimulation {
     private int strafeFor;
 
     // The module.
+    private final List<Runnable> held = new ArrayList<>();
+    private boolean holding;
+    private long facedAt = Long.MIN_VALUE / 2L;
+    private float facedYaw;
+    private float facedPitch;
     private long predictAt = Long.MAX_VALUE;
     private long decoyAt = Long.MAX_VALUE;
     private int lastSeenId = 99;
@@ -432,6 +441,10 @@ public final class CrystalSimulation {
     }
 
     private void send(Runnable packet) {
+        if (holding) {
+            held.add(packet);
+            return;
+        }
         up(packet);
     }
 
@@ -476,6 +489,10 @@ public final class CrystalSimulation {
         float handYaw = yaw;
         float handPitch = pitch;
         keyBinds();
+        if (clientTick != facedAt && clientTick - facedAt <= cfg.hold) {
+            yaw = facedYaw;
+            pitch = facedPitch;
+        }
         move();
         if (cfg.aura != Aura.NONE && cfg.rotate) {
             yaw = handYaw;
@@ -605,7 +622,9 @@ public final class CrystalSimulation {
         }
         continueAttack(leftDown);
         if (cfg.aura != Aura.NONE && fighting) {
+            holding = cfg.late;
             aura();
+            holding = false;
         }
     }
 
@@ -811,6 +830,8 @@ public final class CrystalSimulation {
             float pp = pitch;
             send(() -> in.clientFlying(nanos(), hasPos, px, 64, pz, hasLook, py, pp, true));
         }
+        held.forEach(this::up);
+        held.clear();
         if (keyed()) {
             boolean idle = !hasPos && !hasLook;
             send(() -> {
@@ -928,6 +949,9 @@ public final class CrystalSimulation {
             yaw = toYaw;
             pitch = toPitch;
         }
+        facedAt = clientTick;
+        facedYaw = yaw;
+        facedPitch = pitch;
     }
 
     // ---- the hand --------------------------------------------------------------------------------------------------
