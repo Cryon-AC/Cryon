@@ -358,6 +358,13 @@ public interface ConnectionEvents {
     /** {@code C16 ClientStatus}; {@code action} is the raw 1.8 value ({@link #STATUS_OPEN_INVENTORY} and others). */
     void clientStatus(long nanos, int action);
 
+    /**
+     * The window the {@code S2D} that follows opens is a chest of {@code slots} slots, 9 in a row (from 2026-12-28); not
+     * sent for any other window. Sent right before {@link #serverOpenWindow}.
+     */
+    default void serverChestSlots(long nanos, int slots) {
+    }
+
     /** {@code S2D OpenWindow}: a container window (chest, furnace, ...) opened by the server. */
     void serverOpenWindow(long nanos, int windowId);
 

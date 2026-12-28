@@ -813,6 +813,10 @@ public enum CheckType {
     CHESTSTEALER_C("ChestStealer", "C", "clicked more slots in a second than a hand can",
             "Clicked more than 15 different slots in one second (provisional, log only).",
             Rule.of(3.5D, 0.5D, 0.0D).logOnly().noMitigation()),
+    /** Shift-clicked far slots of a chest as soon as near ones, or sooner than a mouse gets there (slow ChestStealer). */
+    CHESTSTEALER_D("ChestStealer", "D", "moved between chest slots as no hand can",
+            "Reached far slots of a chest as fast as the ones beside, or faster than a mouse gets there.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Rotation that jumps for the tick of an item use and returns to where it was (silent rotation).
      *

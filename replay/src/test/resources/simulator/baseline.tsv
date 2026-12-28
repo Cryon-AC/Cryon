@@ -403,6 +403,10 @@ sim-legit-chest	legit	-
 sim-legit-chest-150ms	legit	-
 sim-cheststealer	cheat	ChestStealerA=35
 sim-cheststealer-instant	cheat	ChestStealerA=43 ChestStealerB=38 ChestStealerC=6
+sim-legit-loot	legit	-
+sim-legit-loot-spam	legit	ChestStealerC=16
+sim-cheststealer-slow	cheat	ChestStealerD=28
+sim-cheststealer-slow-shuffled	cheat	ChestStealerD=13
 sim-disabler-sprint	cheat	WTapB=1198
 sim-disabler-sprint-toggle	cheat	BadPacketsF=1199
 sim-disabler-sneak	cheat	BadPacketsF=1199

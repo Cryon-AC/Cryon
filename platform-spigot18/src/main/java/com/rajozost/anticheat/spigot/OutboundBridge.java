@@ -288,6 +288,10 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.OPEN_WINDOW) {
             WrapperPlayServerOpenWindow open = new WrapperPlayServerOpenWindow(event);
+            int chest = CrasherChecks.chestSlots(open.getLegacyType(), open.getLegacySlots());
+            if (chest > 0) {
+                sink.serverChestSlots(now, chest);
+            }
             sink.serverOpenWindow(now, open.getContainerId());
             session.setOpenWindow(open.getContainerId(), CrasherChecks.windowSlots(open.getLegacyType(),
                     open.getLegacySlots()));
