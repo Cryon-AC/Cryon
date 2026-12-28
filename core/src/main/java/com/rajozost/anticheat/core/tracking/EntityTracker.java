@@ -86,6 +86,12 @@ public final class EntityTracker {
         players.put(entityId, mob);
     }
 
+    /** A slime or magma cube with its size ({@link TrackedPlayer#spawnSlime}). */
+    public void onSpawnSlime(TrackedPlayer slime) {
+        slime.setVersion(protocol, serverProtocol);
+        players.put(slime.entityId(), slime);
+    }
+
     /** A player from a modern server's spawn packet, whose position is in blocks. */
     public void onSpawnAt(int entityId, double x, double y, double z, long seqBefore) {
         track(TrackedPlayer.spawnedAt(entityId, -1, x, y, z, seqBefore));

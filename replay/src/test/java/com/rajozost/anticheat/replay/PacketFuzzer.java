@@ -2807,6 +2807,10 @@ final class PacketFuzzer {
                         r.nextInt(8192), r.nextInt(20_000) - 10_000, r.nextInt(1601) - 800, r.nextInt(1601) - 800,
                         r.nextInt(1601) - 800);
                 Random h = new Random(t); // Its own: the rest of the seed's run stays as it was.
+                sink.serverSpawnMob(t, id, h.nextBoolean() ? 55 : 62, h.nextInt(20_000) - 10_000, h.nextInt(8192),
+                        h.nextInt(20_000) - 10_000);
+                sink.serverSlimeSize(t, id, h.nextInt(256) - 128);
+                sink.serverSlimeSize(t, id, 1 + h.nextInt(8));
                 sink.serverSpawnHanging(t, h.nextInt(3) == 0 ? id : 60 + h.nextInt(24), h.nextInt(6) - 1,
                         h.nextInt(6) - 1, h.nextInt(600) - 300, h.nextInt(256), h.nextInt(600) - 300, h.nextInt());
                 break;

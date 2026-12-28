@@ -352,6 +352,7 @@ class TraceRoundTripTest {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (TraceWriter writer = new TraceWriter(bytes, "mob", uuid, "")) {
             writer.serverSpawnMob(1L, 4242, 120, -3200, 2048, 99);
+            writer.serverSlimeSize(2L, 4242, 127);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -359,8 +360,13 @@ class TraceRoundTripTest {
             public void serverSpawnMob(long nanos, int entityId, int type, int x, int y, int z) {
                 seen.add(nanos + " " + entityId + " " + type + " " + x + " " + y + " " + z);
             }
+
+            @Override
+            public void serverSlimeSize(long nanos, int entityId, int size) {
+                seen.add(nanos + " " + entityId + " size " + size);
+            }
         });
-        assertEquals(java.util.Collections.singletonList("1 4242 120 -3200 2048 99"), seen);
+        assertEquals(java.util.Arrays.asList("1 4242 120 -3200 2048 99", "2 4242 size 127"), seen);
     }
 
     @Test

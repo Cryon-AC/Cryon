@@ -299,6 +299,10 @@ sim-legit-mob-spider-150ms	legit	-
 sim-legit-mob-golem-300ms	legit	-
 sim-reach-3.4-mob-zombie	cheat	ReachA=150 ReachB=122
 sim-reach-3.4-mob-spider	cheat	ReachA=105 ReachB=19
+sim-legit-slime-1-150ms	legit	-
+sim-legit-slime-2-150ms	legit	-
+sim-legit-slime-4-150ms	legit	-
+sim-reach-3.4-slime	cheat	ReachA=124 ReachB=92
 sim-bypass-reach-3.1	cheat	HitboxB=21 ReachA=10 ReachB=2
 sim-legit-blockhit-40ms	legit	-
 sim-legit-blockhit-300ms	legit	-

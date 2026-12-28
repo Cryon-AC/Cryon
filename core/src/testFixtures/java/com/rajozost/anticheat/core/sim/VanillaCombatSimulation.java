@@ -53,6 +53,8 @@ public final class VanillaCombatSimulation {
         public boolean postTransaction = true;
         /** The target is a mob of this {@code MobSizes} type (spawned with {@code S0F}, hit on its box); -1: a player. */
         public int mobType = -1;
+        /** The size of the target when it is a slime ({@code mobType} 55); 1.8 only. */
+        public int slimeSize = 0;
         /** Probability per tick of a right click (block-hit) when the mouse-over ray hits within {@link #interactReach}. */
         public double rightClickChance = 0.0;
         /** Reach of right clicks: 3.0 for a vanilla client, larger for an aura AutoBlock range. */
@@ -486,6 +488,9 @@ public final class VanillaCombatSimulation {
         toClient(now, (s, n) -> {
             if (cfg.mobType >= 0) {
                 s.serverSpawnMob(n, TARGET_ID, cfg.mobType, sx, sy, sz);
+                if (cfg.slimeSize > 0) {
+                    s.serverSlimeSize(n, TARGET_ID, cfg.slimeSize);
+                }
             } else {
                 s.serverSpawnPlayer(n, TARGET_ID, sx, sy, sz);
             }
@@ -749,6 +754,8 @@ public final class VanillaCombatSimulation {
         boolean legacy = cfg.protocol == 4 || cfg.protocol == 5;
         boolean modern = cfg.protocol > 47;
         switch (cfg.mobType) {
+            case 55: // slime
+                return 0.51000005F * (float) cfg.slimeSize;
             case 54: // zombie
                 return 0.6F;
             case 92: // cow
@@ -772,6 +779,8 @@ public final class VanillaCombatSimulation {
         boolean legacy = cfg.protocol == 4 || cfg.protocol == 5;
         boolean modern = cfg.protocol > 47;
         switch (cfg.mobType) {
+            case 55:
+                return clientMobWidth();
             case 54:
                 return legacy ? 1.8F : 1.95F;
             case 92:

@@ -704,6 +704,13 @@ public interface ConnectionEvents {
     }
 
     /**
+     * Watcher index 16 of a slime or magma cube, its size (1, 2 and 4 in vanilla): right after its
+     * {@link #serverSpawnMob}, and from each {@code S1C} that carries it (from 2026-12-28).
+     */
+    default void serverSlimeSize(long nanos, int entityId, int size) {
+    }
+
+    /**
      * Not a packet, a fact of the connection like {@link #clientVersion}, right after it: the translator ends each tick
      * of this (1.21.2+) client with a flying packet when the tick sent none (ViaVersion 5.13+ on this server turns
      * {@code CLIENT_TICK_END} into one), so a flying packet ends every tick as for 1.8 (from 2026-12-20).

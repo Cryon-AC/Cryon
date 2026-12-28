@@ -149,7 +149,8 @@ server does: grown, young, wither skeleton, zombie villager, horse, cat and rabb
 then spawned in a client's world as `handleSpawnMob` does (type, position, metadata) and ticked. No box may be larger
 than `MobSizes` says, and the largest kind of every type must be exactly as large. A type without a size must be one of
 those left out on purpose. 2026-12-28: every size was right; the wither skeleton's box before its first update was not
-(`docs/checks/reach-hitbox.md`, "Mobs"). The 1.9+ sizes are not covered: they have no oracle.
+(`docs/checks/reach-hitbox.md`, "Mobs"). Slimes and magma cubes: every pair of sizes 1-10, moved
+or not in between, against the tracked box. The 1.9+ sizes are not covered: they have no oracle.
 
 ## Pistons
 

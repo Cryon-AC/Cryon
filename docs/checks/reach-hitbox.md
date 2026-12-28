@@ -368,11 +368,18 @@ that has not moved since it spawned reaches 0.06 further to one side (found by t
 that edge were refused). The same happens for up to 3 seconds to an animal that grows up while it stands still (0.225
 for a cow); that is not modelled. Tracked: creeper, skeleton, spider, zombie, pig zombie,
 enderman, cave spider, silverfish, blaze, witch, endermite, pig, sheep, cow, chicken, wolf, mooshroom, snow golem,
-ocelot, iron golem, horse, rabbit, villager. Not tracked: slime and magma cube (size from metadata), giant, ender
+ocelot, iron golem, horse, rabbit, villager. Not tracked: giant, ender
 dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian, wither). Armor stands are objects
 (`S0E`). At most 96 mobs per player get the full model (`EntityUpdates.MAX_MOBS`); beyond that new ones are kept
 as the box of their server positions (ReachB only, up to 1,024; see the third review above).
-1.7 and 1.9+ clients track them with their own release's boxes (`MobSizes`; 1.9+ since 2026-12-22, #376): 4,608
+**Slimes and magma cubes (2026-12-28, 1.8 clients).** Their size comes from the metadata (`serverSlimeSize`, trace
+record 107): 0.51 a step wide and high. A new size keeps the box's lowest corner until the next update, so until then
+the box is the largest the client can show (`EntitySize.onSlimeSize`); a slime that splits is removed and the small ones
+spawn with their own size. Hops are the server's moves, as for every mob: a 1.8 client does not move a slime itself.
+`MobSizeOracleTest` compares every pair of sizes 1-10 with Mojang's own slimes. Not judged for 1.7 clients (they move
+mobs by their own motion as well) and 1.9+ clients (sizes not written down yet); traces from before have no size.
+
+1.7 and 1.9+ clients track the other mobs with their own release's boxes (`MobSizes`; 1.9+ since 2026-12-22, #376): 4,608
 two-minute fights with a zombie on 1.12.2 and 1.21.11, 10-60 fps and four lines, no Reach, Hitbox or Misplace flag.
 
 **End crystals (2026-12-22, 1.9+ clients only).** The end crystal (`S0E` type 51) is 2 x 2 in every release and never

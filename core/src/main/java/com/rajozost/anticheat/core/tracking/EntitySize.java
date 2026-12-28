@@ -42,6 +42,11 @@ final class EntitySize {
     private long movedSeq = UNMOVED;
     private static final long UNMOVED = -2L;
     private static final long MOVED = -1L;
+    /** A slime's size as last sent, and while not negative the transaction before a change of it. */
+    private int slimeSize;
+    private long slimeSeq = -1L;
+    /** The least a slime's box may reach from its position to its lowest corner, which a change of size keeps. */
+    private double corner = MobSizes.SPAWN_HALF_WIDTH;
     /** The lowest height the client may show with those, 0 before any. */
     private double lowHeight;
 
@@ -63,9 +68,45 @@ final class EntitySize {
         }
     }
 
+    /**
+     * A slime's size from its spawn packet. The client makes every slime 0.6 wide, puts it at its position and then
+     * gives it its size, which keeps the box's lowest corner ({@code Entity.setSize}) until its first update.
+     */
+    void spawnSlime(int size) {
+        slimeSize = size;
+        double width = MobSizes.slimeWidth(size);
+        movedHalfWidth = MobSizes.slimeHalfWidth(size);
+        halfWidth = Math.max(corner, width - corner);
+        standingHeight = width;
+        height = width;
+    }
+
+    /**
+     * Another size, in an {@code S1C} written after transaction {@code seqBefore}. The box keeps its lowest corner
+     * again, until an update after this packet; until the client has certainly processed both, it is the largest of all.
+     */
+    void onSlimeSize(int size, long seqBefore) {
+        if (size == slimeSize) {
+            return;
+        }
+        slimeSize = size;
+        slimeSeq = Math.max(seqBefore, 0L);
+        corner = Math.min(corner, movedHalfWidth);
+        double width = MobSizes.slimeWidth(size);
+        movedHalfWidth = MobSizes.slimeHalfWidth(size);
+        movedSeq = UNMOVED;
+        halfWidth = Math.max(halfWidth, Math.max(corner, width - corner));
+        standingHeight = width;
+        height = Math.max(height, width);
+    }
+
+    int slimeSize() {
+        return slimeSize;
+    }
+
     /** A mob's box is its type's in the viewer's release ({@link MobSizes}); a mob does not crouch. */
     void setVersion(int protocol) {
-        if (mobType >= 0) {
+        if (mobType >= 0 && !MobSizes.slime(mobType)) {
             movedHalfWidth = MobSizes.halfWidth(mobType, protocol);
             halfWidth = movedSeq == MOVED ? movedHalfWidth : MobSizes.spawnHalfWidth(mobType, protocol);
             standingHeight = MobSizes.height(mobType, protocol);
@@ -78,6 +119,11 @@ final class EntitySize {
         if (movedSeq >= 0L && movedSeq < ackedLo) {
             movedSeq = MOVED;
             halfWidth = movedHalfWidth;
+            corner = movedHalfWidth;
+        }
+        if (slimeSeq >= 0L && slimeSeq < ackedLo) {
+            slimeSeq = -1L;
+            height = standingHeight;
         }
         if (sizeSeq >= 0L && sizeSeq < ackedLo) {
             settle();
@@ -114,6 +160,9 @@ final class EntitySize {
         lowHeight = from.lowHeight;
         movedHalfWidth = from.movedHalfWidth;
         movedSeq = from.movedSeq;
+        slimeSize = from.slimeSize;
+        slimeSeq = from.slimeSeq;
+        corner = from.corner;
     }
 
     /**

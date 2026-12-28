@@ -125,9 +125,48 @@ class MobCombatTest {
         assertEquals(0.36, skeletonRay(47, () -> ctx.serverEntityRotation(12, 7, true)), 1e-5);
     }
 
+    /** Hits a slime of {@code size} 110/32 away, which the server moved before or not; false if it is unknown. */
+    private boolean slime(int protocol, int size, boolean moves) {
+        ctx.clientVersion(0, protocol);
+        ctx.serverSpawnMob(10, 7, 55, 110, 63 * 32, 0);
+        ctx.serverSlimeSize(10, 7, size);
+        sync(11);
+        ctx.clientFlying(12, true, 0, 64, 0, true, -90F, 0F, true);
+        if (moves) {
+            ctx.serverEntityRelativeMove(12, 7, 0, 0, 0, true);
+        }
+        sync(13);
+        ctx.clientFlying(14, true, 0, 64, 0, true, -90F, 0F, true);
+        ctx.clientSwing(15);
+        ctx.clientAttack(15, 7);
+        ctx.clientFlying(16, false, 0, 0, 0, true, -90F, 0F, true);
+        return verdicts.get(0) != -2;
+    }
+
+    @Test
+    void slimeHasTheBoxOfItsSize() {
+        assertTrue(slime(47, 8, true));
+        assertEquals(4.08 / 2, 110 / 32.0 - 0.1 - rays.get(0), 1e-5);
+        assertTrue(mobFlags.get(0));
+    }
+
+    @Test
+    void slimeGrowsFromItsCornerAtTheSpawn() {
+        assertTrue(slime(47, 8, false));
+        // The eye is inside a box that reaches 3.78: distance 0.
+        assertEquals(0.0, rays.get(0), 1e-5);
+    }
+
+    @Test
+    void slimesOfOtherReleasesAreUnknown() {
+        assertFalse(slime(5, 4, true));
+        verdicts.clear();
+        assertFalse(slime(774, 4, true));
+    }
+
     @Test
     void untrackedTypeIsUnknown() {
-        attack(55, 5.0, 0F); // Slime: size from metadata, not tracked.
+        attack(55, 5.0, 0F); // A slime of unknown size (older traces).
         assertEquals(-2, (int) verdicts.get(0));
         assertFalse(mobFlags.get(0));
     }

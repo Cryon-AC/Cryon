@@ -1000,6 +1000,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverSlimeSize(long nanos, int entityId, int size) {
+        world.slimeSize(nanos, entityId, size);
+    }
+
+    @Override
     public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
                                   int speedY, int speedZ) {
         world.spawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ,
