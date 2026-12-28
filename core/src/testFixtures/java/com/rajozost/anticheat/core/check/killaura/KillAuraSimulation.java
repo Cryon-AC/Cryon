@@ -69,6 +69,11 @@ public final class KillAuraSimulation {
          */
         SMOOTH,
         /**
+         * A triggerbot, or a clicker set to "only on entity": the hand aims, and a click goes out only while the
+         * crosshair is on a player. {@code triggerMissShare} of them swing without attacking.
+         */
+        TRIGGER,
+        /**
          * Switch aura over two players: attacks the front player and the second one in turn, {@code switchTicks} fight
          * ticks each, with the target's rotation in the flying packet only (silent, like {@link #ROTATE_SILENT}) or,
          * with {@code switchVisible}, on the camera too. The second player stands {@code secondYawDeg} from the front
@@ -176,6 +181,19 @@ public final class KillAuraSimulation {
          */
         public double clickMinMs;
         public double clickMaxMs;
+        /**
+         * How long a click holds the button down, ms. While it is down after a click at nothing, the game takes no
+         * other for ten ticks ({@code Minecraft.leftClickCounter}; {@code sendClickBlockToController} clears it once
+         * the button is up). 0: not modelled, every click counts.
+         */
+        public double holdMs;
+        /**
+         * A hand that clicks only while it sees its crosshair on somebody: once it has been off for this long, ms, no
+         * click comes until it is back. NaN: it clicks on.
+         */
+        public double stopsAfterMs = Double.NaN;
+        /** {@link Aura#TRIGGER}: share of the clicks on a player that swing without an attack. */
+        public double triggerMissShare;
         /** Each fight lasts between these, uniformly. */
         public double fightMinMs = 2000;
         public double fightMaxMs = 6000;
@@ -536,6 +554,13 @@ public final class KillAuraSimulation {
     // Fights and clicks, generated up front: [start, end) in ms, click times in ms.
     private final List<double[]> fights = new ArrayList<>();
     private final List<Double> clicks = new ArrayList<>();
+    /** When the button of each click is up again, and of the last one pressed; {@code Minecraft.leftClickCounter}. */
+    private final List<Double> releases = new ArrayList<>();
+    private double buttonUp;
+    private int leftClickCounter;
+    private final Random holdRnd;
+    /** Since when the crosshair is on nobody, or NaN. */
+    private double offSince = Double.NaN;
     private int nextClick;
     private double currentFrame;
 
@@ -676,6 +701,7 @@ public final class KillAuraSimulation {
         this.auraRnd = new Random(seed * 31L + 5);
         this.resetRnd = new Random(seed * 31L + 11);
         this.busyRnd = new Random(seed * 31L + 13);
+        this.holdRnd = new Random(seed * 31L + 23);
         this.sensitivity = profile.sensitivity;
         this.sensitivityD = profile.sensitivity;
         this.mouse = Protocols.mouseTurn(profile.protocol);
@@ -746,6 +772,7 @@ public final class KillAuraSimulation {
         }
         while (c < end) {
             clicks.add(c);
+            releases.add(c + p.holdMs * (0.6D + 0.8D * holdRnd.nextDouble()));
             c += humanClicks != null ? humanClicks.interval()
                     : p.clickMaxMs > 0.0D ? p.clickMinMs + rnd.nextDouble() * (p.clickMaxMs - p.clickMinMs)
                     : Math.max(40.0D, -Math.log(1.0D - rnd.nextDouble()) * 1000.0D / p.cps);
@@ -961,6 +988,7 @@ public final class KillAuraSimulation {
             while (nextClick < clicks.size() && clicks.get(nextClick) <= t) {
                 if (t >= guiUntil) {
                     presses++;
+                    buttonUp = releases.get(nextClick);
                 }
                 nextClick++;
             }
@@ -1066,6 +1094,17 @@ public final class KillAuraSimulation {
         int hit = mouseOver();
         int n = presses;
         presses = 0;
+        if (leftClickCounter > 0) {
+            leftClickCounter--;
+        }
+        if (hit != -1) {
+            offSince = Double.NaN;
+        } else if (offSince != offSince) {
+            offSince = t;
+        }
+        if (t - offSince >= p.stopsAfterMs) {
+            n = 0;
+        }
         int auraClicks = 0;
         boolean busy = busyTick(t);
         for (int i = 0; i < n; i++) {
@@ -1088,6 +1127,13 @@ public final class KillAuraSimulation {
                 case NONE:
                 case SMOOTH:
                     handClick(hit);
+                    break;
+                case TRIGGER:
+                    if (hit != -1 && auraRnd.nextDouble() < p.triggerMissShare) {
+                        swing();
+                    } else if (hit != -1) {
+                        click(hit);
+                    }
                     break;
                 case NO_SWING:
                     if (hit != -1) {
@@ -1125,6 +1171,10 @@ public final class KillAuraSimulation {
                     auraClicks++;
                     break;
             }
+        }
+
+        if (t >= buttonUp) {
+            leftClickCounter = 0;
         }
 
         // EntityRenderer.updateRenderer: the smoothed camera's filter, once per tick (up to 1.12.2).
@@ -1484,8 +1534,12 @@ public final class KillAuraSimulation {
 
     /** {@code clickMouse}: hits what the crosshair holds, or swings at nothing. */
     private void handClick(int hit) {
+        if (leftClickCounter > 0) {
+            return;
+        }
         if (hit == -1) {
             swing();
+            leftClickCounter = p.holdMs > 0.0D ? 10 : 0;
         } else {
             click(hit);
         }

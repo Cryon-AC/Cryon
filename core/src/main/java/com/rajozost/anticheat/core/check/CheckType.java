@@ -885,10 +885,10 @@ public enum CheckType {
             "The aim jumped onto the target only for the hit and exactly back (silent aura).",
             Rule.of(2.5D, 0.5D, 5.0D)),
     /**
-     * Every click next to a player hit, though the crosshair kept leaving it: clicks only on target (triggerbot).
+     * The crosshair kept leaving a player, and no click came beside it, or those that did hit: clicks only on target.
      *
-     * <p>KillAuraI judges every click next to a player (fails at most every 10): margin is the fewest times the
-     * crosshair left the player within the 50 clicks for a window without a miss to fail (legit at most 2).
+     * <p>KillAuraI judges every click next to a player: margin is the fewest times the crosshair left the player (within
+     * 50 clicks for those that hit beside it).
      */
     KILLAURA_I("KillAura", "I", "clicked only while the crosshair was on a player (triggerbot)",
             "Only clicks when the aim is on a player (triggerbot): no misses even when the target slides "
