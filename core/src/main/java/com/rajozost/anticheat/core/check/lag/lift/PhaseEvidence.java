@@ -98,12 +98,18 @@ final class PhaseEvidence {
                 : "among own hits than in the breaks";
     }
 
+    /** As {@link BandEvidence#framesKnown}. */
+    boolean framesKnown() {
+        return whole.fights() > 0.0D;
+    }
+
     /** As {@link BandEvidence#ownShare}. */
     double ownShare(LiftEvidence evidence) {
-        if (ticks.fights() == 0.0D || whole.fights() == 0.0D) {
+        if (ticks.fights() == 0.0D) {
             return Double.NaN;
         }
-        return (ticks.mean() - Math.max(0.0D, whole.mean() - keepAlives.mean())) / evidence.mean();
+        double frames = framesKnown() ? Math.max(0.0D, whole.mean() - keepAlives.mean()) : 0.0D;
+        return (ticks.mean() - frames) / evidence.mean();
     }
 
     @Override

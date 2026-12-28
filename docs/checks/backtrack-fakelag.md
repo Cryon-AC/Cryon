@@ -1722,6 +1722,7 @@ around own hits, fights without calm play between them, and holds of the player'
 | `SessionOdds`, `Suspicion` | what the whole session showed, and the player's sessions before it (BacktrackJ) |
 | `Moods` | what the line does by itself, from the calm play |
 | `OwnClock` | how late the client's ticks are by its own clock |
+| `Batches` | whether late ticks are a FakeLag's or only slow frames |
 | `Samples` | the middle of some values, and its error |
 
 Both only alert and log. Each has its own `margin`, added to the ms an honest player may have. BacktrackJ goes on from the
@@ -1748,6 +1749,25 @@ honest minutes, 12 of 12 (median 5 min; before 2026-12-27 honest play first hid 
 | FFA without calm play, one hour each | 1 of 120 |
 | Fights of 1-8 s on 20 kinds of stream and upload, one hour each | 5 of 480 |
 | 1.12.2, 144 fps and 60 in fights, on a line 3.9 ms slower in fights, one hour each | 0 of 32 (7 before unknown ticks stopped counting as ticks on time) |
+
+Whose packets are held (2026-12-28): FakeLags of 15-165 ms, held in fights or let go for hits, 60 sessions of 10 minutes
+each at 10-140 ms. Flags that called them BacktrackI, before and now:
+
+| Frames in fights | 1.8.9 | 1.12.2 | 1.20.1 |
+|---|---|---|---|
+| 60-240 fps | 18 of 89, 0 of 81 | 63 of 63, 3 of 80 | 63 of 63, 3 of 80 |
+| 30 fps | 51 of 70, 2 of 64 | 61 of 61, 3 of 64 | 61 of 61, 3 of 64 |
+| 15 fps | 67 of 68, 12 of 61 | 63 of 63, 14 of 62 | 63 of 63, 14 of 63 |
+
+No Backtrack was called FakeLagE (0 of 971 flags). The lag checks together now catch a FakeLag of 50 to 200 ms that lets
+go for each hit in 52-66 of 100 sessions of 10 minutes on 1.12.2 (0-38 before), and in 56-73 on 1.8.9 (58-77 before the
+keep-alives counted evenly). A Backtrack of 10 ms on 1.12.2 on a line whose ping wanders: 87 of 100 (65 before).
+
+| Simulator, legit, 12 minutes of fights with everything drawn at random (2026-12-28) | Failed before | Now |
+|---|---|---|
+| 1.12.2 and 1.20.1, any line and computer | 2 of 6000 | 0 of 6000 |
+| 1.8.9, 6-19 fps in fights on a line that uploads | 4 of 2500 | 0 of 2500 |
+| 1.12.2 and 1.20.1, the same | 3 of 2500 | 0 of 2500 |
 
 Known false positives: a line with a big upload of its own that is slower for as long as a fight each time may by chance be
 slow in the fights and only there. So may a shared screen that fills the upload more when the picture moves, which it does

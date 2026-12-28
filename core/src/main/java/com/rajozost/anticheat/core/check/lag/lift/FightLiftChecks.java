@@ -35,6 +35,11 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private static final long FIGHTING_NANOS = 1_000L * MS;
     /** Sent this long after the last own hit: calm. */
     private static final long CALM_NANOS = 3_000L * MS;
+    /**
+     * One keep-alive in so long counts. There are four a second, and more while the client is silent: a line that is slow
+     * then would look slower for a player whose frames take longer in a fight, and who is silent more often.
+     */
+    private static final long KEEP_ALIVE_NANOS = 225L * MS;
     /** The answers to what was sent in the fight are here by now. */
     private static final long OVER_NANOS = 5_000L * MS;
     /** A client that stands still sends a flying packet, and with it its hits, at least once a second. */
@@ -53,8 +58,9 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private final FightLift ticks = new FightLift(480, 240, 12.0D, 60, FightLift.ANSWERS, scratch);
     private final Moods moods = new Moods(scratch);
     private final HitPhases phases = new HitPhases(scratch);
+    private final Batches batches = new Batches();
     private final FightVerdict verdict = new FightVerdict(sub(CheckType.BACKTRACK_I), sub(CheckType.FAKELAG_E),
-            sub(CheckType.BACKTRACK_J), moods);
+            sub(CheckType.BACKTRACK_J), moods, batches);
 
     /** The last keep-alives, and how many of them are not filed yet. */
     private final RecentTimes heldSent = new RecentTimes(16);
@@ -73,6 +79,8 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     private boolean unsettled;
     /** When the last answer that counts was written: one per server tick, they are written in pairs. */
     private long answeredSent = Stamps.NEVER;
+    /** When the last keep-alive that counts was written. */
+    private long keptSent = Stamps.NEVER;
 
     public FightLiftChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.BACKTRACK_I, CheckType.FAKELAG_E, CheckType.BACKTRACK_J);
@@ -137,8 +145,16 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     /** Filed once the client's ticks up to it are here: one that stands still reports its hits up to a second late. */
     @Override
     public void onKeepAliveAck(PlayerContext player, long rttNanos, long nanos) {
-        phases.answer(HitPhases.KEEP_ALIVES, nanos - rttNanos, rttNanos / (float) MS);
-        int slot = heldSent.add(nanos - rttNanos);
+        long written = nanos - rttNanos;
+        if (keptSent != Stamps.NEVER && written - keptSent < KEEP_ALIVE_NANOS) {
+            return;
+        }
+        keptSent = written;
+        phases.answer(HitPhases.KEEP_ALIVES, written, rttNanos / (float) MS);
+        if (fighting) {
+            batches.onAnswer(nanos);
+        }
+        int slot = heldSent.add(written);
         heldMs[slot] = rttNanos / (float) MS;
         unfiled = Math.min(unfiled + 1, heldSent.size());
         while (unfiled > 0 && nanos - heldSent.get(unfiled) > REPORTED_NANOS) {
@@ -171,11 +187,12 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
     public void onClientTick(PlayerContext player, long nanos) {
         hit = false;
         frames.onTick(nanos);
+        batches.onTick(nanos);
         boolean runs = clock.onTick(player, nanos);
         if (!runs) {
             ticks.forget();
         }
-        phases.tick(nanos, clock.late(), runs);
+        phases.tick(nanos, clock.late(), runs, clock.sure());
         file(ticks, nanos, clock.late());
         if (fighting && nanos - lastAttack > OVER_NANOS) {
             fighting = false;
@@ -198,9 +215,10 @@ public final class FightLiftChecks extends CheckFamily implements PlayerContext.
             return;
         }
         unsettled = false;
-        FightLift answer = ticks.settle() & answers.settle() ? answers : null;
+        FightLift tick = ticks.settle() ? ticks : null;
+        FightLift answer = answers.settle() && tick != null ? answers : null;
         FightLift keepAlive = keepAlives.settle() ? keepAlives : null;
-        if ((answer != null || keepAlive != null) && verdict.fight(player, keepAlive, answer, ticks)) {
+        if ((answer != null || keepAlive != null) && verdict.fight(player, keepAlive, answer, tick)) {
             dropFight();
         }
     }
