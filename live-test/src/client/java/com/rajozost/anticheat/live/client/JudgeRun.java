@@ -55,9 +55,10 @@ final class JudgeRun {
     private final RealClient client;
     private final Scene scene;
     private final Cheat cheat;
-    /** The client does not take knockback; it says it is on the ground all the time. */
+    /** The client does not take knockback; it says it is on the ground, or sneaks, all the time. */
     boolean takesNoPush;
     boolean alwaysGround;
+    boolean alwaysSneaks;
 
     int ticks;
     long judged;
@@ -91,6 +92,7 @@ final class JudgeRun {
         player.addListeners(checks);
         wire = new Wire(player, client.protocol);
         wire.alwaysGround = alwaysGround;
+        wire.alwaysSneaks = alwaysSneaks;
         down.clear();
         up.clear();
         answered = 0L;

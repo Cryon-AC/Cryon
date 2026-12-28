@@ -12,13 +12,7 @@ enum Cheats {
     GRAVITY("a fiftieth less gravity", "stone", (c, t) -> c.attribute("GRAVITY", 0.0784D)),
     JUMP("jumps a twentieth higher", "stone", (c, t) -> c.attribute("JUMP_STRENGTH", 0.441D)),
     STEP("steps a block high", "hills", (c, t) -> c.attribute("STEP_HEIGHT", 1.0D)),
-    SNEAK("sneaks at walking speed", "stone", (c, t) -> {
-        if (c.knows("SNEAKING_SPEED")) {
-            c.attribute("SNEAKING_SPEED", 1.0D);
-        } else {
-            c.key("Shift", false);
-        }
-    }),
+    SNEAK("sneaks at walking speed", "stone", (c, t) -> { }),
     NO_SLOW("walks as fast with a drawn bow", "stone", (c, t) -> c.use(false)),
     NO_WEB("is not held by cobwebs", "slowing", (c, t) -> c.unstick()),
     HOVER("stays in the air", "stone", (c, t) -> {
@@ -56,6 +50,7 @@ enum Cheats {
                 JudgeRun run = new JudgeRun(client, s, before);
                 run.takesNoPush = this == NO_KNOCKBACK;
                 run.alwaysGround = this == NO_FALL;
+                run.alwaysSneaks = this == SNEAK;
                 run.run(0, TICKS);
                 return !run.flags.isEmpty();
             }

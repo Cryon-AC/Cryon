@@ -22,12 +22,15 @@ public final class ClientOracle {
     /** A model made wrong on purpose, or a cheat, passed. */
     static final String MISSED = "MISSED ";
 
+    /** Only what has to be caught. */
+    private static final String CHEATS = "cheats";
+
     private ClientOracle() {
     }
 
     /**
-     * {@code <release> <directory of its files>}; {@code -Doracle.only} (a regex), {@code .seed}, {@code .seeds},
-     * {@code .ticks}.
+     * {@code <release> <directory of its files>}; {@code -Doracle.only} (a regex, or {@link #CHEATS}), {@code .seed},
+     * {@code .seeds}, {@code .ticks}.
      */
     public static void main(String[] args) throws Exception {
         ClientRelease release = ClientRelease.of(args[0]);
@@ -58,7 +61,7 @@ public final class ClientOracle {
                 out.println(EXAMPLE + example.replace(System.lineSeparator(), " // "));
             }
         }
-        if (only.isEmpty()) {
+        if (only.isEmpty() || only.equals(CHEATS)) {
             wrongModels(client, out);
             for (Cheats cheat : Cheats.values()) {
                 out.println((cheat.caught(client, Scenes.all()) ? "caught " : MISSED) + cheat.text);

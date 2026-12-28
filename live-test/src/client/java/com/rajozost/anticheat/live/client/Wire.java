@@ -19,6 +19,8 @@ final class Wire {
     private boolean moved;
     /** Turns the on-ground of every packet that says it is in the air: a player that takes no fall damage. */
     boolean alwaysGround;
+    /** Says that it holds the shift key, whether it does or not: a player that sneaks at the speed it walks. */
+    boolean alwaysSneaks;
 
     Wire(PlayerContext player, int protocol) {
         this.player = player;
@@ -33,6 +35,9 @@ final class Wire {
             return;
         }
         release();
+        if (alwaysSneaks && !player.self().sneaking()) {
+            player.clientEntityAction(now, ConnectionEvents.ACTION_START_SNEAKING);
+        }
         if (name.startsWith("ServerboundMovePlayerPacket")) {
             boolean position = (Boolean) Reach.get(packet, "hasPos");
             boolean look = (Boolean) Reach.get(packet, "hasRot");
@@ -87,7 +92,9 @@ final class Wire {
                 player.clientEntityAction(now, ConnectionEvents.ACTION_START_SNEAKING);
                 break;
             case "RELEASE_SHIFT_KEY":
-                player.clientEntityAction(now, ConnectionEvents.ACTION_STOP_SNEAKING);
+                if (!alwaysSneaks) {
+                    player.clientEntityAction(now, ConnectionEvents.ACTION_STOP_SNEAKING);
+                }
                 break;
             case "START_SPRINTING":
                 player.clientEntityAction(now, ConnectionEvents.ACTION_START_SPRINTING);
@@ -101,7 +108,7 @@ final class Wire {
     }
 
     private void input(long now, Object input) throws ReflectiveOperationException {
-        int keys = 0;
+        int keys = alwaysSneaks ? InputKeys.SHIFT : 0;
         for (int i = 0; i < KEYS.length; i++) {
             keys |= (Boolean) Reach.get(input, KEYS[i]) ? BITS[i] : 0;
         }
