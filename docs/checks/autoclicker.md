@@ -79,7 +79,7 @@ only clicks per second while the game keeps up:
 | The same by J | 145 / 18 / 1 / 43 / 13 | 0 |
 | The same by B at 15 / 17 fps | 44 / 20 | 0 |
 | Clickers of 23-60 clicks/s on a line that stalls, held or in bursts: caught by A and C | all that A and C judge | the same |
-| Clickers at 25 fps or more, 210 recordings and the red team's 14 clickers | | the same |
+| 213 recordings and the red team's 14 clickers | | flagged by the same rules |
 
 A 1.7 client's packets wait for the answer to the last ones (Nagle), which hides its frames: below 20 fps it still fails
 H now and then.
