@@ -23,6 +23,11 @@ final class JumpKeyDuel {
             return Double.NaN;
         }
 
+        /** The same for a hand that also knows the last hit's tick: one that keeps the beat does not see the next hit. */
+        default double aim(double last, double hit, Random r) {
+            return aim(hit, r);
+        }
+
         /** The player lands in the tick that ends at {@code landing}: when to press for it, or NaN. */
         default double land(double landing, Random r) {
             return Double.NaN;
@@ -33,10 +38,20 @@ final class JumpKeyDuel {
             return 0.0D;
         }
 
+        /** Never lets go of the key. */
+        default boolean holds() {
+            return false;
+        }
+
         /** A module's press in the knockback tick, one tick long. */
         default double module() {
             return 0.0D;
         }
+    }
+
+    /** Ticks from one hit to the next. */
+    interface Fight {
+        int next(Random r);
     }
 
     static final class Result {
@@ -66,6 +81,10 @@ final class JumpKeyDuel {
      * @param lift   the knockback's vertical motion
      */
     static Result run(long seed, Hand hand, boolean keys, int knockbacks, int rhythm, int spread, double lift) {
+        return run(seed, hand, keys, knockbacks, r -> rhythm + r.nextInt(spread + 1), lift);
+    }
+
+    static Result run(long seed, Hand hand, boolean keys, int knockbacks, Fight fight, double lift) {
         Random r = new Random(seed);
         Result result = new Result();
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
@@ -103,7 +122,7 @@ final class JumpKeyDuel {
         short id = -1;
         int tick = 0;
         int nextHit = 30;
-        double press = hand.aim(nextHit, r);
+        double press = hand.aim(0.0D, nextHit, r);
         double latePress = Double.NaN;
         double landPress = Double.NaN;
         double release = -1.0D;
@@ -128,7 +147,7 @@ final class JumpKeyDuel {
             if (r.nextDouble() < hand.noise()) {
                 release = Math.max(release, tick - r.nextDouble() + held(r));
             }
-            boolean key = release > tick || knockback && onGround && r.nextDouble() < hand.module();
+            boolean key = hand.holds() || release > tick || knockback && onGround && r.nextDouble() < hand.module();
 
             short before = id--;
             short after = id--;
@@ -139,9 +158,9 @@ final class JumpKeyDuel {
                 my = (int) (lift * 8000.0D) / 8000.0D;
                 hits[0]++;
                 result.onGround += onGround ? 1 : 0;
-                nextHit = tick + rhythm + r.nextInt(spread + 1);
+                nextHit = tick + fight.next(r);
                 latePress = press; // aimed at this hit, and still to come
-                press = hand.aim(nextHit, r);
+                press = hand.aim(tick, nextHit, r);
             }
             ctx.serverTransaction(t, 0, after, false);
             ctx.clientTransaction(t, 0, before, true);
