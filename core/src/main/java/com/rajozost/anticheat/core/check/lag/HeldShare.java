@@ -32,14 +32,17 @@ final class HeldShare {
         }
     }
 
-    /** An inbound hold with smooth ticks has ended; fails if the line hardly ever holds as much as lately. */
-    void onHold(PlayerContext player, long start, long excess, long floor) {
+    /**
+     * An inbound hold with smooth ticks has ended; fails if the line hardly ever holds as much as lately. {@code proven}:
+     * false if the client's own ticks explain it, which take longer in a fight.
+     */
+    void onHold(PlayerContext player, long start, long excess, long floor, boolean proven) {
         if (excess < HoldChance.MIN_HOLD_MS * MS) {
             return;
         }
         if (calm(start)) {
             usual.calmHold(excess);
-        } else if (usual.fightHold(start, excess, check.settings().margin)) {
+        } else if (proven && usual.fightHold(start, excess, check.settings().margin)) {
             check.judged++;
             check.failWeighted(player, FightHolds.weight(excess), usual.heldMs(),
                     String.format("incoming packets held %.0fms of the last %ds in %d holds (this one %.0fms, usually "

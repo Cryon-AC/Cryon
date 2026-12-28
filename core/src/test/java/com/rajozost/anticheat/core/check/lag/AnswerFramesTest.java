@@ -93,4 +93,78 @@ class AnswerFramesTest {
         tick(30);
         assertTrue(frames.betweenTicks(JITTER, true));
     }
+
+    /** {@code ticks} client ticks {@code apart} ms after each other, and then the answer that waited for them. */
+    private boolean held(int ticks, long apart) {
+        for (int i = 0; i < ticks; i++) {
+            now += apart * MS;
+            frames.onTick(now);
+        }
+        now += 20 * MS;
+        frames.onAnswer(now);
+        return frames.onHeld();
+    }
+
+    @Test
+    void ticksRightBehindEachOtherFillTheFrames() {
+        held(1, 50);
+        assertTrue(held(3, 40));
+        assertFalse(frames.slowTicks(), "two ticks behind another one show nothing yet");
+        assertTrue(held(3, 40));
+        assertTrue(frames.slowTicks());
+        assertFalse(held(1, 40), "a frame with one tick");
+    }
+
+    @Test
+    void ticksRunWhenTheyAreDueWhileAnAnswerIsHeld() {
+        for (int i = 0; i < 10; i++) {
+            held(3, i % 2 == 0 ? 33 : 67);
+        }
+        assertFalse(frames.slowTicks());
+    }
+
+    @Test
+    void aFrozenComputerCatchesUpInNoTime() {
+        for (int i = 0; i < 10; i++) {
+            held(6, 2);
+        }
+        assertFalse(frames.slowTicks());
+    }
+
+    @Test
+    void aTurnShowsANewFrame() {
+        for (int i = 0; i < 10; i++) {
+            for (int k = 0; k < 4; k++) {
+                now += 35 * MS;
+                frames.onTick(now, true);
+            }
+            frames.onAnswer(now);
+            assertFalse(frames.onHeld(), "the client ran a frame between the last two ticks and did not answer");
+        }
+        assertFalse(frames.slowTicks());
+    }
+
+    @Test
+    void onlyTicksThatAHeldAnswerWaitedForCount() {
+        for (int i = 0; i < 40; i++) {
+            now += 35 * MS;
+            frames.onTick(now);
+            if (i % 3 == 0) {
+                frames.onAnswer(now);
+            }
+        }
+        assertFalse(frames.slowTicks());
+    }
+
+    @Test
+    void theLastSixteenOfThemCount() {
+        for (int i = 0; i < 10; i++) {
+            held(4, 35);
+        }
+        assertTrue(frames.slowTicks());
+        for (int i = 0; i < 6; i++) {
+            held(4, 50);
+        }
+        assertFalse(frames.slowTicks());
+    }
 }

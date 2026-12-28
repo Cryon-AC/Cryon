@@ -1610,8 +1610,10 @@ public final class NetworkSimulation {
             double dx = shownX;
             double dz = cfg.targetDistance;
             double rise = clientY - 64.0D;
-            if (cfg.restsAim && idle && cfg.stepping && fighting(t)) {
-                // The crosshair stays where it was: it crosses the box's front face at this x.
+            boolean rests = cfg.restsAim && idle && cfg.stepping && fighting(t);
+            if (rests || !readsMouse && !cfg.lagRangeHits) {
+                // The crosshair stays where it was: it crosses the box's front face at this x. A mouse turns it once a
+                // frame, an aura in every tick.
                 double at = -Math.tan(Math.toRadians(yaw)) * (dz - 0.3D);
                 inReach = rise <= 0.0D && Math.abs(at - dx) < 0.29D
                         && Math.sqrt(at * at + (dz - 0.3D) * (dz - 0.3D)) / Math.cos(Math.toRadians(pitch)) < cfg.attackReach;
