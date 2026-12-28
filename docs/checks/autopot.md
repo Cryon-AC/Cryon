@@ -1,7 +1,7 @@
 # AutoPot / AutoSoup
 
 AutoPot, AutoSoup and AutoPearl switch to the item, use it and switch back (or drop the bowl) without the player seeing
-it, often with a short "silent" look down or away. AutoPotB is exact for a 1.8.9 client, AutoPotC is statistical.
+it, often with a short "silent" look down or away. AutoPotB is exact for a 1.8.9 client, AutoPotC and D are statistical.
 PacketOrderC judges the packet order (a slot switch or drop after a use in the same tick); AutoPotA judged it a second
 time until 2026-12-24 ([removed.md](removed.md)).
 
@@ -59,6 +59,11 @@ player) at the end of each session and are loaded at join. Once 40 heals are kno
 new heals judge the reflex share: above `margin` (0.6) fails, weight 1-2, threshold 2.5, a passed judgement removes
 0.5. Only judges in a session with heals.
 
+**Golden apples and player heads (2026-12-28).** Items 322 and 397:3 (heads of UHC and kit servers) count as heals too:
+AutoGapple and AutoHead start them like a potion. Only the first use after the item came to hand counts: a use button
+held down starts the next meal by itself, also right after a hit where a plugin resends the inventory and so ends the
+meal before it (`mealsStartedAgainByAHeldButtonAreNotCounted`).
+
 **Item.** The used item comes from a new trace record (`traceUsedItem`, record 65, from 2026-12-19): the held item's id
 and damage value as the server saw it when the `C08` arrived. Older traces have none, so they are not judged.
 
@@ -67,3 +72,36 @@ and damage value as the server saw it when the `C08` arrived. Older traces have 
 hit counts, other items and old traces are ignored). **Known false-positive risk:** none measured; a human who pots
 mid-combo by chance gets ~30 %. **Needs** traces with
 the new jar: legit pot PvP and soup PvP (several minutes each), and AutoPot/AutoSoup with and without delay.
+
+## AutoPotD: looks away for a throw and back as no hand can (2026-12-28)
+
+AutoPotB needs a look that lasts one tick. A module that turns first, throws a tick or more later and then hands the
+camera back passes it. D judges the look around every throw: splash potions (373 with the splash bit, 438, 441), ender
+pearls, water buckets and experience bottles. Code: `ThrowLook`, one pool of evidence (`Evidence`) with two kinds; the
+stronger one counts, less ln 2. A report needs ln 1,000,000, the next one ln 10 more; the second confirms.
+
+- **Snap:** the pitch turns 20 degrees or more in one tick, stays for 1-5 ticks with the throw in them, and turns back in
+  one tick. The tick before and the one after are calm (at most 3 % of the turn, at most 1.5 degrees). A hand speeds up
+  and slows down, so its turn shows in the ticks beside it. +0.81, any other throw -1.79 (0.90 against a hand's 0.40).
+- **Return:** the look after the throw is one from before it, bit for bit, up to 30 ticks later (`LookReturns`), after a
+  turn of 20 degrees or more in yaw or pitch. What it counts depends on the mouse step: up to +3.2 for a fine one, nothing
+  from 0.2 degrees on, where a hand stops on the count it left now and then. Any other throw -0.28.
+
+Several throws in one look down count as one. Not judged: ticks with a server rotation, a camera on another entity,
+riding, creative and spectator.
+
+**Results** (`ThrowSimulation`: a mouse read once a frame in whole counts, floats as in `Entity.setAngles`; 40 players of
+200 throws for each setting).
+
+| Who | Snaps | Flags |
+|---|---|---|
+| Hand, 130 ms down and 150 ms back, any sensitivity | 0.01 % | 0 |
+| Hand, 100 / 80 / 60 ms each way | 0.4 / 3 / 14 % | 0 |
+| Hand, 40 ms each way (faster than any) | 31-38 % | 0 |
+| Hand, 10 frames a second | 11 % | 0 |
+| Module, look held 1-4 ticks, camera moving at 0 / 20 / 60 degrees a second | 87-100 % | all, confirmed after 21 / 21-25 / 32-38 throws |
+
+A hand that always comes back to the same pixel (no sideways move, 0.1 degrees exact, 11 sensitivities): 0 flags. Real
+looks: with every item use of the corpus taken as a throw (2,098) 0 snaps and 0 returns; with every tick taken as one
+(135,266) 0 snaps and 22 returns. Tests: `ThrowLookTest`; simulator `sim-autopot-held`, `sim-legit-pots-flick`. Alerts and
+`violations.log` only. Requires more testing.
