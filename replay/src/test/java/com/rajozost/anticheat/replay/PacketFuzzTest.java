@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
@@ -562,6 +563,7 @@ class PacketFuzzTest {
         ctx.addListeners(new CrystalAuraChecks(cfg, sink));
         ctx.addListeners(new AnchorAuraChecks(cfg, sink));
         ctx.addListeners(new AutoTotemChecks(cfg, sink));
+        ctx.addListeners(new WeaponSwapChecks(cfg, sink));
         ctx.addListeners(new ClickPointChecks(cfg, sink));
         ctx.addListeners(new SilentClickChecks(cfg, sink));
         if (tickEnd) {

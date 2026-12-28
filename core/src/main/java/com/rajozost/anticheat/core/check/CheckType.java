@@ -1153,6 +1153,11 @@ public enum CheckType {
     AUTOTOOL_B("AutoTool", "B", "switched to another slot in the tick of the hit, hit after hit",
             "Switched to another slot in the tick of the hit in 14 of the last 16 hits on players.",
             Rule.of(2.5D, 0.25D, 14.0D)),
+    /** Modern servers: a weapon taken out for one hit and put away the same number of ticks after it, hit after hit. */
+    AUTOTOOL_C("AutoTool", "C", "put the weapon away exactly as many ticks after every hit",
+            "Takes a weapon out for one hit and puts it away exactly as many ticks later every time, as no hand can "
+                    + "(modern servers).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * A right click's hit point ({@code C02 INTERACT_AT}, relative to where the client showed the target) is on no
      * legitimate look ray from any position the client could have shown the target at: the client showed it
