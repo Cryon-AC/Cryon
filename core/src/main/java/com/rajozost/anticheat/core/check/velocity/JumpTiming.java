@@ -32,8 +32,11 @@ final class JumpTiming {
      * last one make even that hand's error 35 ms ({@code JumpKeyTimingTest}).
      */
     static final double KEYED_PEAK = 3.0D;
-    /** The most time for the keys a judged knockback tick has: with more, a hand finds it far more easily. */
-    static final long LONGEST_NANOS = 70_000_000L;
+    /**
+     * The most time for the keys a judged knockback tick has: with more, a hand finds it far more easily. Two frames at
+     * 25 fps are 80 ms.
+     */
+    static final long LONGEST_NANOS = 85_000_000L;
     private static final byte UNKNOWN = -1;
 
     private boolean keyed;
@@ -88,7 +91,7 @@ final class JumpTiming {
         now = judged && grounded ? seen : UNKNOWN;
         beside = judged && (grounded || landed) ? seen : UNKNOWN;
         if (open >= 0) {
-            if (judged && InputTime.comparable(besideTime, timeOpen)) {
+            if (judged && enough(besideTime, timeOpen)) {
                 after[open] = seen;
                 besides++;
                 besideJumps += seen;
@@ -104,12 +107,21 @@ final class JumpTiming {
         time = mostNanos;
     }
 
+    /**
+     * The tick beside a knockback had time enough for its keys to say something. Half the knockback tick's will do (one
+     * frame against two, from 20 to 40 fps): {@link #PEAK} leaves room for that, and at 30 fps every tick before a
+     * knockback may be the short one.
+     */
+    private static boolean enough(long beside, long knockback) {
+        return beside >= (knockback >> 3) * 3L;
+    }
+
     /** The knockback came in this tick, certainly. True if it can be judged. */
     boolean onKnockback() {
         if (time > LONGEST_NANOS) {
             now = UNKNOWN;
         }
-        if (!InputTime.comparable(besideTimeBefore, time)) {
+        if (!enough(besideTimeBefore, time)) {
             besideBefore = UNKNOWN;
         }
         // For a knockback in the next tick this one is no tick without a knockback.

@@ -27,7 +27,8 @@ import java.util.function.Supplier;
  * <p>A knockback is placed in one tick as VelocityE places it (the transaction before {@code S12} not answered before
  * the tick, the one after it answered by its end), and counts while the player was fighting (a hit on a player in the
  * {@value #FIGHT_TICKS} ticks before). The baseline is the player's own hit rate in the {@value #BEFORE_TICKS} ticks
- * before and {@value #AFTER_TICKS} after each knockback tick (too soon for a reaction). Among the last {@value #WINDOW}
+ * before and {@value #AFTER_TICKS} after each knockback tick (too soon for a reaction), of those in which the hand had
+ * about as much time to click ({@link InputTime}); a knockback with fewer than {@value #MIN_AROUND} is left out. Among the last {@value #WINDOW}
  * knockbacks, and among the last 120 and 300 once that many are recorded ({@link #WINDOWS}), a hit in the knockback tick
  * fails when that many or more such hits are less likely than {@code 10^-margin} under the baseline (binomial tail, the
  * baseline with a prior of one hit in two ticks, raised by two of its standard errors). O(1) per tick, fixed arrays;
@@ -37,7 +38,8 @@ import java.util.function.Supplier;
  * <p>1.9+ clients that skip idle ticks ({@code PlayerContext.skipsTicks}): a hit in a tick the client did not send is
  * counted with the next packet. Hits of one tick come after that frame's transaction answers, so a hit made before
  * the newest answer that the tick's packet arrived with belongs to an earlier frame; unless the motion proves no tick
- * was skipped ({@link TickGaps#adjacent}), such a tick is not usable (it may hold a skipped tick's hit).
+ * was skipped ({@link TickGaps#adjacent}), such a knockback tick is left out (it may hold a skipped tick's hit), and
+ * such a tick beside one counts with the hit.
  */
 public final class VelocityHitChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.MotionListener, AttackListener {

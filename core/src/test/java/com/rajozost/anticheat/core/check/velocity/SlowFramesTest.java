@@ -41,6 +41,8 @@ class SlowFramesTest {
         SLOW.put("60 fps, 3 % hang", FrameDuel.stutters(60.0D, 0.03D, 100.0D, 250.0D));
         SLOW.put("40 fps, 10 % hang", FrameDuel.stutters(40.0D, 0.10D, 80.0D, 150.0D));
         FAST.put("60 fps", FrameDuel.fps(60.0D));
+        FAST.put("30 fps", FrameDuel.fps(30.0D));
+        FAST.put("25 fps", FrameDuel.fps(25.0D));
         FAST.put("20 fps", FrameDuel.fps(20.0D));
         FAST.put("60 fps, 3 % hang", FrameDuel.stutters(60.0D, 0.03D, 100.0D, 250.0D));
     }
@@ -59,12 +61,15 @@ class SlowFramesTest {
     private static final int[] NONE = {0, 0};
     private static final int[] ALL = {FIGHTS, FIGHTS};
 
-    /** Aims at the hit, {@code late} ms after it, and errs by {@code spread} ms (one standard deviation). */
-    private static JumpKeyDuel.Hand hand(double spread, double late) {
+    /**
+     * Sees the hits coming to within 50 ms (one standard deviation, {@code docs/checks/velocity.md}) and presses {@code
+     * late} ms after them.
+     */
+    private static JumpKeyDuel.Hand hand(double late) {
         return new JumpKeyDuel.Hand() {
             @Override
             public double aim(double hit, Random r) {
-                return hit - 0.5D + (late + spread * r.nextGaussian()) / 50.0D;
+                return hit - 0.5D + (late + 50.0D * r.nextGaussian()) / 50.0D;
             }
         };
     }
@@ -99,7 +104,7 @@ class SlowFramesTest {
             duel.still = 0.4D;
             duel.frames = frames;
             duel.fight = SPACED;
-            duel.jumps = hand(35.0D, 0.0D);
+            duel.jumps = hand(0.0D);
         }, CheckType.VELOCITY_E, CheckType.VELOCITY_I), name));
     }
 
@@ -120,7 +125,7 @@ class SlowFramesTest {
         assertArrayEquals(NONE, confirmed(duel -> {
             duel.lifts = new int[] {2880, 2880, 2880};
             duel.fight = SPACED;
-            duel.jumps = hand(50.0D, 25.0D);
+            duel.jumps = hand(25.0D);
         }, CheckType.VELOCITY_E, CheckType.VELOCITY_I));
     }
 

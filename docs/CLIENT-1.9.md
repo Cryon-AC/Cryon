@@ -307,8 +307,9 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
   (`SelfState.tickGround`).
 - Velocity: the knockback tick allows one move threshold more per axis when the tick before is not proven adjacent;
   an axis whose knockback can be fully explained by idle drift (below two thresholds after drag) is not judged. The
-  ticks after (C, H, J) are judged only over proven-adjacent ticks. VelocityG ignores hits merged with an unproven
-  gap. PredictionA judges the knockback for 1.9+ too (from #212, below).
+  ticks after (C, H, J) are judged only over proven-adjacent ticks. VelocityG leaves out a knockback tick whose
+  hits may be merged with a skipped tick's, and VelocityE, G and I take the whole wait before a knockback tick as the time
+  the hand had for it (`docs/checks/velocity.md`, "Slow frames"). PredictionA judges the knockback for 1.9+ too (from #212, below).
 
 - Knockback of 1.21.9+ clients is rounded as their packet rounds it before any check sees it (`LowPrecisionVelocity`,
   `PlayerContext.serverEntityVelocity`).

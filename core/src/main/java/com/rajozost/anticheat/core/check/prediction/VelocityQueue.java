@@ -259,7 +259,8 @@ final class VelocityQueue {
      * candidate; prefixes that leave the same motion are one (two identical knockbacks: either taken). A prefix also
      * counts without the ones at its head an earlier tick may have taken ({@link #optional}). The newest is
      * {@code Tick.vel*}, older ones {@code Tick.alt*}; more than {@link ClientTick#MAX_VELOCITY_ALTS} + 1
-     * distinct ones are followed (the newest ones) but not judged.
+     * distinct ones are followed (the newest ones) but not judged, and so is a tick that may have got a part of a
+     * salvo ({@link #fold}) or a velocity there was no room for ({@link #lose}).
      */
     void offer(ClientTick t, long acked, long later) {
         t.velocity = 0;
