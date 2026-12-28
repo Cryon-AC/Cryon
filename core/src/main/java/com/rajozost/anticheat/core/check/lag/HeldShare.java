@@ -25,11 +25,10 @@ final class HeldShare {
         this.heldHits = heldHits;
     }
 
-    void addTime(long nanos, double keep, double seconds) {
+    /** {@code gap} went by, {@code seconds} of which could have shown a hold; the server sent {@code packets} in it. */
+    void addTime(long nanos, double keep, long gap, double seconds, long packets) {
         usual.decay(keep);
-        if (calm(nanos)) {
-            usual.calmTime(seconds);
-        }
+        usual.addTime(seconds, packets * seconds * SECOND / Math.max(1L, gap), calm(nanos));
     }
 
     /**
@@ -44,7 +43,8 @@ final class HeldShare {
             usual.calmHold(excess);
         } else if (proven && usual.fightHold(start, excess, check.settings().margin)) {
             check.judged++;
-            check.failWeighted(player, FightHolds.weight(excess), usual.heldMs(),
+            double weight = FightHolds.weight(excess) * (usual.mostlyHeld() ? 2.0D : 1.0D);
+            check.failWeighted(player, weight, usual.heldMs(),
                     String.format("incoming packets held %.0fms of the last %ds in %d holds (this one %.0fms, usually "
                                     + "%.0fms in all) above the %.0fms floor with smooth ticks", usual.heldMs(),
                             HoldChance.WINDOW_SECONDS, usual.holds(), excess / 1e6, usual.usualMs(), floor / 1e6)

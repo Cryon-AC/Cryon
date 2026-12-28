@@ -2,12 +2,13 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
+import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.event.player.PlayerTeleportEvent;
 
 /**
  * How setbacks are sent (immutable, replaced as a whole on reload): the loop limit of {@link SetbackGovernor} and the
- * block resync around the target; and the pure rule for the safe position ({@link #placesSafely}).
+ * block resync around the target; and the pure rules for the safe position ({@link #placesSafely}).
  */
 final class SetbackRules {
 
@@ -40,15 +41,26 @@ final class SetbackRules {
     }
 
     /**
-     * Whether a teleport's destination may become the safe position. Not {@code UNKNOWN}: that is the cause of the
-     * server's own corrections ("moved wrongly" puts the player back where the server had accepted it, which can be
-     * a place a cheat reached), of a redirected {@code PlayerMoveEvent}, of the vanilla {@code /tp} with coordinates
-     * and of our own setbacks (their target already is the safe position, or PredictionA's). Every other cause (a
-     * plugin, a command naming a player, an ender pearl, a portal, spectating) is a place the server chose.
+     * Whether a teleport's destination may become the safe position. Not a short one with cause {@code UNKNOWN}: the
+     * server's own corrections have it ("moved wrongly" puts the player back where the server had accepted it, which can
+     * be a place a cheat reached), a redirected {@code PlayerMoveEvent} and our own setbacks (their target already is the
+     * safe position, or PredictionA's). So has the vanilla {@code /tp} with coordinates, but that goes {@link #FAR} or
+     * more: without it a setback right after would take the player back to where it was before the command. Every other
+     * cause (a plugin, a command naming a player, an ender pearl, a portal, spectating) is a place the server chose.
      */
-    static boolean placesSafely(PlayerTeleportEvent.TeleportCause cause) {
-        return cause != null && cause != PlayerTeleportEvent.TeleportCause.UNKNOWN;
+    static boolean placesSafely(PlayerTeleportEvent.TeleportCause cause, Location from, Location to) {
+        if (cause == null || to == null) {
+            return false;
+        }
+        double x = to.getX() - from.getX();
+        double y = to.getY() - from.getY();
+        double z = to.getZ() - from.getZ();
+        return cause != PlayerTeleportEvent.TeleportCause.UNKNOWN || from.getWorld() != to.getWorld()
+                || x * x + y * y + z * z >= FAR * FAR;
     }
+
+    /** Blocks: no correction and no setback of ours moves a player this far. */
+    static final double FAR = 32.0D;
 
     /**
      * Whether a check's setback stands on where the player is. Not TimerA and InventoryWalkA: they judge the

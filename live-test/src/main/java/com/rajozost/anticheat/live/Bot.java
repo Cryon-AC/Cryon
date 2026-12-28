@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.tracking.Boats;
+import com.rajozost.anticheat.core.sim.VanillaTimer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
@@ -261,6 +262,10 @@ public class Bot {
      * the frame time varying by +-15 %. At 20 or 10 fps the frames lock to the server's ticks.
      */
     public boolean steadyFrames;
+    /** What its computer costs besides the frame rate; null = nothing. Set before {@link #connect}. */
+    public Computer computer;
+    /** The address it connects from; null = any. */
+    public java.net.InetAddress from;
     /** The script runs only while this is on; before, the bot stands still (keys up). */
     public volatile boolean go;
 
@@ -318,18 +323,26 @@ public class Bot {
     // ---- lifecycle ----------------------------------------------------------------------------------------------
 
     public void connect(String host, int port) throws IOException {
+        if (computer != null) {
+            computer.seed(random.nextLong());
+        }
         conn = open(host, port);
         running = true;
         conn.startReading("bot-net-" + name, new Connection.Listener() {
             @Override
             public void onPacket(int id, Buf in) {
+                if (computer != null) {
+                    computer.network();
+                }
                 receive(id, in);
             }
 
             @Override
             public void onReadDrained() {
                 if (!reading.isEmpty()) {
-                    inbox.add(reading);
+                    synchronized (emptying) {
+                        inbox.add(reading);
+                    }
                     reading = new ArrayList<>();
                 }
             }
@@ -349,7 +362,7 @@ public class Bot {
 
     /** Opens the connection and logs in (a newer client: its own protocol and login). */
     protected Connection open(String host, int port) throws IOException {
-        return Connection.login(host, port, name);
+        return Connection.login(host, port, name, Connection.PROTOCOL_1_8, from);
     }
 
     /** On the network thread, for every play packet as it arrives. */
@@ -371,6 +384,14 @@ public class Bot {
 
     /** Network thread: hands a packet (1.8 id and layout) to the next frame, with the rest of this read. */
     protected final void deliver(int id, Buf in) {
+        if (!drainsArrivals()) {
+            // Minecraft.addScheduledTask waits for the frame that empties the queue, and with it every later packet,
+            // also the keep-alives this thread answers.
+            synchronized (emptying) {
+                reading.add(new Object[] {id, in});
+            }
+            return;
+        }
         reading.add(new Object[] {id, in});
     }
 
@@ -460,16 +481,30 @@ public class Bot {
         return false;
     }
 
+    private final VanillaTimer timer = new VanillaTimer();
+    private long lastFrame;
+    private double partialTicks;
+
+    /** {@code Minecraft.Timer.updateTimer}: at most ten ticks a frame, and what else was due is lost. */
+    private int dueTicks(long now) {
+        double elapsed = lastFrame == 0L ? 0.0D : (now - lastFrame) / 1.0E6D;
+        lastFrame = now;
+        partialTicks += (Protocols.steadyTimer(world.protocol()) ? elapsed : timer.frame(elapsed)) / 50.0D * timerSpeed;
+        int whole = (int) partialTicks;
+        partialTicks -= whole;
+        return Math.min(whole, 10);
+    }
+
     /** 1.7.10 handles the server's packets in the tick, after its pick, not at the start of a frame. */
     protected boolean packetsInTick() {
         return false;
     }
 
     private void loop() {
-        long nextTick = Long.MIN_VALUE;
         long nextFrame = Long.MIN_VALUE;
         while (running) {
             long frameStart = System.nanoTime();
+            int due = dueTicks(frameStart);
             try {
                 if (!packetsInTick() || !inWorld) {
                     processInbox();
@@ -489,17 +524,9 @@ public class Bot {
                         started = true;
                         script.start(this);
                     }
-                    long tickNanos = (long) (50_000_000L / timerSpeed);
-                    if (nextTick == Long.MIN_VALUE || frameStart - nextTick > 1_000_000_000L) {
-                        // Minecraft.Timer: no catch-up after a freeze over 1 s (M6).
-                        nextTick = frameStart;
-                    }
-                    int n = 0;
-                    while (frameStart >= nextTick && n < 10) {
+                    for (int n = 0; n < due; n++) {
                         firstOfFrame = n == 0;
                         runTick();
-                        nextTick += tickNanos;
-                        n++;
                     }
                     mouseFrame();
                 }
@@ -538,12 +565,32 @@ public class Bot {
         if (holdInbound) {
             return;
         }
-        int left = drainsArrivals() ? Integer.MAX_VALUE : inbox.size();
+        if (drainsArrivals()) {
+            empty(Integer.MAX_VALUE);
+            return;
+        }
+        synchronized (emptying) {
+            empty(inbox.size());
+        }
+    }
+
+    /** Held by a frame while it empties the {@link #inbox} (up to 1.13). */
+    private final Object emptying = new Object();
+
+    private void empty(int packets) {
+        int left = packets;
         ArrayList<Object[]> read;
+        int freezeBefore = computer == null ? -1 : random.nextInt(left == Integer.MAX_VALUE ? 1 : left + 1);
         while (left-- > 0 && (read = inbox.poll()) != null) {
+            if (freezeBefore-- == 0) {
+                computer.betweenPackets(fps);
+            }
             for (Object[] e : read) {
                 handle((Integer) e[0], (Buf) e[1]);
             }
+        }
+        if (freezeBefore >= 0) {
+            computer.betweenPackets(fps);
         }
     }
 
@@ -618,6 +665,7 @@ public class Bot {
         if (respawnIn > 0 && --respawnIn == 0) {
             send(C_STATUS, new Buf().writeVarInt(0));
         }
+        spend(0);
         // PlayerControllerMP.updateController: a changed hotbar slot is synced at the start of the tick.
         if (packetsInTick()) {
             // 1.7.10: getMouseOver, then updateController with the item sync and the server's packets.
@@ -699,6 +747,7 @@ public class Bot {
                 }
             }
         }
+        spend(1);
         if (!playerTicks()) {
             // 1.9+: LocalPlayer.tick returns early (and sends nothing).
         } else if (health > 0.0F) {
@@ -711,7 +760,18 @@ public class Bot {
             r.tick(world);
         }
         world.boats.tick();
+        spend(2);
         afterTick();
+    }
+
+    /** A {@link Computer} that needs time for its ticks. */
+    private void spend(int place) {
+        if (computer != null) {
+            if (place == 0) {
+                computer.startTick();
+            }
+            computer.inTick(place);
+        }
     }
 
     /** At the end of every client tick (1.21.2+: the tick end packet). */
@@ -1201,9 +1261,9 @@ public class Bot {
         // 1.9+: the pose changes at the end of the tick, the box with it (a low ceiling); nothing before.
         p.crouched = keySneak;
         p.endPose(world);
-        if (sinksUnloaded && !world.loaded(floor(p.x), floor(p.z))) {
+        if (sinksUnloaded && !world.loaded((int) p.x, (int) p.z)) {
             // EntityLivingBase.moveEntityWithHeading: the move found no blocks there; motionY = -0.1 (posY > 0) instead
-            // of gravity, then the drag.
+            // of gravity, then the drag. It casts the position, so just below 0 it asks the chunk above.
             p.motionY = (p.y > 0.0D ? -0.1D : 0.0D) * 0.9800000190734863D;
         }
         if (go && started) {

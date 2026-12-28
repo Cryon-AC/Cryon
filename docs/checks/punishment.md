@@ -103,10 +103,11 @@ more evidence until then. Mitigation (cancelled hits, setback) runs as normal wh
   past its tick; a failure until then drops it. So ground claimed in the air never becomes safe (GroundSpoofA fails it
   and counts here, though its own mitigation is the fall damage). Also safe, at once: where the
   server itself puts the player, on join, respawn and a teleport with a cause (plugin, command
-  naming a player, ender pearl, portal, spectate; `SetbackRules.placesSafely`). Not a teleport with cause
-  `UNKNOWN`: the server's own corrections ("moved wrongly" returns the player to where the server had accepted it,
-  which a cheat may have reached), a redirected `PlayerMoveEvent`, the vanilla `/tp` with coordinates and our own
-  setbacks. Until 2026-12-21 the 1 s test overflowed for a player who had never failed (`now - Long.MIN_VALUE`), so
+  naming a player, ender pearl, portal, spectate; `SetbackRules.placesSafely`). Not a teleport of under 32 blocks
+  with cause `UNKNOWN`: the server's own corrections ("moved wrongly" returns the player to where the server had
+  accepted it, which a cheat may have reached), a redirected `PlayerMoveEvent` and our own setbacks. A longer one is
+  the vanilla `/tp` with coordinates, and safe: until 2026-12-28 a setback right after it took the player back to
+  where it stood before the command. Until 2026-12-21 the 1 s test overflowed for a player who had never failed (`now - Long.MIN_VALUE`), so
   the position was set only after a first failure and a second without one, and a cheat failing from its first tick
   had none: the checks below never set it back ("no safe position" in `/ac info`). `SetbackRules.failedWithin`,
   `SetbackRulesTest.neverFailedIsNotFailedLately`.

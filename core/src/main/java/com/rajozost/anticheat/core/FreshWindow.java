@@ -49,7 +49,20 @@ final class FreshWindow {
     /** A fresh client may still be interpolating towards targets written this long before its cutoff. */
     static final long interpolationNanos = 100_000_000L;
 
+    /**
+     * A machine that has nothing to send waits this long with its acknowledgement (Linux; Windows up to 200 ms). A client
+     * that answers sends it along at once, so only one that holds its answers gains by it: off its window.
+     */
+    private static final long DELAYED_ACK_NANOS = 40_000_000L;
+    /** But an acknowledgement is only seen every 20 ms or so, and a frame passes before the client answers. */
+    private static final long SEEN_NANOS = 50_000_000L;
+
     private FreshWindow() {
+    }
+
+    /** How long before a packet the client's machine may have acknowledged what the client still showed as unread then. */
+    static long sinceAcknowledged(long window) {
+        return Math.max(Math.min(window, SEEN_NANOS), window - DELAYED_ACK_NANOS);
     }
 
     /**

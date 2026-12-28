@@ -104,6 +104,7 @@ final class TickReader {
         t.ghosts = ring.ghosts[i] & 0xFF;
         t.ghostSneakEither = (ring.ghosts[i] & TickQueue.GHOST_SNEAK_EITHER) != 0;
         t.ghostSprintEither = (ring.ghosts[i] & TickQueue.GHOST_SPRINT_EITHER) != 0;
+        t.word = ring.word == null ? 0 : ring.word[i];
         rules.hungry = (flags & TickQueue.HUNGRY) != 0;
         state.fight = (flags & TickQueue.FIGHT) != 0;
         rules.blindStart = (flags & TickQueue.BLIND_START) != 0;

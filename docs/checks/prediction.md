@@ -316,6 +316,7 @@ flags. The engine is the same one (`docs/ENGINE.md`), told by the server itself 
 | Teleports | by their id. `TeleportMotions` has what each release keeps of the motion: up to 1.21.1 a relative axis keeps it and an absolute one clears it, from 1.21.2 the packet says it per axis and may turn it with the head |
 | Ticks without a movement packet | a 1.21.2+ client ends each tick itself; an older one may have left some out, as with ViaVersion |
 | Who pushes or stops the player | `Bodies`: every living entity and boat that the client may show beside it, by the size the server's own registry gives; `Meetings` asks at each tick, and a move that may have met one is not judged |
+| Its own sprint, swim and pose | the server tells the client what its player does a round trip after it did it, and that takes the place of what the client has until its next tick (`SelfWord`): such a tick may start as either (`WordStarts`). Without it a swimmer whose sprint had just ended failed by 0.02 to 0.05 |
 | Its own hits | a hit on a player slows it only at a charge above 0.9, by the attack speed the server told (`AttackCharge`): 11 ticks with a sword |
 
 A teleport's answer in another order (1.21.2/3) or in one packet (26.x) reaches the checks in the usual one (`EarlyAnswer`).

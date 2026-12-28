@@ -4,7 +4,6 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.latency.FreezeDip;
 import com.rajozost.anticheat.core.util.MinWindow;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -48,6 +47,7 @@ final class SlowTicks {
     private final SubCheck rule;
     private final TickLength length;
     private final TimerDip dip = new TimerDip();
+    private final Standstill standstill = new Standstill();
 
     private long balance;
     private long lastClock;
@@ -57,8 +57,6 @@ final class SlowTicks {
     private long waiting;
     /** Time before the last read's first tick that was over the credit and may still prove to be an uplink stall. */
     private long uncredited;
-    /** The part of {@code waiting} that came with the last tick: it may have been late itself, not only the answers. */
-    private long late;
     /** What the client had answered at the last tick: the clock then, and its transaction. */
     private long seenClock;
     private long seenAnswer;
@@ -92,7 +90,8 @@ final class SlowTicks {
         stretchStart = balance;
         beforeFrame = Long.MAX_VALUE;
         busy.start(protocol);
-        dip.afterGap(protocol, nanos);
+        dip.afterFreeze(protocol, nanos);
+        standstill.restart();
     }
 
     /** A tick that sent no packet of its own. */
@@ -117,10 +116,11 @@ final class SlowTicks {
             // 1.7 answers in every tick: only its view shows its frames, and the ticks of one were due when it began.
             clock = seenClock;
         }
-        // How much of the last tick's own lateness this one no longer has: time the client spent too.
-        long returned = Math.min(late, Math.max(0L, waiting - Math.max(0L, nanos - clock - lowestLag)));
-        if (Math.min(gap + returned, frozen) > FreezeDip.GAP_NANOS) {
-            dip.afterGap(player.protocol(), nanos);
+        long waits = Math.max(0L, nanos - clock - lowestLag);
+        long returned = standstill.returned(waiting, waits);
+        long still = standstill.froze(nanos, gap, frozen, waiting, waits, length.longest);
+        if (still > 0L) {
+            dip.afterGap(player.protocol(), nanos, still);
         }
         lowestLag = Math.min(lowestLag, nanos - clock);
         if (Protocols.newerThan18(player.protocol())) {
@@ -134,7 +134,7 @@ final class SlowTicks {
         long before = balance;
         boolean endless = busy.afterEndless();
         if (endless) {
-            dip.afterGap(player.protocol(), nanos);
+            dip.afterFreeze(player.protocol(), nanos);
         }
         if (!sameRead) {
             frameCounted = proven;
@@ -152,14 +152,15 @@ final class SlowTicks {
         waiting = Math.max(0L, nanos - lastClock - lowestLag);
         // The clock's progress is the time since the last tick, less what waits on the line more than before. Only the
         // time is limited: answers that waited come back in full, however many ticks they take.
-        long credit = credit(gap, returned, progress, waited);
+        long credit = credit(gap, returned, progress);
+        standstill.ticked(gap, waited, waiting);
         if (player.camera().cameraAwayThisTick() || player.lastRespawnSeq() >= answered) {
             // Since the previous tick the camera may have been on another entity (S43), or the client dead or without
             // its new world (S07), and then it sends no flying packets (client reference M1): only this tick is proven,
             // not the time before it.
             credit = Math.min(credit, length.longest);
             uncredited = 0;
-            late = 0;
+            standstill.onTime();
         }
         balance = Math.max(floor(), balance + credit + waited - waiting - length.longest - length.scaled(LEAK_NANOS));
         // Behind a queue the loss shows first when its answers come, and the allowance may have ended by then.
@@ -192,7 +193,7 @@ final class SlowTicks {
         lastClock = Math.max(lastClock, Math.max(clock, nanos - lags.min(nanos)));
         waiting = Math.max(0L, nanos - lastClock - lowestLag);
         uncredited = 0;
-        late = 0;
+        standstill.onTime();
         if (frameCounted) {
             balance -= length.longest;
         }
@@ -209,7 +210,7 @@ final class SlowTicks {
         }
     }
 
-    private long credit(long gap, long returned, long progress, long waited) {
+    private long credit(long gap, long returned, long progress) {
         long most = length.scaled(CREDIT_NANOS);
         if (gap > FrameLengths.SAME_FRAME_NANOS) {
             long credit = Math.min(gap, most);
@@ -217,13 +218,11 @@ final class SlowTicks {
             // limit holds for both together. What it kept back before the last tick is proven to be the way's now.
             long over = credit + returned - most - uncredited;
             uncredited = Math.min(gap - credit, waiting);
-            late = Math.max(0L, waiting - waited);
             return credit - Math.max(0L, over);
         }
         // Ticks in one read with their own answers between them were late on the way: the client did not stand still.
         long proven = Math.min(uncredited, progress);
         uncredited -= proven;
-        late -= returned;
         return gap + Math.min(proven, most);
     }
 

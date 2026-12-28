@@ -41,6 +41,8 @@ public final class ModernSelf {
     private int pose;
     /** Gliding and riptide. */
     public final OtherMoves moves = new OtherMoves();
+    /** What the server says that the client's player does. */
+    public final SelfWord word = new SelfWord();
     /** Own pings sent when the client last started to glide. */
     private long glideSeq = Long.MIN_VALUE;
 
@@ -77,6 +79,7 @@ public final class ModernSelf {
      */
     public void onPose(int pose, long seqBefore) {
         this.pose = pose;
+        word.onPose(pose, seqBefore);
         told.set(pose, seqBefore);
         boolean low = pose == ConnectionEvents.POSE_FALL_FLYING || pose == ConnectionEvents.POSE_SWIMMING
                 || pose == ConnectionEvents.POSE_SPIN_ATTACK;
@@ -100,6 +103,7 @@ public final class ModernSelf {
     /** {@link ConnectionEvents#serverSelfFlags}. */
     public void onFlags(int flags, long seqBefore) {
         moves.onFlags(flags, seqBefore);
+        word.onFlags(flags, seqBefore);
     }
 
     /** {@link ConnectionEvents#serverSelfUse}. */

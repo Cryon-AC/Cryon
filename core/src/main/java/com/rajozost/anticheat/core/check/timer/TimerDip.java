@@ -13,7 +13,8 @@ import com.rajozost.anticheat.core.version.Protocols;
 final class TimerDip {
 
     private static final long ALLOWANCE_NANOS = 1_000_000_000L;
-    private static final long MAX_ALLOWANCE_NANOS = 2_000_000_000L;
+    /** What a timer that runs slow by a share loses until it runs right again: that share of this. */
+    private static final double WHOLE_NANOS = 5.0D * ALLOWANCE_NANOS;
     /** The adjustment recovers 20% per second; after 30 s less than 0.2% of the dip is left. */
     private static final long LIFETIME_NANOS = 30_000_000_000L;
     /** The dip is at most 20% slow (ticks about 62 ms apart); ticks this far apart are a slow timer. */
@@ -26,11 +27,28 @@ final class TimerDip {
     private long allowance;
     private long until;
 
-    void afterGap(int protocol, long nanos) {
+    /** A freeze of unknown length ended at {@code nanos}. */
+    void afterFreeze(int protocol, long nanos) {
+        begins(protocol, nanos, nanos);
+        if (!Protocols.steadyTimer(protocol)) {
+            dip.froze(nanos);
+        }
+    }
+
+    /** The client may have stood still for {@code still} until {@code nanos}. */
+    void afterGap(int protocol, long nanos, long still) {
+        begins(protocol, nanos, nanos - still);
+        if (!Protocols.steadyTimer(protocol)) {
+            dip.froze(nanos, still);
+        }
+    }
+
+    /** What earlier freezes, up to {@code since}, left is no more than their dip can still lose. */
+    private void begins(int protocol, long nanos, long since) {
         until = nanos + LIFETIME_NANOS;
         if (!Protocols.steadyTimer(protocol)) {
-            allowance = Math.min(MAX_ALLOWANCE_NANOS, allowance + ALLOWANCE_NANOS);
-            dip.froze(nanos);
+            long left = Math.round(RATE_FACTOR * WHOLE_NANOS * dip.share(since));
+            allowance = Math.min(allowance, left) + ALLOWANCE_NANOS;
         }
     }
 
