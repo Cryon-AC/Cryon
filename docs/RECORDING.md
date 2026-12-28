@@ -33,6 +33,10 @@ One short list for a whole folder of recordings: which checks flag, on whom, whe
   there the movement, phase and wall rules are left to the server's own flags. The same goes for files from modern servers.
 - `*` after a rule: replayed on blocks rebuilt from the trace, which can be a tick off. A flag the server does not have
   proves nothing there.
+- A block the player placed stays, also when a busy server got to the click a few ticks later. A trace from before
+  2026-12-28 that starts in the middle of a sprint does not say so; the report takes it from the client's first stop. Both
+  failed PredictionA for honest players: 10 confirmed flags on 189 recordings of bots are now 0, and 106 on 51 of real
+  players 79, of which 77 are one recording without chunks at the join.
 - The same file twice counts once. A `/cryon trace` made while `/cryon record` was on is another file of the same play, so
   give the two folders in separate runs, or the minutes count double.
 

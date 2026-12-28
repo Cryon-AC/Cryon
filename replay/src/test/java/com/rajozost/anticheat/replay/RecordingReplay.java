@@ -293,8 +293,15 @@ final class RecordingReplay {
         }
     };
 
-    /** The trace's own records: the blocks, and the flags of the server that wrote it. */
+    /** The trace's own records: how it starts, the blocks, and the flags of the server that wrote it. */
     private final class Blocks extends NoOpConnectionEvents {
+        @Override
+        public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+            if (trace.sprintsUntold) {
+                player.clientEntityAction(nanos, ACTION_START_SPRINTING);
+            }
+        }
+
         @Override
         public void traceBlock(long nanos, int x, int y, int z, int state) {
             TraceBlockView.block(world, view, nanos, x, y, z, state);

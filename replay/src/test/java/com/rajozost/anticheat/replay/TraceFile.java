@@ -28,6 +28,11 @@ final class TraceFile {
     int viaSettings = -1;
     /** The blocks around the player were recorded. */
     boolean blocks;
+    /**
+     * It starts in the middle of a session while the player sprints, and does not say so (until 2026-12-28): the first
+     * thing the client tells of its sprint is that it stops.
+     */
+    boolean sprintsUntold;
     /** The blocks of a 1.8 client's trace in the order the server changed them, or null. */
     BlockScript script;
     /** Equal for two copies of one recording, zipped or not. */
@@ -107,6 +112,22 @@ final class TraceFile {
     }
 
     private final class Facts extends NoOpConnectionEvents {
+        private boolean midSession;
+        private boolean sprintTold;
+
+        @Override
+        public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+            midSession = true;
+        }
+
+        @Override
+        public void clientEntityAction(long nanos, int action) {
+            if (action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING) {
+                sprintsUntold |= midSession && !sprintTold && action == ACTION_STOP_SPRINTING;
+                sprintTold = true;
+            }
+        }
+
         @Override
         public void clientVersion(long nanos, int version) {
             protocol = version;
