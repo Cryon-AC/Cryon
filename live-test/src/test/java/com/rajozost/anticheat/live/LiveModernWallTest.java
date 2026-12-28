@@ -107,6 +107,9 @@ class LiveModernWallTest {
         server.waitFor(Pattern.compile("LIVEBLOCKS started"), 10);
         ModernFighter walls = fighters.get("Walls");
         for (long s = 0; s < SECONDS || s < 3 * SECONDS && walls.behind() < BEHIND; s += 10) {
+            for (ModernFighter f : fighters.values()) {
+                f.on(false);
+            }
             for (int i = 0; i < clients.size(); i += 2) {
                 // Above the blocks, each pair together: mostly where the blocks change.
                 double x = from[0] + random.nextInt(LiveModernPhaseTest.WIDTH - 2) + 0.5D;
@@ -120,10 +123,13 @@ class LiveModernWallTest {
                     c.fight(clients.get(i + 1 - k).name);
                 }
             }
+            // Still at first: a client puts a player who came from far away there at once, and where it shows one is known
+            // again when its updates pause (TrackedPlayer.degraded).
+            Thread.sleep(1_500L);
             for (ModernFighter f : fighters.values()) {
                 f.on(true);
             }
-            Thread.sleep(10_000L);
+            Thread.sleep(8_500L);
         }
         for (int i = 0; i < clients.size(); i++) {
             clients.get(i).fight(null);
@@ -166,8 +172,9 @@ class LiveModernWallTest {
             }
             for (Violations.Entry flag : v.of(e.getKey())) {
                 boolean wall = flag.check.startsWith("Wall");
-                // One failure of another check says nothing of a player; no wall was between a legit one and its hits.
-                if (wall ? !cheats : flag.line.contains("confirmed=true")) {
+                // One failure of another check says nothing of a player; no wall was between a legit one and its hits. Its
+                // clicks on blocks are not along its look, which InteractF rightly says.
+                if (wall ? !cheats : flag.line.contains("confirmed=true") && !flag.check.equals("InteractF")) {
                     problems.add((cheats ? "flagged for something else: " : "legit client flagged: ") + flag.line);
                 }
             }

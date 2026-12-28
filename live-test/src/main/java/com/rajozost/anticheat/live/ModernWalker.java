@@ -57,6 +57,7 @@ public class ModernWalker extends ModernBuilder implements ModernWorld.Body {
 
     @Override
     public void placed(double x, double y, double z) {
+        world.log((int) Math.floor(x), (int) Math.floor(z), "put at " + x + " " + y + " " + z);
         mover.place(x, y, z);
     }
 
@@ -137,6 +138,7 @@ public class ModernWalker extends ModernBuilder implements ModernWorld.Body {
     public void restored(int x, int y, int z, double[] feet) {
         if (mover.collides(x, y, z)) {
             wentBack++;
+            world.log(x, z, "went back to " + feet[0] + " " + feet[1] + " " + feet[2] + " for " + x + " " + y + " " + z);
             mover.x = feet[0];
             mover.y = feet[1];
             mover.z = feet[2];

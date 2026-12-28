@@ -23,6 +23,8 @@ public final class ModernFighter extends ModernWalker {
     private volatile int open;
     private volatile int behind;
     private volatile int cubes;
+    /** It stands where it is. */
+    private volatile boolean still = true;
 
     public ModernFighter(float speed, long seed, boolean through) {
         super(speed, seed, Cheat.NONE);
@@ -43,6 +45,12 @@ public final class ModernFighter extends ModernWalker {
     /** Those of {@link #behind} that go through a whole block, which hides more than its outline's edge. */
     public int cubes() {
         return cubes;
+    }
+
+    @Override
+    public void on(boolean on) {
+        super.on(on);
+        still = !on;
     }
 
     @Override
@@ -80,6 +88,9 @@ public final class ModernFighter extends ModernWalker {
 
     @Override
     public ModernClient.Move move(int tick) {
+        if (still) {
+            return new ModernClient.Move(mover.x, mover.y, mover.z, mover.onGround, false);
+        }
         if (other != null && random.nextInt(4) > 0) {
             double dx = other[0] - mover.x;
             double dz = other[2] - mover.z;
