@@ -40,10 +40,13 @@ final class FightVerdict {
     private final PhaseEvidence before;
     private final PhaseEvidence during;
 
-    FightVerdict(SubCheck backtrack, SubCheck fakeLag, SubCheck sessions, Moods moods) {
+    private final Batches batches;
+
+    FightVerdict(SubCheck backtrack, SubCheck fakeLag, SubCheck sessions, Moods moods, Batches batches) {
         this.backtrack = backtrack;
         this.fakeLag = fakeLag;
         this.sessions = sessions;
+        this.batches = batches;
         fast = new BandEvidence(Samples.FAST, moods);
         middle = new BandEvidence(Samples.MIDDLE, moods);
         odds = new FightOdds(moods);
@@ -58,14 +61,15 @@ final class FightVerdict {
     }
 
     /** Adds a fight, as in {@link BandEvidence#add}: true if a check failed for the fights. */
-    boolean fight(PlayerContext player, FightLift keepAlive, FightLift answer, FightLift ticks) {
-        fast.add(keepAlive, answer, ticks);
-        middle.add(keepAlive, answer, ticks);
+    boolean fight(PlayerContext player, FightLift keepAlive, FightLift answer, FightLift tick) {
+        fast.add(keepAlive, answer, tick);
+        middle.add(keepAlive, answer, tick);
         if (keepAlive != null) {
+            double later = Math.min(keepAlive.lift[Samples.FAST], keepAlive.lift[Samples.MIDDLE]);
             double frames = answer == null ? 0.0D
                     : Math.max(0.0D, answer.lift[Samples.MIDDLE] - keepAlive.lift[Samples.MIDDLE]);
-            odds.add(Math.min(keepAlive.lift[Samples.FAST], keepAlive.lift[Samples.MIDDLE]),
-                    answer == null ? Double.NaN : ticks.lift[Samples.MIDDLE] - frames);
+            double own = tick == null ? Double.NaN : tick.lift[Samples.MIDDLE] - frames;
+            odds.add(later, own / later >= OWN_SHARE && !sure(answer != null) ? Double.NaN : own);
         }
         if (judge(player, middle) || judge(player, fast) || judgeEach(player)) {
             return true;
@@ -87,7 +91,7 @@ final class FightVerdict {
 
     private boolean judge(PlayerContext player, BandEvidence band) {
         LiftEvidence evidence = band.best(HONEST_MS);
-        return judge(player, evidence, HONEST_MS, band.ownShare(evidence), band.name(evidence),
+        return judge(player, evidence, HONEST_MS, share(band.ownShare(evidence), band.framesKnown()), band.name(evidence),
                 "in %.0f fights than in the calm play around them");
     }
 
@@ -137,7 +141,7 @@ final class FightVerdict {
             return false;
         }
         LiftEvidence evidence = phase.best(honest);
-        double ownShare = phase.ownShare(evidence);
+        double ownShare = share(phase.ownShare(evidence), phase.framesKnown());
         if (judge(player, evidence, honest, ownShare, phase.name(evidence), phase.when() + " in %.0f stretches")) {
             return true;
         }
@@ -163,13 +167,23 @@ final class FightVerdict {
         return true;
     }
 
+    /** The player's own ticks came late for its own hold, not only for frames as long as a tick. */
+    private boolean sure(boolean framesKnown) {
+        return framesKnown || batches.together();
+    }
+
+    /** NaN if so large a share may be the frames'. */
+    private double share(double ownShare, boolean framesKnown) {
+        return ownShare >= OWN_SHARE && !sure(framesKnown) ? Double.NaN : ownShare;
+    }
+
     /** FakeLag if its own packets came later by enough of it too. If that is not known, only the server's surely did. */
     private SubCheck holding(double ownShare) {
         return ownShare >= OWN_SHARE ? fakeLag : backtrack;
     }
 
     private static String known(double ownShare) {
-        return Double.isNaN(ownShare) ? ", own ticks not known" : "";
+        return Double.isNaN(ownShare) ? ", own ticks not known: may be FakeLag" : "";
     }
 
     /** All of it is of the same fights. */
@@ -182,6 +196,7 @@ final class FightVerdict {
         after.clear();
         before.clear();
         during.clear();
+        batches.clear();
     }
 
     @Override

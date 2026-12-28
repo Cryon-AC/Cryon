@@ -1100,8 +1100,10 @@ Rules:
   ticks an answer shows that it runs as well as a tick does (#376). Two answers within 50 ms may be one frame's, split
   by the line, and prove no frame between them. BacktrackA's proof of short frames takes only a tick less than one after
   the answer.
-- BacktrackI and FakeLagE read a client's clock from its ticks, and one that skips idle ticks starts it over each time.
-  Hits in the first 10 ticks after that do not tell how late a packet was. Its keep-alives and answers count as always.
+- BacktrackI and FakeLagE read a client's clock from its ticks. Over the ticks that a 1.9-1.21.1 client skips it goes on
+  with as many as fit best. When the next ones come before they are due there were fewer, and those are taken back. A
+  player that slid on from its last sent move skipped none, so a late tick there is late. For a second after such a guess,
+  and in the first 10 ticks of a clock, a hit does not tell how late a packet was.
 - BacktrackE counts the holds of a client that skips idle ticks from the age of its oldest unanswered transaction at
   each of its flying packets and attacks, and, while calm, at each answer (#469).
 - BacktrackF's second rule reads from the ticks a client does send (its attacks are ticks too) whether its frames are

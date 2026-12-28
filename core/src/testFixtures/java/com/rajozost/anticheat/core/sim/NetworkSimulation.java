@@ -507,10 +507,12 @@ public final class NetworkSimulation {
         /** 1.21.2+: ViaVersion 5.13+ turns {@code CLIENT_TICK_END} into a movement packet for every tick. */
         public boolean tickEnd;
         /**
-         * The player steps 0.05 blocks to and fro along x every tick (any protocol), except in idle spans; off, it
+         * The player steps {@link #stepBlocks} to and fro along x every tick (any protocol), except in idle spans; off, it
          * stands at x 0 and a 1.9+ client sends only what turning and knockback make it send.
          */
         public boolean stepping;
+        /** How far a step goes: a tick's sprint is 0.28. */
+        public double stepBlocks = 0.05D;
         /** Share of the 1-4 s spans in which the player stands still and does not turn (never while it aims). */
         public double idleShare = 0.5D;
         /** 1.9+: the same while fighting; negative: {@link #idleShare}. */
@@ -1387,7 +1389,7 @@ public final class NetworkSimulation {
                         double y = flyingY.poll();
                         int shape = flyingShape.poll();
                         boolean ground = (shape & GROUND) != 0;
-                        sink.clientFlying(nanos, (shape & POS) != 0, (shape & STEP) != 0 ? 0.05D : 0, y, 0,
+                        sink.clientFlying(nanos, (shape & POS) != 0, (shape & STEP) != 0 ? cfg.stepBlocks : 0, y, 0,
                                 (shape & LOOK) != 0, Float.intBitsToFloat((int) (p[2] >> 32)),
                                 Float.intBitsToFloat((int) p[2]), ground);
                         // ViaVersion's MovementTracker: every movement packet moves its next idle time on.
@@ -1775,7 +1777,7 @@ public final class NetworkSimulation {
         if (cfg.stepping && (aiming || !idle)) {
             stepped = !stepped;
         }
-        double x = stepped ? 0.05D : 0.0D;
+        double x = stepped ? cfg.stepBlocks : 0.0D;
         if (cfg.protocol == Protocols.V1_8) {
             return POS | LOOK | (ground ? GROUND : 0) | (stepped ? STEP : 0);
         }

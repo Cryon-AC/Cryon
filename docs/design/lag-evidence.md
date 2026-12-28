@@ -19,14 +19,22 @@ Code: `core/.../check/lag/lift/`. Checks and measurements: [backtrack-fakelag.md
 Seconds that differ in nothing but the player's own hits have the same line, the same server load and the same
 computer, so these leave almost nothing to explain. Three signals are read for each:
 
-- **Keep-alives.** The client answers them on its network thread, so its frames have no part in them.
+- **Keep-alives.** The client answers them on its network thread, so its frames have no part in them. One in 225 ms
+  counts. The plugin writes more while the client is silent, which is when a busy line is slowest, and a player with long
+  frames in fights is silent more often there.
 - **Transactions.** Twenty a second, but they wait for the client's next frame. Its ticks wait for the same frame, so
   what the ticks were later by is taken off. They do not count where the keep-alives clearly show no lift (a slow
   computer), nor the keep-alives where the answers clearly show none. Around own hits they count only when the
   keep-alives are above the limit themselves, because 1.9+ ticks are often not known there.
 - **The client's ticks**, by its own clock. They tell whose packets were held: its own (FakeLagE) or the server's
-  (BacktrackI). Only fights whose ticks are known tell that. Without any it is BacktrackI, and the flag says
-  "own ticks not known".
+  (BacktrackI). A 1.9-1.21.1 client sends nothing while it stands still, and the clock goes on over such a gap
+  (`OwnClock`).
+- **Slow frames or a held batch?** Frames as long as a tick make the ticks late too, and so does a FakeLag that lets go of
+  everything at once: in both, every answer comes with a tick. The keep-alives tell the two apart (`Batches`): only the
+  FakeLag brings them with the ticks as well.
+
+Where the ticks are not known, or the keep-alives do not say, it is BacktrackI, and the flag says "own ticks not known: may
+be FakeLag".
 
 When a packet reached the client is told by the client's own hits (sent + usual round trip - the hit's arrival), so it
 does not matter how the round trip is split between the two ways.

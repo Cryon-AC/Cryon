@@ -31,7 +31,7 @@ final class BandEvidence {
         framed.clear();
     }
 
-    /** Adds a fight. Null: too few keep-alives, or too few answers or ticks, to say anything. */
+    /** Adds a fight. Null: too few keep-alives, answers or ticks to say anything; without the ticks, no answers either. */
     void add(FightLift keepAlive, FightLift answer, FightLift tick) {
         if (keepAlive != null) {
             keepAlives.add(keepAlive.lift[band], keepAlive.errorSq[band]);
@@ -39,8 +39,10 @@ final class BandEvidence {
         if (answer != null) {
             answers.add(answer.lift[band] - Math.max(0.0D, tick.lift[band]), answer.errorSq[band] + tick.errorSq[band]);
         }
-        if (keepAlive != null && answer != null) {
+        if (keepAlive != null && tick != null) {
             own.add(tick.lift[band], tick.errorSq[band]);
+        }
+        if (keepAlive != null && answer != null) {
             framed.add(answer.lift[band] - keepAlive.lift[band], answer.errorSq[band]);
         }
     }
@@ -76,9 +78,14 @@ final class BandEvidence {
         return (band == Samples.FAST ? "fast " : "") + (evidence == keepAlives ? "keep-alives" : "answers");
     }
 
+    /** Whether some fight had answers between the ticks. Frames of a tick or more have none, nor has a FakeLag's batch. */
+    boolean framesKnown() {
+        return framed.fights() > 0.0D;
+    }
+
     /**
      * The share of it by which the player's own ticks came later too, beyond what its frames kept both waiting; NaN if they
-     * are not known in any of the fights.
+     * are not known in any of the fights. Without {@link #framesKnown} the frames' part is still in it.
      */
     double ownShare(LiftEvidence evidence) {
         return own.fights() == 0.0D ? Double.NaN : (own.mean() - Math.max(0.0D, framed.mean())) / evidence.mean();

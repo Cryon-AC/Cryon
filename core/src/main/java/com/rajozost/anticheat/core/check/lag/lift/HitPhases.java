@@ -111,8 +111,11 @@ final class HitPhases {
         }
     }
 
-    /** A tick that came {@code late} ms by the client's clock; {@code runs}: the clock did not start over with it. */
-    void tick(long nanos, float late, boolean runs) {
+    /**
+     * A tick that came {@code late} ms by the client's clock; {@code runs}: the clock did not start over with it; {@code
+     * sure}: it counted the last ticks right.
+     */
+    void tick(long nanos, float late, boolean runs, boolean sure) {
         ran++;
         if (!runs) {
             floor.restart(FLOOR_NANOS);
@@ -122,7 +125,7 @@ final class HitPhases {
         float over = late - (float) (floor.min(nanos) / MS);
         for (; unplaced > 0; unplaced--) {
             hits.at[hits.size - unplaced] -= over;
-            hits.ms[hits.size - unplaced] = ran < CLOCK_TICKS ? UNKNOWN : over;
+            hits.ms[hits.size - unplaced] = ran < CLOCK_TICKS || !sure ? UNKNOWN : over;
         }
         if (!started) {
             started = true;
