@@ -8,7 +8,6 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.movement.BreakSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.tracking.SkipClock;
@@ -26,8 +25,6 @@ public final class FastBreakChecks extends CheckFamily
         implements PlayerContext.DigListener, PlayerContext.TickListener,
         PlayerContext.MotionListener {
 
-    static final int HASTE = 3;
-    static final int MINING_FATIGUE = 4;
     /** {@code blockHitDelay} set after every break. */
     static final int BREAK_DELAY_TICKS = 5;
     /** Only for a stronger tool first seen at FINISH, where its float additions cannot be replayed. */
@@ -35,8 +32,7 @@ public final class FastBreakChecks extends CheckFamily
     /** Speed beyond vanilla (x1) at which a failure weighs the full 2. */
     private static final double FULL_WEIGHT_AT = 1.0D;
 
-    private final Effect haste = new Effect();
-    private final Effect fatigue = new Effect();
+    private final DigDamage damage = new DigDamage();
     private boolean ground = true;
     private boolean groundBefore = true;
     /** The client's blockHitDelay, as low as it can be. */
@@ -57,18 +53,10 @@ public final class FastBreakChecks extends CheckFamily
     private int z;
     private int blockId;
     private int itemId;
-    /** Damage per tick of the dug block with the START item, on the ground, without effects. */
-    private double base;
-    private float strength;
-    private float hardness;
-    private boolean harvest;
     /** A 1.9+ client's dig: damage ticks bounded by its swings since START. */
     private boolean modern;
     private long swingsAtStart;
     private int damageTicks;
-    private float progress;
-    /** Sum before hardness, only needed to credit a faster item at FINISH without storing the ticks. */
-    private double totalStrength;
     private int ticks;
     private int delayTicks;
     /** The held slot when the START's tick ended ({@link #SLOT_OPEN}: that tick is not over). */
@@ -130,8 +118,8 @@ public final class FastBreakChecks extends CheckFamily
                     // The ticks since the last flying packet up to this one: its own and those it may have skipped;
                     // the FINISH's tick swings after it.
                     span(player, player.skipsTicks() ? skips.mostAt(player, nanos) : 0, 0);
-                } else if (damagePending && progress < 1.0F) {
-                    damage(player);
+                } else if (damagePending) {
+                    damage(player, false);
                 }
             }
             if (!awaitingFinish) {
@@ -178,8 +166,7 @@ public final class FastBreakChecks extends CheckFamily
         // The first tick back on the block damages before its swing.
         swingsAtStart = player.clicks().swings() - 1;
         damageTicks = 0;
-        progress = 0.0F;
-        totalStrength = 0.0D;
+        damage.restart();
         ticks = 0;
         delayTicks = 0;
     }
@@ -190,10 +177,13 @@ public final class FastBreakChecks extends CheckFamily
             // A 1.7 client digs the block ViaRewind shows it (an iron trapdoor is a wooden one): its time is 1.7's.
             blockId = LegacyBlocks.map(blockId << 4) >>> 4;
         }
+        if (player.digs().dug() != null) {
+            blockId = player.digs().dug().block(); // a modern server's own number
+        }
         if (awaitingStart) {
             awaitingStart = false;
-            double damage = BreakSpeed.damage(blockId, itemId, efficiency);
-            if (Double.isInfinite(damage)) {
+            boolean timed = damage.start(player, blockId, itemId, efficiency, modern);
+            if (Double.isInfinite(damage.base())) {
                 // Broken at once: nothing to time. The server keeps the block it was digging before, so a FINISH for
                 // that one still breaks it; the client dropped it (currentBlock's y is -1): no damage from here on.
                 digging = diggingBefore;
@@ -204,72 +194,25 @@ public final class FastBreakChecks extends CheckFamily
             this.z = z;
             this.blockId = blockId;
             this.itemId = itemId;
-            base = damage;
             slotAfterStart = SLOT_OPEN;
-            if (!(base > 0.0D)) {
-                // Unknown or unbreakable: nothing to time.
-                digging = false;
-            } else {
-                strength = BreakSpeed.effectiveStrength(blockId, itemId, efficiency);
-                hardness = BreakSpeed.hardness(blockId);
-                harvest = BreakSpeed.canHarvest(blockId, itemId);
-                if (modern) {
-                    base = modernRules(blockId, itemId, efficiency, player.protocol());
-                }
-            }
+            digging &= timed; // unknown or unbreakable: nothing to time
         } else if (awaitingFinish) {
             awaitingFinish = false;
             if (x != this.x || y != this.y || z != this.z || blockId != this.blockId) {
                 broken(0);
                 return;
             }
-            double finish = BreakSpeed.damage(blockId, itemId, efficiency);
-            if (modern && finish > 0.0D && !Double.isInfinite(finish)) {
-                float keepStrength = strength;
-                float keepHardness = hardness;
-                boolean keepHarvest = harvest;
-                strength = BreakSpeed.effectiveStrength(blockId, itemId, efficiency);
-                hardness = BreakSpeed.hardness(blockId);
-                harvest = BreakSpeed.canHarvest(blockId, itemId);
-                finish = modernRules(blockId, itemId, efficiency, player.protocol());
-                strength = keepStrength;
-                hardness = keepHardness;
-                harvest = keepHarvest;
-            }
-            if (finish > base && (slotAfterStart < 0 || slotAfterStart == player.hand().heldSlot())) {
+            double finish = damage.finish(player, blockId, itemId, efficiency, modern);
+            if (finish > damage.base() && (slotAfterStart < 0 || slotAfterStart == player.hand().heldSlot())) {
                 // The START's tick changed the slot after it (clickBlock does not sync the slot, onPlayerDamageBlock
                 // does), or the main thread had not moved the item yet: the faster item counts for every tick. A slot
                 // changed later does not: isHittingPosition compares the held item, so the client starts over.
                 this.itemId = itemId;
-                judge(player, totalStrength / strength * finish, LATE_TOOL_EPSILON);
+                judge(player, damage.withFinish(player, finish), LATE_TOOL_EPSILON);
             } else {
-                judge(player, progress, 0.0D);
+                judge(player, damage.progress(), 0.0D);
             }
         }
-    }
-
-    /**
-     * The 1.9+ release's rules where they break faster than 1.8's (set in {@link #strength}, {@link #hardness},
-     * {@link #harvest}, which hold 1.8's): the damage per tick taken.
-     */
-    private double modernRules(int blockId, int itemId, int efficiency, int protocol) {
-        float own = BreakSpeed.modernStrength(blockId, itemId, protocol);
-        double old = BreakSpeed.relativeDamage(hardness, strength, harvest);
-        if (own < 0.0F) {
-            return old;
-        }
-        if (own > 1.0F && efficiency > 0) {
-            own += (float) (efficiency * efficiency + 1);
-        }
-        float ownHardness = BreakSpeed.modernHardness(blockId, protocol);
-        double mine = BreakSpeed.relativeDamage(ownHardness, own, true);
-        if (mine <= old) {
-            return old;
-        }
-        strength = own;
-        hardness = ownHardness;
-        harvest = true;
-        return mine;
     }
 
     /**
@@ -282,10 +225,10 @@ public final class FastBreakChecks extends CheckFamily
      */
     private void span(PlayerContext player, int gap, int spare) {
         if (damagePending) {
-            if (progress >= 1.0F) {
+            if (damage.broken()) {
                 spareTicks++;
             } else {
-                damageWithin(player, spare);
+                damageWithin(player, spare, false);
             }
         }
         if (gap == 0) {
@@ -296,7 +239,7 @@ public final class FastBreakChecks extends CheckFamily
         delayTicks += before - delay;
         int damaged = 0;
         // Out of swings, or broken already: more ticks change nothing.
-        while (damaged < gap - (before - delay) && damageWithin(player, spare)) {
+        while (damaged < gap - (before - delay) && damageWithin(player, spare, true)) {
             damaged++;
         }
         skips.take(damaged);
@@ -304,13 +247,17 @@ public final class FastBreakChecks extends CheckFamily
     }
 
     /** One 1.9+ damage tick if a swing since START is left for it; false once none is, or the block is broken. */
-    private boolean damageWithin(PlayerContext player, int spare) {
-        if (progress >= 1.0F || damageTicks + delayTicks >= player.clicks().swings() - swingsAtStart - spare) {
+    private boolean damageWithin(PlayerContext player, int spare, boolean skipped) {
+        if (damage.broken() || damageTicks + delayTicks >= player.clicks().swings() - swingsAtStart - spare) {
             return false;
         }
         damageTicks++;
-        damage(player);
+        damage(player, skipped);
         return true;
+    }
+
+    private void damage(PlayerContext player, boolean skipped) {
+        damage.tick(player, ground || groundBefore, skipped);
     }
 
     @Override
@@ -327,9 +274,9 @@ public final class FastBreakChecks extends CheckFamily
         if (digging && !awaitingStart) {
             if (modern) {
                 span(player, skipping ? skips.most(player, nanos) : 0, 1);
-            } else if (damagePending && progress < 1.0F
+            } else if (damagePending
                     && (player.clicks().attacksThisTick() == 0 || player.camera().cameraAwayThisTick())) {
-                damage(player);
+                damage(player, false);
             }
         } else if (delay == 0) {
             spareTicks++;
@@ -340,6 +287,7 @@ public final class FastBreakChecks extends CheckFamily
         if (skipping) {
             skips.settle(player);
             kept.settle(player);
+            damage.endTick(player);
         }
         groundBefore = ground;
         ground = player.self().onGround();
@@ -364,43 +312,7 @@ public final class FastBreakChecks extends CheckFamily
 
     @Override
     public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-        long seq = player.latency().sentSequence();
-        if (effectId == HASTE) {
-            haste.set(amplifier + 1, seq, player.latency().ackedSequence());
-        } else if (effectId == MINING_FATIGUE) {
-            fatigue.set(amplifier + 1, seq, player.latency().ackedSequence());
-        }
-    }
-
-    /** EntityPlayer.getToolDigEfficiency, then Block.getPlayerRelativeBlockHardness, in client float order. */
-    private void damage(PlayerContext player) {
-        if (progress >= 1.0F) {
-            return;
-        }
-        // Both clients process the tick's packets before clicks. An answer before FINISH counts already.
-        long acked = player.latency().ackedSequence();
-        haste.settle(acked);
-        fatigue.settle(acked);
-        float speed = strength * (1.0F + haste.max() * 0.2F);
-        int level = fatigue.min();
-        if (level > 0) {
-            // With a negative 1.7 factor, taking the highest possible Haste would subtract too much.
-            speed *= player.legacyClient() ? Math.max(0.0F, 1.0F - level * 0.2F) : fatigueFactor(level);
-        }
-        if (!ground && !groundBefore) {
-            speed /= 5.0F;
-        }
-        totalStrength += speed;
-        progress += BreakSpeed.relativeDamage(hardness, speed, harvest);
-    }
-
-    private static float fatigueFactor(int level) {
-        switch (level) {
-            case 1: return 0.3F;
-            case 2: return 0.09F;
-            case 3: return 0.0027F;
-            default: return 8.1E-4F;
-        }
+        damage.effect(player, effectId, amplifier);
     }
 
     private void judge(PlayerContext player, double damage, double epsilon) {
@@ -430,11 +342,10 @@ public final class FastBreakChecks extends CheckFamily
 
     /**
      * Network thread: the most levels of Haste the client may have now, the old and the new level until it answered a
-     * change (a dig's START that may break its block at once, {@link BreakSpeed#mayBreakAtOnce}).
+     * change (a dig's START that may break its block at once, {@code BreakSpeed.mayBreakAtOnce}).
      */
     public int hasteLevel(PlayerContext player) {
-        haste.settle(player.latency().ackedSequence());
-        return haste.max();
+        return damage.hasteLevel(player);
     }
 
     /** Breaks timed from START to FINISH on a known block. */
@@ -445,40 +356,5 @@ public final class FastBreakChecks extends CheckFamily
     /** Fastest failed break, as a multiple of vanilla speed (capped at 100). */
     public double maxSpeed() {
         return maxSpeed;
-    }
-
-    /** A potion level the client may have: the old and new level both count until the change is acked. */
-    private static final class Effect {
-        private int level;
-        private int high;
-        private int low;
-        private long seq = -1;
-
-        void set(int newLevel, long sentSeq, long acked) {
-            settle(acked);
-            int value = Math.max(0, newLevel);
-            if (seq < 0) {
-                high = level;
-                low = level;
-            }
-            high = Math.max(high, value);
-            low = Math.min(low, value);
-            level = value;
-            seq = sentSeq;
-        }
-
-        void settle(long acked) {
-            if (seq >= 0 && acked > seq) {
-                seq = -1;
-            }
-        }
-
-        int max() {
-            return seq < 0 ? level : high;
-        }
-
-        int min() {
-            return seq < 0 ? level : low;
-        }
     }
 }

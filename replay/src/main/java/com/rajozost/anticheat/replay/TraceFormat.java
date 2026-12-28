@@ -356,6 +356,9 @@ public final class TraceFormat {
      */
     public static final byte SERVER_ENTITY_BODY = 115;
 
+    /** {@code int block, float speed, float hardness, byte flags} (from 2026-12-28). See {@code ConnectionEvents.digSpeed}. */
+    public static final byte DIG_SPEED = 116;
+
     private TraceFormat() {
     }
 }

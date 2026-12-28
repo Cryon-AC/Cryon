@@ -523,6 +523,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void digSpeed(long nanos, int block, float speed, float hardness, int flags) {
+        digs.speed(block, speed, hardness, flags);
+    }
+
+    @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
         digs.target(x, y, z, blockId, itemId, efficiency);
         if (putBacks != null && !BlockShapes.passable(blockId)) {

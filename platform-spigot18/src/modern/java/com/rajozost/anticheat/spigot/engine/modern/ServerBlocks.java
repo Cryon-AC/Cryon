@@ -136,12 +136,20 @@ final class ServerBlocks {
     }
 
     private static int id(Object[] sections, int minSection, int x, int y, int z) {
-        int i = (y >> 4) - minSection;
-        if (i < 0 || i >= sections.length) {
-            return 0;
-        }
+        Object state = at(sections, minSection, x, y, z);
         try {
-            return (int) GET_ID.invokeExact((Object) GET_STATE.invokeExact(sections[i], x & 15, y & 15, z & 15));
+            return state == null ? 0 : (int) GET_ID.invokeExact(state);
+        } catch (Throwable e) {
+            throw failed(e);
+        }
+    }
+
+    /** The server's own {@code BlockState} there, null above and below the world. */
+    static Object at(Object[] sections, int minSection, int x, int y, int z) {
+        int i = (y >> 4) - minSection;
+        try {
+            return i < 0 || i >= sections.length ? null
+                    : (Object) GET_STATE.invokeExact(sections[i], x & 15, y & 15, z & 15);
         } catch (Throwable e) {
             throw failed(e);
         }
@@ -186,14 +194,19 @@ final class ServerBlocks {
 
     /** How much of the block one tick of digging takes, as the server and the client reckon it: 1 breaks it at once. */
     static float digging(Player player, Object level, Object[] sections, int minSection, int x, int y, int z) {
-        int i = (y >> 4) - minSection;
-        if (i < 0 || i >= sections.length) {
-            return 0F;
-        }
+        Object state = at(sections, minSection, x, y, z);
         try {
-            Object state = (Object) GET_STATE.invokeExact(sections[i], x & 15, y & 15, z & 15);
-            return (float) GET_PROGRESS.invokeExact(state, (Object) GET_PLAYER.invokeExact((Object) player), level,
+            return state == null ? 0F : (float) GET_PROGRESS.invokeExact(state, (Object) GET_PLAYER.invokeExact((Object) player), level,
                     (Object) NEW_POSITION.invokeExact(x, y, z));
+        } catch (Throwable e) {
+            throw failed(e);
+        }
+    }
+
+    /** A {@code BlockPos}. */
+    static Object position(int x, int y, int z) {
+        try {
+            return (Object) NEW_POSITION.invokeExact(x, y, z);
         } catch (Throwable e) {
             throw failed(e);
         }
