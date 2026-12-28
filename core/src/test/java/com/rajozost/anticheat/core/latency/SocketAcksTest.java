@@ -67,25 +67,48 @@ class SocketAcksTest {
             latency.onTransactionAck((short) -i, (i * 50 + 60) * MS);
         }
         bound(300, 60);
+        assertFalse(acks.direct(), "not known so soon");
+        bound(5_300, 60);
         assertTrue(acks.direct());
-        bound(1_300, 50);
-        assertTrue(acks.relayed());
+        bound(6_300, 50);
+        assertEquals(10 * MS, acks.behindNanos());
         assertFalse(acks.direct());
-        acks.onKeepAlive(2_000 * MS, 45 * MS);
-        bound(2_300, 70);
+        acks.onNetworkAnswer(45 * MS);
+        bound(7_300, 70);
         assertTrue(acks.direct(), "the lowest bound and the fastest answer count");
-        bound(3_300, 40);
+        bound(8_300, 40);
         assertTrue(acks.relayed());
     }
 
-    /** The other end never becomes another machine: a client that answers later from now on holds the answers back. */
+    /**
+     * The other end never becomes another machine: a client that answers later from now on holds the answers back, whether
+     * from later on or from its first tick in the world on. It held none at login, before it had one.
+     */
     @Test
     void aLineThatWasThePlayersStaysThePlayers() {
+        acks.onNetworkAnswer(45 * MS);
         for (int second = 0; second <= 120; second++) {
-            acks.onKeepAlive(second * 1_000 * MS, (second <= 15 ? 45 : 145) * MS);
+            acks.onNetworkAnswer(145 * MS);
             bound(second * 1_000 + 300, 50);
-            assertTrue(acks.direct(), second + " s");
+            assertEquals(second >= 5, acks.direct(), second + " s");
+            assertFalse(acks.relayed(), second + " s");
         }
+    }
+
+    /** The kernel's bound is up to 10 ms too high; a transaction seen acknowledged 41 ms after it was written says more. */
+    @Test
+    void aMachineCloseByIsFoundByHowSoonItAcknowledges() {
+        sent(2);
+        acks.onNetworkAnswer(48 * MS);
+        bound(90, 50);
+        assertFalse(acks.relayed());
+        sample(91, 50);
+        assertEquals(5 * MS, acks.behindNanos());
+        acks.onTick(100 * MS, true, true);
+        assertFalse(acks.relayed(), "a 1.7 client's answers wait in its own socket");
+        acks.onTick(150 * MS, true, false);
+        acks.onNetworkAnswer(43 * MS);
+        assertFalse(acks.relayed(), "answered as soon as the machine acknowledges");
     }
 
     private void bound(long readMs, int boundMs) {
