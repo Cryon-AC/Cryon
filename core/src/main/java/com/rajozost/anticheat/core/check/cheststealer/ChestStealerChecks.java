@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SlotPace;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -13,7 +14,7 @@ import com.rajozost.anticheat.core.version.TickSpans;
 import java.util.function.Supplier;
 
 /**
- * ChestStealerA to D: container windows emptied faster than a hand can (D: {@link ChestPace}). See
+ * ChestStealerA to D: container windows emptied faster than a hand can (D: {@link SlotPace}). See
  * {@code docs/checks/cheststealer.md}.
  */
 public final class ChestStealerChecks extends CheckFamily
@@ -54,7 +55,7 @@ public final class ChestStealerChecks extends CheckFamily
     private final SubCheck burst = sub(CheckType.CHESTSTEALER_B);
     private final SubCheck rate = sub(CheckType.CHESTSTEALER_C);
     private final SubCheck paceCheck = sub(CheckType.CHESTSTEALER_D);
-    private final ChestPace pace = new ChestPace();
+    private final SlotPace pace = new SlotPace();
     private final TickSpans spans = new TickSpans();
 
     // ChestStealerA
@@ -117,7 +118,7 @@ public final class ChestStealerChecks extends CheckFamily
                 && nanos - lastBlockClickNanos <= OPEN_AFTER_CLICK_MS * MS;
         lastBlockClickNanos = Long.MIN_VALUE;
         endRateWindow();
-        pace.open(windowId, player.window().chestSlots());
+        pace.open(windowId, 0, player.window().chestSlots());
         if (!fromBlock) {
             // NPC, command or item menu: not a container block, not judged.
             window = -1;
@@ -319,7 +320,7 @@ public final class ChestStealerChecks extends CheckFamily
         if (result < 0) {
             paceCheck.pass(s);
         } else if (s.enabled) {
-            paceCheck.fail(player, s, sink, 1.0D, pace.detail());
+            paceCheck.fail(player, s, sink, 1.0D, pace.detail("a chest"));
         }
     }
 

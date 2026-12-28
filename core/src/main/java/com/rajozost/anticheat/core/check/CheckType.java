@@ -852,6 +852,10 @@ public enum CheckType {
     REFILL_B("Refill", "B", "clicked in the inventory faster than a human reacts to it opening",
             "Clicked in the inventory at most one tick after it opened, three times in a row.",
             Rule.of(2.5D, 1.0D, 0.0D).noMitigation()),
+    /** Shift-clicked far slots of the own inventory as soon as near ones, or sooner than a mouse gets there (Refill). */
+    REFILL_C("Refill", "C", "moved between inventory slots as no hand can",
+            "Reached far slots of its inventory as fast as the ones beside, or faster than a mouse gets there.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim).
      *
