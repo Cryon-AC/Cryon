@@ -1320,7 +1320,9 @@ more at a floor of 80 ms or less: **0 in legit traces**. The legit ones (680-850
 
 BlinkF fails a full-burst stall of **700 ms** or more at a floor of **80 ms** or less when another one began within
 **30 s** before it, of any length and whether the server's packets were handled on time or not. A burst that a game frozen
-in the middle of a tick brings (at most 10 ticks, one run of answers, at most 10 ticks) does not count (2026-12-28). Judged after BlinkB
+in the middle of a tick brings (at most 10 ticks, one run of answers, at most 10 ticks) does not count (2026-12-28). On a
+slow computer those 10 ticks take 50 ms or more, and the frames after them bring what was due since: such ticks belong to
+the freeze too, as long as they are at most 2 more than the time since the 10 ticks began. Judged after BlinkB
 and BlinkE and after BlinkD (one failure per stall). Weight, buffer, setback and no ban as BlinkE.
 
 Why 700 ms: one lost uplink segment holds the ticks behind it until it gets through. Two losses of it (fast

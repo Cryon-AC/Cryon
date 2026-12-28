@@ -51,6 +51,14 @@ class BlinkOrderTest {
         clients.put("1.8.9, 8 fps", c -> c.fps = 8);
         clients.put("1.8.9, 15 fps", c -> c.fps = 15);
         clients.put("1.8.9, 60 fps", c -> c.fps = 60);
+        for (int tickMs : new int[]{7, 14}) {
+            // Ten ticks to catch up take a tick's time or two, and those come right behind them.
+            clients.put("1.8.9, 60 fps, " + tickMs + " ms a tick", c -> {
+                c.fps = 60;
+                c.tickCostMs = tickMs;
+                c.fights = new long[][]{{0, 120_000}};
+            });
+        }
         clients.put("1.7", c -> {
             c.v17 = true;
             c.fps = 12;
@@ -70,7 +78,7 @@ class BlinkOrderTest {
         List<String> problems = new ArrayList<>();
         clients.forEach((name, client) -> {
             for (int pingMs : new int[]{20, 70, 150}) {
-                for (long freezeMs : new long[]{160, 300, 700}) {
+                for (long freezeMs : new long[]{160, 300, 700, 900}) {
                     LagChecks checks = run(3, pingMs, client.andThen(c -> c.tickFreezes = every(2_500, freezeMs)));
                     for (CheckType rule : new CheckType[]{CheckType.BLINK_B, CheckType.BLINK_F, CheckType.BLINK_H}) {
                         if (checks.failures(rule) > 0) {
