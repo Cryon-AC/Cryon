@@ -19,7 +19,7 @@ file	core.tracking.Fireballs	800
 file	core.tracking.StepRows	800
 file	core.tracking.TrackedPlayer	1200
 file	core.tracking.WeightRows	675
-file	spigot.AntiCheatPlugin	575
+file	spigot.AntiCheatPlugin	600
 file	spigot.BukkitPredictionWorld	775
 file	spigot.EspShield	925
 file	spigot.FishBaitService	575
@@ -124,7 +124,7 @@ method	core.tracking.StepRows.step	75
 method	core.tracking.TrackedPlayer.tick	100
 method	geometry.Intersections.rayEntryDistance	75
 method	replay.TraceReader.dispatch	375
-method	spigot.AntiCheatPlugin.onDisable	75
+method	spigot.AntiCheatPlugin.onDisable	100
 method	spigot.AntiCheatPlugin.onEnable	175
 method	spigot.BanWaveCommand.banWave	100
 method	spigot.CheckRegistry.attach	150
