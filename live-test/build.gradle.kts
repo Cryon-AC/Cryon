@@ -57,8 +57,10 @@ val vanillaMapped = file("$liveCache/oracle/vanilla-1.8.8-mapped.jar")
 dependencies {
     specialSource("net.md-5:SpecialSource:1.11.4:shaded") { isTransitive = false }
     "oracleImplementation"(project(":core"))
+    "oracleImplementation"(sourceSets["main"].output)
     "oracleImplementation"(platform("org.junit:junit-bom:5.10.3"))
     "oracleImplementation"("org.junit.jupiter:junit-jupiter")
+    "oracleImplementation"("org.ow2.asm:asm-tree:9.8")
     "oracleRuntimeOnly"("org.junit.platform:junit-platform-launcher")
 }
 
@@ -121,6 +123,7 @@ tasks.register<Test>("oracleTest") {
     workingDir = layout.buildDirectory.dir("oracle").get().asFile.also { it.mkdirs() }
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-report.md").get().asFile.absolutePath)
     systemProperty("oracle.pistonReport", layout.buildDirectory.file("oracle/piston-oracle-report.md").get().asFile.absolutePath)
+    systemProperty("oracle.jars", "$liveCache/oracle")
     listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug", "oracle.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }

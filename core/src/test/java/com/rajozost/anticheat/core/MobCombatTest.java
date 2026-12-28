@@ -198,10 +198,31 @@ class MobCombatTest {
     }
 
     @Test
-    void slimesOfOtherReleasesAreUnknown() {
+    void slimesOf17ClientsAreUnknown() {
         assertFalse(slime(5, 4, true));
+    }
+
+    /** How far a slime of size 4 reaches from its position as it is hit. */
+    private double slimeReach(int protocol, boolean moves) {
         verdicts.clear();
-        assertFalse(slime(774, 4, true));
+        assertTrue(slime(protocol, 4, moves), "known on " + protocol);
+        return ctx.mobs().get(7).halfWidth();
+    }
+
+    @Test
+    void slimeHasTheBoxOfTheClientsRelease() {
+        assertEquals(2.04 / 2, slimeReach(340, true), 1e-6);
+        assertEquals(2.0808 / 2, slimeReach(765, true), 1e-6);
+        assertEquals(2.08 / 2, slimeReach(774, true), 1e-6);
+    }
+
+    /** Up to 1.14 the box keeps its lowest corner at the spawn, 0.3 (1.14: 1.02) from the position; newer are around it. */
+    @Test
+    void slimeGrowsFromItsCornerOnOldClientsOnly() {
+        assertEquals(2.04 - 0.3, slimeReach(340, false), 1e-6);
+        assertEquals(2.0808 - 1.02, slimeReach(498, false), 1e-6);
+        assertEquals(2.0808 / 2, slimeReach(573, false), 1e-6);
+        assertEquals(2.08 / 2, slimeReach(774, false), 1e-6);
     }
 
     @Test

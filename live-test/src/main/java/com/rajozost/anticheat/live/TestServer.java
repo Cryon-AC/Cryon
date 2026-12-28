@@ -122,7 +122,7 @@ public final class TestServer implements Closeable {
     }
 
     /** Downloads {@code url} to {@code target} unless it is already there with the right hash. */
-    static Path download(String url, String sha256, Path target) throws IOException {
+    public static Path download(String url, String sha256, Path target) throws IOException {
         if (Files.exists(target) && sha256(target).equals(sha256)) {
             return target;
         }

@@ -376,8 +376,9 @@ as the box of their server positions (ReachB only, up to 1,024; see the third re
 record 107): 0.51 a step wide and high. A new size keeps the box's lowest corner until the next update, so until then
 the box is the largest the client can show (`EntitySize.onSlimeSize`); a slime that splits is removed and the small ones
 spawn with their own size. Hops are the server's moves, as for every mob: a 1.8 client does not move a slime itself.
-`MobSizeOracleTest` compares every pair of sizes 1-10 with Mojang's own slimes. Not judged for 1.7 clients (they move
-mobs by their own motion as well) and 1.9+ clients (sizes not written down yet); traces from before have no size.
+`MobSizeOracleTest` compares every pair of sizes 1-10 with Mojang's own slimes. 1.9+ clients (since 2026-12-28)
+have the same size up to 1.13, 0.5202 a step from 1.14 and 0.52 from 1.20.5, and from 1.15 the box is around the
+slime at once (`MobSizes.slimeReach`). Not judged for 1.7 clients; traces from before have no size.
 
 A 1.7 client also moves every mob by its own motion between the updates (its spawn packet's, `S12`, falling), which 1.8
 does only on the server. `OwnMotion` keeps where that may put it, as an offset and a radius on every candidate, from the

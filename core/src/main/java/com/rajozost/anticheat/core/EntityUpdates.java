@@ -142,8 +142,7 @@ final class EntityUpdates {
         if (size <= 0) {
             mobs.forget(entityId);
         } else if (spawned != null && spawned.entityId() == entityId) {
-            spawned.spawnSlime(size);
-            mobs.onSpawnSlime(spawned);
+            mobs.onSpawnSlime(spawned, size);
             if (nanos == snapshotNanos) {
                 snapshotView(spawned);
             }
