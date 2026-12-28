@@ -953,13 +953,25 @@ everything but keep-alives, the server sees the same as with a frozen game (keep
 legit player can freeze for seconds (dragging the window on Windows, a GC pause). Weight and buffer as BlinkA. A
 blink that BlinkB fails is not also judged by BlinkA.
 
-**Hit cancelling (no flag).** With `mitigation.cancel-impossible-hits` on, an attack is dropped when it arrives after
-150 ms of proven silence or in the burst that ends it: the client held it back. A frozen game answers every transaction
-that waited at the start of a frame and attacks in the same frame, so from 2026-12-26 the hit is dropped only when the
-game had already answered one sent 150 ms into the silence at least 100 ms before, or still owes the answer to one sent
-before the keep-alive that proves the line. Until then a legit player could lose the first hit after a freeze: 284 of 800
-simulated 1.8.9 players (packet fuzzer), and 6 of 18 legit 1.21.4 bots on a real server. Now 0 of 1,600 on 1.8.9 and 0 of
-1,600 on the other versions.
+**Hit cancelling (no flag).** With `mitigation.cancel-impossible-hits` on, an attack is dropped on arrival when the client
+provably held it back, in a silence or in the burst that ends it (`HeldOrder`). From 2026-12-28 the proof is the order of
+the packets, as in BlinkB and BlinkH. A vanilla client starts a frame by answering every transaction it has, and its ticks
+and attacks come after that. After a freeze it is the same, also after one in the middle of a tick: that tick, all the
+answers, the other ticks. Held packets come as they were written: a tick, its answers, a tick, its answers. So an attack
+behind an answer is held back if the client still owes one to a transaction it had by then:
+
+- It had what was written before a packet it answered in the silence (keep-alives are answered on the network thread).
+- It had what its machine acknowledged to the kernel (`SocketAcks`, 1.8.9 and newer), if the line is direct and in order.
+  An acknowledgement may pass the client's own packets on a full uplink, so only what was sent a round trip before the
+  answer counts, as long as the slowest one of the last 3 s. Not when a keep-alive was answered in the silence: then that
+  is the proof.
+- Or its game went on without a tick (`RunningGame`): it answered in one frame, and in a later one again. A frozen game
+  cannot.
+
+The rule before did not know that a game can freeze in the middle of a tick, and took the end of that tick for held.
+Measured on 52 hours of simulated fights of legit players with freezes, slow computers, loss, Wi-Fi and full uplinks
+(637,242 attacks): 3 refused, against 45,895 with the rule before. On a real server with legit bots whose game freezes: 0 of
+46 hits after a freeze, against 39. `HeldHitSimulationTest`. Requires more testing on real players.
 
 **Blink setback (2026-11-17).** With `mitigation.blink-setback` on (default; menu: Indstillinger, "Teleport tilbage
 ved Blink"), every BlinkB, D, E or F failure (`mitigate: true`) teleports the player back to where it stood

@@ -6,10 +6,10 @@ import static com.rajozost.anticheat.core.check.lag.LagLine.TICK_NANOS;
 import com.rajozost.anticheat.core.PlayerContext;
 
 /**
- * Whether the client's game ran while none of its ticks came (BlinkB). It answers a transaction at the start of a frame,
- * and that frame runs the ticks that are due. So once it has answered one that reached it {@value #DUE_MS} ms or more
- * after its last tick, that frame's tick comes before anything of a later frame, unless it is held back. One sent after
- * that answer had arrived is answered in a later frame. A freeze has one such frame, the last.
+ * Whether the client's game ran while none of its ticks came (BlinkB, {@link HeldOrder}). It answers a transaction at the
+ * start of a frame, and that frame runs the ticks that are due. So once it has answered one that reached it
+ * {@value #DUE_MS} ms or more after its last tick, that frame's tick comes before anything of a later frame, unless it is
+ * held back. One sent after that answer had arrived is answered in a later frame. A freeze has one such frame, the last.
  *
  * <p>A client that answers on its network thread (not vanilla) would do the same while it stands still. Its answers come in
  * the order of the packets; a game's are overtaken by those to keep-alives, which vanilla answers on the network thread.
@@ -21,6 +21,11 @@ final class RunningGame {
     static final int OVERTAKES = 3;
     /** Ticks a frame may run beyond the time since an earlier one: the one it was in, and one for the clock. */
     static final int SPARE_TICKS = 2;
+    /**
+     * A client that skips idle ticks writes none while it stands still, but its position at least every 20th
+     * ({@code LocalPlayer.sendPosition}'s reminder): only a silence longer than that is one.
+     */
+    static final int IDLE_SPAN_MS = 1050;
 
     private int overtakes;
     /** When the last transaction was sent that a frame before the burst's answered in the silence, or -1. */
@@ -36,6 +41,16 @@ final class RunningGame {
     /** A burst begins. */
     void onBurst(LagLine line) {
         answeredSent = overtakes < OVERTAKES ? -1L : line.sentToEarlierFrame();
+    }
+
+    /** True if the game runs in the current silence. */
+    boolean runs(PlayerContext player, LagLine line, long nanos) {
+        long due = (DUE_MS + (player.skipsTicks() ? IDLE_SPAN_MS : 0)) * MS;
+        if (overtakes < OVERTAKES || line.lastFlying < 0 || nanos - line.lastFlying < due) {
+            return false;
+        }
+        long sent = line.sentToEarlierFrame();
+        return sent >= 0 && sent + Math.max(0L, player.latency().floorNanos(nanos)) - line.lastFlying >= due;
     }
 
     /**

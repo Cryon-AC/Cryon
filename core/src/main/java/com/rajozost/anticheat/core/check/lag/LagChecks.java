@@ -48,8 +48,10 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     private final OutboundStalls stalls = new OutboundStalls(sub(CheckType.FAKELAG_A), line, outboundRate);
     private final OvertakenAnswer overtaken = new OvertakenAnswer(sub(CheckType.FAKELAG_C));
     private final BlinkSeries series = new BlinkSeries(sub(CheckType.BLINK_F), line);
+    private final RunningGame game = new RunningGame();
     private final BlinkStalls blinks = new BlinkStalls(sub(CheckType.BLINK_B), sub(CheckType.BLINK_E),
-            sub(CheckType.BLINK_H), line, new EqualStalls(sub(CheckType.BLINK_D), series), series);
+            sub(CheckType.BLINK_H), line, new EqualStalls(sub(CheckType.BLINK_D), series), series, game);
+    private final HeldOrder heldOrder = new HeldOrder(line, game);
     private final FightHolds unreadRate = new FightHolds(line, InboundHolds.BACKTRACK_RATIO);
     private final UnreadTicks unreadTicks = new UnreadTicks(sub(CheckType.BACKTRACK_H), unreadRate);
     private final UnreadPackets unread = new UnreadPackets(sub(CheckType.BLINK_G), line, series);
@@ -88,6 +90,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         line.onFloor(player, floor);
         blinks.onProof(nanos, nanos - rttNanos);
         blinks.onAnswer(player, nanos, rttNanos);
+        heldOrder.onAnswer(player, nanos, rttNanos);
         inbound.onFrame(nanos);
         line.onAnswer(nanos, rttNanos);
         unreadTicks.onAnswer(player, sequence, nanos);
@@ -104,7 +107,8 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     public void onKeepAliveAck(PlayerContext player, long rttNanos, long nanos) {
         blinks.onProof(nanos, nanos - rttNanos);
         overtaken.onKeepAlive(player, nanos);
-        blinks.onKeepAlive(player);
+        game.onKeepAlive(player);
+        heldOrder.onKeepAlive(nanos, rttNanos);
     }
 
     @Override
@@ -113,6 +117,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         line.onFloor(player, floor);
         stalls.onTick(player, nanos, floor);
         blinks.onTick(player, nanos, floor);
+        heldOrder.onTick(player, nanos);
         overtaken.onTick();
         unread.onTick(player, nanos, floor);
         if (line.lastFlying >= 0 && line.judged()) {
@@ -163,12 +168,12 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     }
 
     /**
-     * True if an attack arriving now was held back by the client: no tick for {@value BlinkStalls#HELD_HIT_LEAD_MS} ms
-     * or more while the connection was proven to work, or the burst that ends such a silence. A client that froze answers
-     * and attacks in one frame, so it keeps its first click. Never a flag on its own.
+     * True if an attack arriving now was held back by the client, in a silence or in the burst that ends it
+     * ({@link HeldOrder}). A client that froze answers all it has before it ticks and attacks, so it keeps its hits.
+     * Never a flag on its own.
      */
     public boolean heldHit(PlayerContext player, long nanos) {
-        return blinks.heldHit(player, nanos);
+        return heldOrder.heldHit(player, nanos);
     }
 
     /**

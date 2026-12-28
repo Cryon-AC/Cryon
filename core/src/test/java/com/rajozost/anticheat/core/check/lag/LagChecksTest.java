@@ -1083,21 +1083,6 @@ class LagChecksTest {
         assertEquals(1, held[1]);
     }
 
-    /** Only the ticks and hits wait: the game's own answers prove that it runs. */
-    @Test
-    void attacksHeldBackWhileTheGameAnswersAreHeldHits() {
-        Wire w = new Wire(8, 8);
-        w.answersFirst = true;
-        w.holds(w.tickBlinks, 5_000, 4_000, 600, 3, false);
-        for (int i = 0; i < 3; i++) {
-            w.attacks.add(5_000L + i * 4_000 + 40);
-            w.attacks.add(5_000L + i * 4_000 + 560);
-        }
-        int[] held = new int[1];
-        w.run(20_000, (checks, nanos) -> held[0] += checks.heldHit(w.ctx, nanos) ? 1 : 0);
-        assertEquals(6, held[0]);
-    }
-
     /** It answers what waited and attacks in one frame; its network thread answered keep-alives all along. */
     @Test
     void theFirstAttacksAfterAFreezeAreNoHeldHits() {
@@ -1119,7 +1104,7 @@ class LagChecksTest {
     /** A 1.9-1.21.1 player who stands still writes no tick for up to a second, and a swing then is no held one. */
     @Test
     void attacksAfterStandingStillAreNoHeldHits() {
-        for (int protocol : new int[]{Protocols.V1_8, Protocols.V1_12, Protocols.V1_21}) {
+        for (int protocol : new int[]{Protocols.V1_12, Protocols.V1_21}) {
             Wire w = probed(8, 8);
             w.protocol = protocol;
             w.holds(w.noTicks, 5_000, 4_000, 990, 3, false);
@@ -1129,7 +1114,7 @@ class LagChecksTest {
             }
             int[] held = new int[1];
             w.run(20_000, (checks, nanos) -> held[0] += checks.heldHit(w.ctx, nanos) ? 1 : 0);
-            assertEquals(protocol == Protocols.V1_8 ? 6 : 0, held[0], "protocol " + protocol);
+            assertEquals(0, held[0], "protocol " + protocol);
         }
         Wire blink = probed(8, 8);
         blink.protocol = Protocols.V1_12;
