@@ -130,11 +130,7 @@ final class SlowTicks {
         seenClock = clock;
         long answered = seenAnswer;
         seenAnswer = player.latency().ackedSequence();
-        if (legacy ? turns : seenAnswer != answered || busy.followsBurst(nanos)) {
-            balance = busy.begins(nanos, gap, balance, player.skipsTicks());
-        } else {
-            busy.goesOn(nanos, gap, turns);
-        }
+        onFrame(player, nanos, gap, turns, legacy ? turns : seenAnswer != answered || busy.followsBurst(nanos));
         long before = balance;
         boolean endless = busy.afterEndless();
         if (endless) {
@@ -170,6 +166,15 @@ final class SlowTicks {
         balance -= dip.absorbs(nanos, gap, waiting > length.scaled(CREDIT_NANOS) ? balance + waiting : balance);
         balance = Math.min(balance, endless ? before : busy.atMost());
         judge(player, nanos);
+    }
+
+    /** The tick is the first of a frame ({@code begins}), or one more of the last one. */
+    private void onFrame(PlayerContext player, long nanos, long gap, boolean turns, boolean begins) {
+        if (begins) {
+            balance = busy.begins(nanos, gap, balance, player.skipsTicks());
+        } else {
+            busy.goesOn(nanos, gap, turns);
+        }
     }
 
     /**
