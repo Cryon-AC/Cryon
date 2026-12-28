@@ -109,7 +109,8 @@ class AnswerFramesTest {
     void ticksRightBehindEachOtherFillTheFrames() {
         held(1, 50);
         assertTrue(held(3, 40));
-        assertFalse(frames.slowTicks(), "two ticks behind another one show nothing yet");
+        assertTrue(held(3, 40));
+        assertFalse(frames.slowTicks(), "four ticks behind another one show nothing yet");
         assertTrue(held(3, 40));
         assertTrue(frames.slowTicks());
         assertFalse(held(1, 40), "a frame with one tick");
@@ -141,6 +142,36 @@ class AnswerFramesTest {
             frames.onAnswer(now);
             assertFalse(frames.onHeld(), "the client ran a frame between the last two ticks and did not answer");
         }
+        assertFalse(frames.slowTicks());
+    }
+
+    /** Frames of {@code ticks} ticks 60 ms long: the first turns the view, and so do the others if {@code later}. */
+    private void slowFrames(int frames, int ticks, boolean first, boolean later) {
+        for (int i = 0; i < frames; i++) {
+            for (int k = 0; k < ticks; k++) {
+                now += 60 * MS;
+                this.frames.onTick(now, k == 0 ? first : later);
+            }
+            this.frames.onAnswer(now);
+            this.frames.onHeld();
+        }
+    }
+
+    @Test
+    void theViewTurnsOnlyInAFramesFirstTick() {
+        slowFrames(7, 3, true, false);
+        assertTrue(frames.slowTicks(), "too slow to come sooner than they are due");
+        slowFrames(1, 3, true, true);
+        assertFalse(frames.slowTicks(), "a frame began and did not answer");
+        slowFrames(1, 3, true, false);
+        assertFalse(frames.slowTicks(), "two still ticks");
+        slowFrames(1, 3, true, false);
+        assertTrue(frames.slowTicks());
+    }
+
+    @Test
+    void aViewAtRestShowsNoFrames() {
+        slowFrames(20, 3, false, false);
         assertFalse(frames.slowTicks());
     }
 

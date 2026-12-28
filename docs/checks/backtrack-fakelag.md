@@ -265,27 +265,30 @@ runs several ticks in a frame, and an answer waits for all of them. BacktrackA a
 tell them apart (`AnswerFrames`):
 
 - **The view.** A client reads its mouse once a frame, after its ticks. If the view turned between two ticks, a frame began
-  between them, and a frame that begins without an answer holds it back. A player in a fight turns in nearly every frame.
+  between them, and a frame that begins without an answer holds it back. A view that turns in the first tick after an answer
+  (6 of the last 8) and in none of the ticks that a held answer waited for (3 in a row) shows a frame of many ticks.
 - **The time.** The ticks of one frame come right after each other, as far apart as one takes to run. A quick computer runs
-  each tick when it is due, 50 ms after the last. So the last 16 such ticks before a held answer have to be closer than
-  47 ms on average.
+  each tick when it is due, 50 ms after the last. The last 16 ticks that a held answer waited for, and at least 5, are closer
+  than 47 ms on average. A view at rest shows nothing, so there the time decides alone.
 
-A hold with several ticks in its last frame that are that close does not fail, unless a keep-alive was held as well: the
+A hold with several ticks in its last frame on such a computer does not fail, unless a keep-alive was held as well: the
 client answers those on its network thread, whatever its game is doing. It still counts for what is usual.
 
-Human fights, 20-46 ms a tick, 7-50 ms to draw, 20-150 ms ping, 270 sessions a row, confirmed:
+Human fights against a target that strafes, 7-50 ms to draw, 20-150 ms ping, 270 sessions for 20-46 ms a tick and 270 for
+46-100 ms, confirmed:
 
-| | BacktrackA before | Now | BacktrackB before | Now |
-|---|---|---|---|---|
-| 1.8.9 | 60 | 3 | 36 | 0 |
-| 1.8.9, 20 ms jitter each way | 36 | 3 | 35 | 0 |
-| 1.7.10 | 2 | 2 | 8 | 1 |
-| 1.12.2 and 1.20.4 | 0 | 0 | 0 | 0 |
+| | BacktrackA before, 20-46 ms | Now | 46-100 ms before | Now | BacktrackB before, 20-46 ms | Now | 46-100 ms before | Now |
+|---|---|---|---|---|---|---|---|---|
+| 1.8.9 | 58 | 3 | 133 | 1 | 36 | 0 | 138 | 0 |
+| 1.8.9, 20 ms jitter each way | 33 | 0 | 70 | 0 | 32 | 0 | 87 | 0 |
+| 1.7.10 | 2 | 0 | 8 | 0 | 5 | 0 | 22 | 1 |
+| 1.12.2 | 56 | 2 | 156 | 4 | 37 | 0 | 162 | 0 |
+| 1.21.11 | 55 | 0 | 132 | 0 | 36 | 0 | 137 | 0 |
 
-What is left needs 46 ms a tick, or 34-40 ms on the line with jitter. Every Drip and Vape trace fails and confirms as often
-as before, and so do the simulated Backtracks at 60 fps.
+What is left are the first seconds of a fight, before three such ticks have come. With a view at rest a computer that needs 46
+to 100 ms a tick still fails. Drip and Vape traces: every one is confirmed as before, two of them with one failure less.
 
-Tests: `InboundHoldsTest.ticksThatFillTheFramesAreNoBacktrack`, `AnswerFramesTest`,
+Tests: `InboundHoldsTest.ticksThatFillTheFramesAreNoBacktrack`, `.ticksThatNeedMoreTimeThanTheyHaveAreNoBacktrack`, `AnswerFramesTest`,
 `LagNetworkSimulationTest.backtrackACatchesShortHoldsAndSlowClients`.
 
 ## FakeLagA and frame hitches (2026-12-23, #456)
