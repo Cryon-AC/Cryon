@@ -48,9 +48,13 @@ class ThrowLookTest {
     }
 
     private void clean(String name, Consumer<ThrowSimulation.Config> tweak) {
+        clean(name, 90L, tweak);
+    }
+
+    private void clean(String name, long least, Consumer<ThrowSimulation.Config> tweak) {
         for (int i = 1; i <= PLAYERS; i++) {
             assertEquals(0, play(47, i, tweak).size(), name + ", player " + i);
-            assertTrue(judged > 90L, name + ": " + judged);
+            assertTrue(judged >= least, name + ": " + judged);
         }
     }
 
@@ -82,14 +86,17 @@ class ThrowLookTest {
                 });
             }
         }
-        for (double fps : new double[] {10, 15, 30}) {
-            clean(fps + " frames a second", c -> {
-                c.fps = fps;
-                c.downMs = 80;
-                c.upMs = 80;
-            });
+        for (double fps : new double[] {10, 15, 22, 30}) {
+            // Two ticks out of one frame are not judged: at 10 and 15 frames a second that is nearly every throw.
+            for (double ms : new double[] {60, 80}) {
+                clean(fps + " frames a second, turns in " + ms, fps < 20 ? 0L : 90L, c -> {
+                    c.fps = fps;
+                    c.downMs = ms;
+                    c.upMs = ms;
+                });
+            }
         }
-        clean("frames hang", c -> c.hangs = 1);
+        clean("frames hang", 50L, c -> c.hangs = 0.3);
     }
 
     @Test

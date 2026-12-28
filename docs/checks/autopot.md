@@ -88,18 +88,20 @@ stronger one counts, less ln 2. A report needs ln 1,000,000, the next one ln 10 
   from 0.2 degrees on, where a hand stops on the count it left now and then. Any other throw -0.28.
 
 Several throws in one look down count as one. Not judged: ticks with a server rotation, a camera on another entity,
-riding, creative and spectator.
+riding, creative and spectator. The snap is not judged either when two ticks around the throw came less than 10 ms apart:
+they ran in one frame, and the mouse was read only once for both. Below 20 frames a second that is nearly every throw.
 
 **Results** (`ThrowSimulation`: a mouse read once a frame in whole counts, floats as in `Entity.setAngles`; 40 players of
 200 throws for each setting).
 
 | Who | Snaps | Flags |
 |---|---|---|
-| Hand, 130 ms down and 150 ms back, any sensitivity | 0.01 % | 0 |
-| Hand, 100 / 80 / 60 ms each way | 0.4 / 3 / 14 % | 0 |
-| Hand, 40 ms each way (faster than any) | 31-38 % | 0 |
-| Hand, 10 frames a second | 11 % | 0 |
-| Module, look held 1-4 ticks, camera moving at 0 / 20 / 60 degrees a second | 87-100 % | all, confirmed after 21 / 21-25 / 32-38 throws |
+| Hand, 130 ms down and 150 ms back, any sensitivity | 0.01 % at most | 0 |
+| Hand, 100 / 80 / 60 ms each way, 144 frames a second | 0.4-2 / 3-7 / 14-20 % | 0 |
+| Hand, 60, 80 and 130 ms each way, 10-60 frames a second | - | 0 |
+| Hand, 40 ms each way (faster than any), 60 frames a second and more | 31-39 % | 0 |
+| The same at 30 / 20-25 frames a second | - | 3 of 40 / all |
+| Module, look held 1-4 ticks, camera moving at 0 / 20 / 60 degrees a second | 86-100 % | all, confirmed after 21 / 21-25 / 32-38 throws |
 
 A hand that always comes back to the same pixel (no sideways move, 0.1 degrees exact, 11 sensitivities): 0 flags. Real
 looks: with every item use of the corpus taken as a throw (2,098) 0 snaps and 0 returns; with every tick taken as one

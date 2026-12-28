@@ -29,6 +29,8 @@ final class ThrowLook {
     private static final double CALM_MAX = 1.5D;
     /** Share of the turn the held pitch may move (some modules draw it anew every tick). */
     private static final double HELD_SHARE = 0.25D;
+    /** Two ticks this close came out of one frame: the look of the second is the first one's, however slow the hand. */
+    private static final long TOGETHER_NANOS = 10_000_000L;
     /** Ticks a throw waits for the look after it. */
     private static final int WAIT = HOLD + 1;
 
@@ -52,7 +54,9 @@ final class ThrowLook {
     private final LookReturns looks = LookReturns.ofOneAxis(TURN);
     private final Evidence evidence = new Evidence(2);
     private final boolean[] thrown = new boolean[LookReturns.RING];
+    private final boolean[] together = new boolean[LookReturns.RING];
     private long tick;
+    private long tickNanos;
     /** The last tick of the last snap: another throw in it is the same turn. */
     private long snapEnd;
     /** The last snap found: its turn down and the ticks it held. */
@@ -72,10 +76,12 @@ final class ThrowLook {
      * @param unknown the look may not be the player's own
      * @return {@link Evidence#settle()}
      */
-    int tick(float yaw, float pitch, boolean threw, boolean unknown, double margin) {
+    int tick(long nanos, float yaw, float pitch, boolean threw, boolean unknown, double margin) {
         tick++;
         looks.add(tick, yaw, pitch, unknown);
         thrown[slot(tick)] = threw;
+        together[slot(tick)] = nanos - tickNanos < TOGETHER_NANOS;
+        tickNanos = nanos;
         boolean moved = snapped(tick - WAIT, margin);
         if (looks.click(tick, threw)) {
             returned(NO_RETURN);
@@ -113,7 +119,7 @@ final class ThrowLook {
             return false;
         }
         for (long j = t - HOLD - 1; j <= tick; j++) {
-            if (looks.blind(j)) {
+            if (looks.blind(j) || together[slot(j)]) {
                 return false;
             }
         }

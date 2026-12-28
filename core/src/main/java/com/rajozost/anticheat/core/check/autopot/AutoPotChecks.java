@@ -284,7 +284,7 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
         boolean skip = player.camera().cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.CREATIVE)
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR);
         judgeRotation(player, skip, oneTick);
-        judgeLook(player, skip);
+        judgeLook(player, skip, nanos);
     }
 
     // ---- AutoPotD: the look around a throw --------------------------------------------------------------------------
@@ -295,10 +295,11 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
                 || itemId == PEARL || itemId == WATER_BUCKET || itemId == EXPERIENCE_BOTTLE;
     }
 
-    private void judgeLook(PlayerContext player, boolean skip) {
+    private void judgeLook(PlayerContext player, boolean skip, long nanos) {
         CheckSettings s = settings(CheckType.AUTOPOT_D);
         boolean unknown = skip || player.rotationForcedThisTick() || !player.selfCertainlyNotRiding();
-        int result = throwLook.tick(player.self().yaw(), player.self().pitch(), threw, unknown, s.margin);
+        int result = throwLook.tick(nanos, player.self().yaw(), player.self().pitch(), threw, unknown,
+                s.margin);
         threw = false;
         if (result < 0) {
             look.pass(s);
