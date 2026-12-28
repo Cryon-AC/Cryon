@@ -87,8 +87,9 @@ public final class EntityTracker {
     }
 
     /** A slime or magma cube with its size ({@link TrackedPlayer#spawnSlime}). */
-    public void onSpawnSlime(TrackedPlayer slime) {
+    public void onSpawnSlime(TrackedPlayer slime, int size) {
         slime.setVersion(protocol, serverProtocol);
+        slime.spawnSlime(size);
         players.put(slime.entityId(), slime);
     }
 

@@ -9,10 +9,10 @@ import com.rajozost.anticheat.core.version.Protocols;
  * largest the type can have on a 1.8.9 client: adults ({@code EntityAgeable.setScale}, {@code EntityZombie.multiplySize}
  * only shrink children) and the wither skeleton ({@code EntitySkeleton.setSkeletonType}). A larger box is never
  * stricter than the client's, so a hit judged on it is fair whatever the mob's metadata says. {@code MobSizeOracleTest}
- * holds the 1.8 and 1.7.10 numbers to Mojang's own mobs.
+ * holds the 1.8 and 1.7.10 numbers to Mojang's own mobs, {@code MobSizeModernOracleTest} those of 1.9+.
  *
  * <p>Slimes and magma cubes have their size from the metadata ({@link #slimeWidth}); they are tracked for 1.8 viewers
- * only: a 1.7 client moves mobs by their own motion as well, which a hop shows, and 1.9+ is still to be written down.
+ * and newer, each with its own release's size.
  *
  * <p>Left out (size 0, not tracked): giants, the ender dragon (parts with
  * their own ids), and mobs that move on the client by their own motion or swim/fly with client-side movement (ghast,
@@ -210,17 +210,44 @@ public final class MobSizes {
 
     /** Whether slimes are tracked for a viewer on {@code protocol}. */
     public static boolean slimesTracked(int protocol) {
-        return !Protocols.legacy(protocol) && !Protocols.newerThan18(protocol);
+        return !Protocols.legacy(protocol);
     }
 
-    /** The width and height of a slime of {@code size} on a 1.8 client ({@code EntitySlime.onDataWatcherUpdate}). */
-    public static double slimeWidth(int size) {
-        return (double) (0.51000005F * (float) size);
+    /** The width and height of a slime of {@code size} for a viewer on {@code protocol}. */
+    public static double slimeWidth(int size, int protocol) {
+        return (double) slime(size, protocol);
     }
 
     /** Half of it as {@code Entity.setPosition} computes it. */
-    public static double slimeHalfWidth(int size) {
-        return (double) (0.51000005F * (float) size / 2.0F);
+    public static double slimeHalfWidth(int size, int protocol) {
+        return (double) (slime(size, protocol) / 2.0F);
+    }
+
+    /**
+     * Up to 1.13 {@code EntitySlime.onDataWatcherUpdate} sets the size, from 1.14 {@code Slime.getDimensions} scales
+     * its type's: 2.04 by a quarter of the size, from 1.20.5 0.52 by the size.
+     */
+    private static float slime(int size, int protocol) {
+        return protocol >= Protocols.V1_20_5 ? 0.52F * (float) size
+                : protocol >= Protocols.V1_14 ? 2.04F * (0.255F * (float) size) : 0.51000005F * (float) size;
+    }
+
+    /** Half the width of a slime on {@code protocol} before its metadata: 1.14 to 1.20.4 give it its type's 2.04. */
+    static double slimeSpawnHalfWidth(int protocol) {
+        return protocol >= Protocols.V1_14 ? (double) (2.04F / 2.0F) : SPAWN_HALF_WIDTH;
+    }
+
+    /**
+     * How far from its position a slime's box reaches sideways when it gets {@code size}, before its next update: a
+     * client up to 1.14 keeps the box's lowest corner, {@code corner} from the position ({@code Entity.setSize},
+     * {@code refreshDimensions}), from 1.13 only when it grows. Newer ones put the box around the position again.
+     */
+    static double slimeReach(int size, double corner, int protocol) {
+        double width = slimeWidth(size, protocol);
+        if (protocol >= Protocols.V1_15 || protocol >= Protocols.V1_13 && width < 2.0D * corner) {
+            return slimeHalfWidth(size, protocol);
+        }
+        return Math.max(corner, width - corner);
     }
 
     private static float width(int type, int protocol) {
