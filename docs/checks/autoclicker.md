@@ -149,6 +149,9 @@ the first confirmed flag:
 | Log-normal 50-100 ms | 30 s | half of them |
 | Log-normal 60-150 ms | 24 of 40 | 17 of 40 |
 
+An aura that also misses and starts anew with each opponent breaks the blocks: with 70-130 ms between its clicks on 1.21.11
+three of four runs are confirmed within five minutes, before within two (`ModernServerAuraTest`).
+
 Recordings: every clicker that was confirmed still is, but for Slinky jitter 14 (one of two) and Drip 011, whose gaps are
 those of a beat for as long as they last: one failure each. `legit-npc-before-spawn-fix` no longer fails (B, twice confirmed).
 
