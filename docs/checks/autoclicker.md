@@ -120,6 +120,8 @@ a row and of eight, in ticks². Rounding to ticks adds the same to all three, so
 - I fails at the second run when the last 20 gaps were all one tick, or gaps of 2 ticks follow each other as often as
   chance has it (half as often at least, over 150 gaps). Any others take a fifth run.
 - J's gaps must be drawn wide too, and D's margin is 0.86.
+- Two fingers in turns stay below a click a tick. Where the judged gaps hold more (over 20 clicks a second), D's margin
+  is 0.83 again, E does not wait for 340 gaps, H takes any gaps between the same bounds and I fails at the second run.
 
 Simulated sessions of 5 minutes in fights of 4-16 s (`TwoFingers`), 80 in each of five kinds of turns: even, uneven (35:65)
 and far uneven (20:80), each press off by 4-6 % of the cycle, each cycle by 5-8 %. 2 % double clicks and 2 % hesitations,
@@ -181,7 +183,8 @@ clicks/s for half a second: like AutoClickerA's cap this is a server policy, rai
 
 Of the last 100 click intervals (within series: a gap over 20 ticks ends one), the share that is exactly one tick is
 judged every 10 new intervals. Above `margin` (0.86, until 2026-12-28 0.83) the step fails: weight 1-2 (2 at a click in
-every tick), threshold 2.5, a passed step removes 0.25. New check: log and alert only (`ban-vl` 0).
+every tick), threshold 2.5, a passed step removes 0.25. Over 20 clicks a second it is still 0.83. New check: log and
+alert only (`ban-vl` 0).
 
 Why it separates: clicks are only seen per client tick, so a clicker running at 18-20 clicks/s puts one click in
 nearly every tick. A hand that fast is not that even: jitter clicking tops out around 14-16 clicks/s (60-80 % one-tick

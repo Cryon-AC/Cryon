@@ -10,8 +10,9 @@ final class HeldRule {
 
     /**
      * Counted runs before one that fails when the gaps are a program's ({@link GapSpread}: the last {@link #ONLY_ONES}
-     * all a tick, or drawn one by one over the last {@link #DRAWN}), and otherwise: two fingers in even turns at 18
-     * clicks a second have some too. The ticks they lie within, and ticks of one run that count once more.
+     * all a tick, or drawn one by one or faster than a click a tick over the last {@link #DRAWN}), and otherwise: two
+     * fingers in even turns at 18 clicks a second have some too. The ticks they lie within, and ticks of one run that
+     * count once more.
      */
     private static final int EARLIER_RUNS = 1;
     private static final int EARLIER_RUNS_OF_A_BEAT = 4;
@@ -56,7 +57,7 @@ final class HeldRule {
         due = run + REPEAT_TICKS;
         int others = counted.within(tick, WINDOW_TICKS);
         counted.add(tick);
-        boolean program = spread.onlyOnes(ONLY_ONES) || spread.slowInPairs(DRAWN);
+        boolean program = spread.onlyOnes(ONLY_ONES) || spread.slowInPairs(DRAWN) || spread.fasterThanTicks(DRAWN);
         if (others < (program ? EARLIER_RUNS : EARLIER_RUNS_OF_A_BEAT)) {
             rule.pass();
         } else {

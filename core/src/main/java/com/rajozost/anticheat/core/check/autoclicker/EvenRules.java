@@ -16,6 +16,11 @@ final class EvenRules {
     static final int INTERVALS = 100;
     /** AutoClickerD: judgements in a row before a failure over a break (190 intervals). */
     private static final int ONE_TICK_LONG_RUN = 10;
+    /**
+     * AutoClickerD: how much lower its margin is over a click a tick (20 clicks/s). Two fingers in turns, who need the
+     * room, do not click that fast; a program there has its other gaps at 0 ticks.
+     */
+    private static final double FASTER_THAN_TICKS = 0.03D;
     /** AutoClickerE: lowest mean rate (clicks per second) of a judged window. */
     private static final double TIGHT_MIN_CPS = 12.0D;
     /**
@@ -147,11 +152,12 @@ final class EvenRules {
         recent -= Math.min(missing, recentUnknown);
         CheckSettings s = oneTickRule.settings();
         double share = (double) ones / INTERVALS;
-        oneTick.add(share > s.margin && recent > s.margin * IntervalWindow.STEP, window.oneFight());
+        double margin = s.margin - (window.sum + missing < INTERVALS ? FASTER_THAN_TICKS : 0.0D);
+        oneTick.add(share > margin && recent > margin * IntervalWindow.STEP, window.oneFight());
         if (oneTick.fails(1.0D)) {
             // Full weight at a click in every tick (share 1).
-            double weight = 1.0D + Math.min(1.0D, (share - s.margin) / Math.max(1e-9, 1.0D - s.margin));
-            oneTickRule.failWeighted(player, weight, share - s.margin, String.format(
+            double weight = 1.0D + Math.min(1.0D, (share - margin) / Math.max(1e-9, 1.0D - margin));
+            oneTickRule.failWeighted(player, weight, share - margin, String.format(
                     "%d of the last %d click intervals exactly 1 tick", ones, INTERVALS));
         }
     }
@@ -170,7 +176,7 @@ final class EvenRules {
             return;
         }
         int n = judged(tight);
-        if (tight.length < TIGHT_BEAT_RUN && !spread.drawn(n) && !spread.scheduled(n)) {
+        if (tight.length < TIGHT_BEAT_RUN && low > 0 && !spread.drawn(n) && !spread.scheduled(n)) {
             tightRule.pass();
         } else {
             tightRule.failWeighted(player, 1.0D, tight.length - TIGHT_RUN + 1, String.format(

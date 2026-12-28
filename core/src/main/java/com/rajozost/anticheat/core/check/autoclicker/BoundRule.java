@@ -167,7 +167,8 @@ final class BoundRule {
         lastShortest = shortest;
         lastLongest = longest;
         CheckSettings s = rule.settings();
-        boolean drawn = run >= s.margin && !twoRhythms() && spread.drawnWide(run * BLOCK);
+        boolean drawn = run >= s.margin && !twoRhythms()
+                && (spread.drawnWide(run * BLOCK) || spread.fasterThanTicks(run * BLOCK));
         boolean beat = run >= BEAT_RUN && shortest > 0 && !twoRhythms();
         boolean enough = cleanRun >= s.margin || fightRun >= MIXED_FACTOR * s.margin || run >= LONG_FACTOR * s.margin;
         if (ceilingRun >= CEILING_RUN) {
