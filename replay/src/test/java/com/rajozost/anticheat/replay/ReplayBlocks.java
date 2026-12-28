@@ -68,7 +68,7 @@ final class ReplayBlocks implements PredictionWorld {
         @Override
         public void clientFlying(long at, boolean hasPos, double x, double y, double z, boolean hasLook, float yaw,
                                  float pitch, boolean onGround) {
-            blocks.flying(hasLook ? yaw : player.self().yaw(), at);
+            blocks.flying(hasLook ? yaw : player.self().yaw(), hasLook ? pitch : player.self().pitch(), at);
         }
     };
 
@@ -107,6 +107,14 @@ final class ReplayBlocks implements PredictionWorld {
             blocks.dug(x, y, z, finished, atOnce, player.latency().ackedSequence(), at);
             if (atOnce) {
                 ask(x, y, z);
+            }
+        }
+
+        @Override
+        public void traceUsedItem(long at, int item, int data) {
+            if (player.self().hasPosition()) {
+                blocks.used(item, player.self().x(), player.self().y(), player.self().z(), player.latency().ackedSequence(),
+                        at);
             }
         }
 

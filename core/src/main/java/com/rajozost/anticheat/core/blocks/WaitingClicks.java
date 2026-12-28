@@ -1,13 +1,12 @@
 package com.rajozost.anticheat.core.blocks;
 
 import com.rajozost.anticheat.core.check.wall.ClickEffects;
-import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
 
 import java.util.Arrays;
 
 /**
- * The block clicks whose client tick has not come yet: where the client looks in it decides what an item becomes. Then
+ * The clicks whose client tick has not come yet: where the client looks in it decides what an item becomes. Then
  * each goes into the cells it may have changed ({@link PlayerBlocks#own}).
  */
 final class WaitingClicks {
@@ -20,9 +19,11 @@ final class WaitingClicks {
     private long acked;
     private long nanos;
     private final OwnClicks.Around around = this::is;
+    private final UsedItems used;
 
     WaitingClicks(PlayerBlocks blocks) {
         this.blocks = blocks;
+        used = new UsedItems(blocks, around);
     }
 
     void clear() {
@@ -38,12 +39,21 @@ final class WaitingClicks {
         waiting += BlockLog.STRIDE;
     }
 
-    /** The clicks of the tick that looked along {@code yaw}. */
-    void look(float yaw) {
+    /** The clicks of the tick that looked along {@code yaw} and {@code pitch}. */
+    void look(float yaw, float pitch) {
         for (int i = 0; i < waiting; i += BlockLog.STRIDE) {
             acked = clicks[i + 3];
             nanos = clicks[i + 4];
-            click(clicks[i], clicks[i + 1], Float.intBitsToFloat((int) clicks[i + 2]), yaw);
+            long head = clicks[i];
+            long key = clicks[i + 1];
+            long value = clicks[i + 2];
+            if (BlockLog.kind(head) == BlockLog.USE) {
+                used.use(BlockLog.item(head), BlockKeys.x(key) + BlockLog.part(value, 0),
+                        BlockKeys.y(key) + BlockLog.part(value, 1), BlockKeys.z(key) + BlockLog.part(value, 2), yaw, pitch,
+                        acked, nanos);
+            } else {
+                click(head, key, Float.intBitsToFloat((int) value), yaw);
+            }
         }
         waiting = 0;
     }
@@ -93,9 +103,7 @@ final class WaitingClicks {
             if (s == BlockStates.UNKNOWN) {
                 return -1;
             }
-            int id = s >>> 4;
-            int one = (what == OwnClicks.CUBE ? BlockShapes.normalCube(id)
-                    : what == OwnClicks.ROOM ? ClickEffects.replaceable(id) : id == what) ? 1 : 0;
+            int one = OwnClicks.matches(what, s) ? 1 : 0;
             if (all != -2 && all != one) {
                 return -1;
             }

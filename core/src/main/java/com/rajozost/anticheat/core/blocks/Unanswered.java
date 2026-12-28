@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.movement.BlockStates;
 
 /**
  * Blocks a click may have changed on the client that the server's answer does not name: it sends the clicked block and
- * the one next to it, not the upper half of a door or a tall plant, nor a snow layer behind the next block. Refused, they
+ * the one next to it, not the upper half of a door or a tall plant, nor a snow layer behind the next block, and nothing for a bucket. Refused, they
  * would stay on the client for good, and in doubt here. Once the server has handled the click it is told to send them.
  */
 public final class Unanswered {

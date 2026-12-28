@@ -19,10 +19,10 @@ final class BlockLog {
     static final int DIG_FINISH = 4;
     /** The client starts over with an empty world. */
     static final int WORLD = 6;
-    /** The client looked along this yaw in the tick of the clicks before it. */
+    /** The client looked along this yaw and pitch (the high half) in the tick of the clicks before it. */
     static final int LOOK = 7;
-    /** What the client's use of an item may have done to the block is not known. */
-    static final int TOUCHED = 8;
+    /** An item used in the air with the feet in the cell, {@link #parts} into it. */
+    static final int USE = 8;
     /** A click on the block; {@link #face}, {@link #item}, {@link #sneaking} and the hit's height. */
     static final int CLICK = 5;
 
@@ -48,7 +48,7 @@ final class BlockLog {
             size = 0;
             lost = true;
         }
-        clicked |= kind == CLICK;
+        clicked |= kind == CLICK || kind == USE;
         int at = size * STRIDE;
         if (at == in.length) {
             in = Arrays.copyOf(in, 2 * at);
@@ -61,11 +61,12 @@ final class BlockLog {
         size++;
     }
 
-    /** A client tick at {@code nanos} was read, looking along {@code yaw}. */
-    synchronized void look(float yaw, long nanos) {
+    /** A client tick at {@code nanos} was read, looking along {@code yaw} and {@code pitch}. */
+    synchronized void look(float yaw, float pitch, long nanos) {
         if (clicked) {
             clicked = false;
-            add(LOOK, 0, 0, false, 0L, Float.floatToRawIntBits(yaw), 0L, nanos);
+            add(LOOK, 0, 0, false, 0L,
+                    Float.floatToRawIntBits(yaw) & 0xFFFFFFFFL | (long) Float.floatToRawIntBits(pitch) << 32, 0L, nanos);
         }
         looked = nanos;
     }
@@ -84,7 +85,21 @@ final class BlockLog {
 
     /** Whether it is something the client did itself; its sequence is what the client had answered. */
     static boolean own(int kind) {
-        return kind == DIG_START || kind == DIG_FINISH || kind == CLICK || kind == TOUCHED;
+        return kind == DIG_START || kind == DIG_FINISH || kind == CLICK || kind == USE;
+    }
+
+    /** How far into its cell a position is, a millionth of a block apart. */
+    static long parts(double x, double y, double z) {
+        return part(x) | part(y) << 20 | part(z) << 40;
+    }
+
+    private static long part(double v) {
+        return (long) ((v - Math.floor(v)) * 0xFFFFF);
+    }
+
+    /** {@link #parts}' {@code axis}. */
+    static double part(long parts, int axis) {
+        return (parts >> 20 * axis & 0xFFFFF) / (double) 0xFFFFF;
     }
 
     static int kind(long head) {
