@@ -48,6 +48,19 @@ class WatchReportTest {
         assertEquals(5, report.total(Act.SETBACK), "the clock was set back");
     }
 
+    /** Nobody is gone after the first one, so the points add up to the next. */
+    @Test
+    void aPlayerIsBannedOnce() {
+        assertFalse(report.banned(ANNA));
+        report.count(Act.BAN, ANNA, "Anna", 1L);
+        report.count(Act.BAN, ANNA, "Anna", 9999L);
+        report.count(Act.BAN, BO, "Bo", 9999L);
+        assertTrue(report.banned(ANNA));
+        assertEquals("2 bans", report.totals());
+        report.restart(1L);
+        assertFalse(report.banned(ANNA));
+    }
+
     /** A connection that never became a player, and more players than there are rows. */
     @Test
     void countsWithoutARow() {

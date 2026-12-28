@@ -82,8 +82,11 @@ final class BanService {
                         + CheckService.BYPASS_PERMISSION + "; not banned");
                 return;
             }
+            boolean told = service.watch().report().banned(v.player);
             if (!service.watch().allows(WatchOnly.Act.BAN, v.player, v.playerName)) {
-                watched(entry);
+                if (!told) {
+                    watched(entry);
+                }
                 return;
             }
             if (enabled && queueBan(entry)) {
@@ -93,7 +96,7 @@ final class BanService {
         });
     }
 
-    /** Watch-only mode: the log and staff hear of the ban, the player does not. */
+    /** Watch-only mode: the log and staff hear of a player's first ban, the player does not. */
     private void watched(BanWave.Entry entry) {
         service.log().writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
                 + " WATCH-ONLY would have been banned " + entry.summary + " last=" + entry.last);

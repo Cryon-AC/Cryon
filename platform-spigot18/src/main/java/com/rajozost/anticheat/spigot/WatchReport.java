@@ -89,7 +89,7 @@ final class WatchReport {
         return trial.since != 0L && !trial.over;
     }
 
-    /** Any thread. */
+    /** Any thread. A player is banned once: the points that would have done it go on coming. */
     void count(Act act, UUID player, String name, long millis) {
         Trial t = trial;
         if (player != null) {
@@ -98,7 +98,7 @@ final class WatchReport {
                 row = t.rows.computeIfAbsent(player, id -> new Row(id, name));
             }
             if (row != null) {
-                if (act == Act.SETBACK && !newSetback(row, millis)) {
+                if (act == Act.BAN && row.count(act) > 0 || act == Act.SETBACK && !newSetback(row, millis)) {
                     return;
                 }
                 if (name != null) {
@@ -120,6 +120,12 @@ final class WatchReport {
     /** When the trial began (epoch milliseconds); 0 if there was none. */
     long since() {
         return trial.since;
+    }
+
+    /** Whether {@code player} would have been banned already. */
+    boolean banned(UUID player) {
+        Row row = trial.rows.get(player);
+        return row != null && row.count(Act.BAN) > 0;
     }
 
     long total(Act act) {
