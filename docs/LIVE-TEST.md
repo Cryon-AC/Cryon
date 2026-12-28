@@ -472,6 +472,23 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
 
 Report: `live-test/build/live/live-modern-report.md`.
 
+### Crystals, anchors and totems (`LiveModernPvpTest`)
+
+1.21.11 clients (`live/pvp`: `PvpPlayer` is the tick of `Minecraft.tick` with a mouse and keys) fight alone on their own
+floor: four with hands (crystals, anchors, totems with keys, totems in the inventory) and six as modules do. The hands may
+not be flagged at all, each module must be flagged by its own check:
+
+| Client | Module | Must flag |
+|---|---|---|
+| SlowCrystal | turns to the obsidian and the crystal for its clicks, 2-5 ticks between them | KillAuraG |
+| FastAnchor | an anchor's clicks 1 tick apart | AnchorAuraA |
+| SlowAnchor | 2-5 ticks apart, turned for each click only | ScaffoldD |
+| ExactAnchor | 3-9 ticks apart, at the exact middle, clicked after the movement packet, look kept 4 ticks | AnchorAuraA |
+| FastTotem | swap key in the tick that sees the pop | AutoTotemA |
+| OpensInventory | opens the inventory for a tick to swap a totem | RefillB |
+
+`-Dlive.pvp.seconds` (75). Report: `live-modern-pvp-report.md`.
+
 ### What a client sees, block for block (`LiveModernBlocksTest`)
 
 Two 1.21.11 clients with lag, one in survival and one in creative, dig and build in the same 5x4x5 blocks where four

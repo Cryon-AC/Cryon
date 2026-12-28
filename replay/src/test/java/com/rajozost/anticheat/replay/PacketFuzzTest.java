@@ -23,6 +23,7 @@ import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
+import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -549,7 +550,10 @@ class PacketFuzzTest {
         PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
         ctx.addTickListener((p, nanos) -> clock[0] = nanos);
         ctx.addListeners(new TimerChecks(cfg, sink));
-        new BadPacketsChecks(cfg, sink).addAnswerListeners(ctx);
+        BadPacketsChecks packets = new BadPacketsChecks(cfg, sink);
+        packets.addAnswerListeners(ctx);
+        packets.addPostListener(ctx);
+        packets.addTargetListeners(ctx);
         CombatChecks combat = new CombatChecks(cfg, sink);
         ctx.addListeners(combat);
         ctx.addListeners(new KillAuraChecks(cfg, sink));
@@ -559,6 +563,7 @@ class PacketFuzzTest {
         ctx.addListeners(new AnchorAuraChecks(cfg, sink));
         ctx.addListeners(new AutoTotemChecks(cfg, sink));
         ctx.addListeners(new ClickPointChecks(cfg, sink));
+        ctx.addListeners(new SilentClickChecks(cfg, sink));
         if (tickEnd) {
             ctx.addListeners(new ModernRefillChecks(cfg, sink));
             ctx.addListeners(new InventoryWalkChecks(cfg, sink));

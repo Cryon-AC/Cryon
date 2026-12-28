@@ -155,12 +155,17 @@ from a screen.
 | CrystalAura: hits and places when it sees the crystal come or go, random delay or not | None; a hand cannot answer within 2 ticks | CrystalAuraA | Needs a modern server (#335) |
 | CrystalAura: aims at the exact middle of every crystal, whatever its delays | None; a hand's look spreads by degrees | CrystalAuraA | Needs a modern server (#335) |
 | CrystalAura, AnchorAura, Surround, AutoTrap, packet mining: block clicks with a made-up point, hand or number | The point is on the look's ray to a float's last digit, the off hand follows the main hand, predictions count up by one | InteractF | Needs a modern server (#335) |
+| CrystalAura, AnchorAura, Surround: turns to the block for its click and back, or keeps the look some ticks | None; a hand's flick speeds up and slows down | ScaffoldD, ScaffoldI | Yes (#752) |
+| CrystalAura, AnchorAura: turns, sends the movement packet and clicks after it | Clicks come before the tick's movement packet | BadPacketsK | Yes (#752) |
+| CrystalAura: hits a crystal that is gone | A click on an entity the client no longer has | BadPacketsU | Needs a modern server (#752) |
+| AnchorAura: aims at the exact middle of the block | None; a hand's look spreads by degrees | AnchorAuraA | Needs a modern server (#752) |
 | CrystalAura: turns onto the crystal's centre in one tick | None; a hand's flick takes several ticks | KillAuraG | Crystals in the End (2026-12-22) |
 | AnchorAura, BedAura: place, charge and set off in one tick | One block picked per tick, no slot change between two clicks | FastPlaceB, PacketOrderC | Yes (#304, 2026-12-22); beds explode in the Nether and End |
 | AnchorAura, BedAura: one click per tick | Look, reach and line of sight to each block | ScaffoldB/C, InteractA, FastPlaceA | Yes (#303, #304) |
 | AnchorAura: place, charge and set off within 2 ticks, or always the same ticks apart | None; two hands need 3 ticks and are not that regular | AnchorAuraA | Needs a modern server (#335) |
 | Attribute swap, AutoWeapon: switch, hit, switch back in one tick | A slot change after a click of the same tick | PacketOrderC | Yes (#306, 2026-12-22) |
 | AutoTotem, AutoArmor, Refill, inventory cleaner | Window 0 clicked with no screen open | RefillA, InventoryWalkC (1.21.2+), RefillB (1.9+) | Yes (2026-12-22) |
+| AutoTotem: opens the inventory for a tick and swaps a totem | The cursor starts in the middle of the window; the mouse needs time to a slot | RefillB (1.21.2+) | Needs a modern server (#752) |
 | AutoTotem, Offhand, AutoDoubleHand: a new totem in a hand within 2 ticks of a pop, or always as many ticks after it | None; a hand needs 3 ticks and is not that regular | AutoTotemA | Needs a modern server (#372) |
 | MaceKill, TPAura, ElytraTarget | Movement no input gives | PredictionA, ReachA | Mace and elytra need a modern server |
 

@@ -57,7 +57,10 @@ a click ran with the screen open.
 - **RefillB**: the screen opened no earlier than the tick of the last attack, use or dig, or the last tick the mouse
   turned the player (`MouseHandler.turnPlayer` needs a grabbed mouse; not while riding: a boat turns its passenger).
   An armour slot (5-8), or a second slot, clicked before the next tick after the one that could open it and at most
-  110 ms later is faster than a hand. A single click elsewhere is not judged: from 1.21.9 an attack click can still
+  110 ms later is faster than a hand. From 2026-12-28 also the swap key (off hand) on a slot two slots or more from where
+  the cursor starts, the middle of the window or 77 pixels left of it beside the open recipe book: the mouse has had no time
+  to get there. Practised hands do press inventory key, swap key, inventory key within 100 ms, but only on the slot under
+  the cursor. Weight 0.6, so five in a row. Any other single click is not judged: from 1.21.9 an attack click can still
   run in the tick that opened the screen (`ToggleKeyMapping.release` keeps its clicks), and one pressed in a fight can
   land on the new screen, where the cursor starts in the middle. Buffer as above: the third in a row is confirmed.
 
@@ -74,7 +77,9 @@ exists yet: wanted are a legit one with much inventory use in and between fights
 arrive untranslated. `AutoTotemInventoryTest` (`TotemSimulation`): an AutoTotem that clicks the totem over without its
 inventory open is caught in 24 of 24 fights of 3 minutes, whether it waits 0, 1-3, 3-6 or 5-30 ticks after the pop, by
 RefillA if it closes the window again, by InventoryWalkC if it does not, and by RefillB when it stands still; hands that open
-the inventory: 0 flags. 1,000 fuzzed clients on modern servers: 0 flags. Requires more testing.
+the inventory: 0 flags. One that opens it, swaps the first totem over in the next tick and closes it again is confirmed by
+RefillB within a full inventory of 27; 265,000 rolled E-F-E visits in which every twelfth ends on a wrong slot gave 1 flag.
+1,000 fuzzed clients on modern servers: 0 flags. Requires more testing.
 
 ## Name in the alert (AutoArmor, Refill, InvManager)
 

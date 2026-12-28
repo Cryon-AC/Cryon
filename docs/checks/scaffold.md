@@ -92,6 +92,21 @@ the exit point moves along the face, and two clicks failed ScaffoldB by 0.01-0.0
 the eye may be inside the clicked block, as ScaffoldA already did. A scaffold module never clicks the block its head
 is in, so nothing is lost.
 
+**Modern servers (2026-12-28).** `SilentClickChecks` judges D and I for every click on a block, with either hand: crystal
+and anchor auras, surrounds and scaffolds turn the same way. Three differences:
+
+- The look may be held for 1-6 ticks (many modules keep it for 4 after their click), and four clicks confirm instead of
+  three.
+- A 1.11+ client picks with the look of its own tick, so under 20 fps a whole flick can fall into one tick, and the
+  frame's other ticks hold its look exactly. When two ticks of the window came less than 25 ms apart with the same look, or
+  one may have been left out, the click is not judged by D. This also counts for 1.11+ clients on a 1.8.8 server.
+- D does not judge a click the client's idle ticks leave open.
+
+Measured with hands fitted to real players that flick from block to block up to three times a second at 8-144 fps, 2,058
+fights and 574,000 judged clicks: 26 single failures, 0 flags. Hands in an anchor fight, 2,800 fights of 5 minutes: 69
+single failures, 0 flags. A crystal or anchor aura that turns for its click is confirmed after four clicks. Requires more
+testing.
+
 ## ScaffoldE: the same point of every new block (2026-12-08)
 
 Aim computed to the block hits a fixed point of it: the face centre, a corner, the nearest edge. Each click with a
