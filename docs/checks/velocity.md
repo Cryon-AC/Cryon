@@ -76,6 +76,8 @@ ticks right around it. A module hits it far more often than its own rhythm allow
   answered by its end). Only horizontal knockbacks (0.1+), only while fighting (a hit on a player in the 10 ticks
   before), only when the 10 ticks before and 2 after are usable (position known, not riding, no camera, not dead, no
   attack the client could not resolve).
+- **Time to click**: a knockback whose frame gave the hand more than 100 ms is left out, and the baseline is raised by as
+  much more time as the hand had in the knockback ticks than in the ticks around them ("Slow frames" below, 2026-12-28).
 - **Hits**: attacks on players the client shows (`AttackResult` OK/degraded); a hit on a mob never slows on the
   client and does not count.
 - **Baseline**: the player's own hit rate in the 2 ticks before and the 2 after each knockback tick, with a prior of
@@ -242,6 +244,54 @@ early), who would never be flagged. Wanted: `velocity-legit-jumpreset` on 1.8.9 
 jump-resets on purpose in a real fight for 2 minutes. Count its jumps by ticks before the hit, for hits 10-12 ticks after
 the last one and for the others. About as many early as exact ones: the rules stay. Fewer than one early jump per ten exact
 ones after a pause: `MIN_RESETS` and `JumpTiming.PEAK` are too low for clients without keys.
+
+### Slow frames, and several knockbacks at once (2026-12-28)
+
+A 1.8.9 client handles all packets at the start of a frame and then runs the ticks that are due; the **first** of them
+reads every click and key since the last frame, the others none. So the tick of a knockback is always a first tick. Under
+20 fps, or after a frame that hangs, it holds the clicks of a whole long frame while the ticks beside it in the same frame
+have no time for any, and a long frame also receives more knockbacks than a short one. An honest hand then hit and jumped
+in the knockback tick far more often than beside it. `InputTime` now measures the time each tick had (from the last tick's
+packet to its own):
+
+- **VelocityG** raises the hit rate beside the knockbacks by the mean time of the knockback ticks over the mean time of the
+  ticks beside them. A knockback tick with more than 100 ms is left out.
+- **VelocityI** compares a knockback tick only with a tick beside it that had at least three eighths of its time: between
+  20 and 40 fps some ticks have one frame and some two, and its limit of 4 times the share beside leaves room for that.
+- **VelocityE** and **VelocityI** do not judge a knockback tick with more than 85 ms for the keys: a hand finds it too
+  easily.
+- **A client that skips idle ticks** (1.9 to 1.21.1) sends nothing for them, which looks like a long frame. It answers a
+  transaction in every frame that got one, so the last answer before the tick's own frame shows how long that frame was at
+  most. VelocityG also left out every knockback with a skipped tick's hit beside it, so the hits beside the others were too
+  few; now such a hit counts.
+
+Three more, found in the same review:
+
+- **Two knockbacks in one tick** (two attackers, or a plugin that sends its own velocity after the server's) were two
+  resets for one jump. Now they are one.
+- **A velocity that lifts exactly as a jump** (0.42) was left out, but in the tick of another knockback it still looked like
+  a perfect reset, though the player never jumped. Its ticks are now left out as an explosion's are.
+- **Hit again 1-3 ticks after a reset**, the reset counted as a jump that came too early for the second knockback, and one
+  such miss clears VelocityE: a module hit in pairs was confirmed in 0 of 100 fights, now in 100 of 100.
+
+Fights with a confirmed flag (`FrameDuel`: a client frame by frame, 300 knockbacks a fight):
+
+| Honest player | Rule | Before | Now |
+|---|---|---|---|
+| 13 clicks a second, 30 / 27 / 15 / 12 fps | VelocityG | 18 / 22 / 39 / 40 of 40 | 0 of 40 |
+| 13 clicks a second, 60 fps, 3 % of the frames 100-250 ms | VelocityG | 26 of 40 | 0 of 40 |
+| the rhythm of seven recorded players, 60 fps, 3 % of the frames 100-250 ms | VelocityG | 62 of 140 | 0 of 210 |
+| the same, 27 / 15 / 12 fps | VelocityG | 5 / 17 / 130 of 140 | 0 of 210 |
+| jumps at the hits 30 ms late, 15 / 13 / 12 / 11 fps | VelocityI | 10 / 26 / 39 / 56 of 60 | 1 / 5 / 1 / 0 of 60 |
+| jumps at the hits 40 ms late, three knockbacks a tick | VelocityE | 65 of 100 | 0 of 100 |
+
+A module that hits in 80 % of the knockback ticks beside 9 clicks a second, or jumps in 60 % of them, is confirmed in every
+fight at 60, 30, 25 and 20 fps and with 3 % hanging frames, as before, also on a 1.12.2 client that stands still in 40 % of
+the ticks (`SlowFramesTest`).
+
+**Known risk:** a hand that clicks 4 or 6 times a second as evenly as a metronome (15 ms) while it is hit exactly every 10
+ticks stays in step with the hits, and VelocityG confirms it in a fifth to a third of such fights, before and now. No
+recorded hand is that even: with the rhythm of the recorded players 0 of 2,940 fights are confirmed.
 
 ## The knockback share in PredictionA's detail (was VelocityD, removed 2026-12-22)
 

@@ -402,6 +402,16 @@ followed although the client had only the first).
 Before 2026-11-23 it tried the newer one or none and followed the wrong motion (found by `VanillaMovementTest` (core), knockback
 at 50 ms ping: PredictionA `off 0.73617`).
 
+**More than the queue holds (2026-12-28).** The queue held 16 velocities and forgot the oldest when a 17th was written. The
+server writes an `S27` to everyone within 64 blocks of an explosion, also where the blast pushes nobody, so a cannon
+firing 17 TNT anywhere near made the queue forget the knockback of a player who was hit in that moment: the honest one
+failed, and the one who ignored it passed. Now an explosion that pushes nothing is no velocity at all
+(`PlayerContext.serverExplosion`), the queue holds 32, and from the 17th on a salvo written between the same two
+transactions is added up into one. A tick that may have got only a part of a salvo, or a velocity there was no room for (a
+client seconds behind), is followed and not judged. `VelocityWindowTest`: 8 to 40 explosions a tick for one or four ticks
+with a knockback before them, at 0-300 ms with jitter, 0 failures (30 in one run before), and the ignored knockback fails
+in every salvo.
+
 `S12` and `S27` carry the transaction written before them. The velocity may have been applied in a tick whose flying
 packet came after the client answered that transaction, and certainly was once it answered the next one: the predictor
 tries it while it may have arrived and must use it in the first tick it certainly had. A velocity the chosen input used
@@ -431,7 +441,7 @@ alternatives:
 
 | Window | Before | Now | Alternatives per tick |
 |---|---|---|---|
-| Two or more velocities pending (#86) | followed, not judged while more than one was eligible | each prefix in write order (above); once the transaction after the newest is answered only the full prefix | at most 4 velocity candidates + none (`MAX_VELOCITY_ALTS` 3); more: followed, not judged |
+| Two or more velocities pending (#86) | followed, not judged while more than one was eligible | each prefix in write order (above); once the transaction after the newest is answered only the full prefix | at most 8 velocity candidates + none (`MAX_VELOCITY_ALTS` 7); more: followed, not judged |
 | An `S20` and an `S1D` both maybe handled | not judged | the 4 combinations of attribute and Jump Boost (`Tick.effectMix`); combinations that differ only in Jump Boost are run only with the jump key | 4 (2 with one of them unsure) |
 | Two inputs ending alike with different states (a jump and a step onto a slab, keys against a wall in water, a knockback a wall took) | 3 ticks of learning: tolerance 0.01 + their difference, not judged when the on-ground differed | from a settled start, every such state is kept (`ClientState.altStarts`) and the next tick searched from each and judged at 1E-5; strict again after it if it landed | at most 3 starts (`MAX_TIE_STARTS` 2 + the followed one); more, or the search stopped early: as before |
 | Piston pushes | not judged | judged (#88, below) | every way each move's `S24`, echo and end may have fallen, per kept hypothesis (`PistonHypotheses`: at most 32 variants, 16 kept, 4 moves within 20 blocks); more: followed, not judged until the moves end |

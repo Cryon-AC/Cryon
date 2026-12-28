@@ -661,6 +661,11 @@ final class TeleportQueue {
         return count == 0 ? Long.MAX_VALUE : headAnswered ? motionsLast[0] : motionsFirst[0];
     }
 
+    /** Own velocities written before the newest S08 not answered yet (none: -1). */
+    long newestMotions() {
+        return count == 0 ? -1L : motionsLast[count - 1];
+    }
+
     long lost() {
         return lost;
     }

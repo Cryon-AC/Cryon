@@ -32,6 +32,11 @@ final class JumpTiming {
      * last one make even that hand's error 35 ms ({@code JumpKeyTimingTest}).
      */
     static final double KEYED_PEAK = 3.0D;
+    /**
+     * The most time for the keys a judged knockback tick has: with more, a hand finds it far more easily. Two frames at
+     * 25 fps are 80 ms.
+     */
+    static final long LONGEST_NANOS = 85_000_000L;
     private static final byte UNKNOWN = -1;
 
     private boolean keyed;
@@ -42,6 +47,10 @@ final class JumpTiming {
     private byte now = UNKNOWN;
     private byte beside = UNKNOWN;
     private byte besideBefore = UNKNOWN;
+    /** The time for the keys of this tick, the last one and the {@link #open} knockback's ({@link InputTime}). */
+    private long time;
+    private long timeBefore;
+    private long timeOpen;
     /** The knockback whose next tick is still to come, or -1. */
     private int open = -1;
     private final byte[] before = new byte[WINDOW];
@@ -55,8 +64,8 @@ final class JumpTiming {
     private int besideJumps;
 
     /** A client tick by positions: {@link #UNKNOWN} unless it stood on the ground for the two moves before it. */
-    void onTick(boolean judged, boolean jumped) {
-        advance();
+    void onTick(boolean judged, boolean jumped, long nanos) {
+        advance(nanos);
         now = judged ? (byte) (jumped ? 1 : 0) : UNKNOWN;
         beside = now;
     }
@@ -64,22 +73,22 @@ final class JumpTiming {
     /**
      * A client tick by keys.
      *
-     * @param judged     the tick is usable and the jump key was up in the last one
-     * @param grounded   on the ground before the tick
-     * @param landed     on the ground after it
-     * @param jumped     the jump key went down in it, or it jumped without the key
+     * @param judged   the tick is usable and the jump key was up in the last one
+     * @param grounded on the ground before the tick
+     * @param landed   on the ground after it
+     * @param jumped   the jump key went down in it, or it jumped without the key
      */
-    void onKeyedTick(boolean judged, boolean grounded, boolean landed, boolean jumped) {
+    void onKeyedTick(boolean judged, boolean grounded, boolean landed, boolean jumped, long nanos) {
         if (!keyed) {
             clear();
             keyed = true;
         }
-        advance();
+        advance(nanos);
         byte seen = (byte) (jumped ? 1 : 0);
         now = judged && grounded ? seen : UNKNOWN;
         beside = judged && (grounded || landed) ? seen : UNKNOWN;
         if (open >= 0) {
-            if (judged) {
+            if (judged && enough(time, timeOpen)) {
                 after[open] = seen;
                 besides++;
                 besideJumps += seen;
@@ -88,12 +97,31 @@ final class JumpTiming {
         }
     }
 
-    private void advance() {
+    private void advance(long nanos) {
         besideBefore = beside;
+        timeBefore = time;
+        time = nanos;
+    }
+
+    /**
+     * The tick beside a knockback had time enough for its keys to say something. Half the knockback tick's will do (one
+     * frame against two, from 20 to 40 fps): {@link #PEAK} leaves room for that, and at 30 fps every tick before a
+     * knockback may be the short one.
+     */
+    private static boolean enough(long beside, long knockback) {
+        return beside >= (knockback >> 3) * 3L;
     }
 
     /** The knockback came in this tick, certainly. True if it can be judged. */
     boolean onKnockback() {
+        if (time > LONGEST_NANOS) {
+            now = UNKNOWN;
+        }
+        if (!enough(timeBefore, time)) {
+            besideBefore = UNKNOWN;
+        }
+        // For a knockback in the next tick this one is no tick without a knockback.
+        beside = UNKNOWN;
         if (now < 0 && besideBefore < 0) {
             return false;
         }
@@ -107,6 +135,7 @@ final class JumpTiming {
         after[next] = UNKNOWN;
         if (keyed && now == 0) {
             open = next;
+            timeOpen = time;
         }
         next = (next + 1) % WINDOW;
         if (now >= 0) {
