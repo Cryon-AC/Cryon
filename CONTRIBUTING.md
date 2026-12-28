@@ -33,6 +33,8 @@ JDK 17 is required (everything compiles to Java 8 bytecode). The build runs all 
   `./gradlew :replay:test --tests '*SimulatorTest*' -Dsimulator.update=true` and commit the new baseline; explain the
   difference in the PR. CI posts the moved flags on every PR.
 - `RegistrationConsistencyTest`: every check must be registered consistently (see below).
+- `CodeRulesTest`: at most 500 lines per file and 60 per method, and a check family's classes are used by that family
+  alone. `code-rules.tsv` lists the old exceptions; it may only shrink.
 
 `./gradlew :replay:traceSummary -Dsummary=<trace or folder>` prints every flag with the ticks around it
 ([docs/TRACE-SUMMARY.md](docs/TRACE-SUMMARY.md)).
