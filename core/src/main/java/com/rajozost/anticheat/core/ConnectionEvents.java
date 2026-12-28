@@ -369,7 +369,10 @@ public interface ConnectionEvents {
     /** {@code S2D OpenWindow}: a container window (chest, furnace, ...) opened by the server. */
     void serverOpenWindow(long nanos, int windowId);
 
-    /** {@code S2E CloseWindow}: the server closed the open window. */
+    /**
+     * {@code S2E CloseWindow}: the server closed the open window. Also a packet that puts another screen in its place,
+     * which the client does without a {@code C0D} (the sign editor {@code S36}, a book).
+     */
     void serverCloseWindow(long nanos, int windowId);
 
     /** {@code S09 HeldItemChange}: the server set the hotbar slot the client holds. */

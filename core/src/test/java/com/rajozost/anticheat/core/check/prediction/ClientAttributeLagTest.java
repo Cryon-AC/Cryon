@@ -521,4 +521,22 @@ class ClientAttributeLagTest {
                     + " failures for " + t.windowJumps + " high jumps " + t.failures);
         }
     }
+
+    /** Until 2026-12-28 the oldest of more than 32 on their way counted as processed: a client without it failed. */
+    @Test
+    void attributesEveryTickBehindAFreeze() {
+        for (delay = 0; delay <= 50; delay += 10) {
+            ClientAttributeLagTest t = new ClientAttributeLagTest();
+            t.delay = delay;
+            t.run(600, 80 + delay, i -> {
+                if (i % 200 == 50) {
+                    t.potion(1, 1);
+                } else if (i % 200 == 150) {
+                    t.removePotion(1);
+                }
+                t.server.dirty = true;
+            });
+            assertEquals(0, t.failures.size(), "delay " + delay + ": " + t.failures);
+        }
+    }
 }

@@ -151,4 +151,30 @@ class InventoryChecksTest {
         look(90, 0, 3);
         assertEquals(0, checks.failuresB());
     }
+
+    /**
+     * The line down is frozen for longer than the grace, five times in one window: each knockback comes with the answer
+     * to the transaction after it. Until 2026-12-28 its first tick then counted as walking.
+     */
+    @Test
+    void knockbackAfterAFrozenLinePasses() {
+        ctx.serverJoinGame(nanos, 1);
+        short id = -1;
+        ctx.clientStatus(nanos, ConnectionEvents.STATUS_OPEN_INVENTORY);
+        for (int hit = 0; hit < 6; hit++) {
+            ctx.serverTransaction(nanos, 0, id, false);
+            ctx.clientTransaction(nanos, 0, id--, true);
+            ctx.serverEntityVelocity(nanos, 1, 3200, 2000, 0);
+            ctx.serverTransaction(nanos, 0, id, false);
+            move(0.0D, 25);
+            ctx.clientTransaction(nanos, 0, id--, true);
+            move(0.4D, 1);
+            double speed = 0.4D;
+            for (int i = 0; i < 25; i++) {
+                speed *= 0.91D;
+                move(speed, 1);
+            }
+        }
+        assertEquals(0, checks.failures());
+    }
 }

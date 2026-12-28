@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.prediction;
 
+import com.rajozost.anticheat.core.WindowState;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.movement.ClientFlight;
@@ -33,6 +34,8 @@ final class PredictionState {
     volatile boolean skips;
     /** The connection's latency tracker, for {@link LatencyTracker#sentSequence} on the main thread. */
     volatile LatencyTracker latency;
+    /** The connection's window, for what the main thread knows of it ({@link WindowState#closedByPortal}). */
+    volatile WindowState window;
     volatile UUID uuid;
     volatile String name;
     volatile long pingNanos;
