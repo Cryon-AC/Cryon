@@ -639,6 +639,8 @@ bridge itself. A tick without a movement packet becomes a status-only flying pac
 - The server ticks no player for a packet, so a status-only packet or a use rotation is no extra tick for TimerA, and a
   move that proves "no tick skipped" (`movedEveryTick`) is not used there: riptide, wind charges and elytra move a player
   in ways that are not followed yet. Both matter to 1.20.5-1.21.1 clients only.
+- A relative teleport under way does not change where the client last reported to be: until 2026-12-28 it was forgotten, and
+  a 1.17-1.20.6 client's use packet sent before the answer counted as a tick (1 of 400 simulated fights, never confirmed).
 - `/tick rate`, `freeze` and `step` (`ClientboundTickingStatePacket`, `TickingStepPacket`): the client ticks every
   `max(50 ms, 1 s / rate)`, and every 50 ms while frozen (`Minecraft.getTickTargetMillis`). `latency/TickRate` keeps the
   shortest and longest length the client may run until the change is proven applied: a transaction written after it is

@@ -1134,6 +1134,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
                                float yaw, float pitch, int relativeFlags) {
         serverMotionSeq = latency.sentSequence();
         recordServerRotation();
+        // Until its answer the client is where it said last, also after a relative one.
         int entry = teleports.addWithId(latency.sentSequence(), id, x, y, z, relativeFlags, serverMotions);
         teleports.motions().put(entry, serverProtocol >= Protocols.V1_21_2, relativeFlags, yaw, pitch, vx, vy, vz);
     }

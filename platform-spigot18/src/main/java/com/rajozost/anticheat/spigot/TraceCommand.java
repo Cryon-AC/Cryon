@@ -186,10 +186,7 @@ final class TraceCommand {
                 }
                 // The S1C echoes of the own flags are reported from here on (PredictionA's sprint stops).
                 writer.serverSelfFlags(now, -1);
-                if (ctx.self().hasPosition() && ctx.self().hasLook()) {
-                    writer.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),
-                            ctx.self().pitch(), ctx.self().onGround());
-                }
+                ctx.self().write(writer, now);
                 if (session.heldSlot() >= 0) {
                     // The held slot tells SureUse which inventory updates replace the stack in hand.
                     writer.serverHeldItemChange(now, session.heldSlot());

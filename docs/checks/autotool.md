@@ -93,7 +93,8 @@ one for the first report, ten to one for each after it; two confirm. Only ticks 
 (`TickGrid`), and a slot the server set is not judged. O(1) per packet, no allocation. Alerts and log only.
 
 **Who has the rest.** The weapon back in the tick of the hit, and axe and mace in one tick (stun slam): PacketOrderC, from
-the second hit on. A fall made up for the smash: the movement rules, not a rule of its own.
+the second hit on. A fall made up for the smash (MaceKill) in the tick of the hit: PacketOrderF and TimerA
+(`docs/checks/packetorder.md`), not a rule of its own.
 
 | Measured (`SwapSimulation`, `WeaponSwapChecksTest`) | Result |
 |---|---|

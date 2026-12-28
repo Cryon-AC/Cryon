@@ -96,10 +96,7 @@ final class Keyframe {
     /** The records a trace started now needs to know the state the client is in (see {@code Diagnostics}). */
     void write(ConnectionEvents w, long now) {
         writeClient(w, now);
-        if (ctx.self().hasPosition() && ctx.self().hasLook()) {
-            w.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),
-                    ctx.self().pitch(), ctx.self().onGround());
-        }
+        ctx.self().write(w, now);
         if (ctx.hand().heldSlot() >= 0) {
             w.serverHeldItemChange(now, ctx.hand().heldSlot());
         }

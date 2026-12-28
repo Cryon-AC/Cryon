@@ -15,9 +15,11 @@ import com.rajozost.anticheat.replay.SimulatedClient;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -81,6 +83,30 @@ class PvpBridgeFuzzTest {
         }
     }
 
+    /** MaceKill as packets: PacketOrderF by the client's own tick ends, TimerA for one that sends none. */
+    @Test
+    void aMadeUpFallIsFlagged() {
+        for (int protocol : new int[]{Protocols.V1_21, Protocols.V1_21_2, Protocols.V1_21_11, Protocols.V26_4}) {
+            Set<CheckType> confirmed = EnumSet.noneOf(CheckType.class);
+            ModernWire wire = new ModernWire(protocol, Protocols.V1_21_11, SimulatedClient.SELF, v -> {
+                if (v.confirmed) {
+                    confirmed.add(v.check);
+                }
+            });
+            ModernEncoder encoder = new ModernEncoder(wire, protocol, protocol, false);
+            SwapSimulation.Config c = new SwapSimulation.Config();
+            c.seed = protocol;
+            c.protocol = protocol;
+            c.ticks = 400;
+            c.fakeFall = 5;
+            new SwapSimulation(c, encoder.events()).run();
+            encoder.finish();
+            assertTrue(confirmed.contains(CheckType.TIMER_A), protocol + ": " + confirmed);
+            assertEquals(Protocols.sendsTickEnd(protocol), confirmed.contains(CheckType.PACKETORDER_F),
+                    protocol + ": " + confirmed);
+        }
+    }
+
     @Test
     void brokenStreamsNeitherThrowNorGrowTheSession() {
         Map<String, String> failures = new TreeMap<>();
@@ -111,6 +137,7 @@ class PvpBridgeFuzzTest {
         ModernWire wire = new ModernWire(protocol, Protocols.V1_21_11, SimulatedClient.SELF, v -> {
             if (v.check == CheckType.CRYSTALAURA_A || v.check == CheckType.ANCHORAURA_A
                     || v.check == CheckType.AUTOTOTEM_A || v.check == CheckType.AUTOTOOL_C
+                    || v.check == CheckType.PACKETORDER_F || v.check == CheckType.TIMER_A
                     || v.check == CheckType.INTERACT_F && fight != 1) {
                 flags.merge(v.check + " " + name + ": " + v.detail, 1, Integer::sum);
             }

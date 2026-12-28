@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A modern server's teleports are matched by the id the client confirms: 1.21.11's {@code handleMovePlayer} sends
@@ -55,6 +56,17 @@ class TeleportIdTest {
         assertEquals(Collections.emptyList(), ticks);
         assertEquals(1, ctx.teleportAnswers());
         assertEquals(123.456, ctx.self().x());
+    }
+
+    /** Its last position tells a use's packet from a tick (UseRotations) until the client handles the teleport. */
+    @Test
+    void aRelativeTeleportUnderWayLeavesTheClientWhereItWas() {
+        position(1, 5, true);
+        ctx.clientEntityAction(1, ConnectionEvents.ACTION_START_SPRINTING);
+        teleport(1, 3, 0x07);
+        assertTrue(ctx.self().hasPosition());
+        assertEquals(5, ctx.self().x());
+        assertTrue(ctx.self().sprinting());
     }
 
     @Test

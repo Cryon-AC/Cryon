@@ -47,6 +47,9 @@ For hunting false positives: a group of legit players do random things (PvP, wat
   Without it the replay took the client to show the server position exactly, and a hit in the first ticks of a trace
   could fail by the client's interpolation (MisplaceA on `legit-bow-taps-echo-foxtrot-01`, 0.0095 off at tick 4).
   Older traces get a box of 1.5 blocks horizontally and 1 vertically around such a spawn (`PlayerContext`).
+- It also writes the sneak and sprint the client has then (`SelfState.write`, 2026-12-28), which the client sends only
+  when they change. In an older trace that starts while the player sprints, PredictionA takes the sprint for speed until
+  the first stop: 24 confirmed flags on one honest recording, none with the sprint written into it.
 - Files are written on one background thread (queue of 16); cleanup (`max-files` 200, `max-age-days` 14) in the same
   place.
 - Block scanning only runs for players with flags in the last 30 s.
