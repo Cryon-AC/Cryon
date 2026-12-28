@@ -65,7 +65,7 @@ knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayB=59 KnockbackDelayE=9
 noslow-bow-switch-legit.actrace	legit	-
 hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB=33 KnockbackDisplaceC=29
 hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB=36 KnockbackDisplaceC=36
-hitflick-vape-angle90-blink.actrace	cheat	BlinkD=5 FakeLagD=43 KnockbackDisplaceB=50 KnockbackDisplaceC=16
+hitflick-vape-angle90-blink.actrace	cheat	BlinkD=2 FakeLagD=43 KnockbackDisplaceB=50 KnockbackDisplaceC=16
 hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB=28 KnockbackDisplaceC=25
 knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayB=15 KnockbackDelayC=19
 knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayB=27 KnockbackDelayC=1
@@ -242,8 +242,8 @@ sim-bypass-smart-backtrack-always	cheat	BacktrackA=199 BacktrackB=2 BacktrackE=7
 sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=8 BacktrackE=2 BacktrackF=3 BacktrackH=24
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=3 BacktrackH=25
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=2 BacktrackH=23
-sim-bypass-random-fakelag	cheat	BlinkH=10 FakeLagA=11 FakeLagD=8
-sim-bypass-lagrange-hold	cheat	FakeLagA=2 FakeLagD=19
+sim-bypass-random-fakelag	cheat	BlinkH=17 FakeLagA=11 FakeLagD=8
+sim-bypass-lagrange-hold	cheat	BlinkH=16 FakeLagA=2 FakeLagD=19
 sim-bypass-lagrange-sleep	cheat	FakeLagD=9
 sim-bypass-lagrange-sleep-150ms	cheat	FakeLagD=7
 sim-bypass-lagrange-aura	cheat	FakeLagD=47
@@ -267,7 +267,7 @@ sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=391 TimerB=622
 sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=732 TimerB=512
 sim-bypass-timer-pulse-mild	cheat	TimerA=58 TimerB=15
 sim-bypass-tickbase-charge	cheat	TimerA=4
-sim-bypass-tickbase-past	cheat	FakeLagD=3 TickBaseA=51
+sim-bypass-tickbase-past	cheat	BlinkB=55 FakeLagD=3 TickBaseA=51
 sim-bypass-tickbase-future	cheat	TimerA=163
 sim-bypass-tickbase-past-1	cheat	FakeLagD=1
 sim-bypass-tickbase-future-1	cheat	FakeLagD=4
