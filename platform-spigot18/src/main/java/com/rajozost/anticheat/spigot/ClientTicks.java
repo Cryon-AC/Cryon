@@ -18,7 +18,7 @@ final class ClientTicks implements ViaInputTap.Reader {
     /** The packets held for a use were followed by this one, so they go first. */
     @Override
     public void clientInput(long nanos, int flags) {
-        session.flushUse();
+        session.held.flushUse();
         session.sink().clientInput(nanos, flags);
     }
 
@@ -31,7 +31,7 @@ final class ClientTicks implements ViaInputTap.Reader {
     public void clientTickDone(long nanos) {
         PlayerContext context = session.context();
         session.joinFirst(nanos);
-        session.flushUse();
+        session.held.flushUse();
         if (!context.tickEndReported()) {
             if (!context.idleFillerHidden()) {
                 return; // ViaVersion's own idle packets come on another clock: no telling which one ends a tick

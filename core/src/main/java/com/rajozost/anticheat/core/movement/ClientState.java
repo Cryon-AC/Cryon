@@ -5,7 +5,6 @@ import com.rajozost.anticheat.core.version.Protocols;
 /** What the engine knows of the client between two ticks: its state, how exactly, and the other states it may be in. */
 final class ClientState {
 
-    private static final int SLIME = 165;
 
     private final DigView dig;
 
@@ -270,7 +269,7 @@ final class ClientState {
                 for (int y = PlayerPhysics.floor(sentY - 0.2D - margin); y <= y1; y++) {
                     int s = w.state(x, y, z);
                     // Also a block the client may not have, or have as another one.
-                    if (s >>> 12 != 0 || Materials.ladder(s >>> 4) || s >>> 4 == SLIME) {
+                    if (!BlockEffects.one(s) || BlockEffects.lifts(w, s)) {
                         return true;
                     }
                 }

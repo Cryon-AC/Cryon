@@ -123,7 +123,7 @@ final class InputJudge {
             if (!t.sneaking) {
                 rules |= InputRule.FORWARD.bit();
                 first = first == null && !forward ? InputRule.FORWARD : first;
-            } else if (t.sneakStops && !mayFly && !from.mixedBlocks) {
+            } else if (t.sneakStops && chosen.startSlow && !mayFly && !from.mixedBlocks) {
                 // Two dug blocks of which one may be broken were only tried all-or-nothing: no proof then (as STOP).
                 rules |= InputRule.SNEAK.bit();
                 first = first == null ? InputRule.SNEAK : first;

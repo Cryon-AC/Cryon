@@ -299,8 +299,10 @@ final class StartSearch {
         } else if (t.exact) {
             // Landed without idle ticks; one may still have run unseen (held at an edge, or at rest with a motion
             // too small to move it past the threshold), leaving another motion than the one followed.
-            // From a start only known to within the slack: the motion that lands may be one the skipped ticks left.
-            idle.ghostSeen = from.fuzzy && search.bestScore > Margins.LANDED;
+            // From a start only known to within the slack: the motion that lands may be one the skipped ticks left. A
+            // tick that ends right there with another on-ground than the client says is known all the same.
+            idle.ghostSeen = from.fuzzy && search.bestScore
+                    - (chosen.end.onGround == t.onGround ? 0.0D : search.groundTie) > Margins.LANDED;
             for (int a = 0; a < (dig.touched > 0 ? 2 : 1); a++) {
                 // With a block the client may have broken itself there, and gone.
                 dig.air = air != (a == 1);

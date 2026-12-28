@@ -80,4 +80,5 @@ and 20 blocks; Criticals NoGround/Packet; legit falls (3-20 blocks, onto slabs, 
 1.9+ clients (2026-12-22, the NoFall debt from 2026-12-26): every release sets on-ground from the same move
 (`verticalCollision && y < 0`, 1.18.2+ `verticalCollisionBelow`), so both checks run on the release's own prediction
 unchanged. Simulated clients of 13 releases (`ModernMovementChecksTest`): 0 legit failures; NoFall (A) and NoGround on
-half the ground ticks (B) flagged on every release.
+half the ground ticks (B) flagged on every release. From 2026-12-28 also a 1.9-1.21.1 client that has said "in the air"
+since it joined: a tick that ends right where the client did now counts as followed whatever on-ground the client says.

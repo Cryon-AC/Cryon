@@ -196,6 +196,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
         use.end(player, fromServer);
+        writer.letGo |= !fromServer;
     }
 
     @Override
@@ -265,7 +266,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         int version = state.protocol;
         boolean modern = Protocols.newerThan18(version);
         PredictionWorld world = state.legacy ? reader.legacyWorld.of(serverWorld)
-                : modern ? reader.modernWorld.of(serverWorld, version, via) : serverWorld;
+                : modern && serverWorld.table() == null ? reader.modernWorld.of(serverWorld, version, via) : serverWorld;
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
         CheckSettings groundA = config.get().get(CheckType.GROUNDSPOOF_A);
         CheckSettings groundB = config.get().get(CheckType.GROUNDSPOOF_B);

@@ -38,6 +38,10 @@ public final class ClientTick {
     public double resetX;
     public double resetY;
     public double resetZ;
+    /** With {@link #reset}: what it set the motion of the other axes to; 0 but from a 1.21.2+ server. */
+    public double resetMotionX;
+    public double resetMotionY;
+    public double resetMotionZ;
     /**
      * With {@link #reset}: the position the client last reported in a tick before the teleport. Its answer
      * ({@code C06} from {@code handlePlayerPosLook}) leaves {@code EntityPlayerSP.lastReportedPos} alone, so a
@@ -121,6 +125,8 @@ public final class ClientTick {
     /** The attribute may hold the other sprint state (the server's S20 replaced the client's modifiers). */
     public boolean speedEither;
     public int jumpBoost;
+    /** What only a modern server gives it. */
+    public OwnTraits own = OwnTraits.PLAIN;
     /**
      * The client may have handled an attribute snapshot or a Jump Boost change in this tick or not: both are tried,
      * the other with {@link #altWalkSpeed}, {@link #altSprintSpeed} and {@link #altJumpBoost}.

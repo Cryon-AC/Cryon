@@ -115,7 +115,7 @@ class TickEndSessionTest {
         Session session = session(true, ViaSettings.DEFAULTS);
         move(session, 0.5D);
         end(session);
-        assertTrue(session.offerUse(now, 0.5D, 64.0D, 0.5D, 20.0F, 0.0F, true));
+        assertTrue(session.held.offerUse(now, 0.5D, 64.0D, 0.5D, 20.0F, 0.0F, true));
         assertEquals(1, ticks.size());
         end(session);
         assertEquals(Arrays.asList(false, false).toString(), ticks.toString());

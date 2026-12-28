@@ -58,6 +58,16 @@ class TeleportIdTest {
         assertEquals(123.456, ctx.self().x());
     }
 
+    @Test
+    void aRelativeTeleportThatIsIgnoredCounts() {
+        position(1, 5, true);
+        teleport(1, 3, 0x07);
+        ctx.serverTransaction(2, 0, (short) -7, false);
+        position(3, 5, true);
+        ctx.clientTransaction(4, 0, (short) -7, true);
+        assertEquals(1, ctx.unansweredTeleports());
+    }
+
     /** Its last position tells a use's packet from a tick (UseRotations) until the client handles the teleport. */
     @Test
     void aRelativeTeleportUnderWayLeavesTheClientWhereItWas() {
@@ -127,6 +137,17 @@ class TeleportIdTest {
         assertEquals(0, ctx.teleportAnswers());
         assertEquals(2, ctx.unansweredTeleports());
         assertEquals(0, ctx.pendingTeleports());
+    }
+
+    /** A client that says yes and stays where it is: the packet is a tick like any other, judged as one. */
+    @Test
+    void anAnswerFromElsewhereIsNone() {
+        teleport(1, 5, 0);
+        ctx.clientTeleportConfirm(1, 1);
+        position(2, 9, false);
+        assertEquals(Collections.singletonList(2L), ticks);
+        assertEquals(0, ctx.teleportAnswers());
+        assertEquals(1, ctx.unansweredTeleports());
     }
 
     @Test

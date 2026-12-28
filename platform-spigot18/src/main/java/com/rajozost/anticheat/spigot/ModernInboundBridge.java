@@ -86,40 +86,18 @@ final class ModernInboundBridge implements PacketListener {
         PacketTypeCommon type = event.getPacketType();
         ConnectionEvents sink = session.sink();
         if (type == PacketType.Play.Client.USE_ITEM) {
-            session.takeUse();
+            session.held.takeUse();
         } else {
-            session.flushUse();
+            session.held.flushUse();
+        }
+        if (type != PacketType.Play.Client.TELEPORT_CONFIRM) {
+            session.held.flushAnswer();
         }
         if (type == PacketType.Play.Client.PLAYER_FLYING
                 || type == PacketType.Play.Client.PLAYER_POSITION
                 || type == PacketType.Play.Client.PLAYER_ROTATION
                 || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
-            joined(session, now);
-            WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
-            Location loc = flying.getLocation();
-            boolean hasPos = flying.hasPositionChanged();
-            boolean hasLook = flying.hasRotationChanged();
-            if (CrasherChecks.invalidNumbers(hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook, loc.getYaw(),
-                    loc.getPitch())) {
-                return; // CrasherD: not a number or outside the world: kept out of the checks' models
-            }
-            boolean answer = session.takeConfirmed();
-            if (hasPos && hasLook && !answer
-                    && (session.protocol() < Protocols.V1_21 || session.engine().protocol() < Protocols.V1_21)
-                    && session.offerUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch(),
-                            flying.isOnGround())) {
-                // Maybe one before a use-item packet (UseRotations): a 1.20.5-1.20.6 client's own, or ViaVersion's for
-                // a 1.21+ client on such a server. The next packet tells.
-                if (session.blocks() != null) {
-                    session.blocks().aimed(loc.getYaw(), loc.getPitch());
-                }
-                return;
-            }
-            if (!answer) {
-                session.ticked();
-            }
-            sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
-                    hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
+            flying(event, session, sink, now);
         } else if (type == PacketType.Play.Client.CLIENT_TICK_END) {
             // Minecraft.tick, 1.21.2+: the end of every tick in a world. For an older client ViaBackwards makes them up,
             // on a timer of its own (PlayerPacketsTickTask).
@@ -196,7 +174,9 @@ final class ModernInboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Client.TELEPORT_CONFIRM) {
             WrapperPlayClientTeleportConfirm confirm = new WrapperPlayClientTeleportConfirm(event);
-            session.teleportConfirmed();
+            if (session.held.confirmed(confirm.getTeleportId())) {
+                return;
+            }
             if (Protocols.confirmsWithPosition(session.engine().protocol())) {
                 answered(session, confirm, event, now);
             } else {
@@ -211,6 +191,40 @@ final class ModernInboundBridge implements PacketListener {
         }
     }
 
+    /** One of the four movement packets: a tick's, the answer to a teleport, or one that belongs to what comes next. */
+    private static void flying(PacketReceiveEvent event, Session session, ConnectionEvents sink, long now) {
+        joined(session, now);
+        WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
+        Location loc = flying.getLocation();
+        boolean hasPos = flying.hasPositionChanged();
+        boolean hasLook = flying.hasRotationChanged();
+        if (CrasherChecks.invalidNumbers(hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook, loc.getYaw(),
+                loc.getPitch())) {
+            return; // CrasherD: not a number or outside the world: kept out of the checks' models
+        }
+        boolean answer = session.held.takeConfirmed();
+        if (!answer && session.held.offerAnswer(now, hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook,
+                loc.getYaw(), loc.getPitch(), flying.isOnGround())) {
+            return;
+        }
+        if (hasPos && hasLook && !answer
+                && (session.protocol() < Protocols.V1_21 || session.engine().protocol() < Protocols.V1_21)
+                && session.held.offerUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch(),
+                        flying.isOnGround())) {
+            // Maybe one before a use-item packet (UseRotations): a 1.20.5-1.20.6 client's own, or ViaVersion's for
+            // a 1.21+ client on such a server. The next packet tells.
+            if (session.blocks() != null) {
+                session.blocks().aimed(loc.getYaw(), loc.getPitch());
+            }
+            return;
+        }
+        if (!answer) {
+            session.held.ticked();
+        }
+        sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
+                hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
+    }
+
     /** A teleport's answer in one packet ({@link Protocols#confirmsWithPosition}): the two of before. */
     private static void answered(Session session, WrapperPlayClientTeleportConfirm confirm, PacketReceiveEvent event,
                                  long now) {
@@ -221,7 +235,7 @@ final class ModernInboundBridge implements PacketListener {
         }
         ConnectionEvents sink = session.sink();
         sink.clientTeleportConfirm(now, confirm.getTeleportId());
-        session.takeConfirmed();
+        session.held.takeConfirmed();
         sink.clientFlying(now, true, confirm.getX(), confirm.getY(), confirm.getZ(), true, confirm.getYaw(),
                 confirm.getPitch(), false);
     }

@@ -91,7 +91,7 @@ public final class MovementPredictor extends PredictedTick {
         if (client.known && (client.state.uncertain || blocks.learning())) {
             client.webUnsure |= blocks.mayEndInWeb(client.state);
         }
-        dig.world = world;
+        dig.enter(world);
         dig.solids = t.solids;
         open.judge(world, t, blocks, inside | client.state.box.overlaps());
     }
@@ -125,7 +125,7 @@ public final class MovementPredictor extends PredictedTick {
 
     private void run(BlockStates world, ClientTick t) {
         blocksUnsure = false;
-        dig.world = world;
+        dig.enter(world);
         dig.solids = t.solids;
         dig.air = false;
         begin(t);

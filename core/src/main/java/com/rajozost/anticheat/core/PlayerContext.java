@@ -662,7 +662,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         gameMode.onAcked(latency.ackedSequence());
         if (modernSelf != null) {
-            modernSelf.onAcked(latency.ackedSequence());
+            modernSelf.onAcked(latency.ackedSequence(), latency.sentSequence());
             turns.onAcked(latency.ackedSequence(), protocol);
         }
         teleports.onAcked(latency.ackedSequence(), anomaly > 0,
@@ -807,6 +807,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         this.serverProtocol = protocol;
         modernSelf = protocol == Protocols.V1_8 ? null : new ModernSelf();
         turns = protocol == Protocols.V1_8 ? null : new ServerTurns();
+        if (protocol != Protocols.V1_8) {
+            teleports.withMotions();
+        }
     }
 
     /** Reach, scale and pose the server gives this client; null on a 1.8.8 server. */
@@ -1118,8 +1121,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
                                float yaw, float pitch, int relativeFlags) {
         serverMotionSeq = latency.sentSequence();
         recordServerRotation();
-        // Also a relative one: its id, not its position, tells the answer. Until then the client is where it said last.
-        teleports.addWithId(latency.sentSequence(), id, serverMotions);
+        // Until its answer the client is where it said last, also after a relative one.
+        int entry = teleports.addWithId(latency.sentSequence(), id, x, y, z, relativeFlags, serverMotions);
+        teleports.motions().put(entry, serverProtocol >= Protocols.V1_21_2, relativeFlags, yaw, pitch, vx, vy, vz);
     }
 
     @Override
@@ -1154,6 +1158,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         if (flags < 0) {
             return;
         }
+        if (modernSelf != null) {
+            modernSelf.onFlags(flags, latency.sentSequence());
+        }
         listeners.onServerSelfFlags(flags);
         if (using && Protocols.newerThan18(protocol)) {
             listeners.onServerUseFlag((flags & FLAG_USING_ITEM) != 0);
@@ -1162,6 +1169,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverSelfUse(long nanos, int flags) {
+        if (modernSelf != null) {
+            modernSelf.onUse(flags, latency.sentSequence());
+        }
         boolean using = (flags & USE_FLAG_USING) != 0;
         hand.staleUse().onServerFlags(using ? FLAG_USING_ITEM : 0);
         listeners.onServerSelfUse(flags);
@@ -1920,6 +1930,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
      */
     public int teleportAnswerKeeps() {
         return teleports.answerKeeps();
+    }
+
+    /** What a modern server's teleports did to the motion ({@link #teleportAnswerKeeps}); null on a 1.8.8 server. */
+    public TeleportMotions teleportMotions() {
+        return teleports.motions();
     }
 
     /** During {@link TickListener} callbacks: the tick's packet may have been the last teleport's answer instead. */

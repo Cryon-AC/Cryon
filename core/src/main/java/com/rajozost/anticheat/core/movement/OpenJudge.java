@@ -52,7 +52,8 @@ final class OpenJudge {
     }
 
     private void height(ClientTick t, boolean pistons, int inside) {
-        if (t.unknown || t.velocity != 0 || t.setbackGround != 0 || t.fly != ClientFlight.WALKING || pistons) {
+        if (t.unknown || t.velocity != 0 || t.setbackGround != 0 || t.fly != ClientFlight.WALKING || pistons
+                || !t.own.fallsPlainly()) {
             height.calm(OpenHeight.CALM_TICKS);
         } else if (t.noJudge) {
             height.calm(2);

@@ -367,4 +367,20 @@ a model without the wall and one with the wall's stone to every query are caught
 It runs once a day (`daily.yml`); the report is `live-test/build/oracle/client-oracle-report.md`. A tick the engine does not
 vouch for (inside a block made of parts, a motion of 1E-7 in a liquid) counts as not judged, at most 5 % of a scene.
 
+### The same clients through PredictionA (`JudgeRun`)
+
+The scenes once more, end to end: every packet the client writes goes through `Wire` into a `PlayerContext` with PredictionA
+and its relatives, and `JudgedWorld` gives them the client's blocks. The server is up to two ticks away each way. It throws
+the player, and on every second seed teleports it and turns its head: absolute and relative, with and without the motion,
+handled by the client's own `handleMovePlayer`. No rule may fail once, and 75 % of a scene's ticks have to be judged
+(50 % before 1.21.2, whose clients do not say when a tick ends).
+Blocks the server changes are left out (they arrive in the middle of a tick, which the live test plays).
+
+2026-12-28, 13 releases, 6 seeds of 600 ticks for each of 40 scenes (1.9 million ticks): 0 failures. Judged: 90 % on 1.20.6 and
+1.21.1, 94 % from 1.21.2 on, whose clients say when a tick ends.
+
+`Cheats`: the same client moved from behind its back has to fail on every release: 2 % faster, 2 % less gravity, 5 % higher
+jumps, a step of a block, shift or a drawn bow without the slowdown, no cobwebs, hovering, jumping in the air, climbing walls,
+no knockback, always on the ground.
+
 What differs between the releases is in [CLIENT-1.9.md](CLIENT-1.9.md).

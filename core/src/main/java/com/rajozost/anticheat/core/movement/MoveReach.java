@@ -45,7 +45,7 @@ final class MoveReach {
             } else {
                 dy = outside(y, start.y, p.y, toY);
                 if ((faces & WallProbe.FACE_FEET) != 0) {
-                    dy = Math.min(dy, outside(y, start.y, p.y, start.y + PlayerPhysics.STEP_HEIGHT));
+                    dy = Math.min(dy, outside(y, start.y, p.y, start.y + (double) start.own.stepHeight));
                 }
             }
         }
@@ -131,7 +131,7 @@ final class MoveReach {
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
                 int s = w.state(x, y, z);
-                if (s < 0 || !BlockShapes.fullCube(s >>> 4, w.protocol())) {
+                if (!BlockEffects.one(s) || !BlockEffects.fullCube(w, s)) {
                     return true;
                 }
             }

@@ -35,15 +35,18 @@ final class ClientLoader extends URLClassLoader {
     private static final Type ANSWERS = Type.getType(Answers.class);
 
     private final Set<String> hollow;
+    private final Set<String> real;
     private final Set<String> ours;
     private final MojangNames names;
 
     /**
-     * {@code ours}: classes of Cryon that find the client's by name, so this loader must be the one that has them.
+     * {@code real}: methods of the hollow classes that keep their code, {@code path.name}. {@code ours}: classes of Cryon that find the client's by name, so this loader must be the one that has them.
      */
-    ClientLoader(List<Path> jars, MojangNames names, Set<String> hollow, Set<String> ours) throws IOException {
+    ClientLoader(List<Path> jars, MojangNames names, Set<String> hollow, Set<String> real,
+                 Set<String> ours) throws IOException {
         super(urls(jars), ClientLoader.class.getClassLoader());
         this.hollow = hollow;
+        this.real = real;
         this.names = names;
         this.ours = ours;
     }
@@ -97,8 +100,8 @@ final class ClientLoader extends URLClassLoader {
         ClassNode node = new ClassNode();
         new ClassReader(code).accept(names == null ? node : new ClassRemapper(node, names), 0);
         boolean all = hollow.contains(path);
-        node.methods.replaceAll(m -> hollow.contains(path + "." + m.name) || all && !computes(node, m)
-                    ? hollowed(node, m) : m);
+        node.methods.replaceAll(m -> hollow.contains(path + "." + m.name)
+                || all && !computes(node, m) && !real.contains(path + "." + m.name) ? hollowed(node, m) : m);
         ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
         return writer.toByteArray();

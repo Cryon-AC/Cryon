@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
@@ -19,7 +20,8 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * Every release's real client against the movement engine (docs/PHYSICS-ORACLE.md), each in a JVM of its own.
+ * Every release's real client against the movement engine and against PredictionA (docs/PHYSICS-ORACLE.md), each in a
+ * JVM of its own.
  * {@code -Doracle.java21} and {@code -Doracle.java25}: the Java they run on; {@code -Doracle.releases}: only those that
  * match; {@code -Doracle.only}, {@code .seeds}, {@code .ticks} go on to {@link ClientOracle}.
  */
@@ -28,6 +30,12 @@ class ClientOracleTest {
     /** Of a scene's ticks the engine may leave this part unjudged, and where the server puts blocks into the player. */
     private static final double UNCERTAIN = 0.05D;
     private static final double UNCERTAIN_PLACED = 0.15D;
+    /**
+     * And PredictionA has to judge this part of them. A client before 1.21.2 does not say when a tick ends: one that moves
+     * slowly along walls may have run another in between, from which it would have met them elsewhere.
+     */
+    private static final double JUDGED = 0.75D;
+    private static final double JUDGED_WITHOUT_ENDS = 0.5D;
 
     private static final Path WORK = Paths.get(System.getProperty("oracle.work", "build/oracle/client"));
     private static final Map<String, String> ROWS = new TreeMap<>();
@@ -75,41 +83,79 @@ class ClientOracleTest {
         return lines;
     }
 
+    /** What one release's lines say, added up. */
+    private static final class Played {
+        final List<String> wrong = new ArrayList<>();
+        int scenes;
+        int ticks;
+        int uncertain;
+        long sent;
+        long judged;
+        /** {@link #JUDGED}. */
+        private final double least;
+
+        Played(ClientRelease release) {
+            least = release.id().startsWith("1.20.") || release.id().equals("1.21.1") ? JUDGED_WITHOUT_ENDS : JUDGED;
+        }
+
+        /** {@link ClientOracle#RESULT}: the engine's moves against the client's. */
+        void engine(List<String> lines, int at) {
+            String[] r = lines.get(at).split(" ");
+            int played = Integer.parseInt(r[3]);
+            int unjudged = Integer.parseInt(r[7]);
+            scenes++;
+            ticks += played;
+            uncertain += unjudged;
+            double most = r[1].equals("placed") ? UNCERTAIN_PLACED : UNCERTAIN;
+            if (Integer.parseInt(r[5]) > 0 || unjudged > most * played) {
+                wrong(lines, at);
+            }
+        }
+
+        /** {@link ClientOracle#JUDGED}: PredictionA on what the client sent. */
+        void check(List<String> lines, int at) {
+            String[] r = lines.get(at).split(" ", 8);
+            long played = Long.parseLong(r[3]);
+            long seen = Long.parseLong(r[5]);
+            sent += played;
+            judged += seen;
+            if (!r[7].equals("{}") || seen < least * played) {
+                wrong(lines, at);
+            }
+        }
+
+        private void wrong(List<String> lines, int at) {
+            wrong.add(lines.get(at));
+            for (int k = at + 1; k < lines.size() && lines.get(k).startsWith(ClientOracle.EXAMPLE); k++) {
+                wrong.add("  " + lines.get(k).replace(" // ", "\n    "));
+            }
+        }
+    }
+
     private static void judge(ClientRelease release, List<String> lines) {
-        List<String> wrong = new ArrayList<>();
-        int scenes = 0;
-        int ticks = 0;
-        int uncertain = 0;
+        Played p = new Played(release);
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
             if (line.startsWith(ClientOracle.MISSED)) {
-                wrong.add("a wrong model was not caught: " + line);
+                p.wrong.add("not caught: " + line);
             } else if (line.startsWith(ClientOracle.RESULT)) {
-                String[] r = line.split(" ");
-                int played = Integer.parseInt(r[3]);
-                int unjudged = Integer.parseInt(r[7]);
-                scenes++;
-                ticks += played;
-                uncertain += unjudged;
-                double most = r[1].equals("placed") ? UNCERTAIN_PLACED : UNCERTAIN;
-                if (Integer.parseInt(r[5]) > 0 || unjudged > most * played) {
-                    wrong.add(line);
-                    for (int k = i + 1; k < lines.size() && lines.get(k).startsWith(ClientOracle.EXAMPLE); k++) {
-                        wrong.add("  " + lines.get(k).replace(" // ", "\n    "));
-                    }
-                }
+                p.engine(lines, i);
+            } else if (line.startsWith(ClientOracle.JUDGED)) {
+                p.check(lines, i);
             }
         }
-        ROWS.put(release.id(), "| " + release.id() + " | " + scenes + " | " + ticks + " | " + uncertain + " | "
-                + (wrong.isEmpty() ? "0" : "**see the log**") + " |");
-        Assertions.assertTrue(scenes > 0, release.id() + " played no scene");
-        Assertions.assertTrue(wrong.isEmpty(), () -> release.id() + ":\n" + String.join("\n", wrong));
+        ROWS.put(release.id(), String.format(Locale.ROOT, "| %s | %d | %d | %d | %.1f %% | %s |", release.id(), p.scenes,
+                p.ticks, p.uncertain, p.sent == 0 ? 0.0D : 100.0D * p.judged / p.sent,
+                p.wrong.isEmpty() ? "0" : "**see the log**"));
+        Assertions.assertTrue(p.scenes > 0, release.id() + " played no scene");
+        Assertions.assertTrue(p.wrong.isEmpty(), () -> release.id() + ":\n" + String.join("\n", p.wrong));
     }
 
     @AfterAll
     static void report() throws IOException {
         List<String> lines = new ArrayList<>(List.of("### Real clients against the movement engine", "",
-                "| Client | Scenes | Ticks | Not judged | Different |", "|---|---|---|---|---|"));
+                "| Client | Scenes | Ticks | Not vouched for | Judged by PredictionA | Different or flagged |",
+                "|---|---|---|---|---|---|"));
         lines.addAll(ROWS.values());
         Path report = Paths.get(System.getProperty("oracle.report", "build/oracle/client-oracle-report.md"));
         Files.createDirectories(report.toAbsolutePath().getParent());

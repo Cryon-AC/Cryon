@@ -268,8 +268,17 @@ final class StartScan {
 
     /** As {@link #onLadder}, or powder snow in leather boots, which a wall or the jump key lifts a player out of. */
     boolean lifts(BlockStates w) {
-        return onLadder(w) || w.table() != null && p.own.leatherBoots
-                && (p.protocol >= Protocols.V1_21_5 ? (p.body & Body.IN_SNOW) != 0 : inKind(w, BlockTable.POWDER_SNOW));
+        if (onLadder(w)) {
+            return true;
+        }
+        p.uncertain |= p.own.bootsUnsure && inSnow(w, Body.IN_SNOW);
+        return p.own.leatherBoots && inSnow(w, Body.IN_SNOW);
+    }
+
+    /** {@code before}: where {@link PlayerPhysics#body} says that it began the tick in some. */
+    private boolean inSnow(BlockStates w, int before) {
+        return w.table() != null && (p.protocol >= Protocols.V1_21_5 ? (p.body & before) != 0
+                : inKind(w, BlockTable.POWDER_SNOW));
     }
 
     /** The feet are in a block of this {@link BlockTable#kind}. */
@@ -280,7 +289,8 @@ final class StartScan {
 
     /**
      * {@code isOnLadder} where the move ended: with {@code isCollidedHorizontally} it lifts the player (0.2) after the
-     * move, also when the move started off the ladder. A block not known is none (as at the start).
+     * move, also when the move started off the ladder. A block not known is none (as at the start). Or what lifts it as
+     * a ladder does ({@link #lifts}).
      */
     boolean endsOnLadder(BlockStates w) {
         int x = PlayerPhysics.floor(p.x);
@@ -288,6 +298,7 @@ final class StartScan {
         int z = PlayerPhysics.floor(p.z);
         int s = w.state(x, y, z);
         return w.table() == null ? Materials.ladder(s >> 4)
-                : s > 0 && BlockEffects.climbs(w, BlockStates.first(s), x, y, z);
+                : s > 0 && BlockEffects.climbs(w, BlockStates.first(s), x, y, z)
+                        || p.own.leatherBoots && inSnow(w, Body.WAS_IN_SNOW);
     }
 }

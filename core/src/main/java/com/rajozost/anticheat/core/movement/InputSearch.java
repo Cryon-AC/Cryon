@@ -148,6 +148,7 @@ final class InputSearch {
         p.flying = false;
         p.moveSpeed = sprint ? t.sprintSpeed : t.walkSpeed;
         p.jumpBoost = t.jumpBoost;
+        p.own = t.own;
         p.trig = trig;
         p.toldGround = client.lastReportedGround ? 1 : -1;
         p.corrX = 0.0D;
@@ -195,6 +196,7 @@ final class InputSearch {
         start.sprinting = t.sprinting;
         start.sneaking = t.sneaking;
         start.jumpBoost = t.jumpBoost;
+        start.own = t.own;
         start.flySpeed = t.flySpeed;
         start.flying = flyFirst;
         start.flyToggle = t.flyToggle;

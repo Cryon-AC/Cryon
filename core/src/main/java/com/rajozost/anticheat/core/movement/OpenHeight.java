@@ -35,7 +35,7 @@ final class OpenHeight {
     private static final double PAD = 0.015625D;
     private static final int MAX_HEIGHT = 8;
     /** Blocks that change a player's vertical motion: liquids, cobweb, ladder, vine, slime, bed, pistons. */
-    private static final boolean[] MOVES = new boolean[256];
+    static final boolean[] MOVES = new boolean[256];
 
     static {
         for (int id : new int[]{8, 9, 10, 11, BED, 29, 30, 33, 34, 36, 65, 106, SLIME}) {
@@ -261,16 +261,6 @@ final class OpenHeight {
                 || t.effectAlt && Math.abs(rise - jump(t.altJumpBoost)) <= Margins.LANDED;
     }
 
-    /** Blocks that change a player's vertical motion. */
-    static boolean moves(int id) {
-        return MOVES[id];
-    }
-
-    /** Of them, those that do so only to a player who falls onto them. */
-    static boolean bounces(int id) {
-        return id == SLIME || id == BED;
-    }
-
     /**
      * After every tick {@link #miss} was asked about. {@code landed}: its move, as predicted, ended on a floor;
      * {@code marked}: it met something that changes the height of the next one; {@code lifted}: a ladder or vine.
@@ -386,12 +376,12 @@ final class OpenHeight {
                     if (state == 0) {
                         continue;
                     }
-                    if (state < 0 || state >>> 12 != 0) {
+                    if (!BlockEffects.one(state)) {
                         return true;
                     }
-                    if (Materials.ladder(state >>> 4)) {
+                    if (BlockEffects.climbable(w, state) && !BlockEffects.liquid(w, state)) {
                         ladderNear = true;
-                    } else if (MOVES[state >>> 4] && !bounces(state >>> 4)) {
+                    } else if (BlockEffects.moves(w, state) && !BlockEffects.bounces(w, state)) {
                         return true;
                     }
                     // Slime and beds only throw up what falls onto them: a wall of them is one like any other.
@@ -441,7 +431,7 @@ final class OpenHeight {
                         continue;
                     }
                     // Also a block the client may not have (its own dig, a change on its way).
-                    if (state < 0 || state >>> 12 != 0 || MOVES[state >>> 4]) {
+                    if (!BlockEffects.one(state) || BlockEffects.moves(w, state)) {
                         return false;
                     }
                     BlockShapes.collect(w, bx, by, bz, minX, minY, minZ, maxX, maxY, maxZ, boxes);

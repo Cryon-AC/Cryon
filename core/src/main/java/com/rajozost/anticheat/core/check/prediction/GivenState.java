@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientJumpBoost;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 
 /**
@@ -42,6 +43,8 @@ final class GivenState {
     private final ClientJumpBoost jump = new ClientJumpBoost();
     /** Weakness, whose levels reach the client as those of Jump Boost do. */
     private final ClientJumpBoost weakness = new ClientJumpBoost();
+    /** What only a modern server gives. */
+    private final GivenTraits traits = new GivenTraits();
     /** The other attribute the client may hold in this tick (else its own). */
     private float altWalk;
     private float altSprint;
@@ -74,6 +77,8 @@ final class GivenState {
             jump.server(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
         } else if (effectId == WEAKNESS) {
             weakness.server(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
+        } else if (player.modernSelf() != null) {
+            traits.effect(effectId, amplifier, player.latency().sentSequence());
         }
     }
 
@@ -112,6 +117,7 @@ final class GivenState {
             jump.server(player.latency().ackedSequence(), 0, speed.newEntitySeq());
             weakness.server(player.latency().ackedSequence(), 0, speed.newEntitySeq());
             flight.newEntity(speed.newEntitySeq());
+            traits.newEntity(speed.newEntitySeq());
             foodConfirmed = 20;
             foodSeq = -1;
             blindConfirmed = false;
@@ -206,8 +212,8 @@ final class GivenState {
         return flags;
     }
 
-    /** With {@link TickQueue#lock} held: what the client holds in the tick at {@code i}. */
-    void write(TickQueue ring, int i, long acked) {
+    /** With {@link TickQueue#lock} held: what the client holds in the tick at {@code i}; {@code own}: null on 1.8.8. */
+    void write(TickQueue ring, int i, long acked, ModernSelf own) {
         ring.walk[i] = speed.walk();
         ring.sprint[i] = speed.sprint();
         ring.jump[i] = jump.level();
@@ -220,6 +226,14 @@ final class GivenState {
         if (hasteSeq >= 0 && acked > hasteSeq) {
             hasteLevel = hastePending;
             hasteSeq = -1;
+        }
+        if (own != null) {
+            if (ring.own == null) {
+                ring.makeOwn();
+            }
+            if (!traits.write(own, acked, ring.own[i])) {
+                ring.flags[i] |= TickQueue.EFFECT_UNSURE;
+            }
         }
         ring.haste[i] = hasteSeq >= 0 ? Math.max(hasteLevel, hastePending) : hasteLevel;
     }

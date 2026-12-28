@@ -275,7 +275,7 @@ final class InboundBridge implements PacketListener {
             return;
         }
         if (type != PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
-            session.flushUse();
+            session.held.flushUse();
         }
         if (!pending.isEmpty()) {
             List<Object[]> early = pending.remove(event.getUser());
@@ -345,7 +345,7 @@ final class InboundBridge implements PacketListener {
                 }
                 return;
             }
-            if (hasPos && hasLook && session.offerUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(),
+            if (hasPos && hasLook && session.held.offerUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(),
                     loc.getPitch(), flying.isOnGround())) {
                 // Maybe written for a use-item packet (1.17+, UseRotations): the next packet tells.
                 return;
@@ -512,9 +512,9 @@ final class InboundBridge implements PacketListener {
             WrapperPlayClientPlayerBlockPlacement place = new WrapperPlayClientPlayerBlockPlacement(event);
             int face = place.getFaceId();
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
-                session.takeUse();
+                session.held.takeUse();
             } else {
-                session.flushUse();
+                session.held.flushUse();
             }
             Vector3i rawPos = place.getBlockPosition();
             Vector3f rawCursor = place.getCursorPosition();

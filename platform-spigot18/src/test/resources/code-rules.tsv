@@ -1,7 +1,7 @@
 # What broke the code rules when CodeRulesTest was written. May only shrink (-Dcoderules.update=true).
 # rule	what	most lines it may have (0: an import)
 file	core.HeldItem	550
-file	core.TeleportQueue	700
+file	core.TeleportQueue	675
 file	core.blocks.PlayerBlocks	550
 file	core.check.interact.ClickPointChecks	550
 file	core.check.interact.InteractChecks	875
@@ -26,7 +26,7 @@ file	spigot.InboundBridge	675
 file	spigot.ModernOutboundBridge	550
 file	spigot.OutboundBridge	825
 file	spigot.ReplayService	525
-file	spigot.Session	700
+file	spigot.Session	650
 file	spigot.UploadService	575
 file	spigot.WallService	575
 method	core.RidingReach.distance	100
@@ -92,7 +92,7 @@ method	spigot.EspShield.rewrite	125
 method	spigot.FishBaitService.tryBait	100
 method	spigot.InboundBridge.handleReceive	425
 method	spigot.InfoCommand.show	100
-method	spigot.ModernInboundBridge.handleReceive	150
+method	spigot.ModernInboundBridge.handleReceive	125
 method	spigot.ModernOutboundBridge.handleSend	200
 method	spigot.OutboundBridge.handleSend	375
 method	spigot.PerfCommand.perf	75

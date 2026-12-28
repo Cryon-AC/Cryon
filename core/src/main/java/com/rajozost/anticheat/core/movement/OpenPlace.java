@@ -75,7 +75,7 @@ final class OpenPlace {
                         continue;
                     }
                     int id = state >>> 4;
-                    if (state < 0 || state >>> 12 != 0 || id != WEB && OpenHeight.moves(id) || id == LILY_PAD) {
+                    if (state < 0 || state >>> 12 != 0 || id != WEB && BlockEffects.moves(w, state) || id == LILY_PAD) {
                         return false;
                     }
                     if (id == WEB || id == SOUL_SAND) {

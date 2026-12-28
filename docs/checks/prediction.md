@@ -303,6 +303,24 @@ half the seeds hungry with food 4): legit seeds 1-8 have no flags (26-37 double 
 sprint ticks with flight allowed each). NoFall: GroundSpoofA 839/771; anti-knockback: VelocityD 24/27; omni-sprint:
 SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/1040 (two seeds each).
 
+## Modern servers (1.20.5+, 2026-12-28)
+
+Experimental: the rules judge these ticks, but are not registered on a modern server yet. The engine is the same one
+(`docs/ENGINE.md`), told by the server itself what it used to know of a 1.8 server:
+
+| What | From |
+|---|---|
+| Blocks | what this client sees (`ClientWorld` on `ClientBlocks`), two states where a change is on its way |
+| Speed, step height, gravity, jump strength, sneaking and water efficiency, effects, food, flight | `GivenTraits`, `GivenState`: each with the transaction it was written after, so a tick is judged by what the client certainly had, or by either of two |
+| Keys | a 1.21.2+ client's own packet; an older one's are searched, as on 1.8 |
+| Teleports | by their id. `TeleportMotions` has what each release keeps of the motion: up to 1.21.1 a relative axis keeps it and an absolute one clears it, from 1.21.2 the packet says it per axis and may turn it with the head |
+| Ticks without a movement packet | a 1.21.2+ client ends each tick itself; an older one may have left some out, as with ViaVersion |
+
+A teleport's answer in another order (1.21.2/3) or in one packet (26.x) reaches the checks in the usual one (`EarlyAnswer`).
+Gliding and riptide are followed and not judged, in one place (`OtherMoves`).
+
+Measured with Mojang's own clients: "The same clients through PredictionA" in [PHYSICS-ORACLE.md](../PHYSICS-ORACLE.md).
+
 ## Not judged (followed, not compared)
 
 Creative, spectator, riding, dead, a 1.9+ client's boat or minecart whose box may be where the move went, and a 1.8 client's boat whose place on the client is not known ("Round 6: boats and minecarts" below; their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged; also from 2026-12-20 only where the player's box meets one or is within its 0.2 push, and one at rest for 3 s grown by 5/32 instead of 1 block),
