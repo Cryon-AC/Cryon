@@ -62,7 +62,7 @@ public final class Session {
     private volatile String settingsLocale;
     private volatile int settingsPacked = -1;
     final long joinedMillis = System.currentTimeMillis();
-    /** The player's own entity id, or -1; set before the session is registered: a first packet's {@code getPlayer()} may be null. */
+    /** The player's own entity id, or -1; set before the session is registered, so the first packets know it. */
     int entityId = -1;
     /** Until when the server last saw no non-player entity near the eye ({@link PlayerObstacles}). */
     private volatile long entitiesClearUntil = Long.MIN_VALUE;
