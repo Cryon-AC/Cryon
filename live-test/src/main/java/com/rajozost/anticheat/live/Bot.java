@@ -90,7 +90,7 @@ public class Bot {
     private Thread thread;
     /** Why the connection ended, or null while it is open. */
     public volatile String disconnectReason;
-    public final List<String> chat = java.util.Collections.synchronizedList(new ArrayList<String>());
+    public final List<String> chat = new CopyOnWriteArrayList<>();
 
     // ---- client state --------------------------------------------------------------------------------------------
     public final ClientWorld world = new ClientWorld();
