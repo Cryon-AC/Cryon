@@ -17,7 +17,8 @@ public enum Check {
     HITBOX("Hitbox", "Hits that only land because the target's hitbox was made bigger.", "Hitbox"),
     KILLAURA("KillAura", "Attacks in an order, at targets or with turns no real client makes (KillAura,"
             + " AutoBlock, KnockbackDisplace).",
-            "KillAura", "AutoBlock", "KnockbackDisplace", "CrystalAura", "AnchorAura", "BadPacketsG", "AutoToolB"),
+            "KillAura", "AutoBlock", "KnockbackDisplace", "CrystalAura", "AnchorAura", "BadPacketsG", "AutoToolB",
+            "AutoToolC"),
     AIM("Aim", "Rotations made by an aimbot or aim assist instead of a mouse.",
             "Aim", "KillAuraD"),
     WALL("Wall", "Hits through blocks, another player, a painting or an item frame.", "Wall"),

@@ -1445,6 +1445,7 @@ final class SimScenarios {
                     c.walks = true;
                 }));
 
+        s.addAll(SwapScenarios.all());
         s.addAll(CoverageScenarios.all());
 
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.
