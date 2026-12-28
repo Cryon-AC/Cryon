@@ -1138,14 +1138,25 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverSelfFlags(long nanos, int flags) {
         selfFlagsReported = true;
-        hand.staleUse().onServerFlags(Math.max(0, flags));
+        boolean using = modernSelf == null; // a modern server's byte has another meaning for the bit (serverSelfUse)
+        if (using) {
+            hand.staleUse().onServerFlags(Math.max(0, flags));
+        }
         if (flags < 0) {
             return;
         }
         listeners.onServerSelfFlags(flags);
-        if (Protocols.newerThan18(protocol)) {
+        if (using && Protocols.newerThan18(protocol)) {
             listeners.onServerUseFlag((flags & FLAG_USING_ITEM) != 0);
         }
+    }
+
+    @Override
+    public void serverSelfUse(long nanos, int flags) {
+        boolean using = (flags & USE_FLAG_USING) != 0;
+        hand.staleUse().onServerFlags(using ? FLAG_USING_ITEM : 0);
+        listeners.onServerSelfUse(flags);
+        listeners.onServerUseFlag(using);
     }
 
     /**
@@ -1337,14 +1348,25 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             mobs().onMotion(entityId, velX, velY, velZ, latency.sentSequence());
             return;
         }
+        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
+        ownVelocity(nanos, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
+    }
+
+    @Override
+    public void serverOwnMotion(long nanos, boolean adds, double x, double y, double z) {
+        if (adds) {
+            ownPush(nanos, x, y, z);
+        } else {
+            ownVelocity(nanos, x, y, z);
+        }
+    }
+
+    private void ownVelocity(long nanos, double x, double y, double z) {
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
         serverMotions++;
-        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D); 1.21.9+ gets it rounded.
-        double x = velX / 8000.0D;
-        double y = velY / 8000.0D;
-        double z = velZ / 8000.0D;
-        if (Protocols.lowPrecisionVelocity(protocol)) {
+        if (Protocols.lowPrecisionVelocity(protocol) && !Protocols.lowPrecisionVelocity(serverProtocol)) {
+            // The translator sends it on in the client's rounding; a 1.21.9+ server's has it already.
             double scale = LowPrecisionVelocity.scale(x, y, z);
             x = LowPrecisionVelocity.component(x, scale);
             y = LowPrecisionVelocity.component(y, scale);
@@ -1355,14 +1377,18 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
-        if (motionX == 0.0F && motionY == 0.0F && motionZ == 0.0F) {
+        ownPush(nanos, motionX, motionY, motionZ);
+    }
+
+    private void ownPush(long nanos, double x, double y, double z) {
+        if (x == 0.0D && y == 0.0D && z == 0.0D) {
             // The server writes one to everyone within 64 blocks; whom the blast did not reach adds nothing.
             return;
         }
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
         serverMotions++;
-        listeners.onServerExplosion(motionX, motionY, motionZ);
+        listeners.onServerExplosion(x, y, z);
     }
 
     @Override

@@ -265,6 +265,12 @@ public final class TraceFormat {
      */
     public static final byte SERVER_ROTATION = 91;
 
+    /**
+     * {@code boolean adds, double x, y, z}: a modern server's motion for the player (from 2026-12-28). See {@code
+     * ConnectionEvents.serverOwnMotion}.
+     */
+    public static final byte SERVER_OWN_MOTION = 92;
+
     /** {@code byte kept}: what the next respawn keeps (from 2026-12-22). See {@code ConnectionEvents.serverRespawnKeeps}. */
     public static final byte SERVER_RESPAWN_KEEPS = 96;
 
@@ -335,6 +341,9 @@ public final class TraceFormat {
 
     /** {@code byte action, int x, short y, int z, short state} (from 2026-12-28). See {@code ConnectionEvents.serverBlockBait}. */
     public static final byte SERVER_BLOCK_BAIT = 113;
+
+    /** {@code byte flags}: the item use a modern server has of the player (from 2026-12-28), {@code USE_FLAG}s. */
+    public static final byte SERVER_SELF_USE = 114;
 
     private TraceFormat() {
     }

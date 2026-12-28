@@ -22,8 +22,8 @@ file	spigot.AntiCheatPlugin	600
 file	spigot.BukkitPredictionWorld	775
 file	spigot.EspShield	925
 file	spigot.FishBaitService	575
-file	spigot.InboundBridge	725
-file	spigot.ModernOutboundBridge	575
+file	spigot.InboundBridge	675
+file	spigot.ModernOutboundBridge	550
 file	spigot.OutboundBridge	825
 file	spigot.ReplayService	525
 file	spigot.Session	700
@@ -88,13 +88,13 @@ method	spigot.AntiCheatPlugin.onEnable	175
 method	spigot.BanWaveCommand.banWave	100
 method	spigot.ClientBlockChanges.placed	125
 method	spigot.ConfigMigrations.run	100
-method	spigot.Diagnostics.onCommand	150
+method	spigot.Diagnostics.onCommand	125
 method	spigot.EspShield.rewrite	125
 method	spigot.FishBaitService.tryBait	100
 method	spigot.InboundBridge.handleReceive	425
 method	spigot.InfoCommand.show	100
 method	spigot.ModernInboundBridge.handleReceive	150
-method	spigot.ModernOutboundBridge.handleSend	225
+method	spigot.ModernOutboundBridge.handleSend	200
 method	spigot.OutboundBridge.handleSend	375
 method	spigot.PerfCommand.perf	75
 method	spigot.ProfileCommand.lines	100

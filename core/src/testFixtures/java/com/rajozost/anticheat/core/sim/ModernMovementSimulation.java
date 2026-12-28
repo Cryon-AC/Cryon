@@ -131,6 +131,8 @@ public final class ModernMovementSimulation {
     /** With {@link #auraTurn}: Movement fix, the keys nearest to where the camera's would walk. */
     public boolean moveFix;
     private float auraOffset;
+    /** The server's own protocol, 0 for 1.8.8 behind ViaVersion: from 1.20.5 it tells a use in a byte of its own. */
+    public int server;
     /** With {@link #itemUse}: ViaVersion on the server gives the client sword blocks ({@code SwordBlocking} bits). */
     public int swordBlocks = SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM;
     /** Ticks that ended with an item in use, uses sent, and uses the flag byte stopped or started. */
@@ -348,6 +350,9 @@ public final class ModernMovementSimulation {
         // Head hitters: two blocks of room under a ceiling over one side (or all of it), where the jump delay matters.
         headHitters(arena, ceilingAll);
         long nanos = 1_000_000_000L;
+        if (server != 0) {
+            sink.serverVersion(nanos, server);
+        }
         sink.clientVersion(nanos, protocol);
         if (tickEnd) {
             sink.clientTickEnd(nanos);
@@ -491,8 +496,12 @@ public final class ModernMovementSimulation {
                     }
                     sinceKnockback = 0;
                 } else if (p[1] == KIND_FLAGS) {
-                    sprint = (p[2] & FLAG_SPRINT) != 0;
-                    handState((p[2] & FLAG_USE) != 0);
+                    if ((p[3] & FLAG_SPRINT) != 0) {
+                        sprint = (p[2] & FLAG_SPRINT) != 0;
+                    }
+                    if ((p[3] & FLAG_USE) != 0) {
+                        handState((p[2] & FLAG_USE) != 0);
+                    }
                 } else if (p[1] == KIND_EATEN) {
                     using = false;
                 } else if (p[1] == KIND_STACK) {
@@ -1309,9 +1318,15 @@ public final class ModernMovementSimulation {
         }
         int flags = (serverSprint ? FLAG_SPRINT : 0) | (serverUse != ConnectionEvents.USE_NONE ? FLAG_USE : 0);
         if (flags != serverFlags) {
+            int told = server == 0 ? FLAG_SPRINT | FLAG_USE : flags ^ serverFlags;
             serverFlags = flags;
-            sink.serverSelfFlags(t, flags);
-            deliver(t, KIND_FLAGS, flags, 0, 0);
+            if ((told & FLAG_SPRINT) != 0) {
+                sink.serverSelfFlags(t, server == 0 ? flags : flags & FLAG_SPRINT);
+            }
+            if (server != 0 && (told & FLAG_USE) != 0) {
+                sink.serverSelfUse(t, (flags & FLAG_USE) != 0 ? ConnectionEvents.USE_FLAG_USING : 0);
+            }
+            deliver(t, KIND_FLAGS, flags, told, 0);
         }
     }
 
