@@ -56,6 +56,8 @@ class CodeRulesTest {
     private static final Set<String> TABLES = new HashSet<>(Arrays.asList("CheckType", "Protocols", "BlockShapes",
             "RayShapes", "TraceRecords", "ConnectionEvents", "ConnectionEventsTee", "ContextListeners",
             "PlayerContext"));
+    /** The list of every check a client gets, in {@code core/check}: it names each family. */
+    private static final String CHECK_LIST = "CheckSet";
     private static final Pattern FAMILY = Pattern.compile("com\\.rajozost\\.anticheat\\.core\\.check\\.([a-z0-9]+)\\..*");
 
     @Test
@@ -119,7 +121,7 @@ class CodeRulesTest {
             for (ImportTree i : unit.getImports()) {
                 String used = i.getQualifiedIdentifier().toString();
                 Matcher family = FAMILY.matcher(used);
-                if (family.matches() && !full.contains(".core.check." + family.group(1) + ".")
+                if (family.matches() && !name.equals(CHECK_LIST) && !full.contains(".core.check." + family.group(1) + ".")
                         && full.startsWith("com.rajozost.anticheat.core.")) {
                     found.put("import\t" + brief(full) + " uses " + brief(used), 0);
                 }
