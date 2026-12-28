@@ -9,7 +9,7 @@ Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the op
 
 ## Where it is in the code
 
-- Which checks judge a 1.9+ client: `CheckRegistry.attachVia`. What a flag does: `Punisher.stops`, `Punisher.mayBan`.
+- Which checks judge a 1.9+ client: `CheckSet.via`. What a flag does: `Punisher.stops`, `Punisher.mayBan`.
 - Version: PacketEvents, or the proxy (`ClientVersions`, `vv:proxy_details`; violations wait until it is known:
   `LateViaCombat`, `LateVersion`). Protocol numbers and facts: `Protocols`.
 - Ticks without a flying packet: `SkippedTicks`, `IdleSkips`. Held keys on 1.21.2+: `ViaInputTap`, in front of

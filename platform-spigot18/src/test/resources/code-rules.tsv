@@ -127,8 +127,6 @@ method	replay.TraceReader.dispatch	375
 method	spigot.AntiCheatPlugin.onDisable	100
 method	spigot.AntiCheatPlugin.onEnable	175
 method	spigot.BanWaveCommand.banWave	100
-method	spigot.CheckRegistry.attach	150
-method	spigot.CheckRegistry.attachVia	125
 method	spigot.ClientBlockChanges.placed	125
 method	spigot.ConfigMigrations.run	100
 method	spigot.Diagnostics.onCommand	150
