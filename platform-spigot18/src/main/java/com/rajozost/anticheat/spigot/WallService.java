@@ -320,6 +320,7 @@ final class WallService implements Listener {
             if ((scaffold != null || nuker != null) && session.blockSync().hasClickTargets()) {
                 clickDrain.use(session, online, scaffold, nuker, now);
                 session.blockSync().drainClickTargets(worldStates, clickDrain, clickDrain);
+                clickDrain.use(null, null, null, null, 0L); // or a player who left stays in memory until the next click
             }
         }
         if (online != null && (online.getAllowFlight() || online.isFlying())) {

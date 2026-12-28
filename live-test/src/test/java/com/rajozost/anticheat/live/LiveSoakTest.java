@@ -159,6 +159,7 @@ class LiveSoakTest {
                 command("reload", "Reload complete");
                 Thread.sleep(5000);
             }
+            stillThere(crowd);
             report.append(RELOADS).append(" x /reload: ").append(crowd.gone().size()).append(" of ").append(size)
                     .append(" players thrown out\n");
         }

@@ -82,7 +82,11 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 // packet a listener read through a wrapper (every flying, entity move, transaction, ...) was encoded
                 // a second time on the network thread with the same bytes.
                 .reEncodeByDefault(false);
-        PacketEvents.getAPI().load();
+        if (engine.fullPlatform()) {
+            Reloads.load(getLogger());
+        } else {
+            PacketEvents.getAPI().load();
+        }
     }
 
     /** The plugin's name and data folder before it was named Cryon. */

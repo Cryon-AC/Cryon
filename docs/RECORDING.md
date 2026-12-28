@@ -16,12 +16,13 @@ and connections without anyone running `/cryon trace`. Off by default.
 ## Size
 
 About 4-8 MB per player and hour, measured by recording the test traces again (few players in view, 1-3 minutes each). Many
-moving players in view make it larger. The 2 GB default holds roughly 250-500 player hours.
+moving players in view make it larger: 24 MB in a crowd of 80 who all fight. The 2 GB default holds roughly 250-500
+player hours, or 80 in such a crowd.
 
 - `recording.max-disk-mb` (2048): the folder does not grow past it; the oldest files are deleted first.
 - `recording.max-age-days` (14): older files are deleted (0 = never).
 - Nothing is written while the disk has less than 1 GB free, or the open files alone fill the limit. Recording goes on by
-  itself when there is room.
+  itself when there is room. The free space is looked at whenever a file starts or ends and every 16 MB.
 
 ## Privacy
 

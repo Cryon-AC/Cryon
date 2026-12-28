@@ -6,7 +6,10 @@ import com.github.retrooper.packetevents.manager.protocol.ProtocolManager;
 import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.player.UserProfile;
+import com.github.retrooper.packetevents.util.reflection.ReflectionObject;
 import io.github.retrooper.packetevents.injector.SpigotChannelInjector;
+import io.github.retrooper.packetevents.injector.connection.ServerConnectionInitializer;
+import io.github.retrooper.packetevents.util.SpigotReflectionUtil;
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoopGroup;
 import io.netty.util.concurrent.EventExecutor;
@@ -21,6 +24,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /** A plugin instance that starts or ends while the server runs ({@code /reload}). Main thread. */
@@ -30,9 +34,41 @@ final class Reloads {
     }
 
     /**
+     * Loads PacketEvents. On a running server it puts its handlers on the connections there are, but first closes those to
+     * the address the server is bound to: with {@code server-ip} set that is every player. So it is told of none, and they
+     * get their handlers here.
+     */
+    static void load(Logger log) {
+        PacketEventsAPI<?> api = PacketEvents.getAPI();
+        SpigotChannelInjector injector = (SpigotChannelInjector) api.getInjector();
+        injector.networkManagers = Collections.emptyList();
+        api.load();
+        injector.networkManagers = null;
+        if (injector.injectedConnectionChannels.isEmpty()) {
+            return; // the server has not opened its port yet: PacketEvents starts with the first tick
+        }
+        List<Object> connections = SpigotReflectionUtil.getNetworkManagers();
+        synchronized (connections) {
+            for (Object connection : connections) {
+                Channel channel = new ReflectionObject(connection).readObject(0, Channel.class);
+                if (channel == null || !channel.isOpen()) {
+                    continue;
+                }
+                try {
+                    ServerConnectionInitializer.initChannel(channel, ConnectionState.PLAY);
+                } catch (RuntimeException e) {
+                    if (channel.isOpen()) {
+                        log.log(Level.SEVERE, "Could not follow a connection that was there before Cryon", e);
+                    } // else it closed meanwhile
+                }
+            }
+        }
+    }
+
+    /**
      * Starts PacketEvents. It looks up its user for every player who is online, and fails without one, which left the
-     * plugin off until the next restart. A player has none whose connection closed since {@code onLoad}, and PacketEvents
-     * closes them all itself where {@code server-ip} is set: such a player gets one for as long as the start takes.
+     * plugin off until the next restart. A player whose connection has closed, but who has not left yet, has none and gets
+     * one for as long as the start takes.
      */
     static void start(Collection<? extends Player> online, Logger log) {
         PacketEventsAPI<?> api = PacketEvents.getAPI();
