@@ -1,10 +1,9 @@
-package com.rajozost.anticheat.core.check.wall;
+package com.rajozost.anticheat.core.sight;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.ItemPick;
 import com.rajozost.anticheat.core.combat.AttackResult;
-import com.rajozost.anticheat.core.sight.WallGeometry;
 import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
@@ -87,7 +86,7 @@ public final class PlayerCovers {
     private PlayerContext visitPlayer;
     private int visitExclude;
     private double[] visitEye;
-    private EntityWallChecks.Occluders visitOccluders;
+    private Occluders visitOccluders;
     private long visitAcked;
     private long visitPicked;
     private boolean visitInside;
@@ -158,7 +157,7 @@ public final class PlayerCovers {
      * or -1 for a block.
      */
     public int hiddenBehind(PlayerContext player, int excludeId, double[] eye, double[][] targets,
-                            EntityWallChecks.Occluders occluders, boolean askEntityNearEye) {
+                            Occluders occluders, boolean askEntityNearEye) {
         // Everything between the eye and the target's candidates.
         double[] span = this.span;
         System.arraycopy(eye, 0, span, 0, 6);
@@ -258,7 +257,7 @@ public final class PlayerCovers {
      * Fills {@link #covers} with the box every candidate position of each other player shares, for players that may
      * stand between the eye and the target. False if the eye may be inside some player's box.
      */
-    private boolean collect(PlayerContext player, int excludeId, double[] eye, EntityWallChecks.Occluders occluders) {
+    private boolean collect(PlayerContext player, int excludeId, double[] eye, Occluders occluders) {
         covers.clear();
         visitPlayer = player;
         visitExclude = excludeId;

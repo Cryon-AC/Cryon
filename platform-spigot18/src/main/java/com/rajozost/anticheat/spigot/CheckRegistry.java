@@ -24,8 +24,8 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.rating.CheatRating;
+import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.bukkit.Bukkit;
@@ -123,7 +123,7 @@ final class CheckRegistry {
             }
 
             @Override
-            public EntityWallChecks.Occluders occluders() {
+            public Occluders occluders() {
                 return obstacles.view(session);
             }
 

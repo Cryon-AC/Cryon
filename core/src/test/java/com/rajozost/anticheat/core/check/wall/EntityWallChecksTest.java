@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwimPose;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,7 @@ class EntityWallChecksTest {
     private final Set<Integer> unreliable = new HashSet<>();
     private boolean mobNearEye;
     private final EntityWallChecks checks = new EntityWallChecks(() -> config, raised::add, new CameraWatch(),
-            new EntityWallChecks.Occluders() {
+            new Occluders() {
                 @Override
                 public boolean unreliable(int entityId) {
                     return unreliable.contains(entityId);

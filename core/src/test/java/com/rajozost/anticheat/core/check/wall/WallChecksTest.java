@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.sight.AttackBoxes;
 import com.rajozost.anticheat.core.sight.BlockView;
 import org.junit.jupiter.api.Test;
 

@@ -8,8 +8,8 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 import java.util.function.Supplier;
@@ -61,7 +61,7 @@ public final class LastHitChecks extends CheckFamily implements PlayerContext.De
     private int unsettled;
     private boolean dropped;
 
-    public LastHitChecks(Supplier<CheckConfig> config, ViolationSink sink, EntityWallChecks.Occluders occluders) {
+    public LastHitChecks(Supplier<CheckConfig> config, ViolationSink sink, Occluders occluders) {
         super(config, sink, CheckType.KILLAURA_L);
         proof = new LastHitProof(occluders);
     }

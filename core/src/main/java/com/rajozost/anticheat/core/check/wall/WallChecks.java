@@ -10,11 +10,15 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.sight.AttackBoxes;
+import com.rajozost.anticheat.core.sight.AttackLooks;
 import com.rajozost.anticheat.core.sight.BlockCache;
 import com.rajozost.anticheat.core.sight.BlockView;
 import com.rajozost.anticheat.core.sight.BlockWalls;
+import com.rajozost.anticheat.core.sight.Settling;
 import com.rajozost.anticheat.core.sight.WallGeometry;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.util.Stamps;
 import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.ArrayDeque;
@@ -72,11 +76,11 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
      * Attacks this close to a respawn, join or world change are not judged; captured attacks older than this are
      * dropped.
      */
-    public static final long GRACE_NANOS = 3_000_000_000L;
+    public static final long GRACE_NANOS = Settling.GRACE_NANOS;
     /** Captured attacks are judged no earlier than this after they arrived. */
-    public static final long SETTLE_NANOS = 100_000_000L;
+    public static final long SETTLE_NANOS = Settling.SETTLE_NANOS;
     /** "No such event yet" for {@link #drain}'s {@code newWorldNanos}. */
-    public static final long NEVER = Long.MIN_VALUE;
+    public static final long NEVER = Stamps.NEVER;
     private static final int MAX_QUEUED = 64;
 
     private final CameraWatch camera;

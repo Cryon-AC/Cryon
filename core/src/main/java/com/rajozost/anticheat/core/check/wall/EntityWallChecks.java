@@ -14,6 +14,10 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.sight.AttackBoxes;
+import com.rajozost.anticheat.core.sight.AttackLooks;
+import com.rajozost.anticheat.core.sight.Occluders;
+import com.rajozost.anticheat.core.sight.PlayerCovers;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -96,31 +100,6 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             this.maySwim = a.maySwim;
             this.acked = a.ackedSequenceAtArrival;
         }
-    }
-
-    /** What only the server knows about the players and entities around the attacker. Thread-safe. */
-    public interface Occluders {
-        /** Every player counts, no other entities: for replays, which carry no deaths or mobs. */
-        Occluders PACKETS_ONLY = new Occluders() {
-            @Override
-            public boolean unreliable(int entityId) {
-                return false;
-            }
-
-            @Override
-            public boolean otherEntityNearEye() {
-                return false;
-            }
-        };
-
-        /**
-         * True if the client may not ray-trace this player as a full player box right now: dead or dying, in spectator
-         * mode, sleeping, or one of those changed in the last few seconds.
-         */
-        boolean unreliable(int entityId);
-
-        /** True unless the server recently saw no non-player entity whose box could hold the attacker's eye. */
-        boolean otherEntityNearEye();
     }
 
     private final CameraWatch camera;

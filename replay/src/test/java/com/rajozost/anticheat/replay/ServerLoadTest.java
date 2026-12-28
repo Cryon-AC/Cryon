@@ -16,9 +16,9 @@ import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 
+import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -538,8 +538,8 @@ class ServerLoadTest {
             }
 
             @Override
-            public EntityWallChecks.Occluders occluders() {
-                return EntityWallChecks.Occluders.PACKETS_ONLY;
+            public Occluders occluders() {
+                return Occluders.PACKETS_ONLY;
             }
 
             @Override

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.sight.AttackLooks;
 import com.rajozost.anticheat.core.sight.BlockView;
 import com.rajozost.anticheat.core.sight.BlockWalls;
 import com.rajozost.anticheat.core.sight.WallGeometry;

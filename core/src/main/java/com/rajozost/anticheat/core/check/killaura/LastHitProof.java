@@ -1,12 +1,12 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.wall.AttackBoxes;
-import com.rajozost.anticheat.core.check.wall.AttackLooks;
-import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
-import com.rajozost.anticheat.core.check.wall.PlayerCovers;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.sight.AttackBoxes;
+import com.rajozost.anticheat.core.sight.AttackLooks;
+import com.rajozost.anticheat.core.sight.Occluders;
+import com.rajozost.anticheat.core.sight.PlayerCovers;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
 
@@ -16,7 +16,7 @@ import com.rajozost.anticheat.geometry.Aabb;
  */
 final class LastHitProof {
 
-    private final EntityWallChecks.Occluders occluders;
+    private final Occluders occluders;
     private final PlayerCovers covers = new PlayerCovers();
     private final AttackLooks looks = new AttackLooks();
     private final Aabb box = new Aabb();
@@ -25,7 +25,7 @@ final class LastHitProof {
     private final double[] cover = new double[6];
     private int coveredBy;
 
-    LastHitProof(EntityWallChecks.Occluders occluders) {
+    LastHitProof(Occluders occluders) {
         this.occluders = occluders;
     }
 

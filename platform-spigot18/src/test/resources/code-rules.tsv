@@ -34,15 +34,6 @@ import	core.check.autoblock.AutoBlockChecks uses core.check.noslow.ServerEnds	0
 import	core.check.badpackets.SwordBlockRule uses core.check.noslow.SureUse	0
 import	core.check.fastbow.FastBowChecks uses core.check.autopot.AutoPotChecks	0
 import	core.check.interact.InteractChecks uses core.check.scaffold.ClickedBlocks	0
-import	core.check.interact.InteractChecks uses core.check.wall.AttackBoxes	0
-import	core.check.interact.InteractChecks uses core.check.wall.EntityWallChecks	0
-import	core.check.interact.InteractChecks uses core.check.wall.PlayerCovers	0
-import	core.check.interact.InteractChecks uses core.check.wall.WallChecks	0
-import	core.check.killaura.LastHitChecks uses core.check.wall.EntityWallChecks	0
-import	core.check.killaura.LastHitProof uses core.check.wall.AttackBoxes	0
-import	core.check.killaura.LastHitProof uses core.check.wall.AttackLooks	0
-import	core.check.killaura.LastHitProof uses core.check.wall.EntityWallChecks	0
-import	core.check.killaura.LastHitProof uses core.check.wall.PlayerCovers	0
 import	core.check.killaura.UseCheck uses core.check.noslow.SureUse	0
 import	core.check.knockbackdisplace.KnockbackDisplaceChecks uses core.check.killaura.MouseStep	0
 import	core.check.noslow.SureUse uses core.check.autoblock.AutoBlockChecks	0

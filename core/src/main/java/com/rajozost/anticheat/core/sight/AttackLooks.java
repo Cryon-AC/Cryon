@@ -1,7 +1,6 @@
-package com.rajozost.anticheat.core.check.wall;
+package com.rajozost.anticheat.core.sight;
 
 import com.rajozost.anticheat.core.combat.AttackResult;
-import com.rajozost.anticheat.core.sight.WallGeometry;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 
@@ -49,7 +48,7 @@ public final class AttackLooks {
     }
 
     /** The directions of the last {@link #fill}, to keep. */
-    double[][] copy() {
+    public double[][] copy() {
         double[][] out = new double[count][];
         for (int i = 0; i < count; i++) {
             out[i] = dirs[i].clone();
@@ -62,7 +61,7 @@ public final class AttackLooks {
      * of other accurate sines. Along a ray an angular error moves the point by at most the angle times the distance to
      * the {@code targets}, which growing the eye box covers.
      */
-    static double[] beamEye(double[] eye, double[][] targets, double[] out) {
+    public static double[] beamEye(double[] eye, double[][] targets, double[] out) {
         double far = 0.0D;
         for (double[] t : targets) {
             far = Math.max(far, WallGeometry.maxDistance(eye, t));
