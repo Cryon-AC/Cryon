@@ -81,6 +81,8 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private int firstCrystal = -1;
     /** The attack key met a block in it (C07 START). */
     private boolean digStarted;
+    /** It had a C08. */
+    private boolean rightClick;
 
     /** For a client whose camera is never moved (replays: traces do not record camera packets). */
     public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -141,6 +143,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     @Override
     public void onItemUse(PlayerContext player, int kind) {
         uses.onUse(player, kind);
+        rightClick = true;
     }
 
     @Override
@@ -161,6 +164,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
         uses.onPlace();
+        rightClick = true;
     }
 
     @Override
@@ -207,12 +211,13 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         firstPlayer = -1;
         firstCrystal = -1;
         digStarted = false;
+        rightClick = false;
     }
 
     private void aim(AimTick t, boolean oneTick) {
         rotation.onTick(t);
         yawStep.onTick(t);
-        trigger.onTick(t, oneTick, digStarted, mobAttacks);
+        trigger.onTick(t, oneTick, digStarted, rightClick, mobAttacks);
         multiTarget.onTick(t);
         share.onTick(t, rotation.step());
         silent.onTick(t);
