@@ -149,8 +149,8 @@ final class TickQueue {
         for (int i = 0; i < MAX_QUEUED; i++) {
             traits[i] = new OwnTraits();
         }
-        own = traits;
         resetMotion = new double[3 * MAX_QUEUED];
+        own = traits;
     }
 
     /** Under the lock: no room but the place of the tick being judged, which is still read. */

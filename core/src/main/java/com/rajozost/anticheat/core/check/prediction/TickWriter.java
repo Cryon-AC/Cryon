@@ -245,27 +245,7 @@ final class TickWriter {
                 putBack(i, back);
             }
             if (teleported) {
-                // The client answered a teleport before this tick: it moved from there.
-                ring.resetX[i] = player.teleportAnswerX();
-                ring.resetY[i] = player.teleportAnswerY();
-                ring.resetZ[i] = player.teleportAnswerZ();
-                // Omitted after the answer, a position is within 0.03 of the last one reported in a tick (SelfState);
-                // so is every idle tick's before one with a position.
-                boolean omitted = !self.positionExact();
-                ring.resetSlackX[i] = omitted ? self.baseX() : reportedX;
-                ring.resetSlackY[i] = omitted ? self.baseY() : reportedY;
-                ring.resetSlackZ[i] = omitted ? self.baseZ() : reportedZ;
-                ring.keeps[i] = player.teleportAnswerKeeps();
-                if (ring.resetMotion != null) {
-                    TeleportMotions set = player.teleportMotions();
-                    ring.resetMotion[3 * i] = set.x();
-                    ring.resetMotion[3 * i + 1] = set.y();
-                    ring.resetMotion[3 * i + 2] = set.z();
-                }
-                ring.handled[i] = player.teleportAnswerMotions() - unseen;
-                ring.clearedX[i] = player.teleportClearedX() - unseen;
-                ring.clearedY[i] = player.teleportClearedY() - unseen;
-                ring.clearedZ[i] = player.teleportClearedZ() - unseen;
+                answered(player, i, unseen);
             }
             ring.x[i] = self.x();
             ring.y[i] = self.y();
@@ -282,5 +262,30 @@ final class TickWriter {
             ring.boats.write(i, player.boats(), self.x(), self.y(), self.z());
             ring.written++;
         }
+    }
+
+    /** The client answered a teleport before this tick: it moved from there. */
+    private void answered(PlayerContext player, int i, long unseen) {
+        SelfState self = player.self();
+        ring.resetX[i] = player.teleportAnswerX();
+        ring.resetY[i] = player.teleportAnswerY();
+        ring.resetZ[i] = player.teleportAnswerZ();
+        // Omitted after the answer, a position is within 0.03 of the last one reported in a tick (SelfState);
+        // so is every idle tick's before one with a position.
+        boolean omitted = !self.positionExact();
+        ring.resetSlackX[i] = omitted ? self.baseX() : reportedX;
+        ring.resetSlackY[i] = omitted ? self.baseY() : reportedY;
+        ring.resetSlackZ[i] = omitted ? self.baseZ() : reportedZ;
+        ring.keeps[i] = player.teleportAnswerKeeps();
+        if (ring.resetMotion != null) {
+            TeleportMotions set = player.teleportMotions();
+            ring.resetMotion[3 * i] = set.x();
+            ring.resetMotion[3 * i + 1] = set.y();
+            ring.resetMotion[3 * i + 2] = set.z();
+        }
+        ring.handled[i] = player.teleportAnswerMotions() - unseen;
+        ring.clearedX[i] = player.teleportClearedX() - unseen;
+        ring.clearedY[i] = player.teleportClearedY() - unseen;
+        ring.clearedZ[i] = player.teleportClearedZ() - unseen;
     }
 }

@@ -172,7 +172,8 @@ final class ModernEncoder implements InvocationHandler {
         if (diggingPending) {
             dig(System.nanoTime(), digAction, 0, 0, 0);
         }
-        wire.session.flushUse();
+        wire.session.held.flushUse();
+        wire.session.held.flushAnswer();
     }
 
     private void encode(String name, long t, Object[] a) {

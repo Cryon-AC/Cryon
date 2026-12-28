@@ -278,7 +278,7 @@ class ModernBridgeFuzzTest {
 
     /**
      * A position-and-look packet is held until the client's next packet tells whether it was a use's
-     * ({@code Session.offerUse}), so what the server wrote in between is reported first.
+     * ({@code HeldPackets.offerUse}), so what the server wrote in between is reported first.
      */
     private static List<String> held(List<String> events) {
         List<String> out = new ArrayList<>(events.size());

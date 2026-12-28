@@ -92,11 +92,7 @@ final class TickReader {
         long acked = ring.acked[i];
         world.clientHaste(ring.haste[i] - 1);
         world.at(acked, ring.nanos[i]);
-        if ((flags & TickQueue.LET_GO) != 0 && world.table() != null && world.riptide()) {
-            spinEnd = ring.read + SPIN_TICKS;
-        }
-        t.unknown = (flags & TickQueue.UNKNOWN) != 0 || world.flying() || ring.read < spinEnd
-                || (flags & TickQueue.GLIDES) != 0 && world.glider();
+        t.unknown = (flags & TickQueue.UNKNOWN) != 0 || world.flying() || glidesOrSpins(flags, world);
         t.pending = (flags & TickQueue.TELEPORT_PENDING) != 0;
         if ((flags & TickQueue.FORGET) != 0) {
             state.predictor.forget();
@@ -118,11 +114,6 @@ final class TickReader {
         t.resetX = ring.resetX[i];
         t.resetY = ring.resetY[i];
         t.resetZ = ring.resetZ[i];
-        if (ring.resetMotion != null) {
-            t.resetMotionX = ring.resetMotion[3 * i];
-            t.resetMotionY = ring.resetMotion[3 * i + 1];
-            t.resetMotionZ = ring.resetMotion[3 * i + 2];
-        }
         t.back = (flags & TickQueue.PUT_BACK) != 0
                 && ((flags & TickQueue.PUT_BACK_CLICKED) == 0 || heldBy(world, i, flags));
         t.backLikely = (flags & TickQueue.PUT_BACK_LIKELY) != 0;
@@ -177,7 +168,7 @@ final class TickReader {
         t.flySpeed = ring.flySpeed[i];
         t.flyToggle = ring.flyToggle[i];
         state.mayFly = ClientFlight.mayFly(t.fly);
-        t.own = ring.own == null ? OwnTraits.PLAIN : leather(ring.own[i], world.leatherBoots(), acked);
+        modern(t, world, i, acked);
         boots(t, world.depthStrider(), acked);
         boolean answer = setback.answers(t);
         ring.boats.load(i);
@@ -189,6 +180,26 @@ final class TickReader {
             velocities.clear(i, answer);
         }
         velocities.offer(t, acked, ring.later[i]);
+    }
+
+    /** On a modern server: moves the engine does not play. */
+    private boolean glidesOrSpins(int flags, PredictionWorld world) {
+        if ((flags & TickQueue.LET_GO) != 0 && world.table() != null && world.riptide()) {
+            spinEnd = ring.read + SPIN_TICKS;
+        }
+        return ring.read < spinEnd || (flags & TickQueue.GLIDES) != 0 && world.glider();
+    }
+
+    /** What only a modern server gives its client: a motion with a teleport, attributes, effects, boots. */
+    private void modern(ClientTick t, PredictionWorld world, int i, long acked) {
+        if (ring.own == null) {
+            t.own = OwnTraits.PLAIN;
+            return;
+        }
+        t.resetMotionX = ring.resetMotion[3 * i];
+        t.resetMotionY = ring.resetMotion[3 * i + 1];
+        t.resetMotionZ = ring.resetMotion[3 * i + 2];
+        t.own = leather(ring.own[i], world.leatherBoots(), acked);
     }
 
     /**
