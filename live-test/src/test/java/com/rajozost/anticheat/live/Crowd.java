@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.live;
 
+import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.live.script.Duelist;
 
 import java.util.ArrayList;
@@ -59,7 +60,9 @@ final class Crowd implements AutoCloseable {
     private Bot join(int i) throws Exception {
         Duelist script = new Duelist(prefix + (i ^ 1));
         script.blockChance = 0.3D;
-        script.jumpResetChance = 0.5D;
+        script.jumpResetChance = 0.2D;
+        // A player's hand: the plain Aim turns by a fixed share of the angle left, as a smoothing aim does (AimH).
+        script.skill = HumanHand.CORPUS[i % HumanHand.CORPUS.length];
         Bot b = new Bot(prefix + i, 0xBEEF + i, script);
         for (int k = 0; k < size; k++) {
             b.knowPlayer(prefix + k);

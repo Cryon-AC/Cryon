@@ -127,13 +127,14 @@ class LiveSoakTest {
     private void churn() throws Exception {
         record(true);
         try (Crowd crowd = new Crowd(server, "Churn", size).fight()) {
-            command("liveticks reset", "LIVETICKS");
+            startWindow();
             int batch = Math.max(2, size / 10);
             int logins = 0;
             for (long end = System.nanoTime() + seconds * 1_000_000_000L; System.nanoTime() < end; logins += batch) {
                 crowd.rejoin(batch);
             }
-            report.append(logins).append(" logins; ").append(ticks()).append('\n');
+            report.append(logins).append(" logins; ");
+            endWindow();
             stillThere(crowd);
         }
         record(false);
@@ -220,15 +221,34 @@ class LiveSoakTest {
     // ---- measuring -------------------------------------------------------------------------------------------------
 
     private void measure(Crowd crowd, int seconds) throws Exception {
-        command("liveticks reset", "LIVETICKS");
-        server.command("ac perf reset");
+        startWindow();
         int hits = crowd.hits();
         long disk = folderBytes();
         Map<String, Long> t0 = ServerCpu.threads(server.pid());
+        long[] m0 = ServerCpu.machine();
         long n0 = System.nanoTime();
         Thread.sleep(seconds * 1000L);
         Map<String, Long> t1 = ServerCpu.threads(server.pid());
+        long[] m1 = ServerCpu.machine();
         double wall = (System.nanoTime() - n0) / 1e9D;
+        endWindow();
+        report.append("CPU, ms per second:");
+        for (Map.Entry<String, Long> e : t1.entrySet()) {
+            report.append(String.format(Locale.ROOT, " %s %.0f,", e.getKey(),
+                    (e.getValue() - t0.getOrDefault(e.getKey(), 0L)) * 1000.0D / ServerCpu.CLOCK_TICKS / wall));
+        }
+        report.append(String.format(Locale.ROOT, "%nMachine idle %.0f %%; %d hits; recordings %+.2f MB; RSS %d MB%n",
+                100.0D * (m1[1] - m0[1]) / Math.max(1L, m1[0] - m0[0]), crowd.hits() - hits,
+                (folderBytes() - disk) / 1048576.0D, ServerCpu.rssMb(server.pid())));
+    }
+
+    /** Starts what {@link #endWindow} reports: the ticks, and the plugin's share of them. */
+    private void startWindow() throws Exception {
+        command("liveticks reset", "LIVETICKS");
+        server.command("ac perf reset");
+    }
+
+    private void endWindow() throws Exception {
         report.append(ticks()).append('\n');
         int from = server.lines();
         server.command("ac perf");
@@ -239,13 +259,6 @@ class LiveSoakTest {
                 report.append(plain).append('\n');
             }
         }
-        report.append("CPU, ms per second:");
-        for (Map.Entry<String, Long> e : t1.entrySet()) {
-            report.append(String.format(Locale.ROOT, " %s %.0f,", e.getKey(),
-                    (e.getValue() - t0.getOrDefault(e.getKey(), 0L)) * 1000.0D / ServerCpu.CLOCK_TICKS / wall));
-        }
-        report.append(String.format(Locale.ROOT, "%n%d hits; recordings %+.2f MB; RSS %d MB%n", crowd.hits() - hits,
-                (folderBytes() - disk) / 1048576.0D, ServerCpu.rssMb(server.pid())));
     }
 
     /** A player the server threw out, or who lost the connection, while the phase ran. */
@@ -257,8 +270,8 @@ class LiveSoakTest {
 
     private String ticks() throws Exception {
         String[] f = command("liveticks", "LIVETICKS").replaceFirst(".*LIVETICKS ", "").split(" ");
-        return String.format("%s ticks, %s TPS, ms per tick: mean %s, median %s, p99 %s, max %s; %s over 50 ms", f[0], f[1],
-                f[2], f[3], f[4], f[5], f[6]);
+        return String.format("%s ticks, %s TPS, ms per tick: mean %s, median %s, p99 %s, max %s at %s; %s over 50 ms",
+                f[0], f[1], f[2], f[3], f[4], f[5], f[7], f[6]);
     }
 
     /** The players {@code /cryon net} lists: those the plugin has a session for. */

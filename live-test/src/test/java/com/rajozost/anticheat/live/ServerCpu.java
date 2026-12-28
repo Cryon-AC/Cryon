@@ -79,4 +79,18 @@ final class ServerCpu {
         }
         return -1L;
     }
+
+    /** The whole machine's clock ticks since it started: {all, idle}. With little idle the bots are what is measured. */
+    static long[] machine() {
+        try {
+            String[] f = Files.readAllLines(Paths.get("/proc/stat")).get(0).trim().split("\\s+");
+            long all = 0L;
+            for (int i = 1; i < Math.min(f.length, 9); i++) {
+                all += Long.parseLong(f[i]);
+            }
+            return new long[] {all, Long.parseLong(f[4]) + Long.parseLong(f[5])};
+        } catch (IOException | RuntimeException e) {
+            return new long[2];
+        }
+    }
 }

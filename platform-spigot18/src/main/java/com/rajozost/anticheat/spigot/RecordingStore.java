@@ -19,6 +19,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 /**
  * The files of the constant recording, {@code <time>_<pseudonym>.actrace.gz}: the network threads hand over filled
@@ -35,9 +36,12 @@ final class RecordingStore {
     private static final int MAX_WAITING = 256;
     /** The server's own files need room too: nothing is written while the disk has less than this left. */
     private static final long MIN_FREE_BYTES = 1L << 30;
+    /** How much is written between two looks at the free disk space. */
+    static final long LOOK_BYTES = 16L << 20;
 
     private final File dir;
     private final Consumer<String> warn;
+    private final LongSupplier freeBytes;
     private final ThreadPoolExecutor worker;
     private final ArrayBlockingQueue<byte[]> spare = new ArrayBlockingQueue<>(64);
     private final AtomicInteger waiting = new AtomicInteger();
@@ -53,6 +57,7 @@ final class RecordingStore {
     /** Finished files, oldest first. */
     private final ArrayDeque<Finished> finished = new ArrayDeque<>();
     private boolean scanned;
+    private long sinceLook;
     private boolean warned;
 
     private static final class Finished {
@@ -68,7 +73,13 @@ final class RecordingStore {
     }
 
     RecordingStore(File dir, Consumer<String> warn) {
+        this(dir, warn, dir::getUsableSpace);
+    }
+
+    /** {@code freeBytes}: what the disk has left, 0 when the system does not say. */
+    RecordingStore(File dir, Consumer<String> warn, LongSupplier freeBytes) {
         this.dir = dir;
+        this.freeBytes = freeBytes;
         this.warn = warn;
         // Unbounded, but it never holds more than MAX_WAITING chunks and the ends of the open files.
         this.worker = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
@@ -148,8 +159,8 @@ final class RecordingStore {
     }
 
     /**
-     * Deletes the oldest finished files while there are too many bytes or they are too old. The first call finds the files
-     * of earlier runs.
+     * Deletes the oldest finished files while there is no room for one more chunk or they are too old. The first call finds
+     * the files of earlier runs.
      */
     private void trim() {
         if (!scanned) {
@@ -157,7 +168,7 @@ final class RecordingStore {
         }
         long oldest = maxAgeMillis <= 0L ? Long.MIN_VALUE : System.currentTimeMillis() - maxAgeMillis;
         boolean stuck = false;
-        while (!stuck && !finished.isEmpty() && (bytes > maxBytes || finished.peekFirst().ended < oldest)) {
+        while (!stuck && !finished.isEmpty() && (noRoom() || finished.peekFirst().ended < oldest)) {
             Finished f = finished.peekFirst();
             try {
                 Files.deleteIfExists(f.file.toPath());
@@ -170,13 +181,18 @@ final class RecordingStore {
             }
         }
         count = finished.size();
-        // 0: the system does not say.
-        long free = dir.getUsableSpace();
+        sinceLook = 0L;
+        long free = freeBytes.getAsLong();
         boolean low = free > 0L && free < MIN_FREE_BYTES;
         if (low) {
             warn("less than 1 GB free on the disk; recording pauses until there is more");
         }
-        full = low || bytes > maxBytes;
+        full = low || noRoom();
+    }
+
+    /** Another chunk (one that does not compress grows by a few bytes) could pass the limit. */
+    private boolean noRoom() {
+        return bytes > maxBytes - CHUNK - 64L;
     }
 
     /** One line until something has been written again. */
@@ -225,6 +241,8 @@ final class RecordingStore {
 
         private void append(byte[] chunk, int length) {
             try {
+                // Chunks that waited while the room ran out: the file ends before the first of them.
+                failed |= full;
                 if (failed) {
                     return;
                 }
@@ -237,7 +255,8 @@ final class RecordingStore {
                 size += n;
                 bytes += n;
                 warned = false;
-                if (bytes > maxBytes) {
+                sinceLook += n;
+                if (noRoom() || sinceLook >= LOOK_BYTES) {
                     trim();
                 }
             } catch (IOException e) {
