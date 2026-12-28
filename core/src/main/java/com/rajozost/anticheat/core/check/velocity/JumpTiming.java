@@ -1,0 +1,179 @@
+package com.rajozost.anticheat.core.check.velocity;
+
+import com.rajozost.anticheat.core.util.Chance;
+
+/**
+ * VelocityI's evidence: in how many of the last {@link #WINDOW} knockback ticks the player jumped, against the ticks
+ * right beside them. A hand can only anticipate the hit, and misses the tick about as often as it finds it; a module
+ * adds a spike in exactly that tick. Fixed arrays, no allocation.
+ * <ul>
+ * <li>By positions (every client up to 1.21.1): exact jumps from standing, against the tick before the knockback. A
+ * press that comes late finds the player in the air and is not seen.</li>
+ * <li>By keys (1.21.2+, {@code KeyInput}): presses of the jump key, against the tick before and the tick after. The
+ * tick after comes too soon for a reaction as well, so a press there is anticipation that came late.</li>
+ * </ul>
+ */
+final class JumpTiming {
+
+    /** Placed knockbacks kept. */
+    static final int WINDOW = 100;
+    /** Knockback ticks, and ticks beside them, that a judgement needs. */
+    static final int MIN_TICKS = 20;
+    static final int MIN_BESIDE = 10;
+    /**
+     * By positions: how much more often a human may jump in the knockback tick than in the tick before. A very good
+     * jump-resetter (60 % in the tick, 20 % one tick early, 20 % late: {@code JumpTimingTest}) has 3.75; 4 is the
+     * smallest whole step above it.
+     */
+    static final double PEAK = 4.0D;
+    /**
+     * By keys, where late presses count too: a hand that always aims at the middle of the tick and errs by 25 ms (one
+     * standard deviation) has 3.0. Tapping along to a steady beat is about that good; a hit that comes a tick sooner or
+     * later than the last one makes it 35 ms at best ({@code JumpKeyTimingTest}).
+     */
+    static final double KEYED_PEAK = 3.0D;
+    private static final byte UNKNOWN = -1;
+
+    private boolean keyed;
+    /**
+     * Each {@link #UNKNOWN}, 0 (could have jumped, did not) or 1 (jumped): this tick if it is a knockback's, and this
+     * tick and the last one as the tick beside a knockback.
+     */
+    private byte now = UNKNOWN;
+    private byte beside = UNKNOWN;
+    private byte besideBefore = UNKNOWN;
+    /** The knockback whose next tick is still to come, or -1. */
+    private int open = -1;
+    private final byte[] before = new byte[WINDOW];
+    private final byte[] tick = new byte[WINDOW];
+    private final byte[] after = new byte[WINDOW];
+    private int count;
+    private int next;
+    private int ticks;
+    private int jumps;
+    private int besides;
+    private int besideJumps;
+
+    /** A client tick by positions: {@link #UNKNOWN} unless it stood on the ground for the two moves before it. */
+    void onTick(boolean judged, boolean jumped) {
+        advance();
+        now = judged ? (byte) (jumped ? 1 : 0) : UNKNOWN;
+        beside = now;
+    }
+
+    /**
+     * A client tick by keys.
+     *
+     * @param judged     the tick is usable and the jump key was up in the last one
+     * @param grounded   on the ground before the tick
+     * @param landed     on the ground after it
+     * @param jumped     the jump key went down in it, or it jumped without the key
+     */
+    void onKeyedTick(boolean judged, boolean grounded, boolean landed, boolean jumped) {
+        if (!keyed) {
+            clear();
+            keyed = true;
+        }
+        advance();
+        byte seen = (byte) (jumped ? 1 : 0);
+        now = judged && grounded ? seen : UNKNOWN;
+        beside = judged && (grounded || landed) ? seen : UNKNOWN;
+        if (open >= 0) {
+            if (judged) {
+                after[open] = seen;
+                besides++;
+                besideJumps += seen;
+            }
+            open = -1;
+        }
+    }
+
+    private void advance() {
+        besideBefore = beside;
+    }
+
+    /** The knockback came in this tick, certainly. True if it can be judged. */
+    boolean onKnockback() {
+        if (now < 0 && besideBefore < 0) {
+            return false;
+        }
+        if (count == WINDOW) {
+            forget();
+        } else {
+            count++;
+        }
+        before[next] = besideBefore;
+        tick[next] = now;
+        after[next] = UNKNOWN;
+        if (keyed && now == 0) {
+            open = next;
+        }
+        next = (next + 1) % WINDOW;
+        if (now >= 0) {
+            ticks++;
+            jumps += now;
+        }
+        if (besideBefore >= 0) {
+            besides++;
+            besideJumps += besideBefore;
+        }
+        return now >= 0 && ticks >= MIN_TICKS && besides >= MIN_BESIDE;
+    }
+
+    /** The oldest knockback leaves the window. */
+    private void forget() {
+        if (tick[next] >= 0) {
+            ticks--;
+            jumps -= tick[next];
+        }
+        if (before[next] >= 0) {
+            besides--;
+            besideJumps -= before[next];
+        }
+        if (after[next] >= 0) {
+            besides--;
+            besideJumps -= after[next];
+        }
+    }
+
+    private void clear() {
+        count = 0;
+        next = 0;
+        ticks = 0;
+        jumps = 0;
+        besides = 0;
+        besideJumps = 0;
+        open = -1;
+        now = UNKNOWN;
+        beside = UNKNOWN;
+    }
+
+    /** Jumped in this knockback tick. */
+    boolean jumpedNow() {
+        return now == 1;
+    }
+
+    /** The chance (log10) that anticipation explains this many jumps in the knockback ticks. */
+    double log10Chance() {
+        return Chance.log10Binomial(ticks, jumps, allowance(besideJumps, besides, keyed ? KEYED_PEAK : PEAK));
+    }
+
+    /**
+     * The highest jump rate a human's anticipation allows in the knockback tick: the rate beside it (with one jump and
+     * one miss added, so that a short count of either is not certainty), raised by two standard errors, times
+     * {@code peak}.
+     */
+    static double allowance(int jumps, int ticks, double peak) {
+        double p = (jumps + 1.0D) / (ticks + 2.0D);
+        return Math.min(1.0D, peak * (p + 2.0D * Math.sqrt(p * (1.0D - p) / (ticks + 2.0D))));
+    }
+
+    /** For the alert (allocates). */
+    String detail(double log) {
+        return String.format(keyed
+                ? "pressed jump in the knockback tick %d of %d times on the ground, in the ticks right before and after "
+                        + "%d of %d (1 in 10^%.1f for anticipation)"
+                : "jumped in the knockback tick %d of %d times on the ground, in the tick before %d of %d "
+                        + "(1 in 10^%.1f for anticipation)", jumps, ticks, besideJumps, besides, -log);
+    }
+}
