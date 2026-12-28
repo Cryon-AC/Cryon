@@ -24,17 +24,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Fights with end crystals, respawn anchors and totems as packets through the modern bridges ({@link ModernEncoder}),
+ * Fights with end crystals, respawn anchors, totems and maces as packets through the modern bridges ({@link ModernEncoder}),
  * with what a server does to such a fight ({@link PvpEvents}): the player changes world in the middle of it, crystals
  * leave its sight and come back, and it places with the off hand. A legit player is never flagged for them, and a stream
  * with lost, repeated and swapped events throws nothing and does not grow the session. {@code docs/FUZZ.md}.
  */
 class PvpBridgeFuzzTest {
 
-    /** Connections for each of the three fights; {@code -Dpvp.fuzz.seeds=<n>} for a sweep. */
+    /** Connections for each of the four fights; {@code -Dpvp.fuzz.seeds=<n>} for a sweep. */
     private static final int SEEDS = Integer.getInteger("pvp.fuzz.seeds", 12);
     private static final int TICKS = 6_000;
-    /** Hits and places after a sight, anchors and totems the checks judged in legit fights. */
+    /** Hits and places after a sight, anchors, totems and weapon swaps the checks judged in legit fights. */
     private final long[] judged = new long[5];
     private boolean module;
     private static final int[] CLIENTS = {754, Protocols.V1_18_2, Protocols.V1_20_5, Protocols.V1_21,

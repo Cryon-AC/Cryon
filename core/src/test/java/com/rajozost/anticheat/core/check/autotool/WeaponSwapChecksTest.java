@@ -154,12 +154,12 @@ class WeaponSwapChecksTest {
             c.weapon = 8 - (int) (c.seed % 3);
             c.sword = 3;
         }));
-        // To the slot beside it: only if every hit is with the weapon.
+        // To the slot beside it, every hit with the weapon.
         assertTrue(macro(16, 1, c -> {
             c.swordHits = 0D;
             c.ticks = 9000;
         }) >= 15);
-        // 2 ticks: once the sword has hit in between.
+        // 2 ticks, the sword hitting in between.
         assertTrue(macro(16, 2, c -> {
             c.swordHits = 0.6D;
             c.ticks = 18_000;

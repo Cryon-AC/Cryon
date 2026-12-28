@@ -161,10 +161,10 @@ An operator uses `/tick rate`, `freeze` and `step` all along on a third of the l
 The client's position-and-look packets are compared by their order among the client's packets only: one is held until the
 client's next packet tells whether it was a use's, past what the server writes meanwhile.
 
-## Fights with crystals, anchors and totems (`PvpBridgeFuzzTest`)
+## Fights with crystals, anchors, totems and maces (`PvpBridgeFuzzTest`)
 
-The three simulated fights of `CrystalAuraA`, `AnchorAuraA` and `AutoTotemA` as packets through the bridges, 1.16.5 to 26.4
-clients on a 1.21.11 server, hands at 7-14 clicks a second, with what `PvpEvents` adds: a respawn and teleport in the
+The simulated fights of `CrystalAuraA`, `AnchorAuraA`, `AutoTotemA` and `AutoToolC` as packets through the bridges, 1.16.5 to
+26.4 clients on a 1.21.11 server, hands at 7-14 clicks a second, with what `PvpEvents` adds: a respawn and teleport in the
 middle of the fight (the crystals gone, or sent again), crystals that leave the player's sight and come back, and crystals
 placed with the off hand. 12 seeds for each fight in `:platform-spigot18:test`; `-Dpvp.fuzz.seeds=1000` for a sweep.
 

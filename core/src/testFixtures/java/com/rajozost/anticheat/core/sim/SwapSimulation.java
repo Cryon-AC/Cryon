@@ -31,7 +31,7 @@ public final class SwapSimulation {
         public int sword;
         public int weapon = 1;
         public int first = -1;
-        /** Time between two attacks with the weapon, ms: at least, and at random up to as much more. */
+        /** Time between two attacks with the weapon, ms: at least, and on average half as much more. */
         public double pause = 350D;
         /** Share of attacks before which the sword hits once as well. */
         public double swordHits = 0.4D;
@@ -219,7 +219,7 @@ public final class SwapSimulation {
                 macroHit = true;
             });
         }
-        hand(click + cfg.pause * (1D + r.nextDouble()), this::attack);
+        hand(click + cfg.pause * (1D - 0.5D * Math.log(1D - r.nextDouble())), this::attack);
         if (cfg.macroMin < 0 && cfg.heldKey <= 0D) {
             // Still the weapon in hand: the hand sees it and presses again.
             hand(click + cfg.back + 60D + r.nextInt(150), () -> keys[cfg.sword] += slot == cfg.sword ? 0 : 1);
@@ -279,7 +279,7 @@ public final class SwapSimulation {
         boolean hasLook = yaw != sentYaw;
         if (hasPos || hasLook || keyed()) {
             float py = yaw;
-            double z = cfg.still ? 0.5D : 0.5D + Math.sin(tick * 0.15D);
+            double z = cfg.still ? 0.5D : 0.5D + 0.2D * Math.abs(tick % 40L - 20L);
             up(() -> {
                 sink.clientFlying(nanos(), hasPos, 0.5D, 64D, z, hasLook, py, 0F, true);
                 if (keyed()) {

@@ -95,6 +95,7 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | `CrystalSimulation` (a 1.9-1.21.11 player on a modern server who places and hits end crystals: the client in frames, its keys and clicks per tick, the server's tick, explosions that drop frames, ping swings, an own proxy) | CrystalAura, AnchorAura, AutoClicker, BadPackets, FastPlace, KillAura, PacketOrder | legit by hand: in turn, spamming, use held down, following a swinging ping, waiting for each crystal; a crystal aura (also with random and long delays and on 1.12) and a crystal triggerbot |
 | `AnchorSimulation` (a 1.16-1.21.11 player on a modern server who places, charges and sets off respawn anchors) | as above | legit by hand: key and click in turn, and slot keys rolled under a burst of clicks; anchor auras |
 | `TotemSimulation` (a 1.11-26.4 player on a modern server whose totems pop: the client in frames, the swap key in ticks or on a screen, key repeats) | AutoTotem, AnchorAura, CrystalAura, PacketOrder | legit by hand: slot key and swap key once it sees the pop, the mouse on a totem in the open inventory, the swap key held or pressed all the time, totems taken from the hotbar; AutoTotem and AutoDoubleHand modules |
+| `SwapSimulation` (a 1.9-26.4 player on a modern server who takes a weapon out for one hit: the client in frames, slot keys, wheel and clicks per tick) | AutoTool, PacketOrder, BadPackets, AutoClicker, AnchorAura, AutoTotem, CrystalAura | legit by hand: slot keys, the wheel, a stun slam, the weapon's slot on the attack button with the sword's key held down; macros that put the weapon away in the tick of the hit, in the next or later |
 | `BridgeSimulation` (a 1.8.9 client that bridges and towers over the void; `docs/REDTEAM.md`) | Scaffold, Tower, FastPlace, PacketOrder, Prediction, Sprint, GroundSpoof, Timer, NoSlow, Jump | 5 minutes each. legit: ninja, speed and telly bridges, a tower; scaffolds with silent rotations, a motion tower; places ahead of the player (`expand`) or into air (`airPlace`), FastPlace (`clickDelay`). With `scans` the trace names the boxes the platform read, as a click on air needs |
 | `MiningSimulation` (a 1.8.9 client that digs the inside of a closed stone room: `PlayerControllerMP`'s START, FINISH and ABORT, the 5-tick pause, blocks that come back) | Nuker, Interact, FastBreak, AutoTool, BadPackets, PacketOrder | legit: by hand at 40 and 150 ms; Nuker that names a fixed face, packet mine with instant rebreak |
 | `MovementSimulation` (1.8.9 movement over a world the trace holds every cell of; `docs/checks/prediction.md`) | the walk: NoSlow, Timer; the duel: KnockbackDelay, Timer | legit: a walk and a duel (a hit every 14-25 ticks), 5 minutes each; two timers on the knockback |
@@ -251,6 +252,12 @@ fishing with baits.
 | `sim19-autototem-slow` | clicks the totem into the off-hand slot 4 ticks later, always | AutoTotemA 21, also InventoryWalkB, RefillB |
 | `sim19-autototem-hotbar` | AutoDoubleHand: takes a totem from the hotbar 0-1 ticks after the pop | AutoTotemA 49 |
 | `sim19-autototem-inventory` | clicks the totem into the off-hand slot at a delay drawn anew, without the inventory's screen, walking | RefillA 272 |
+| `sim19-mace-macro` | the sword again 3 ticks after every hit with the mace | AutoToolC 16 |
+| `sim19-mace-macro-next-tick` | the same in the next tick, three slots away, on 1.21 | AutoToolC 47 |
+| `sim19-attribute-swap` | every hit with the weapon beside the sword, back in the next tick | AutoToolC 19 |
+| `sim19-stun-slam-macro` | axe, mace and sword 2 ticks apart | AutoToolC 16 |
+| `sim19-mace-macro-same-tick` | mace, hit and sword in one tick | PacketOrderC 600 |
+| `sim19-stun-slam-same-tick` | axe, hit, mace, hit and sword in one tick, on 1.21 | PacketOrderC 591 |
 
 AutoFishB's bait is a `serverFishSignal` record (`FISH_BAIT`); `CorpusTest` calls `baitSent` on it as `FishBaitService` does, judging the invisible variants only (silent, move).
 `InventoryChecks` (InventoryWalkA-C) runs in `CorpusTest` and the simulator from 2026-12-22; it moved no flag on the
