@@ -17,6 +17,7 @@ final class BusyFrames {
 
     private static final long MOST_NANOS = 5_000_000_000L;
     private static final long SHARE = 10L;
+    private static final long NOTHING = Long.MIN_VALUE / 2;
 
     /** The ticks since the last new answer, the last tick before them, and TimerB's balance after that one. */
     private int ticks;
@@ -27,8 +28,8 @@ final class BusyFrames {
     /** This frame is waited for, and that it was needed. */
     private boolean waits;
     private boolean needed;
-    /** The most TimerB would have judged in this frame. */
-    private long most;
+    /** The most TimerB would have judged in this frame while it was waited for. */
+    private long most = NOTHING;
     /** Up to 1.12.1: the frame before this one took over a second in ticks. */
     private boolean endless;
     private boolean steady;
@@ -64,7 +65,7 @@ final class BusyFrames {
         longest = gap;
         since = nanos - gap;
         before = lost ? before : balance;
-        most = Long.MIN_VALUE;
+        most = NOTHING;
         return before;
     }
 
@@ -83,10 +84,10 @@ final class BusyFrames {
 
     /** What TimerB judges at this tick for a client {@code behind} its clock, if over {@code margin} is a failure. */
     long judged(long behind, long margin) {
-        most = Math.max(most, behind);
         if (!waits) {
-            return most;
+            return Math.max(most, behind);
         }
+        most = Math.max(most, behind);
         needed |= behind > margin && before <= margin;
         return Math.min(before, behind);
     }

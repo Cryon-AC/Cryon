@@ -602,7 +602,7 @@ ms), failures / confirmed sessions:
 | TimerA, 1.21.11 | 25,243 / 697 | 15 / 0 |
 | TimerA, 1.14-1.21.1 (skips idle ticks, 504 sessions) | 2,497 / 180 | 15 / 0 |
 | TimerB with long ticks, 1.8.9 | 28,617 / 656 | 7 / 1 |
-| TimerB with long ticks, 1.21.11 | 13,195 / 669 | 241 / 39 |
+| TimerB with long ticks, 1.21.11 | 13,195 / 669 | 227 / 38 |
 
 Eleven timers (0.5x-2x) and nine pulse timers on three lines are confirmed as fast as before on 1.8.9 and 1.21.11
 (1.7: within 0.6 s but for short pulses at 100 ± 20 ms and a 1.1x/0.9x pulse at 20 fps, later). A slow timer of 0.8x or
