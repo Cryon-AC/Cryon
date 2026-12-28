@@ -168,7 +168,7 @@ final class CheckRegistry {
 
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, F, G, I and M, Aim,"
-            + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA, B and M, CrystalAuraA, AnchorAuraA,"
+            + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA, B, C, M and U, CrystalAuraA, AnchorAuraA,"
             + " AutoTotemA, InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC";
 
     /**
@@ -179,7 +179,12 @@ final class CheckRegistry {
         // Every tick of a 1.21.2+ client is seen (CLIENT_TICK_END), and as long as the server's /tick makes it.
         session.register(new TimerChecks(cfg, sink));
         // A, B and M: pings and teleports answered as every vanilla client answers them.
-        session.keep(new BadPacketsChecks(cfg, sink)).addAnswerListeners(session.context());
+        BadPacketsChecks packets = session.keep(new BadPacketsChecks(cfg, sink));
+        packets.addAnswerListeners(session.context());
+        if (ModernOutboundBridge.tracksEntities(session.engine().protocol()) && !session.startedLate()) {
+            // C and U: clicks on an entity not sent to the client yet, or gone from its world. Any age of client.
+            packets.addTargetListeners(session.context());
+        }
         if (ModernOutboundBridge.tracksEntities(session.engine().protocol())
                 && session.protocol() >= Protocols.V1_20_5 && !session.startedLate()) {
             // Reach and Hitbox with the release's geometry, the server's own reach attribute and every player's pose and

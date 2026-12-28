@@ -256,6 +256,25 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         player.addTickListener(answers::onTick);
     }
 
+    /** Only C's and U's clicks on entities the client cannot have, for a modern server. */
+    public void addTargetListeners(PlayerContext player) {
+        player.addListeners(new PlayerContext.PacketFieldListener() {
+            @Override
+            public void onRawFields(PlayerContext p, int kind, int a, int b, int c, int d, int e, long nanos) {
+            }
+
+            @Override
+            public void onRemovedTarget(PlayerContext p, int entityId, boolean attack, long nanos) {
+                BadPacketsChecks.this.onRemovedTarget(p, entityId, attack, nanos);
+            }
+
+            @Override
+            public void onUnspawnedTarget(PlayerContext p, int entityId, boolean spawnWritten, long nanos) {
+                BadPacketsChecks.this.onUnspawnedTarget(p, entityId, spawnWritten, nanos);
+            }
+        });
+    }
+
     /** H: world actions while a window was certainly open; a failure waits for a new proof of the window. */
     private void judgeWindowActions(PlayerContext player) {
         int actions = player.window().worldActionsThisTick();
@@ -384,7 +403,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     @Override
     public void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
-        removedTargets.fail(player, (attack ? "attacked" : "right-clicked") + " player " + entityId
+        removedTargets.fail(player, (attack ? "attacked" : "right-clicked") + " entity " + entityId
                 + ", which its client had already removed from the world (S13 processed)");
     }
 
