@@ -65,7 +65,7 @@ final class BlockFeed implements BlockRay.Cells {
         this.server = server;
         this.table = server.table();
         this.player = player;
-        this.client = new ClientBlocks(table, true);
+        this.client = new ClientBlocks(table);
         player.addTickListener((p, nanos) -> client.ticked(p.latency().ackedSequence()));
     }
 
@@ -252,7 +252,7 @@ final class BlockFeed implements BlockRay.Cells {
             }
         } else {
             if (is(at, BlockTable.USABLE)) {
-                act(ClientBlocks.AS_SERVER, x, y, z, at, BlockStates.UNKNOWN, number, now);
+                act(ClientBlocks.AS_SERVER, x, y, z, at, server.stateOfBlockAt(bukkitPlayer, x, y, z), number, now);
             }
             if (turned != PacketBlocks.NOTHING && is(at, BlockTable.OUTLINE_CUBE)) {
                 act(ClientBlocks.MAYBE, x, y, z, at, turned, number, now);
@@ -262,7 +262,7 @@ final class BlockFeed implements BlockRay.Cells {
                 before = guessed;
             } else if (before && !is(at, BlockTable.OUTLINE_CUBE)) {
                 // A slab onto its half, one more layer of snow, one more candle.
-                act(ClientBlocks.MAYBE, x, y, z, at, BlockStates.UNKNOWN, number, now);
+                act(ClientBlocks.MAYBE, x, y, z, at, placed < 0 ? placed : BlockStates.UNKNOWN, number, now);
             }
         }
         if (guessed) {
@@ -305,9 +305,9 @@ final class BlockFeed implements BlockRay.Cells {
     }
 
     private void placed(int kind, int x, int y, int z, int prior, int placed, int number, long now) {
-        act(kind, x, y, z, prior, placed == PacketBlocks.DOOR ? BlockStates.UNKNOWN : placed, number, now);
-        if (placed == PacketBlocks.DOOR) {
-            act(ClientBlocks.MAYBE, x, y + 1, z, BlockStates.UNKNOWN, BlockStates.UNKNOWN, number, now);
+        act(kind, x, y, z, prior, placed, number, now);
+        if (server.door(placed)) {
+            act(ClientBlocks.MAYBE, x, y + 1, z, BlockStates.UNKNOWN, placed, number, now);
         }
     }
 
@@ -381,7 +381,9 @@ final class BlockFeed implements BlockRay.Cells {
     }
 
     private void pours(int x, int y, int z, int predicted, int number, long now) {
-        act(ClientBlocks.MAYBE, x, y, z, server.at(bukkitPlayer, x, y, z), predicted, number, now);
+        // Not known which state: the block with water in it, or without.
+        act(ClientBlocks.MAYBE, x, y, z, server.at(bukkitPlayer, x, y, z), predicted != BlockStates.UNKNOWN ? predicted
+                : server.stateOfBlockAt(bukkitPlayer, x, y, z), number, now);
     }
 
     /** For the crosshair of {@link #used}: what the client may see in the cell, the server's block if nobody knows. */

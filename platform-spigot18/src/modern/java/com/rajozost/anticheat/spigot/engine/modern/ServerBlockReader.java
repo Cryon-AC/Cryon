@@ -130,6 +130,31 @@ final class ServerBlockReader {
                 ? ServerBlocks.state(id(method(BLOCKS + "Block", "defaultBlockState").invoke(block))) : onlyState(block);
     }
 
+    /** Which block each state id is of, counted from 0: a block's ids follow each other. */
+    static short[] blocks(int size) {
+        try {
+            Object registry = constant(BLOCKS + "Block", "BLOCK_STATE_REGISTRY");
+            Method byId = method("net.minecraft.core.IdMapper", "byId", int.class);
+            Method getBlock = method(STATE, "getBlock");
+            short[] blocks = new short[size];
+            Object last = null;
+            for (int id = 0; id < size; id++) {
+                Object state = byId.invoke(registry, id);
+                Object block = state == null ? null : getBlock.invoke(state);
+                blocks[id] = (short) (id == 0 ? 0 : block == last ? blocks[id - 1] : blocks[id - 1] + 1);
+                last = block;
+            }
+            return blocks;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot read this server's blocks", e);
+        }
+    }
+
+    /** {@link ServerBlocks#block} of a block. */
+    static int blockOf(Object block) throws ReflectiveOperationException {
+        return ServerBlocks.block(id(method(BLOCKS + "Block", "defaultBlockState").invoke(block)));
+    }
+
     /** The table's state if all of the block's are the same there, else {@link BlockStates#UNKNOWN}. */
     static int onlyState(Object block) throws ReflectiveOperationException {
         Object states = method(BLOCKS + "Block", "getStateDefinition").invoke(block);

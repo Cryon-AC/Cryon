@@ -18,7 +18,7 @@ class ClientBlocksTest {
     private static final int UNKNOWN = BlockStates.UNKNOWN;
     private static final long NOW = 1_000_000L;
 
-    private final ClientBlocks blocks = new ClientBlocks(TABLE, true);
+    private final ClientBlocks blocks = new ClientBlocks(TABLE);
 
     private int state(int world, boolean unsent, long answered) {
         return blocks.state(1, 64, 1, world, unsent, answered, NOW);
@@ -29,23 +29,39 @@ class ClientBlocksTest {
         blocks.chunk(0, 0, 0);
     }
 
-    private static ClientBlocks.World world(int everywhere) {
-        return new ClientBlocks.World() {
-            @Override
-            public int state(int x, int y, int z) {
-                return everywhere;
-            }
+    /** The same block everywhere, and every packet handled. */
+    private static class Around implements ClientBlocks.World {
+        private final int state;
+        int handled = Integer.MAX_VALUE;
 
-            @Override
-            public boolean unsent(int x, int y, int z) {
-                return false;
-            }
+        Around(int state) {
+            this.state = state;
+        }
 
-            @Override
-            public boolean breaks(int x, int y, int z) {
-                return false;
-            }
-        };
+        @Override
+        public int state(int x, int y, int z) {
+            return state;
+        }
+
+        @Override
+        public boolean unsent(int x, int y, int z) {
+            return false;
+        }
+
+        @Override
+        public boolean breaks(int x, int y, int z) {
+            return false;
+        }
+
+        @Override
+        public int block(int x, int y, int z) {
+            return state;
+        }
+
+        @Override
+        public int handled() {
+            return handled;
+        }
     }
 
     @Test
@@ -102,18 +118,67 @@ class ClientBlocksTest {
         assertEquals(0, state(0, false, 6));
     }
 
+    /**
+     * The client sets a fence with nothing beside it. In the same tick, before or after that, another player sets a stone
+     * there: the server's fence joins it, the client's does not until it has the answer.
+     */
+    @Test
+    void aFenceIsNotTheServersWhereSomebodyElseSetABlockBesideItInTheSameTick() {
+        for (boolean stone : new boolean[] {false, true}) {
+            join();
+            int fence = BlocksPlay.FENCE + (stone ? 1 : 0);
+            state(0, false, 3);
+            blocks.act(ClientBlocks.MAYBE, 1, 64, 1, 0, ClientBlocks.stateOf(BlocksPlay.FENCE), 9, 100, 3, 3);
+            blocks.settle(new Around(0) {
+                @Override
+                public int state(int x, int y, int z) {
+                    return y != 64 || z != 1 ? 0 : x == 1 ? fence : x == 2 && stone ? STONE : 0;
+                }
+
+                @Override
+                public boolean unsent(int x, int y, int z) {
+                    return state(x, y, z) != 0;
+                }
+
+                @Override
+                public int block(int x, int y, int z) {
+                    return BlocksPlay.FENCE;
+                }
+            }, 3, true);
+            blocks.sent(1, 64, 1, fence, 4);
+            blocks.answered(9, 4);
+            assertEquals(stone ? UNKNOWN : BlockStates.either(0, fence), state(fence, false, 3));
+            assertEquals(fence, state(fence, false, 5));
+        }
+    }
+
+    @Test
+    void aClickCountsOnceTheServerSaysThatItHandledIt() {
+        join();
+        state(0, false, 3);
+        blocks.act(ClientBlocks.MAYBE, 1, 64, 1, 0, ClientBlocks.stateOf(STONE), 9, 100, 3, 3);
+        Around world = new Around(0);
+        world.handled = 8;
+        blocks.settle(world, 3, true);
+        assertEquals(UNKNOWN, state(0, false, 3), "it came just before the tick, and the world does not show it yet");
+        world = new Around(STONE);
+        world.handled = 9;
+        blocks.settle(world, 3, true);
+        assertEquals(BlockStates.either(0, STONE), state(STONE, true, 3));
+    }
+
     @Test
     void aBlockOnlyThisClientWasShownStays() {
         join();
         state(0, false, 3);
         blocks.sent(1, 64, 1, STONE, 5);
-        ClientBlocks.World world = world(0);
-        blocks.settle(world, 9, NOW, true);
-        blocks.settle(world, 9, NOW, true);
+        ClientBlocks.World world = new Around(0);
+        blocks.settle(world, 9, true);
+        blocks.settle(world, 9, true);
         assertEquals(STONE, state(0, false, 9));
         blocks.sent(1, 64, 1, 0, 12);
-        blocks.settle(world, 13, NOW, true);
-        blocks.settle(world, 13, NOW, true);
+        blocks.settle(world, 13, true);
+        blocks.settle(world, 13, true);
         assertEquals(0, state(0, false, 13));
     }
 
@@ -148,7 +213,7 @@ class ClientBlocksTest {
             if (onItsWay) {
                 blocks.sent(1, 64, 1, STONE, 4);
             }
-            blocks.settle(world(STONE), 3, NOW, true);
+            blocks.settle(new Around(STONE), 3, true);
             blocks.answered(9, 5);
             assertEquals(onItsWay ? UNKNOWN : STONE, state(STONE, false, 3), "the grass if there was room for it");
             assertEquals(onItsWay ? BlockStates.either(STONE, GRASS) : STONE, state(STONE, false, 5));
@@ -181,8 +246,8 @@ class ClientBlocksTest {
             int perTick = layout % 3 == 0 ? 1 : layout % 3 == 1 ? 25 : 60;
             int kind = layout / 6 == 0 ? ClientBlocks.MAYBE : layout / 6 == 1 ? ClientBlocks.AS_SERVER
                     : layout / 6 == 2 ? ClientBlocks.START : ClientBlocks.GONE;
-            ClientBlocks c = new ClientBlocks(TABLE, true);
-            ClientBlocks.World fences = world(BlocksPlay.FENCE);
+            ClientBlocks c = new ClientBlocks(TABLE);
+            ClientBlocks.World fences = new Around(BlocksPlay.FENCE);
             c.newWorld();
             for (int i = 0; i < 9; i++) {
                 c.chunk(i / 3 - 1, i % 3 - 1, 0);
@@ -196,7 +261,7 @@ class ClientBlocksTest {
                             kind == ClientBlocks.AS_SERVER ? UNKNOWN : 0, ++number, 100 * tick + i, answered, tick);
                 }
                 c.ticked(answered);
-                c.settle(fences, answered, 100 * tick + 90, true);
+                c.settle(fences, answered, true);
                 c.answered(number, tick);
                 for (int i = 0; i < 20; i++) {
                     long before = c.steps;
@@ -227,7 +292,7 @@ class ClientBlocksTest {
             exact += p.exact;
             all += p.asked;
         }
-        assertTrue(known > 0.87 * all, known + " of " + all);
-        assertTrue(exact > 0.86 * all, exact + " of " + all);
+        assertTrue(known > 0.89 * all, known + " of " + all);
+        assertTrue(exact > 0.89 * all, exact + " of " + all);
     }
 }
