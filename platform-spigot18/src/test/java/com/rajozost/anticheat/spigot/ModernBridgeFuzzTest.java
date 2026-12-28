@@ -42,7 +42,7 @@ class ModernBridgeFuzzTest {
             PacketType.Play.Client.ENTITY_ACTION, PacketType.Play.Client.PLAYER_INPUT,
             PacketType.Play.Client.HELD_ITEM_CHANGE, PacketType.Play.Client.PONG,
             PacketType.Play.Client.TELEPORT_CONFIRM, PacketType.Play.Client.KEEP_ALIVE,
-            PacketType.Play.Client.PUNCH};
+            PacketType.Play.Client.PUNCH, PacketType.Play.Client.PLAYER_ABILITIES};
 
     private static final double[] DOUBLES = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY,
             Double.MAX_VALUE, -Double.MAX_VALUE, Double.MIN_VALUE, -0.0D, 3.0000001E7D, 2.9999999E7D, 1.0E300D, 0.0D};

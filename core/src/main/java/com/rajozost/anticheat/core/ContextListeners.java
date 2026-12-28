@@ -393,6 +393,10 @@ final class ContextListeners {
         each(motion, l -> l.onServerSelfFlags(player, flags));
     }
 
+    void onServerSelfUse(int flags) {
+        each(motion, l -> l.onServerSelfUse(player, flags));
+    }
+
     void onServerUseFlag(boolean using) {
         each(itemUse, l -> l.onServerUseFlag(player, using));
     }

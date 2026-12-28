@@ -490,6 +490,16 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverOwnMotion(long nanos, boolean adds, double x, double y, double z) {
+        record(TraceFormat.SERVER_OWN_MOTION, nanos).i8(adds ? 1 : 0).f64(x).f64(y).f64(z).end();
+    }
+
+    @Override
+    public void serverSelfUse(long nanos, int flags) {
+        record(TraceFormat.SERVER_SELF_USE, nanos).i8(flags).end();
+    }
+
+    @Override
     public void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
         record(TraceFormat.SERVER_DECOY, nanos).i8(action).i32(decoyId).i32(realId).i32(value).end();
     }

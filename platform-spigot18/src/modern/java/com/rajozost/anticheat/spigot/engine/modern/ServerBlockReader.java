@@ -53,9 +53,9 @@ final class ServerBlockReader {
         type(BLOCKS + "StairBlock"), type(BLOCKS + "DoorBlock"), type(BLOCKS + "ChestBlock"),
         type(BLOCKS + "PipeBlock"), gate, type(BLOCKS + "VineBlock"), type(BLOCKS + "MultifaceBlock"),
         type(BLOCKS + "BellBlock"), type(BLOCKS + "BigDripleafBlock"), type(BLOCKS + "PointedDripstoneBlock"),
-        type(BLOCKS + "RedStoneWireBlock"), type(BLOCKS + "TripWireBlock"), type(BLOCKS + "FireBlock"),
-        type(BLOCKS + "AttachedStemBlock"), type(BLOCKS + "GrowingPlantBlock"), known("MossyCarpetBlock"),
-        known("HangingMossBlock")};
+        known("SpeleothemBlock"), known("RedStoneWireBlock"), known("RedstoneWireBlock"),
+        type(BLOCKS + "TripWireBlock"), type(BLOCKS + "FireBlock"), type(BLOCKS + "AttachedStemBlock"),
+        type(BLOCKS + "GrowingPlantBlock"), known("MossyCarpetBlock"), known("HangingMossBlock")};
     private final Class<?>[] clickable = {type(BLOCKS + "DoorBlock"), trapdoor, gate, type(BLOCKS + "CakeBlock"),
         type(BLOCKS + "CandleCakeBlock"), type(BLOCKS + "TntBlock")};
     private final Method friction = method(BLOCKS + "Block", "getFriction");

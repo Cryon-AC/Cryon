@@ -81,13 +81,25 @@ class InboundHoldsTest {
      */
     @Test
     void ticksThatFillTheFramesAreNoBacktrack() {
-        for (int[] slow : new int[][]{{25, 33}, {30, 50}, {35, 17}, {35, 50}, {39, 11}, {40, 33}, {43, 17}}) {
+        noBacktrack(false, new int[][]{{25, 33}, {30, 50}, {35, 17}, {35, 50}, {39, 11}, {40, 33}, {43, 17}});
+    }
+
+    /** One that needs longer than a tick has runs ten in every frame, and only the first of them turns the view. */
+    @Test
+    void ticksThatNeedMoreTimeThanTheyHaveAreNoBacktrack() {
+        noBacktrack(true, new int[][]{{50, 33}, {54, 50}, {58, 33}, {63, 33}, {68, 33}, {75, 11}, {85, 33}});
+    }
+
+    private static void noBacktrack(boolean turns, int[][] computers) {
+        for (int[] slow : computers) {
             for (int ping : new int[]{20, 70}) {
                 for (double share : new double[]{0.0D, 0.3D}) {
                     for (boolean v17 : new boolean[]{false, true}) {
                         String where = slow[0] + " ms a tick, " + slow[1] + " to draw, " + ping + " ms, 1.7: " + v17;
                         Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
-                        LagNetworkSimulationTest.run(slowTicks(slow, ping, share, v17), confirmed);
+                        Config c = slowTicks(slow, ping, share, v17);
+                        c.movingTarget = turns;
+                        LagNetworkSimulationTest.run(c, confirmed);
                         assertNull(confirmed.get(CheckType.BACKTRACK_A), where);
                         assertNull(confirmed.get(CheckType.BACKTRACK_B), where);
                     }

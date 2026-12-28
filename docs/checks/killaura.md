@@ -27,7 +27,7 @@ rotate.
 Code: `core/.../check/killaura/`, one class per rule, run by `KillAuraChecks` when a tick ends: `OrderCheck` (A),
 `UseCheck` and `GhostMeals` (E, with `SureUse`, which PredictionA uses too), `RightClickCheck` and `InteractVector` (J);
 the rotation rules read one `AimTick` (the look, its turn and where the opponent stood, measured once per tick):
-`RotationCheck` and `MouseStep` (D), `SilentAimCheck` (G), `TriggerCheck` and `CrystalRhythmCheck` (I),
+`RotationCheck` and `MouseStep` (D), `SilentAimCheck` (G), `TriggerCheck`, `QuietSlips` and `CrystalRhythmCheck` (I),
 `MultiTargetCheck` (M).
 
 ## KillAuraA: packet order
@@ -398,9 +398,12 @@ while the target slips out of the crosshair and swings into the air now and then
   collision border and the branch radius), with the tick's own pitch and **either yaw** (T6: vanilla aims with the
   previous tick's yaw, a mouse delay fix with the tick's own). "Next to" = eye within 3.0 of a box, "on" = either ray
   enters a box within 3.0. Off means off under both, so a crosshair that slips out for one tick and is back in the
-  next is never off (until 2026-12-19: the previous tick's yaw and pitch only).
-- Over the last 50 clicks next to a player (within 20 s): **0 misses** while the crosshair left every player at least
-  `margin` (3) times and was off for 5+ ticks fails, at most every 10 clicks. Weight 1, threshold 2.5. Alerts only.
+  next is never off (until 2026-12-19: the previous tick's yaw and pitch only). A 1.8.9 client leaves out a move below
+  0.03 blocks, so in such a tick the boxes grow by that much (2026-12-28).
+- **Hits while off (an aura):** the last 50 clicks next to a player (within 20 s) all hit, some of them while the
+  crosshair was off every player, which it left at least `margin` (3) times, 5+ ticks in all. At most every 10 clicks.
+- **No click beside the target (a triggerbot, `QuietSlips`, 2026-12-28):** below.
+- A failure weighs 2, threshold 2.5: the second confirms. Alerts only.
 - Not judged: spectator, camera on another entity, riding, ticks with a server-set rotation.
 - **Hits on mobs are left out** (2026-12-27), and so is a span off the players that one came in: a player fighting mobs
   next to a friend hit "while off" every time (`TriggerTest`, `hitsOnAMobNextToAPlayerPass`).
@@ -408,9 +411,45 @@ while the target slips out of the crosshair and swings into the air now and then
   came during it (an aura's hit there, or a miss that ends the streak anyway), or the last click came at most 3 ticks
   before it left and the next at most 3 ticks after it came back. A player who stops clicking, looks around and starts
   again on the target paused. Known false positive it removes: alfa with an autoclicker, jumping and hitting an NPC
-  (a still target) in bursts, "left it 4 times (39 ticks off)". The same rule with no gap limit gives the old result
-  on every trace; with 3 ticks every confirmed detection stays (snap aura 8 -> 7 failures, Drip backtrack newkb 2 -> 1,
-  Vape KeepSprint 0.7 (not reset-off) 1 -> 0, never confirmed). 0 legit failures before and after.
+  (a still target) in bursts, "left it 4 times (39 ticks off)".
+
+**No click beside the target (2026-12-28).** A *slip* is a time the crosshair was just off a player in the middle of
+clicking: the last click hit at most 3 ticks before it, the next came at most 3 ticks after it was back and at most 20
+after the last one, the crosshair stayed within 1 block of a player's box, and the right hand did nothing (while a sword
+blocks, the client drops the clicks). A hand needs time to react to a slip, so for its first 4 ticks (200 ms) it clicks
+on in its own rhythm. That rhythm is its last 50 gaps between two clicks on a player: with `a` ticks from the last
+click to the slip and `b` to its end (at most 4 ticks later), a hand makes no click in it as often as its gaps of `a`
+ticks or more are `b` or longer. The odds of slips in a row multiply (one slip counts at most e^2), and **one click beside
+a player starts over**. At e^10 (1 in 22,000) it fails, and when new slips add another e^3 it fails again and
+is confirmed. Hands slower than 4 clicks a second, which may time each click, are not judged.
+
+This replaces two rules that counted all ticks off the crosshair (8 clicks expected there at the window's own rate, none
+made; 50 clicks without a miss, or 100 with misses on target). They took three things for a triggerbot that hands do:
+- **The break between two fights.** It lasts 1.5-4 s, and now and then it starts within 3 ticks of the last click and ends
+  within 3 of the next: 30-80 ticks "off" without a click. This was every false flag on opponents that stand still. Two
+  hit-flicks in a real trace look the same.
+- **Not clicking when the crosshair is off.** A hand that stops 100-250 ms after it slipped was confirmed in half of
+  all ten-minute sessions.
+- **A slip right after a hit** (its knockback) falls between two clicks more often than the click rate says.
+
+Fitted hands and clicks (`HumanHand`, `HumanClicks`), 40-150 ms of ping, 60-240 fps, ten-minute sessions with a
+confirmed flag:
+
+| Session | before | now |
+|---|---|---|
+| Legit, opponent stands still | 20 of 404 | 0 of 280 |
+| Legit, stops clicking 100, 150, 200 or 250 ms after a slip, opponent stands still | 117-171 of 280 each | 0 of 280 each |
+| Legit, opponents move (recorded fights); also stopping, also 12-30 fps, 300 ms with jitter 80 | 0 | 0 of 280 each |
+| Triggerbot, opponents move | 15 of 28 | 56 of 56, median 2.5 min |
+| The same, one click in ten swings at nothing | 14 of 28 | 56 of 56 |
+| The same, clicks every 100-160 ms | 13 of 28 | 56 of 56 |
+| Triggerbot, opponent stands still | 28 of 28 | 49 of 56 |
+
+The highest odds a hand reached were e^6.0, with a stop after a slip e^9.6 (a second failure needs e^13); triggerbots
+reach e^40 to e^150 in ten minutes. On the recorded traces every aura this check confirmed still is, and no legit one
+fails. A silent aura turns to its target for every hit, so it never clicks beside anyone: it was only flagged here
+for the same break between fights, and KillAuraD, AimH and AimM confirm it in every session with or without this check.
+`TriggerFightTest`, `TriggerTest`, simulator `sim-triggerbot-hand`.
 
 Measured (all corpus + 146 project traces): humans had 50 hits in a row only on still targets
 (Charli/alfa velocity tests, `legit-highping`): the crosshair left the target at most 2 times, at most 3 ticks off.
@@ -430,37 +469,6 @@ lag75 (3) still fail. Lost: the snap aura (7 -> 0; a snap onto the target in the
 hand's flick looks like; its click runs (AutoClickerI) catch it), Vape AimAssist angle 25 and adaptive (1 -> 0, never
 confirmed; the assist pulls the live yaw back on before the click). Red team `aim-smoothing-mouse`: hole unchanged
 (0.826, caught at 0.841 by KillAuraI). Legit: 0 failures before and after.
-
-**Misses on target (2026-12-06, review B7).** A triggerbot can inject misses (swings without an attack) so that no
-window of 50 is miss-free. Its misses still come only while the crosshair is on a player; a human's come when the
-target slips out. Second rule: the last 100 clicks next to a player (within 40 s) had **not one click while the
-crosshair was off every player**, although it left at least `margin` (3) times while clicking, 5+ ticks off. Same
-buffer, at most every 10 clicks. Measured on all corpus + project traces with only 1 exit required: legit 0 windows
-(every human window with an exit has an off-target click); only the Vape 2-targets aura and alfa aura test 2 reach it.
-`TriggerTest`: a bot that clicks only on target and swings into the air every 7th click fails; the same with one late
-off-target click every 40 ticks passes.
-
-**Expected clicks off target (2026-12-20).** Live-test false positive on the scripted legit `VeloHitter` (about 8
-clicks a second, 10 misses on target per 100 clicks): "100 clicks next to a player in 12.5 s, none while the crosshair
-was off it, though it left 4 times (9 ticks off)". At its own rate (100 clicks in 250 ticks) the 9 ticks off hold 3.6
-clicks on average, so none there happens by chance in about 1 window of 40 (Poisson); a run of many sliding windows
-reaches that now and then (it passed on the rerun). The second rule now also needs the window's click rate times its
-ticks off to be at least **8** (below 1 in 3,000 by chance). In the simulator only synthetic network patterns
-(outside KillAura's scope, expected 0.9-2.4) reached rule 2, and they no longer do; no real trace reached it at margin 3
-before or after, so the corpus and simulator baseline are unchanged. The first rule (all 50 clicks hit) keeps its evidence in the misses: a
-human misses 15-55 % of clicks. `TriggerTest.handWhoseClicksMissAFewShortSlipsPasses` replays the bot's pattern (4 slips,
-8 ticks off, 3.2 expected) and failed before.
-
-**Expected clicks in the first rule (2026-12-21, issue #191).** The live test flaked again on the same bot, now on
-the first rule: "50 clicks next to a player in 5.8 s all hit, while the crosshair left it 3 times (6 ticks off)". At
-its rate (50 clicks in 116 ticks) the 6 ticks off hold 2.6 clicks on average; with no misses on target in that stretch
-nothing else was evidence. The first rule now needs either a click that **hit while the crosshair was off** every
-player (an aura's own evidence, as before) or, with none there, the same **8** expected clicks as the second rule.
-Measured on all corpus, archive and project traces at margin 3 and 2: every first-rule window has 2-47 hits while off
-(Vape KillAura 360, 2 targets, low angle 16/180 ms, wall, AimAssist lag75, Hitbox lag75 and the alfa batch), so no
-detection moves and the simulator baseline is unchanged. `TriggerTest`'s synthetic triggerbots expect 17-24 clicks off
-target; `handWhoseClicksAllHitAndMissAFewShortSlipsPasses` replays the bot (3 slips, 6 ticks off, 2.5 expected) and
-failed before.
 
 **Clicks on blocks (2026-12-22, issue #393).** A click with the crosshair on a block sends a swing and a `C07 START`,
 and its swing counts as digging, so a miss that landed on the floor or on a wall behind the opponent was no miss here.
@@ -489,14 +497,8 @@ of the ender dragon's parts, which are what the crosshair hits; an attack on an 
 the client was never sent, or no longer has, still counts. In creative the crosshair reaches 6 blocks, not 3.
 `TriggerTest`: five tests, four failed before. No detection moves on the corpus and the simulator baseline.
 
-**Tried and dropped (2026-12-28): no slip counts twice.** The next failure comes 10 clicks after the last, from much the
-same slips. Asking for new ones took a silent aura from 50 of 60 ten-minute sessions confirmed to 0; a slower decay gave
-back at most 42, and more false flags with it. It would have saved simulated hands on opponents that stand still (12 of
-404 ten-minute sessions confirmed). On moving opponents they never fail (1,196 sessions, and 392 in the fights of the
-legit traces).
-
-No real triggerbot trace yet: wanted is Vape/Slinky/Drip "TriggerBot" (or AutoClicker "only on entity") in a 1v1
-where the opponent strafes, plus a legit trace of fast, accurate clicking against a strafing opponent.
+No real triggerbot trace yet: wanted is Vape/Slinky/Drip "TriggerBot" (or AutoClicker "only on entity") in a 1v1 of at
+least 3 minutes where the opponent strafes, plus the same fight by the same player without it.
 
 ## KillAuraJ: right clicks a vanilla client cannot send (2026-11-22)
 
