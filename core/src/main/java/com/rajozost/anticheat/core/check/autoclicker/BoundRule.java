@@ -6,7 +6,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 
 /**
  * AutoClickerH: blocks of 50 intervals in a row with the same shortest and longest interval, as delays drawn between two
- * bounds make them. O(1), no allocation.
+ * bounds make them ({@link GapSpread}). O(1), no allocation.
  */
 final class BoundRule {
 
@@ -30,10 +30,25 @@ final class BoundRule {
     /** Times {@code margin} blocks in a row with {@link ClickInterval#mixed} clicks, and over a break. */
     private static final double MIXED_FACTOR = 2.0D;
     private static final double LONG_FACTOR = 3.0D;
+    /**
+     * Blocks in a row (300 intervals) without a double click or a hesitation: no hand has them, also when they do not
+     * look drawn (two fingers in turns stay between two bounds for some blocks too). The second one confirms.
+     */
+    private static final int BEAT_RUN = 6;
+    private static final double BEAT_WEIGHT = 1.5D;
+    /**
+     * Blocks in a row (700 intervals) without a hesitation, whatever their shortest interval: the longest is at most
+     * {@link #TAIL_TICKS}, and that of the block before or less than this many ticks above the mean. The first confirms.
+     */
+    private static final int CEILING_RUN = 14;
+    private static final double ABOVE_MEAN = 1.4D;
+    private static final double CEILING_WEIGHT = 2.5D;
 
     private final SubCheck rule;
+    private final GapSpread spread;
     // The open block.
     private int count;
+    private int sum;
     private int shortest;
     private int longest;
     private int longestCount;
@@ -56,18 +71,22 @@ final class BoundRule {
     private int fightRun;
     private int cleanRun;
     private int runSeen;
+    /** Blocks in a row without a hesitation ({@link #CEILING_RUN}). */
+    private int ceilingRun;
     int longestRun;
     /** Blocks not judged: the server paused, or an interval of unknown length may lie outside their bounds. */
     long paused;
     long unknown;
 
-    BoundRule(SubCheck rule) {
+    BoundRule(SubCheck rule, GapSpread spread) {
         this.rule = rule;
+        this.spread = spread;
         openBlock();
     }
 
     private void openBlock() {
         count = 0;
+        sum = 0;
         shortest = Integer.MAX_VALUE;
         longest = 0;
         longestRead = true;
@@ -112,6 +131,7 @@ final class BoundRule {
         longestCount = i.ticks > longest ? 1 : i.ticks == longest ? longestCount + 1 : longestCount;
         longest = Math.max(longest, i.ticks);
         seen |= 1 << i.ticks;
+        sum += i.ticks;
         if (++count == BLOCK) {
             closeBlock(player);
             openBlock();
@@ -129,12 +149,16 @@ final class BoundRule {
             // the clicks around it are no rhythm of their own. The run starts over.
             paused++;
             run = 0;
+            ceilingRun = 0;
             lastShortest = -1;
             lastLongest = -1;
             return;
         }
         boolean bounded = longest - shortest >= MIN_SPREAD && (longest <= TAIL_TICKS || longestCount >= TAIL_MIN)
                 && !(leftOut && longest == ClickInterval.MAX_TICKS) && shortestRead && longestRead;
+        boolean ceiling = longest >= MIN_SPREAD && longest <= TAIL_TICKS && longestRead;
+        boolean noHesitation = longest == lastLongest || (longest - ABOVE_MEAN) * BLOCK <= sum;
+        ceilingRun = !ceiling ? 0 : noHesitation ? ceilingRun + 1 : 1;
         run = !bounded ? 0 : shortest == lastShortest && longest == lastLongest ? run + 1 : 1;
         fightRun = broken ? 0 : Math.min(run, fightRun + 1);
         cleanRun = broken || mixed ? 0 : Math.min(run, cleanRun + 1);
@@ -143,13 +167,21 @@ final class BoundRule {
         lastShortest = shortest;
         lastLongest = longest;
         CheckSettings s = rule.settings();
-        if (run < s.margin || twoRhythms()) {
+        boolean drawn = run >= s.margin && !twoRhythms() && spread.drawnWide(run * BLOCK);
+        boolean beat = run >= BEAT_RUN && shortest > 0 && !twoRhythms();
+        boolean enough = cleanRun >= s.margin || fightRun >= MIXED_FACTOR * s.margin || run >= LONG_FACTOR * s.margin;
+        if (ceilingRun >= CEILING_RUN) {
+            fail(player, CEILING_WEIGHT, ceilingRun, "never longer than");
+        } else if (enough && (drawn || beat)) {
+            fail(player, drawn ? 1.0D : BEAT_WEIGHT, run, "all between " + shortest + " and");
+        } else {
             rule.pass();
-        } else if (cleanRun >= s.margin || fightRun >= MIXED_FACTOR * s.margin || run >= LONG_FACTOR * s.margin) {
-            rule.failWeighted(player, 1.0D, run - s.margin + 1, String.format(
-                    "%d blocks of %d click intervals in a row all between %d and %d ticks, both reached in each", run,
-                    BLOCK, shortest, longest));
         }
+    }
+
+    private void fail(PlayerContext player, double weight, int blocks, String bounds) {
+        rule.failWeighted(player, weight, blocks - rule.settings().margin + 1, String.format(
+                "%d blocks of %d click intervals in a row %s %d ticks", blocks, BLOCK, bounds, longest));
     }
 
     /**

@@ -13,7 +13,7 @@ import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
-/** PacketOrderA-E: what one 1.8.9 client tick can contain. See {@code docs/checks/packetorder.md}. */
+/** PacketOrderA-G: what one client tick can contain. See {@code docs/checks/packetorder.md}. */
 public final class PacketOrderChecks extends CheckFamily implements PlayerContext.DigListener,
         PlayerContext.PlaceListener, PlayerContext.InteractListener, PlayerContext.FlagListener,
         PlayerContext.TickListener, PlayerContext.WindowListener {
@@ -28,6 +28,8 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
     private final SubCheck swing = sub(CheckType.PACKETORDER_B);
     private final SlotRule slot = new SlotRule(sub(CheckType.PACKETORDER_C));
     private final ScreenRules screen = new ScreenRules(sub(CheckType.PACKETORDER_D), sub(CheckType.PACKETORDER_E));
+    private final SubCheck moves = sub(CheckType.PACKETORDER_F);
+    private final KeyPacketRule keys = new KeyPacketRule(sub(CheckType.PACKETORDER_G));
     private final TickSpans spans = new TickSpans();
     /** The dig whose position follows, else -1. */
     private int pendingDig = -1;
@@ -38,7 +40,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
 
     public PacketOrderChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C,
-                CheckType.PACKETORDER_D, CheckType.PACKETORDER_E);
+                CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.PACKETORDER_F, CheckType.PACKETORDER_G);
     }
 
     // ---- packets ---------------------------------------------------------------------------------------------------
@@ -57,6 +59,8 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
             use(player, "an item use", "an item use (C08)");
         } else if (cause == PlayerContext.FlagCause.HELD_ITEM) {
             slot.onSlotChange(player);
+        } else if (cause == PlayerContext.FlagCause.SNEAKING) {
+            keys.onSneak();
         }
     }
 
@@ -151,11 +155,25 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         boolean ownCamera = !player.camera().cameraAwayThisTick()
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR);
         target.onTick(player, ownCamera && oneTick);
+        keys.onTick(player, ownCamera);
+        if (player.ends().read()) {
+            judgeMoves(player);
+        }
         int dug = digs;
         digs = 0;
         pendingDig = -1;
         if (dug > 0 && ownCamera) {
             judgeSwing(player, dug);
+        }
+    }
+
+    /** F: a tick sends one movement packet, its last packet but the tick end. */
+    private void judgeMoves(PlayerContext player) {
+        moves.judged++;
+        if (player.ends().secondMove()) {
+            moves.fail(player, 1.0D, "sent a second movement packet in one tick (a client's tick sends one)");
+        } else {
+            moves.pass();
         }
     }
 
@@ -194,6 +212,16 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
     /** Slot changes at the start of a tick judged by PacketOrderC (up to 1.12.2). */
     public long judgedFirstSlots() {
         return slot.judgedFirst;
+    }
+
+    /** Ticks with a key packet, or a sneak action to compare with the shift key, judged by PacketOrderG. */
+    public long judgedKeyTicks() {
+        return keys.judged;
+    }
+
+    /** Ticks judged by PacketOrderF. */
+    public long judgedMoveTicks() {
+        return moves.judged;
     }
 
     /** Ticks with an attack, entity right click, dig or block click judged by PacketOrderA. */

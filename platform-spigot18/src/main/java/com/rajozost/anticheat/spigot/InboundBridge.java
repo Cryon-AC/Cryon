@@ -306,11 +306,7 @@ final class InboundBridge implements PacketListener {
             }
         }
         ConnectionEvents sink = session.sink();
-        if (session.context().selfEntityId() == -1 && session.entityId != -1) {
-            // JOIN_GAME went out before the session existed, and onUserLogin's task can run after packets already read
-            // (the answer to a spawn plugin's S08 from PlayerJoinEvent): the join comes first.
-            sink.serverJoinGame(now, session.entityId);
-        }
+        session.joinFirst(now);
         CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null && crasher.onPacket(session.context(), now)) {
             // CrasherA: beyond any burst a client can send. Neither the checks nor (with mitigation) the server see it.

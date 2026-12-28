@@ -8,11 +8,14 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -84,6 +87,60 @@ class ReplayBlocksTest {
     void aNoJumpDelayIsStillSeen() throws IOException {
         byte[] trace = resource("/corpus/nojumpdelay-ceiling-01.actrace");
         assertTrue(run(trace, BlockScript.read(trace)).prediction.violations() > 0);
+    }
+
+    /**
+     * A server that caught up ran a few ticks before it got to the click: its answer to it is not the block there was
+     * before, and the client keeps the one it placed.
+     */
+    @Test
+    void aClickTheServerGetsToLateKeepsItsBlock() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter w = new TraceWriter(bytes, "builder", new UUID(0L, 1L), "")) {
+            for (int tick = 0; tick < 40; tick++) {
+                long at = 1_000_000_000L + tick * 50_000_000L;
+                w.serverTransaction(at, 0, (short) -(tick + 1), false);
+                if (tick == 1) {
+                    w.traceScan(at + 1_000_000L, true, -8, 57, -8, 8, 73, 8);
+                    w.traceBlock(at + 1_000_000L, 0, 64, 0, 16);
+                } else if (tick == 35) {
+                    w.traceBlock(at + 1_000_000L, 1, 64, 0, 48);
+                }
+                w.clientTransaction(at + 10_000_000L, 0, (short) -(tick + 1), true);
+                if (tick == 30) {
+                    w.clientBlockPlace(at + 20_000_000L, 5);
+                    w.placeTarget(at + 20_000_000L, 0, 64, 0, 16, 8, 8);
+                }
+                w.clientFlying(at + 20_000_000L, true, 0.5D, 65.0D, 0.5D, true, 0F, 0F, true);
+            }
+        }
+        byte[] trace = bytes.toByteArray();
+        PlayerContext ctx = new PlayerContext(new UUID(0L, 1L), "builder");
+        TraceWorld told = new TraceWorld();
+        ReplayBlocks own = new ReplayBlocks(BlockScript.read(trace), told, ctx);
+        List<Integer> next = new ArrayList<>();
+        ConnectionEventsTee feed = new ConnectionEventsTee(new ConnectionEventsTee(own.before, ctx),
+                new ConnectionEventsTee(told.new Records(() -> ctx.latency().sentSequence()), own.after));
+        new TraceReader(new ByteArrayInputStream(trace)).replay(new ConnectionEventsTee(feed, new NoOpConnectionEvents() {
+            private long flying;
+
+            @Override
+            public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+                own.tick(nanos);
+                if (flying != 0L) {
+                    own.at(ctx.latency().ackedSequence(), flying);
+                    next.add(own.state(1, 64, 0));
+                }
+            }
+
+            @Override
+            public void clientFlying(long nanos, boolean hasPos, double x, double y, double z, boolean hasLook,
+                                     float yaw, float pitch, boolean onGround) {
+                flying = nanos;
+            }
+        }));
+        assertEquals(0, (int) next.get(29), "before the click");
+        assertEquals(Collections.nCopies(6, 48), next.subList(32, 38), "from the server's answer on: " + next);
     }
 
     private static byte[] resource(String path) throws IOException {

@@ -17,6 +17,7 @@ final class PendingAttack {
     long serial;
     boolean swung;
     boolean afterAction;
+    boolean afterMovement;
     byte charge;
     long acked;
     long teleportAnswers;
@@ -56,6 +57,7 @@ final class PendingAttack {
         r.arrivalNanos = nanos;
         r.swung = swung;
         r.afterEntityAction = afterAction;
+        r.afterMovement = afterMovement;
         r.ackedSequenceAtArrival = acked;
         r.teleportAnswersAtArrival = teleportAnswers;
         r.heldNanos = held;

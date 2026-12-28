@@ -16,7 +16,7 @@ final class SwapScenarios {
 
     /** Only the slots and clicks are modelled: its target is not a player the server showed. */
     private static final String[] SCOPE = {"AutoTool", "PacketOrder", "BadPackets", "AutoClicker", "CrystalAura",
-            "AnchorAura", "AutoTotem"};
+            "AnchorAura", "AutoTotem", "Timer"};
 
     private SwapScenarios() {
     }
@@ -71,6 +71,18 @@ final class SwapScenarios {
                     c.first = 2;
                     c.macroMin = c.macroMax = 0;
                 }));
+        s.add(cheat("sim19-mace-kill", "PacketOrderF", "1.21.11, a fall of 22 blocks made up in the tick of every hit"
+                + " with the mace", 450, c -> c.fakeFall = 5));
+        s.add(cheat("sim19-mace-kill-tick-ends", "TimerA", "1.21.11, the same, each packet with a tick end of its own",
+                451, c -> {
+                    c.fakeFall = 5;
+                    c.fakeTickEnds = true;
+                }));
+        s.add(cheat("sim19-mace-kill-1.21", "TimerA", "1.21, the same without tick ends, standing still", 452, c -> {
+            c.protocol = Protocols.V1_21;
+            c.fakeFall = 5;
+            c.still = true;
+        }));
         return s;
     }
 

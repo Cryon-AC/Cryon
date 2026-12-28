@@ -32,6 +32,8 @@ class HugeMethodTest {
     private static final int MOST = 7_500;
     /** {@code /cryon info}, a list of the checks' numbers: runs when staff ask for it. */
     private static final String RARE = "InfoCommand.show";
+    /** A static initializer runs once, when its class loads: {@code CheckType}'s grows with every check. */
+    private static final String ONCE = "<clinit>";
 
     @Test
     void noMethodIsTooLongForTheCompiler() throws Exception {
@@ -101,7 +103,7 @@ class HugeMethodTest {
                         // max_stack, max_locals, code_length.
                         int length = (body[4] & 0xFF) << 24 | (body[5] & 0xFF) << 16 | (body[6] & 0xFF) << 8
                                 | body[7] & 0xFF;
-                        if (length > MOST && !RARE.equals(name + "." + member)) {
+                        if (length > MOST && !RARE.equals(name + "." + member) && !ONCE.equals(member)) {
                             tooLong.add(name + "." + member + " " + length + " bytes");
                         }
                     }

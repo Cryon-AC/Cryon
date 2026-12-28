@@ -51,6 +51,7 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 ```
 - `P/ViaInputTap`: Netty-handler lige foran ViaVersions `via-decoder` (kun Via på serveren, 1.21.2+): læser
   `PLAYER_INPUT` (taster), før Via smider den væk → `Session.clientInput`; ser to bytes pr. frame, sender alle videre.
+  Slutningen på hvert tick (`CLIENT_TICK_END`) læser den også → `P/ClientTicks` (et tick uden bevægelse får sin flying) → `clientTickDone`.
 - `P/WireBytes`: første Netty-handler hos hver spiller: tæller de bytes, socketen får. `P/SocketSampler` (egen tråd) læser
   kernens TCP-tabel → `ConnectionEvents.socketSample` → `C/latency/SocketAcks` (`player.socket()`): hvilke transaktioner
   klientens maskine har kvitteret for (BlinkG, PingSpoofC og D).
@@ -103,6 +104,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `digs` | `C/DigState` | Blokken der graves (`isHittingBlock`), `ResumedDig`, umulige ABORT/FINISH. |
 | `clicks` | `C/Clicks` | Armsving, klik og angreb pr. tick, angreb uden sving. |
 | `keys` | `C/KeyInput` | Taster fra 1.21.2+ (`clientInput`). |
+| `ends` | `C/TickEnds` | Slutningen på hvert tick fra 1.21.2+ (`clientTickDone`): bevægelser i ticket, og om noget kom efter den. |
 | `spans` | `C/TickSpans` | Hvor mange ticks klienten kørte mellem sine flying-pakker (`SkippedTicks`, `MoveProof`). |
 | `uses` | `C/UseTicks` | Flying-pakker for item-brug (1.17+). |
 | `order` | `C/ActionOrder` | Pakkeordenen i et tick (`ORDER_*`), handlinger som død eller med åben skærm. |
@@ -113,7 +115,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |
 | `answers` | `C/TransactionAnswers` | Transaction-svar set i strømmen. |
 | (pr. angreb) | `C/combat/AttackResult` | Dommen til `AttackListener`: geometri, swung, afterEntityAction, pakkeorden. |
-| `serverRotations`, `window`, `life`, `removed` | `ServerRotations`, `WindowState`, `LifeState`, `RemovedPlayers` | S08-rotationer, åbne vinduer, død/respawn, fjernede spillere. |
+| `serverRotations`, `window`, `life`, `removed` | `ServerRotations`, `WindowState`, `LifeState`, `RemovedEntities` | S08-rotationer, åbne vinduer, død/respawn, fjernede spillere og crystals. |
 | `listeners` | `C/ContextListeners` | Én `CopyOnWriteArrayList` pr. listener-interface, i registreringsrækkefølge, og én metode pr. hændelse, der kalder dem. |
 - Listener-interfaces (i `C/PlayerEvents`, skrives `PlayerContext.TickListener`; + `C/combat/AttackListener`): Attack, Tick (`onClientTick`),
   Transaction, KeepAlive, Flag, Motion, ItemUse, Dig, Place, Fish, Window, Health, Death, TeleportAnswer, Vehicle,

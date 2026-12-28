@@ -97,6 +97,8 @@ public final class AttackResult {
 
     /** The client's entity reach: {@link #CREATIVE_REACH} if the client may be in creative, else {@link #SURVIVAL_REACH}. */
     public double reachLimit = SURVIVAL_REACH;
+    /** As {@link #reachLimit}, of a client that answers within its window: what {@link #freshRayDistance} is held to. */
+    public double freshReachLimit = SURVIVAL_REACH;
     /** True if the client may be in spectator mode (attacks are not real hits there). */
     public boolean spectatorPossible;
 
@@ -191,8 +193,13 @@ public final class AttackResult {
      * order vanilla's {@code clickMouse} always produces (client reference T3).
      */
     public boolean swung;
-    /** True if a sneak or sprint change (entity action) arrived earlier in the same client tick. */
+    /**
+     * True if a sneak or sprint change (entity action), or a 1.21.2+ client's keys, arrived earlier in the same client
+     * tick.
+     */
     public boolean afterEntityAction;
+    /** True if its tick had already sent its movement packet ({@code TickEnds.moved}: the client's tick ends are read). */
+    public boolean afterMovement;
     /**
      * A 1.9+ client's attack charge when it arrived: {@link AttackCharge#FULL} (surely above 0.9),
      * {@link AttackCharge#LOW} or {@link AttackCharge#UNKNOWN}. Meaningless for 1.8 and 1.7 clients.
@@ -260,7 +267,7 @@ public final class AttackResult {
     /** True if the hit is legitimate on the client's held view but not on the fresh one: Backtrack's advantage. */
     public boolean heldAdvantage() {
         return status == Status.OK && minRayDistance <= reachLimit && freshRayDistance == freshRayDistance
-                && freshRayDistance > reachLimit;
+                && freshRayDistance > freshReachLimit;
     }
 
     /** The eyes measured so far are the ones the client's packets say: kept for {@link #standUp}. */
@@ -369,6 +376,7 @@ public final class AttackResult {
         reachInterpretations = a.reachInterpretations;
         System.arraycopy(a.interpretationRayDistance, 0, interpretationRayDistance, 0, interpretationRayDistance.length);
         reachLimit = a.reachLimit;
+        freshReachLimit = a.freshReachLimit;
         spectatorPossible = a.spectatorPossible;
         prevYaw = a.prevYaw;
         prevPitch = a.prevPitch;
@@ -386,6 +394,7 @@ public final class AttackResult {
         crouched.copyFrom(a.crouched);
         swung = a.swung;
         afterEntityAction = a.afterEntityAction;
+        afterMovement = a.afterMovement;
         charge = a.charge;
         ackedSequenceAtArrival = a.ackedSequenceAtArrival;
         teleportAnswersAtArrival = a.teleportAnswersAtArrival;
@@ -446,6 +455,7 @@ public final class AttackResult {
         attackerPositionApproximate = false;
         swimEye = false;
         reachLimit = SURVIVAL_REACH;
+        freshReachLimit = SURVIVAL_REACH;
         spectatorPossible = false;
         heldNanos = -1;
         answersStalled = false;

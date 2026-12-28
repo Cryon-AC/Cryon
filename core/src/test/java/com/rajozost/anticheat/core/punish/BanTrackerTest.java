@@ -99,7 +99,7 @@ class BanTrackerTest {
         // ... but from three families the bonus brings five over 100.
         BanTracker mixed = new BanTracker();
         // 15 + 18.75 + 22.5 + 22.5 + 22.5 = 101.25
-        CheckType[] mix = {CheckType.KNOCKBACK_DELAY_B, CheckType.TIMER_B, CheckType.AUTOCLICKER_B,
+        CheckType[] mix = {CheckType.KNOCKBACK_DELAY_B, CheckType.TIMER_B, CheckType.AUTOCLICKER_A,
                 CheckType.KNOCKBACK_DELAY_B};
         for (int i = 0; i < mix.length; i++) {
             assertNull(mixed.record(mix[i], true, (i + 1) * MS, rules), "flag " + i);

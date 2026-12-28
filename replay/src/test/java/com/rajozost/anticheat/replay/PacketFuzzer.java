@@ -61,7 +61,7 @@ final class PacketFuzzer {
     /** Packet kinds counted in {@link #counts} (coverage of the requested packet types). */
     static final String[] KINDS = {"C03", "C04", "C05", "C06", "C0F", "C00", "C02 attack", "C02 interact", "C08 block",
             "C08 use", "C07", "C09", "C13", "C0A", "C0B", "C0E", "C0D", "C16", "S08", "S12", "chaos", "keys", "off hand",
-            "rotation", "pose/scale/reach", "/tick"};
+            "rotation", "pose/scale/reach", "/tick", "tick end"};
     static final int K_FLYING = 0;
     static final int K_POS = 1;
     static final int K_LOOK = 2;
@@ -88,6 +88,7 @@ final class PacketFuzzer {
     static final int K_ROTATION = 23;
     static final int K_SHAPE = 24;
     static final int K_TICK_COMMAND = 25;
+    static final int K_TICK_END = 26;
 
     static final int SELF = 1;
     static final int TARGET = 2;
@@ -316,6 +317,13 @@ final class PacketFuzzer {
     private boolean sentCollided;
     /** 1.9+: the pose at the end of the last tick (crouching), which slows this tick's input from 1.14. */
     private boolean crouchedPose;
+    /**
+     * The client's own tick ends are read ({@code clientTickDone}), as wherever its keys are; unset before {@link #run}
+     * for the traces from before, and for a release {@code Protocols.tickEndPacketId} does not know.
+     */
+    boolean endsRead;
+    /** The delay of a tick end that is its tick's only packet. */
+    private final Random endRandom;
     /** 1.21.2+ with {@link #tickEnd}: a teleport answer was sent since the last tick end. */
     private boolean teleportAnswered;
     /**
@@ -511,13 +519,15 @@ final class PacketFuzzer {
         this.w = new Random(seed * 0xD1B54A32D192ED03L ^ mode.ordinal());
         this.digRandom = new Random(~seed * 0x9E3779B97F4A7C15L + mode.ordinal());
         this.keys = tickEnd && namedAfter == 0L && Protocols.playerInputPacketId(protocol) >= 0;
+        this.endsRead = keys;
+        this.endRandom = new Random(~seed * 0xD1B54A32D192ED03L + mode.ordinal());
         this.keySneaks = protocol >= Protocols.V1_21_6;
     }
 
     /** Writes the whole connection to {@code out}. */
     void run(ConnectionEvents out) {
         this.sink = out;
-        if (onModern || worldEvents) {
+        if (onModern || worldEvents || endsRead) {
             core = new PlayerContext(UUID.randomUUID(), "bridge");
             this.sink = new ConnectionEventsTee(out, core);
         }
@@ -585,7 +595,11 @@ final class PacketFuzzer {
             for (int k = 0; k < due && done < ticks; k++) {
                 tickTimer.tick();
                 firstOfFrame = k == 0;
+                int showing = shown == null ? 0 : shown.size();
                 clientTick(frameAt, done++);
+                if (endsRead) {
+                    sendTickEnd(frameAt, shown != null && shown.size() > showing ? showing : -1);
+                }
             }
             // A frame now and then takes far longer (a chunk loads, the GC): the ticks behind catch up in one frame.
             if (r.nextInt(rough ? 3000 / ROUGH : 3000) == 0) {
@@ -1768,7 +1782,7 @@ final class PacketFuzzer {
                 loading = 0;
             }
             tickTarget();
-            if (tickEnd && !teleportAnswered) {
+            if (tickEnd && !endsRead && !teleportAnswered) {
                 send(at, endsTick(Pk.flying(false, 0, 0, 0, false, 0, 0, false)));
             }
             show();
@@ -2655,7 +2669,7 @@ final class PacketFuzzer {
                 && p.collidedHorizontally != sentCollided) {
             // 1.9+ sendPosition: status only when onGround changed (1.21.2+: or the wall contact).
             send(at, endsTick(Pk.flying(false, 0, 0, 0, false, 0, 0, p.onGround)));
-        } else if (tickEnd && !teleportAnswered) {
+        } else if (tickEnd && !endsRead && !teleportAnswered) {
             // CLIENT_TICK_END of a tick without movement: ViaVersion writes a status-only flying packet (5.13+), unless
             // a teleport answer since the last tick end counted as this tick's movement (markMovementReceived).
             send(at, endsTick(Pk.flying(false, 0, 0, 0, false, 0, 0, p.onGround)));
@@ -3143,6 +3157,7 @@ final class PacketFuzzer {
         static final int INPUT = 18;
         static final int CONFIRM = 19;
         static final int OFFHAND = 20;
+        static final int TICK_END = 21;
 
         final int type;
         boolean b1;
@@ -3368,6 +3383,23 @@ final class PacketFuzzer {
         sendAt(sentAt, k);
     }
 
+    /** {@code CLIENT_TICK_END}, behind the tick's other packets in one segment. */
+    private void sendTickEnd(long at, int showing) {
+        Pk k = new Pk(Pk.TICK_END);
+        k.tick = showing;
+        if (upSentLast != at) {
+            upSentLast = at;
+            long arrive = at + upBase + (upJitter > 0 ? (long) (endRandom.nextDouble() * upJitter) : 0L);
+            if (socket != null) {
+                socket.clientWrote(Math.max(arrive, upLast + 1), stallUntil);
+            }
+            upLast = Math.max(Math.max(arrive, stallUntil), upLast);
+        }
+        upLast++;
+        upQueued++;
+        queueUp(upLast, k);
+    }
+
     private void sendAt(long sentAt, Pk k) {
         upSentLast = Math.max(upSentLast, sentAt);
         long arrive = Math.max(sentAt + upBase + (upJitter > 0 ? (long) (r.nextDouble() * upJitter) : 0L), upLast + 1);
@@ -3580,6 +3612,9 @@ final class PacketFuzzer {
             case Pk.INPUT:
                 input(k.b, t);
                 break;
+            case Pk.TICK_END:
+                tickDone(k, t);
+                break;
             case Pk.USE_ROTATION:
                 if (bridgeStops(k)) {
                     count(K_CHAOS);
@@ -3600,6 +3635,17 @@ final class PacketFuzzer {
     private PlayerContext core;
     /** The last transaction before the last respawn packet. */
     private long respawnSeq = -1L;
+
+    /** {@code Session.clientTickDone}: a tick without a movement packet gets one. */
+    private void tickDone(Pk k, long t) {
+        if (core.ends().moves() == 0 && !core.ticksMissing(t)) {
+            shownAt = k.tick;
+            sink.clientFlying(t, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, core.self().onGround());
+            count(K_FLYING);
+        }
+        sink.clientTickDone(t);
+        count(K_TICK_END);
+    }
 
     /**
      * PLAYER_INPUT, and the sneak action made of it: by ViaVersion on an older server (SneakStorage: on a modern one the

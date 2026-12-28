@@ -240,13 +240,6 @@ public enum CheckType {
             "Clicks faster than the allowed rate.",
             Rule.of(2.5D, 0.25D, 22.0D).validated().clearAt(5.0D).mitigates().bans().statistical()),
     /**
-     * AutoClickerB judges every 20 click intervals, so decay is per judgement, and margin is the highest rate of a
-     * 2-tick gap after a 2-tick gap, relative to the share of 2-tick gaps, that fails.
-     */
-    AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs",
-            "Clicks spread by a program: long pauses never come in pairs.",
-            Rule.of(2.5D, 0.5D, 0.10D).validated().mitigates().bans().statistical()),
-    /**
      * AutoClickerC judges every tick, failing at most every 5 ticks: margin is the highest click rate over the last
      * half second that passes (34: 17 clicks; legit corpus at most 14, 16 with a light clicker), and decay is per
      * passed tick.
@@ -256,14 +249,16 @@ public enum CheckType {
             Rule.of(2.5D, 0.05D, 34.0D).validated().clearAt(5.0D)),
     /**
      * AutoClickerD judges every 10 click intervals, so decay is per judgement, and margin is the highest share of
-     * exactly 1-tick intervals among the last 100 that passes (legit corpus at most 0.80).
+     * exactly 1-tick intervals among the last 100 that passes (legit corpus at most 0.80, two fingers in even turns at
+     * 18 clicks per second hardly ever above 0.86).
      */
     AUTOCLICKER_D("AutoClicker", "D", "clicks in every tick, too evenly for a hand",
             "Clicks in almost every tick: too even for a hand.",
-            Rule.of(2.5D, 0.25D, 0.83D).bans()),
+            Rule.of(2.5D, 0.25D, 0.86D).bans()),
     /**
-     * 12.5+ clicks per second where every one of 100 click intervals is one of the two whole ticks around the mean,
-     * for 5 judgements in a row (140 intervals): a hand that fast adds a double click or a longer gap.
+     * 12+ clicks per second where every one of 100 click intervals is one of the two whole ticks around the mean,
+     * for 5 judgements in a row (140 intervals): a hand that fast adds a double click or a longer gap. Two fingers in even
+     * turns do not always, so the gaps must also be drawn one by one or keep a schedule ({@code GapSpread}).
      *
      * <p>AutoClickerE judges every 10 click intervals (decay per judgement). Margin is the most click intervals of the
      * last 100 that may lie outside the two whole ticks around their mean while the step still counts as tight (0:
@@ -284,7 +279,8 @@ public enum CheckType {
             Rule.of(2.5D, 0.5D, 0.15D)),
     /**
      * {@code margin} blocks of 50 click intervals in a row with the same shortest and longest interval (2+ ticks
-     * apart): a random delay between fixed bounds.
+     * apart) and delays drawn one by one ({@code GapSpread}): a random delay between fixed bounds. Without them it takes
+     * so many blocks that a hand had hesitated ({@code BoundRule}).
      *
      * <p>AutoClickerH judges every block of 50 click intervals (decay per block). Margin is the number of blocks in a
      * row with the same bounds that fails (legit corpus at most 4).
@@ -293,13 +289,12 @@ public enum CheckType {
             "Click gaps always between the same shortest and longest: a random delay with bounds.",
             Rule.of(2.5D, 0.5D, 3.0D).mitigates().bans()),
     /**
-     * A run of more than {@code margin} single clicks in consecutive ticks (exactly 20 clicks per second), and a
-     * second such run within 20 s: a clicker held down for moments at a time.
+     * Two runs of more than {@code margin} single clicks in consecutive ticks (exactly 20 clicks per second) within
+     * 20 s: a clicker held down for moments at a time. Five when the clicks around them could be two fingers' in turns.
      *
      * <p>AutoClickerI: margin is the longest run of single clicks in consecutive ticks (1-tick intervals) that does
-     * not count (legit corpus and archive: two runs of 9 within 20 s, never two of 10). A failure needs a second
-     * counted run within 20 s and adds {@code HeldRule.FAIL_WEIGHT} (2.5), so it is confirmed at once;
-     * decay is per counted run with no other one in the window.
+     * not count (legit corpus and archive: two runs of 9 within 20 s, never two of 10). A failure adds {@code
+     * HeldRule.FAIL_WEIGHT} (2.5), so it is confirmed at once; decay is per counted run with fewer in the window.
      */
     AUTOCLICKER_I("AutoClicker", "I", "clicked in every tick again and again: a clicker held down",
             "A click in every tick again and again: a clicker held down for moments.",
@@ -993,8 +988,9 @@ public enum CheckType {
                     + "packet is hand-built (NoSlow, AutoBlock, AutoPot).",
             Rule.standard()),
     /** Attack or right click on a player the client has removed from its world. */
-    BADPACKETS_U("BadPackets", "U", "attacked a player its client had already removed",
-            "Hit a player the client had already removed from its world (aura with a stored target, backtrack).",
+    BADPACKETS_U("BadPackets", "U", "attacked a player or end crystal its client had already removed",
+            "Hit a player or an end crystal the client had already removed from its world (aura with a stored "
+                    + "target, backtrack).",
             Rule.standard()),
     /** A yaw jump of whole turns from a quiet tick: a rotation wrapped to +-180 (1.8.9 never wraps its yaw). */
     BADPACKETS_V("BadPackets", "V", "sent a yaw wrapped by whole turns (rotation computed in +-180)",
@@ -1247,6 +1243,16 @@ public enum CheckType {
     INTERACT_F("Interact", "F", "clicked or dug a block as the game never does",
             "Clicked or dug a block as the game never does: past its look, out of reach, with the off hand "
                     + "alone or with a made-up packet (modern servers).",
+            Rule.standard().noMitigation()),
+    /** A second movement packet between two of a 1.21.2+ client's own tick ends. */
+    PACKETORDER_F("PacketOrder", "F", "moved twice in one tick (packet criticals, mace kill, TP aura)",
+            "Sent two movement packets in one tick, which the client ends itself (vanilla sends one). Packet "
+                    + "criticals, MaceKill, TPAura.",
+            Rule.standard().noMitigation()),
+    /** A 1.21.2+ client's key packet where, when or with keys no client sends it. */
+    PACKETORDER_G("PacketOrder", "G", "sent its keys as the game never does",
+            "Sent its keys twice in a tick, unchanged, or before a click or after the movement of their tick, or "
+                    + "sneaks without the sneak key.",
             Rule.standard().noMitigation()),
     /**
      * Dug a block only it was shown, behind and above its player, that no eye saw (mining bots, Nuker).

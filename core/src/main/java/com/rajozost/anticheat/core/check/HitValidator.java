@@ -141,7 +141,7 @@ public final class HitValidator implements AttackListener {
         if (a.freshRayDistance != a.freshRayDistance || a.floorNanos < 0) {
             return Double.NaN;
         }
-        return a.freshRayDistance - a.reachLimit;
+        return a.freshRayDistance - a.freshReachLimit;
     }
 
     private static boolean fails(CheckConfig cfg, CheckType type, double magnitude) {

@@ -323,6 +323,9 @@ public final class TraceReader {
             case TraceFormat.CLIENT_INPUT:
                 sink.clientInput(nanos, in.readShort());
                 break;
+            case TraceFormat.CLIENT_TICK_DONE:
+                sink.clientTickDone(nanos);
+                break;
             case TraceFormat.CLIENT_VIA_SETTINGS:
                 sink.clientViaSettings(nanos, in.readInt());
                 break;
