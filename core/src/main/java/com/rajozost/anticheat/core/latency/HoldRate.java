@@ -12,7 +12,7 @@ public final class HoldRate {
     static final double MIN_RATE = 0.02D;
     static final double DRIFT = 2.0D;
     static final double LIMIT = 10.0D;
-    /** Half way there the line gets no more credit for its holds (measured: 3.3 at most in 27,000 hits on bad lines). */
+    /** From here the line gets no more credit for its holds (measured: 3.3 at most in 27,000 hits on bad lines). */
     static final double DOUBT = 7.0D;
     static final long SAME_PAUSE_MS = 400L;
     static final long BEFORE_FIGHT_MS = 5_000L;

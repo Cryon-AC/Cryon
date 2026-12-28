@@ -86,15 +86,20 @@ final class FightHolds {
         return 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS);
     }
 
+    boolean tooOften(int recent) {
+        return tooOften(recent, 0.0D);
+    }
+
     /**
      * True after {@code recent} combat holds if this player holds packets clearly more often while fighting than out of
-     * combat: more than chance would give a line that held {@link #ratio} times as often as in calm play.
+     * combat: more than chance would give a line that held {@link #ratio} times as often as in calm play, or as
+     * {@code least} times a second if that is more.
      */
-    boolean tooOften(int recent) {
+    boolean tooOften(int recent, double least) {
         if (recent < HOLDS_TO_FAIL || calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
             return false;
         }
-        double usual = (calmHolds + CALM_PRIOR_HOLDS) / (calmSeconds + CALM_PRIOR_SECONDS) * combatSeconds;
-        return Chance.poisson(Math.round(combatHolds), ratio * usual) < CHANCE;
+        double usual = Math.max(least, (calmHolds + CALM_PRIOR_HOLDS) / (calmSeconds + CALM_PRIOR_SECONDS));
+        return Chance.poisson(Math.round(combatHolds), ratio * usual * combatSeconds) < CHANCE;
     }
 }

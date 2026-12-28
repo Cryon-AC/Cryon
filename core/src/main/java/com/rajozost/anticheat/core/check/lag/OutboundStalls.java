@@ -15,6 +15,11 @@ import com.rajozost.anticheat.core.check.SubCheck;
  * every answer the freeze delayed in one row, and an outage both ways brings the held ticks before the late answers.
  * Packets held on the way out come in the order they were written, tick by tick: a stall is a hold only if its late
  * answers come in {@value #HELD_ROWS}+ rows with a flying packet between them.
+ *
+ * <p>A line with jitter and lost packets stalls like that by itself, and a short calm may not show how often. So a hold must
+ * be longer than what this line does while the player is calm ({@link PlayerContext#calmAllowanceNanos}), and one that
+ * stalls longer than {@value #OUTBOUND_EXCESS_MS} ms then is taken to go beyond that {@link #BAD_LINE_RATE} times a second
+ * at least, seen or not.
  */
 final class OutboundStalls {
 
@@ -23,6 +28,8 @@ final class OutboundStalls {
     static final int MAX_STALL_GAP_MS = 2000;
     static final double FAKELAG_RATIO = 2.5D;
     static final int HELD_ROWS = 2;
+    /** The allowance is about the slowest second of ten calm ones: a few seconds of the last sixty go beyond it. */
+    static final double BAD_LINE_RATE = 1.0D / 15.0D;
     /** How long after a stall its late answers are read, at most: a flush may reach the server in several parts. */
     static final long LATE_READ_NANOS = 250_000_000L;
 
@@ -113,7 +120,9 @@ final class OutboundStalls {
         stall = false;
         rows += lateSinceFlying ? 1 : 0;
         long excess = maxRtt - floor;
-        if (skips && ticks < 2 || excess <= OUTBOUND_EXCESS_MS * MS + Math.round(check.settings().margin * MS)) {
+        long calm = player.calmAllowanceNanos(end, floor);
+        if (skips && ticks < 2
+                || excess <= Math.max(OUTBOUND_EXCESS_MS * MS, calm) + Math.round(check.settings().margin * MS)) {
             return;
         }
         // All late answers in one frame: a freeze, which never fails and says nothing about the line.
@@ -128,7 +137,7 @@ final class OutboundStalls {
             return;
         }
         int recent = rate.addCombat(end);
-        if (rate.tooOften(recent)) {
+        if (rate.tooOften(recent, calm > OUTBOUND_EXCESS_MS * MS ? BAD_LINE_RATE : 0.0D)) {
             // Every failed hold is reported; only confirmed ones count as violations for punishment.
             check.failWeighted(player, FightHolds.weight(excess), excess / 1e6, String.format(
                     "%.0fms without ticks, then a burst with answers %.0fms above the %.0fms floor, %d combat holds in"

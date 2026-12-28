@@ -29,7 +29,8 @@ package com.rajozost.anticheat.core.latency;
  * on a line one can play on and what a Blink does all the time (at a 20 ms floor: 450 ms and more), so only the first
  * one is dated: any longer silence in the {@value #LONG_EVERY_SECONDS} s before it leaves the burst its arrival. That one
  * may last up to {@value #LOST_MS} ms if the kernel saw a segment wait behind a lost one meanwhile ({@link
- * SocketAcks#lostSince}): the timeout grows with how much the line varies.
+ * SocketAcks#lostSince}): the timeout grows with how much the line varies. Of several lost segments one comes a round trip
+ * after the other: its burst may pause for that long, until {@value #MEND_TRIPS} round trips have passed.
  *
  * <p>Single writer (the connection's network thread), O(1), no allocation.
  */
@@ -42,6 +43,7 @@ public final class UplinkClock {
     static final long RTO_MIN_MS = 200L;
     static final long LONG_EVERY_SECONDS = 30L;
     static final long LOST_MS = 1500L;
+    static final long MEND_TRIPS = 2L;
     private static final long MS = 1_000_000L;
     private static final long TICK_NANOS = TICK_MS * MS;
     private static final long BURST_GAP_NANOS = BURST_GAP_MS * MS;
@@ -61,7 +63,7 @@ public final class UplinkClock {
     private long answerBound = NONE;
     /** Whether a retransmission explains the silence before the current burst (class comment). */
     private boolean explained;
-    /** Nothing has arrived on its own since a long silence that was explained. */
+    /** Nothing has arrived on its own since a long silence that was explained, which ended at {@link #lastLong}. */
     private boolean mending;
     /** One retransmission timeout, from the latest known floor. */
     private long timeout = MAX_CREDIT_NANOS / 2L;
@@ -129,10 +131,16 @@ public final class UplinkClock {
                 lastLong = nanos;
                 mending = explained;
             }
-        } else if (gap > BURST_GAP_NANOS) {
+        } else if (gap > BURST_GAP_NANOS && !(mending && resent(nanos, gap))) {
             bursting = false;
             mending = false;
         }
         return bursting;
+    }
+
+    /** The next lost segment came: a round trip after the one that ended the silence. */
+    private boolean resent(long nanos, long gap) {
+        long trip = timeout - RTO_MIN_NANOS;
+        return gap >= trip && nanos - lastLong <= MEND_TRIPS * trip;
     }
 }

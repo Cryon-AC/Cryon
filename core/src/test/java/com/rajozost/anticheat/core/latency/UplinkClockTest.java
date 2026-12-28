@@ -164,4 +164,22 @@ class UplinkClockTest {
         assertEquals(2_100 * MS, clock.onTick(2_100 * MS), "on its own");
         assertEquals(2_200 * MS, clock.onPacketInTick(2_200 * MS) + 50 * MS, "the line had let everything through");
     }
+
+    /** Of several lost segments the next one comes a round trip after the first: the burst pauses, but goes on. */
+    @Test
+    void aBurstThatPausesForARoundTripGoesOn() {
+        SocketAcks socket = new SocketAcks();
+        UplinkClock clock = new UplinkClock(socket);
+        long floor = 60 * MS;
+        for (long t = 0; t <= 1_000; t += 50) {
+            clock.onAnswer(t * MS, t * MS - floor, floor, floor);
+            clock.onTick(t * MS + 2 * MS);
+        }
+        sawLoss(socket, 1_500);
+        assertEquals(1_052 * MS, clock.onTick(1_950 * MS));
+        assertEquals(1_102 * MS, clock.onTick(2_015 * MS), "sent right after the tick before it");
+        assertEquals(1_152 * MS, clock.onPacketInTick(2_015 * MS));
+        assertEquals(2_065 * MS, clock.onTick(2_065 * MS), "sooner than a round trip: on its own");
+        assertEquals(2_130 * MS, clock.onTick(2_130 * MS), "the line had let everything through");
+    }
 }

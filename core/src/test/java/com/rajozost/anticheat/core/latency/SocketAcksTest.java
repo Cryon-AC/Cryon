@@ -50,10 +50,11 @@ class SocketAcksTest {
         assertEquals(2, acks.acknowledgedBy(320 * MS));
         assertEquals(4, acks.acknowledgedBy(340 * MS), "may have come between the last two samples");
         assertEquals(4, acks.acknowledgedBy(350 * MS));
-        assertEquals(Long.MAX_VALUE, acks.acknowledgedBy(351 * MS), "no sample since");
+        assertEquals(4, acks.acknowledgedBy(400 * MS), "samples may come 50 ms apart");
+        assertEquals(Long.MAX_VALUE, acks.acknowledgedBy(401 * MS), "no sample since");
         // A sample that only tells of lost packets says nothing of acknowledgements.
         acks.onSample(latency, 400 * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, 0L, -1, -1);
-        assertEquals(Long.MAX_VALUE, acks.acknowledgedBy(351 * MS));
+        assertEquals(Long.MAX_VALUE, acks.acknowledgedBy(401 * MS));
         acks.onSample(latency, 420 * MS, ConnectionEvents.PEER_PROXY, 300 * MS, 0L, -1, -1);
         assertEquals(Long.MAX_VALUE, acks.acknowledgedBy(300 * MS), "a proxy's acknowledgements are not the player's");
     }

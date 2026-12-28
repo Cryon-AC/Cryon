@@ -30,6 +30,8 @@ public final class SocketAcks {
     private static final long DELAYED_ACK_NANOS = 40_000_000L;
     /** The game's fastest answer may be this far above an acknowledgement that a sample happened to see at once. */
     private static final long AT_ONCE_NANOS = 2_000_000L;
+    /** Samples of a loaded server may come this far apart while an answer is late. */
+    private static final long SPARSE_NANOS = 50_000_000L;
     /** Until the samples of a new connection have shown how soon its other end acknowledges. */
     private static final long NEW_NANOS = 5_000_000_000L;
 
@@ -134,11 +136,12 @@ public final class SocketAcks {
 
     /**
      * The newest own transaction whose acknowledgement may have come before {@code nanos}: a later one had not come when a
-     * sample was read at that time or after it. {@link Long#MAX_VALUE} if none was. An acknowledgement waits in a full
-     * upload as the client's packets do, and there is none for what was lost on the way down. O(samples since).
+     * sample was read at that time, after it or up to {@link #SPARSE_NANOS} before it. {@link Long#MAX_VALUE} if none was.
+     * An acknowledgement waits in a full upload as the client's packets do, and there is none for what was lost on the way
+     * down. O(samples since).
      */
     public long acknowledgedBy(long nanos) {
-        if (!ofPlayer() || told == Stamps.NEVER || told - nanos < 0L) {
+        if (!ofPlayer() || told == Stamps.NEVER || told - nanos < -SPARSE_NANOS) {
             return Long.MAX_VALUE;
         }
         long newest = received;

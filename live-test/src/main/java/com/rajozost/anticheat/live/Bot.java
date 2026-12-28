@@ -1225,9 +1225,9 @@ public class Bot {
         // 1.9+: the pose changes at the end of the tick, the box with it (a low ceiling); nothing before.
         p.crouched = keySneak;
         p.endPose(world);
-        if (sinksUnloaded && !world.loaded(floor(p.x), floor(p.z))) {
+        if (sinksUnloaded && !world.loaded((int) p.x, (int) p.z)) {
             // EntityLivingBase.moveEntityWithHeading: the move found no blocks there; motionY = -0.1 (posY > 0) instead
-            // of gravity, then the drag.
+            // of gravity, then the drag. It casts the position, so just below 0 it asks the chunk above.
             p.motionY = (p.y > 0.0D ? -0.1D : 0.0D) * 0.9800000190734863D;
         }
         if (go && started) {

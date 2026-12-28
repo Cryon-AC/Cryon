@@ -105,7 +105,7 @@ final class HeldAnswers {
         // Most ticks end here: nothing has waited longer than the smallest window.
         if (floor >= 0 && latency.oldestPendingAgeNanos(nanos) > floor + FreshWindow.freshToleranceNanos) {
             long window = window(nanos, floor);
-            long dated = dated(tickDated, nanos, floor + window);
+            long dated = dated(tickDated, nanos, floor, window);
             long due = latency.sequenceSentBy(dated - floor - window);
             fresh = Math.max(acked, reached(due, dated, window));
             // A bad line's window forgets its calm in a long fight and falls back to the unknown one: its calm pauses
@@ -171,11 +171,16 @@ final class HeldAnswers {
 
     /**
      * When a packet of the uplink clock's date {@code dated} is judged: at its arrival when the client held an answer
-     * beyond {@code allowed} even then, as nothing in the burst shows that it was sent early (a client that holds its
-     * answers and leaves out ticks would earn the credit).
+     * beyond {@code window} even then, as nothing in the burst shows that it was sent early (a client that holds its
+     * answers and leaves out ticks would earn the credit). An answer that its machine had nothing for was not held: the
+     * line lost packets both ways.
      */
-    private long dated(long dated, long arrival, long allowed) {
-        return dated < arrival && latency.oldestPendingAgeNanos(dated) > allowed ? arrival : dated;
+    private long dated(long dated, long arrival, long floor, long window) {
+        if (dated >= arrival || latency.oldestPendingAgeNanos(dated) <= floor + window) {
+            return dated;
+        }
+        return reached(latency.sequenceSentBy(dated - floor - window), dated, window) > latency.ackedSequence()
+                ? arrival : dated;
     }
 
     /**
@@ -192,7 +197,7 @@ final class HeldAnswers {
             return a.nanos;
         }
         long window = window(a.nanos, floor);
-        long dated = dated(Math.min(a.nanos, arrivalDated), a.nanos, floor + window);
+        long dated = dated(Math.min(a.nanos, arrivalDated), a.nanos, floor, window);
         long behind = latency.oldestPendingAgeNanos(dated) - floor;
         a.held = Math.max(0L, behind - TICK_NANOS);
         a.uploadFull = uploadFull(behind, window);
