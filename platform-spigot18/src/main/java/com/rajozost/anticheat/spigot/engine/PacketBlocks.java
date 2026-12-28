@@ -12,8 +12,6 @@ public interface PacketBlocks {
 
     /** The item sets no block. */
     int NOTHING = -2;
-    /** The item sets a door: which state is not known, and the cell above gets the other half. */
-    int DOOR = -3;
 
     BlockTable table();
 
@@ -25,6 +23,9 @@ public interface PacketBlocks {
 
     /** The state in the player's world, {@code BlockStates.UNKNOWN} if the chunk is not loaded. */
     int at(Object bukkitPlayer, int x, int y, int z);
+
+    /** As {@link #at}, {@code ClientBlocks.stateOf} the block there: one of its states. */
+    int stateOfBlockAt(Object bukkitPlayer, int x, int y, int z);
 
     /** True if the cell changed and no client was sent it yet; also if that cannot be told at the moment. */
     boolean unsent(Object bukkitPlayer, int x, int y, int z);
@@ -46,9 +47,13 @@ public interface PacketBlocks {
 
     /**
      * What the item in the slot ({@code ServerEngine.heldItem}) places when it is used on a block: a state, {@code
-     * BlockStates.UNKNOWN} if the block has several, {@link #DOOR} or {@link #NOTHING}.
+     * ClientBlocks.stateOf} its block if that has several, {@code BlockStates.UNKNOWN} if it has several blocks (a torch),
+     * or {@link #NOTHING}.
      */
     int placedBy(Object bukkitPlayer, int slot);
+
+    /** True if that is a door: the cell above gets the other half. */
+    boolean door(int placed);
 
     /** What the item turns the clicked block itself into (a water bottle: mud), or {@link #NOTHING}. */
     int turnedBy(Object bukkitPlayer, int slot);

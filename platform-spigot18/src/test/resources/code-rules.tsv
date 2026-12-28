@@ -13,7 +13,7 @@ file	core.combat.AttackGeometry	525
 file	core.movement.InputSearch	550
 file	core.movement.PlayerPhysics	675
 file	core.movement.ShiftedStart	550
-file	core.tracking.ClientBlocks	1200
+file	core.tracking.ClientBlocks	1175
 file	core.tracking.Fireballs	800
 file	core.tracking.StepRows	800
 file	core.tracking.TrackedPlayer	1200
@@ -49,7 +49,6 @@ method	core.combat.AttackGeometry.evaluateEyes	100
 method	core.movement.BlockShapes.special	175
 method	core.movement.BlockShapes.stairs	175
 method	core.movement.BoxClip.collideBoxes	75
-method	core.movement.FluidTravel.begin	75
 method	core.movement.FluidTravel.travel	75
 method	core.movement.IdleTicks.idleRuns	125
 method	core.movement.InputJudge.allowedOnly	100

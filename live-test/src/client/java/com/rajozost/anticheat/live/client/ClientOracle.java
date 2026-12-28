@@ -1,0 +1,77 @@
+package com.rajozost.anticheat.live.client;
+
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import java.io.PrintStream;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * Plays every scene on one release's real client and on the movement engine, in a JVM of its own: the release's Java,
+ * and its registries can only be filled once. {@code ClientOracleTest} reads the lines it prints.
+ */
+public final class ClientOracle {
+
+    static final String RESULT = "RESULT ";
+    static final String EXAMPLE = "EXAMPLE ";
+    /** A model made wrong on purpose passed. */
+    static final String MISSED = "MISSED ";
+
+    private ClientOracle() {
+    }
+
+    /**
+     * {@code <release> <directory of its files>}; {@code -Doracle.only} (a regex), {@code .seed}, {@code .seeds},
+     * {@code .ticks}.
+     */
+    public static void main(String[] args) throws Exception {
+        ClientRelease release = ClientRelease.of(args[0]);
+        Path dir = Paths.get(args[1]);
+        PrintStream out = System.out;
+        RealClient client = new RealClient(release, dir);
+        String only = System.getProperty("oracle.only", "");
+        int first = Integer.getInteger("oracle.seed", 0);
+        int seeds = Integer.getInteger("oracle.seed") != null ? 1 : Integer.getInteger("oracle.seeds", 6);
+        int ticks = Integer.getInteger("oracle.ticks", 600);
+        for (Scene scene : Scenes.all()) {
+            if (!only.isEmpty() && !scene.name.matches(only) || !client.canWear(scene)) {
+                continue;
+            }
+            PhysicsRun run = new PhysicsRun(client, scene, p -> { });
+            for (int seed = first; seed < first + seeds; seed++) {
+                run.run(seed, ticks);
+            }
+            out.println(String.format(Locale.ROOT, "%s%s ticks %d different %d uncertain %d farthest %s", RESULT,
+                    scene.name, run.ticks, run.different, run.uncertain, run.farthest));
+            for (String example : run.examples) {
+                out.println(EXAMPLE + example.replace(System.lineSeparator(), " // "));
+            }
+        }
+        if (only.isEmpty()) {
+            wrongModels(client, out);
+        }
+        out.println("unanswered " + client.unanswered);
+    }
+
+    /** A comparison that lets a wrong model pass proves nothing. */
+    private static void wrongModels(RealClient client, PrintStream out) throws ReflectiveOperationException {
+        Map<String, Consumer<PlayerPhysics>> wrong = new LinkedHashMap<>();
+        wrong.put("a millionth too fast", p -> p.moveSpeed *= 1.000001F);
+        wrong.put("a millionth less gravity", p -> p.own.gravity = 0.08D * 0.999999D);
+        wrong.put("a lower step", p -> p.own.stepHeight = 0.4F);
+        wrong.put("another sprint", p -> p.sprinting = !p.sprinting);
+        for (Scene scene : Scenes.all()) {
+            if (!scene.name.equals("hills")) {
+                continue;
+            }
+            for (Map.Entry<String, Consumer<PlayerPhysics>> model : wrong.entrySet()) {
+                PhysicsRun run = new PhysicsRun(client, scene, model.getValue());
+                run.run(0, 600);
+                out.println((run.different == 0 ? MISSED : "caught ") + model.getKey());
+            }
+        }
+    }
+}

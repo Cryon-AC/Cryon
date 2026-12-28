@@ -37,7 +37,9 @@ have as ranges; `OpenPlace` and `OpenSide`: what the blocks do to them).
 | What do the blocks at the start do? Looked up once for all inputs. | `StartScan`, `ModernStart` |
 | Where do the blocks stop the move? | `BoxClip` with `LegacyMove` (1.8 to 1.13) or `ModernMove` (1.14+) |
 | When is a move not played to its end? | `MoveLimit` |
-| What is it standing on, and in? | `Footing`, `InsideBlocks` |
+| What is it standing on, and in? | `Footing`, `InsideBlocks`, `InsideWalk` (1.14+: what the blocks on its way do to it), `PushOut` (out of a block) |
+| How far has it fallen? | `FallCount` |
+| What do its attributes, effects and boots change (modern servers)? | `OwnTraits` |
 | Water and lava | `WaterFlow` (1.8), `FluidTravel` and `ModernFluid` (1.14+) |
 | What do pistons move, and whom do they push? | `PistonMotion` with `MovingBlocks` and `MovedCells` |
 | Is there a wall, a ceiling, open space? Plays no tick. | `WallProbe`, `Surroundings` |
@@ -48,7 +50,8 @@ have as ranges; `OpenPlace` and `OpenSide`: what the blocks do to them).
 of another release, `BlockTable` on a modern server. A block that may be one of two is read through `DigView`, which
 answers with one of them at a time; `EitherBlocks` decides whether the tick can be judged when neither needs to be right (blocks that
 change in packets of their own, `BlockStates.decidedBy`) or the position does not show which one is. The boats of a 1.8
-client are boxes on top of the blocks (`BlockStates.solids`), given with each tick by `BoatTicks`. The shapes are in `BlockShapes`, what a block is made of in `Materials`.
+client are boxes on top of the blocks (`BlockStates.solids`), given with each tick by `BoatTicks`. The shapes are in `BlockShapes` (`PlayerShapes`: those that hang on the player), what a block is made of in `Materials`,
+and `BlockEffects` answers for both kinds of world what a block does to a player.
 
 ## The check around it
 
@@ -73,7 +76,7 @@ hands it to the main thread, where `drain` judges it. The parts share `Predictio
 ## Where a change goes
 
 - A fact of the client's code (friction, a shape, an order): the class of the second table. Add a scenario to the physics
-  oracle first and see it fail.
+  oracle first and see it fail (1.8: `Scenario.java`; 1.20.5+: `Scenes.java` of the client oracle).
 - Something the server cannot know for certain: another start (`StartSearch`) or a slack (`TickFollower`). A slack loosens
   every tick it covers, another start does not.
 - A legit tick that should not be judged: `TickJudge`.

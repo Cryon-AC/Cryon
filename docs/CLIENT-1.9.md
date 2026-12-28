@@ -505,7 +505,10 @@ Read in the decompiled 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15, 1.15.2, 1.16.5, 1.17
 1.20.1, 1.20.4, 1.20.6, 1.21.1, 1.21.2, 1.21.4, 1.21.5, 1.21.8 and 1.21.11 clients (Mojang's mappings from 1.14.4), and the
 1.21.4 server's enchantment data. A 1.8 server has none of these items, effects or blocks, so they matter for clients
 on modern servers (#307).
-The rules of the motion are in `SpecialMotion` (`core/movement`); nothing calls it yet. Glide, rocket and riptide equal
+The rules of the motion are in `SpecialMotion` (`core/movement`). On a modern server's blocks the engine plays all of
+them but glide, rocket, riptide and wind charge, tick for tick as the clients themselves do
+([PHYSICS-ORACLE.md](PHYSICS-ORACLE.md#real-1206-to-264-clients)); what the player wears is in `OwnTraits`. Glide, rocket
+and riptide equal
 Mojang's own code bit by bit on 1.20.6, 1.21.1, 1.21.4, 1.21.11 and 26.4.1 (`SpecialMotionOracleTest`,
 [PHYSICS-ORACLE.md](PHYSICS-ORACLE.md)).
 
@@ -525,7 +528,17 @@ Mojang's own code bit by bit on 1.20.6, 1.21.1, 1.21.4, 1.21.11 and 26.4.1 (`Spe
 
 Block effects (bubble columns, honey, powder snow, cobwebs) run at the end of the move up to 1.21.1, so that tick's
 gravity and drag still act on them; from 1.21.2 they run after the whole travel, once per block along the tick's path
-(`applyEffectsFromBlocks`).
+(`applyEffectsFromBlocks`, `InsideWalk`): 1.21.2-1.21.4 along the straight line of the move, 1.21.5-1.21.8 one axis after
+the other, from 1.21.9 with another search of the blocks on each axis.
+
+The fall distance decides whether a sneaking player still holds an edge and whether powder snow catches it (`FallCount`):
+
+| Releases | How the client counts it |
+|---|---|
+| 1.14-1.21.3 | a float, at the end of each move; a move of a block or more that crosses water, a climbable block, a cobweb or a berry bush starts it again |
+| 1.21.4 | not at all: it stays 0 (`Entity.move` leaves it to the server for a player) |
+| 1.21.5-26.3 | a double, not while in water |
+| 26.4+ | behind the whole travel; water met on the way ends the fall, lava halves it, a climbable block ends it where the middle of the feet goes through it |
 
 A wind charge has no motion of its own on the client: the server works out the push and sends it in the explosion packet,
 which the client adds to its motion.
@@ -862,6 +875,11 @@ Decompiled 26.2, 26.3 and 26.4.1 against 26.1, with ViaVersion `29e220a` (`Proto
 | Entity interpolation | 26.4+ | stepped, but ViaVersion sets `startImmediately` for servers older than 26.3: each move cancels the queue and lerps from the current position over 3 ticks (`Player`: `create(this, 3)`), the same positions as 26.1. | `SteppedInterpolationHandler.startInterpolating`; `EntityPacketRewriter26_4.handleVecDelta` |
 | Attack charge, sprint knockback | 26.2-26.4.1 | unchanged (`Player.attack`, `causeExtraKnockback`, the same reset callers) | `Player`, `MultiPlayerGameMode`, `Minecraft` |
 | Move threshold, idle ticks, tick end | 26.2-26.4.1 | unchanged (`Mth.square(2.0E-4)`, 20-tick reminder, `CLIENT_TICK_END` every tick) | `LocalPlayer.sendPosition`, `Minecraft.tick` |
+| Bounce | 26.2+ | `Entity.restituteMovementAfterCollisions`: a fall faster than one tick's gravity (26.2: as fast) comes back as it would be had the tick ended at the ground, whole from slime, 0.75 of it from a bed; not while sneaking. | `ModernMove.restitution` |
+| Liquids | 26.1+ | the height counts from the feet (not 0.001 above), a mean flow below 1.0E-5 squared is none, and eyes level with the surface are in it. Up to 26.3 the end of a move out of water looks for water and lava again, with their pushes. | `ModernFluid`, `FluidTravel.enterFluids` |
+| Liquids | 26.4+ | no look at the move's end; the pushes of water and lava act as one, at least 0.0045 for a player that hardly moves; the jump key lifts from a depth of 0.4 on the ground, any off it; the swim starts by this tick's eyes; a source under a block with a whole underside is full for the eyes | `FluidTravel.push`, `ModernFluid.roofed` |
+| Leaving a liquid at a wall | 26.3+ | the test for liquid takes the block at the box's upper bound too, as 1.8 does | `WallProbe.offsetFree` |
+| Attributes `air_drag_modifier`, `friction_modifier`, `bounciness` | 26.2+ | not on a 1.8 server | `LivingEntity.travelInAir` |
 | Tick order | 26.3+ | `gameMode.tick` (the slot packet) before the pick, not after; keys and attacks still follow both | `Minecraft.tick` |
 
 So 26.3 is the one release that queues its view of other players: with a target sprinting at 0.28 blocks a tick, its

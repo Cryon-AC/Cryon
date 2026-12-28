@@ -46,7 +46,7 @@ class ModernPoseHitsTest {
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { });
-    private final ClientBlocks client = new ClientBlocks(null, true);
+    private final ClientBlocks client = new ClientBlocks(null);
     private final Blocks blocks = new Blocks();
     private short nextTx = -1;
     private long now = 1;

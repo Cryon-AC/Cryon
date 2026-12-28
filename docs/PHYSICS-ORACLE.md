@@ -340,3 +340,31 @@ a model without the wall and one with the wall's stone to every query are caught
 - A moving world border (its size lerps on the client's clock): `ClientBorder` keeps it as a range, uncertain cells
   are not judged; the oracle only has still borders.
 - Riding (not judged by PredictionA), and boats of 1.7 and 1.9+ clients.
+
+## Real 1.20.6 to 26.4 clients
+
+`ClientOracleTest` holds the engine to the clients themselves on the blocks of a modern server: Mojang's own client jar of
+13 releases (every one that changed how a player moves), its `LocalPlayer` ticking without a window.
+
+```
+./gradlew :live-test:clientOracleTest -Doracle.java21=<java 21> -Doracle.java25=<java 25> [-Doracle.releases='1\.21\..*']
+    [-Doracle.only='pool|lava'] [-Doracle.seeds=6] [-Doracle.seed=3] [-Doracle.ticks=600]
+```
+
+- `ClientRelease` downloads the jar, the server's libraries and Mojang's names for the release (SHA-256 checked). One JVM
+  per release (its registries fill once), Java 21, or 25 from 26.1 on. Nothing of it is committed or shipped.
+- `ClientLoader` loads the classes under Mojang's names. The game, its level, its connection and its screen lose their code
+  (each method asks `Answers`); the player, the blocks and their shapes are what Mojang shipped.
+- `SharedBlocks` holds one world for both: the client's own block states, and the same states as the plugin's block table
+  reads them (`ServerBlockReader`), so the table is tested as well.
+- `PhysicsRun` compares position, motion, on-ground, pose, eyes in water, the block that holds the player and the fall
+  distance after every tick (1E-9). The client's own state is given back to the engine after a difference.
+- `Scenes`: every kind of block a player collides with, walks on, sinks into or climbs; pools, flows, bubble columns, lava,
+  crawling, pistons, attributes, effects, leather boots, and a server that throws the player or puts blocks into it.
+- `ClientOracle.wrongModels`: a model a millionth too fast, with another gravity, a lower step or another sprint
+  has to be caught.
+
+It runs once a day (`daily.yml`); the report is `live-test/build/oracle/client-oracle-report.md`. A tick the engine does not
+vouch for (inside a block made of parts, a motion of 1E-7 in a liquid) counts as not judged, at most 5 % of a scene.
+
+What differs between the releases is in [CLIENT-1.9.md](CLIENT-1.9.md).

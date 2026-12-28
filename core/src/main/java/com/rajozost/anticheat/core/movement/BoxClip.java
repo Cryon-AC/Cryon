@@ -18,6 +18,7 @@ final class BoxClip {
     BoxClip(PlayerPhysics p, PlayerBox box) {
         this.p = p;
         this.box = box;
+        boxes.asker = p;
     }
 
     /** {@code World.getCollidingBoundingBoxes} for the query box (blocks only). */

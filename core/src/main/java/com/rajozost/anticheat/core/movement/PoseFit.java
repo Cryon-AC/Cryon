@@ -40,11 +40,11 @@ final class PoseFit {
             if (sprints || swims) {
                 p.body |= Body.SWIM_UNSEEN;
             }
-            box.build();
-            boolean wasUncertain = p.uncertain;
-            inside.touchBlocks(w, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, inside.insideMargin(),
-                    true);
-            p.uncertain = wasUncertain;
+            if (p.protocol < Protocols.V1_16) {
+                boolean wasUncertain = p.uncertain;
+                inside.touch(w);
+                p.uncertain = wasUncertain;
+            }
         }
     }
 
@@ -62,6 +62,51 @@ final class PoseFit {
 
     boolean fits(double headroom, double height) {
         return headroom >= p.y + height - 1.0E-7D;
+    }
+
+    /**
+     * The box is in a table's block that is made of parts, in the client's grid ({@code Shapes.create}: eighths) or by
+     * shape: a move inside it is stopped at each, which is not played.
+     */
+    boolean insideParts(BlockStates w) {
+        double e = 1.0E-7D;
+        double half = PlayerPhysics.HALF_WIDTH - e;
+        double top = p.y + box.height() - e;
+        for (int x = PlayerPhysics.floor(p.x - half); x < p.x + half; x++) {
+            for (int y = PlayerPhysics.floor(p.y + e); y < top; y++) {
+                for (int z = PlayerPhysics.floor(p.z - half); z < p.z + half; z++) {
+                    int s = w.state(x, y, z);
+                    if (s != 0 && (s == BlockStates.UNKNOWN || parts(w.table(), BlockStates.first(s), y, top)
+                            || BlockStates.twoStates(s) && parts(w.table(), BlockStates.second(s), y, top))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean parts(BlockTable table, int state, int y, double top) {
+        if (state == 0 || table.kind(state) == BlockTable.SCAFFOLDING) {
+            return false;
+        }
+        double[] b = table.boxes(state);
+        if (b.length == 0 || p.y >= (double) y + b[4] && b.length == 6 || top <= (double) y + b[1] && b.length == 6) {
+            return false;
+        }
+        return b.length > 6 || parts(b[0], b[3]) || parts(b[1], b[4]) || parts(b[2], b[5]);
+    }
+
+    /** More than one part between two of a block's halves, quarters or eighths. */
+    private static boolean parts(double low, double high) {
+        for (int n = 1; n <= 8; n *= 2) {
+            double a = low * n;
+            double b = high * n;
+            if (Math.abs(a - Math.rint(a)) < 1.0E-7D * n && Math.abs(b - Math.rint(b)) < 1.0E-7D * n) {
+                return b - a > 1.5D;
+            }
+        }
+        return false;
     }
 
     /**
