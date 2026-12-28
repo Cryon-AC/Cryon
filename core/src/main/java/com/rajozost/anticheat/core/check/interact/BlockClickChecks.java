@@ -118,15 +118,16 @@ public final class BlockClickChecks extends CheckFamily implements PlayerContext
     }
 
     private void judge(ClientWorld world, BlockClick c) {
-        int verdict = ClickRay.ELSEWHERE;
-        for (int i = 0; i < c.picks && (i == 0 || verdict > ClickRay.ELSEWHERE); i++) {
+        int verdict = Integer.MAX_VALUE;
+        for (int i = 0; i < c.picks && verdict != ClickRay.SEEN; i++) {
             world.at(c.acked[i], c.nanos[i]);
             ray.of(world, c, c.slack);
-            verdict = from(c, c.feetX, c.feetY, c.feetZ);
-            if (verdict > ClickRay.ELSEWHERE) {
-                verdict = world.mayPush((int) Math.floor(c.feetX), (int) Math.floor(c.feetY),
-                        (int) Math.floor(c.feetZ)) ? ClickRay.UNSURE : fromBefore(world, c, verdict);
+            int pick = from(c, c.feetX, c.feetY, c.feetZ);
+            if (pick > ClickRay.ELSEWHERE) {
+                pick = world.mayPush((int) Math.floor(c.feetX), (int) Math.floor(c.feetY), (int) Math.floor(c.feetZ))
+                        ? ClickRay.UNSURE : fromBefore(world, c, pick);
             }
+            verdict = Math.min(verdict, pick);
         }
         if (verdict == ClickRay.UNSURE || verdict == ClickRay.ELSEWHERE) {
             return;
