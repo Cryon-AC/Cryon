@@ -28,7 +28,7 @@ public final class AnswerFrames {
     private static final int MOST_IN_FRAME = 10;
     /** Ticks that ran behind another one while an answer was held: how many are remembered, and the fewest that tell. */
     static final int GAPS = 16;
-    static final int MIN_GAPS = 3;
+    static final int MIN_GAPS = 5;
     /** Only those this long after the tick before it: a frozen computer runs them sooner, an idle tick sends nothing. */
     private static final long MIN_GAP_NANOS = 20L * MS;
     private static final long MAX_GAP_NANOS = 80L * MS;

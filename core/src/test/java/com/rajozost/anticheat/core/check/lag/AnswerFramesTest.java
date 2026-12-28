@@ -109,7 +109,8 @@ class AnswerFramesTest {
     void ticksRightBehindEachOtherFillTheFrames() {
         held(1, 50);
         assertTrue(held(3, 40));
-        assertFalse(frames.slowTicks(), "two ticks behind another one show nothing yet");
+        assertTrue(held(3, 40));
+        assertFalse(frames.slowTicks(), "four ticks behind another one show nothing yet");
         assertTrue(held(3, 40));
         assertTrue(frames.slowTicks());
         assertFalse(held(1, 40), "a frame with one tick");

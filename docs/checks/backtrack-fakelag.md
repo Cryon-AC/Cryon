@@ -267,8 +267,8 @@ tell them apart (`AnswerFrames`):
 - **The view.** A client reads its mouse once a frame, after its ticks. If the view turned between two ticks, a frame began
   between them, and a frame that begins without an answer holds it back. A player in a fight turns in nearly every frame.
 - **The time.** The ticks of one frame come right after each other, as far apart as one takes to run. A quick computer runs
-  each tick when it is due, 50 ms after the last. So the last 16 such ticks before a held answer have to be closer than
-  47 ms on average.
+  each tick when it is due, 50 ms after the last. So the last 16 such ticks before a held answer, and at least 5, have to
+  be closer than 47 ms on average.
 
 A hold with several ticks in its last frame that are that close does not fail, unless a keep-alive was held as well: the
 client answers those on its network thread, whatever its game is doing. It still counts for what is usual.
@@ -277,13 +277,14 @@ Human fights, 20-46 ms a tick, 7-50 ms to draw, 20-150 ms ping, 270 sessions a r
 
 | | BacktrackA before | Now | BacktrackB before | Now |
 |---|---|---|---|---|
-| 1.8.9 | 60 | 3 | 36 | 0 |
-| 1.8.9, 20 ms jitter each way | 36 | 3 | 35 | 0 |
+| 1.8.9 | 60 | 6 | 36 | 0 |
+| 1.8.9, 20 ms jitter each way | 36 | 4 | 35 | 0 |
 | 1.7.10 | 2 | 2 | 8 | 1 |
-| 1.12.2 and 1.20.4 | 0 | 0 | 0 | 0 |
+| 1.12.2 | 59 | 5 | 0 | 0 |
+| 1.21.11 | 60 | 6 | 36 | 0 |
 
-What is left needs 46 ms a tick, or 34-40 ms on the line with jitter. Every Drip and Vape trace fails and confirms as often
-as before, and so do the simulated Backtracks at 60 fps.
+What is left needs 46 ms a tick, or less on the line with jitter and on 1.12.2. Every Drip and Vape trace fails and
+confirms as often as before, and so do the simulated Backtracks at 60 fps.
 
 Tests: `InboundHoldsTest.ticksThatFillTheFramesAreNoBacktrack`, `AnswerFramesTest`,
 `LagNetworkSimulationTest.backtrackACatchesShortHoldsAndSlowClients`.
