@@ -16,10 +16,10 @@ import com.rajozost.anticheat.core.check.SubCheck;
  * Packets held on the way out come in the order they were written, tick by tick: a stall is a hold only if its late
  * answers come in {@value #HELD_ROWS}+ rows with a flying packet between them.
  *
- * <p>A line with jitter and lost packets stalls like that by itself, and a short calm may not show how often. So a hold must
- * be longer than what this line does while the player is calm ({@link PlayerContext#calmAllowanceNanos}), and one that
- * stalls longer than {@value #OUTBOUND_EXCESS_MS} ms then is taken to go beyond that {@link #BAD_LINE_RATE} times a second
- * at least, seen or not.
+ * <p>A line with jitter and lost packets stalls like that by itself, and a short calm may not show how often. So a hold in
+ * a fight must be longer than what this line does while the player is calm ({@link PlayerContext#calmAllowanceNanos}), and
+ * one that stalls longer than {@value #OUTBOUND_EXCESS_MS} ms then is taken to go beyond that {@link #BAD_LINE_RATE} times
+ * a second at least, seen or not. Out of combat every stall counts: the allowance shrinks again while the line stays bad.
  */
 final class OutboundStalls {
 
@@ -120,20 +120,24 @@ final class OutboundStalls {
         stall = false;
         rows += lateSinceFlying ? 1 : 0;
         long excess = maxRtt - floor;
-        long calm = player.calmAllowanceNanos(end, floor);
-        if (skips && ticks < 2
-                || excess <= Math.max(OUTBOUND_EXCESS_MS * MS, calm) + Math.round(check.settings().margin * MS)) {
+        long least = Math.round(check.settings().margin * MS);
+        if (skips && ticks < 2 || excess <= OUTBOUND_EXCESS_MS * MS + least) {
             return;
         }
         // All late answers in one frame: a freeze, which never fails and says nothing about the line.
         boolean proven = rows >= HELD_ROWS;
-        boolean combat = rate.inCombat(start);
-        check.judged += combat ? 1 : 0;
-        if (!proven) {
+        if (!rate.inCombat(start)) {
+            if (proven) {
+                rate.addCalm();
+            }
             return;
         }
-        if (!combat) {
-            rate.addCalm();
+        long calm = player.calmAllowanceNanos(end, floor);
+        if (excess <= calm + least) {
+            return;
+        }
+        check.judged++;
+        if (!proven) {
             return;
         }
         int recent = rate.addCombat(end);

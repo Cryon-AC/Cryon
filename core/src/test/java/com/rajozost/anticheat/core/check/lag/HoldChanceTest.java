@@ -104,6 +104,20 @@ class HoldChanceTest {
     }
 
     @Test
+    void everyFailureStandsOnHoldsOfItsOwn() {
+        HoldChance line = new HoldChance();
+        calm(line, new Random(1), 60, 0.0D);
+        int failed = 0;
+        for (int hold = 1; hold <= 30; hold++) {
+            if (line.fightHold((60 + hold) * 1000L * MS, 300 * MS, 0.0D)) {
+                failed++;
+                assertFalse(line.fightHold((60 + hold) * 1000L * MS + 1, 300 * MS, 0.0D));
+            }
+        }
+        assertTrue(failed >= 3 && failed <= 30 / HoldChance.MIN_HOLDS, failed + " failures in 30 holds");
+    }
+
+    @Test
     void anUnknownLineIsNotJudged() {
         HoldChance line = new HoldChance();
         calm(line, new Random(1), HoldChance.MIN_CALM_SECONDS - 1, 0.0D);

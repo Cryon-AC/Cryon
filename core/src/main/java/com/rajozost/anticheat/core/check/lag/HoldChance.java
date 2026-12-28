@@ -85,7 +85,10 @@ final class HoldChance {
         calmSquares += seconds * seconds;
     }
 
-    /** A hold in combat; true if this line hardly ever holds as much by itself as in the window that ends with it. */
+    /**
+     * A hold in combat; true if this line hardly ever holds as much by itself as in the window that ends with it. The
+     * holds of such a window are used up: the next one stands on holds of its own, so one chance event counts once.
+     */
     boolean fightHold(long start, long excess, double marginMs) {
         lengths[starts.add(start)] = excess / 1e9;
         holds = starts.within(start, WINDOW_SECONDS * SECOND);
@@ -96,8 +99,12 @@ final class HoldChance {
             held += seconds;
             squares += seconds * seconds;
         }
-        return holds >= MIN_HOLDS && held * 1000.0D >= MIN_HELD_MS + marginMs && calmSeconds >= MIN_CALM_SECONDS
-                && chance() < CHANCE;
+        boolean rare = holds >= MIN_HOLDS && held * 1000.0D >= MIN_HELD_MS + marginMs
+                && calmSeconds >= MIN_CALM_SECONDS && chance() < CHANCE;
+        if (rare) {
+            starts.clear();
+        }
+        return rare;
     }
 
     /** The chance that the line holds this much in a window by itself. */

@@ -242,6 +242,24 @@ class LagChecksTest {
         }
     }
 
+    /**
+     * A line that stalled every two seconds, was quiet for a minute and stalls again in a fight. While it was bad its stalls
+     * were no longer than its own allowance, and until 2026-12-28 they were then forgotten: an honest bot behind a VPN.
+     */
+    @Test
+    void calmStallsCountWhenTheAllowanceHasShrunkAgain() {
+        Wire line = new Wire(8, 8);
+        line.holds(line.outboundHolds, 1_000, 2_000, 250, 20, false);
+        line.holds(line.outboundHolds, 101_000, 2_000, 250, 5, true);
+        LagChecks checks = line.run(112_000);
+        assertEquals(5, checks.combatHolds(CheckType.FAKELAG_A));
+        assertEquals(0, checks.failures(CheckType.FAKELAG_A));
+
+        Wire cheat = new Wire(8, 8);
+        cheat.holds(cheat.outboundHolds, 101_000, 2_000, 250, 5, true);
+        assertTrue(cheat.run(112_000).failures(CheckType.FAKELAG_A) > 0);
+    }
+
     @Test
     void unevenHoldsBeforeAnyTimeOutOfCombatAreNotJudged() {
         Wire w = new Wire(8, 8);

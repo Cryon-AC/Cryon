@@ -322,9 +322,15 @@ confirmed in the live test (`docs/LIVE-TEST.md`, `rough`): such a line stalls fo
 short calm may show none of it. A hold must now be longer than what the player's answers are late in calm play (the k-th
 slowest calm second, as for BacktrackE's window). Where that is over 150 ms, the line is taken to stall longer than it
 once in 15 s at least, seen or not. Simulator, five minutes of fights on such lines (10-200 ms, jitter up to 70 ms each
-way, 2-4.5 % loss): 3 of 2,880 legit sessions confirmed before, 0 of 7,200 now. On the same lines FakeLag 200 and 300 ms
-are still caught, and each of 28 simulated lag cheats is caught by some rule in as many sessions as before.
-`BadLineStallsTest`.
+way, 2-4.5 % loss): 3 of 2,880 legit sessions confirmed before, 0 of 7,200 now. Out of combat every stall over 150 ms
+still counts for the calm rate: without those under the allowance an honest bot behind a VPN was confirmed when its
+allowance shrank in a fight (`LagChecksTest.calmStallsCountWhenTheAllowanceHasShrunkAgain`). 932 recordings of honest
+bots now give no confirmed lag flag.
+
+The price is on lossy lines, for cheats other rules catch: with 35 ms of jitter and 2 % loss FakeLagA confirms Blink 600 in
+1 of 32 sessions (11 before) and Backtrack 150 and 250 in 22 and 25 (27 and 28 before). BlinkB and BacktrackH confirm
+all of them. FakeLag 200 and 300 ms are caught in every session there, and each of 28 simulated lag cheats is caught by
+some rule in as many sessions as before. `BadLineStallsTest`.
 
 A LagRange that puts the client to sleep (`sim-bypass-lagrange-sleep`, `-aura`) is judged by FakeLagD, with as many
 flags as before.
@@ -366,7 +372,7 @@ time, not the link to combat. It uses BacktrackA's inbound holds (answers 50 ms+
 hold longer than any tick gap in it, floor at most 80 ms) and adds up those of 150 ms or more that began in the last
 10 s of a fight. It fails at the end of a hold when they are 3 or more, add up to 750 ms (+ `margin`), and the player's
 own line would hold that much by itself less than once in 1,000 times. A failure adds `1 + min(1, hold / 200 ms)`;
-buffer, decay and threshold as BacktrackA, so the second long hold is confirmed.
+buffer, decay and threshold as BacktrackA, so the second failure is confirmed.
 
 **What the line does by itself (`HoldChance`, 2026-12-23).** A real downlink loses a segment now and then and holds as
 much while the player walks alone; a cheat holds for its delay, again and again, when a target is near. So the time out
@@ -380,16 +386,24 @@ ping, unsteady, 2 % loss: 1526 ms in 8 holds, #469).
 **Packets, not seconds (2026-12-28, #751).** A line loses packets, so it holds the more often the more the server sends,
 and in a fight that is more: other players' moves and our own transactions. An honest bot with 35 ms of jitter and 2 %
 loss was confirmed in the live test (`rough`, 70 bots on such lines): 0.33 holds a second in fights and 0.19 out of
-them, but 0.64 and 0.61 for every 100 packets sent. So a calm second now counts for as much of a fight as the packets
+them, but 0.36 and 0.39 for every 100 packets sent. So a calm second now counts for as much of a fight as the packets
 sent in it (moves of other entities and transactions; at most 4 times fewer). On 530 recordings of honest bots on bad
 lines 3 failed before, one of them confirmed, now none. All 192 real traces give the same failures as before, and so do
 the simulated Backtracks. `HoldChanceTest.aLineThatLosesPacketsHoldsMoreInAFight` (88 of 500 fights before).
+
+**A hold counts in one failure (2026-12-28, #751).** The window slides, so one rare moment of a bad line failed at each
+of its next holds, and the second failure confirmed. Now the holds of a failure are used up, and the next failure needs
+3 new ones: two rare moments within about a minute. Computed for the line above, 40,000 honest fights of 2.5 minutes:
+confirmed in 0.04-0.08 % of them (1 % before); on a line that holds twice as often in 0.3-0.6 % (5 % before).
+The price, for a simulated Backtrack 150 that holds on every hit (32 fights a line): 31 confirmed as before on two
+good lines, 5 s later; on one with 35 ms of jitter and 2 % loss 25 instead of 30, 27 s later. Long real holds fail less
+often, but every trace and simulator scenario that BacktrackB caught still fails it.
 
 | Simulated, 5 minutes | Fixed limit | Chance |
 |---|---|---|
 | Legit fights on 8 lines with jitter and 2-6 % loss: sessions with a failure | 242 of 1,680 | 4 |
 | ... confirmed | 139 | 1 |
-| Vape Backtrack, Latency 100 (real trace) | 53 / 52 | 65 / 64 |
+| Vape Backtrack, Latency 100 (real trace) | 53 / 52 | 65 / 64 (15 / 14 since a hold counts once) |
 
 The Backtrack rules together catch the same cheats as before: corpus, simulator and red team are unchanged. Requires
 more testing.

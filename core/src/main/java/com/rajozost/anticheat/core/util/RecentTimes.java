@@ -24,6 +24,10 @@ public final class RecentTimes {
         return slot;
     }
 
+    public void clear() {
+        added = 0;
+    }
+
     /** How many are remembered. */
     public int size() {
         return (int) Math.min(added, times.length);
