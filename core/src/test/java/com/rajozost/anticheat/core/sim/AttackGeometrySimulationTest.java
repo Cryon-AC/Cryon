@@ -456,6 +456,9 @@ class AttackGeometrySimulationTest {
                     // 26.3 queues what is uncertain, and 1.9-1.21.1 may have left out any tick's packet.
                     double limit = (protocol == 777 || Protocols.skipsTicks(protocol, cfg.tickEnd) ? 0.05 : 0.01)
                             * (net[1] <= 40 ? 1 : 6);
+                    if (protocol == 5 && cfg.mobType >= 0) {
+                        limit += 0.024; // Half of what a 1.7 client's mob may fall to the ground (OwnMotion).
+                    }
                     assertTrue(radius < limit, at + "mean radius " + radius);
                 }
             }

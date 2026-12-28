@@ -185,6 +185,11 @@ final class OutboundBridge implements PacketListener {
             Vector3d pos = spawn.getPosition();
             sink.serverSpawnMob(now, spawn.getEntityId(), spawn.getEntityType().getLegacyId(ClientVersion.V_1_8),
                     fixed(pos.getX()), fixed(pos.getY()), fixed(pos.getZ()));
+            if (Protocols.legacy(session.protocol())) {
+                Vector3d v = spawn.getVelocity();
+                sink.serverEntityVelocity(now, spawn.getEntityId(), velocityShort(v.getX()), velocityShort(v.getY()),
+                        velocityShort(v.getZ()));
+            }
             if (MobSizes.slime(spawn.getEntityType().getLegacyId(ClientVersion.V_1_8))) {
                 int size = WatcherBytes.find(spawn.getEntityMetadata(), WatcherBytes.SLIME_SIZE);
                 if (size >= 0) {
@@ -279,8 +284,11 @@ final class OutboundBridge implements PacketListener {
                         velocityShort(v.getY()), velocityShort(v.getZ()));
                 schedulePostTransaction(event, session);
             } else if (session.context().fireballs().get(velocity.getEntityId()) != null
-                    || session.context().boats().has(velocity.getEntityId())) {
-                // Another player hit it, or a plugin threw it, or a boat: the client's copy moves on with this motion.
+                    || session.context().boats().has(velocity.getEntityId())
+                    || Protocols.legacy(session.protocol())
+                    && session.context().mobs().get(velocity.getEntityId()) != null) {
+                // Another player hit it, or a plugin threw it, or a boat, or a mob on 1.7: the client's copy moves on
+                // with this motion.
                 Vector3d v = velocity.getVelocity();
                 sink.serverEntityVelocity(now, velocity.getEntityId(), velocityShort(v.getX()),
                         velocityShort(v.getY()), velocityShort(v.getZ()));

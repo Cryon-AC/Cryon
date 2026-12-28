@@ -125,6 +125,46 @@ class MobCombatTest {
         assertEquals(0.36, skeletonRay(47, () -> ctx.serverEntityRotation(12, 7, true)), 1e-5);
     }
 
+    /** Hits a zombie 3.5 away (3.1 by the server's path) two ticks after an {@code S12} towards the attacker. */
+    private int knockedZombie(int protocol, int velocityX) {
+        ctx.clientVersion(0, protocol);
+        ctx.serverSpawnMob(10, 7, 54, 112, 64 * 32, 0);
+        ctx.serverEntityRotation(10, 7, true);
+        long t = 11;
+        for (int i = 0; i < 12; i++) {
+            sync(t++);
+            ctx.clientFlying(t++, true, 0, 64, 0, true, -90F, 0F, true);
+        }
+        ctx.serverEntityVelocity(t++, 7, velocityX, 0, 0);
+        for (int i = 0; i < 2; i++) {
+            sync(t++);
+            ctx.clientFlying(t++, true, 0, 64, 0, true, -90F, 0F, true);
+        }
+        ctx.clientSwing(t);
+        ctx.clientAttack(t, 7);
+        ctx.clientFlying(t + 1, false, 0, 0, 0, true, -90F, 0F, true);
+        return verdicts.get(0);
+    }
+
+    /** A 1.7 client moves the mob by its motion before any update shows it; a 1.8 one waits for the update. */
+    @Test
+    void mobMovesByItsOwnMotionOn17Only() {
+        assertEquals(HitValidator.ALLOW, knockedZombie(5, -1600));
+        verdicts.clear();
+        assertEquals(HitValidator.REACH, knockedZombie(47, -1600));
+    }
+
+    @Test
+    void standingMobIsJudgedAsStrictlyOn17() {
+        assertEquals(HitValidator.REACH, knockedZombie(5, 0));
+    }
+
+    /** Knocked away from the attacker, it comes no nearer. */
+    @Test
+    void mobKnockedAwayIsNoNearerOn17() {
+        assertEquals(HitValidator.REACH, knockedZombie(5, 1600));
+    }
+
     /** Hits a slime of {@code size} 110/32 away, which the server moved before or not; false if it is unknown. */
     private boolean slime(int protocol, int size, boolean moves) {
         ctx.clientVersion(0, protocol);
