@@ -21,8 +21,6 @@ final class HeldViewRule {
      */
     private static final double STALL_WEIGHT = 0.2D;
     private static final long WITHHELD_NANOS = 60_000_000_000L;
-    /** {@link AttackResult#heldNanos} leaves out one tick. */
-    private static final long TICK_NANOS = 50_000_000L;
 
     private final SubCheck rule;
     /** Of the last failure: the acknowledged sequence, {@link AttackResult#heldSerial} and its time. */
@@ -50,7 +48,7 @@ final class HeldViewRule {
             }
             return;
         }
-        if (uploadFull(player, a)) {
+        if (a.uploadFull) {
             return;
         }
         double share = share(a);
@@ -74,16 +72,6 @@ final class HeldViewRule {
         } else {
             rule.failWeighted(player, weight, held, detail(a) + CombatReports.onMob(player, a));
         }
-    }
-
-    /**
-     * The client's ticks come as late as its answers, one after the other: its upload is full. The hit is refused all the
-     * same ({@link HitValidator}), or a client could buy itself a held view by leaving out a few ticks.
-     */
-    private static boolean uploadFull(PlayerContext player, AttackResult a) {
-        long behind = a.heldNanos + TICK_NANOS;
-        long late = player.socket().ticksLateNanos();
-        return late >= behind - a.windowNanos && late <= behind + TICK_NANOS;
     }
 
     /**

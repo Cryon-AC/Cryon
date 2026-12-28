@@ -149,12 +149,21 @@ final class HeldAnswers {
     /**
      * {@code due}, but no newer than what the client's machine had for {@code window} at {@code nanos}, as far as its
      * kernel's acknowledgements tell ({@link SocketAcks#acknowledgedBy}): what the line has not brought yet, or brought as
-     * late as it takes the client's own packets back, the client did not hold. Not for one that begins to hold more often
-     * in fights than while calm: a switch on the line does that, too.
+     * late as it takes the client's own packets back, the client did not hold. Not once the holds come more often in fights
+     * than while calm ({@link HoldRate#doubtful}): a switch on the line does that, too.
      */
     private long reached(long due, long nanos, long window) {
-        return holdRate.oftenerThanLine() ? due
+        return holdRate.doubtful() ? due
                 : Math.min(due, socket.acknowledgedBy(nanos - FreshWindow.sinceAcknowledged(window)));
+    }
+
+    /**
+     * The client's ticks come as late as its answers, which are {@code behind}: its upload is full, or it leaves out ticks
+     * to look like it.
+     */
+    private boolean uploadFull(long behind, long window) {
+        long late = socket.ticksLateNanos();
+        return late >= behind - window && late <= behind + TICK_NANOS && !holdRate.doubtful();
     }
 
     /**
@@ -181,7 +190,9 @@ final class HeldAnswers {
         }
         long window = window(a.nanos, floor);
         long dated = dated(Math.min(a.nanos, arrivalDated), a.nanos, floor + window);
-        a.held = Math.max(0L, latency.oldestPendingAgeNanos(dated) - floor - TICK_NANOS);
+        long behind = latency.oldestPendingAgeNanos(dated) - floor;
+        a.held = Math.max(0L, behind - TICK_NANOS);
+        a.uploadFull = uploadFull(behind, window);
         long cutoff = dated - floor - window;
         a.freshSeq = reached(latency.sequenceSentBy(cutoff), dated, window);
         if (target == null || target.degraded()) {
