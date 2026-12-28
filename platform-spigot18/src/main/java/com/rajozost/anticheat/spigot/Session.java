@@ -62,6 +62,8 @@ public final class Session {
     private volatile String settingsLocale;
     private volatile int settingsPacked = -1;
     final long joinedMillis = System.currentTimeMillis();
+    /** The player's own entity id, or -1; set before the session is registered: a first packet's {@code getPlayer()} may be null. */
+    int entityId = -1;
     /** Until when the server last saw no non-player entity near the eye ({@link PlayerObstacles}). */
     private volatile long entitiesClearUntil = Long.MIN_VALUE;
     /** Hotbar slot from the client's last C09 or the server's last S09, or -1 before either (network thread). */
@@ -176,12 +178,6 @@ public final class Session {
             return -1; // not in the pipeline (yet), or a ViaVersion PacketEvents cannot read: its own word stands
         }
     }
-
-    /**
-     * The player's own entity id, or -1; set before the session is registered. The {@code getPlayer()} of a packet that was
-     * on its way when the session began is null.
-     */
-    int entityId = -1;
 
     private boolean startedLate;
     /** Modern servers: which blocks the client sees, or null if they are not followed. */
