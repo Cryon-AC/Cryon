@@ -55,21 +55,21 @@ class JoinWorldTest {
     void aColumnNeverSentIsEmptyFromTheJoinOn() {
         Session session = session(true);
         assertEquals(BlockSync.COLUMN_UNKNOWN, farColumn(session));
-        InboundBridge.followJoin(session, false);
+        UnseenJoin.follow(session, false);
         assertEquals(BlockSync.COLUMN_EMPTY, farColumn(session));
     }
 
     @Test
     void aWorldThatMayHoldChunksUnseenIsNotFollowed() {
         Session sent = session(true);
-        InboundBridge.followJoin(sent, true);
+        UnseenJoin.follow(sent, true);
         assertEquals(BlockSync.COLUMN_UNKNOWN, farColumn(sent));
         Session reloaded = session(true);
         reloaded.startedLate(true);
-        InboundBridge.followJoin(reloaded, false);
+        UnseenJoin.follow(reloaded, false);
         assertEquals(BlockSync.COLUMN_UNKNOWN, farColumn(reloaded));
         Session notJudged = session(false);
-        InboundBridge.followJoin(notJudged, false);
+        UnseenJoin.follow(notJudged, false);
         assertEquals(BlockSync.COLUMN_UNKNOWN, farColumn(notJudged));
     }
 

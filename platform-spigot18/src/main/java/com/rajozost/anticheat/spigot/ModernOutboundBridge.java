@@ -3,7 +3,6 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
-import com.github.retrooper.packetevents.protocol.attribute.Attribute;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
@@ -31,7 +30,6 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenHorseWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerAbilities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
@@ -39,7 +37,6 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingStep;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -52,7 +49,8 @@ import java.util.List;
  * {@link OutboundBridge} of a modern server, its own class for the same reason as {@link ModernInboundBridge}: the
  * 1.8.8 bridge reads several packets straight from their 1.8 bytes. So far our pings, teleports, the server's
  * keep-alives and {@code /tick}, the windows and slots, end crystals, and what decides an attack: other players with
- * their moves, poses and scales, and the client's own reach, scale, pose, vehicle, game mode, abilities and camera.
+ * their moves, poses and scales, and the client's own pose, vehicle, game mode and camera. The rest of what it tells
+ * the client about itself is {@link ModernOwnPlayer}'s.
  */
 final class ModernOutboundBridge implements PacketListener {
 
@@ -60,8 +58,6 @@ final class ModernOutboundBridge implements PacketListener {
     private static final double DELTA_STEPS = 4096.0D;
     /** {@code Entity.DATA_POSE}. */
     private static final int POSE_INDEX = 6;
-    /** {@code LivingEntity.DATA_HEALTH_ID}. */
-    private static final int HEALTH_INDEX = 9;
     /** The pose ids since 1.17, which {@link ConnectionEvents#serverEntityPose} uses. */
     private static final ClientVersion POSE_IDS = ClientVersion.V_1_20_5;
     private static final int RELATIVE_X = 1;
@@ -74,6 +70,7 @@ final class ModernOutboundBridge implements PacketListener {
     private final SessionRegistry sessions;
     private final FailureLog failures;
     private final ModernWindows windows;
+    private final ModernOwnPlayer own;
     private final int serverProtocol;
     /** 26.3+: an entity's moves and position syncs are paths of steps with their ticks. */
     private final boolean steps;
@@ -85,6 +82,7 @@ final class ModernOutboundBridge implements PacketListener {
         this.failures = failures;
         this.serverProtocol = serverProtocol;
         this.windows = new ModernWindows(serverProtocol);
+        this.own = new ModernOwnPlayer(serverProtocol);
         this.steps = Protocols.statesSteps(serverProtocol);
         this.entities = tracksEntities(serverProtocol);
         this.blocks = sessions.engine().blocks() != null;
@@ -172,31 +170,16 @@ final class ModernOutboundBridge implements PacketListener {
                 sink.serverRespawnKeeps(now, respawn.getKeptData());
                 sink.serverRespawn(now);
                 sink.serverGameMode(now, respawn.getGameMode().getId());
-                if ((respawn.getKeptData() & ConnectionEvents.RESPAWN_KEEPS_ATTRIBUTES) == 0
-                        && session.ownAttributes.newPlayer(sink, now, session.context().selfEntityId(), session.protocol())) {
+                if (session.ownAttributes.respawn(sink, now, session.context().selfEntityId(), session.protocol(),
+                        (respawn.getKeptData() & ConnectionEvents.RESPAWN_KEEPS_ATTRIBUTES) != 0)) {
                     OutboundBridge.schedulePostTransaction(event, session);
                 }
                 break;
-            case UPDATE_HEALTH: {
-                WrapperPlayServerUpdateHealth health = new WrapperPlayServerUpdateHealth(event);
-                sink.serverHealth(now, health.getHealth(), health.getFood());
-                if (health.getHealth() <= 0.0F) {
-                    died(event, session, now);
-                }
-                break;
-            }
             case CHANGE_GAME_STATE: {
                 WrapperPlayServerChangeGameState state = new WrapperPlayServerChangeGameState(event);
                 if (state.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE) {
                     sink.serverGameMode(now, (int) state.getValue());
                 }
-                break;
-            }
-            case PLAYER_ABILITIES: {
-                WrapperPlayServerPlayerAbilities abilities = new WrapperPlayServerPlayerAbilities(event);
-                int flags = (abilities.isInGodMode() ? 1 : 0) | (abilities.isFlying() ? 2 : 0)
-                        | (abilities.isFlightAllowed() ? 4 : 0) | (abilities.isInCreativeMode() ? 8 : 0);
-                sink.serverAbilities(now, flags, abilities.getFlySpeed(), abilities.getFOVModifier());
                 break;
             }
             case CAMERA: {
@@ -314,8 +297,9 @@ final class ModernOutboundBridge implements PacketListener {
                 }
                 break;
             default:
+                own.sent(event, type, session, now);
                 if (session.blocks() != null) {
-                    session.blocks().sent(event, type, now);
+                    session.blocks().sent(event, type, now); // an explosion is of both
                 }
                 break;
         }
@@ -332,9 +316,7 @@ final class ModernOutboundBridge implements PacketListener {
             case TICKING_STATE:
             case TICKING_STEP:
             case RESPAWN:
-            case UPDATE_HEALTH:
             case CHANGE_GAME_STATE:
-            case PLAYER_ABILITIES:
             case CAMERA:
             case OPEN_WINDOW:
             case OPEN_HORSE_WINDOW:
@@ -359,7 +341,7 @@ final class ModernOutboundBridge implements PacketListener {
             case UPDATE_ATTRIBUTES:
                 return entities;
             default:
-                return blocks && BlockFeed.reads(type);
+                return ModernOwnPlayer.reads(type) || blocks && BlockFeed.reads(type);
         }
     }
 
@@ -525,37 +507,26 @@ final class ModernOutboundBridge implements PacketListener {
 
     private static void metadata(PacketSendEvent event, Session session, long now) {
         WrapperPlayServerEntityMetadata metadata = new WrapperPlayServerEntityMetadata(event);
+        boolean self = metadata.getEntityId() == session.context().selfEntityId();
         for (EntityData<?> data : metadata.getEntityMetadata()) {
             if (data.getIndex() == POSE_INDEX && data.getValue() instanceof EntityPose) {
                 session.sink().serverEntityPose(now, metadata.getEntityId(), ((EntityPose) data.getValue()).getId(POSE_IDS));
                 OutboundBridge.schedulePostTransaction(event, session);
-            } else if (data.getIndex() == HEALTH_INDEX && data.getValue() instanceof Float
-                    && (Float) data.getValue() <= 0.0F && metadata.getEntityId() == session.context().selfEntityId()) {
-                died(event, session, now);
+            } else if (self) {
+                ModernOwnPlayer.metadata(event, session, data, now);
             }
         }
-    }
-
-    /** The client's own health is 0: it is dead from there on ({@code LivingEntity.isDeadOrDying}). */
-    private static void died(PacketSendEvent event, Session session, long now) {
-        session.sink().serverSelfDeath(now);
-        OutboundBridge.schedulePostTransaction(event, session);
     }
 
     private static void attributes(PacketSendEvent event, Session session, long now) {
         WrapperPlayServerUpdateAttributes attributes = new WrapperPlayServerUpdateAttributes(event);
         boolean self = attributes.getEntityId() == session.context().selfEntityId();
         for (WrapperPlayServerUpdateAttributes.Property p : attributes.getProperties()) {
-            Attribute a = p.getAttribute();
-            int attribute = a == Attributes.SCALE ? ConnectionEvents.ATTRIBUTE_SCALE
-                    : self && a == Attributes.ENTITY_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE
-                    : self && a == Attributes.BLOCK_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_BLOCK_RANGE
-                    : self && a == Attributes.STEP_HEIGHT ? ConnectionEvents.ATTRIBUTE_STEP_HEIGHT : -1;
-            if (attribute != -1) {
-                if (self) {
-                    session.ownAttributes.set(attribute, p.calcValue(), p.getValue());
-                }
-                session.sink().serverEntityAttribute(now, attributes.getEntityId(), attribute, p.calcValue());
+            if (self) {
+                ModernOwnPlayer.attribute(event, session, p, now);
+            } else if (p.getAttribute() == Attributes.SCALE) {
+                session.sink().serverEntityAttribute(now, attributes.getEntityId(), ConnectionEvents.ATTRIBUTE_SCALE,
+                        p.calcValue());
                 OutboundBridge.schedulePostTransaction(event, session);
             }
         }

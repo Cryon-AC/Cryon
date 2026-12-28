@@ -154,7 +154,7 @@ public final class Session {
         this.fullChecks = nativeClient || context.legacyClient();
         this.blocks = BlockFeed.of(engine, context);
         this.viaHere = Protocols.newerThan18(protocol);
-        // The join may have gone out before the session began (InboundBridge.followJoin).
+        // The join may have gone out before the session began (UnseenJoin.follow).
         newOwnWorld(false);
     }
 

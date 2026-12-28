@@ -115,7 +115,7 @@ public final class SessionRegistry {
     /**
      * Network thread: chunk data went to a user without a session. The server sends a player's first chunks in the tick
      * after the join, when the session exists; where one was sent earlier (another server software), the join's world is
-     * not followed ({@link InboundBridge#followJoin}).
+     * not followed ({@link UnseenJoin#follow}).
      */
     void chunkUnseen(User user) {
         chunksUnseen.add(user);

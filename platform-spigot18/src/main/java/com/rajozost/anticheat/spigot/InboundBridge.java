@@ -131,46 +131,9 @@ final class InboundBridge implements PacketListener {
             }
         }
         Session session = sessions.create(event.getUser(), entityId);
-        // The server writes JOIN_GAME before this event fires, so the session never sees it and would not know the
-        // player's own entity id (PredictionA judges only the player's own S12) or game mode (a creative player would be
-        // judged as survival: ScaffoldC/InteractC at 4.5 instead of 5.0). Take both from Bukkit instead. The client
-        // applied the join's game mode before any transaction the session sends.
         Object player = event.getPlayer();
         if (player instanceof org.bukkit.entity.Player) {
-            org.bukkit.entity.Player p = (org.bukkit.entity.Player) player;
-            int mode = gameModeId(p.getGameMode());
-            // Its S09 went out with the join too; a client in slot 0 never names its slot before it changes it.
-            int hand = session.fullChecks() && session.engine().fullPlatform() ? p.getInventory().getHeldItemSlot() : -1;
-            ChannelHelper.runInEventLoop(event.getUser().getChannel(), () -> {
-                if (session.context().selfEntityId() == -1) {
-                    session.sink().serverJoinGame(System.nanoTime(), session.entityId);
-                }
-                if (mode != -1 && !session.context().gameMode().known()) {
-                    session.sink().serverGameMode(System.nanoTime(), mode);
-                }
-                if (hand >= 0 && session.context().hand().heldSlot() < 0) {
-                    session.setHeldSlot(hand);
-                    session.sink().serverHeldItemChange(System.nanoTime(), hand);
-                }
-                followJoin(session, sessions.takeChunkUnseen(event.getUser()));
-            });
-        }
-    }
-
-    /**
-     * Network thread, before anything the server writes after the join. The {@code S01} (or the {@code S07} of a world
-     * change in a join listener) went out before the session existed, so the bridge could not follow its new world. The
-     * client's chunks all come after it, except where the player was online before this session began or a chunk was
-     * already sent ({@code chunksUnseen}): from here on a column sent nothing is empty on the client.
-     */
-    static void followJoin(Session session, boolean chunksUnseen) {
-        if (chunksUnseen || session.startedLate() || !session.engine().fullPlatform() || !session.followsBlocks()) {
-            return;
-        }
-        LatencyTracker latency = session.context().latency();
-        if (session.blockSync().followJoin(latency.sentSequence())) {
-            session.newOwnWorld(true);
-            session.blockSync().traceColumns(session.sink(), System.nanoTime(), latency.ackedSequence());
+            UnseenJoin.tell(sessions, session, (org.bukkit.entity.Player) player);
         }
     }
 
@@ -185,25 +148,6 @@ final class InboundBridge implements PacketListener {
     private static boolean creativePossible(Session session) {
         GameModeTracker mode = session.context().gameMode();
         return !mode.known() || mode.possibly(GameModeTracker.CREATIVE);
-    }
-
-    /** The protocol id of a Bukkit game mode (S01/S2B value), or -1. */
-    static int gameModeId(org.bukkit.GameMode mode) {
-        if (mode == null) {
-            return -1;
-        }
-        switch (mode) {
-            case SURVIVAL:
-                return GameModeTracker.SURVIVAL;
-            case CREATIVE:
-                return GameModeTracker.CREATIVE;
-            case ADVENTURE:
-                return GameModeTracker.ADVENTURE;
-            case SPECTATOR:
-                return GameModeTracker.SPECTATOR;
-            default:
-                return -1;
-        }
     }
 
     /**
