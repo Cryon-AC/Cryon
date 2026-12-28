@@ -37,6 +37,15 @@ answer in the pause came at most 20 ms over the floor, the transactions were wri
 floor` is 75 ms or more (TickBaseB's rule of 2026-12-15; the pause of 2 ticks on a steady line needs it). A faster answer
 that lowers the floor takes a proof back. The first 200 answers of a session (10 s) set the floor and prove nothing.
 
+**Chunks (2026-12-28).** 1.14+ and 1.7 also handle what arrives while a frame (1.7: a tick) works on packets, after its
+ticks were counted. A frame that works on a row of chunks answers one transaction after the other without having skipped
+a tick, and the ticks it was late for follow at once: a false proof. So on these versions the proof begins again at the
+first answer that may come after a chunk (`PlayerContext.lastChunkSeq`): the frame of the next answer has the tick due.
+Simulated with an attack in every tick and chunks up to once a second (1,440 sessions of 150 s per version), failures /
+confirmed sessions: 1.7 6,902 / 634 before, 1.21.11 6,658 / 606, both 0 / 0 now; 1.8.9 0 / 0 before and now. A TickBase
+of 2-6 ticks is caught exactly as before without chunks; when new chunks come every 3 s, about one use in ten proves
+nothing and every session is still confirmed. Requires more testing.
+
 **After a freeze.** A frame of over 1 s gets no ticks at all in vanilla, and its next clock sync slows the timer by up to
 a fifth (62.5 ms a tick) until later syncs take a fifth of that back (M6). After a silence of over 0.5 s (no tick, no
 answer; joining is one) the first answer or tick is the new start, proves nothing itself, and the longest vanilla tick
