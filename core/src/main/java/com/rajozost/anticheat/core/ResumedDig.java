@@ -109,7 +109,7 @@ final class ResumedDig {
         double reach = REACH;
         ModernSelf modern = player.modernSelf();
         if (modern != null) {
-            scale = modern.eyeScale(player.latency().sentSequence());
+            scale = modern.eyeScale(self.sneaking(), player.latency());
             if (scale != scale) {
                 return true;
             }

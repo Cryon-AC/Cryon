@@ -37,6 +37,11 @@ public final class PickView {
         return this;
     }
 
+    /** From the position to a point. */
+    public double distanceTo(double x, double y, double z) {
+        return Math.sqrt((x - this.x) * (x - this.x) + (y - this.y) * (y - this.y) + (z - this.z) * (z - this.z));
+    }
+
     public PickView sneaking(boolean sneaking, boolean uncertain) {
         this.sneaking = sneaking;
         this.sneakUncertain = uncertain;

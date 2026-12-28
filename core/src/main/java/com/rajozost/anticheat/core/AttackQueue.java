@@ -34,6 +34,8 @@ final class AttackQueue {
     /** Hits on players only this client is shown, resolved with the attacks. */
     final DecoyHits decoys;
     final RidingReach riding;
+    /** Where a modern server's client may stand besides. */
+    private final ReturnedEyes returned;
 
     private final PlayerContext owner;
     private final LatencyTracker latency;
@@ -62,6 +64,10 @@ final class AttackQueue {
     private TrackedPlayer evaluatedFresh;
     private boolean evaluatedFreshSneaking;
 
+    /** The end of the client's last tick: when, and what it had answered. */
+    private long tickNanos;
+    private long tickAcked;
+
     private long droppedAttacks;
     private long unaimedAttacks;
     private long attackSerial;
@@ -80,6 +86,7 @@ final class AttackQueue {
         held = new HeldAnswers(latency, owner.leg());
         riding = new RidingReach(owner, self, entities, mobs, geometry);
         bounds = new PickBounds(owner, attacker, self, entities, mobs, riding);
+        returned = new ReturnedEyes(attacker);
         hitPoints = new HitPointQueue(owner, attacker, self, entities, gameMode, listeners);
         decoys = new DecoyHits(owner, attacker, bounds, listeners);
     }
@@ -182,6 +189,12 @@ final class AttackQueue {
         attacker.endSpan();
     }
 
+    /** A tick is over, and its attacks resolved. */
+    void endTick(long nanos) {
+        tickNanos = nanos;
+        tickAcked = latency.ackedSequence();
+    }
+
     /** {@code aimed}: with the look of its tick; else on arrival, in any direction. */
     private void judge(PendingAttack a, boolean aimed) {
         AttackResult r = result;
@@ -204,7 +217,10 @@ final class AttackQueue {
             } else if (status == Status.UNKNOWN_TARGET && aimed) {
                 judgeFireball(a, reach);
             } else {
+                // No check asks the blocks about such a hit: on a modern server it may have had any pose.
+                geometry.eyes().lowEyes(owner.modernSelf() == null ? SwimPose.OWN : SwimPose.LYING);
                 r.minPointDistance = coarseDistance(status, a, target, hull);
+                geometry.eyes().lowEyes(SwimPose.OWN);
             }
         }
         r.status = status;
@@ -216,6 +232,11 @@ final class AttackQueue {
         r.heldSerial = held.heldSerial();
         r.heldOften = held.heldOften();
         judgeFreshView(r, a, target);
+        r.tickNanos = tickNanos;
+        r.tickAcked = tickAcked;
+        if (owner.clientBlocks() != null) {
+            returned.judge(r, a, target, owner.clientBlocks());
+        }
         listeners.onAttack(r);
     }
 

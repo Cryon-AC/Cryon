@@ -72,11 +72,6 @@ public final class ClientBlocks {
     private static final int NOWHERE = 1 << 20;
     /** A block shown to this client alone is looked at again after so many transactions. */
     private static final int SHOWN_AGAIN = 20;
-    private static final int PISTONS = 16;
-    /** Twelve pushed blocks and the head. */
-    private static final int PISTON_REACH = 13;
-    /** How long a client may be moving a piston's blocks after the server wrote its event: the ping and three ticks. */
-    private static final long PISTON_NANOS = 2_000_000_000L;
 
     // A cell's record: the states sent for it, oldest first, each with its sequence, and the state before the oldest.
     private static final int COUNT = 0;
@@ -101,8 +96,14 @@ public final class ClientBlocks {
     private long order;
     /** The transaction before the last block that was sent. */
     private long lastSent;
-    /** No tick that is still to be read had answered less ({@link #settle}). */
+    /**
+     * What the client had answered at the last call of {@link #settle}, at the one before and at the one before that. The
+     * ticks to be read had answered as much as at the one before, and the tick before each what is {@link #kept}: cells
+     * are dropped as of then.
+     */
     private long oldest = Long.MIN_VALUE;
+    private long older = Long.MIN_VALUE;
+    private long kept = Long.MIN_VALUE;
     /**
      * What the client's last tick had answered ({@link #ticked}), as of now, of the last call of {@link #settle} and of
      * the one before: the client may have gone back ({@link #returns}) by the first tick after an answer.
@@ -168,9 +169,7 @@ public final class ClientBlocks {
     private final int[] sentAgain = new int[3 * AGAIN];
     private int again;
 
-    private final int[] pistonAt = new int[PISTONS * 3];
-    private final long[] pistonNanos = new long[PISTONS];
-    private int pistons;
+    private final PistonEvents pistons = new PistonEvents();
 
     // The states found for one cell.
     private static final int NONE = -2;
@@ -228,8 +227,10 @@ public final class ClientBlocks {
         queued = 0;
         actions = 0;
         again = 0;
-        pistons = 0;
+        pistons.clear();
         oldest = Long.MIN_VALUE;
+        older = Long.MIN_VALUE;
+        kept = Long.MIN_VALUE;
         ticked = Long.MIN_VALUE;
         tickedThen = Long.MIN_VALUE;
         tickedBefore = Long.MIN_VALUE;
@@ -345,20 +346,7 @@ public final class ClientBlocks {
 
     /** A piston's block event: the client moves its blocks itself, in ticks of its own. */
     public synchronized void piston(int x, int y, int z, long nanos) {
-        int i = 0;
-        if (pistons < PISTONS) {
-            i = pistons++;
-        } else {
-            for (int k = 1; k < PISTONS; k++) {
-                if (pistonNanos[k] < pistonNanos[i]) {
-                    i = k;
-                }
-            }
-        }
-        pistonAt[i * 3] = x;
-        pistonAt[i * 3 + 1] = y;
-        pistonAt[i * 3 + 2] = z;
-        pistonNanos[i] = nanos;
+        pistons.add(x, y, z, nanos);
     }
 
     // Network thread: what the client does.
@@ -450,7 +438,7 @@ public final class ClientBlocks {
         guess = false;
         long columnSince = Long.MIN_VALUE;
         long[] c = columns.get(columnKey(x >> 4, z >> 4));
-        if (now == BlockStates.UNKNOWN || (c == null ? followed : c[1] != LOADED || c[0] >= answered)) {
+        if (now == BlockStates.UNKNOWN || answered < kept || (c == null ? followed : c[1] != LOADED || c[0] >= answered)) {
             return BlockStates.UNKNOWN;
         }
         if (c != null) {
@@ -479,7 +467,7 @@ public final class ClientBlocks {
         } else {
             sentStates(r, c != null && c[3] > r[ORDER], columnSince, answered, now, unsent);
         }
-        if (pistons > 0 && (r != null || unsent) && nearPiston(x, y, z, tick)) {
+        if ((r != null || unsent) && pistons.near(x, y, z, tick)) {
             lose();
         }
         if (actions > 0) {
@@ -492,19 +480,36 @@ public final class ClientBlocks {
      * Where the client may have gone back to by the tick without a word of the server's: once it has the answer to an own
      * change and the block that it restores collides with its player, it puts the player where that stood as it made the
      * change ({@code ClientLevel.syncBlockState}). Three numbers each into {@code out}, the latest first; returns how
-     * many.
+     * many. Not what it surely did before a packet that had answered {@code since}: that one tells of it.
      */
-    public synchronized int returns(long answered, long tick, double[] out) {
+    public synchronized int returns(long since, long answered, long tick, double[] out) {
         int n = 0;
         for (int i = actions - 1; i >= 0 && predicts && 3 * n < out.length; i--) {
             int a = firstAction + i & MAX_ACTIONS - 1;
-            if (actionAnswer[a] <= answered && actionNanos[a] < tick && actionY[a] != NOWHERE && (n == 0
+            if (actionY[a] != NOWHERE && actionNanos[a] < tick && goesBack(i, since, answered) && (n == 0
                     || out[3 * n - 3] != actionStood[3 * a] || out[3 * n - 2] != actionStood[3 * a + 1]
                     || out[3 * n - 1] != actionStood[3 * a + 2])) {
                 System.arraycopy(actionStood, 3 * a, out, 3 * n++, 3);
             }
         }
         return n;
+    }
+
+    /**
+     * True if the client may have dropped what the {@code i}th action set after {@code since} and by {@code answered}: with
+     * the answer to it, or to a later one of the same cells that it made before that came. The later one holds the cell
+     * on, but the client still knows where it stood at the first ({@code BlockStatePredictionHandler}).
+     */
+    private boolean goesBack(int i, long since, long answered) {
+        int a = firstAction + i & MAX_ACTIONS - 1;
+        long until = actionAnswer[a];
+        for (int k = i + 1; k < actions && until < since; k++) {
+            int b = firstAction + k & MAX_ACTIONS - 1;
+            if (until >= actionAnswered[b] && away(b, actionX[a], actionY[a], actionZ[a]) <= 2 * NEIGHBOURS) {
+                until = Math.max(until, actionAnswer[b]);
+            }
+        }
+        return until >= since && until <= answered;
     }
 
     /** What the server's packets leave in the cell: the newest state the client has handled, or that and the next. */
@@ -777,17 +782,6 @@ public final class ClientBlocks {
         }
     }
 
-    private boolean nearPiston(int x, int y, int z, long tick) {
-        for (int i = 0; i < pistons; i++) {
-            if (tick - pistonNanos[i] < PISTON_NANOS && Math.abs(x - pistonAt[i * 3]) <= PISTON_REACH
-                    && Math.abs(y - pistonAt[i * 3 + 1]) <= PISTON_REACH
-                    && Math.abs(z - pistonAt[i * 3 + 2]) <= PISTON_REACH) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
      * The server handles a dig that may break the block at once. Whether it may is known only now: later in the same
      * server tick the player may have jumped or taken another tool, and the server may still refuse the dig.
@@ -806,7 +800,7 @@ public final class ClientBlocks {
      * the reads. One that shows something else keeps its state: a block that a plugin showed to this client alone.
      *
      * @param last    the client's last answered transaction. The ticks to be read may have answered less, but not less
-     *                than at the last call: cells are dropped as of then
+     *                than at the last call
      * @param handled the server has handled every packet that arrived before this
      * @param whole   all that the server has sent was told here. If not, no tick may be read, and one that waits may
      *                have answered as little as at the last call for which it was
@@ -864,8 +858,10 @@ public final class ClientBlocks {
         if (!whole) {
             return;
         }
-        long answered = oldest;
+        kept = older;
+        older = oldest;
         oldest = last;
+        long answered = kept;
         tickedBefore = tickedThen;
         tickedThen = ticked;
         for (int left = queued; left > 0 && queue[head + 1] < answered; left--) {
@@ -1156,7 +1152,7 @@ public final class ClientBlocks {
         unloads = 0;
         for (int i = 0, slots = columns.capacity(); i < slots; i++) {
             long[] c = columns.valueAt(i);
-            if (c != null && c[1] == UNLOADED && c[0] >= oldest) {
+            if (c != null && c[1] == UNLOADED && c[0] >= kept) {
                 unloads++;
             } else if (c != null && c[1] == UNLOADED) {
                 if (n == scratch.length) {

@@ -240,7 +240,8 @@ idle-tick rules on its own prediction): 13 simulated releases with skipped ticks
 head hitters 0 legit failures, NoFall/NoGround/OmniSprint/wall sprint/sneak sprint/NoJumpDelay flagged on every one
 (`ModernMovementChecksTest`). From 2026-12-22 also PhaseA-D (the release's lowest box, 1.14+ axis order, move
 threshold, `ModernBlocks` shapes): 0 legit failures, walking into walls flagged on every release (and on a modern server,
-experimental, through the server's own shapes: `docs/checks/phase.md`); and the NoSlow rule: 0 legit failures, NoSlow
+experimental, through the server's own shapes: `docs/checks/phase.md`; from 2026-12-28 also WallA, C and D:
+`docs/checks/wall.md`); and the NoSlow rule: 0 legit failures, NoSlow
 flagged on every release.
 From 2026-12-22 (#243) the burst after an uplink stall of more than a second is no longer read as single ticks
 (`SkippedTicks.most`, the client's transaction answers): PredictionA, SpeedA and FlyA (deleted since) failed 1.9-1.21.1 clients there
