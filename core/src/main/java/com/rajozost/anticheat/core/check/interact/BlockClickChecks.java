@@ -96,6 +96,14 @@ public final class BlockClickChecks extends CheckFamily implements PlayerContext
         return clicks.next() != null;
     }
 
+    /**
+     * What the client had answered in the tick before the first whose clicks {@link #drain} has still to read, for
+     * {@code ClientBlocks.settle}: one that stands still may tell of its clicks a second before their tick ends.
+     */
+    public long answeredBefore() {
+        return clicks.answeredBefore();
+    }
+
     /** Judges the clicks that arrived since the last call, among the blocks {@code world} says the client had. */
     public void drain(ClientWorld world) {
         for (BlockClick c = clicks.next(); c != null; c = clicks.next()) {

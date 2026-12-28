@@ -73,6 +73,9 @@ final class JudgeRun {
     /** Without {@link Company}: a tick that somebody may have touched is not judged, so there only a failure counts. */
     int ticks;
     long judged;
+    /** Clicks and digs, and those {@link Clicks} judged. */
+    long clicks;
+    long clicksJudged;
     final Map<String, Integer> flags = new TreeMap<>();
     final List<String> examples = new ArrayList<>();
 
@@ -101,6 +104,7 @@ final class JudgeRun {
         PredictionChecks checks = new PredictionChecks(() -> config, this::flagged);
         player = new PlayerContext(new UUID(client.protocol, seed), "client");
         player.addListeners(checks);
+        Clicks clicker = new Clicks(player, client.blocks, config, this::flagged, new Random(seed));
         wire = new Wire(player, client.protocol);
         wire.alwaysGround = alwaysGround;
         wire.alwaysSneaks = alwaysSneaks;
@@ -134,6 +138,10 @@ final class JudgeRun {
                 up.add(new Sent(at, using ? "use" : "release"));
             }
             client.press(in);
+            Clicks.Click click = using ? null : clicker.click(client);
+            if (click != null) {
+                up.add(new Sent(at, click));
+            }
             cheat.tick(client, t);
             if (company != null) {
                 fight(company, server);
@@ -144,14 +152,17 @@ final class JudgeRun {
                 company.tick(false);
             }
             up.add(new Sent(at, "end"));
-            deliver(begin + TICK - 1L);
+            deliver(begin + TICK - 1L, clicker);
             checks.drain(world, begin + TICK - 1L);
+            clicker.drain();
         }
         if (company == null) {
             ticks += length;
             judged += checks.judged();
         }
-        deliver(Long.MAX_VALUE);
+        clicks += clicker.made;
+        clicksJudged += clicker.judged();
+        deliver(Long.MAX_VALUE, clicker);
         if (player.packetAnswers() != answered || player.unansweredTeleports() != 0L) {
             throw new IllegalStateException("seed " + seed + ": " + player.packetAnswers() + " of " + answered
                     + " teleports and turns answered, " + player.unansweredTeleports() + " not");
@@ -299,7 +310,7 @@ final class JudgeRun {
     }
 
     /** What reached the server by {@code time}. */
-    private void deliver(long time) throws ReflectiveOperationException {
+    private void deliver(long time, Clicks clicker) throws ReflectiveOperationException {
         while (!up.isEmpty() && up.peek().at <= time) {
             Sent sent = up.poll();
             Object what = sent.what;
@@ -308,6 +319,8 @@ final class JudgeRun {
             } else if (what instanceof Hit hit) {
                 player.clientAttack(sent.at, hit.id);
                 player.clientSwing(sent.at);
+            } else if (what instanceof Clicks.Click click) {
+                clicker.arrives(sent.at, click);
             } else if (what.equals("use")) {
                 player.traceItemUse(sent.at, ConnectionEvents.USE_BOW);
                 player.clientBlockPlace(sent.at, ConnectionEvents.PLACE_FACE_USE_ITEM);

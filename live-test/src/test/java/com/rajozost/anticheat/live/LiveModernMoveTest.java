@@ -157,9 +157,11 @@ class LiveModernMoveTest {
         }
     }
 
+    /** Every third time to where they build. */
     private static void inside(TestServer server, ModernClient c, Random random) throws Exception {
+        int row = random.nextInt(3) == 0 ? LENGTH - 1 - random.nextInt(BUILT) : 1 + random.nextInt(LENGTH - 2);
         server.command("tp " + c.name + " " + (FROM[0] + 1 + random.nextInt(WIDTH - 2) + 0.5D) + " " + (FROM[1] + 4) + " "
-                + (FROM[2] + 1 + random.nextInt(LENGTH - 2) + 0.5D));
+                + (FROM[2] + row + 0.5D));
     }
 
     /** What a server does to one player. */

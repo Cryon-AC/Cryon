@@ -29,6 +29,8 @@ final class BlockClicks {
     private final long[] acked = new long[BlockClick.PER_TICK];
     private final long[] nanos = new long[BlockClick.PER_TICK];
     private long lastAcked = -1L;
+    /** {@link #lastAcked}, for the main thread. */
+    private volatile long told = Long.MAX_VALUE;
     private volatile int formula;
 
     BlockClicks() {
@@ -121,14 +123,20 @@ final class BlockClicks {
         pending = 0;
         long before = lastAcked;
         lastAcked = player.latency().ackedSequence();
-        if (n == 0) {
-            return;
+        if (n > 0) {
+            publish(player, n, before);
         }
+        // After them: who reads it finds them waiting.
+        told = lastAcked;
+    }
+
+    private void publish(PlayerContext player, int n, long before) {
         boolean blind = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick();
         formula = pick.lookFormula();
         for (int i = 0; i < n; i++) {
             BlockClick c = clicks[(int) (written + i) & SLOTS - 1];
             c.judged &= !blind;
+            c.lastAcked = before;
             if (!c.judged) {
                 continue;
             }
@@ -137,7 +145,6 @@ final class BlockClicks {
             c.picks = player.skipsTicks() ? i + 1 : 1;
             System.arraycopy(acked, 0, c.acked, 0, c.picks);
             System.arraycopy(nanos, 0, c.nanos, 0, c.picks);
-            c.lastAcked = before;
             c.player = player.uuid();
             c.name = player.name();
             c.ping = player.latency().medianRttNanos();
@@ -150,6 +157,13 @@ final class BlockClicks {
     /** The oldest that waits, or null; {@link #done} frees it. */
     BlockClick next() {
         return read == written ? null : clicks[(int) read & SLOTS - 1];
+    }
+
+    /** {@link BlockClickChecks#answeredBefore}. */
+    long answeredBefore() {
+        long last = told;
+        BlockClick waits = next();
+        return waits == null ? last : Math.min(last, waits.lastAcked);
     }
 
     void done() {

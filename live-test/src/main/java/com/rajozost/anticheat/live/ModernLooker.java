@@ -33,7 +33,7 @@ abstract class ModernLooker extends ModernBuilder {
     /** {@code BLOCK_INTERACTION_RANGE}. */
     private static final double RANGE = 4.5D;
     /** The most it turns to a block in a tick. */
-    private static final float TURN = 35.0F;
+    private static final float TURN = 18.0F;
     /** Blocks that do something when they are clicked by a player that does not sneak. */
     private static final List<String> ANSWERS = Arrays.asList("oak_door", "oak_trapdoor", "oak_fence_gate", "chest",
             "ender_chest", "anvil", "hopper", "brewing_stand", "lectern", "bell", "stonecutter", "grindstone", "flower_pot",
@@ -89,7 +89,7 @@ abstract class ModernLooker extends ModernBuilder {
     /** The mouse, before the clicks of the tick. False while it does not turn to a block. */
     final boolean turns() {
         if (targetTicks == 0) {
-            if (random.nextInt(12) > 0) {
+            if (random.nextInt(4) > 0) {
                 return false;
             }
             int[] cell = aims();

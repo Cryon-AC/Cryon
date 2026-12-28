@@ -472,6 +472,23 @@ final class RealClient {
         return numbers(call(getter));
     }
 
+    /** A block, its side and the point there. */
+    record Pick(int x, int y, int z, int side, double atX, double atY, double atZ) {
+    }
+
+    /** {@code Entity.pick} as {@code GameRenderer.pick(1.0F)} calls it, or null. */
+    Pick pick(double range) throws ReflectiveOperationException {
+        Object hit = call("pick", range, 1.0F, false);
+        if (!reach.call(hit, "getType").toString().equals("BLOCK")) {
+            return null;
+        }
+        Object block = reach.call(hit, "getBlockPos");
+        double[] at = numbers(reach.call(hit, "getLocation"));
+        return new Pick((Integer) reach.call(block, "getX"), (Integer) reach.call(block, "getY"),
+                (Integer) reach.call(block, "getZ"), ((Enum<?>) reach.call(hit, "getDirection")).ordinal(), at[0], at[1],
+                at[2]);
+    }
+
     static double[] numbers(Object vector) throws ReflectiveOperationException {
         return new double[] {(Double) Reach.get(vector, "x"), (Double) Reach.get(vector, "y"),
             (Double) Reach.get(vector, "z")};

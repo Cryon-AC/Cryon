@@ -216,8 +216,10 @@ final class BlockService implements Listener {
         feed.whole = whole;
         lane.world.enter(player);
         PredictionChecks prediction = session.drained.prediction;
+        BlockClickChecks clicks = session.drained.clicks;
         feed.client().settle(lane.world, session.context().latency().ackedSequence(), whole,
-                prediction == null ? Long.MAX_VALUE : prediction.answeredBefore());
+                Math.min(prediction == null ? Long.MAX_VALUE : prediction.answeredBefore(),
+                        clicks == null ? Long.MAX_VALUE : clicks.answeredBefore()));
         if (!whole) {
             return;
         }
@@ -229,7 +231,6 @@ final class BlockService implements Listener {
         if (prediction != null && prediction.hasQueued()) {
             prediction.drain(lane.client, now);
         }
-        BlockClickChecks clicks = session.drained.clicks;
         if (clicks != null && clicks.hasQueued()) {
             clicks.drain(lane.client);
         }

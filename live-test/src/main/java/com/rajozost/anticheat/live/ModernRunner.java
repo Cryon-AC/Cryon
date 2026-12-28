@@ -333,7 +333,7 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
         if (random.nextInt(30) == 0) {
             keys = random.nextInt(3) > 0 ? keys | PhysicsPlayer.SPRINT : keys & ~PhysicsPlayer.SPRINT;
         }
-        if (random.nextInt(useKey ? 20 : 150) == 0) {
+        if (random.nextInt(useKey ? 8 : 60) == 0) {
             useKey = !useKey;
         }
         if (!turns() && random.nextInt(3) > 0) {
