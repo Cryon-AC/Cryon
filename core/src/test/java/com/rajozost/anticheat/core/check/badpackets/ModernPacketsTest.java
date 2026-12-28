@@ -18,8 +18,11 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** BadPacketsC and U on a modern server: clicks on end crystals the client was not sent yet or does not have any more. */
-class MissingTargetTest {
+/**
+ * BadPacketsC, K and U on a modern server: clicks on end crystals the client was not sent yet or does not have any more,
+ * and clicks after the movement packet of their tick.
+ */
+class ModernPacketsTest {
 
     private static final int[] VERSIONS = {Protocols.V1_9, Protocols.V1_16_2, Protocols.V1_20, Protocols.V1_21,
             Protocols.V1_21_2, Protocols.V1_21_11};
@@ -29,6 +32,7 @@ class MissingTargetTest {
     private static BadPacketsChecks attach(PlayerContext player) {
         BadPacketsChecks checks = new BadPacketsChecks(CheckConfig::defaults, v -> { });
         checks.addTargetListeners(player);
+        checks.addPostListener(player);
         player.addListeners(new PlayerContext.CrystalListener() { // as CrystalAuraA, always there on such a server
             @Override
             public void onCrystalSpawn(PlayerContext p, int entityId, int fixedX, int fixedY, int fixedZ) {
@@ -37,9 +41,9 @@ class MissingTargetTest {
         return checks;
     }
 
-    /** Failures of C and of U in so many fights of 5 minutes, and the hits on crystals. */
+    /** Failures of C, U and K in so many fights of 5 minutes, and the hits on crystals. */
     private static long[] fights(int runs, Consumer<CrystalSimulation.Config> tweak) {
-        long[] failures = new long[3];
+        long[] failures = new long[4];
         IntStream.range(0, runs).parallel().forEach(seed -> {
             Random r = new Random(seed);
             CrystalSimulation.Config c = new CrystalSimulation.Config();
@@ -56,7 +60,8 @@ class MissingTargetTest {
             CrystalSimulation sim = new CrystalSimulation(c, player);
             sim.run();
             synchronized (failures) {
-                failures[2] += sim.hits;
+                failures[2] += checks.failures(CheckType.BADPACKETS_K);
+                failures[3] += sim.hits;
                 failures[0] += checks.failures(CheckType.BADPACKETS_C);
                 failures[1] += checks.failures(CheckType.BADPACKETS_U);
             }
@@ -69,7 +74,8 @@ class MissingTargetTest {
         long[] failures = fights(42, c -> { });
         assertEquals(0L, failures[0], "C");
         assertEquals(0L, failures[1], "U");
-        assertTrue(failures[2] > 10_000L, "hits " + failures[2]);
+        assertEquals(0L, failures[2], "K");
+        assertTrue(failures[3] > 10_000L, "hits " + failures[3]);
     }
 
     @Test
@@ -80,6 +86,24 @@ class MissingTargetTest {
             c.oneWay = 60D;
         })[0];
         assertTrue(caught >= 2L, "caught " + caught);
+    }
+
+    /** It turns, lets the look out with the tick's movement packet and clicks then, as modules commonly do. */
+    @Test
+    void anAuraThatClicksAfterItsTurnIsCaught() {
+        for (int protocol : VERSIONS) {
+            long[] failures = fights(1, c -> {
+                c.aura = Aura.FULL;
+                c.late = true;
+                c.aimError = 1D;
+                c.hitDelayMin = 5;
+                c.hitDelayMax = 15;
+                c.placeDelayMin = 5;
+                c.placeDelayMax = 15;
+                c.protocol = protocol;
+            });
+            assertTrue(failures[2] > failures[3] / 2L, protocol + ": " + failures[2] + " for " + failures[3] + " hits");
+        }
     }
 
     /** A module that hits the crystal it stored once more after its client removed it. */

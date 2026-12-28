@@ -256,6 +256,15 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         player.addTickListener(answers::onTick);
     }
 
+    /** Only K, for a modern server: a 1.21.2+ client that rides sends its sprint actions after the packet of its look. */
+    public void addPostListener(PlayerContext player) {
+        player.addTickListener((p, nanos) -> {
+            if (spans.next(p)) {
+                judgePost(p, p.rotationForcedThisTick() || p.selfPossiblyRiding());
+            }
+        });
+    }
+
     /** Only C's and U's clicks on entities the client cannot have, for a modern server. */
     public void addTargetListeners(PlayerContext player) {
         player.addListeners(new PlayerContext.PacketFieldListener() {
@@ -317,8 +326,12 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         } else {
             actionsPerTick.pass();
         }
+        judgePost(player, forced);
+    }
+
+    private void judgePost(PlayerContext player, boolean unknown) {
         int post = player.order().postActionThisTick();
-        if (post >= 0 && !forced && !player.camera().cameraAwayThisTick()) {
+        if (post >= 0 && !unknown && !player.camera().cameraAwayThisTick()) {
             afterMovement.fail(player, ORDER_NAMES[post] + " sent after its tick's movement packet");
         } else {
             afterMovement.pass();

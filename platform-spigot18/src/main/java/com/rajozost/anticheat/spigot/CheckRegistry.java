@@ -168,7 +168,7 @@ final class CheckRegistry {
 
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, F, G, I and M, Aim,"
-            + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA, B, C, M and U, CrystalAuraA, AnchorAuraA,"
+            + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U, CrystalAuraA, AnchorAuraA,"
             + " AutoTotemA, InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC";
 
     /**
@@ -181,6 +181,8 @@ final class CheckRegistry {
         // A, B and M: pings and teleports answered as every vanilla client answers them.
         BadPacketsChecks packets = session.keep(new BadPacketsChecks(cfg, sink));
         packets.addAnswerListeners(session.context());
+        // K: clicks, slot and swap keys after the movement packet of their tick, as modules that turn first send them.
+        packets.addPostListener(session.context());
         if (ModernOutboundBridge.tracksEntities(session.engine().protocol()) && !session.startedLate()) {
             // C and U: clicks on an entity not sent to the client yet, or gone from its world. Any age of client.
             packets.addTargetListeners(session.context());
