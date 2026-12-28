@@ -2,7 +2,7 @@
 
 A real PaperSpigot 1.8.8 server (build 445, Java 8) with the plugin (PacketEvents 2.14.0 shaded in), played by scripted 1.8.9
 bots over protocol 47. Module `live-test/`. The 1.8.9 scenarios and the 1.8.8 and 1.7.10
-oracles run on every push and PR (`build.yml`, job `Live-test (rigtig server)`); `via`, `vialag`, `viapvp` and `modern`
+oracles run on every push and PR (`build.yml`, the three `Live-test` jobs); `via`, `vialag`, `viapvp` and `modern`
 run once a day on `main` (`daily.yml`), and by hand on a branch that touches 1.9+ clients or modern
 servers.
 
@@ -26,7 +26,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modernperf -Dlive.modernJa
 ```
 
 The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`) lives in the same module (source set
-`oracle`) and the same CI job, but needs no server: it runs vanilla 1.8.8's movement code in the test JVM.
+`oracle`) and the CI job `Live-test (orakler)`, but needs no server: it runs vanilla 1.8.8's movement code in the test JVM.
 
 | Property | Default | Meaning |
 |---|---|---|
@@ -50,7 +50,7 @@ Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problem
 `live-lag-report.md` (table, problems, known gaps, the legit bots' own violation lines with how many confirmed, where
 the requested setbacks went, console notes, `/ac perf`; the rest of its violations.log only in the artifact),
 `server/console.log`, `server/plugins/Cryon/` (violations.log, a trace per bot), the same under `lag/` for the
-lag scenario. CI uploads them as artifact `live-test-build<run>` (daily: `live-test-daily<run>`) and puts the
+lag scenario. CI uploads them as artifacts `live-test-build<run>-<part>` (`snyd`, `legit`, `orakler`; daily: `live-test-daily<run>`) and puts the
 reports in the build summary (the lag report in a step of its own: a step's summary holds at most 1 MiB).
 
 ## Bots (`Bot`)
@@ -232,7 +232,7 @@ or a plugin error. Unconfirmed failures are listed in the report (`live-humans-r
 
 Each bot's trace is copied to `live-test/build/live/humans/corpus/synthetic-legit_<behaviour>_<link>_s<seed>.actrace`
 with `manifest.tsv` (behaviour, client, link, RTT, jitter, loss, seed, fps, sensitivity, activity, failures, confirmed).
-CI uploads the folder in artifact `live-test-build<run>`; sets of it are kept in the private data repository under
+CI uploads the folder in artifact `live-test-build<run>-legit`; sets of it are kept in the private data repository under
 `synthetic/` (labelled synthetic: scripted clients, no real players). `live.humans.debug=true` prints every bot's
 position every 5 s.
 
