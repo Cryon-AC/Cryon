@@ -1387,7 +1387,9 @@ fight, three clients (1.8.9, 1.12.2, 1.17), 20 and 120 fps, 252 blinks per cell,
 | 700 ms | 250 | 107 | 31 | 106 |
 | 800 ms, 1.2 s, 2 s | 252 | 252 | 252 | 252 |
 
-Honest players drawn at random (3,000 of 10 minutes: line, computer, freezes, client version, server stalls): 0 failures.
+A real server and TCP connection (`LiveBlinkInTest`): 11 of 11 holds of 1.2 s, 0 failures on the honest bots. Honest players
+drawn at random (3,000 of 10 minutes: line, computer, freezes, client version, server stalls): 0 failures. In 369 real
+recordings, whose freezes end with up to 23 ticks at once, only what waited on the way down comes near 11 ticks.
 Shorter blinks end within what one frame may run, and are left to the other checks.
 
 Known false-positive risks: a machine that ends the TCP connection within 2 ms of the player (on the same computer or
