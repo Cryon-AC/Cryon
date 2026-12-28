@@ -279,4 +279,29 @@ class ModernVelocityTest {
             sim.kbHoldChance = 0.1D;
         }, "300 ms on one in ten");
     }
+
+    /**
+     * Jump reset on every release that sends its keys, between walls, slabs and explosions: by the jump key it is
+     * VelocityI's, by a call of the jump JumpB's. The legit fights above hold both rules to 0.
+     */
+    @Test
+    void jumpResetModulesAreFlaggedByTheKeys() {
+        for (int protocol : RELEASES) {
+            if (protocol < Protocols.V1_21_2) {
+                continue;
+            }
+            Outcome byKey = run(protocol, 1, true, sim -> {
+                legit(sim, 3);
+                sim.jumpResetChance = 1.0D;
+            });
+            assertTrue(byKey.flags(CheckType.VELOCITY_I) >= 3, protocol + " " + byKey.flags);
+            assertEquals(0, byKey.flags(CheckType.JUMP_B), protocol + " " + byKey.flags);
+            Outcome byCall = run(protocol, 1, true, sim -> {
+                legit(sim, 3);
+                sim.jumpResetChance = 0.2D;
+                sim.jumpResetCalls = true;
+            });
+            assertTrue(byCall.flags(CheckType.JUMP_B) >= 2, protocol + " " + byCall.flags);
+        }
+    }
 }

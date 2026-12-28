@@ -14,13 +14,15 @@ import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
- * JumpA for 1.21.2+ clients whose keys are reported ({@code PlayerContext.inputKeys}, read before ViaVersion), the
+ * JumpA and JumpB for 1.21.2+ clients whose keys are reported ({@code PlayerContext.inputKeys}, read before ViaVersion), the
  * version branch that needs no movement engine (1.8.9's is in {@code PredictionChecks}). Decompiled 1.21.11
  * {@code LivingEntity.aiStep}: {@code noJumpDelay} counts down at the start of each tick, a jump from the ground needs
  * the jump key and {@code noJumpDelay == 0} and sets it to 10, and only a tick without the jump key (or flying, or
  * immobile) clears it. {@code LocalPlayer.applyInput} takes the key from the keys the tick sends ({@code jumping =
  * input.keyPresses.jump()}; auto-jump presses it there too). So a ground jump less than 10 ticks after the last one,
- * with the jump key down in every tick between, never happens in vanilla: NoJumpDelay.
+ * with the jump key down in every tick between, never happens in vanilla: NoJumpDelay (JumpA). And neither does a ground
+ * jump in a tick whose keys do not have the jump key: a module that calls the jump itself, as jump reset, bunny hop and
+ * criticals modules do (JumpB).
  * <p>
  * A jump is counted only where the client was on the ground at the end of the previous tick, is in the air now and rose
  * by the jump power itself ({@code (double) (0.42F + jump boost)}, {@code jumpFromGround}): a ceiling, a cobweb or a
@@ -40,7 +42,11 @@ public final class JumpChecks extends CheckFamily implements PlayerContext.TickL
     static final int JUMP_BOOST = 8;
     private static final long NONE = Long.MIN_VALUE;
 
+    /** JumpB: exact, so the second jump without the key confirms. */
+    private static final double KEYLESS_WEIGHT = 2.0D;
+
     private final SubCheck jumpA = sub(CheckType.JUMP_A);
+    private final SubCheck jumpB = sub(CheckType.JUMP_B);
 
     /** Client ticks judged, the ticks a use rotation may have stood for included. */
     private long tick;
@@ -55,6 +61,11 @@ public final class JumpChecks extends CheckFamily implements PlayerContext.TickL
     private int early;
     private long teleports;
     private int respawns;
+    /**
+     * JumpB: the key packets there were at the last respawn. One packet has every key, so after the next one the keys are
+     * certain, also for a session that began with a key down (a reload).
+     */
+    private long uncertainInputs;
     /** Jump boost level (amplifier + 1, 0 none) and, until a transaction after the change is answered, the one before. */
     private int boost;
     private int boostBefore;
@@ -63,9 +74,10 @@ public final class JumpChecks extends CheckFamily implements PlayerContext.TickL
     // Counters for tests and /ac info.
     private long jumps;
     private long earlyJumps;
+    private long keylessJumps;
 
     public JumpChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.JUMP_A);
+        super(config, sink, CheckType.JUMP_A, CheckType.JUMP_B);
     }
 
     @Override
@@ -74,7 +86,6 @@ public final class JumpChecks extends CheckFamily implements PlayerContext.TickL
             // A 1.8 client, or one whose keys are not read: nothing to judge (the stream reports them from its start).
             return;
         }
-        CheckSettings s = settings(CheckType.JUMP_A);
         long stillUses = player.uses().stillUseRotations();
         long extra = stillUses - uses;
         uses = stillUses;
@@ -82,13 +93,16 @@ public final class JumpChecks extends CheckFamily implements PlayerContext.TickL
         int lives = player.respawns();
         boolean moved = answers != teleports || lives != respawns;
         teleports = answers;
+        if (lives != respawns) {
+            uncertainInputs = player.keys().inputPackets();
+        }
         respawns = lives;
         if (boostSeq >= 0L && player.latency().ackedSequence() > boostSeq) {
             boostBefore = boost;
             boostSeq = -1L;
         }
         SelfState self = player.self();
-        if (!s.enabled || !player.tickEndReported() || moved || !self.hasPosition()
+        if (!player.tickEndReported() || moved || !self.hasPosition()
                 || player.pendingTeleports() > 0 || player.abilities().possiblyMayFly()
                 || player.riding().riding(player.selfEntityId())) {
             forget();
@@ -99,30 +113,53 @@ public final class JumpChecks extends CheckFamily implements PlayerContext.TickL
         int keys = player.keys().inputKeys();
         double y = self.y();
         boolean ground = self.onGround();
-        if (prevKnown && prevGround && !ground && (keys & InputKeys.JUMP) != 0 && jumpRise(y - prevY)) {
-            jumps++;
-            long since = tick - lastJump;
-            boolean heldThroughout = held && (player.keys().inputKeysThroughout() & InputKeys.JUMP) != 0;
-            if (lastJump != NONE && heldThroughout && since < JUMP_DELAY) {
-                earlyJumps++;
-                early++;
-                if (early > (int) s.margin) {
-                    String detail = String.format(Locale.ROOT, "jumped %d ticks after the last jump with the jump key"
-                            + " down in every tick between; the delay is %d", since, JUMP_DELAY);
-                    jumpA.failWeighted(player, s, sink, 1.0D, JUMP_DELAY - since, detail);
-                }
-            } else {
-                early = 0;
-                jumpA.pass(s);
+        boolean jumped = prevKnown && prevGround && !ground && jumpRise(y - prevY);
+        if (jumped && (keys & InputKeys.JUMP) != 0) {
+            pressedJump(player);
+        } else {
+            if (jumped && player.keys().inputPackets() > uncertainInputs && !player.camera().cameraMayBeAway()) {
+                keylessJump(player);
             }
-            lastJump = tick;
-            held = true;
-        } else if ((player.keys().inputKeysThroughout() & InputKeys.JUMP) == 0) {
-            held = false;
+            if ((player.keys().inputKeysThroughout() & InputKeys.JUMP) == 0) {
+                held = false;
+            }
         }
         prevKnown = true;
         prevY = y;
         prevGround = ground;
+    }
+
+    /** JumpA: a jump with the key down. */
+    private void pressedJump(PlayerContext player) {
+        jumps++;
+        jumpB.pass(settings(CheckType.JUMP_B));
+        CheckSettings s = settings(CheckType.JUMP_A);
+        long since = tick - lastJump;
+        boolean heldThroughout = held && (player.keys().inputKeysThroughout() & InputKeys.JUMP) != 0;
+        if (lastJump != NONE && heldThroughout && since < JUMP_DELAY) {
+            earlyJumps++;
+            early++;
+            if (s.enabled && early > (int) s.margin) {
+                String detail = String.format(Locale.ROOT, "jumped %d ticks after the last jump with the jump key"
+                        + " down in every tick between; the delay is %d", since, JUMP_DELAY);
+                jumpA.failWeighted(player, s, sink, 1.0D, JUMP_DELAY - since, detail);
+            }
+        } else {
+            early = 0;
+            jumpA.pass(s);
+        }
+        lastJump = tick;
+        held = true;
+    }
+
+    /** JumpB: the jump's rise, and the client says the jump key was up. */
+    private void keylessJump(PlayerContext player) {
+        keylessJumps++;
+        CheckSettings s = settings(CheckType.JUMP_B);
+        if (s.enabled) {
+            jumpB.failWeighted(player, s, sink, KEYLESS_WEIGHT, 0.0D, "jumped from the ground without the jump key"
+                    + " (keys: " + InputKeys.names(player.keys().inputKeys()) + ")");
+        }
     }
 
     /** {@code dy} is the rise of {@code jumpFromGround} with the jump boost the client may have. */
@@ -171,6 +208,11 @@ public final class JumpChecks extends CheckFamily implements PlayerContext.TickL
     /** Ground jumps counted. */
     public long jumps() {
         return jumps;
+    }
+
+    /** Ground jumps without the jump key. */
+    public long keylessJumps() {
+        return keylessJumps;
     }
 
     /** Jumps that came before the delay with the key held throughout. */

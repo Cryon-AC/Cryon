@@ -277,7 +277,7 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
     /**
      * Hit rate per tick before the knockbacks, raised by two standard errors. Clicks of neighbouring ticks are not
      * independent (a click interval spans 1-3 ticks), so only half of the ticks count as samples. A prior of one hit
-     * in two ticks (as VelocityI's {@code jumpAllowance}) keeps it above 0: a player who never hit next to a
+     * in two ticks (as VelocityI's {@code allowance}) keeps it above 0: a player who never hit next to a
      * knockback would otherwise make a single hit in its tick impossible (a tail of {@code 10^-infinity}).
      */
     static double baseline(int baseHits, int knockbacks) {

@@ -716,6 +716,16 @@ public enum CheckType {
             "Jumped again within 3 ticks of the last jump (2-block ceiling) more than 16 times in a row "
                     + "without ever waiting on the ground; open-ground jumps do not end the run.",
             Rule.of(3.0D, 1.0D, 0.0D).noMitigation()),
+    /**
+     * Jumped from the ground in a tick whose keys do not have the jump key (1.21.2+ clients, which send their keys): a
+     * module that makes the jump itself (jump reset, bunny hop, criticals).
+     *
+     * <p>JumpB: exact; a failure weighs 2, the second is confirmed. margin: not used. See {@code docs/checks/jump.md}.
+     */
+    JUMP_B("Jump", "B", "jumped without pressing the jump key (jump reset, bunny hop or criticals module)",
+            "1.21.2+ clients: jumped from the ground while the client itself says the jump key was up (jump reset, "
+                    + "bunny hop or criticals module).",
+            Rule.of(2.5D, 0.05D, 0.0D).noMitigation()),
     /** The client brand (MC|Brand) names a forbidden client. The client's own word: evidence, not proof. */
     CLIENT_A("Client", "A", "brand of a forbidden client",
             "The brand (MC|Brand) contains a banned client name.",

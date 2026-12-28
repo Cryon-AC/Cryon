@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.velocity;
 
+import com.rajozost.anticheat.core.KeyInput;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
@@ -8,8 +9,8 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.util.Chance;
 
 import java.util.function.Supplier;
 
@@ -24,15 +25,15 @@ import java.util.function.Supplier;
  * misses fall on both sides: some jumps come 1-3 ticks early (the knockback then lands in the air), others too late
  * (no jump). A module that jumps in response to the {@code S12} hits the tick and never jumps early. Over the last
  * {@link #RESET_HISTORY} knockbacks on the ground, {@link #MIN_RESETS}+ exact jump resets with at most
- * {@code margin} early jumps per reset fail.
+ * {@code margin} early jumps per reset fail. Where the client reports its keys (1.21.2+), a press up to
+ * {@link #EARLY_TICKS} ticks after the knockback is a miss like an early one.
  *
  * <h2>VelocityI: a jump in the knockback tick far more often than in the tick before</h2>
  * VelocityE is silenced by a single early jump in its window, so a module that also jumps at random in fights passes
  * it at any reset rate. A human's jump in the knockback tick is anticipation, which misses by a tick as often as it
- * hits; a module adds a spike in exactly that tick. Over the last {@link #I_WINDOW} placed knockbacks, the share of
- * ground ticks with a jump in the knockback tick is compared with the share in the tick before it, raised by
- * {@link #I_PEAK} (the sharpest anticipation allowed) and two standard errors; a reset fails when the binomial tail is
- * below {@code 10^-margin}.
+ * hits; a module adds a spike in exactly that tick. {@link JumpTiming} keeps the last knockbacks and compares; a reset
+ * fails when the binomial tail is below {@code 10^-margin}. A 1.21.2+ client whose keys are reported is judged by its
+ * presses of the jump key, also the ones that came too late to jump.
  *
  * A knockback is placed in the first tick whose packet acknowledges it, and only when that is one certain tick. An
  * explosion adds to the motion: no tick it may have come in is used.
@@ -58,17 +59,8 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     static final int EARLY_TICKS = 3;
     static final byte OUTCOME_NONE = 0;
     static final byte OUTCOME_RESET = 1;
-    static final byte OUTCOME_EARLY = 2;
-    /** VelocityI: placed knockbacks kept, ground ticks needed in the knockback tick and in the tick before. */
-    static final int I_WINDOW = 100;
-    static final int I_MIN_TICKS = 20;
-    static final int I_MIN_BEFORE = 10;
-    /**
-     * VelocityI: how much more often a human may jump in the knockback tick than in the tick before. A very good
-     * jump-resetter (60 % in the tick, 20 % one tick early, 20 % late: {@code JumpTimingTest}) has 3.75; 4 is the
-     * smallest whole step above it.
-     */
-    static final double I_PEAK = 4.0D;
+    /** Jumped too early, or by the keys pressed too late. */
+    static final byte OUTCOME_MISSED = 2;
     /** Share of a knockback the client moved in its tick, at most this in the sum ({@code /ac profile}). */
     public static final double MAX_TAKEN = 1.5D;
 
@@ -108,27 +100,21 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     private final byte[] outcomes = new byte[RESET_HISTORY];
     private int outcomeCount;
     private int outcomeNext;
-    /** Exact jump resets and early jumps among {@link #outcomes}, kept as they enter and leave. */
+    /** Exact jump resets and missed ones among {@link #outcomes}, kept as they enter and leave. */
     private int windowResets;
-    private int windowEarly;
+    private int windowMissed;
     private long tickNo;
     private long lastJumpTick = Long.MIN_VALUE / 2;
     private long jumpResets;
-    /**
-     * VelocityI: this tick and the one before, each -1 (not usable, not standing on the ground for the two moves before
-     * it or the height not known), 0 (standing, no jump) or 1 (an exact jump from standing); and per placed knockback
-     * both.
-     */
-    private byte jumpObsNow = -1;
-    private byte jumpObsBefore = -1;
-    private final byte[] iBefore = new byte[I_WINDOW];
-    private final byte[] iTick = new byte[I_WINDOW];
-    private int iCount;
-    private int iNext;
-    private int iTicks;
-    private int iTickJumps;
-    private int iBefores;
-    private int iBeforeJumps;
+    /** VelocityI's evidence. */
+    private final JumpTiming jumpTiming = new JumpTiming();
+    /** The client's keys are reported (1.21.2+), and the jump key was up in the last tick. */
+    private boolean keyed;
+    private boolean jumpKeyUp;
+    /** The jump key went down in this tick. */
+    private boolean pressed;
+    /** The tick of the last outcome if that was {@link #OUTCOME_NONE}: a press soon after makes it a miss. */
+    private long noneTick = Long.MIN_VALUE / 2;
     /** Lowest log10 chance seen (0 before one), for diagnostics. */
     private double iLowestLog;
     private long knockbacks;
@@ -222,11 +208,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
             jumped = jumpReplaced(dy, slack, jump.max());
             exactJump = jumped && known;
         }
-        jumpObsBefore = jumpObsNow;
-        // Standing: on the ground after the last two moves. A held jump key leaves the ground the tick after landing,
-        // so bunny hops never count and cannot raise the share before the knockback tick.
-        jumpObsNow = usable && prevUsable && ppOnGround && prevOnGround && known
-                ? (byte) (exactJump ? 1 : 0) : (byte) -1;
+        observe(player.keys(), self, usable, known, exactJump);
         for (int i = 0; i < resetPending; ) {
             if (!usable) {
                 resetUnclear[i] = true;
@@ -236,7 +218,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
                 resetTick[i] = tickNo;
                 boolean early = tickNo - lastJumpTick <= EARLY_TICKS;
                 resetOutcome[i] = prevOnGround && exactJump ? OUTCOME_RESET
-                        : early ? OUTCOME_EARLY : prevOnGround && !jumped ? OUTCOME_NONE : -1;
+                        : early ? OUTCOME_MISSED : prevOnGround && !jumped ? OUTCOME_NONE : -1;
             }
             if (resetTick[i] >= 0 && acked > resetSeq[i]) {
                 // Certainly applied by now: only a knockback that may have come in this tick alone is placed.
@@ -258,6 +240,33 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         if (jumped) {
             lastJumpTick = tickNo;
         }
+        latePress();
+    }
+
+    /** VelocityE by the keys: a press soon after a knockback without a jump aimed at it and missed. */
+    private void latePress() {
+        if (pressed && noneTick < tickNo && tickNo - noneTick <= EARLY_TICKS) {
+            outcomes[(outcomeNext + RESET_HISTORY - 1) % RESET_HISTORY] = OUTCOME_MISSED;
+            windowMissed++;
+            noneTick = Long.MIN_VALUE / 2;
+        }
+    }
+
+    /** VelocityI: what this tick says, by the client's keys where they are reported. */
+    private void observe(KeyInput keys, SelfState self, boolean usable, boolean known, boolean exactJump) {
+        boolean reported = keys.inputReported();
+        keyed |= reported;
+        if (!keyed) {
+            // Standing: on the ground after the last two moves. A held jump key leaves the ground the tick after
+            // landing, so bunny hops never count and cannot raise the share before the knockback tick.
+            jumpTiming.onTick(usable && prevUsable && ppOnGround && prevOnGround && known, exactJump);
+            return;
+        }
+        boolean key = (keys.inputKeys() & InputKeys.JUMP) != 0;
+        boolean judged = usable && reported && jumpKeyUp;
+        pressed = judged && key;
+        jumpTiming.onKeyedTick(judged, prevOnGround, self.onGround(), key || exactJump);
+        jumpKeyUp = reported && !key;
     }
 
     private void settleReset(PlayerContext player, byte outcome) {
@@ -270,13 +279,14 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         outcomeNext = (outcomeNext + 1) % RESET_HISTORY;
         outcomeCount++;
         countOutcome(outcome, 1);
+        noneTick = outcome == OUTCOME_NONE ? tickNo : Long.MIN_VALUE / 2;
         if (outcome == OUTCOME_RESET) {
             jumpResets++;
         }
         int resets = windowResets;
-        int early = windowEarly;
+        int missed = windowMissed;
         CheckSettings s = settings(CheckType.VELOCITY_E);
-        boolean significant = resets >= MIN_RESETS && early <= s.margin * resets;
+        boolean significant = resets >= MIN_RESETS && missed <= s.margin * resets;
         if (!s.enabled || significant && outcome != OUTCOME_RESET) {
             // No pass while the window fails: a module that resets a share of the knockbacks only cannot pay its
             // failures back with the others.
@@ -288,7 +298,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         }
         // Weight 1: each failure is one more reset in a window that is already significant.
         this.resets.failWeighted(player, s, sink, 1.0D, 0.0D, String.format("jump reset in %d of the last %d "
-                + "knockbacks on the ground, %d jumps early", resets, outcomeCount, early));
+                + "knockbacks on the ground, %d jumps early%s", resets, outcomeCount, missed, keyed ? " or late" : ""));
     }
 
     /** The share of the knockback the client moved along it in its tick ({@code /ac profile}). */
@@ -301,79 +311,32 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     private void countOutcome(byte outcome, int delta) {
         if (outcome == OUTCOME_RESET) {
             windowResets += delta;
-        } else if (outcome == OUTCOME_EARLY) {
-            windowEarly += delta;
+        } else if (outcome == OUTCOME_MISSED) {
+            windowMissed += delta;
         }
     }
 
-    /**
-     * VelocityI: records the knockback tick and the tick before it (whether the client jumped from the ground in them)
-     * and judges a jump in the knockback tick against the rate in the tick before.
-     */
+    /** VelocityI: the knockback came in this tick; judges a jump in it against the ticks beside knockbacks. */
     private void jumpTiming(PlayerContext player) {
-        byte now = jumpObsNow;
-        byte before = jumpObsBefore;
-        if (now < 0 && before < 0) {
+        if (!jumpTiming.onKnockback()) {
             return;
         }
-        if (iCount == I_WINDOW) {
-            forget(iBefore[iNext], iTick[iNext]);
-        } else {
-            iCount++;
-        }
-        iBefore[iNext] = before;
-        iTick[iNext] = now;
-        iNext = (iNext + 1) % I_WINDOW;
-        if (now >= 0) {
-            iTicks++;
-            iTickJumps += now;
-        }
-        if (before >= 0) {
-            iBefores++;
-            iBeforeJumps += before;
-        }
-        if (now < 0 || iTicks < I_MIN_TICKS || iBefores < I_MIN_BEFORE) {
-            return;
-        }
-        double log = Chance.log10Binomial(iTicks, iTickJumps, jumpAllowance(iBeforeJumps, iBefores));
+        double log = jumpTiming.log10Chance();
         iLowestLog = Math.min(iLowestLog, log);
         CheckSettings s = settings(CheckType.VELOCITY_I);
-        boolean significant = log < -s.margin;
-        if (!s.enabled || now == 1 != significant) {
-            // A jump explained by the tick before: neither pass nor fail. A knockback without a jump while the
+        boolean jumped = jumpTiming.jumpedNow();
+        if (!s.enabled || jumped != log < -s.margin) {
+            // A jump explained by the ticks beside: neither pass nor fail. A knockback without a jump while the
             // window is still significant: no pass either, so a module that resets a share of the knockbacks only
             // cannot pay its failures back with the others.
             return;
         }
-        if (now == 0) {
+        if (!jumped) {
             timing.pass(s);
             return;
         }
         // Weight 1, as VelocityE: the tail is in the detail.
-        timing.failWeighted(player, s, sink, 1.0D, 0.0D, String.format("jumped in the knockback tick %d of %d times "
-                + "on the ground, in the tick before %d of %d (1 in 10^%.1f for anticipation)", iTickJumps, iTicks,
-                iBeforeJumps, iBefores, -log));
-    }
-
-    private void forget(byte before, byte now) {
-        if (now >= 0) {
-            iTicks--;
-            iTickJumps -= now;
-        }
-        if (before >= 0) {
-            iBefores--;
-            iBeforeJumps -= before;
-        }
-    }
-
-    /**
-     * VelocityI: the highest jump rate a human's anticipation allows in the knockback tick: the rate in the tick before
-     * (with one jump and one miss added, so that a short count of either is not certainty), raised by two standard
-     * errors, times {@link #I_PEAK}.
-     */
-    static double jumpAllowance(int jumpsBefore, int ticksBefore) {
-        double p = (jumpsBefore + 1.0D) / (ticksBefore + 2.0D);
-        return Math.min(1.0D, I_PEAK * (p + 2.0D * Math.sqrt(p * (1.0D - p) / (ticksBefore + 2.0D))));
+        timing.failWeighted(player, s, sink, 1.0D, 0.0D, jumpTiming.detail(log));
     }
 
     private void removeReset(int i) {
@@ -413,7 +376,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         return type == CheckType.VELOCITY_E || type == CheckType.VELOCITY_I;
     }
 
-    /** VelocityI: lowest log10 chance seen (0 before one), and the ground ticks counted in its window. */
+    /** VelocityI: lowest log10 chance seen (0 before one). */
     public double jumpTimingLowestLog() {
         return iLowestLog;
     }

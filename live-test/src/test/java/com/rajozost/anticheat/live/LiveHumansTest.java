@@ -340,7 +340,7 @@ class LiveHumansTest {
      * pairs, a 1.21.4 player against a 1.8.9 one, walkers, sneak bridging and parkour of every release, swimming on
      * 1.12.2 (1.13+ water physics are not in the core's {@code PlayerPhysics}), straight; at 150 ms the PvP pairs and
      * the 1.16.5 and 1.21.4 bridgers and parkour runners. Two reach controls must be caught and lose hits, no legit bot
-     * may ({@link RefusedHits}).
+     * may ({@link RefusedHits}); two jump reset modules of 1.21.4 must be caught by the client's own keys.
      */
     static List<Human> viaHumans() {
         List<Human> h = new ArrayList<>();
@@ -443,6 +443,20 @@ class LiveHumansTest {
                     d.activity("ticks", 600, () -> (int) d.bot.ticks);
                     h.add(c);
                     h.add(d);
+                }
+                // Jump reset modules of a 1.21.4 client, whose keys Cryon reads in front of ViaVersion.
+                for (int k = 0; k < 2; k++) {
+                    int z = row + 352 + k * 22;
+                    String cn = k == 0 ? "VJumpKey21" : "VJumpCall21";
+                    String on = cn + "Foe";
+                    Human c = new Human(cn, "cheat-jumpreset", l, seed++, 0.5, GROUND, z + 0.5, -90.0F,
+                            com.rajozost.anticheat.live.script.Cheats.jumpReset(on, k == 0)).client(ModernBot.V1_21_4);
+                    c.expected.add(k == 0 ? "VelocityI" : "JumpB");
+                    c.activity("knockbacks", 30, () -> c.bot.knockbacks);
+                    Human o = new Human(on, "pvp", l, seed++, 4.5, GROUND, z + 0.5, 90.0F, new Fighter(cn));
+                    o.activity("attacks", 15, () -> o.bot.attacksSent);
+                    h.add(c);
+                    h.add(o);
                 }
             }
         }

@@ -53,7 +53,7 @@ final class InfoCommand {
                 : version + ", via-translated, all checks" + flagOnly(session)
                 + (ctx.skipsTicks() ? ", skips idle ticks" : "")
                 + (ctx.keys().inputReported() ? ", keys read (" + ctx.keys().inputPackets()
-                + " input packets; JumpA, InventoryWalkC"
+                + " input packets; JumpA/B, VelocityE/I, InventoryWalkC"
                 + " and RefillA/B judge them)" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);

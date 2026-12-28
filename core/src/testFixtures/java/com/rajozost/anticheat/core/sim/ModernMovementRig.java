@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
+import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
@@ -20,7 +21,7 @@ import java.util.function.Supplier;
 
 /**
  * The movement checks the plugin registers for a 1.9+ client ({@code CheckRegistry.attach}, the branch without
- * {@code Session.fullChecks}: Timer, Velocity, VelocityHit, KnockbackDelay, Phase, PredictionA, BadPackets
+ * {@code Session.fullChecks}: Timer, Velocity, VelocityHit, Jump, KnockbackDelay, Phase, PredictionA, BadPackets
  * and PacketOrder, in that order) on one {@link PlayerContext}, drained between client ticks as {@code WallService} drains them (Phase,
  * then PredictionA) against an {@link Arena}: a {@link ModernMovementSimulation} run end to
  * end, or its trace replayed.
@@ -31,6 +32,7 @@ public final class ModernMovementRig {
     public final TimerChecks timer;
     public final JumpResetChecks velocity;
     public final VelocityHitChecks velocityHit;
+    public final JumpChecks jump;
     public final PhaseChecks phase;
     public final PredictionChecks prediction;
     public final KnockbackDelayChecks knockbackDelay;
@@ -44,6 +46,7 @@ public final class ModernMovementRig {
         timer = new TimerChecks(cfg, sink);
         velocity = new JumpResetChecks(cfg, sink);
         velocityHit = new VelocityHitChecks(cfg, sink);
+        jump = new JumpChecks(cfg, sink);
         phase = new PhaseChecks(cfg, sink);
         prediction = new PredictionChecks(cfg, sink);
         prediction.setVia(via);
@@ -52,6 +55,7 @@ public final class ModernMovementRig {
         context.addListeners(timer);
         context.addListeners(velocity);
         context.addListeners(velocityHit);
+        context.addListeners(jump);
         context.addListeners(knockbackDelay);
         context.addListeners(phase);
         context.addListeners(prediction);
