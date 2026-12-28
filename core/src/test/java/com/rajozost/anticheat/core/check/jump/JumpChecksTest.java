@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -15,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * JumpA's 1.21.2+ branch against a client that runs 1.21.11's jump rules ({@code LivingEntity.aiStep}: the delay counts
+ * JumpA's 1.21.2+ branch, and JumpB, against a client that runs 1.21.11's jump rules ({@code LivingEntity.aiStep}: the delay counts
  * down first, a ground jump needs the key and a delay of 0 and sets 10, a tick without the key clears it) under a
  * ceiling, where a held key lands long before the delay ends.
  */
@@ -39,6 +40,8 @@ class JumpChecksTest {
     private boolean ground = true;
     private int delay;
     private float power = 0.42F;
+    /** A module that calls {@code jumpFromGround} itself wherever the client stands: no key, no delay. */
+    private boolean callsJump;
 
     private void start(int protocol, boolean tickEnd, boolean keysRead) {
         ctx = new PlayerContext(UUID.randomUUID(), "t");
@@ -81,6 +84,9 @@ class JumpChecksTest {
             }
         } else {
             delay = 0;
+            if (callsJump && ground) {
+                vy = Math.max((double) power, vy);
+            }
         }
         double before = y;
         y += vy;
@@ -116,7 +122,19 @@ class JumpChecksTest {
     }
 
     private long confirmed() {
-        return flags.stream().filter(v -> v.check == CheckType.JUMP_A && v.confirmed).count();
+        return confirmed(CheckType.JUMP_A);
+    }
+
+    private long confirmed(CheckType check) {
+        return flags.stream().filter(v -> v.check == check && v.confirmed).count();
+    }
+
+    /** Presses the jump key once and waits until the client stands again. */
+    private void jumpByKey() {
+        tick(true, false, 100.0D, false);
+        for (int i = 0; i < 14; i++) {
+            tick(false, false, 100.0D, false);
+        }
     }
 
     @Test
@@ -240,6 +258,91 @@ class JumpChecksTest {
         }
         assertTrue(jump.jumps() >= 45, "jumps " + jump.jumps());
         assertEquals(0L, jump.earlyJumps());
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    /** The second jump without the key is confirmed; the jumps by hand between them do not pay the first one back. */
+    @Test
+    void jumpsWithoutTheKeyAreFlagged() {
+        start();
+        jumpByKey();
+        for (int i = 0; i < 2; i++) {
+            callsJump = true;
+            tick(false, false, 100.0D, false);
+            callsJump = false;
+            for (int k = 0; k < 14; k++) {
+                tick(false, false, 100.0D, false);
+            }
+            jumpByKey();
+            jumpByKey();
+        }
+        assertEquals(2L, jump.keylessJumps());
+        assertEquals(1L, confirmed(CheckType.JUMP_B), flags.toString());
+        assertTrue(flags.get(0).detail.contains("without the jump key (keys: none)"), flags.get(0).detail);
+    }
+
+    /** Also in the tick of a knockback, where the jump takes the place of its lift. */
+    @Test
+    void aJumpResetWithoutTheKeyIsFlagged() {
+        start();
+        jumpByKey();
+        for (int i = 0; i < 3; i++) {
+            vy = 0.36D;
+            callsJump = true;
+            tick(false, false, 100.0D, false);
+            callsJump = false;
+            for (int k = 0; k < 14; k++) {
+                tick(false, false, 100.0D, false);
+            }
+        }
+        assertEquals(3L, jump.keylessJumps());
+        assertTrue(confirmed(CheckType.JUMP_B) > 0L, flags.toString());
+    }
+
+    /** Knockbacks lift the player without a key: 0.42 in the packet's steps of 1/8000 is not the jump's float. */
+    @Test
+    void aKnockbackIsNoJump() {
+        start();
+        jumpByKey();
+        for (double lift : new double[]{0.36D, 0.4D, 0.42D, 0.419875D, 0.435D, LowPrecisionVelocity.component(0.42D, 1.0D)}) {
+            vy = lift;
+            for (int k = 0; k < 20; k++) {
+                tick(false, false, 100.0D, false);
+            }
+        }
+        assertEquals(0L, jump.keylessJumps());
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    /** A session that begins with the jump key down (a reload) knows the keys from the first packet on. */
+    @Test
+    void keysNotSentYetAreNotJudged() {
+        start();
+        keysRead = false; // held since before the session: the client sends nothing
+        hold(100, false, 100.0D);
+        assertEquals(0L, jump.keylessJumps());
+        keysRead = true;
+        sentKeys = InputKeys.JUMP;
+        tick(false, false, 100.0D, false);
+        for (int k = 0; k < 14; k++) {
+            tick(false, false, 100.0D, false);
+        }
+        callsJump = true;
+        tick(false, false, 100.0D, false);
+        assertEquals(1L, jump.keylessJumps());
+    }
+
+    /** While the client looks through another entity, it keeps the jump key it had (applyInput is not run). */
+    @Test
+    void anotherCameraIsNotJudged() {
+        start();
+        jumpByKey();
+        ctx.serverCamera(t * TICK + 1L, 99);
+        callsJump = true;
+        for (int k = 0; k < 40; k++) {
+            tick(false, false, 100.0D, false);
+        }
+        assertEquals(0L, jump.keylessJumps());
         assertTrue(flags.isEmpty(), flags.toString());
     }
 }
