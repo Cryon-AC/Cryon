@@ -137,6 +137,14 @@ final class MineBaitService {
         if (ticks % SEARCH_TICKS != 0) {
             return;
         }
+        if (checks.watch().on()) {
+            tests.forEach((id, test) -> {
+                Player player = Bukkit.getPlayer(id);
+                tell(test.staff, player == null ? "a player" : player.getName(), WatchCommand.NO_PROBES);
+            });
+            tests.clear();
+            return;
+        }
         boolean on = checks.rules().config().get(CheckType.AUTOMINE_A).enabled;
         if (on || !tests.isEmpty()) {
             long now = System.nanoTime();
@@ -169,7 +177,7 @@ final class MineBaitService {
             bait.until = Math.min(bait.until, ticks + TURNED_TICKS);
         }
         boolean teleported = dx * dx + dz * dz > TELEPORTED * TELEPORTED;
-        if (!teleported && ticks < bait.until && at.getY() - bait.feetY <= RISEN && air(bait.world, bait.x, bait.y, bait.z)) {
+        if (!teleported && !checks.watch().on() && ticks < bait.until && at.getY() - bait.feetY <= RISEN && air(bait.world, bait.x, bait.y, bait.z)) {
             return false;
         }
         remove(bait, teleported ? ConnectionEvents.BAIT_VOID : ConnectionEvents.BAIT_GONE);
@@ -267,6 +275,9 @@ final class MineBaitService {
      * AutoMineA off. Returns null when it waits for that (the result follows), else why not.
      */
     String force(Player target, Session session, CommandSender staff) {
+        if (checks.watch().on()) {
+            return WatchCommand.NO_PROBES;
+        }
         if (session.check(AutoMineChecks.class) == null || !session.followsBlocks()) {
             return "AutoMine does not judge this client";
         }

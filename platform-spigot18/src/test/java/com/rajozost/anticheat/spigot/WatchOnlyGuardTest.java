@@ -73,8 +73,9 @@ class WatchOnlyGuardTest {
         known("HitHold.release", 1, "HitHoldBridge.handle");
         known("HitHoldBridge.handle", 1, "HitHoldBridge.handle");
         known("InboundBridge.drop", 1, "InboundBridge.drop");
-        // The timer's extra tick, a refused attack, and the answers to three of our own pings.
-        known("InboundBridge.handleReceive", 5, "InboundBridge.handleReceive");
+        // The timer's extra tick, a refused attack, the answers to three of our own pings, and a dig at AutoMineA's bait.
+        known("InboundBridge.handleReceive", 6, "InboundBridge.handleReceive", "MineBaitService.tick",
+                "MineBaitService.force");
         known("ItemUseFix.replaceHand", 1, "ItemUseFix.release", "ItemUseFix.onAttack");
         for (String copy : new String[] {"CopyIdentity.writeJoin", "CopyIdentity.writeLeave", "LastHitCopy.after",
             "LastHitCopy.despawn", "LastHitCopy.moved", "LastHitCopy.spawn", "LastHitCopy.status", "LastHitCopy.takes",

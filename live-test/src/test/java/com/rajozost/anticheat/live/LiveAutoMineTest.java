@@ -16,7 +16,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * AutoMineA's bait on a real server: a player and a mining bot, both at the pickaxe's own speed, at a stone wall that
- * grows back. The bot digs the block only its client was shown, the player never does, and no client keeps one.
+ * grows back. The bot digs the block only its client was shown, the player never does, and no client keeps one. In
+ * watch-only mode nobody is shown any.
  * {@code -Dlive.scenario=automine}.
  */
 class LiveAutoMineTest {
@@ -25,6 +26,8 @@ class LiveAutoMineTest {
     private static final int ROUNDS = 3;
     private static final int ROUND_SECONDS = 24;
     private static final int PROBE_AT = 16;
+    /** In watch-only mode at first: the first bait would come within a few of these. */
+    private static final int WATCH_SECONDS = 16;
     /** Shorter than either needs for the whole wall; the bot has dug the blocks nearer than a bait well before. */
     private static final int GROWS_EVERY = 10;
     /** The bot's wall is this far from the hand's. */
@@ -48,7 +51,7 @@ class LiveAutoMineTest {
         List<Bot> bots = Arrays.asList(hand, nuker);
         try (TestServer server = new TestServer(dir.resolve("server-automine"), cache, java,
                 Paths.get(System.getProperty("live.plugin")))) {
-            server.start("");
+            server.start("watch-only: true\n");
             server.command("gamerule doTileDrops false");
             for (int i = 0; i < bots.size(); i++) {
                 Bot bot = bots.get(i);
@@ -63,6 +66,7 @@ class LiveAutoMineTest {
             Thread.sleep(1_000);
             hand.go = true;
             nuker.go = true;
+            watchOnly(server, nuker);
             int from = server.lines();
             for (int round = 0; round < ROUNDS; round++) {
                 for (int s = 0; s < ROUND_SECONDS; s++) {
@@ -105,6 +109,20 @@ class LiveAutoMineTest {
             List<String> errors = LiveServerTest.pluginErrors(server.output(0));
             assertTrue(errors.isEmpty(), () -> String.join("\n", errors));
         }
+    }
+
+    private static void watchOnly(TestServer server, Bot nuker) throws Exception {
+        int from = server.lines();
+        server.command("cryon probe Nuker automine");
+        for (int i = 0; i < WATCH_SECONDS * 10; i++) {
+            if (i % (GROWS_EVERY * 10) == 0) {
+                grow(server);
+            }
+            assertEquals(0, shownAbove(nuker, APART), "a bait in watch-only mode");
+            Thread.sleep(100);
+        }
+        assertTrue(server.output(from).stream().anyMatch(l -> l.contains("watch-only is on")), "the probe says why not");
+        server.command("cryon watch off");
     }
 
     /** The holes in both walls close, whatever was dug. */
