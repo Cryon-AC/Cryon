@@ -46,6 +46,10 @@ counts when it arrived (`PacketOrderFactsTest`). An attack fails if
 - a transaction or teleport answer arrived between it and the flying packet that ends its tick: it was sent after the
   previous tick's flying packet ("post" aura, attacking in the post-motion event).
 
+A 1.21.2+ client whose tick ends are read (from 2026-12-28, `docs/checks/packetorder.md`) needs no answer in between: an
+attack between a tick's movement packet and its `CLIENT_TICK_END` was sent after the tick. Its key packet counts as a
+sprint or sneak change.
+
 The last is not judged in a tick in which the client may have applied a server teleport or respawn
 (`PlayerContext.rotationForcedThisTick`), since a freshly spawned player can skip one flying packet. A post attack is
 only visible when an answer lands between it and the next flying packet; the plugin sends a transaction at the start

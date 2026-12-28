@@ -339,6 +339,12 @@ public final class TraceFormat {
     /** {@code int id, byte cue} (from 2026-12-28). See {@code ConnectionEvents.serverEntityCue}. */
     public static final byte SERVER_ENTITY_CUE = 111;
 
+    /**
+     * No payload: a 1.21.2+ client's {@code CLIENT_TICK_END} (from 2026-12-28). See
+     * {@code ConnectionEvents.clientTickDone}.
+     */
+    public static final byte CLIENT_TICK_DONE = 112;
+
     /** {@code byte action, int x, short y, int z, short state} (from 2026-12-28). See {@code ConnectionEvents.serverBlockBait}. */
     public static final byte SERVER_BLOCK_BAIT = 113;
 

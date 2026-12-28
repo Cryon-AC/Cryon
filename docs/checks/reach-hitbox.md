@@ -15,6 +15,9 @@ bug and becomes a regression trace, never a reason to raise a threshold.**
 | HitboxB | some legitimate ray hits the box, but only beyond the reach limit, the box's nearest point is within it, and the player shows no reach that only longer reach explains (see below) | `reachExpansion` (box growth needed for a hit within the limit) |
 
 Reach limit: 3.0, or 6.0 while the client may be in creative (`GameModeTracker`, transaction-bracketed).
+A longer reach that a client answering within the BacktrackE window would no longer have (creative ended, a modern server
+lowered the attribute) is judged as a held view's (`AttackResult.freshReachLimit`, 2026-12-28): the hit is refused, and
+BacktrackE reports holds that repeat. A single stall of the line had made HitboxB and ReachA report an honest player.
 Attacks are skipped (no buffer change) when the attack could not be evaluated (unknown target, target not yet on the
 client, attacker state unknown, degraded tracking) or the client may be in spectator mode. A pending teleport alone no
 longer skips it (2026-12-20, external review): the client answers an `S08` the moment it handles it, before any later

@@ -1139,6 +1139,7 @@ class PacketFuzzTest {
                     0L, c.server);
             if (c.teleports != null) {
                 f.teleports(c.teleports);
+                f.endsRead &= seed % 8 < 4; // the others hide the tick behind an answer
             }
             f.shown = new ArrayList<>();
             PlayerContext ctx = new PlayerContext(new UUID(0L, seed), "fuzz");

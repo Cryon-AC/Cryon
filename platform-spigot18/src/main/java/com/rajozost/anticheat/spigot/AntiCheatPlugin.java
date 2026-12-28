@@ -175,8 +175,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
             getLogger().info(tickEnd
                     ? "Client versions: this server's ViaVersion ends every 1.21.2+ client tick with a flying packet:"
                     + " Timer judges those clients."
-                    : "Client versions: this server's ViaVersion (before 5.13) skips idle ticks of 1.21.2+ clients,"
-                    + " as of 1.9-1.21.1: no Timer for them. Update ViaVersion to 5.13 or newer.");
+                    : "Client versions: this server's ViaVersion (before 5.13) skips idle ticks of 1.21.2+ clients, as of"
+                    + " 1.9-1.21.1: " + (ViaSettings.hidesIdleFiller(viaSettings)
+                    ? "Cryon reads their ticks before it, and Timer judges those clients."
+                    : "no Timer for them. Update ViaVersion to 5.13 or newer, or turn its nms-player-ticking on."));
             getLogger().info(attackSpeed > 0.0F
                     ? "Client versions: this server's ViaVersion gives 1.9+ clients attack speed " + attackSpeed
                     + ": KeepSprint judges their charged hits."

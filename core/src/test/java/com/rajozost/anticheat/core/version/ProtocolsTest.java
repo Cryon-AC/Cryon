@@ -139,4 +139,22 @@ class ProtocolsTest {
         assertEquals(-1, Protocols.playerInputPacketId(780));
         assertEquals(-1, Protocols.playerInputPacketId(Protocols.UNKNOWN));
     }
+
+    /** As above, CLIENT_TICK_END. */
+    @Test
+    void tickEndIdPerRelease() {
+        assertEquals(-1, Protocols.tickEndPacketId(47));
+        assertEquals(-1, Protocols.tickEndPacketId(767));
+        for (int p = 768; p <= 770; p++) {
+            assertEquals(0x0B, Protocols.tickEndPacketId(p), "protocol " + p);
+        }
+        for (int p = 771; p <= 774; p++) {
+            assertEquals(0x0C, Protocols.tickEndPacketId(p), "protocol " + p);
+        }
+        for (int p = 775; p <= 779; p++) {
+            assertEquals(0x0D, Protocols.tickEndPacketId(p), "protocol " + p);
+        }
+        assertEquals(-1, Protocols.tickEndPacketId(780));
+        assertEquals(-1, Protocols.tickEndPacketId(Protocols.UNKNOWN));
+    }
 }

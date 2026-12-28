@@ -59,14 +59,16 @@ public final class TickSpans {
     private long answersAtTickEnd;
     /** The acknowledged sequence from which on a tick may be hidden: at the first teleport answer since then. */
     private long ackedAtAnswer;
+    private final TickEnds ends;
 
     TickSpans(PlayerContext player, LatencyTracker latency, SelfState self, TeleportQueue teleports,
-            EntityUpdates world) {
+            EntityUpdates world, TickEnds ends) {
         this.player = player;
         this.latency = latency;
         this.self = self;
         this.teleports = teleports;
         this.world = world;
+        this.ends = ends;
     }
 
     // ---- at a packet -------------------------------------------------------------------------------------------
@@ -74,6 +76,13 @@ public final class TickSpans {
     /** The client's version was named after its first packets: it was followed as one that never skips a tick. */
     void versionChanged() {
         unprovenSpans = SkippedTicks.WINDOW;
+    }
+
+    /** The client's own tick end ({@link TickEnds}): the first tick without a flying packet ran here. */
+    void onEnd() {
+        if (ends.unseen() == 1 && teleports.answers() == answersAtTickEnd) {
+            ackedAtAnswer = latency.ackedSequence();
+        }
     }
 
     /** A teleport was answered. */
@@ -190,9 +199,12 @@ public final class TickSpans {
 
     /**
      * The most ticks since the last tick-ending flying packet that a teleport answer hid
-     * ({@link PlayerContext#answersHideTicks}).
+     * ({@link PlayerContext#answersHideTicks}), or, where the client's own tick ends are read, those without one.
      */
     int hiddenTicks() {
+        if (ends.read()) {
+            return Math.min(ends.unseen(), UNBOUNDED_GAP);
+        }
         long answered = teleports.answers() - answersAtTickEnd;
         return answered == 0L || !player.answersHideTicks() ? 0 : (int) Math.min(answered, UNBOUNDED_GAP);
     }
@@ -254,7 +266,7 @@ public final class TickSpans {
      * than a tick after a skipped one can ({@link #movedEveryTick}).
      */
     public boolean tickCertain() {
-        return !player.skipsTicks() || movedEveryTick && skippedBeforeTick == 0;
+        return !player.skipsTicks() && ends.unseen() == 0 || movedEveryTick && skippedBeforeTick == 0;
     }
 
     /**
