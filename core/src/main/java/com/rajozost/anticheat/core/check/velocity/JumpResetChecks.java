@@ -36,10 +36,11 @@ import java.util.function.Supplier;
  * presses of the jump key, also the ones that came too late to jump.
  *
  * A knockback is placed in the first tick whose packet acknowledges it, and only when that is one certain tick. An
- * explosion adds to the motion: no tick it may have come in is used.
+ * explosion adds to the motion, and a velocity may lift as a jump does: no tick either may have come in is used. Nor is
+ * one whose frame gave the hand more time than a tick ({@link InputTime}).
  */
 public final class JumpResetChecks extends CheckFamily implements PlayerContext.TickListener,
-        PlayerContext.MotionListener {
+        PlayerContext.MotionListener, PlayerContext.TransactionListener {
 
     /** Knockbacks smaller than this (blocks per tick) are not used. */
     static final double MIN_HORIZONTAL = 0.1D;
@@ -70,12 +71,12 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     private final SubCheck timing = sub(CheckType.VELOCITY_I);
     private final Effect jump = new Effect();
     /**
-     * Explosions that may not have been applied yet: from the first one's transaction to the last one's. A second
-     * explosion before the first was answered (two TNT in a tick) keeps the first's start: the client may take them in
-     * different ticks.
+     * Pushes that may not have been applied yet and hide whether the client jumped (an explosion, a velocity that lifts
+     * as a jump does): from the first one's transaction to the last one's. A second one before the first was answered
+     * (two TNT in a tick) keeps the first's start: the client may take them in different ticks.
      */
-    private long explosionFrom = -1;
-    private long explosionTo = -1;
+    private long hidingFrom = -1;
+    private long hidingTo = -1;
 
     private boolean hasPrev;
     private double prevX;
@@ -95,7 +96,6 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     private final long[] resetSeq = new long[MAX_PENDING];
     private final long[] resetTick = new long[MAX_PENDING];
     private final boolean[] resetUnclear = new boolean[MAX_PENDING];
-    private final byte[] resetOutcome = new byte[MAX_PENDING];
     private final double[] resetX = new double[MAX_PENDING];
     private final double[] resetZ = new double[MAX_PENDING];
     private int resetPending;
@@ -107,12 +107,17 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     private int windowMissed;
     private long tickNo;
     private long lastJumpTick = Long.MIN_VALUE / 2;
+    /** That jump was made in the tick of a knockback. */
+    private boolean lastJumpReset;
     private long jumpResets;
     /** VelocityE: hit since the last landing, and landings after a hit in a row that no jump followed at once. */
     private boolean hitInAir;
     private int quietLandings;
     /** VelocityI's evidence. */
     private final JumpTiming jumpTiming = new JumpTiming();
+    private final InputTime inputTime = new InputTime();
+    /** The time the hand had for this tick's keys. */
+    private long inputNanos;
     /** The client's keys are reported (1.21.2+), and the jump key was up in the last tick. */
     private boolean keyed;
     private boolean jumpKeyUp;
@@ -133,9 +138,12 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
 
     @Override
     public void onServerVelocity(PlayerContext player, double x, double y, double z) {
-        // Knockbacks only, and none a jump could be mistaken for.
-        if (x * x + z * z < MIN_HORIZONTAL * MIN_HORIZONTAL
-                || jumpReplaced(y, 0.01D, Math.max(JUMP_BOOST_LEVELS, jump.max()))) {
+        if (jumpReplaced(y, 0.01D, Math.max(JUMP_BOOST_LEVELS, jump.max()))) {
+            // It looks like a jump, also in the tick of another knockback.
+            hideJumps(player);
+            return;
+        }
+        if (x * x + z * z < MIN_HORIZONTAL * MIN_HORIZONTAL) {
             return;
         }
         if (resetPending == MAX_PENDING) {
@@ -151,11 +159,17 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
 
     @Override
     public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-        long seq = player.latency().sentSequence();
-        if (explosionTo < 0) {
-            explosionFrom = seq;
+        if (x != 0.0D || y != 0.0D || z != 0.0D) {
+            hideJumps(player);
         }
-        explosionTo = seq;
+    }
+
+    private void hideJumps(PlayerContext player) {
+        long seq = player.latency().sentSequence();
+        if (hidingTo < 0) {
+            hidingFrom = seq;
+        }
+        hidingTo = seq;
     }
 
     @Override
@@ -166,11 +180,17 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     }
 
     @Override
+    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        inputTime.onAnswer(nanos);
+    }
+
+    @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (player.skipsTicks() && player.tickStatusOnly()) {
             // A translator's packet for a tick the client skipped (it moved nothing): the next packet is the tick.
             return;
         }
+        inputNanos = inputTime.onTick(nanos, player.skipsTicks());
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
         boolean usable = hasPrev && self.hasPosition() && self.hasLook()
@@ -179,9 +199,9 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !(player.selfEntityId() != -1 && player.riding().possiblyRiding(player.selfEntityId(), acked))
                 && !player.possiblyDead(acked) && !player.loadingWorld()
-                && !(explosionTo >= 0 && explosionFrom <= acked);
-        if (explosionTo >= 0 && explosionTo < acked) {
-            explosionTo = -1;
+                && !(hidingTo >= 0 && hidingFrom <= acked);
+        if (hidingTo >= 0 && hidingTo < acked) {
+            hidingTo = -1;
         }
         jumpResets(player, self, acked, usable);
         prevUsable = usable;
@@ -200,7 +220,8 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     /**
      * VelocityE: places each knockback in the tick the client applied it (only when that is one certain tick) and
      * records whether the client jumped in it from the ground, jumped up to {@link #EARLY_TICKS} ticks before it, or
-     * neither while on the ground.
+     * neither while on the ground. Two in one tick (two attackers, a plugin that sends its own) are one: the client
+     * jumps once.
      */
     private void jumpResets(PlayerContext player, SelfState self, long acked, boolean usable) {
         tickNo++;
@@ -217,6 +238,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         }
         observe(player.keys(), self, usable, known, exactJump);
         boolean hit = false;
+        boolean placed = false;
         for (int i = 0; i < resetPending; ) {
             if (!usable) {
                 resetUnclear[i] = true;
@@ -225,15 +247,11 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
                 // The first tick that may hold the knockback.
                 resetTick[i] = tickNo;
                 hit = true;
-                resetOutcome[i] = outcome(exactJump, jumped);
             }
             if (resetTick[i] >= 0 && acked > resetSeq[i]) {
                 // Certainly applied by now: only a knockback that may have come in this tick alone is placed.
                 if (resetTick[i] == tickNo && !resetUnclear[i]) {
-                    if (resetOutcome[i] >= 0) {
-                        settleReset(player, resetOutcome[i]);
-                    }
-                    jumpTiming(player);
+                    placed = true;
                     // The next one may have replaced it in the same tick: then neither is measured.
                     if (resetPending == 1) {
                         measure(self, resetX[i], resetZ[i]);
@@ -244,9 +262,17 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
             }
             i++;
         }
+        if (placed) {
+            byte outcome = outcome(exactJump, jumped);
+            if (outcome >= 0) {
+                settleReset(player, outcome);
+            }
+            jumpTiming(player);
+        }
         landing(hit, usable, known, jumped);
         if (jumped) {
             lastJumpTick = tickNo;
+            lastJumpReset = placed;
         }
         latePress();
     }
@@ -255,14 +281,15 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
      * VelocityE: what a knockback in this tick says about the jump, or -1. A player who came down in the tick right
      * before it could not have jumped any sooner, and a jump key that is held or was pressed a little early jumps in
      * exactly this tick: the landing times that jump, not the packet. It counts where the keys show a press in this
-     * tick, or by positions once {@link #QUIET_LANDINGS} landings without a hit were followed by no jump.
+     * tick, or by positions once {@link #QUIET_LANDINGS} landings without a hit were followed by no jump. A jump in the
+     * tick of the knockback before is no early one for the next.
      */
     private byte outcome(boolean exactJump, boolean jumped) {
         if (tickNo - lastJumpTick <= EARLY_TICKS) {
-            return OUTCOME_MISSED;
+            return lastJumpReset ? -1 : OUTCOME_MISSED;
         }
         boolean free = keyed ? jumpKeyWasUp : prevUsable && (ppOnGround || quietLandings >= QUIET_LANDINGS);
-        if (!prevOnGround || !free) {
+        if (!prevOnGround || !free || inputNanos > JumpTiming.LONGEST_NANOS) {
             return -1;
         }
         return exactJump ? OUTCOME_RESET : jumped ? -1 : OUTCOME_NONE;
@@ -296,14 +323,14 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         if (!keyed) {
             // Standing: on the ground after the last two moves. A held jump key leaves the ground the tick after
             // landing, so bunny hops never count and cannot raise the share before the knockback tick.
-            jumpTiming.onTick(usable && prevUsable && ppOnGround && prevOnGround && known, exactJump);
+            jumpTiming.onTick(usable && prevUsable && ppOnGround && prevOnGround && known, exactJump, inputNanos);
             return;
         }
         boolean key = (keys.inputKeys() & InputKeys.JUMP) != 0;
         boolean judged = usable && reported && jumpKeyUp;
         jumpKeyWasUp = jumpKeyUp;
         pressed = judged && key;
-        jumpTiming.onKeyedTick(judged, prevOnGround, self.onGround(), key || exactJump);
+        jumpTiming.onKeyedTick(judged, prevOnGround, self.onGround(), key || exactJump, inputNanos);
         jumpKeyUp = reported && !key;
     }
 
@@ -383,7 +410,6 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
             resetSeq[k] = resetSeq[k + 1];
             resetTick[k] = resetTick[k + 1];
             resetUnclear[k] = resetUnclear[k + 1];
-            resetOutcome[k] = resetOutcome[k + 1];
             resetX[k] = resetX[k + 1];
             resetZ[k] = resetZ[k + 1];
         }

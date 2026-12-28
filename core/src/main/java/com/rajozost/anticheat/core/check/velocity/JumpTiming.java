@@ -32,6 +32,8 @@ final class JumpTiming {
      * last one make even that hand's error 35 ms ({@code JumpKeyTimingTest}).
      */
     static final double KEYED_PEAK = 3.0D;
+    /** The most time for the keys a judged knockback tick has: with more, a hand finds it far more easily. */
+    static final long LONGEST_NANOS = 70_000_000L;
     private static final byte UNKNOWN = -1;
 
     private boolean keyed;
@@ -42,6 +44,10 @@ final class JumpTiming {
     private byte now = UNKNOWN;
     private byte beside = UNKNOWN;
     private byte besideBefore = UNKNOWN;
+    /** The time for the keys of this tick, the last one and the {@link #open} knockback's ({@link InputTime}). */
+    private long time;
+    private long timeBefore;
+    private long timeOpen;
     /** The knockback whose next tick is still to come, or -1. */
     private int open = -1;
     private final byte[] before = new byte[WINDOW];
@@ -55,8 +61,8 @@ final class JumpTiming {
     private int besideJumps;
 
     /** A client tick by positions: {@link #UNKNOWN} unless it stood on the ground for the two moves before it. */
-    void onTick(boolean judged, boolean jumped) {
-        advance();
+    void onTick(boolean judged, boolean jumped, long inputNanos) {
+        advance(inputNanos);
         now = judged ? (byte) (jumped ? 1 : 0) : UNKNOWN;
         beside = now;
     }
@@ -68,18 +74,19 @@ final class JumpTiming {
      * @param grounded   on the ground before the tick
      * @param landed     on the ground after it
      * @param jumped     the jump key went down in it, or it jumped without the key
+     * @param inputNanos the time the hand had for its keys
      */
-    void onKeyedTick(boolean judged, boolean grounded, boolean landed, boolean jumped) {
+    void onKeyedTick(boolean judged, boolean grounded, boolean landed, boolean jumped, long inputNanos) {
         if (!keyed) {
             clear();
             keyed = true;
         }
-        advance();
+        advance(inputNanos);
         byte seen = (byte) (jumped ? 1 : 0);
         now = judged && grounded ? seen : UNKNOWN;
         beside = judged && (grounded || landed) ? seen : UNKNOWN;
         if (open >= 0) {
-            if (judged) {
+            if (judged && InputTime.comparable(time, timeOpen)) {
                 after[open] = seen;
                 besides++;
                 besideJumps += seen;
@@ -88,12 +95,22 @@ final class JumpTiming {
         }
     }
 
-    private void advance() {
+    private void advance(long inputNanos) {
         besideBefore = beside;
+        timeBefore = time;
+        time = inputNanos;
     }
 
     /** The knockback came in this tick, certainly. True if it can be judged. */
     boolean onKnockback() {
+        if (time > LONGEST_NANOS) {
+            now = UNKNOWN;
+        }
+        if (!InputTime.comparable(timeBefore, time)) {
+            besideBefore = UNKNOWN;
+        }
+        // For a knockback in the next tick this one is no tick without a knockback.
+        beside = UNKNOWN;
         if (now < 0 && besideBefore < 0) {
             return false;
         }
@@ -107,6 +124,7 @@ final class JumpTiming {
         after[next] = UNKNOWN;
         if (keyed && now == 0) {
             open = next;
+            timeOpen = time;
         }
         next = (next + 1) % WINDOW;
         if (now >= 0) {
