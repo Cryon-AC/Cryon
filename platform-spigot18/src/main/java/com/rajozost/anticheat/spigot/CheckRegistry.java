@@ -216,7 +216,12 @@ final class CheckRegistry {
         session.register(new AutoClickerChecks(cfg, sink));
         // One crosshair pick per tick, the swing of every dig, the slot changes of a tick (D and E are 1.8's).
         session.register(new PacketOrderChecks(cfg, sink));
-        // End crystals, respawn anchors and totems by a module's timing: never on 1.8.8, which has none of them.
+        attachModernItems(session, cfg, sink);
+    }
+
+    /** What the player clicks blocks and its own inventory with on a modern server. */
+    private static void attachModernItems(Session session, Supplier<CheckConfig> cfg, ViolationSink sink) {
+        // End crystals, respawn anchors and totems by timing, aim and slots: never on 1.8.8, which has none of them.
         if (Protocols.newerThan18(session.protocol())) {
             session.register(new CrystalAuraChecks(cfg, sink));
         }
