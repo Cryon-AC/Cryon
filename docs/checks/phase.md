@@ -103,7 +103,9 @@ have the change (2026-12-25, `PluginDoorPhaseTest`): before, walking where the o
 and anvils: a 1.8 client collides with the shape of the last one it ray-traced, so only the box every variant shares
 counts (chest 1/16 in from each side, 0.875 high; anvil 1/8 in on both axes). PhaseD's step is tried at the lowest lift
 and at the top of each box that blocks it at the feet, up to 0.6 (a lift between two of them sweeps the same boxes or
-more). 1.7 clients (ViaRewind) are judged by PhaseA/B only.
+more). 1.7 clients (ViaRewind) are judged by the blocks and
+shapes 1.7.10 has (`LegacyBlocks`: a carpet is flat, a cake 0.4375 high; `LegacyShapesPhaseTest`). Until 2026-12-28 they
+were judged by the 1.8 shapes, and one that walked over a carpet was set back ("moved 0.0625"; found by the live test).
 
 ## Step only on the ground (PhaseB, PhaseD)
 
