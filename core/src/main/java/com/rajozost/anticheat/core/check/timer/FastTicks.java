@@ -14,9 +14,9 @@ import com.rajozost.anticheat.core.version.Protocols;
  * lowers the frame's last tick to the clock the frame proved. A legitimate client's {@code tickTime} is never beyond the
  * tick's arrival; one further ahead than the margin fails and is not counted, so every extra tick fails once.
  *
- * <p>1.7 and 1.14+ also answer what arrives while the frame works on other packets (chunks, a new world), after it has
- * counted its ticks ({@link Protocols#handlesPacketsAsTheyCome}). There an answer proves a time up to {@link #worked}
- * later than the ticks have, and the next frame catches up from the earlier one.
+ * <p>1.14+ also answers what arrives while the frame works on other packets (chunks, a new world), after it has counted
+ * its ticks ({@link Protocols#handlesPacketsAsTheyCome}). There an answer proves a time up to {@link #worked} later than
+ * the ticks have, and the next frame catches up from the earlier one. 1.7 answers in every tick: {@link TurnedFrames}.
  */
 final class FastTicks {
 
@@ -36,8 +36,6 @@ final class FastTicks {
      * frame before it handles the packets: a pause in between lets them prove a later time than the ticks have.
      */
     private static final long TIMING_NOISE_NANOS = 3_000_000L;
-    /** 1.7: a tick is part of a frame that catches up until its ticks have taken this much more than 50 ms each. */
-    private static final long BURST_SLACK_NANOS = 20_000_000L;
     /** Excess (ms) at which a failed tick gets the full weight of 2. */
     static final double FULL_WEIGHT_AT_MS = 50.0D;
 
@@ -55,8 +53,8 @@ final class FastTicks {
     /** For how long the frame may have worked on its packets after it counted its ticks, and how long those took. */
     private long worked;
     private long ticking;
-    /** 1.7 answers in every tick, so an answer does not end the frame of a client that catches up after a pause. */
-    private boolean burst;
+    /** 1.7: the frames, which its answers do not show; null for any other. */
+    private TurnedFrames turned;
     /** The last tick failed; see {@link TimerChecks#takeExcessTick}. */
     boolean excessTick;
     long excessTicks;
@@ -70,9 +68,15 @@ final class FastTicks {
 
     /** Joining is a stall like any other: the first frame may catch up. */
     void start(int protocol, long clock, long answer) {
+        turned = null;
+        if (Protocols.legacy(protocol)) {
+            turned = new TurnedFrames();
+            tickTime = TurnedFrames.UNKNOWN;
+            catchUp = 0L;
+            return;
+        }
         tickTime = clock;
         catchUp = length.scaled(CATCH_UP_NANOS);
-        burst = Protocols.legacy(protocol);
         frameBegins(clock, answer, Protocols.handlesPacketsAsTheyCome(protocol) ? catchUp : 0L);
     }
 
@@ -90,30 +94,8 @@ final class FastTicks {
      */
     void onTick(PlayerContext player, long nanos, long gap, long pause, long clock, long lowestRtt, long room) {
         long cost = Math.round(length.shortest * (1.0D - DRIFT_ALLOWANCE));
-        long answer = player.latency().ackedSequence();
-        long next = tickTime + cost;
-        boolean sameFrame = answer == frame
-                || burst && ticking + gap < length.shortest * (frameTicks + 1) + BURST_SLACK_NANOS;
-        if (!sameFrame || ++frameTicks >= CATCH_UP_TICKS) {
-            // The frame that caught up is over. Ticks that did not need the grant (high ping) may have left tickTime
-            // above the client's clock: down to the one that frame proved; the current tick is not one of its ticks.
-            next -= Math.min(catchUp, Math.max(0L, next - frameClock - cost));
-            catchUp = 0L;
-            // Ten ticks of a burst: the client may have counted this one's frame any time since the first of them.
-            long work = burst && sameFrame ? ticking + gap : work(player, gap, pause);
-            burst = Protocols.legacy(player.protocol()) && (gap > length.scaled(FrameLengths.BUSY_NANOS)
-                    || burst && sameFrame);
-            frameBegins(clock, answer, work);
-        } else {
-            ticking += gap;
-        }
-        if (clock > next) {
-            // Behind what its answers prove: the lost time is gone, but for this frame's catch-up ticks.
-            long most = Protocols.newerThan18(player.protocol()) ? frames.longest() : length.scaled(CATCH_UP_NANOS);
-            // Ten ticks a frame, and what came due while it worked is the next one's.
-            catchUp = Math.min(most + Math.min(most, worked), catchUp + clock - next);
-            next = clock;
-        }
+        long next = turned != null ? Math.max(tickTime, turned.next(player, clock, length.shortest)) + cost
+                : inFrame(player, gap, pause, clock, cost);
         CheckSettings s = rule.settings();
         // In ticks: a frame can run a tick up to a whole tick late, and the next frame the next one on time.
         long margin = Math.max(length.scaled(Math.round(s.margin * 1e6)), room)
@@ -138,15 +120,36 @@ final class FastTicks {
         }
     }
 
+    /** 1.8+: the client's time after this tick, whose frame answered before it: {@code tickTime} for the next one. */
+    private long inFrame(PlayerContext player, long gap, long pause, long clock, long cost) {
+        long answer = player.latency().ackedSequence();
+        long next = tickTime + cost;
+        if (answer != frame || ++frameTicks >= CATCH_UP_TICKS) {
+            // The frame that caught up is over. Ticks that did not need the grant (high ping) may have left tickTime
+            // above the client's clock: down to the one that frame proved; the current tick is not one of its ticks.
+            next -= Math.min(catchUp, Math.max(0L, next - frameClock - cost));
+            catchUp = 0L;
+            frameBegins(clock, answer, work(player, gap, pause));
+        } else {
+            ticking += gap;
+        }
+        if (clock > next) {
+            // Behind what its answers prove: the lost time is gone, but for this frame's catch-up ticks.
+            long most = Protocols.newerThan18(player.protocol()) ? frames.longest() : length.scaled(CATCH_UP_NANOS);
+            // Ten ticks a frame, and what came due while it worked is the next one's.
+            catchUp = Math.min(most + Math.min(most, worked), catchUp + clock - next);
+            next = clock;
+        }
+        return next;
+    }
+
     /**
      * The longest the frame can have worked on its packets before this tick, its first: the tick came that much later
-     * than due. If the last one was late as well (a frame with much to do), this one was due up to a tick sooner. On 1.7
-     * all that a tick does can take that time; a 1.14+ frame only handles packets there, and only a chunk or a new world
-     * is much work.
+     * than due. If the last one was late as well (a frame with much to do), this one was due up to a tick sooner. A
+     * 1.14+ frame only handles packets there, and only a chunk or a new world is much work.
      */
     private long work(PlayerContext player, long gap, long pause) {
-        int protocol = player.protocol();
-        if (!Protocols.handlesPacketsAsTheyCome(protocol) || !Protocols.legacy(protocol) && !player.hadToLoad(frame)) {
+        if (!Protocols.handlesPacketsAsTheyCome(player.protocol()) || !player.hadToLoad(frame)) {
             return 0L;
         }
         long late = Math.min(gap, pause) > length.scaled(FrameLengths.BUSY_NANOS)
