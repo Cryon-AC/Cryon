@@ -265,6 +265,7 @@ final class InputSearch {
     /** {@link #searchAll} for one start, velocity and number of hits. True if nothing more is to be tried. */
     private boolean searchKeys(BlockStates w, ClientTick t, StartOptions open) {
         leftOut.keyed = false;
+        int likely = t.keys >= 0 ? t.keys : client.lastKeys;
         for (int m = trigFrom; m <= trigTo; m++) {
             if (m > trigFrom && leftOut.explained && !leftOut.keyed) {
                 // No key keeps the client this near, and the sine tables differ in nothing else.
@@ -284,7 +285,7 @@ final class InputSearch {
                                 continue;
                             }
                             for (int n = 0; n < 9; n++) {
-                                now.keys = n == 0 ? client.lastKeys : (n <= client.lastKeys ? n - 1 : n);
+                                now.keys = n == 0 ? likely : (n <= likely ? n - 1 : n);
                                 gaveUp = runs.spent();
                                 if (gaveUp || play(w, t, open)) {
                                     return true;

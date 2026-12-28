@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.sim.ClientEntityView;
+import com.rajozost.anticheat.core.sim.SprintTap;
 import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -421,6 +422,8 @@ final class PacketFuzzer {
     private boolean jumpKey;
     private boolean sneakKey;
     private boolean sprintKey = true;
+    /** 1.21.2+ with {@link #keys}: the double tap of the forward key, whose presses the keys show. */
+    private SprintTap tap;
     private boolean hitStopped;
     /** Ticks left of a W-tap (forward let go). */
     private int wTap;
@@ -527,6 +530,7 @@ final class PacketFuzzer {
         this.endsRead = keys;
         this.endRandom = new Random(~seed * 0xD1B54A32D192ED03L + mode.ordinal());
         this.keySneaks = protocol >= Protocols.V1_21_6;
+        this.tap = new SprintTap(protocol);
     }
 
     /** Writes the whole connection to {@code out}. */
@@ -1269,6 +1273,7 @@ final class PacketFuzzer {
         p.collidedHorizontally = false;
         p.fallDistance = 0.0F;
         crouchedPose = false;
+        tap = new SprintTap(protocol);
         selfScale = 1.0F; // its dimensions follow its attributes from its first tick on
         sentX = Double.NaN;
         sentYaw = 0.0F;
@@ -2644,9 +2649,13 @@ final class PacketFuzzer {
         }
         boolean slowed = using;
         // EntityPlayerSP.onLivingUpdate: a sprint goes on while moveForward >= 0.8 (W, no sneak, no item in use) and
-        // no wall was hit; a new one starts only with the sprint key down. A knockback hit this tick stopped it.
+        // no wall was hit; a new one starts with the sprint key down, or by a double tap (only played where the keys
+        // are sent). A knockback hit this tick stopped it.
         boolean keep = keyForward > 0 && !keySneak && !wall && !slowed;
-        boolean sprint = keep && (p.sprinting && !hitStopped || sprintKey);
+        boolean running = p.sprinting && !hitStopped;
+        boolean tapped = keys && tap.tick(keep && !running, p.onGround, p.sneaking, slowed, sprintKey, keyForward,
+                keyForward * (slowed ? 0.2F : 1.0F) * (p.sneaking ? 0.3F : 1.0F));
+        boolean sprint = keep && (running || sprintKey || tapped);
         hitStopped = false;
         p.yaw = yaw;
         p.airSprinting = p.sprinting;

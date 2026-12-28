@@ -23,13 +23,14 @@ final class RuleJudge {
 
     /** The rules judged by where a tick ends ({@link InputRule#byPlace}). */
     private static final InputRule[] PLACE_RULES = {InputRule.ITEM, InputRule.WINDOW, InputRule.SNEAK,
-            InputRule.FORWARD, InputRule.HIT, InputRule.STOP};
+            InputRule.FORWARD, InputRule.HIT, InputRule.STOP, InputRule.KEYS};
 
     boolean hungry;
     /** The sneak and sprint the client sent with the last drained tick ({@link #sneakStops}). */
     private boolean lastTickSneaking;
     private boolean lastTickSprinting;
     boolean blindStart;
+    boolean keylessStart;
 
     RuleJudge(PredictionState state, SubCheck predictionA, SetbackTarget setback) {
         this.state = state;
@@ -79,6 +80,9 @@ final class RuleJudge {
         if (blindStart) {
             return InputRule.BLIND;
         }
+        if (keylessStart) {
+            return InputRule.START;
+        }
         return state.predictor.broken() != null ? state.predictor.broken() : jump ? InputRule.JUMP : null;
     }
 
@@ -109,11 +113,15 @@ final class RuleJudge {
             case BLIND:
                 detail = "started sprinting with Blindness";
                 break;
+            case START:
+                detail = "started sprinting without the sprint key or a double tap of the forward key";
+                break;
             case JUMP:
                 detail = jumps.detail();
                 break;
             default:
-                detail = String.format("keys %d/%d%s at %.4f %.4f %.4f; the closest move %s ends %.5f away (tolerance "
+                detail = (rule == InputRule.KEYS ? "reported keys " + ClientTick.forward(t.keys) + "/"
+                        + ClientTick.strafe(t.keys) + ", moved by " : "") + String.format("keys %d/%d%s at %.4f %.4f %.4f; the closest move %s ends %.5f away (tolerance "
                                 + "%.5f)", state.predictor.forward(), state.predictor.strafe(),
                         state.predictor.jumped() ? " and a jump" : "", t.x, t.y, t.z, rule.allowed, by,
                         state.predictor.tolerance());

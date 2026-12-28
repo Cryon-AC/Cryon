@@ -188,8 +188,8 @@ one that a block was placed over).
   branches of JumpA (NoJumpDelay from the jump key, `checks/jump.md`), JumpB (a jump without the key), VelocityE and I
   (jump resets by the press, `checks/velocity.md`), InventoryWalkC (keys behind a screen,
   `checks/inventory.md`) and
-  RefillA/B (own inventory clicked without its screen, `checks/refill.md`);
-  PredictionA, NoSlow and KeepSprint can once the 1.9+ movement engine runs.
+  RefillA/B (own inventory clicked without its screen, `checks/refill.md`), and by PredictionA: the movement is the
+  reported keys' and a sprint starts by them (`checks/input-rules.md`, WrongKeys and AutoSprint).
 - **ViaVersion's options** (from 2026-12-22): the ones in `research/modern-clients.md` section 3 are read once at
   startup from its `config.yml` (`ViaConfig`, defaults for a missing key; the hitbox margin only on 5.7.0+), logged
   (`Client versions: ViaVersion's options the checks follow: ...`) and reported per translated session
@@ -562,6 +562,7 @@ proves, so they run on the release's own; their rules, read from the decompiled 
 | On-ground | `isCollidedVertically && motionY < 0` of the move | the same in every release (1.18.2+ `verticalCollisionBelow`) |
 | Jump delay | 10 ticks while the key is held, cleared with the key up | the same; the rule counts the idle ticks a skipping client may have run before a packet (`MovementPredictor.idleBound`: the timing bound, 0 where the search proved none ends there) |
 | Sprint stop | `moveForward < 0.8` (no forward key, sneak x0.3, item x0.2), a wall, food <= 6 | 1.9-1.13.2 the same (1.13: also at the water surface). 1.14+: no forward impulse, food <= 6, a wall, the water surface; sneaking and an item keep a running sprint (only no start: impulse >= 0.8 after the scaling, 1.21.5+ `canStartSprinting`). 1.18+: a wall only if the move it left is more than 8 degrees off the keys (`isHorizontalCollisionMinor`). 1.21.4: also the crouching pose or an item in use (`shouldStopSprinting`) |
+| Sprint start | the sprint key, or the forward key pressed again while `sprintToggleTimer` (7, counted down first) runs: at most 6 ticks apart | the same (`sprintTriggerTime`). Up to 1.21.4 a press is an impulse of 0.8 after the tick before's was less, so the end of a sneak or an item is one, and it counts on the ground only. 1.21.5+: the forward key alone; the back key, a sneak or an item clears the timer. 1.21.9+: the option `sprintWindow` (0-10, 7) sets it |
 | Sneak | the shift key of the tick | 1.14+: the crouching pose, the shift key sent with the tick before |
 | Ladder climb | 0.15 clamp, 0.2 up against a wall or jumping, x0.98 | the same bound (0.1176 a tick) |
 | Packets | sprint, sneak, flying | 1.21.2+: shift (`PLAYER_INPUT`/press shift) before the sprint |

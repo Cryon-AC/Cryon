@@ -81,6 +81,8 @@ final class TickQueue {
      * player entity known.
      */
     static final int STOP_FREE = 1 << 17;
+    /** The sprint started in this tick, and none of the reported keys starts one ({@link InputRule#START}). */
+    static final int KEYLESS_START = 1 << 28;
 
     final Object lock = new Object();
     /** The boats near the client in each tick. */
@@ -114,6 +116,8 @@ final class TickQueue {
     final long[] proofs = new long[MAX_QUEUED];
     final long[] nanos = new long[MAX_QUEUED];
     final int[] item = new int[MAX_QUEUED];
+    /** {@link ClientTick#keys}. */
+    final int[] keys = new int[MAX_QUEUED];
     final int[] attacks = new int[MAX_QUEUED];
     final float[] walk = new float[MAX_QUEUED];
     final float[] sprint = new float[MAX_QUEUED];
