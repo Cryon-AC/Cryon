@@ -118,13 +118,14 @@ public final class TimerChecks extends CheckFamily implements PlayerContext.Tick
         lowestRtt = Math.min(rtt, lowestRtt + LOWEST_RTT_RISE_NANOS);
         if (!started) {
             started = true;
-            fast.start(clock, latency.ackedSequence());
+            fast.start(player.protocol(), clock, latency.ackedSequence());
             slow.start(player.protocol(), nanos, clock);
             return;
         }
         evaluatedTicks++;
         long room = fast.frames.floor(nanos);
-        fast.onTick(player, nanos, clock, certainRtt(nanos, room), room);
+        fast.onTick(player, nanos, gap, Protocols.newerThan18(protocol) ? longestFrame : gap, clock,
+                certainRtt(nanos, room), room);
         slow.onTick(player, nanos, gap, frozen(player, nanos, ack), clock, room, proven);
         longestFrame = 0L;
     }
@@ -173,7 +174,8 @@ public final class TimerChecks extends CheckFamily implements PlayerContext.Tick
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         if (Protocols.newerThan18(player.protocol())) {
-            longestFrame = Math.max(longestFrame, fast.frames.onAnswer(nanos, rttNanos, lowestRtt));
+            longestFrame = Math.max(longestFrame, fast.frames.onAnswer(nanos, rttNanos, lowestRtt,
+                    Protocols.handlesPacketsAsTheyCome(player.protocol()) && player.hadToLoad(sequence - 1)));
         }
     }
 

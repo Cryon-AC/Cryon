@@ -61,6 +61,12 @@ final class ModernTimerSimulation {
         boolean fillerLate;
         /** Teleports per second (the player where it stands). */
         double teleportPerSecond;
+        /** Times per second that the server sends {@code loadPackets} chunks at once, each {@code loadMs} of work (mean). */
+        double loadPerSecond;
+        int loadPackets = 20;
+        double loadMs = 5;
+        /** What a tick takes, mean. Above 0 the view turns between frames only, as a client's does. */
+        double tickMs;
         /** Right clicks per second while not eating (each a use of its own rotation). */
         double usesPerSecond;
         Mode[] modes = {Mode.IDLE, Mode.WALK, Mode.SPRINT, Mode.SPRINT_JUMP, Mode.SNEAK, Mode.FALL, Mode.TURN};
@@ -121,6 +127,7 @@ final class ModernTimerSimulation {
     private static final int USE = 3;
     private static final int SPRINT = 4;
     private static final int TELEPORT = 5;
+    private static final int CHUNK = 6;
 
     private static final class Ev {
         double at;
@@ -136,6 +143,8 @@ final class ModernTimerSimulation {
         boolean ground;
         /** Answers a teleport. */
         boolean answer;
+        /** {@link #CHUNK}: how long the client works on it. */
+        double work;
 
         Ev(double at, int kind) {
             this.at = at;
@@ -288,6 +297,15 @@ final class ModernTimerSimulation {
                 lastDown = Math.max(lastDown, at + oneWay()) + lost();
                 arrivals.add(lastDown);
             }
+            if (c.loadPerSecond > 0 && rnd.nextDouble() < c.loadPerSecond * 0.05D) {
+                for (int k = 0; k < c.loadPackets; k++) {
+                    Ev chunk = new Ev(s + 50.0D - 50.0D / c.transactionsPerTick, CHUNK);
+                    chunk.work = c.loadMs * 2 * rnd.nextDouble();
+                    serverWrites.add(chunk);
+                    down.add(chunk);
+                    arrivals.add(lastDown);
+                }
+            }
             if (s > 3000 && rnd.nextDouble() < c.teleportPerSecond * 0.05D) {
                 Ev tp = new Ev(s + 50.0D - 50.0D / c.transactionsPerTick, TELEPORT);
                 serverWrites.add(tp);
@@ -308,10 +326,14 @@ final class ModernTimerSimulation {
         long ticks = 0;
         int held = 0;
         while (t < end) {
-            while (next < down.size() && arrivals.get(next) <= t) {
+            // From 1.14 on what comes while the client works on a packet is handled in the same frame.
+            double now = t;
+            while (next < down.size() && arrivals.get(next) <= (c.protocol >= Protocols.V1_14 ? now : t)) {
                 Ev in = down.get(next++);
                 if (in.kind == SERVER_TX) {
-                    send(t, CLIENT_TX).id = in.id;
+                    send(now, CLIENT_TX).id = in.id;
+                } else if (in.kind == CHUNK) {
+                    now += in.work;
                 } else {
                     // Where it stands: 1.9+ answers with onGround false and keeps its own last sent state.
                     yaw %= 360.0F;
@@ -319,7 +341,7 @@ final class ModernTimerSimulation {
                     in.y = y;
                     in.yaw = yaw;
                     in.pitch = pitch;
-                    flying(t, true, true, yaw, x, y, false);
+                    flying(now, true, true, yaw, x, y, false);
                     up.get(up.size() - 1).answer = true;
                     vx = 0;
                     vy = 0;
@@ -359,7 +381,9 @@ final class ModernTimerSimulation {
             }
             for (int i = 0; i < n; i++) {
                 uses += c.usesPerSecond * 0.05D;
-                tick(t, uses >= 1.0D && rnd.nextInt(3) == 0);
+                now += c.tickMs > 0 ? c.tickMs * 2 * rnd.nextDouble() : 0;
+                readsMouse = i == 0 || c.tickMs == 0;
+                tick(now, uses >= 1.0D && rnd.nextInt(3) == 0);
                 if (uses >= 1.0D && usedThisTick) {
                     uses -= 1.0D;
                 }
@@ -369,9 +393,9 @@ final class ModernTimerSimulation {
                     while (spam >= 1.0D) {
                         spam--;
                         if (c.statusSpam > 0) {
-                            flying(t, false, false, 0F, 0, 0, sentGround);
+                            flying(now, false, false, 0F, 0, 0, sentGround);
                         } else {
-                            use(t, c.useSpamUses);
+                            use(now, c.useSpamUses);
                         }
                     }
                 }
@@ -380,16 +404,18 @@ final class ModernTimerSimulation {
             if (rnd.nextDouble() < c.freezePerSecond * frame / 1000.0D) {
                 frame = c.freezeMinMs + rnd.nextDouble() * (c.freezeMaxMs - c.freezeMinMs);
             }
-            t += frame;
+            t = Math.max(t + frame, now > t ? now + 2 : 0);
         }
         return ticks;
     }
 
     private boolean usedThisTick;
+    /** Once a frame; only where a frame's ticks take their time do they all look the same way. */
+    private boolean readsMouse;
 
     private void tick(double t, boolean use) {
         usedThisTick = false;
-        if (mode == Mode.TURN || mode != Mode.IDLE && rnd.nextInt(3) == 0) {
+        if (readsMouse && (mode == Mode.TURN || mode != Mode.IDLE && rnd.nextInt(3) == 0)) {
             yaw += (float) (rnd.nextGaussian() * 6.0D);
         }
         if (use) {
@@ -552,6 +578,8 @@ final class ModernTimerSimulation {
                 now[0] = nanos(w.at);
                 if (w.kind == SERVER_TX) {
                     ctx.serverTransaction(now[0], 0, w.id, false);
+                } else if (w.kind == CHUNK) {
+                    ctx.traceChunk(now[0], ConnectionEvents.CHUNK_LOAD, 0, 0);
                 } else {
                     uses.flush(ctx.self(), ctx);
                     ctx.serverPlayerPosLook(now[0], w.x, w.y, 0.5D, w.yaw, w.pitch, 0);

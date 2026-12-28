@@ -136,6 +136,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     private final Clicks clicks = new Clicks(this, listeners, attacks, digs);
     private final KeyInput keys = new KeyInput();
     private final RespawnState respawns = new RespawnState(this, latency, self, keys);
+    private long lastChunkSeq = -1;
     private final TickSpans spans = new TickSpans(this, latency, self, teleports, world);
     private final MoveProof moveProof = new MoveProof(this, self);
     private final UseTicks uses = new UseTicks();
@@ -1023,6 +1024,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+        if (kind == CHUNK_LOAD || kind == CHUNK_UPDATE) {
+            lastChunkSeq = latency.sentSequence();
+        }
         // Not what a trace starts with (or'ed with CHUNK_ANSWERED): what it hangs there was written after the column.
         if (kind == CHUNK_LOAD || kind == CHUNK_UNLOAD) {
             world.hangings().onChunk(chunkX, chunkZ);
@@ -1137,6 +1141,16 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** The own transaction written right before the last {@code S07}: answered after it once acknowledged past it. */
     public long lastRespawnSeq() {
         return life.lastRespawnSeq();
+    }
+
+    /** The last own transaction written before the last chunk; -1 without any. A client works on one for a while. */
+    public long lastChunkSeq() {
+        return lastChunkSeq;
+    }
+
+    /** A chunk or a new world, which a client may work on for long, was written after the own transaction {@code sequence}. */
+    public boolean hadToLoad(long sequence) {
+        return lastChunkSeq >= sequence || life.lastRespawnSeq() >= sequence;
     }
 
     /** Respawns and join games written so far; a change means the client gets a new player (fresh food, 20). */

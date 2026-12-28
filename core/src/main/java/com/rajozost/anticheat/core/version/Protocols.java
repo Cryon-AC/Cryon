@@ -414,6 +414,15 @@ public final class Protocols {
     }
 
     /**
+     * Whether a frame also handles the packets that arrive while it works on others, before ticks that were due when it
+     * began: 1.14+ until none is left ({@code BlockableEventLoop.runAllTasks}), 1.7 the same in every tick
+     * ({@code NetworkManager.processReceivedPackets}). 1.8-1.13 leaves them for the next frame.
+     */
+    public static boolean handlesPacketsAsTheyCome(int protocol) {
+        return legacy(protocol) || protocol >= V1_14;
+    }
+
+    /**
      * 1.12.2+ (1.12.2, 1.14.4, 1.20.5 and 1.21.11 read): the client's timer only divides elapsed time by the tick length
      * ({@code Timer.updateTimer}, later {@code advanceTime}), without 1.8's {@code timeSyncAdjustment}, so no freeze makes
      * it run slow afterwards.

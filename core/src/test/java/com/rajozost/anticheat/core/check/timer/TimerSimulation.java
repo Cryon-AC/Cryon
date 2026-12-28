@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.timer;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -110,10 +111,36 @@ public final class TimerSimulation {
          * before its packets are processed, and ticks as long as the server's {@code /tick} makes them.
          */
         boolean modern;
+        /**
+         * When the client handles what arrived: at the start of a frame, and what comes meanwhile in the next one
+         * (1.8-1.13, the lock on {@code scheduledTasks}).
+         */
+        Handling handling = Handling.FRAME;
+        /** Packets that take the client long (chunks, a new world): bursts per second, packets in one, ms for each. */
+        public double loadsPerSecond = 0;
+        int loadPackets = 20;
+        public double loadMs = 5;
+        /** How long a tick takes the client, up to twice as long, and while it is busy (chance per second, for up to). */
+        double tickMs = 0;
+        double busyPerSecond = 0;
+        double busyMaxMs = 3000;
+        double busyTickMs = 0;
+        /** Chance that a frame turns the view: the mouse is read once a frame, after its ticks. */
+        public double turning = 0;
+        /** Every tick moves the player. */
+        boolean walks;
         /** Modern server: {atMs, rate, frozen (1), steps}: {@code /tick rate}, {@code freeze} and {@code step}. */
         double[][] tickRates = new double[0][];
         /** The timer runs only until this time (ms); after it the client keeps real time again. */
         double cheatUntilMs = Double.MAX_VALUE;
+
+        /** The timer and the packet handling of a client of {@code protocol}. */
+        public Profile client(int protocol) {
+            modern = protocol == Protocols.V1_21_11;
+            handling = Protocols.legacy(protocol) ? Handling.TICK
+                    : protocol >= Protocols.V1_14 ? Handling.DRAIN : Handling.FRAME;
+            return this;
+        }
 
         Profile named(String n) {
             name = n;
@@ -126,12 +153,21 @@ public final class TimerSimulation {
         }
     }
 
+    enum Handling {
+        FRAME,
+        /** 1.14+ ({@code BlockableEventLoop.runAllTasks}): until nothing waits, also what arrives meanwhile. */
+        DRAIN,
+        /** 1.7 ({@code NetworkManager.processReceivedPackets}): in every tick, until nothing waits. */
+        TICK
+    }
+
     private static final int SERVER_TX = 0;
     private static final int CLIENT_TX = 1;
     private static final int CLIENT_FLYING = 2;
     private static final int SERVER_CAMERA = 3;
     private static final int SERVER_JOIN = 4;
     private static final int SERVER_TICK_RATE = 5;
+    private static final int SERVER_LOAD = 6;
     /** {@link #SERVER_CAMERA} ids: onto another entity, back onto the player. */
     private static final short CAMERA_AWAY = 1;
     private static final short CAMERA_BACK = 0;
@@ -164,6 +200,17 @@ public final class TimerSimulation {
     private double lastUplinkSent = Double.NaN;
     private double lastUplinkDelay;
 
+    // The client: packets on their way to it {arrival, id, type}, the next one it handles, and what they told it.
+    private final List<double[]> downlink = new ArrayList<>();
+    private int next;
+    private boolean silent;
+    /** The view, and the one that was last sent. */
+    private short view = 1;
+    private short sentView = 1;
+    private double tickMs = 50;
+    private boolean frozen;
+    private int steps;
+
     public TimerSimulation(Profile profile, long seed) {
         this.p = profile;
         this.rnd = new Random(seed);
@@ -186,7 +233,6 @@ public final class TimerSimulation {
         }
 
         // Server: transaction writes (and camera packets right behind them) and their arrival at the client.
-        List<double[]> downlink = new ArrayList<>(); // {arrival, id, type}
         double lastDown = 0;
         double s = 0;
         int k = 0;
@@ -224,6 +270,12 @@ public final class TimerSimulation {
                 downlink.add(new double[]{arrive, rates, SERVER_TICK_RATE});
                 rates++;
             }
+            if (p.loadsPerSecond > 0 && rnd.nextDouble() < p.loadsPerSecond / 20.0D) {
+                for (int i = 0; i < p.loadPackets; i++) {
+                    add(write, SERVER_LOAD, (short) i);
+                    downlink.add(new double[]{arrive, p.loadMs * 2 * rnd.nextDouble(), SERVER_LOAD});
+                }
+            }
             k++;
             if (p.extraTransactionsPerSecond > 0 && rnd.nextDouble() < p.extraTransactionsPerSecond / 20.0D) {
                 double at = Math.max(write, s + rnd.nextDouble() * 50);
@@ -248,35 +300,17 @@ public final class TimerSimulation {
         double syncAccumulated = 0;
         double syncAdjustment = 1.0D;
         double partial = 0;
-        int next = 0;
         double pauseUntil = -1;
         double nextFrame = t;
-        boolean silent = false;
-        double tickMs = 50;
-        boolean frozen = false;
         boolean runs = true;
-        int steps = 0;
+        double busyUntil = -1;
         while (t < durationMs) {
             double targetMs = runs ? Math.max(50, tickMs) : 50;
             double clock = t;
             if (p.clockPauseChance > 0 && rnd.nextDouble() < p.clockPauseChance) {
                 t += rnd.nextDouble() * p.clockPauseMs;
             }
-            while (next < downlink.size() && downlink.get(next)[0] <= t) {
-                double[] in = downlink.get(next);
-                if (in[2] == SERVER_CAMERA) {
-                    silent = in[1] == CAMERA_AWAY;
-                } else if (in[2] == SERVER_TICK_RATE) {
-                    double[] to = p.tickRates[(int) in[1]];
-                    tickMs = 1000.0D / to[1];
-                    frozen = to[2] != 0;
-                    steps = (int) to[3];
-                } else {
-                    uplink(t, CLIENT_TX, (short) in[1]);
-                }
-                next++;
-            }
-            double handled = t;
+            double now = p.handling == Handling.TICK ? t : handle(t, p.handling == Handling.DRAIN);
             t = clock;
             double speed = t >= cheatFromMs && t < p.cheatUntilMs ? timerSpeed : 1.0D;
             if (t >= cheatFromMs && p.pulseFastMs > 0
@@ -311,15 +345,27 @@ public final class TimerSimulation {
             partial -= n;
             n = Math.min(n, 10);
             if (t >= pauseUntil) {
+                if (p.busyPerSecond > 0 && t >= busyUntil && rnd.nextDouble() < p.busyPerSecond * n / 20.0D) {
+                    busyUntil = t + rnd.nextDouble() * p.busyMaxMs;
+                }
                 for (int i = 0; i < n; i++) {
+                    if (p.handling == Handling.TICK) {
+                        now = handle(now, true);
+                    }
+                    double cost = t < busyUntil ? p.busyTickMs : p.tickMs;
+                    now += cost > 0 ? cost * 2 * rnd.nextDouble() : 0;
                     if (!silent) {
-                        uplink(handled, CLIENT_FLYING, (short) 0);
+                        uplink(now, CLIENT_FLYING, view == sentView ? 0 : view);
+                        sentView = view;
                     }
                     ticks++;
                     // TickRateManager.tick
                     runs = !frozen || steps > 0;
                     steps = Math.max(0, steps - 1);
                 }
+            }
+            if (p.turning > 0 && rnd.nextDouble() < p.turning) {
+                view = (short) (view % 1000 + 1);
             }
             double fps = p.fps;
             for (double[] w : tabOuts) {
@@ -340,17 +386,19 @@ public final class TimerSimulation {
             if (p.steadyFrames) {
                 // Display.sync: sleep until the frame's slot, then the next slot is one interval later, or now when
                 // the frame ran past it (the schedule restarts with a new phase).
-                double now = Math.max(t + work, nextFrame);
-                nextFrame = Math.max(nextFrame + 1000.0D / fps, now);
-                t = now + (p.sleepOvershootMs > 0 ? -Math.log(1 - rnd.nextDouble()) * p.sleepOvershootMs : 0);
+                double end = Math.max(Math.max(t + work, now), nextFrame);
+                nextFrame = Math.max(nextFrame + 1000.0D / fps, end);
+                t = end + (p.sleepOvershootMs > 0 ? -Math.log(1 - rnd.nextDouble()) * p.sleepOvershootMs : 0);
             } else {
-                t += frame;
+                t = Math.max(t + frame, now > clock ? now + 2 : 0);
             }
         }
 
         events.sort((a, b) -> a.t != b.t ? Double.compare(a.t, b.t) : Long.compare(a.order, b.order));
+        double walked = 0;
         for (Ev e : events) {
             long nanos = Math.round(e.t * 1e6);
+            walked += e.type == CLIENT_FLYING && p.walks ? 0.2D : 0.0D;
             switch (e.type) {
                 case SERVER_TX:
                     sink.serverTransaction(nanos, 0, e.id, false);
@@ -368,15 +416,42 @@ public final class TimerSimulation {
                 case SERVER_CAMERA:
                     sink.serverCamera(nanos, e.id == CAMERA_AWAY ? SELF + 1 : SELF);
                     break;
+                case SERVER_LOAD:
+                    sink.traceChunk(nanos, ConnectionEvents.CHUNK_LOAD, e.id, 0);
+                    break;
                 case CLIENT_TX:
                     sink.clientTransaction(nanos, 0, e.id, true);
                     break;
                 default:
-                    sink.clientFlying(nanos, false, 0, 0, 0, false, 0, 0, true);
+                    sink.clientFlying(nanos, p.walks, walked, 0, 0, e.id != 0, e.id * 0.3F, 0, true);
                     break;
             }
         }
         return ticks;
+    }
+
+    /**
+     * The client handles what had arrived when it began at {@code t}, with {@code drain} also what arrives meanwhile.
+     * Returns when it is done.
+     */
+    private double handle(double t, boolean drain) {
+        double now = t;
+        while (next < downlink.size() && downlink.get(next)[0] <= (drain ? now : t)) {
+            double[] in = downlink.get(next++);
+            if (in[2] == SERVER_LOAD) {
+                now += in[1];
+            } else if (in[2] == SERVER_CAMERA) {
+                silent = in[1] == CAMERA_AWAY;
+            } else if (in[2] == SERVER_TICK_RATE) {
+                double[] to = p.tickRates[(int) in[1]];
+                tickMs = 1000.0D / to[1];
+                frozen = to[2] != 0;
+                steps = (int) to[3];
+            } else {
+                uplink(now, CLIENT_TX, (short) in[1]);
+            }
+        }
+        return now;
     }
 
     private void uplink(double sentAt, int type, short id) {

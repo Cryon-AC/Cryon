@@ -66,6 +66,7 @@ final class SlowTicks {
     private boolean frameCounted;
     /** The balance where the current stretch began. */
     private long stretchStart;
+    private final BusyFrames busy = new BusyFrames();
     /** The balance before the last proven frame, if it may have run more ticks than the ones that moved. */
     private long beforeFrame = Long.MAX_VALUE;
     private final MinWindow lowest = new MinWindow(WINDOW_NANOS);
@@ -89,12 +90,14 @@ final class SlowTicks {
         balance = floor();
         stretchStart = balance;
         beforeFrame = Long.MAX_VALUE;
+        busy.start(protocol, nanos);
         dip.afterGap(protocol, nanos);
     }
 
     /** A tick that sent no packet of its own. */
     void giveBack(long nanos) {
         balance = Math.max(floor(), balance - nanos);
+        busy.unseen();
     }
 
     /** What waits on the line comes back into the balance, so it is no slack: a floor that cut it off would lose it. */
@@ -116,11 +119,23 @@ final class SlowTicks {
         if (Protocols.newerThan18(player.protocol())) {
             lags.add(nanos, nanos - clock);
         }
-        boolean sameFrame = gap <= FrameLengths.SAME_FRAME_NANOS && clock == seenClock;
+        boolean sameRead = gap <= FrameLengths.SAME_FRAME_NANOS && clock == seenClock;
         seenClock = clock;
         long answered = seenAnswer;
         seenAnswer = player.latency().ackedSequence();
-        if (!sameFrame) {
+        boolean turns = busy.sees(player.self());
+        // 1.7 answers in every tick: only its view shows its frames.
+        if (Protocols.legacy(player.protocol()) ? turns : seenAnswer != answered) {
+            balance = busy.begins(nanos, gap, balance, turns, player.skipsTicks());
+        } else {
+            busy.goesOn(gap, turns);
+        }
+        long before = balance;
+        boolean endless = busy.afterEndless();
+        if (endless) {
+            dip.afterGap(player.protocol(), nanos);
+        }
+        if (!sameRead) {
             frameCounted = proven;
             if (proven) {
                 beforeFrame = room >= length.longest ? balance : Long.MAX_VALUE;
@@ -148,6 +163,7 @@ final class SlowTicks {
         balance = Math.max(floor(), balance + credit + waited - waiting - length.longest - length.scaled(LEAK_NANOS));
         // Behind a queue the loss shows first when its answers come, and the allowance may have ended by then.
         balance -= dip.absorbs(nanos, gap, waiting > length.scaled(CREDIT_NANOS) ? balance + waiting : balance);
+        balance = endless ? Math.min(balance, before) : balance;
         judge(player, nanos);
     }
 
@@ -224,6 +240,7 @@ final class SlowTicks {
             return;
         }
         long margin = margin(player, s.margin, nanos);
+        behind = busy.judged(behind, margin);
         if (behind <= margin) {
             rule.pass(s);
             return;
@@ -232,6 +249,7 @@ final class SlowTicks {
         balance -= length.longest;
         stretchStart -= length.longest;
         beforeFrame -= length.longest;
+        busy.sent(length.longest);
         lowest.shift(-length.longest);
         double magnitude = (behind - margin) / 1e6;
         rule.failWeighted(player, 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT_MS), magnitude,
