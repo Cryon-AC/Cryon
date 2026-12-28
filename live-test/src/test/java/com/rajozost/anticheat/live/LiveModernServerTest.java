@@ -127,7 +127,9 @@ class LiveModernServerTest {
     }
 
     private static void flags(Violations v, List<String> problems, StringBuilder report) {
-        v.entries.removeIf(e -> byChance(e.check + e.line.substring(e.line.indexOf(" count="))));
+        // These run 0.2 a tick in circles, whatever the keys: LiveModernMoveTest has those that move as a client does.
+        v.entries.removeIf(e -> e.check.equals("PredictionA")
+                || byChance(e.check + e.line.substring(e.line.indexOf(" count="))));
         for (Map.Entry<ModernClient.Cheat, List<String>> e : CHEATS.entrySet()) {
             Map<String, Integer> seen = v.byCheck(e.getKey().name());
             report.append("- ").append(e.getKey()).append(": ").append(seen).append('\n');

@@ -661,6 +661,7 @@ public final class ModernClient implements Connection.Listener {
         } else if (step == 15 || step == 20) {
             action(SWAP_HANDS, 0, 0, 0, 0);
         } else if (step == 25) {
+            aim(x, y, z);
             action(DIG_START, x, y, z, UP);
             swing(0);
         } else if (step > 25 && step < 30) {
