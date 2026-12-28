@@ -250,13 +250,14 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       # Paper 1.8.8 build 445, its patched jar and PacketEvents 2.14.0 (sha256 checked by TestServer), and the oracles'
-      # renamed vanilla 1.8.8 and 1.7.10 (PrepareVanilla, PrepareVanilla17).
+      # renamed vanilla 1.8.8 and 1.7.10 (PrepareVanilla, PrepareVanilla17) and modern servers (ModernJars).
       - uses: actions/cache@v4
         with:
           path: ~/.cache/anticheat-live
           # Per part: only "orakler" downloads the vanilla jars, and a saved key is never written again.
-          key: live-paper-1.8.8-445-pe-2.14.0-oracle-4-${{ matrix.part }}
+          key: live-paper-1.8.8-445-pe-2.14.0-oracle-5-${{ matrix.part }}
           restore-keys: |
+            live-paper-1.8.8-445-pe-2.14.0-oracle-5
             live-paper-1.8.8-445-pe-2.14.0-oracle-4
             live-paper-1.8.8-445-pe-2.14.0
       - name: Live-test (21 bots, 60 s)
@@ -321,7 +322,7 @@ jobs:
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=lasthit -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Fysik-orakel (vanilla 1.8.8 mod PlayerPhysics)
         if: ${{ !cancelled() && matrix.part == 'orakler' }}
-        run: ./gradlew :live-test:oracleTest --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
+        run: ./gradlew :live-test:oracleTest --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live -Doracle.modernJava=$JAVA_HOME_21_X64/bin/java
       - name: Fysik-orakel 1.7 (vanilla 1.7.10 mod PlayerPhysics' 1.7-gren)
         if: ${{ !cancelled() && matrix.part == 'orakler' }}
         run: ./gradlew :live-test:oracle17Test --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live

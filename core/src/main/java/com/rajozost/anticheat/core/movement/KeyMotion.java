@@ -1,10 +1,9 @@
 package com.rajozost.anticheat.core.movement;
 
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.geometry.DoubleIndexMath;
 import com.rajozost.anticheat.geometry.FastMath;
+import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.ModernFastMath;
-import com.rajozost.anticheat.geometry.VanillaMath;
 
 /**
  * From the keys to the motion they give {@link PlayerPhysics}: slowed by sneaking and an item in use, turned along the
@@ -54,14 +53,14 @@ final class KeyMotion {
 
     float sin(float f) {
         if (p.trig == PlayerPhysics.TRIG_VANILLA) {
-            return p.protocol >= Protocols.V1_21_11 ? DoubleIndexMath.sin(f) : VanillaMath.sin(f);
+            return LookVector.tableSin(Protocols.lookFormula(p.protocol), f);
         }
         return p.trig == PlayerPhysics.TRIG_FAST ? FastMath.sin(f) : ModernFastMath.sin(f);
     }
 
     float cos(float f) {
         if (p.trig == PlayerPhysics.TRIG_VANILLA) {
-            return p.protocol >= Protocols.V1_21_11 ? DoubleIndexMath.cos(f) : VanillaMath.cos(f);
+            return LookVector.tableCos(Protocols.lookFormula(p.protocol), f);
         }
         return p.trig == PlayerPhysics.TRIG_FAST ? FastMath.cos(f) : ModernFastMath.cos(f);
     }
