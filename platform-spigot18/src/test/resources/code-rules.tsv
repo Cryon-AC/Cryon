@@ -13,7 +13,7 @@ file	core.combat.AttackGeometry	525
 file	core.movement.InputSearch	550
 file	core.movement.PlayerPhysics	675
 file	core.movement.ShiftedStart	550
-file	core.tracking.ClientBlocks	1200
+file	core.tracking.ClientBlocks	1175
 file	core.tracking.Fireballs	800
 file	core.tracking.StepRows	800
 file	core.tracking.TrackedPlayer	1200

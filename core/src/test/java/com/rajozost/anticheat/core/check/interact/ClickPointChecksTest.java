@@ -221,7 +221,7 @@ class ClickPointChecksTest {
         double[] cube = {0, 0, 0, 1, 1, 1};
         stone.add(cube, cube, 0.6F, 1F, 1F, 0, 0);
         for (boolean known : new boolean[] {false, true}) {
-            ClientBlocks blocks = new ClientBlocks(stone.build(), true);
+            ClientBlocks blocks = new ClientBlocks(stone.build());
             seen = known ? blocks : null;
             join(Protocols.V1_21_11);
             for (int i = 1; i <= 100; i++) {

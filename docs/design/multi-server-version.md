@@ -240,6 +240,10 @@ network thread:
   meanwhile (`BlockStatePredictionHandler`). A click is about the block the client saw: the world may already hold one
   that is sent a moment later, so what a check last read in the cell comes before it, and where nobody had read it the
   drain settles it once all is told (`LATE`);
+- when the server has handled such a click is its own word, the number it is about to answer with
+  (`World.handled`), and only then is its world the outcome. Where somebody else changed a block beside it in that same
+  tick (`apart`), or another block than the client's stands there, a fence need not have joined the same on both sides:
+  not known until the answer;
 - what the server shows to one player alone, and blocks its own packets are late for.
 
 The world is read once per tick, before the server changes any block, by `BlockService` in the drain lanes: a cell without
