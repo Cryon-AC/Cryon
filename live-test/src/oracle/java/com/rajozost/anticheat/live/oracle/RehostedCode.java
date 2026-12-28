@@ -262,10 +262,23 @@ final class RehostedCode {
             }
         }
 
+        /** Of {@code Util} the maths only need {@code make}; its start makes thread pools with calls of a newer Java. */
+        private static byte[] withoutStart(byte[] code) {
+            ClassNode node = new ClassNode();
+            new ClassReader(code).accept(node, 0);
+            node.methods.removeIf(m -> m.name.equals("<clinit>"));
+            ClassWriter writer = new ClassWriter(0);
+            node.accept(writer);
+            return writer.toByteArray();
+        }
+
         @Override
         protected Class<?> findClass(String name) throws ClassNotFoundException {
             try {
                 byte[] code = bytes(name.replace('.', '/'));
+                if (name.startsWith("net.minecraft.") && name.endsWith(".Util")) {
+                    code = withoutStart(code);
+                }
                 int version = (code[6] & 0xFF) << 8 | code[7] & 0xFF;
                 if (version > NEWEST) {
                     code[6] = 0;
