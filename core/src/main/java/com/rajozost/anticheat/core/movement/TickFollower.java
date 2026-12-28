@@ -372,7 +372,7 @@ final class TickFollower {
                         || Math.abs(t.z - client.sentZ) > Margins.LANDED)
                 || !verdict.strict && leaps && Math.abs(dy) > Margins.LANDED
                         && verdict.offset <= verdict.tolerance) ? Margins.MAX_SLACK : 0.08D;
-        if (verdict.offset > Margins.LANDED && Protocols.newerThan18(w.protocol())
+        if ((verdict.offset > Margins.LANDED || verdict.shifted) && Protocols.newerThan18(w.protocol())
                 && (search.trial.onLadder || blocks.endsOnLadder(search.trial))) {
             // 1.9+ on a ladder or vine (idle ticks before made the start loose): the lift after the move
             // replaced the corrected vertical motion, so it is still not known.
@@ -472,10 +472,10 @@ final class TickFollower {
      * True if the move of a tick with a position shows the motion behind it, whatever it was before: the move times the
      * friction of its start, which is known ({@link #groundShown}). {@link InputSearch#trial} ends there, and nothing
      * but the floor stopped it or may have stopped the client on its way from within {@link ClientState#posSlack} of
-     * its start.
+     * its start. Not after a teleport that kept a motion not known: a cobweb from before it may have taken that.
      */
     private boolean movedFreely(BlockStates w, ClientTick t) {
-        if (!groundShown || t.ghosts != 0 || search.start.onGround != client.lastReportedGround
+        if (!groundShown || t.ghosts != 0 || client.resetUnsure && t.resetKeeps != 0 || search.start.onGround != client.lastReportedGround
                 || search.trial.onGround != t.onGround
                 || search.trial.uncertain || search.trial.bounced || search.trial.bumped && !search.trial.floorOnly
                         || search.trial.flying || search.start.flying

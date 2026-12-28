@@ -85,7 +85,7 @@ final class InsideBlocks {
         return result;
     }
 
-    /** {@link #webAt} of a 1.14+ client. */
+    /** {@link #webAt} of a 1.14+ client, and {@link Body#IN_SNOW} if it is there. */
     private int stuckAt(BlockStates w) {
         double e = Protocols.insideMargin(p.protocol);
         int x1 = PlayerPhysics.floor(p.x + PlayerPhysics.HALF_WIDTH - e);
@@ -100,6 +100,7 @@ final class InsideBlocks {
                 for (int k = PlayerPhysics.floor(p.z - PlayerPhysics.HALF_WIDTH + e); k <= z1; k++) {
                     int s = w.state(i, j, k);
                     int kind = s > 0 && BlockEffects.mayStick(w, s) ? BlockEffects.kind(w, BlockStates.first(s)) : 0;
+                    p.body |= kind == BlockTable.POWDER_SNOW ? Body.IN_SNOW : 0;
                     boolean holds = kind != 0 && (snow || kind != BlockTable.POWDER_SNOW);
                     unknown |= s == BlockStates.UNKNOWN || holds && found != 0 && found != kind;
                     found = holds ? kind : found;
@@ -135,7 +136,8 @@ final class InsideBlocks {
 
     /** 1.14+ {@code Entity.checkInsideBlocks} after a move from {@code x0, y0, z0}. */
     void enter(BlockStates w, double x0, double y0, double z0) {
-        p.body &= ~(Body.TOUCHED_LAVA | Body.IN_SNOW);
+        int before = (p.body & Body.IN_SNOW) != 0 ? Body.WAS_IN_SNOW : 0;
+        p.body = p.body & ~(Body.TOUCHED_LAVA | Body.IN_SNOW | Body.WAS_IN_SNOW) | before;
         if (p.protocol < Protocols.V1_16) {
             touch(w);
         }

@@ -63,11 +63,11 @@ final class TeleportStart {
             client.state.inWeb = false;
             client.state.onGround = false;
         }
-        place(client.state, t);
+        place(w, client.state, t);
         int kept = 0;
         for (int k = 0; k < client.altStartCount; k++) {
             PlayerPhysics a = client.altStarts[k];
-            place(a, t);
+            place(w, a, t);
             boolean same = t.resetKeeps == 0 && sameKept(a, client.state);
             for (int o = 0; o < kept && !same; o++) {
                 same = t.resetKeeps == 0 && sameKept(a, client.altStarts[o]);
@@ -281,7 +281,7 @@ final class TeleportStart {
         return a.onGround == b.onGround && a.inWeb == b.inWeb && Body.same(a.body, b.body);
     }
 
-    private static void place(PlayerPhysics s, ClientTick t) {
+    private static void place(BlockStates w, PlayerPhysics s, ClientTick t) {
         s.place(t.resetX, t.resetY, t.resetZ);
         if ((t.resetKeeps & 1) == 0) {
             s.motionX = t.resetMotionX;
@@ -298,7 +298,9 @@ final class TeleportStart {
         if (t.resetKeeps == 0) {
             // 1.7.10's setPositionAndRotation (the S08) clears ySize.
             s.ySize = 0.0F;
-            s.fallDistance = Float.NaN;
+            if (w.table() == null) {
+                s.fallDistance = Float.NaN;
+            }
         }
     }
 }

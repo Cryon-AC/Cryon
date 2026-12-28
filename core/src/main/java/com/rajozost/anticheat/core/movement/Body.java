@@ -32,6 +32,8 @@ public final class Body {
     public static final int POSE_EITHER = 128;
     /** {@link PlayerPhysics#body}: 1.17+, the last move touched powder snow. */
     public static final int IN_SNOW = 256;
+    /** {@link PlayerPhysics#body}: the move before that did, so 1.21.5+ in leather boots could climb in the last one. */
+    public static final int WAS_IN_SNOW = 512;
 
     private Body() {
     }
@@ -51,6 +53,8 @@ public final class Body {
 
     /** Whether two ticks leave the same body: with {@link #POSE_EITHER} both poses stay open whichever explained it. */
     static boolean same(int a, int b) {
+        a &= ~WAS_IN_SNOW;
+        b &= ~WAS_IN_SNOW;
         return a == b || (a & b & POSE_EITHER) != 0 && ((a ^ b) & ~POSE) == 0;
     }
 

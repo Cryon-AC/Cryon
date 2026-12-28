@@ -271,12 +271,13 @@ final class StartScan {
         if (onLadder(w)) {
             return true;
         }
-        p.uncertain |= p.own.bootsUnsure && inSnow(w);
-        return p.own.leatherBoots && inSnow(w);
+        p.uncertain |= p.own.bootsUnsure && inSnow(w, Body.IN_SNOW);
+        return p.own.leatherBoots && inSnow(w, Body.IN_SNOW);
     }
 
-    private boolean inSnow(BlockStates w) {
-        return w.table() != null && (p.protocol >= Protocols.V1_21_5 ? (p.body & Body.IN_SNOW) != 0
+    /** {@code before}: where {@link PlayerPhysics#body} says that it began the tick in some. */
+    private boolean inSnow(BlockStates w, int before) {
+        return w.table() != null && (p.protocol >= Protocols.V1_21_5 ? (p.body & before) != 0
                 : inKind(w, BlockTable.POWDER_SNOW));
     }
 
@@ -297,6 +298,7 @@ final class StartScan {
         int z = PlayerPhysics.floor(p.z);
         int s = w.state(x, y, z);
         return w.table() == null ? Materials.ladder(s >> 4)
-                : s > 0 && BlockEffects.climbs(w, BlockStates.first(s), x, y, z) || p.own.leatherBoots && inSnow(w);
+                : s > 0 && BlockEffects.climbs(w, BlockStates.first(s), x, y, z)
+                        || p.own.leatherBoots && inSnow(w, Body.WAS_IN_SNOW);
     }
 }
