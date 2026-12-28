@@ -8,6 +8,9 @@ import com.rajozost.anticheat.core.blocks.WorldBlocks;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
+import java.util.Collections;
+import java.util.Map;
+
 /**
  * Everything that depends on the server's own version, chosen once at startup by {@link ServerEngines#select}
  * ({@code docs/design/multi-server-version.md}). Only one implementation is loaded on a server, so calls through this
@@ -106,5 +109,10 @@ public interface ServerEngine {
     /** The server's own blocks for the packets about them, or null: then no client's blocks are followed. */
     default PacketBlocks blocks() {
         return null;
+    }
+
+    /** Width and height of each entity type by its name ({@code minecraft:pig}); one that is not told is not in it. */
+    default Map<String, double[]> entitySizes() {
+        return Collections.emptyMap();
     }
 }

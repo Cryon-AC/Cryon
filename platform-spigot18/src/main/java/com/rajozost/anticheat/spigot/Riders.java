@@ -7,8 +7,8 @@ import com.rajozost.anticheat.core.util.IntObjectMap;
 /**
  * Who rides what for one client of a modern server. Its {@code ClientboundSetPassengersPacket} lists every rider a
  * vehicle has from then on, and a vehicle's removal leaves its riders on foot ({@code Entity.setRemoved}); the core
- * takes each change on its own ({@link ConnectionEvents#serverAttachEntity}). Only the client itself and the players it
- * shows are followed. Network thread; no work for a client that sees no rider.
+ * takes each change on its own ({@link ConnectionEvents#serverAttachEntity}). Only the client itself, the players it
+ * shows and the entities that may push it are followed. Network thread; no work for a client that sees no rider.
  */
 final class Riders {
 
@@ -83,7 +83,7 @@ final class Riders {
     }
 
     private static boolean follows(PlayerContext context, int entity) {
-        return entity == context.selfEntityId() || context.entities().get(entity) != null;
+        return entity == context.selfEntityId() || context.entities().get(entity) != null || context.bodies().has(entity);
     }
 
     private static boolean contains(int[] ids, int id) {

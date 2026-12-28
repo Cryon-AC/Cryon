@@ -11,6 +11,8 @@ import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import java.util.Collections;
+import java.util.Map;
 import java.util.logging.Level;
 
 /**
@@ -23,6 +25,7 @@ public final class ModernEngine implements ServerEngine {
     private final int protocol;
     private final String release;
     private PacketBlocks blocks;
+    private Map<String, double[]> entitySizes = Collections.emptyMap();
 
     public ModernEngine(int protocol, String release) {
         this.protocol = protocol;
@@ -52,6 +55,16 @@ public final class ModernEngine implements ServerEngine {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read this server's blocks: no check gets them.", e);
         }
+        try {
+            entitySizes = ServerEntities.sizes();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read how large this server's entities are.", e);
+        }
+    }
+
+    @Override
+    public Map<String, double[]> entitySizes() {
+        return entitySizes;
     }
 
     @Override

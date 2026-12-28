@@ -73,13 +73,13 @@ class SpawnObjectTest {
         for (EntityType type : new EntityType[] {EntityTypes.ZOMBIE, EntityTypes.SQUID,
                 EntityTypes.ARMOR_STAND, EntityTypes.OAK_BOAT, EntityTypes.OAK_CHEST_BOAT, EntityTypes.CHEST_MINECART,
                 EntityTypes.GLOW_ITEM_FRAME, EntityTypes.PAINTING, EntityTypes.INTERACTION}) {
-            assertEquals(ConnectionEvents.SPAWN_OTHER, ModernSpawns.kind(type), type.getName().toString());
+            assertEquals(ConnectionEvents.SPAWN_OTHER, ModernEntities.kind(type), type.getName().toString());
         }
         for (EntityType type : new EntityType[] {EntityTypes.ITEM, EntityTypes.ARROW, EntityTypes.EXPERIENCE_ORB}) {
-            assertEquals(0, ModernSpawns.kind(type), type.getName().toString());
+            assertEquals(0, ModernEntities.kind(type), type.getName().toString());
         }
-        assertEquals(ConnectionEvents.SPAWN_DRAGON, ModernSpawns.kind(EntityTypes.ENDER_DRAGON));
-        assertEquals(-1, ModernSpawns.kind(EntityTypes.PLAYER));
+        assertEquals(ConnectionEvents.SPAWN_DRAGON, ModernEntities.kind(EntityTypes.ENDER_DRAGON));
+        assertEquals(-1, ModernEntities.kind(EntityTypes.PLAYER));
     }
 
     /** What reaches the core as {@code serverSpawnHanging}. */

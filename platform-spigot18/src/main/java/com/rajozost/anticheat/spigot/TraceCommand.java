@@ -229,6 +229,7 @@ final class TraceCommand {
                     }
                 });
                 ctx.hangings().writeSpawns(writer, now);
+                ctx.bodies().write(writer, now, ctx.entities());
                 if (ctx.camera().cameraEntityId() != -1 && ctx.camera().cameraEntityId() != ctx.selfEntityId()) {
                     writer.serverCamera(now, ctx.camera().cameraEntityId());
                 }

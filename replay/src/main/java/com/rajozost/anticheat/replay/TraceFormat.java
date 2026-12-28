@@ -350,6 +350,11 @@ public final class TraceFormat {
 
     /** {@code byte flags}: the item use a modern server has of the player (from 2026-12-28), {@code USE_FLAG}s. */
     public static final byte SERVER_SELF_USE = 114;
+    /**
+     * {@code int entityId, double x, y, z, float halfWidth, float height}: an entity that may push the client's player
+     * (from 2026-12-28). See {@code ConnectionEvents.serverEntityBody}.
+     */
+    public static final byte SERVER_ENTITY_BODY = 115;
 
     private TraceFormat() {
     }

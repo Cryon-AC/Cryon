@@ -97,6 +97,27 @@ final class WorldReader implements WorldBlocks {
         return ServerBlocks.handled(player);
     }
 
+    @Override
+    public boolean away() {
+        return player.isInsideVehicle() || player.isSleeping();
+    }
+
+    @Override
+    public boolean glider() {
+        return ModernItems.glides(player.getInventory());
+    }
+
+    @Override
+    public boolean riptide() {
+        return ModernItems.riptide(player.getInventory());
+    }
+
+    /** The attribute that makes lava run faster there is the nether's alone in vanilla. */
+    @Override
+    public boolean ultraWarm() {
+        return world.getEnvironment() == World.Environment.NETHER;
+    }
+
     @SuppressWarnings("deprecation") // the client's own word: that is what its dig went by
     private boolean onGround() {
         return player.isOnGround();

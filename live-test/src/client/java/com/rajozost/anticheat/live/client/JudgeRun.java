@@ -99,6 +99,7 @@ final class JudgeRun {
         join();
         JudgedWorld world = new JudgedWorld(client.blocks, scene.boots);
         client.packets = packet -> up.add(new Sent(at, packet));
+        Company company = seed % 4 >= 2 ? new Company(client, new Random(seed)) : null;
         boolean using = false;
         for (int t = 0; t < length; t++) {
             long begin = (t + 1) * TICK;
@@ -106,8 +107,13 @@ final class JudgeRun {
             if (seed % 2 == 1) {
                 move(server, begin, begin + delay * TICK / 2);
             }
+            if (company != null) {
+                for (Company.Place place : company.serve(player, begin, server)) {
+                    down.add(new Sent(begin + delay * TICK / 2, place));
+                }
+            }
             at = begin + ANSWER + delay * TICK / 2;
-            receive(begin + ANSWER);
+            receive(begin + ANSWER, company);
             Scene.Input in = keys.next(client.number("getX"), client.number("getZ"));
             now = "seed " + seed + " tick " + t + ": " + in;
             if (using != in.using) {
@@ -117,7 +123,13 @@ final class JudgeRun {
             }
             client.press(in);
             cheat.tick(client, t);
+            if (company != null) {
+                company.tick(true);
+            }
             client.tick();
+            if (company != null) {
+                company.tick(false);
+            }
             up.add(new Sent(at, "end"));
             deliver(begin + TICK - 1L);
             checks.drain(world, begin + TICK - 1L);
@@ -223,7 +235,7 @@ final class JudgeRun {
     }
 
     /** What reached the client by {@code time}. */
-    private void receive(long time) throws ReflectiveOperationException {
+    private void receive(long time, Company company) throws ReflectiveOperationException {
         while (!down.isEmpty() && down.peek().at <= time) {
             Object what = down.poll().what;
             if (what instanceof Push push) {
@@ -236,6 +248,8 @@ final class JudgeRun {
             } else if (what instanceof Turn to) {
                 client.rotate(to.yaw, to.pitch);
                 answered++;
+            } else if (what instanceof Company.Place place) {
+                company.told(place);
             } else {
                 up.add(new Sent(at, what));
             }

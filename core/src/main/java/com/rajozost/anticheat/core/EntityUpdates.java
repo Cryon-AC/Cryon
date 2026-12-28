@@ -1,7 +1,9 @@
 package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.Bodies;
 import com.rajozost.anticheat.core.tracking.Boats;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
@@ -44,6 +46,8 @@ final class EntityUpdates {
     /** The boats of a 1.8 client, which its player cannot move through (PredictionA). */
     private final Boats boats = new Boats();
     private boolean followsBoats = true;
+    /** A modern server's: whom the client's own player may be pushed or stopped by (PredictionA). */
+    private final Bodies bodies = new Bodies();
     /** Paintings and item frames. */
     private final Hangings hangings = new Hangings();
     private final RidingTracker riding = new RidingTracker();
@@ -92,6 +96,7 @@ final class EntityUpdates {
             return;
         }
         entities.onSpawnAt(entityId, x, y, z, latency.sentSequence());
+        bodies.put(entityId, true, x, y, z, PlayerPhysics.HALF_WIDTH, PlayerPhysics.HEIGHT, latency.sentSequence());
         snapshot.spawned(entities.get(entityId), nanos);
     }
 
@@ -170,12 +175,14 @@ final class EntityUpdates {
     // ---- moves -------------------------------------------------------------------------------------------------
 
     void delta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ) {
+        bodies.moved(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         if (entities.onDelta(entityId, deltaX, deltaY, deltaZ, latency.sentSequence()) != null) {
             listeners.onEntityMove(entityId, latency.sentSequence(), nanos);
         }
     }
 
     void position(long nanos, int entityId, double x, double y, double z, boolean base) {
+        bodies.placed(entityId, x, y, z, base, latency.sentSequence());
         riding.placed(entityId, latency.sentSequence());
         if (entities.onPosition(entityId, x, y, z, base, latency.sentSequence()) != null) {
             listeners.onEntityMove(entityId, latency.sentSequence(), nanos);
@@ -281,6 +288,7 @@ final class EntityUpdates {
         boats.onDestroy(entityId, seq);
         hangings.onDestroy(entityId, seq);
         others.onDestroy(entityId, seq);
+        bodies.destroyed(entityId, seq);
         unspawned.destroyed(entityId);
     }
 
@@ -306,6 +314,7 @@ final class EntityUpdates {
         mobs.destroyAll(latency.sentSequence());
         decoys.destroyAll(latency.sentSequence());
         mobHulls.destroyAll(latency.sentSequence());
+        bodies.newWorld(latency.sentSequence());
         riding.clear();
     }
 
@@ -314,6 +323,7 @@ final class EntityUpdates {
         int from = riding.vehicle(entityId);
         boats.onAttach(from, vehicleId, entityId == player.selfEntityId(), latency.sentSequence());
         riding.onAttach(entityId, vehicleId, latency.sentSequence(), player.pickAcked());
+        bodies.rides(entityId, vehicleId);
         if (vehicleId != -1 || from == -1) {
             return;
         }
@@ -366,17 +376,18 @@ final class EntityUpdates {
     void tick(long fresh) {
         entities.tick(latency.ackedSequence(), viewerX(), viewerZ(), fresh);
         mobs.tick(latency.ackedSequence(), viewerX(), viewerZ(), fresh);
-        tickDecoys();
+        tickOthers();
     }
 
     /** The client's tick, on a line where nothing tells how fresh its view must be. */
     void tick() {
         entities.tick(latency.ackedSequence(), viewerX(), viewerZ());
         mobs.tick(latency.ackedSequence(), viewerX(), viewerZ());
-        tickDecoys();
+        tickOthers();
     }
 
-    private void tickDecoys() {
+    private void tickOthers() {
+        bodies.tick(latency.ackedSequence());
         if (decoys.size() > 0) {
             decoys.tick(latency.ackedSequence(), viewerX(), viewerZ());
         }
@@ -469,6 +480,10 @@ final class EntityUpdates {
 
     Boats boats() {
         return boats;
+    }
+
+    Bodies bodies() {
+        return bodies;
     }
 
     Hangings hangings() {

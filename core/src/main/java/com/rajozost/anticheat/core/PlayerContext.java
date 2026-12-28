@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.Bodies;
 import com.rajozost.anticheat.core.tracking.Boats;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
@@ -764,6 +765,12 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverEntityBody(long nanos, int entityId, double x, double y, double z, double halfWidth,
+                                 double height) {
+        bodies().put(entityId, false, x, y, z, halfWidth, height, latency.sentSequence());
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         world.delta(nanos, entityId, deltaX, deltaY, deltaZ);
     }
@@ -799,6 +806,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         TrackedPlayer player = attribute == ATTRIBUTE_SCALE ? entities().get(entityId) : null;
         if (player != null) {
             player.onScale(value, latency.sentSequence());
+        }
+        if (attribute == ATTRIBUTE_SCALE) {
+            bodies().scale(entityId, value);
         }
     }
 
@@ -1704,6 +1714,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** The fireballs this client shows ({@link Fireballs}). */
     public Fireballs fireballs() {
         return world.fireballs();
+    }
+
+    /** On a modern server, the entities that may push this player or stand in its way. Network thread. */
+    public Bodies bodies() {
+        return world.bodies();
     }
 
     /** Paintings and item frames of the client's world. */

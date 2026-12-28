@@ -41,6 +41,8 @@ final class TickQueue {
     static final int GLIDES = 1 << 28;
     /** It let go of an item in this tick: with a Riptide trident it is thrown ({@link PredictionWorld#riptide}). */
     static final int LET_GO = 1 << 29;
+    /** On a modern server: an entity may have pushed the client's player in this tick, or stood in its way. */
+    static final int MET = 1 << 30;
     /** {@link ClientTick#resetDoubt}, two bits. */
     static final int RESET_DOUBT = 22;
     /** {@link ClientTick#back}, and {@link ClientTick#backLikely}. */

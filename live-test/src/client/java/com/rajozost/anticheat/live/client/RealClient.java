@@ -15,6 +15,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Mojang's own {@code LocalPlayer}, as it ships, on {@link SharedBlocks} and with the keys a test holds down. What it
@@ -52,6 +53,8 @@ final class RealClient {
     final SharedBlocks blocks;
     final int protocol;
     Consumer<Object> packets = packet -> { };
+    /** The boxes of entities that stop the player's moves within a box. */
+    Function<double[], List<double[]>> solids = box -> List.of();
 
     private final Object game;
     private final Object level;
@@ -192,7 +195,10 @@ final class RealClient {
             default:
                 break;
         }
-        if (question.endsWith("Entities") || question.endsWith("getEntityCollisions")) {
+        if (question.endsWith("getEntityCollisions")) {
+            return shapes(solids.apply(box(arguments[2])));
+        }
+        if (question.endsWith("Entities")) {
             return new ArrayList<>();
         }
         if (question.startsWith("EnvironmentAttributeSystem.get")) {
@@ -269,6 +275,7 @@ final class RealClient {
     /** A new player in the scene's world, dressed for it. */
     void enter(Scene scene, Random r) throws ReflectiveOperationException {
         blocks.clear();
+        solids = box -> List.of();
         scene.layout.build((x, y, z, block) -> {
             try {
                 blocks.put(x, y, z, Scene.choose(block, r));
@@ -288,6 +295,38 @@ final class RealClient {
     /** {@code ClientPacketListener.handleSetEntityMotion}. */
     void push(double x, double y, double z) throws ReflectiveOperationException {
         call("setDeltaMovement", x, y, z);
+    }
+
+    /** Another entity, of which only its place matters: {@link #pushedBy}. */
+    Object stranger() throws ReflectiveOperationException {
+        Object stranger = hollow("world.entity.item.ItemEntity");
+        Reach.set(stranger, "passengers", field("passengers"));
+        return stranger;
+    }
+
+    /** {@code Entity.push(Entity)}. */
+    void pushedBy(Object stranger, double[] at) throws ReflectiveOperationException {
+        Reach.set(stranger, "position", vector(at));
+        call("push", stranger);
+    }
+
+    private List<Object> shapes(List<double[]> boxes) throws ReflectiveOperationException {
+        List<Object> shapes = new ArrayList<>();
+        for (double[] b : boxes) {
+            shapes.add(reach.callStatic(reach.type("world.phys.shapes.Shapes"), "create", b[0], b[1], b[2], b[3], b[4],
+                    b[5]));
+        }
+        return shapes;
+    }
+
+    /** The player's: min x, y, z, max x, y, z. */
+    double[] box() throws ReflectiveOperationException {
+        return box(call("getBoundingBox"));
+    }
+
+    private static double[] box(Object box) throws ReflectiveOperationException {
+        return new double[] {(Double) Reach.get(box, "minX"), (Double) Reach.get(box, "minY"), (Double) Reach.get(box, "minZ"),
+            (Double) Reach.get(box, "maxX"), (Double) Reach.get(box, "maxY"), (Double) Reach.get(box, "maxZ")};
     }
 
     /** Out of the cobweb it was in. */

@@ -468,6 +468,8 @@ final class ModernEncoder implements InvocationHandler {
                 stepTicks = (int) a[2];
                 stepMore = (boolean) a[3];
                 break;
+            case "serverEntityBody":
+                break; // its spawn says it
             case "serverEntityDelta":
                 delta(t, (int) a[1], (int) a[2], (int) a[3], (int) a[4], (boolean) a[5]);
                 break;
