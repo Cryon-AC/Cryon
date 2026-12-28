@@ -96,7 +96,7 @@ Claude answers with what the check caught and whether there were false flags.
 - **No alerts:** check `/ac alerts` and `/ac menu`. Send the trace anyway; it shows why the check did not trigger.
 
 ## For Claude
-Read a trace with the summary first: `docs/TRACE-SUMMARY.md`.
+Read a trace with the summary first: `docs/TRACE-SUMMARY.md`. Many at once: `docs/RECORDING.md`, "Report".
 
 **Before a trace goes into the repository** (corpus, archive or any other folder under `replay/src/test/resources`):
 the repository is public, so the header names the player by a pseudonym and carries no account UUID. Give a new

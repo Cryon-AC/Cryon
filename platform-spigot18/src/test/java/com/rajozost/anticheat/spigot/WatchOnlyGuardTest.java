@@ -1,0 +1,204 @@
+package com.rajozost.anticheat.spigot;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+/**
+ * Nothing acts on a player behind {@link WatchOnly}'s back. Every method of the plugin that cancels or rewrites a packet or
+ * event, sends one, moves, kicks or bans ({@link #ACTS}) is in {@link #KNOWN}: with the method that asks whether it may,
+ * which the test holds to asking, or with why it needs no asking. A new one fails here until it is listed.
+ */
+class WatchOnlyGuardTest {
+
+    /** Methods of Bukkit and PacketEvents that do something to a player, a packet or an event. */
+    private static final Set<String> ACTS = new HashSet<>(Arrays.asList("setCancelled", "markForReEncode", "sendPacket",
+            "sendPacketSilently", "writePacket", "writePacketSilently", "receivePacket", "receivePacketSilently",
+            "fireChannelReadInContext", "closeConnection", "kickPlayer", "teleport", "setVelocity", "setFallDistance",
+            "setItemInHand", "setHealth", "damage", "setDamage", "setGameMode", "setSprinting", "setSneaking",
+            "setFlying", "setAllowFlight", "setWalkSpeed", "setFlySpeed", "setFoodLevel", "setExhaustion", "setSaturation",
+            "setFireTicks", "setNoDamageTicks", "setLastDamage", "addPotionEffect", "removePotionEffect", "eject",
+            "leaveVehicle", "updateInventory", "closeInventory", "openInventory", "sendBlockChange", "hidePlayer",
+            "showPlayer", "setBanned", "addBan", "dispatchCommand", "performCommand", "chat", "setType", "setData"));
+    /** What a method that asks calls: the switch itself, or a setting that answers off while it is on. */
+    private static final Set<String> ASKS = new HashSet<>(Arrays.asList("WatchOnly.allows", "WatchOnly.on",
+            "ServerSettings.shieldInUse", "ServerSettings.swordBlockFix", "ServerSettings.itemUseFix",
+            "ServerSettings.swordWearWaits", "ServerSettings.clientRules"));
+    /** Cryon's own pings, which every check needs: the client answers them by itself, and the server never asked. */
+    private static final String OWN_PING = "-ping";
+    /** The staff member who uses the menu. */
+    private static final String MENU = "-menu";
+    /** What acts, how many times it does, and what asks for it. */
+    private static final Map<String, Known> KNOWN = new TreeMap<>();
+
+    static {
+        known("BanService.execute", 3, "BanService.enforce");
+        known("CheckMenu.onChat", 1, MENU);
+        known("CheckMenu.onClick", 2, MENU);
+        known("CheckMenu.onDrag", 1, MENU);
+        known("CheckMenu.show", 1, MENU);
+        known("CheckMenu.stop", 1, MENU);
+        known("SettingsPages.clickSettings", 1, MENU);
+        known("CheckRegistry.fallDebt", 1, "CheckRegistry.fallDebt");
+        // Anti-ESP works by the settings the plugin hands it; the shared names by those a session starts with.
+        for (String[] shield : new String[][] {{"after", "1"}, {"attach", "1"}, {"attributes", "2"}, {"destroy", "1"},
+            {"equipment", "1"}, {"hideFakeName", "1"}, {"playerInfo", "1"}, {"refreshAll", "2"}, {"rewrite", "6"},
+            {"score", "2"}, {"spawnPlayer", "2"}, {"teleport", "1"}}) {
+            known("EspShield." + shield[0], Integer.parseInt(shield[1]), "AntiCheatPlugin.onEnable");
+        }
+        known("NameStand.run", 1, "CheckRegistry.attach");
+        known("FishBaitService.particles", 2, "FishBaitService.tryBait");
+        known("FishBaitService.tryBait", 1, "FishBaitService.tryBait");
+        known("FishBaitService.write", 9, "FishBaitService.tryBait");
+        known("ForgeProbe.send", 2, "CheckRegistry.clientRules");
+        known("HitHold.release", 1, "HitHoldBridge.handle");
+        known("HitHoldBridge.handle", 1, "HitHoldBridge.handle");
+        known("InboundBridge.drop", 1, "InboundBridge.drop");
+        // The timer's extra tick, a refused attack, and the answers to three of our own pings.
+        known("InboundBridge.handleReceive", 5, "InboundBridge.handleReceive");
+        known("ItemUseFix.replaceHand", 1, "ItemUseFix.release", "ItemUseFix.onAttack");
+        for (String copy : new String[] {"CopyIdentity.writeJoin", "CopyIdentity.writeLeave", "LastHitCopy.after",
+            "LastHitCopy.despawn", "LastHitCopy.moved", "LastHitCopy.spawn", "LastHitCopy.status", "LastHitCopy.takes",
+            "LastHitCopy.turned", "LastHitCopy.writeData"}) {
+            known(copy, 0, "LastHitService.inUse", "LastHitService.probe");
+        }
+        for (String dummy : new String[] {"despawn", "move", "spawn", "takes", "weaken"}) {
+            known("LastHitDummy." + dummy, 0, "LastHitService.probe");
+        }
+        known("LegacyEngine.send", 1, OWN_PING);
+        known("ModernInboundBridge.handleReceive", 1, OWN_PING);
+        // The look of one of our setbacks, and the sword's wear.
+        known("OutboundBridge.handleSend", 2, "Setbacks.guard", "CheckRegistry.attach");
+        known("OwnPackets.send", 1, OWN_PING);
+        known("OwnPackets.sendTransaction", 1, OWN_PING);
+        known("OwnPackets.writeTransactionBeforeSend", 1, OWN_PING);
+        known("StatusPingProbe.new", 1, OWN_PING);
+        known("OwnPackets.sendBlocks", 1, "Setbacks.guard");
+        known("OwnPackets.sendSelfVelocity", 1, "Setbacks.guard");
+        known("SetbackTeleport.send", 1, "Setbacks.guard");
+        known("Setbacks.askedSetback", 1, "Setbacks.guard");
+        known("Setbacks.blinkSetback", 1, "Setbacks.guard");
+        known("Setbacks.predictionSetback", 1, "Setbacks.guard");
+        known("VelocityProbe.force", 1, "VelocityProbe.force");
+        known("VelocityProbe.tick", 1, "VelocityProbe.tick");
+        known("VersionGate.kick", 1, "VersionGate.kick");
+        known("WallService.onHit", 1, "WallService.onHit");
+        known("WornSword.send", 1, "CheckRegistry.attach");
+    }
+
+    private static final class Known {
+        final int times;
+        final String[] askedBy;
+
+        Known(int times, String[] askedBy) {
+            this.times = times;
+            this.askedBy = askedBy;
+        }
+    }
+
+    /** {@code times} 0: any number. */
+    private static void known(String method, int times, String... askedBy) {
+        KNOWN.put(method, new Known(times, askedBy));
+    }
+
+    @Test
+    void whateverActsOnAPlayerAsksFirst() throws IOException {
+        Map<String, List<String>> calls = calls();
+        List<String> problems = new ArrayList<>();
+        Set<String> gone = new TreeSet<>(KNOWN.keySet());
+        for (Map.Entry<String, List<String>> e : calls.entrySet()) {
+            List<String> acts = e.getValue().stream().filter(c -> c.startsWith("!")).collect(Collectors.toList());
+            Known known = KNOWN.get(e.getKey());
+            if (acts.isEmpty()) {
+                continue;
+            }
+            gone.remove(e.getKey());
+            if (known == null || known.times != 0 && known.times != acts.size()) {
+                problems.add(e.getKey() + " acts " + acts.size() + " times " + acts + (known == null ? ", not listed"
+                        : ", listed with " + known.times) + ": ask WatchOnly.allows first, then list it");
+            }
+        }
+        for (String method : gone) {
+            problems.add(method + " no longer acts: take it out of the list");
+        }
+        for (Known known : KNOWN.values()) {
+            for (String by : known.askedBy) {
+                if (!by.startsWith("-") && calls.getOrDefault(by, new ArrayList<>()).stream().noneMatch(ASKS::contains)) {
+                    problems.add(by + " no longer asks whether Cryon may act");
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), () -> String.join("\n", problems));
+    }
+
+    /**
+     * {@code Class.method} to the {@code Class.method}s it calls or refers to, {@code !} in front of those that act; a lambda
+     * counts as the method around it.
+     */
+    private static Map<String, List<String>> calls() throws IOException {
+        Map<String, List<String>> calls = new TreeMap<>();
+        List<Path> files;
+        try (Stream<Path> walk = Files.walk(Paths.get("build/classes/java/main"))) {
+            files = walk.filter(p -> p.toString().endsWith(".class")).collect(Collectors.toList());
+        }
+        assertTrue(files.size() > 100, "only " + files.size() + " classes read");
+        for (Path file : files) {
+            ClassReader reader = new ClassReader(Files.readAllBytes(file));
+            String owner = simple(reader.getClassName());
+            reader.accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
+                    String method = name.startsWith("lambda$") ? name.split("\\$")[1] : name;
+                    List<String> to = calls.computeIfAbsent(owner + "." + method, k -> new ArrayList<>());
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override
+                        public void visitMethodInsn(int op, String type, String called, String d, boolean itf) {
+                            to.add(call(type, called));
+                        }
+
+                        @Override
+                        public void visitInvokeDynamicInsn(String n, String d, Handle bootstrap, Object... args) {
+                            for (Object arg : args) {
+                                if (arg instanceof Handle) {
+                                    to.add(call(((Handle) arg).getOwner(), ((Handle) arg).getName()));
+                                }
+                            }
+                        }
+                    };
+                }
+            }, ClassReader.SKIP_DEBUG);
+        }
+        return calls;
+    }
+
+    private static String call(String type, String method) {
+        boolean acts = !type.startsWith("com/rajozost/") && !type.startsWith("java") && ACTS.contains(method);
+        return (acts ? "!" : "") + simple(type) + "." + method;
+    }
+
+    /** {@code CheckMenu} from {@code com/rajozost/.../CheckMenu$1}. */
+    private static String simple(String type) {
+        String name = type.substring(type.lastIndexOf('/') + 1);
+        int inner = name.indexOf('$');
+        return inner > 0 ? name.substring(0, inner) : name;
+    }
+}

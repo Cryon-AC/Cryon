@@ -32,6 +32,10 @@ final class BanWaveCommand {
         String p = ChatTheme.PREFIX + ChatColor.WHITE;
         switch (sub) {
             case "run": {
+                if (checks.watch().on()) {
+                    sender.sendMessage(p + "Watch-only is on: Cryon bans nobody. The queue waits until /cryon watch off.");
+                    return;
+                }
                 List<BanWave.Entry> due = wave.runNow();
                 if (due.isEmpty()) {
                     sender.sendMessage(p + "The ban wave queue is empty.");

@@ -75,6 +75,7 @@ final class WallService implements Listener {
     private volatile int viaLinks = RayShapes.LINKS_NONE;
     /** Whether hits through walls are refused for a player ({@code mitigation.validate-hits}, {@link Punisher#stops}). */
     private final Predicate<Session> refusesHits;
+    private final WatchOnly watch;
     /** The owner's mitigation per check: the Phase glitch guard follows PhaseC's. */
     private final Supplier<Punishments> punishments;
     /**
@@ -85,11 +86,12 @@ final class WallService implements Listener {
 
     WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, Predicate<Session> refusesHits,
                 Supplier<SetbackRules> setbackRules, Supplier<Punishments> punishments, ParallelDrain pool,
-                FailureLog failures, PistonMoveLog pistonMoves, WorldCopies copies) {
+                FailureLog failures, PistonMoveLog pistonMoves, WorldCopies copies, WatchOnly watch) {
         this.shadow = BlocksShadow.ON ? new BlocksShadow(plugin.getLogger()) : null;
         this.copies = copies;
         this.plugin = plugin;
-        this.setbacks = new Setbacks(plugin, setbackRules);
+        this.setbacks = new Setbacks(plugin, setbackRules, watch);
+        this.watch = watch;
         this.punishments = punishments;
         this.blockChanges = new BlockChangeListener(sessions, recent, pistonCells, pistonMoves);
         this.placements = new PlacementListener(sessions, obstacles);
@@ -174,7 +176,9 @@ final class WallService implements Listener {
             }
         }
         if (verdict != HitGate.ALLOW) {
-            event.setCancelled(true);
+            if (watch.allows(WatchOnly.Act.HIT, session)) {
+                event.setCancelled(true);
+            }
             session.hitHold().countWall(verdict == HitGate.AIM);
         }
     }

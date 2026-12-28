@@ -42,6 +42,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private final TelemetryCommand telemetry = new TelemetryCommand();
     private final LastHitCommand lastHit;
     private final ProbeCommand probes = new ProbeCommand();
+    private final WatchCommand watch;
 
     Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir,
                 ReplayService replays, RecordingService recordings, MarginService marginService) {
@@ -50,6 +51,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.checks = checks;
         this.menu = menu;
         this.lastHit = new LastHitCommand(checks);
+        this.watch = new WatchCommand(checks);
         this.tabs = new StaffTabs(checks, replays, traceDir, lastHit);
         this.info = new InfoCommand(checks);
         this.banWaves = new BanWaveCommand(plugin, checks);
@@ -89,6 +91,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
 
     LastHitCommand lastHit() {
         return lastHit;
+    }
+
+    WatchCommand watch() {
+        return watch;
     }
 
     ProbeCommand probes() {
@@ -180,6 +186,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     sender.sendMessage(ChatColor.WHITE + ClaudeConfig.NAME + " applied (auto-ban is "
                             + (checks.settings().autoBan() ? "on" : "off") + ").");
                 }
+                return true;
+            case "watch":
+            case "watch-only":
+                watch.run(sender, args);
                 return true;
             case "banwave":
             case "bw":

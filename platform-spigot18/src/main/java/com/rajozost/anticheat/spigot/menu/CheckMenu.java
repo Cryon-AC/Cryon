@@ -1,12 +1,14 @@
 package com.rajozost.anticheat.spigot.menu;
 
 import static com.rajozost.anticheat.spigot.menu.MenuItems.button;
+import static com.rajozost.anticheat.spigot.menu.MenuItems.glow;
 import static com.rajozost.anticheat.spigot.menu.MenuItems.nav;
 import static com.rajozost.anticheat.spigot.menu.MenuItems.onOff;
 import static com.rajozost.anticheat.spigot.menu.MenuItems.pane;
 import static com.rajozost.anticheat.spigot.menu.MenuItems.prefix;
 import static com.rajozost.anticheat.spigot.menu.MenuItems.stat;
 import static com.rajozost.anticheat.spigot.menu.MenuItems.title;
+import static com.rajozost.anticheat.spigot.menu.MenuItems.wrap;
 
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -30,6 +32,8 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -112,6 +116,7 @@ public final class CheckMenu implements Listener {
     private static final int MAIN_DETECTIONS = 20;
     private static final int MAIN_SETTINGS = 22;
     private static final int MAIN_INFO = 24;
+    private static final int MAIN_WATCH = 31;
 
     void show(Player player, Page page) {
         String title;
@@ -212,6 +217,20 @@ public final class CheckMenu implements Listener {
         inv.setItem(MAIN_SETTINGS, button(Material.REDSTONE_COMPARATOR, 0, "Settings", "Combat, setbacks, alerts,"
                 + " punishment and strictness for all checks. Changes are saved to config.yml at once.",
                 "Click to open", stat("Auto-ban", onOff(checks.settings().autoBan()))));
+        boolean watch = checks.watch().on();
+        List<String> extra = new ArrayList<>();
+        extra.add(stat("Status", onOff(watch)));
+        String done = checks.watch().wouldHaveDone();
+        if (watch) {
+            extra.add(stat("It would have done", done.isEmpty() ? "nothing" : ""));
+            for (String line : wrap(done)) {
+                extra.add(ChatColor.AQUA + line);
+            }
+        }
+        inv.setItem(MAIN_WATCH, glow(button(Material.ENDER_PEARL, 0, "Watch only", "Cryon flags, alerts and logs, but"
+                + " does nothing to players: no setbacks, refused hits, dropped packets, probes, kicks or bans. For"
+                + " trying it on a server.", "Click to turn " + (watch ? "off" : "on"), extra.toArray(new String[0])),
+                watch));
     }
 
     // ---- clicks ---------------------------------------------------------------------------------------------------
@@ -293,6 +312,8 @@ public final class CheckMenu implements Listener {
             later(() -> show(player, new Page(Page.Kind.DETECTIONS, null)));
         } else if (slot == MAIN_SETTINGS) {
             later(() -> show(player, new Page(Page.Kind.SETTINGS, null)));
+        } else if (slot == MAIN_WATCH) {
+            checks.setWatchOnly(!checks.watch().on(), player.getName());
         }
     }
 
