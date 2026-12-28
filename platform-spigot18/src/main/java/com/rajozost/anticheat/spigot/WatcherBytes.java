@@ -14,6 +14,8 @@ final class WatcherBytes {
     static final int FLAGS = 0;
     /** The size of a slime or magma cube. */
     static final int SLIME_SIZE = 16;
+    /** An animal's or villager's age, below 0 for a baby; not 0 for a baby zombie. */
+    static final int BABY = 12;
     /** {@link #peek}: an entry before it cannot be skipped by its size (an item stack). */
     static final int DECODE = -2;
 

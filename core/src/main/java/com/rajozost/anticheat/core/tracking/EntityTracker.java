@@ -110,9 +110,17 @@ public final class EntityTracker {
         }
         TrackedPlayer mob = players.get(entityId);
         if (mob != null && MobSizes.slime(mob.mobType())) {
-            mob.onSlimeSize(size, seqBefore);
+            mob.onMobSize(size, seqBefore);
         }
         return null;
+    }
+
+    /** Whether a mob is a baby, where that has a box of its own ({@link MobSizes#grows}). */
+    public void onMobBaby(int entityId, boolean baby, long seqBefore) {
+        TrackedPlayer mob = players.get(entityId);
+        if (mob != null && MobSizes.grows(mob.mobType(), protocol)) {
+            mob.onMobSize(baby ? MobSizes.BABY : MobSizes.GROWN, seqBefore);
+        }
     }
 
     /** A player from a modern server's spawn packet, whose position is in blocks. */

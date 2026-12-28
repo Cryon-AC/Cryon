@@ -86,7 +86,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         overtaken.onAnswer(player, sequence, nanos);
         long floor = player.latency().floorNanos(nanos);
         line.onFloor(player, floor);
-        blinks.onProof(nanos - rttNanos);
+        blinks.onProof(nanos, nanos - rttNanos);
         blinks.onAnswer(player, nanos, rttNanos);
         inbound.onFrame(nanos);
         line.onAnswer(nanos, rttNanos);
@@ -102,8 +102,9 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
 
     @Override
     public void onKeepAliveAck(PlayerContext player, long rttNanos, long nanos) {
-        blinks.onProof(nanos - rttNanos);
+        blinks.onProof(nanos, nanos - rttNanos);
         overtaken.onKeepAlive(player, nanos);
+        blinks.onKeepAlive(player);
     }
 
     @Override
@@ -112,7 +113,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         line.onFloor(player, floor);
         stalls.onTick(player, nanos, floor);
         blinks.onTick(player, nanos, floor);
-        overtaken.onTick(nanos);
+        overtaken.onTick();
         unread.onTick(player, nanos, floor);
         if (line.lastFlying >= 0 && line.judged()) {
             long gap = nanos - line.lastFlying;
@@ -150,7 +151,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
     @Override
     public void onSocketSample(PlayerContext player, long nanos) {
         unread.onSample(player, nanos);
-        blinks.onSample(player);
+        blinks.judgeMachine(player);
     }
 
     /**

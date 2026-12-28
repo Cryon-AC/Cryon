@@ -527,6 +527,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverMobBaby(long nanos, int entityId, boolean baby) {
+        first.serverMobBaby(nanos, entityId, baby);
+        second.serverMobBaby(nanos, entityId, baby);
+    }
+
+    @Override
     public void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
         first.serverDecoy(nanos, action, decoyId, realId, value);
         second.serverDecoy(nanos, action, decoyId, realId, value);

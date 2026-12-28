@@ -148,6 +148,59 @@ final class MojangMobs {
         return new float[]{0.6F, 1.8F}; // Entity's own
     }
 
+    /**
+     * What a baby's size is multiplied by: {@code baby ? 0.5F : 1.0F}, up to 1.13 in the animal's and the zombie's own
+     * class, from 1.14 in the class of all living entities.
+     */
+    boolean halvesBabies() {
+        ClassNode animal = saving("ForcedAge");
+        for (ClassNode c = animal; c != null; c = classes.get(c.superName)) {
+            for (MethodNode m : c.methods) {
+                for (AbstractInsnNode i : m.instructions) {
+                    AbstractInsnNode jump = before(i);
+                    if (jump != null && jump.getOpcode() == Opcodes.IFEQ && Float.valueOf(0.5F).equals(constant(i))
+                            && i.getNext().getOpcode() == Opcodes.GOTO && (m.desc.equals("(Z)V") || m.desc.equals("()F"))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 26.1+: the width and height a class gives its babies, or null if it keeps half of a grown one's. */
+    float[] babySize(String simpleName) {
+        for (ClassNode c : classes.values()) {
+            if (!c.name.startsWith("net/minecraft/world/entity/") || !c.name.endsWith("/" + simpleName)) {
+                continue;
+            }
+            for (MethodNode m : c.methods) {
+                float[] size = null;
+                for (AbstractInsnNode i : m.instructions) {
+                    if (i.getOpcode() == Opcodes.INVOKESTATIC && ((MethodInsnNode) i).name.equals("scalable")) {
+                        size = floats(i);
+                    } else if (i.getOpcode() == Opcodes.PUTSTATIC && ((FieldInsnNode) i).name.equals("BABY_DIMENSIONS")) {
+                        return size;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private ClassNode saving(String tag) {
+        for (ClassNode c : classes.values()) {
+            for (MethodNode m : c.methods) {
+                for (AbstractInsnNode i : m.instructions) {
+                    if (i instanceof LdcInsnNode && tag.equals(((LdcInsnNode) i).cst)) {
+                        return c;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException("nothing saves " + tag);
+    }
+
     /** The slime is the mob that saves its size and whether it was on the ground. */
     private float readSlimeFactor() {
         for (ClassNode c : classes.values()) {

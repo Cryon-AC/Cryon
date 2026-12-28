@@ -55,6 +55,8 @@ public final class VanillaCombatSimulation {
         public int mobType = -1;
         /** The size of the target when it is a slime ({@code mobType} 55). */
         public int slimeSize = 0;
+        /** The target is a baby zombie, cow or villager ({@code mobType} 54, 92 or 120). */
+        public boolean baby;
         /** Probability per tick of a right click (block-hit) when the mouse-over ray hits within {@link #interactReach}. */
         public double rightClickChance = 0.0;
         /** Reach of right clicks: 3.0 for a vanilla client, larger for an aura AutoBlock range. */
@@ -491,6 +493,9 @@ public final class VanillaCombatSimulation {
                 if (cfg.slimeSize > 0) {
                     s.serverSlimeSize(n, TARGET_ID, cfg.slimeSize);
                 }
+                if (cfg.baby) {
+                    s.serverMobBaby(n, TARGET_ID, true);
+                }
             } else {
                 s.serverSpawnPlayer(n, TARGET_ID, sx, sy, sz);
             }
@@ -772,11 +777,25 @@ public final class VanillaCombatSimulation {
         }
     }
 
+    /** The client halves a baby's box; not a zombie's up to 1.8, and from 26.1 a zombie and a villager have their own. */
+    private boolean halved() {
+        return cfg.baby && !(cfg.mobType == 54 && cfg.protocol <= 47) && !ownBabyBox();
+    }
+
+    private boolean ownBabyBox() {
+        return cfg.baby && cfg.protocol >= 775 && cfg.mobType != 92;
+    }
+
     private double clientMobHalfWidth() {
-        return (double) (clientMobWidth() / 2.0F);
+        return (double) ((ownBabyBox() ? 0.49F : halved() ? clientMobWidth() * 0.5F : clientMobWidth()) / 2.0F);
     }
 
     private double clientMobHeight() {
+        return ownBabyBox() ? cfg.protocol == 775 ? 0.99F : 0.98F
+                : halved() ? clientGrownHeight() * 0.5 : clientGrownHeight();
+    }
+
+    private double clientGrownHeight() {
         boolean legacy = cfg.protocol == 4 || cfg.protocol == 5;
         boolean modern = cfg.protocol > 47;
         switch (cfg.mobType) {

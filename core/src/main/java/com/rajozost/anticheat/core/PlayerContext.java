@@ -1005,6 +1005,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverMobBaby(long nanos, int entityId, boolean baby) {
+        mobs().onMobBaby(entityId, baby, latency.sentSequence());
+    }
+
+    @Override
     public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
                                   int speedY, int speedZ) {
         world.spawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ,

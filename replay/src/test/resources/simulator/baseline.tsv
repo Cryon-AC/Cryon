@@ -65,7 +65,7 @@ knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayB=59 KnockbackDelayE=9
 noslow-bow-switch-legit.actrace	legit	-
 hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB=33 KnockbackDisplaceC=29
 hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB=36 KnockbackDisplaceC=36
-hitflick-vape-angle90-blink.actrace	cheat	BlinkD=5 FakeLagD=43 KnockbackDisplaceB=50 KnockbackDisplaceC=16
+hitflick-vape-angle90-blink.actrace	cheat	BlinkD=2 FakeLagD=43 KnockbackDisplaceB=50 KnockbackDisplaceC=16
 hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB=28 KnockbackDisplaceC=25
 knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayB=15 KnockbackDelayC=19
 knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayB=27 KnockbackDelayC=1
@@ -97,7 +97,7 @@ blink-slinky-in-0.5s.actrace	pending	-
 blink-slinky-in-2.0s.actrace	cheat	-
 blink-slinky-both-2.95s.actrace	cheat	BlinkF=6
 blink-slinky-out-1.95s.actrace	cheat	BlinkF=12
-blink-slinky-out-0.5s.actrace	cheat	BlinkD=24 BlinkF=26
+blink-slinky-out-0.5s.actrace	cheat	BlinkD=24 BlinkF=2
 blink-slinky-out-0.25s-disable-attack.actrace	cheat	BlinkD=4
 blink-slinky-both-0.5s.actrace	cheat	BlinkD=6
 autoclicker-drip-009.actrace	cheat	AutoClickerD=60 AutoClickerE=63 AutoClickerI=36
@@ -224,9 +224,9 @@ sim-backtrack-50-long	cheat	BacktrackI=1 PingSpoofC=2
 sim-backtrack-onhit-50-long	cheat	BacktrackA=159 BacktrackI=1
 sim-fakelag-random-60-long	cheat	FakeLagE=2
 sim-backtrack-on-hit-300	cheat	BacktrackA=31 BacktrackB=7 BacktrackE=79 BacktrackH=48 PingSpoofD=58
-sim-fakelag-300	cheat	BlinkD=184 BlinkH=199 FakeLagA=194
-sim-blink-600	cheat	BlinkD=22 BlinkF=25 BlinkH=3
-sim-blink-600-every-8s	cheat	BlinkD=6 BlinkF=11 BlinkH=3
+sim-fakelag-300	cheat	BlinkD=184 BlinkH=16 FakeLagA=194
+sim-blink-600	cheat	BlinkD=22 BlinkF=3 BlinkH=3
+sim-blink-600-every-8s	cheat	BlinkD=6 BlinkF=5 BlinkH=3
 sim-blink-1000	cheat	BlinkF=27 BlinkH=1
 sim-blink-2000	cheat	BlinkE=28 BlinkH=1
 sim-blink-vape-300	cheat	BlinkB=28
@@ -242,8 +242,8 @@ sim-bypass-smart-backtrack-always	cheat	BacktrackA=199 BacktrackB=2 BacktrackE=7
 sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=8 BacktrackE=2 BacktrackF=3 BacktrackH=24
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=3 BacktrackH=26
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=2 BacktrackH=23
-sim-bypass-random-fakelag	cheat	BlinkH=11 FakeLagA=11 FakeLagD=8
-sim-bypass-lagrange-hold	cheat	FakeLagA=2 FakeLagD=19
+sim-bypass-random-fakelag	cheat	BlinkH=17 FakeLagA=11 FakeLagD=8
+sim-bypass-lagrange-hold	cheat	BlinkH=24 FakeLagA=2 FakeLagD=19
 sim-bypass-lagrange-sleep	cheat	FakeLagD=9
 sim-bypass-lagrange-sleep-150ms	cheat	FakeLagD=7
 sim-bypass-lagrange-aura	cheat	FakeLagD=47
@@ -267,7 +267,7 @@ sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=391 TimerB=622
 sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=732 TimerB=512
 sim-bypass-timer-pulse-mild	cheat	TimerA=58 TimerB=15
 sim-bypass-tickbase-charge	cheat	TimerA=4
-sim-bypass-tickbase-past	cheat	FakeLagD=3 TickBaseA=51
+sim-bypass-tickbase-past	cheat	BlinkB=55 FakeLagD=3 TickBaseA=51
 sim-bypass-tickbase-future	cheat	TimerA=163
 sim-bypass-tickbase-past-1	cheat	FakeLagD=1
 sim-bypass-tickbase-future-1	cheat	FakeLagD=4
@@ -303,6 +303,8 @@ sim-legit-slime-1-150ms	legit	-
 sim-legit-slime-2-150ms	legit	-
 sim-legit-slime-4-150ms	legit	-
 sim-reach-3.4-slime	cheat	ReachA=124 ReachB=92
+sim-legit-baby-cow-150ms	legit	-
+sim-reach-3.4-baby-cow	cheat	HitboxB=9 MisplaceB=1 ReachA=13 ReachB=1
 sim-bypass-reach-3.1	cheat	HitboxB=21 ReachA=10 ReachB=2
 sim-legit-blockhit-40ms	legit	-
 sim-legit-blockhit-300ms	legit	-
@@ -547,7 +549,7 @@ sim-scaffold-airplace-expand	cheat	ScaffoldB=144 ScaffoldF=2084 ScaffoldI=136
 sim-fastplace-delay-3	cheat	FastPlaceC=1978
 sim-hitselect-first-hit	cheat	HitSelectB=9
 sim-hitselect-first-hit-150ms	cheat	HitSelectB=9
-sim-blink-block	cheat	BadPacketsI=2 BlinkD=48 BlinkF=65 BlockHitA=22
+sim-blink-block	cheat	BadPacketsI=2 BlinkD=48 BlinkF=17 BlockHitA=22
 sim-aura-three-targets-200ms	cheat	KillAuraM=280
 sim-legit-crit-blockhit-50ms	legit	-
 sim-legit-crit-blockhit-200ms	legit	-

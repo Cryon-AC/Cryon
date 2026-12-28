@@ -245,6 +245,58 @@ class MobCombatTest {
         assertEquals(2.08 / 2, slimeReach(774, false), 1e-6);
     }
 
+    /** How far a mob of {@code type} reaches from its position once it was a baby or grown and {@code then} not. */
+    private double babyReach(int protocol, int type, boolean baby, boolean then, boolean moves) {
+        ctx.clientVersion(0, protocol);
+        ctx.serverSpawnMob(10, 7, type, 110, 64 * 32, 0);
+        ctx.serverMobBaby(10, 7, baby);
+        ctx.serverEntityRelativeMove(10, 7, 0, 0, 0, true);
+        long t = 11;
+        for (int i = 0; i < 6; i++) {
+            sync(t++);
+            ctx.clientFlying(t++, true, 0, 64, 0, true, -90F, 0F, true);
+        }
+        if (then != baby) {
+            ctx.serverMobBaby(t++, 7, then);
+        }
+        if (moves) {
+            ctx.serverEntityRelativeMove(t++, 7, 0, 0, 0, true);
+        }
+        for (int i = 0; i < 6; i++) {
+            sync(t++);
+            ctx.clientFlying(t++, true, 0, 64, 0, true, -90F, 0F, true);
+        }
+        return ctx.mobs().get(7).halfWidth();
+    }
+
+    @Test
+    void babyHasTheBoxOfTheClientsRelease() {
+        for (int protocol : new int[]{5, 47, 340, 754, 774, 775, 778}) {
+            assertEquals(0.9 / 4, babyReach(protocol, 92, true, true, false), 1e-6, "cow on " + protocol);
+            double zombie = protocol <= 47 ? 0.6 / 2 : protocol < 775 ? 0.6 / 4 : 0.49 / 2;
+            assertEquals(zombie, babyReach(protocol, 54, true, true, false), 1e-6, "zombie on " + protocol);
+        }
+        assertEquals(0.99, height(775, 54), 1e-6);
+        assertEquals(0.98, height(778, 54), 1e-6);
+        assertEquals(1.95 / 2, height(774, 54), 1e-6);
+    }
+
+    private double height(int protocol, int type) {
+        babyReach(protocol, type, true, true, false);
+        return ctx.mobs().get(7).height();
+    }
+
+    /** Up to 1.16.5 a baby that grows up keeps the box's lowest corner until its next update; newer are around it. */
+    @Test
+    void babyGrowsFromItsCornerOnOldClientsOnly() {
+        for (int protocol : new int[]{47, 340, 754}) {
+            assertEquals(0.9 - 0.225, babyReach(protocol, 92, true, false, false), 1e-6, "still on " + protocol);
+            assertEquals(0.45, babyReach(protocol, 92, true, false, true), 1e-6, "moved on " + protocol);
+        }
+        assertEquals(0.45, babyReach(774, 92, true, false, false), 1e-6);
+        assertEquals(0.45, babyReach(5, 92, true, false, false), 1e-6); // a 1.7 client moves the cow instead
+    }
+
     @Test
     void untrackedTypeIsUnknown() {
         attack(55, 5.0, 0F); // A slime of unknown size (older traces).

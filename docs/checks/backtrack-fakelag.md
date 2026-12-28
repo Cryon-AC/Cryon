@@ -695,27 +695,35 @@ through its queue so the player is not kicked.
 **Why that is impossible for a vanilla client.** The server writes keep-alives and transactions in one TCP stream, so
 the client reads a transaction written before a keep-alive first. It answers the keep-alive at once on its network
 thread, the transaction in its next frame, before that frame's ticks. Upstream, its packets arrive in the order it
-wrote them, whatever the network does. So between the keep-alive answer and the transaction answer, the only flying
-packets that can arrive are the rest of the frame that was running when the transaction came in: at most 9 (a 1.8.9
-frame catches up at most 10 ticks), written back to back. A lost uplink segment holds the keep-alive answer with
-everything else; a frozen game answers the transaction before its catch-up ticks; an inbound hold delays the
-keep-alive as much as the transaction.
+wrote them, whatever the network does. A frame, and each tick in it, may take as long as it likes, but the next one
+starts by answering all that waits. So when a keep-alive has overtaken a transaction, no frame can answer an older
+transaction, run a tick and leave this one out. A lost uplink segment holds the keep-alive answer with everything else;
+a frozen game answers the transaction before its catch-up ticks; an inbound hold delays the keep-alive as much as the
+transaction.
 
-**Fails when** a keep-alive is answered while an own transaction the server wrote before it is unanswered, and before
-that answer at least 3 (+ `margin`) flying packets arrive, and either more than 10 or spread over 150 ms or more.
-Pure ordering, no floor or timing baseline, so it works at any ping. A failure adds `1 + min(1, ticks / 20)`
-(threshold 2.5), so the second confirms. State: four longs and an int; O(1) per packet, no allocation. Included in
-`cancel-lagged-hits`. New: alerts and hit cancelling like FakeLagA/B, no ban (`ban-vl: 0`) until it has run live.
+**Fails when** a keep-alive is answered while an own transaction the server wrote before it is unanswered, and before that
+answer at least 2 (+ `margin`) frames come that answered an older transaction and then ran a tick. One proves nothing: the
+game may have been reading its queue as both packets came in. A 1.7.10 client reads at most 1,000 packets in a tick, so
+there it takes 3. While nothing but keep-alive answers comes, the newest keep-alive counts. Pure ordering, no floor or
+timing baseline, so it works at any ping and behind any proxy. A failure adds `1 + min(1, ticks / 20)` (threshold 2.5), so
+the second confirms. State: two longs, two ints and a flag; O(1) per packet, no allocation. Included in
+`cancel-lagged-hits`. Alerts and hit cancelling like FakeLagA, no ban (`ban-vl: 0`) until it has run live.
+
+**Slow computers (2026-12-28).** Until then 3 ticks spread over 150 ms, or more than 10, failed. But a frame catches up
+to 10 ticks, and on a computer that needs 50 ms for each they take half a second. `OvertakenAnswerTest` and 53 hours of
+simulated fights of legit players (ticks of 30 to 130 ms, freezes, loss, Wi-Fi, full uplinks): 31,682 failures before, 0
+now, also on 1.7.10, 1.12 and 1.20.4. The blinks in that test, which let keep-alives through, are now confirmed at every
+ping and frame rate tried (20 to 150 ms, 15 and 60 fps), and so are held transaction answers.
 
 | Trace | FakeLagC | First confirmed | Before |
 |---|---|---|---|
-| Vape FakeLag Dynamic 300 | 32 / 31 | 3.6 s | BacktrackA 33 s, FakeLagA 100 s |
-| Vape Blink Outgoing | 5 / 4 | 12.8 s | BlinkB 12.8 s |
+| Vape FakeLag Dynamic 300 | 33 / 32 | 3.6 s | BacktrackA 33 s, FakeLagA 100 s |
+| Vape Blink Outgoing | 7 / 6 | 12.8 s | BlinkB 12.8 s |
 | Vape Blink Bi-Directional | 9 / 8 | 11.6 s | BlinkB 11.6 s |
 | every other trace (155 distinct: corpus + project traces, legit incl. high ping 200-340 ms, Clumsy lag and drop, bad wifi; all other cheats) | 0 | | |
 
 Measured on all traces: in every legit trace at most 1 flying packet ever arrives between a keep-alive answer and the
-answer to a transaction written before it (the theory allows 9). Drip, Slinky and Vape Backtrack hold keep-alives
+answer to a transaction written before it. Drip, Slinky and Vape Backtrack hold keep-alives
 with everything else, so FakeLagC does not see them.
 
 Offline the traces only have the server's keep-alives (every 2 s). Live, the plugin also writes its own keep-alive at
@@ -918,22 +926,27 @@ packet has come, proves that the client wrote no tick in that time: a tick writt
 arrived before it. So the stall is not the network. It is a frozen game, a dead player, a chunk the client has not
 loaded, a slow timer, or a blink.
 
-**Judged at the burst.** When the ticks come back, BlinkB fails if
+**Judged at the burst** (since 2026-12-28 by the order of the packets). A game answers everything it has received at the
+start of a frame, before that frame's ticks. A freeze in the middle of a tick gives that tick, then all the answers, then the
+ticks it owes. So when the ticks come back after 150 ms or more, BlinkB fails if one of these holds:
 
-1. the stall lasted 150 ms or more and the proving answer was sent 1 s or more into it (since 2026-11-09),
-2. the burst brought at least 80% of the ticks the stall lasted (a game frozen for over 0.55 s catches up at most 10
-   ticks, a dead player or one in an unloaded chunk none; the Vape freeze in `backtrack-vape-latency100` brought 1 of
-   109), and
-3. the game handled the server's packets between those ticks on time: 90% of the answers to transactions sent during
-   the stall sit where the tick before them would have arrived one round trip after the transaction was sent (window
-   -100 ms to floor + 100 ms), including at least 2 to transactions sent before the proving answer. Those reached the
-   client before the proof did (TCP order downstream). A game that only hitched answers them in its first frame,
-   before its catch-up ticks, so a hitch followed by a lost packet cannot pass.
+1. **Answers held with the ticks (Vape).** Once the burst has brought an answer, a tick comes while the client still owes one
+   to a transaction sent before the proving answer (`BlinkStall.owed`). The client had that transaction in the silence
+   (TCP order downstream), so its game would have answered it before any of the burst's ticks.
+2. **Only the ticks held (LiquidBounce, Rise).** The answers pass, so nothing is owed. But a frame that answers 100 ms or
+   more after the last tick has a tick due and runs it. If the client then also answers a transaction sent after that
+   answer had arrived, in a later frame, with still no tick in between, the tick was held back (`RunningGame`). The burst
+   must bring 80% of the ticks: a dead player or one in an unloaded chunk writes none. A 1.9+ client that skips idle ticks
+   may have stood still and then frozen, so its burst must bring more ticks than were due since that frame.
+3. **More ticks than a game can catch up**, "Proof of an oversized movement release" below.
 
 A second path (two transaction answers from different frames during the stall, for a Blink that lets transactions
 through) was removed on 2026-10-29 after the owner saw BlinkB flag legit players walking around. It assumed that only the
 game thread answers transactions. A client that answers them off the game thread (not vanilla; possibly Lunar or
-Badlion) looks exactly like it while it hitches loading chunks. No cheat trace was caught by that path.
+Badlion) looks exactly like it while it hitches loading chunks. No cheat trace was caught by that path. It also failed
+vanilla: a frame that answers with no tick due yet, a freeze, and the next frame's answers are two frames without a tick
+between them. The second proof above asks for a frame with a tick due, and for a client whose answers to keep-alives have
+overtaken its answers to transactions 3 times: one that answers both on its network thread keeps their order.
 
 A blink is therefore flagged in the tick its held packets arrive. It cannot be flagged earlier: while Vape holds
 everything but keep-alives, the server sees the same as with a frozen game (keep-alives answered, nothing else), and a
@@ -999,17 +1012,24 @@ a full tick of margin.
 Known false-positive risks: none measured. In theory: a client whose game keeps running but skips ticks and then
 replays all of them at once (no vanilla 1.8.9 behaviour); a proxy that does not keep the order of one connection.
 
-### BlinkB: a frozen frame that answers before its ticks (2026-12-26)
+### BlinkB and BlinkH: the order of the packets (2026-12-28)
 
-A legit player who tabbed out failed BlinkB once: a 246 ms freeze, 9 transactions answered, then the ticks, with 3 more
-answers among them. A frame answers what waited and then runs its ticks. A keep-alive that arrives in between is
-answered at once by the network thread (the proof), and the transactions next to it wait for the next frame, which comes
-right after the first: they sit between the burst's ticks, on time, like held ones.
+Until then both asked for answers "on time" between the burst's ticks. A game that froze in the middle of a tick puts them
+there too, and a blink of four ticks at 70 ms ping had too few. Simulator, failures (confirmed):
 
-What tells them apart is the first 9: a client that holds its packets holds those too. So the interleaved proof is void
-when the game answered, before the burst, a transaction sent a tick (50 ms) or more into the silence. A hold starts
-before the next tick is due, so it never lets such an answer pass. The bound on the ticks of a release (below) is
-unchanged.
+| | Before | After |
+|---|---:|---:|
+| 3,000 random honest players who also freeze in the middle of ticks, 10 minutes each: BlinkB | 289 (8 players) | 0 |
+| BlinkF | 128 (11 players) | 2 (0) |
+| BlinkH | 39 (0) | 1 (0) |
+| Blink 200 ms at 70 ms ping, keep-alives pass (12 sessions of 2 minutes): BlinkB | 0 | 336 (312) |
+| Blink 250 / 300 ms at 150 ms ping, keep-alives pass: BlinkB | 0 / 0 | 336 / 336 |
+| Blink 200-600 ms that holds only the ticks, 20 and 70 ms ping: every lag rule | 0 | 273-336 |
+| The same, 300-600 ms at 150 ms ping | 0 | 336 |
+| Blink 250 ms at 70 ms / 300 ms at 150 ms ping, everything held: BlinkH | 13 (0) / 0 | 336 / 336 |
+
+No honest recording fails any of them (573 recordings, 16,264 silences of 150 ms or more; in 2,572 of them the game went on
+answering, and none ended in a burst). Tests: `BlinkOrderTest`.
 
 ### BlinkB: proof of an oversized movement release (outgoing audit)
 
@@ -1035,7 +1055,10 @@ gives it away is the same as for BlinkC: it restarts right after each flush and 
 **Fails when** a stall of 200 ms up to 1 s, whose burst brought at least 90% of the ticks it lasted, lasted the same
 within 8 ms as at least 5 other such stalls in the same back-to-back chain (at most 3 s of play between one stall and
 the next, all within 30 s; from 500 ms no chain, within 60 s), while the floor is at most 80 ms. Each further matching stall fails again. Weight and
-buffer as BlinkA (a 0.5 s blink adds 1.25, so the second failure confirms). Own ring of 16 stalls, so short stalls never
+buffer as BlinkA (a 0.5 s blink adds 1.25, so the second failure confirms). Since 2026-12-28 a stall no longer than the floor
++ 240 ms needs 8 equal ones: one lost packet lasts that long, and a line that loses 4-5 % of them on a steady round trip
+repeats it (600 honest sessions of 10 minutes that lose 4.5 %: 13 confirmed, now 0). Blinks of 250 ms are still caught, three
+blinks later. `hitflick-vape-angle90-blink` (blinks of 200 ms) is now confirmed by FakeLagD alone. Own ring of 16 stalls, so short stalls never
 bridge or crowd out BlinkC's chain; no allocation.
 
 Why short stalls of one length are not the network: a lost uplink segment on a low-ping connection that keeps ticking
@@ -1102,8 +1125,12 @@ server, the same 210-280 ms every time at a floor of 20-80 ms. There a stall mus
 
 Every Blink in the corpus keeps its flags (HitFlick 5, Slinky 24 / 6 / 4).
 
-Known false-positive risks: none measured. In theory a low-ping uplink that loses a segment every second and always
-recovers in the same time to 8 ms (a link whose retransmissions all end on the minimum timeout with no jitter). Live
+**One stall, one failure (2026-12-28).** A stall that fails BlinkD is not judged by BlinkB, E, F and H as well: before, a
+blink of 0.8 s every 2.8 s gave 73 failures for 41 stalls, and both counted in full. A rule that is switched off leaves
+its stalls to the others.
+
+Known false-positive risks: a low-ping uplink that loses 4-5 % of its packets at a steady round trip. Of 3,000 random
+simulated honest players of 10 minutes 10 failed BlinkD, and 3 of them were confirmed. Live
 violations of BlinkD on players with bad internet are wanted (`violations.log`).
 
 ## BlinkE
@@ -1160,8 +1187,9 @@ more at a floor of 80 ms or less: **0 in legit traces**. The legit ones (680-850
 (Clumsy lag, 200 ms ping).
 
 BlinkF fails a full-burst stall of **700 ms** or more at a floor of **80 ms** or less when another one began within
-**30 s** before it, of any length and whether the server's packets were handled on time or not. Judged after BlinkB
-and BlinkE (one failure per stall), before BlinkA. Weight, buffer, setback and no ban as BlinkE.
+**30 s** before it, of any length and whether the server's packets were handled on time or not. A burst that a game frozen
+in the middle of a tick brings (at most 10 ticks, one run of answers, at most 10 ticks) does not count (2026-12-28). Judged after BlinkB
+and BlinkE and after BlinkD (one failure per stall). Weight, buffer, setback and no ban as BlinkE.
 
 Why 700 ms: one lost uplink segment holds the ticks behind it until it gets through. Two losses of it (fast
 retransmit, then Windows' 300 ms timeout) stall ~0.45 s; a third (600 ms timeout) ~1.05 s. 700 ms needs the third
@@ -1199,7 +1227,7 @@ any floor a Blink of 0.5-0.7 s of changing length passed. Both follow from what 
 
 | Source | Before | Now |
 |---|---|---|
-| `blink-slinky-out-0.5s`, `sim-blink-600`, `sim-blink-600-every-8s` | BlinkF 0 / 0 / 0 (BlinkD 24 / 22 / 6) | BlinkF 26 / 25 / 11 |
+| `blink-slinky-out-0.5s`, `sim-blink-600`, `sim-blink-600-every-8s` | BlinkF 0 / 0 / 0 (BlinkD 24 / 22 / 6) | BlinkF 26 / 25 / 11; 2 / 3 / 5 from 2026-12-28, the rest is BlinkD's |
 | `sim-blink-random-150ms` (0.65-0.85 s, drawn) / `sim-blink-both-150ms` (0.95-1.25 s, line held both ways) | 0 / 0 | 25 / 27 |
 | Every legit and pending trace among the 353 of the simulator (corpus, archive, synthetic) | 0 | 0 |
 | Simulated legit lines, 90-400 ms, 0.2-10 % loss both ways, with and without uplink bursts, 784 hours | 0 | 0 |
@@ -1336,26 +1364,28 @@ Backtrack of 100-200 ms and holds of 200 ms on hits (`KernelLagSimulationTest`).
 BlinkD-F then need equal lengths, 2 s or two stalls of over half a second. A blink of 250-600 ms failed nothing.
 
 **The proof.** The client's machine still acknowledges what arrives, on the same line and in the same order as the ticks. If
-it acknowledged a transaction written 150 ms+ into the silence, the line was open, and the ticks that belong before it had
-not been sent. A lost packet of the client's own also lets acknowledgements through, so the kernel must also say that no
+it acknowledged a transaction written in the silence, the line was open, and the ticks that belong before it had not been
+sent. A lost packet of the client's own also lets acknowledgements through, so the kernel must also say that no
 packet waited behind a lost one from the start of the silence to its burst (`SocketAcks.inOrder`).
 
-**Rule** (`BlinkStalls.heldByMachine`). BlinkB's conditions (the burst brings the whole silence, the answers in it are where
-a client that handled every transaction on time puts them) with this proof, and:
-- the silence went on 30 ms after the sample: what has reached the kernel may not have been read yet;
+**Rule** (`BlinkStall.owedByMachine`). BlinkB's first proof, with the kernel in the place of the keep-alive: once the burst has
+brought an answer, a tick comes while the client owes one to a transaction its machine had acknowledged, and:
+- the acknowledgement came a round trip or more before the burst: on a full uplink it may pass the client's own packets. The
+  round trip is the longest of the floor, the fastest answer in the half second before the silence, and the fastest since;
+- no answer came during the silence (then it is BlinkB's);
 - the player's own machine acknowledges (`SocketAcks.direct`, "A machine in between" in `pingspoof.md`): behind another one a
   packet lost on the player's part of the line is a silence like this, and the kernel sees nothing wait. Until 2026-12-27
   the game's round trip could be 40 ms over the kernel's, and honest bots behind a proxy failed (on a live server all 31 in
   a minute, 130 times, now 0);
 - not on 1.7: its socket keeps what comes after a lost packet, so the kernel sees nothing wait.
 
-It is judged after BlinkB, E and F, one failure per silence. It alerts and logs only; `mitigate: true` sets the player back.
+It is judged after BlinkD, B, E and F, one failure per silence. It alerts and logs only; `mitigate: true` sets the player back.
 
 **Limits.** Linux and the player's own connection.
 
 **Measured.** Requires more testing. 0 failures in the same simulated legit sessions as BacktrackH, and on a line with
-bursts, 3 % loss, 60 ms jitter, freezes and tab-out at once. Blinks of 400 ms are caught at 20, 70 and 150 ms ping, at 3 %
-loss too (`KernelLagSimulationTest`).
+bursts, 3 % loss, 60 ms jitter, freezes and tab-out at once. Blinks of 200 ms are caught at 20 ms ping, 250 ms at 70 and
+300 ms at 150 (`KernelLagSimulationTest`, `BlinkOrderTest`).
 
 ## Lag audit (2026-11-18)
 

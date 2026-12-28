@@ -43,10 +43,17 @@ final class EntitySize {
     private long movedSeq = UNMOVED;
     private static final long UNMOVED = -2L;
     private static final long MOVED = -1L;
-    /** A slime's size as last sent, and while not negative the transaction before a change of it. */
-    private int slimeSize;
-    private long slimeSeq = -1L;
-    /** The least a slime's box may reach from its position to its lowest corner, which a change of size keeps. */
+    /** The client has the update after a change of size, and the next tick puts the box around the position. */
+    private static final long MOVES = -3L;
+    /**
+     * A slime's size as last sent, else {@link MobSizes#BABY} or {@link MobSizes#GROWN}, and while not negative the
+     * transaction before a change of it.
+     */
+    private int mobSize;
+    private long mobSeq = -1L;
+    /** The least height the client may show a mob with while {@link #mobSeq} is not negative. */
+    private double leastHeight;
+    /** The least a mob's box may reach from its position to its lowest corner, which a change of size keeps. */
     private double corner = MobSizes.SPAWN_HALF_WIDTH;
     private int protocol = Protocols.V1_8;
     /** The lowest height the client may show with those, 0 before any. */
@@ -58,6 +65,7 @@ final class EntitySize {
         this.standingHeight = mobType < 0 ? Aabb.PLAYER_HEIGHT : MobSizes.height(mobType);
         this.height = standingHeight;
         this.movedHalfWidth = halfWidth;
+        this.corner = halfWidth;
     }
 
     /**
@@ -75,7 +83,7 @@ final class EntitySize {
      * gives it its size, which may keep the box's lowest corner until its first update ({@link MobSizes#slimeReach}).
      */
     void spawnSlime(int size) {
-        slimeSize = size;
+        mobSize = size;
         corner = MobSizes.slimeSpawnHalfWidth(protocol);
         double width = MobSizes.slimeWidth(size, protocol);
         movedHalfWidth = MobSizes.slimeHalfWidth(size, protocol);
@@ -85,40 +93,43 @@ final class EntitySize {
     }
 
     /**
-     * Another size, in an {@code S1C} written after transaction {@code seqBefore}. The box keeps its lowest corner
-     * again, until an update after this packet; until the client has certainly processed both, it is the largest of all.
-     * Returns how much half the width changes by.
+     * Another size of a slime, or {@link MobSizes#BABY} or {@link MobSizes#GROWN}, written after transaction {@code
+     * seqBefore}. The box keeps its lowest corner again, until an update after this packet; until the client has
+     * certainly processed both, it is the largest of all. Returns how much half the width changes by.
      */
-    double onSlimeSize(int size, long seqBefore) {
-        if (size == slimeSize) {
+    double onMobSize(int size, long seqBefore) {
+        if (size == mobSize) {
             return 0.0D;
         }
         double before = movedHalfWidth;
-        slimeSize = size;
-        slimeSeq = Math.max(seqBefore, 0L);
-        corner = Math.min(corner, movedHalfWidth);
-        double width = MobSizes.slimeWidth(size, protocol);
-        movedHalfWidth = MobSizes.slimeHalfWidth(size, protocol);
+        leastHeight = mobSeq < 0L ? standingHeight : leastHeight;
+        mobSize = size;
+        mobSeq = Math.max(seqBefore, 0L);
+        corner = Math.min(corner, before);
+        movedHalfWidth = (double) (MobSizes.width(mobType, size, protocol) / 2.0F);
         movedSeq = UNMOVED;
-        halfWidth = Math.max(halfWidth, MobSizes.slimeReach(size, corner, protocol));
-        standingHeight = width;
-        height = Math.max(height, width);
+        halfWidth = Math.max(halfWidth, MobSizes.resizedReach(mobType, size, corner, protocol));
+        standingHeight = (double) MobSizes.height(mobType, size, protocol);
+        height = Math.max(height, standingHeight);
+        leastHeight = Math.min(leastHeight, standingHeight);
         return movedHalfWidth - before;
     }
 
-    int slimeSize() {
-        return slimeSize;
+    int mobSize() {
+        return mobSize;
     }
 
     /** A mob's box is its type's in the viewer's release ({@link MobSizes}); a mob does not crouch. */
     void setVersion(int protocol) {
         boolean changed = protocol != this.protocol;
         this.protocol = protocol;
-        if (changed && slimeSize > 0) {
-            spawnSlime(slimeSize); // until its next update no box is larger
+        if (changed && mobSize > 0) {
+            spawnSlime(mobSize); // until its next update no box is larger
             movedSeq = UNMOVED;
         }
         if (mobType >= 0 && !MobSizes.slime(mobType)) {
+            mobSize = MobSizes.GROWN; // no box is larger
+            corner = MobSizes.halfWidth(mobType, protocol);
             movedHalfWidth = MobSizes.halfWidth(mobType, protocol);
             halfWidth = movedSeq == MOVED ? movedHalfWidth : MobSizes.spawnHalfWidth(mobType, protocol);
             standingHeight = MobSizes.height(mobType, protocol);
@@ -128,17 +139,24 @@ final class EntitySize {
 
     /**
      * A client tick: the client has processed everything written before transaction {@code ackedLo}. With {@code
-     * optional} it may not have run, and only a tick gives a 1.7 client's slime its size.
+     * optional} it may not have run, and only a tick gives a 1.7 client's slime and a 1.8 client's animal its size.
      */
     void tick(long ackedLo, boolean optional) {
-        if (movedSeq >= 0L && movedSeq < ackedLo && (slimeSeq < 0L || !Protocols.legacy(protocol))) {
-            movedSeq = MOVED;
-            halfWidth = movedHalfWidth;
-            corner = movedHalfWidth;
+        boolean legacy = Protocols.legacy(protocol);
+        boolean inTick = legacy || mobType >= 0 && !MobSizes.slime(mobType);
+        if (movedSeq == MOVES && !optional) {
+            moved();
+        } else if (movedSeq >= 0L && movedSeq < ackedLo && (mobSeq < 0L || !legacy)) {
+            // An animal gets its size after the tick's step towards the update: the box is in place a tick later.
+            if (mobSeq < 0L || !inTick) {
+                moved();
+            } else if (!optional) {
+                movedSeq = MOVES;
+            }
         }
-        if (slimeSeq >= 0L && slimeSeq < ackedLo && !(optional && Protocols.legacy(protocol))) {
-            slimeSeq = -1L;
-            if (Protocols.legacy(protocol)) {
+        if (mobSeq >= 0L && mobSeq < ackedLo && !(optional && inTick)) {
+            mobSeq = -1L;
+            if (legacy) {
                 halfWidth = movedHalfWidth;
             }
             height = standingHeight;
@@ -152,14 +170,20 @@ final class EntitySize {
         }
     }
 
+    private void moved() {
+        movedSeq = MOVED;
+        halfWidth = movedHalfWidth;
+        corner = movedHalfWidth;
+    }
+
     /** Whether a modern server told this player's pose or scale. */
     boolean sized() {
         return lowHeight != 0.0D;
     }
 
-    /** Whether the client may still show an earlier pose or scale. */
+    /** Whether the client may still show an earlier pose or scale, or a mob in an earlier size. */
     boolean changing() {
-        return sizeSeq >= 0L;
+        return sizeSeq >= 0L || mobSeq >= 0L;
     }
 
     void copyFrom(EntitySize from) {
@@ -178,9 +202,10 @@ final class EntitySize {
         lowHeight = from.lowHeight;
         movedHalfWidth = from.movedHalfWidth;
         movedSeq = from.movedSeq;
-        slimeSize = from.slimeSize;
-        slimeSeq = from.slimeSeq;
+        mobSize = from.mobSize;
+        mobSeq = from.mobSeq;
         corner = from.corner;
+        leastHeight = from.leastHeight;
         protocol = from.protocol;
     }
 
@@ -273,6 +298,9 @@ final class EntitySize {
         if (lowHeight != 0.0D) {
             return lowHeight; // a modern server's pose and scale
         }
+        if (mobSeq >= 0L) {
+            return leastHeight;
+        }
         if (poses) {
             return (flags & SNEAKING) != 0 || !flagsAcked ? CROUCHING_HEIGHT : standingHeight;
         }
@@ -281,6 +309,15 @@ final class EntitySize {
 
     private double pose() {
         return poses && flagsAcked && (flags & SNEAKING) != 0 ? CROUCHING_HEIGHT : standingHeight;
+    }
+
+    /** Writes the size of a slime or a baby after its spawn. */
+    void writeMobSize(ConnectionEvents out, long nanos, int entityId) {
+        if (mobSize == MobSizes.BABY) {
+            out.serverMobBaby(nanos, entityId, true);
+        } else if (mobSize != MobSizes.GROWN) {
+            out.serverSlimeSize(nanos, entityId, mobSize);
+        }
     }
 
     /** Writes what decides its box after its spawn: the flags or the pose and scale last sent. */
