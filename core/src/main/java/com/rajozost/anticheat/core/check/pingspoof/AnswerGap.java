@@ -16,10 +16,14 @@ import java.util.Arrays;
  * <p>A client whose frames are capped to a steady rate (an unfocused FPS limit while tabbed out) is locked to the
  * server's ticks: every transaction arrives at the same point of a frame and waits the same, up to one frame. It can
  * never wait longer than one server tick, though: a transaction still waiting when the next one arrives is answered in
- * the same frame as it. So without proof of a skipped frame the gap may reach the margin plus {@link #frameNanos}. The
- * proof: a keep-alive answered while a transaction written before it waits (it overtook it), then a tick that is neither
- * close to that answer nor to the flying packet before it, then the transaction's answer. That tick ran in a frame that
- * started after the transaction had arrived, and a vanilla frame answers what has arrived before its ticks.
+ * the same frame as it. So without proof of a held answer the gap may reach the margin plus {@link #frameNanos}. The
+ * proof is the order of packets: a keep-alive answered while a transaction written before it waits (it overtook it), then
+ * the answer to an older transaction, then a tick, and only then the transaction's answer. The older one was answered
+ * with this one there already, and a vanilla client answers all it has before it runs a tick. A slow computer, whose
+ * ticks take most of 50 ms each and come one by one, does the same.
+ *
+ * <p>A keep-alive answered while the game stood still counts for nothing: the line may have been fast only then, with no
+ * transaction answered to show it.
  *
  * <p>Network thread. O(1) per packet, O({@value #SECONDS}) per comparison, no allocation.
  */
@@ -30,18 +34,23 @@ final class AnswerGap {
     static final int MIN_TRANSACTIONS = 200;
     static final int MIN_KEEPALIVE_SECONDS = 5;
     /**
-     * What a frame-locked client can wait at most, on top of the margin, unless frames were proven skipped: one server
+     * What a frame-locked client can wait at most, on top of the margin, unless answers were proven held: one server
      * tick (a transaction that waits longer is answered in the same frame as the next one).
      */
     static final long FRAME_BOUND_NANOS = 50_000_000L;
-    /** A skipped frame is a tick this long after the overtaking keep-alive's answer... */
-    static final long SKIP_AFTER_NANOS = 20_000_000L;
-    /** ...and this long after the flying packet before it (not the tail of the frame running when it arrived). */
-    static final long SKIP_GAP_NANOS = 30_000_000L;
-    /** Overtakes with a skipped frame needed in the window, and their share of all overtakes. */
-    static final int MIN_SKIPS = 3;
-    static final double SKIP_SHARE = 0.1D;
-    /** A tick at most this long after an answer shows the client was ticking (one tick, plus jitter). */
+    /**
+     * The answer to an older transaction proves nothing this soon after the keep-alive's: the game may have been reading
+     * its queue as both packets came in. The network thread, which waits for that and answers the keep-alive itself, then
+     * writes the keep-alive's answer first and the older transaction's right behind it.
+     */
+    static final long SAME_WRITE_NANOS = 2_000_000L;
+    /** Overtakes with a held answer proven that are needed in the window, and their share of all overtakes. */
+    static final int MIN_PROOFS = 3;
+    static final double PROOF_SHARE = 0.1D;
+    /**
+     * A tick at most this long after an answer shows the client was ticking (one tick, plus jitter), and a keep-alive this
+     * long after the game's last packet that the game runs.
+     */
     static final long TICKING_NANOS = 100_000_000L;
     private static final long SECOND = 1_000_000_000L;
 
@@ -51,17 +60,23 @@ final class AnswerGap {
     private final int[] transactionCount = new int[SECONDS];
     private final long[] keepAliveMin = new long[SECONDS];
     private final int[] overtakes = new int[SECONDS];
-    private final int[] skips = new int[SECONDS];
-    /** The transaction a keep-alive answer overtook (-1: none), when, and whether a frame was skipped. */
+    private final int[] held = new int[SECONDS];
+    /**
+     * The transaction a keep-alive answer overtook (-1: none), when, whether an older one was answered since, and whether
+     * a tick came after that.
+     */
     private long overtaken = -1L;
     private long overtakenAt;
-    private boolean overtakenSkipped;
+    private boolean olderAnswered;
+    private boolean overtakenHeld;
     /**
-     * A client that skips idle ticks: the answer that closed an overtake without a skipped frame, until the next tick
+     * A client that skips idle ticks: the answer that closed an overtake without that proof, until the next tick
      * shows whether the client was ticking (counted) or idle (not judgeable); {@code Long.MIN_VALUE} if none.
      */
     private long closedAt = Long.MIN_VALUE;
     private long lastTick = Long.MIN_VALUE;
+    /** The last packet the game itself wrote, a tick's or an answer. */
+    private long lastGame = Long.MIN_VALUE;
     private long lastCompared = Long.MIN_VALUE;
     /** The last second scanned (the minimums may not be met yet; one scan a second at most). */
     private long lastScan = Long.MIN_VALUE;
@@ -74,7 +89,7 @@ final class AnswerGap {
     private long newestKeepAlive;
     private int transactions;
     private int windowOvertakes;
-    private int windowSkips;
+    private int windowHeld;
     private long compared;
     private long maxNanos = Long.MIN_VALUE;
 
@@ -92,13 +107,13 @@ final class AnswerGap {
             transactionCount[slot] = 0;
             keepAliveMin[slot] = Long.MAX_VALUE;
             overtakes[slot] = 0;
-            skips[slot] = 0;
+            held[slot] = 0;
         }
         return slot;
     }
 
     void onKeepAlive(LatencyTracker latency, long rttNanos, long nanos) {
-        if (rttNanos > 0) {
+        if (rttNanos > 0 && lastGame != Long.MIN_VALUE && nanos - lastGame <= TICKING_NANOS) {
             int slot = slot(nanos);
             keepAliveMin[slot] = Math.min(keepAliveMin[slot], rttNanos);
         }
@@ -106,7 +121,8 @@ final class AnswerGap {
         if (overtaken < 0 && before > 0 && !latency.hasOverflowed() && latency.ackedSequence() < before) {
             overtaken = before;
             overtakenAt = nanos;
-            overtakenSkipped = false;
+            olderAnswered = false;
+            overtakenHeld = false;
         }
     }
 
@@ -117,19 +133,19 @@ final class AnswerGap {
             }
             closedAt = Long.MIN_VALUE;
         }
-        if (overtaken >= 0 && nanos - overtakenAt > SKIP_AFTER_NANOS
-                && (lastTick == Long.MIN_VALUE || nanos - lastTick > SKIP_GAP_NANOS)) {
-            overtakenSkipped = true;
-        }
+        overtakenHeld |= overtaken >= 0 && olderAnswered;
         lastTick = nanos;
+        lastGame = nanos;
     }
 
     /** True if a comparison was due and there were enough answers: {@link #nanos} and the rest tell of it. */
     boolean onTransaction(long sequence, long rttNanos, long nanos, boolean skipsTicks) {
+        lastGame = nanos;
         if (overtaken >= 0 && sequence >= overtaken) {
             closeOvertake(nanos, skipsTicks);
             overtaken = -1L;
         }
+        olderAnswered |= overtaken >= 0 && nanos - overtakenAt > SAME_WRITE_NANOS;
         if (rttNanos <= 0) {
             return false;
         }
@@ -145,11 +161,11 @@ final class AnswerGap {
     }
 
     private void closeOvertake(long nanos, boolean skipsTicks) {
-        if (overtakenSkipped || !skipsTicks) {
+        if (overtakenHeld || !skipsTicks) {
             int slot = slot(nanos);
             overtakes[slot]++;
-            if (overtakenSkipped) {
-                skips[slot]++;
+            if (overtakenHeld) {
+                held[slot]++;
             }
         } else if (lastTick != Long.MIN_VALUE && overtakenAt - lastTick <= TICKING_NANOS) {
             // A client that skips idle ticks may have run frames without a tick before this answer: the overtake
@@ -166,7 +182,7 @@ final class AnswerGap {
         int count = 0;
         int keepAliveSeconds = 0;
         int overtaking = 0;
-        int skipped = 0;
+        int proven = 0;
         for (int i = 0; i < SECONDS; i++) {
             long at = seconds[i];
             if (at == Long.MIN_VALUE || at > second || second - at >= SECONDS) {
@@ -174,7 +190,7 @@ final class AnswerGap {
             }
             count += transactionCount[i];
             overtaking += overtakes[i];
-            skipped += skips[i];
+            proven += held[i];
             transaction = Math.min(transaction, transactionMin[i]);
             if (keepAliveMin[i] != Long.MAX_VALUE) {
                 keepAliveSeconds++;
@@ -194,7 +210,7 @@ final class AnswerGap {
         newestKeepAlive = newest;
         transactions = count;
         windowOvertakes = overtaking;
-        windowSkips = skipped;
+        windowHeld = proven;
         maxNanos = Math.max(maxNanos, nanos());
         return true;
     }
@@ -220,11 +236,11 @@ final class AnswerGap {
 
     /** What a frame-locked client may wait: a server tick, or the window's mean spacing on a slower server. */
     long frameNanos() {
-        return framesSkipped() ? 0L : Math.max(FRAME_BOUND_NANOS, SECONDS * SECOND / transactions);
+        return answersHeld() ? 0L : Math.max(FRAME_BOUND_NANOS, SECONDS * SECOND / transactions);
     }
 
-    private boolean framesSkipped() {
-        return windowSkips >= MIN_SKIPS && windowSkips >= SKIP_SHARE * windowOvertakes;
+    private boolean answersHeld() {
+        return windowHeld >= MIN_PROOFS && windowHeld >= PROOF_SHARE * windowOvertakes;
     }
 
     /** Comparisons so far. */
@@ -237,13 +253,13 @@ final class AnswerGap {
         return maxNanos;
     }
 
-    /** Keep-alive answers that overtook a transaction in the window, and those with a frame proven skipped. */
+    /** Keep-alive answers that overtook a transaction in the window, and those with the answer proven held. */
     int overtakes() {
         return windowOvertakes;
     }
 
-    int skips() {
-        return windowSkips;
+    int held() {
+        return windowHeld;
     }
 
     /** What an alert says of the last comparison. */
@@ -251,8 +267,9 @@ final class AnswerGap {
     public String toString() {
         return String.format("fastest of %d transaction answers in %d s %.0f ms, fastest keep-alive %.0f ms (+%.0f ms"
                         + " held in the client; %s)", transactions, SECONDS, fastestTransaction / 1e6,
-                fastestKeepAlive / 1e6, nanos() / 1e6, framesSkipped()
-                        ? String.format("frames skipped in %d of %d overtakes", windowSkips, windowOvertakes)
+                fastestKeepAlive / 1e6, nanos() / 1e6, answersHeld()
+                        ? String.format("held past an older answer and a tick in %d of %d overtakes", windowHeld,
+                                windowOvertakes)
                         : String.format("over a frame-locked wait of %.0f ms", frameNanos() / 1e6));
     }
 }
