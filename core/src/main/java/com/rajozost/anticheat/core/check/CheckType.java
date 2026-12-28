@@ -827,15 +827,19 @@ public enum CheckType {
             "The aim jumped away for an item use and exactly back, twice.",
             Rule.of(2.5D, 0.5D, 2.0D).noMitigation()),
     /**
-     * Over all sessions, most heals (healing potion, soup) came within 2 ticks of the damage before them (AutoPot).
+     * Over all sessions, most heals (healing potion, soup, golden apple, head) came within 2 ticks of the damage before them (AutoPot).
      *
      * <p>AutoPotC: margin = largest legit share of reflex heals (all sessions); a judged share at or under it removes
      * 0.5.
      */
     AUTOPOT_C("AutoPot", "C", "healed faster than a human reacts to damage, over many sessions",
-            "Over all sessions, most heals (potion, soup) came within 2 ticks of the hit before them (no "
-                    + "human reaction).",
+            "Over all sessions, most heals (potion, soup, golden apple) came within 2 ticks of the hit "
+                    + "before them (no human reaction).",
             Rule.of(2.5D, 0.5D, 0.6D).noMitigation()),
+    /** The look turned away for a throw and was handed back as no mouse does it (silent rotation over any ticks). */
+    AUTOPOT_D("AutoPot", "D", "looked away for a throw and back as no hand can",
+            "Turned down for its throws and back in one tick each, or back to the exact same look, again and again.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Click in the own inventory that was never opened (no C16).
      *
@@ -852,6 +856,10 @@ public enum CheckType {
     REFILL_B("Refill", "B", "clicked in the inventory faster than a human reacts to it opening",
             "Clicked in the inventory at most one tick after it opened, three times in a row.",
             Rule.of(2.5D, 1.0D, 0.0D).noMitigation()),
+    /** Shift-clicked far slots of the own inventory as soon as near ones, or sooner than a mouse gets there (Refill). */
+    REFILL_C("Refill", "C", "moved between inventory slots as no hand can",
+            "Reached far slots of its inventory as fast as the ones beside, or faster than a mouse gets there.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim).
      *
@@ -885,10 +893,10 @@ public enum CheckType {
             "The aim jumped onto the target only for the hit and exactly back (silent aura).",
             Rule.of(2.5D, 0.5D, 5.0D)),
     /**
-     * Every click next to a player hit, though the crosshair kept leaving it: clicks only on target (triggerbot).
+     * The crosshair kept leaving a player, and no click came beside it, or those that did hit: clicks only on target.
      *
-     * <p>KillAuraI judges every click next to a player (fails at most every 10): margin is the fewest times the
-     * crosshair left the player within the 50 clicks for a window without a miss to fail (legit at most 2).
+     * <p>KillAuraI judges every click next to a player: margin is the fewest times the crosshair left the player (within
+     * 50 clicks for those that hit beside it).
      */
     KILLAURA_I("KillAura", "I", "clicked only while the crosshair was on a player (triggerbot)",
             "Only clicks when the aim is on a player (triggerbot): no misses even when the target slides "
@@ -1234,7 +1242,30 @@ public enum CheckType {
     INTERACT_F("Interact", "F", "clicked or dug a block as the game never does",
             "Clicked or dug a block as the game never does: past its look, out of reach, with the off hand "
                     + "alone or with a made-up packet (modern servers).",
-            Rule.standard().noMitigation());
+            Rule.standard().noMitigation()),
+    /**
+     * Dug a block only it was shown, behind and above its player, that no eye saw (mining bots, Nuker).
+     *
+     * <p>AutoMineA: +1 per bait dug, {@code decay} per bait left alone while it dug on. A bot does not take every bait
+     * (others may lie nearer), so one left alone takes little off; the third taken is confirmed with up to two between.
+     */
+    AUTOMINE_A("AutoMine", "A", "dug a hidden bait block only it was shown",
+            "Dug a fake block that only its own client was shown, behind and above it where a player cannot see "
+                    + "it (bait), three times.",
+            Rule.of(2.5D, 0.25D, 0.0D).noMitigation()),
+    /**
+     * Looked exactly at the middle of block after block as it dug them (mining bots, Nuker).
+     *
+     * <p>AutoMineB: an exact look (0.005 degrees) weighs 2, a close one (0.1) 1, any other removes {@code decay}: three
+     * exact ones or five close ones in a row are confirmed. By hand 0 of 734 were close.
+     */
+    AUTOMINE_B("AutoMine", "B", "aimed at the exact middle of block after block",
+            "Turned to the exact middle of each new block it dug, to within a tenth of a degree, again and again.",
+            Rule.of(4.5D, 0.5D, 0.0D).noMitigation()),
+    /** Turned to a rotation it had turned to before, to the last digit, four times in a row while mining (macro). */
+    AUTOMINE_C("AutoMine", "C", "turned to exactly the same rotations again and again while mining",
+            "Ended four turns in a row on exactly the same yaw and pitch as an earlier turn while mining (macro).",
+            Rule.of(3.5D, 1.0D, 0.0D).noMitigation());
 
     private final String family;
     private final String letter;

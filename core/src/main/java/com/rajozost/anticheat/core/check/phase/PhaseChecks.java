@@ -137,7 +137,7 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
     public void drain(BlockView view, PredictionWorld world, boolean frozen, boolean guard, Marks marks) {
         int version = protocol;
         judge.beginDrain(config.get(), view, world, version);
-        glitchWorld = guard && !Protocols.newerThan18(version) ? world : null;
+        glitchWorld = guard && !Protocols.newerThan18(version) ? judge.clientWorld(world, version) : null;
         this.marks = marks;
         // The moves that wait first (they are older), then the new ones.
         int before = waiting.size();
@@ -166,6 +166,7 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
 
     /** Judges {@link #move}, and makes it the reference unless it fails. */
     private void look() {
+        judge.next(move);
         // Outside the world (or NaN): neither judged nor a reference. The next position in the world is judged
         // against the last one, so this cannot skip a wall.
         boolean inWorld = Math.abs(move.x) <= MAX_XZ && Math.abs(move.z) <= MAX_XZ && Math.abs(move.y) <= MAX_Y;
@@ -285,7 +286,7 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
      * is dropped.
      */
     public boolean glitchConfirmed(PredictionWorld world, long now) {
-        if (!glitches.confirmed(world, now)) {
+        if (!glitches.confirmed(judge.clientWorld(world, protocol), now)) {
             return false;
         }
         // The reference is where the client went: the setback's answer starts a new one.

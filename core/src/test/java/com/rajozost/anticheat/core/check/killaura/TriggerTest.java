@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -229,7 +230,7 @@ class TriggerTest {
         }
         assertTrue(checks.failures(CheckType.KILLAURA_I) > 0, raised.toString());
         assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.KILLAURA_I
-                && v.detail.contains("none while the crosshair was off")), "the second rule");
+                && v.detail.contains("no click came beside")), "the second rule");
     }
 
     @Test
@@ -245,57 +246,38 @@ class TriggerTest {
         }
         assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
     }
+
     @Test
     void handWhoseClicksMissAFewShortSlipsPasses() {
-        // The live test's scripted hand (2026-12-20): about 8 clicks a second (gaps of 2 and 3 ticks), a miss on target
-        // every 10th click, and the target slips out for 2 ticks once every 26 clicks, each time between two clicks:
-        // 4 slips and 8 ticks off per 100 clicks with no click there, where its own rate expects 3.2.
-        int n = 1200;
-        boolean[] turnedOff = new boolean[n + 3];
-        boolean[] clickAt = new boolean[n + 3];
-        int c = 2;
-        for (int k = 0; c < n; k++) {
-            int gap = k % 2 == 0 ? 2 : 3;
-            clickAt[c] = true;
-            if (gap == 3 && k % 26 == 1) {
-                // Off at the start of the next two ticks under either yaw, back for the click after.
-                turnedOff[c] = true;
-                turnedOff[c + 1] = true;
-                turnedOff[c + 2] = true;
-            }
-            c += gap;
-        }
-        int clicks = 0;
-        for (int j = 1; j < n; j++) {
-            boolean hit = clickAt[j] && !(turnedOff[j - 1] && turnedOff[j]) && ++clicks % 10 != 0;
-            tick(turnedOff[j] ? OFF : ON, clickAt[j], hit);
-        }
-        assertTrue(checks.judged(CheckType.KILLAURA_I) > 0);
-        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+        // The live test's scripted hand (2026-12-20): about 8 clicks a second, a miss on target every 10th click, and
+        // the target slips out for 2 ticks right after a hit now and then (its knockback). Every other time no click
+        // comes in those 2 ticks: this hand's gaps are 2 or 3 ticks.
+        slipsAfterHits(26, 10);
     }
 
     @Test
     void handWhoseClicksAllHitAndMissAFewShortSlipsPasses() {
-        // The live test's scripted hand again (2026-12-21, issue #191), now without misses on target: 50 hits in a row
-        // while the target slips out for 2 ticks once every 16 clicks, between two clicks: 3 slips and 6 ticks off per
-        // 50 clicks with no click there, where its own rate expects 2.4: no evidence without a hit while off.
-        int n = 1200;
-        boolean[] turnedOff = new boolean[n + 3];
-        boolean[] clickAt = new boolean[n + 3];
-        int c = 2;
-        for (int k = 0; c < n; k++) {
-            int gap = k % 2 == 0 ? 2 : 3;
-            clickAt[c] = true;
-            if (gap == 3 && k % 16 == 1) {
-                turnedOff[c] = true;
-                turnedOff[c + 1] = true;
-                turnedOff[c + 2] = true;
+        // The same hand (2026-12-21, issue #191) without misses on target.
+        slipsAfterHits(16, Integer.MAX_VALUE);
+    }
+
+    /** Ten minutes of clicks 2 or 3 ticks apart; the target slips out for 2 ticks right after every {@code slipEvery}th. */
+    private void slipsAfterHits(int slipEvery, int missEvery) {
+        Random random = new Random(11);
+        int clicks = 0;
+        int next = 2;
+        int offUntil = 0;
+        boolean wasOff = false;
+        for (int i = 1; i < 12_000; i++) {
+            boolean click = i == next;
+            if (click && ++clicks % slipEvery == 0) {
+                // Off at the start of the next two ticks under either yaw, back for the one after.
+                offUntil = i + 2;
             }
-            c += gap;
-        }
-        for (int j = 1; j < n; j++) {
-            boolean hit = clickAt[j] && !(turnedOff[j - 1] && turnedOff[j]);
-            tick(turnedOff[j] ? OFF : ON, clickAt[j], hit);
+            boolean off = i <= offUntil;
+            tick(off ? OFF : ON, click, !(wasOff && off) && clicks % missEvery != 0);
+            wasOff = off;
+            next = click ? i + 2 + random.nextInt(2) : next;
         }
         assertTrue(checks.judged(CheckType.KILLAURA_I) > 0);
         assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());

@@ -4,6 +4,9 @@ Only **confirmed** violations (buffer ≥ threshold) are punished. The code is i
 O(1), no allocation before a ban), `Setbacks.guard` (setback on the main thread) and `Punishments` (settings per
 check).
 
+With [`watch-only: true`](../CONFIG.md#watch-only) nothing here happens to a player; `/cryon watch` counts what would have.
+Whatever acts on a player asks `WatchOnly.allows` right before it does, and `WatchOnlyGuardTest` fails on code that does not.
+
 ## Per check or rule (`checks.<check>` or `checks.<check>.rules.<rule>`)
 
 Counted per rule; how a check's value and a rule's own combine: [CONFIG.md](../CONFIG.md#checks). `{check}` in the ban

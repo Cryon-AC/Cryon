@@ -59,6 +59,10 @@ public final class LagProxy implements Closeable {
             return this;
         }
 
+        public boolean uploads() {
+            return uploadMs > 0.0D;
+        }
+
         public Profile(String name, int oneWayMs, int jitterMs, double lossPercent) {
             this.name = name;
             this.oneWayMs = oneWayMs;

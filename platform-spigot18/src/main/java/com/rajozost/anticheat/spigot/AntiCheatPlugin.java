@@ -45,12 +45,14 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private TraceCommand traces;
     private CheckMenu menu;
     private ReplayService replays;
+    private PlaybackService watching;
     private RecordingService recordings;
     private TcpQueueProbe tcpProbe;
     private StatusPingProbe statusProbe;
     private PacketListenerCommon statusListener;
     private VelocityProbe velocityProbe;
     private LastHitService lastHits;
+    private MineBaitService mineBaits;
     private MarginService margins;
     private TelemetryService telemetry;
     /** The engine for this server, and why there is none: then nothing is loaded and nothing starts. */
@@ -193,7 +195,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         recordings.settingsChanged();
         checks.alts().start(sessions);
         // Each client's own version, also behind a proxy with ViaVersion on it; before the first session.
-        VersionGate versionGate = new VersionGate(this, sessions);
+        VersionGate versionGate = new VersionGate(this, sessions, checks.watch());
         ClientVersions versions = new ClientVersions(this, checks, versionGate);
         sessions.onCreate(versions::onCreate);
         // 1.21.2+ keys, before this server's ViaVersion cancels them (none behind a proxy-side ViaVersion).
@@ -207,7 +209,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 .registerListener(new HitHoldBridge(sessions, checks), PacketListenerPriority.MONITOR);
         outbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new OutboundBridge(sessions,
-                                new EspShield(sessions, () -> checks.settings().shield(), getLogger()),
+                                new EspShield(sessions, () -> checks.settings().shieldInUse(), getLogger()),
                                 pistonMoves, mainTick.failures()),
                         PacketListenerPriority.MONITOR);
 
@@ -218,7 +220,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         walls = new WallService(this, sessions, checks.registry().obstacles(),
                 s -> checks.settings().validateHits() && checks.punisher().stops(s),
                 checks.settings()::setbackRules,
-                checks.rules()::punishments, mainTick.pool(), mainTick.failures(), pistonMoves, copies);
+                checks.rules()::punishments, mainTick.pool(), mainTick.failures(), pistonMoves, copies,
+                checks.watch());
         walls.viaLinks(viaLinks(via));
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
@@ -227,6 +230,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         velocityProbe.start();
         lastHits = new LastHitService(this, sessions, checks);
         lastHits.start();
+        mineBaits = new MineBaitService(this, sessions, checks);
+        mineBaits.start();
         tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();
         versions.logSetup();
@@ -250,9 +255,13 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getDataFolder().mkdirs();
         margins = new MarginService(this, sessions, checks, new File(getDataFolder(), "margins.properties"));
         margins.start();
-        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, recordings, margins);
+        watching = new PlaybackService(this, sessions, replays);
+        watching.start(mainTick);
+        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, watching, recordings,
+                margins);
+        getServer().getPluginManager().registerEvents(diagnostics.watch(), this);
         diagnostics.net().setTcpProbe(tcpProbe);
-        diagnostics.probes().setDecoys(fishBaits, velocityProbe, lastHits);
+        diagnostics.probes().setDecoys(fishBaits, velocityProbe, lastHits, mineBaits);
         diagnostics.lastHit().setService(lastHits);
         diagnostics.net().setStatusProbe(statusProbe);
         // Telemetry (A3) counts every session from the first join; the uploader (A2) sends finished files to GitHub.
@@ -295,7 +304,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 to.append(" (without ").append(rulesOff).append(')');
             }
         }
-        getLogger().info("Checks active: " + active + ". Off: " + (off.length() == 0 ? "none" : off.toString()) + ". "
+        getLogger().info((checks.watch().on() ? "WATCH-ONLY, nothing below acts on players. " : "") + "Checks active: " + active + ". Off: " + (off.length() == 0 ? "none" : off.toString()) + ". "
                 + "Auto-ban: " + checks.settings().autoBan() + ", cancel hits: " + checks.settings().cancelHits() + ", setback: "
                 + checks.settings().setback() + ", timer drop: " + checks.settings().timerDrop() + ", velocity probe: "
                 + checks.settings().velocityProbe() + ", auto-replay: " + checks.settings().replayEnabled()
@@ -498,8 +507,15 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (mainTick != null) {
             mainTick.stop();
         }
+        if (watching != null) {
+            // First of what players see: it puts staff back where they were.
+            watching.stop();
+        }
         if (lastHits != null) {
             lastHits.stop();
+        }
+        if (mineBaits != null) {
+            mineBaits.stop();
         }
         if (walls != null) {
             walls.stop();

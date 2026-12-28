@@ -5,7 +5,8 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import java.util.Random;
 
 /**
- * A 1.8.9 player who empties chests with shift-clicks, by hand or with a stealer. The mouse moves in continuous time and
+ * A 1.8.9 player who empties chests with shift-clicks, or fills the hotbar with potions from the own inventory
+ * ({@link Config#refill}), by hand or with a module. The mouse moves in continuous time and
  * by Fitts' law ({@link Config#bitsPerSecond}, the click included); the client reads its clicks at the next tick, a frame
  * that hangs reads them all at once and makes up for its ticks after it.
  */
@@ -41,6 +42,10 @@ public final class LootSimulation {
         public Order order = Order.NEAREST;
         public int chests = 100;
         public int chestSlots = 27;
+        /** The potions of the own inventory instead of a chest: 3 to 8 at a time, until none are left. */
+        public boolean refill = false;
+        /** Share of the inventory's slots that hold a potion; of the others, half hold something else. */
+        public double potions = 1.0;
         public int minItems = 5;
         public int maxItems = 14;
         /** Throughput of the hand, and how much each way differs from it (one standard deviation, as a share). */
@@ -68,6 +73,7 @@ public final class LootSimulation {
     }
 
     private static final long MS = 1_000_000L;
+    private static final int POTION = 373;
     private static final int[] ITEMS = {1, 4, 265, 264, 322, 262, 364, 373, 276, 310};
 
     private final Config cfg;
@@ -89,6 +95,8 @@ public final class LootSimulation {
     private boolean walking;
     private double walked;
     private int idle;
+    /** Free slots in the hotbar that a refill fills. */
+    private int room = Integer.MAX_VALUE;
 
     public LootSimulation(Config cfg, ConnectionEvents out) {
         this.cfg = cfg;
@@ -110,6 +118,9 @@ public final class LootSimulation {
 
     private double chest(double start) {
         ticksUntil(start);
+        if (cfg.refill) {
+            return refill(start);
+        }
         out.clientBlockPlace(at(start), 2);
         window = window % 100 + 1;
         long opened = at(start + 1);
@@ -131,6 +142,23 @@ public final class LootSimulation {
         ticksUntil(now + 200);
         out.clientCloseWindow(at(now + 200), window);
         return now + 200;
+    }
+
+    private double refill(double start) {
+        out.clientStatus(at(runs(tickEnd)), ConnectionEvents.STATUS_OPEN_INVENTORY);
+        room = 3 + r.nextInt(6);
+        if (next() < 0) {
+            for (int i = 0; i < stacks.length; i++) {
+                stacks[i] = r.nextDouble() < cfg.potions ? POTION : r.nextBoolean() ? ITEMS[r.nextInt(7)] : -1;
+            }
+        }
+        x = 4;
+        y = -1;
+        double now = start + 250 + r.nextInt(300);
+        now = cfg.style == Style.SPAM || cfg.style == Style.DRAG ? sweep(now) : pick(now);
+        ticksUntil(now + 100);
+        out.clientCloseWindow(at(now + 100), 0);
+        return now + 100;
     }
 
     private void fill() {
@@ -179,7 +207,7 @@ public final class LootSimulation {
         int best = -1;
         double least = Double.MAX_VALUE;
         for (int s = 0; s < stacks.length; s++) {
-            if (stacks[s] < 0) {
+            if (stacks[s] < 0 || room == 0 || cfg.refill && stacks[s] != POTION) {
                 continue;
             }
             double cost;
@@ -215,6 +243,9 @@ public final class LootSimulation {
                     last = last < -1 ? -last - 2 : last;
                 }
                 now += ms;
+                if (room == 0) {
+                    return now;
+                }
                 if (cfg.order != Order.SNAKE) {
                     double flight = ms / 2;
                     for (double t = 0; t < flight; t += step) {
@@ -246,11 +277,15 @@ public final class LootSimulation {
         ticksUntil(now);
         long nanos = at(runs(tickEnd));
         out.clientClickAction(nanos, action++);
+        boolean moves = room > 0 && stacks[slot] >= 0;
         if (cfg.stacks) {
-            out.clientClickedItem(nanos, stacks[slot]);
+            out.clientClickedItem(nanos, moves ? stacks[slot] : -1);
         }
-        out.clientWindowClick(nanos, window, slot, 0, 1);
-        stacks[slot] = -1;
+        out.clientWindowClick(nanos, cfg.refill ? 0 : window, cfg.refill ? 9 + slot : slot, 0, 1);
+        if (moves) {
+            stacks[slot] = -1;
+            room--;
+        }
     }
 
     /** Runs every tick that comes before {@code now}. */

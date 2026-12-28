@@ -251,6 +251,10 @@ public interface PlayerEvents {
         /** See {@link ConnectionEvents#digTarget}; follows the START or FINISH it describes. */
         default void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
         }
+
+        /** {@link ConnectionEvents#serverBlockBait}; {@code latency().sentSequence()} is the transaction before it. */
+        default void onBlockBait(PlayerContext player, int action, int x, int y, int z, long nanos) {
+        }
     }
 
     /**

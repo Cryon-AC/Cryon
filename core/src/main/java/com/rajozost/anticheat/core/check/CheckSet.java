@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -38,6 +39,7 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
+import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -176,6 +178,8 @@ public final class CheckSet {
         host.add(new AutoFishChecks(config, sink));
         // Distinct blocks dug per tick; O(1) per dig packet.
         host.add(new NukerChecks(config, sink));
+        // Baits, aim and turns of a mining player; O(1) per tick, 21 angles per newly dug block.
+        host.add(new AutoMineChecks(config, sink));
         // One crosshair pick per tick, arm swing with every dig; O(1) per packet.
         host.add(new PacketOrderChecks(config, sink));
         // Block/unblock order (C08 while blocking, C07 + C08 in one tick); O(1) per packet.
@@ -184,6 +188,7 @@ public final class CheckSet {
         host.add(new ChestStealerChecks(config, sink));
         host.add(new AutoPotChecks(config, sink));
         host.add(new RefillChecks(config, sink));
+        host.add(new RefillPaceChecks(config, sink));
         // FastBow: a bow release from a yaw the camera never had; O(1) per tick.
         host.add(new FastBowChecks(config, sink));
         // HorseJump: the riding jump power replayed from the C0C jump keys; O(1) per packet.
@@ -307,6 +312,8 @@ public final class CheckSet {
         // The release's pick (BlockPick, pick border); InteractA drained by WallService.
         host.add(new InteractChecks(config, sink, host.occluders()));
         host.add(new NukerChecks(config, sink));
+        // Baits, aim and turns of a mining player; O(1) per tick, 21 angles per newly dug block.
+        host.add(new AutoMineChecks(config, sink));
         host.add(new BadPacketsChecks(config, sink));
         host.add(new PacketOrderChecks(config, sink));
     }
@@ -322,6 +329,7 @@ public final class CheckSet {
             // 1.21.2+ clients (RefillA, Via on this server) take the C16's place.
             host.add(new ModernRefillChecks(config, sink));
         }
+        host.add(new RefillPaceChecks(config, sink));
         host.add(new FastBowChecks(config, sink));
         // Reactions to a bite and the death screen's delay by time (idle and dead 1.9+ clients send no flying
         // packets), the riding jump by the keys ViaVersion repeats.

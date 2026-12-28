@@ -49,6 +49,13 @@ public final class TestServer implements Closeable {
     public static final String VIA_URL =
             "https://github.com/ViaVersion/ViaVersion/releases/download/5.13.1/ViaVersion-5.13.1.jar";
     public static final String VIA_SHA256 = "93ec06d08a0c7d7e8bc869125d24ce43f155057c3ab74d41d0f6e06095944676";
+    /** ViaBackwards and ViaRewind (GitHub releases): 1.7 clients on the same server. */
+    public static final String BACKWARDS_URL =
+            "https://github.com/ViaVersion/ViaBackwards/releases/download/5.13.1/ViaBackwards-5.13.1.jar";
+    public static final String BACKWARDS_SHA256 = "8dcec34eb9bb6bdd7cc474f0fe876f459538066694601372145108d041bf7739";
+    public static final String REWIND_URL =
+            "https://github.com/ViaVersion/ViaRewind/releases/download/4.2.1/ViaRewind-4.2.1.jar";
+    public static final String REWIND_SHA256 = "6a3e948325025d521c881fc1be55aca4069ad58e1e8eca00aea90f0c2d4f74a6";
     public final Path dir;
     public final int port;
     private final Path java;
@@ -192,14 +199,27 @@ public final class TestServer implements Closeable {
 
     /** Also installs ViaVersion (downloaded into {@code cache}), for 1.9+ clients. The server must run on Java 17+. */
     public TestServer via(Path cache) throws IOException {
-        this.via = download(VIA_URL, VIA_SHA256, cache.resolve("ViaVersion-5.13.1.jar"));
+        via.add(download(VIA_URL, VIA_SHA256, cache.resolve("ViaVersion-5.13.1.jar")));
+        return this;
+    }
+
+    /** Lets commands summon mobs: the 1.8 server refuses those of a kind that server.properties switches off. */
+    public void mobs() {
+        mobs = true;
+    }
+
+    /** After {@link #via}: also installs ViaBackwards and ViaRewind, for 1.7 clients. */
+    public TestServer rewind(Path cache) throws IOException {
+        via.add(download(BACKWARDS_URL, BACKWARDS_SHA256, cache.resolve("ViaBackwards-5.13.1.jar")));
+        via.add(download(REWIND_URL, REWIND_SHA256, cache.resolve("ViaRewind-4.2.1.jar")));
         return this;
     }
 
     private String oldConfig;
     private String address = "127.0.0.1";
     private List<String> launcher = new ArrayList<>();
-    private Path via;
+    private final List<Path> via = new ArrayList<>();
+    private boolean mobs;
 
     /** Also loads the LiveHelper plugin (a spawn plugin and slow join handlers, as on a real server). */
     public TestServer helper(Path jar) {
@@ -231,8 +251,8 @@ public final class TestServer implements Closeable {
         if (helper != null) {
             Files.copy(helper, plugins.resolve(helper.getFileName()));
         }
-        if (via != null) {
-            Files.copy(via, plugins.resolve(via.getFileName()));
+        for (Path jar : via) {
+            Files.copy(jar, plugins.resolve(jar.getFileName()));
         }
         write("eula.txt", "eula=true\n");
         write("server.properties", String.join("\n",
@@ -242,8 +262,8 @@ public final class TestServer implements Closeable {
                 "level-type=FLAT",
                 "generate-structures=false",
                 "spawn-protection=0",
-                "spawn-monsters=false",
-                "spawn-animals=false",
+                "spawn-monsters=" + mobs,
+                "spawn-animals=" + mobs,
                 "spawn-npcs=false",
                 "difficulty=0",
                 "gamemode=0",
@@ -256,7 +276,7 @@ public final class TestServer implements Closeable {
                 "allow-flight=true",
                 "motd=Cryon live test",
                 // The 1.8 server's Netty 4.0 epoll transport cannot read buffers on Java 17+ (ViaVersion needs it).
-                "use-native-transport=" + (via == null), ""));
+                "use-native-transport=" + via.isEmpty(), ""));
         write("bukkit.yml", "settings:\n  allow-end: false\n  connection-throttle: -1\n"
                 + "ticks-per:\n  autosave: 0\n");
         write("plugins/bStats/config.yml", "enabled: false\n");
@@ -297,7 +317,7 @@ public final class TestServer implements Closeable {
         reader.setDaemon(true);
         reader.start();
         waitFor(Pattern.compile("Done \\(.*\\)! For help"), 180);
-        if (via != null) {
+        if (!via.isEmpty()) {
             // ViaVersion reads the server's version in the first tick after that; until then it refuses newer clients.
             waitFor(Pattern.compile("ViaVersion detected server version"), 60);
         }

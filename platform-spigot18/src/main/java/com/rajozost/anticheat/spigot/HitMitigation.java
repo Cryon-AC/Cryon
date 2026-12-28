@@ -23,12 +23,15 @@ final class HitMitigation {
     private final RuleSettings rules;
     private final ServerSettings settings;
     private final Punisher punisher;
+    private final WatchOnly watch;
 
-    HitMitigation(JavaPlugin plugin, RuleSettings rules, ServerSettings settings, Punisher punisher) {
+    HitMitigation(JavaPlugin plugin, RuleSettings rules, ServerSettings settings, Punisher punisher,
+                  WatchOnly watch) {
         this.plugin = plugin;
         this.rules = rules;
         this.settings = settings;
         this.punisher = punisher;
+        this.watch = watch;
     }
 
     /**
@@ -36,6 +39,7 @@ final class HitMitigation {
      * point of its target was beyond reach when it arrived, or because the client held it back (BlinkB's proof), or
      * because a client with a confirmed Backtrack/FakeLag is holding packets right now ({@link LagChecks#laggedHit}),
      * or because a combat check confirmed cheating in the last {@code mitigation.cancel-hits-ms} ({@link Punisher}).
+     * The caller asks {@link WatchOnly} before it drops the attack.
      */
     boolean shouldCancelAttack(Session session, long now) {
         if (settings.cpsCap() && overCpsCap(session, now)) {
@@ -45,7 +49,9 @@ final class HitMitigation {
             return false;
         }
         if (settings.cancelHits() && session.penalties.hitsCancelled(now)) {
-            session.penalties.countMitigatedAttack();
+            if (!watch.on()) {
+                session.penalties.countMitigatedAttack();
+            }
             return true;
         }
         LagChecks lag = session.check(LagChecks.class);
@@ -93,6 +99,9 @@ final class HitMitigation {
         if (clicker.clicksLastSecond(context, Math.max(context.clicks().clicksThisTick(),
                 context.clicks().attacksThisTick())) <= limit) {
             return false;
+        }
+        if (watch.on()) {
+            return true; // counted there; the player is told nothing
         }
         session.penalties.countCpsCappedAttack();
         if (session.penalties.cpsMessageDue(now, CPS_MESSAGE_NANOS)) {

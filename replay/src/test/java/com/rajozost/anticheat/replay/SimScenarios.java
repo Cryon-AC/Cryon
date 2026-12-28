@@ -17,6 +17,7 @@ import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.LootSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.SimSocket;
+import com.rajozost.anticheat.core.sim.ThrowSimulation;
 import com.rajozost.anticheat.core.sim.TotemSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -1094,6 +1095,17 @@ final class SimScenarios {
                 Activity.IDLE, Module.DISABLER_SPECTATE, c -> c.durationMs = 60_000));
         s.add(automation("sim-disabler-keepalive-fake", "cheat", "PingSpoofB", "Disabler: a made-up keep-alive answer every second", 353,
                 Activity.IDLE, Module.DISABLER_KEEPALIVE_FAKE, c -> c.durationMs = 60_000));
+        s.add(refill("sim-legit-refill-fast", "legit", "-", "refills the hotbar 150 times with a fast hand (10 bits a"
+                + " second), row by row", 750, c -> c.bitsPerSecond = 10));
+        s.add(refill("sim-refill-slow", "cheat", "RefillC", "Refill that opens the inventory, starts like a hand and takes a"
+                + " potion every 150-200 ms, in order", 751, c -> c.style = LootSimulation.Style.STEALER));
+        s.add(throwing("sim-legit-pots-flick", "legit", "-", "200 splash potions, the mouse down and up in 80 ms each", 752,
+                c -> {
+                    c.downMs = 80;
+                    c.upMs = 80;
+                }));
+        s.add(throwing("sim-autopot-held", "cheat", "AutoPotD", "AutoPot whose silent look down lasts three ticks", 753,
+                c -> c.moduleTicks = 3));
         s.add(automation("sim-refill-fixed-action", "cheat", "BadPacketsS", "Refill whose clicks all carry action number 1", 354,
                 Activity.REFILL, Module.REFILL_FIXED_ACTION, c -> { }));
         s.add(automation("sim-aura-in-inventory", "cheat", "BadPacketsH", "KillAura that hits with the inventory open", 355,
@@ -1677,6 +1689,13 @@ final class SimScenarios {
             p.assistPitch = true;
             new KillAuraSimulation(p, 380 + offset).run(sink);
         }));
+        s.add(new Scenario("sim-triggerbot-hand" + suffix, "cheat", "KillAuraI", "-", "a fitted hand aims, its clicks go out"
+                + " only on a player and one in ten misses on purpose, 10 minutes of recorded fights", AURA_SCOPE, sink -> {
+            KillAuraSimulation.Profile p = fighter(3, FightTracks.session(3, 12_000));
+            p.aura(KillAuraSimulation.Aura.TRIGGER);
+            p.triggerMissShare = 0.1D;
+            new KillAuraSimulation(p, 381 + offset).run(sink);
+        }));
         for (int i = 0; i < HumanClicks.CORPUS.length; i++) {
             HumanClicks.Skill clicks = HumanClicks.CORPUS[i];
             double[] line = HUMAN_LINES[i % HUMAN_LINES.length];
@@ -1713,15 +1732,12 @@ final class SimScenarios {
 
     /**
      * What the fitted players get here and not in their own traces ({@code docs/HUMAN-MODEL.md}, "In the simulator"):
-     * the opponents stand still, so a hand that matches a player's fights rarely misses (KillAuraI: no clicks off the
-     * target, unconfirmed) and corrects with less of the target's motion in AimM's fit (single windows at 0.18-0.21,
-     * unconfirmed). In the recorded fights ({@code sim-legit-fight-*}) a hand fails one window or turn of a check about
+     * the opponents stand still, so a hand that matches a player's fights corrects with less of the target's motion in
+     * AimM's fit (single windows at 0.18-0.21, unconfirmed). In the recorded fights ({@code sim-legit-fight-*}) a hand fails one window or turn of a check about
      * every half hour, never twice in a row, so none is confirmed.
      */
     private static String humanKnown(String name) {
         switch (name) {
-            case "sim-legit-human-drop4-alfa":
-                return "KillAuraI";
             case "sim-legit-fight-velocity-LEGITCPS034":
                 return "AimM";
             case "sim-legit-human-lag75-delta002-02":
@@ -1798,6 +1814,31 @@ final class SimScenarios {
             c.chests = 60;
             tweak.accept(c);
             new LootSimulation(c, sink).run();
+        });
+    }
+
+    private static Scenario refill(String name, String label, String expected, String notes, long seed,
+                                   Consumer<LootSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, new String[]{"Refill"}, sink -> {
+            LootSimulation.Config c = new LootSimulation.Config();
+            c.seed = seed;
+            c.refill = true;
+            c.potions = 0.6;
+            c.order = LootSimulation.Order.ROWS;
+            c.chests = 150;
+            tweak.accept(c);
+            new LootSimulation(c, sink).run();
+        });
+    }
+
+    private static Scenario throwing(String name, String label, String expected, String notes, long seed,
+                                     Consumer<ThrowSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, new String[]{"AutoPot"}, sink -> {
+            ThrowSimulation.Config c = new ThrowSimulation.Config();
+            c.seed = seed;
+            c.throwsDone = 200;
+            tweak.accept(c);
+            new ThrowSimulation(c, sink).run();
         });
     }
 

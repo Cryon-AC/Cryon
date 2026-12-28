@@ -20,18 +20,17 @@ import java.util.function.Consumer;
  * KillAuraI (triggerbot): a player who only clicks when the crosshair is on somebody. See
  * {@code docs/checks/killaura.md}.
  * <ul>
- *   <li>The last {@link #WINDOW} left clicks made next to a player all hit, although the crosshair left every player at
- *   least {@code margin} times in that span. Either some of them hit while it was off (an aura), or none came then
- *   although the window's own click rate puts {@value #MIN_EXPECTED_OFF_CLICKS} there (a triggerbot).</li>
- *   <li>For a bot that injects misses: none of the last {@link #LONG_WINDOW} clicks came while the crosshair was off,
- *   under the same conditions. A hand whose target slips out clicks into the air off it now and then; fake misses are
- *   swings still on target.</li>
+ *   <li>The last {@link #WINDOW} left clicks made next to a player all hit, some of them while the crosshair was off
+ *   every player, which it left at least {@code margin} times in that span (an aura).</li>
+ *   <li>The crosshair kept slipping off while the player was clicking, and not one click came beside the target
+ *   ({@link QuietSlips}: a triggerbot, also one that misses on purpose: its misses are swings still on target).</li>
  * </ul>
  *
  * <p>A miss is exact: the client sends an attack with its swing only when its own mouse-over is a player, and a click
  * on a block is a miss too. The crosshair's state is the mouse-over at the start of a tick, where that tick's clicks
  * look: from the eye at the end of the tick before, against every candidate box then, with this tick's pitch and either
- * yaw, from every eye height the pose allows. All of them count for "on", so off is off for every client.
+ * yaw, from every eye height the pose allows and as far as the client may have moved without saying so. All of them
+ * count for "on", so off is off for every client.
  *
  * <p>A time off the crosshair counts only while the player was clicking ({@link #settle}): who stops, looks around and
  * starts again on the target paused. Not judged: a span that may hold ticks without a flying packet, whose clicks may
@@ -40,14 +39,10 @@ import java.util.function.Consumer;
 final class TriggerCheck implements Consumer<TrackedPlayer> {
 
     static final int WINDOW = 50;
-    static final int LONG_WINDOW = 100;
-    /** Longest span of the windows in ticks (20 and 40 s); older clicks belong to another fight. */
+    /** Longest span of the window in ticks (20 s); older clicks belong to another fight. */
     static final int MAX_SPAN_TICKS = 400;
-    static final int LONG_MAX_SPAN_TICKS = 800;
     /** Fewest ticks in the window with a player next to the eye but not under the crosshair. */
     static final int MIN_OFF_TICKS = 5;
-    /** With none of this many expected there, a hand clicking at that rate (Poisson) does so once in 3,000 windows. */
-    static final double MIN_EXPECTED_OFF_CLICKS = 8.0D;
     /** Clicks between two failures. */
     static final int FAIL_EVERY = 10;
     static final double NEAR = 3.0D;
@@ -73,7 +68,8 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
 
     private final Totals total = new Totals();
     /** The totals just before each of the last clicks next to a player. */
-    private final Totals[] before = new Totals[LONG_WINDOW];
+    private final Totals[] before = new Totals[WINDOW];
+    private final QuietSlips quiet = new QuietSlips();
     private long clicks;
     private long nextFail;
     private long lastClick = Long.MIN_VALUE / 2;
@@ -109,7 +105,8 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private boolean modern;
     private double border = Aabb.COLLISION_BORDER;
     private int formula = LookVector.FORMULA_LEGACY;
-    private double skipped;
+    /** How far the client may be from where it said it is: it leaves out a small move, and may skip a tick. */
+    private double unsaid;
     private double sneakEye;
     private boolean swimEye;
     private boolean itemPick;
@@ -123,35 +120,57 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         for (int i = 0; i < MAX_BOXES; i++) {
             boxes[i] = new Aabb();
         }
-        for (int i = 0; i < LONG_WINDOW; i++) {
+        for (int i = 0; i < WINDOW; i++) {
             before[i] = new Totals();
         }
     }
 
     /**
      * {@code oneTick}: the span was one tick; {@code blockClick}: it had a C07 START, the attack key on a block;
-     * {@code mobHits}: its attacks on anything but a player.
+     * {@code rightClick}: it had a C08; {@code mobHits}: its attacks on anything but a player.
      */
-    void onTick(AimTick t, boolean oneTick, boolean blockClick, int mobHits) {
+    void onTick(AimTick t, boolean oneTick, boolean blockClick, boolean rightClick, int mobHits) {
         total.tick++;
         version(t.player);
         if (!t.usable || !oneTick || eyeScale != eyeScale) {
             prevKnown = false;
             prevOn = false;
             span = NONE;
+            quiet.unknown();
             return;
         }
         if (prevKnown) {
             boolean on = prevNear && (boxOverflow || on(scan.yaw, t.pitch, false) || on(t.yaw, t.pitch, false)
                     || itemPick && on(scan.yaw, t.pitch, true));
             track(total.tick - 1, on);
+            follow(t, on);
             if (prevNear) {
                 clicks(t.player, blockClick, !on, mobHits);
+            }
+            if (rightClick) {
+                quiet.onRightClick();
             }
         }
         scan(t);
         prevKnown = true;
         prevNear = nearest <= near;
+    }
+
+    /** Tells {@link QuietSlips} where the crosshair is: on a player, just beside one or elsewhere. */
+    private void follow(AimTick t, boolean on) {
+        if (!prevNear) {
+            quiet.unknown();
+            return;
+        }
+        quiet.onTick(total.tick, on, t.player.hand().heldSlot());
+        if (quiet.open()) {
+            for (int i = 0; i < boxCount; i++) {
+                boxes[i].expand(QuietSlips.BESIDE);
+            }
+            if (!on(scan.yaw, t.pitch, false) && !on(t.yaw, t.pitch, false)) {
+                quiet.drop();
+            }
+        }
     }
 
     /** A click that hit a mob says nothing about players: it is left out, and so is the span off them it came in. */
@@ -160,6 +179,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         int c = Math.max(0, made.clicksThisTick() - mobHits);
         if (mobHits > 0) {
             span = NONE;
+            quiet.drop();
         }
         if (c > 0 || blockClick) {
             settle();
@@ -216,7 +236,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     }
 
     private void click(PlayerContext player, boolean miss, boolean off) {
-        Totals now = before[(int) (clicks % LONG_WINDOW)];
+        Totals now = before[(int) (clicks % WINDOW)];
         now.tick = total.tick;
         now.exits = total.exits;
         now.offTicks = total.offTicks;
@@ -225,66 +245,43 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         total.misses += miss ? 1L : 0L;
         total.offClicks += off ? 1L : 0L;
         clicks++;
+        quiet.onClick(total.tick, !miss, off);
         if (clicks < WINDOW) {
             return;
         }
-        Totals since = before[(int) ((clicks - WINDOW) % LONG_WINDOW)];
-        if (total.tick - since.tick > MAX_SPAN_TICKS) {
-            return;
-        }
         check.judged++;
-        String detail = allHit(since);
-        if (detail == null && clicks >= LONG_WINDOW) {
-            detail = noneOff(before[(int) (clicks % LONG_WINDOW)]);
-        }
-        if (detail == null) {
+        Totals since = before[(int) (clicks % WINDOW)];
+        if (quiet.fails(check.settings().margin)) {
+            check.fail(player, 1.0D, quiet.toString());
+        } else if (allHit(since)) {
+            if (clicks >= nextFail) {
+                nextFail = clicks + FAIL_EVERY;
+                check.fail(player, 1.0D, hits(since));
+            }
+        } else if (quiet.calm()) {
             check.pass();
-        } else if (clicks >= nextFail) {
-            nextFail = clicks + FAIL_EVERY;
-            check.fail(player, 1.0D, detail);
         }
     }
 
-    /** First rule, on the clicks since {@code s}: the alert, or null. */
-    private String allHit(Totals s) {
+    /** First rule, on the clicks since {@code s}. */
+    private boolean allHit(Totals s) {
+        return total.misses == s.misses && total.offClicks != s.offClicks && leftOften(s)
+                && total.tick - s.tick <= MAX_SPAN_TICKS;
+    }
+
+    private String hits(Totals s) {
         long offHits = total.offClicks - s.offClicks;
-        if (total.misses != s.misses || !leftOften(s)
-                || offHits == 0L && expected(s, WINDOW) < MIN_EXPECTED_OFF_CLICKS) {
-            return null;
-        }
         return String.format("%d clicks next to a player in %.1f s all hit, while the crosshair left it %d times"
-                + " (%d ticks off, %s)", WINDOW, ticksSince(s) / 20.0D, total.exits - s.exits,
-                total.offTicks - s.offTicks, offHits > 0 ? offHits + " hit" + (offHits == 1 ? "" : "s") + " while off"
-                : String.format("%.1f clicks expected there, none came", expected(s, WINDOW)));
-    }
-
-    /** Second rule, on the clicks since {@code s}: the alert, or null. */
-    private String noneOff(Totals s) {
-        if (ticksSince(s) > LONG_MAX_SPAN_TICKS || total.offClicks != s.offClicks || !leftOften(s)
-                || expected(s, LONG_WINDOW) < MIN_EXPECTED_OFF_CLICKS) {
-            return null;
-        }
-        return String.format("%d clicks next to a player in %.1f s, none while the crosshair was off it,"
-                + " though it left %d times (%d ticks off, %.1f clicks expected there; %d misses on target)",
-                LONG_WINDOW, ticksSince(s) / 20.0D, total.exits - s.exits, total.offTicks - s.offTicks,
-                expected(s, LONG_WINDOW), total.misses - s.misses);
+                + " (%d ticks off, %d hit%s while off)", WINDOW, Math.max(1L, total.tick - s.tick) / 20.0D,
+                total.exits - s.exits, total.offTicks - s.offTicks, offHits, offHits == 1L ? "" : "s");
     }
 
     private boolean leftOften(Totals s) {
         return total.exits - s.exits >= check.settings().margin && total.offTicks - s.offTicks >= MIN_OFF_TICKS;
     }
 
-    private long ticksSince(Totals s) {
-        return Math.max(1L, total.tick - s.tick);
-    }
-
-    /** Clicks the window's own rate would have put into its ticks off. */
-    private double expected(Totals s, int window) {
-        return (double) (total.offTicks - s.offTicks) * window / ticksSince(s);
-    }
-
     /**
-     * The release's pick ({@link Protocols}): border, look formula, eye heights, and the move a skipped tick hides.
+     * The release's pick ({@link Protocols}): border, look formula, eye heights, and the move the client leaves out.
      * O(1), read every tick, as a proxy may name the version late.
      */
     private void version(PlayerContext player) {
@@ -295,14 +292,14 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         sneakEye = Protocols.sneakEyeHeight(protocol);
         swimEye = Protocols.swims(protocol);
         near = player.gameMode().possibly(GameModeTracker.CREATIVE) ? AttackResult.CREATIVE_REACH : NEAR;
-        skipped = player.skipsTicks() ? Protocols.movementThreshold(protocol) : 0.0D;
+        unsaid = player.skipsTicks() || !player.self().positionExact() ? Protocols.movementThreshold(protocol) : 0.0D;
         itemPick = Protocols.picksWithItemRange(protocol);
         ModernSelf self = player.modernSelf();
         if (self != null) {
             // Its own items have no attack range (ViaVersion gives 1.8's one).
             itemPick = false;
             near = self.entityRange(-1L);
-            eyeScale = self.eyeScale(player.latency().sentSequence());
+            eyeScale = self.eyeScale(player.self().sneaking(), player.latency());
         }
     }
 
@@ -368,14 +365,14 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             }
             boolean full = boxCount == MAX_BOXES;
             Aabb box = target.branchBox(b, full ? grown : boxes[boxCount])
-                    .expand(border + skipped + target.branchRadius(b));
+                    .expand(border + unsaid + target.branchRadius(b));
             for (int e = 0; e < eyeCount; e++) {
                 nearest = Math.min(nearest, Intersections.pointDistance(scan.x, eyes[e], scan.z, box));
             }
             if (full) {
                 boxOverflow = true;
             } else {
-                boxExact[boxCount++] = skipped == 0.0D && target.branchRadius(b) == 0.0D;
+                boxExact[boxCount++] = unsaid == 0.0D && target.branchRadius(b) == 0.0D;
             }
         }
     }

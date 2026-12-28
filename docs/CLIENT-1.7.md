@@ -87,11 +87,12 @@ every mob; 1.8 only on the server): `OwnMotion`, `docs/checks/reach-hitbox.md` "
 | Face 255 on `ABORT`/release digs; use-in-air at y 255 | ViaRewind rewrites them to the 1.8 values (face 0, y -1): BadPacketsT passes |
 | Digs the block ViaRewind shows (an iron trapdoor as a wooden one) | FastBreak times the 1.7 block (`LegacyBlocks.map`) |
 | Swing before attack, `syncCurrentPlayItem` before attack/dig/use/release, transaction answers to `S32` accepted=false only | Same as 1.8.9 |
+| `updateController` sends a changed slot (`C09`) and then handles the queued packets, so the tick's transaction answers come after it (`bje.e`: `k()`, then `ej.a()`) | BadPacketsK does not take a `C09` as the first action of the tick (`ActionOrder`); what follows it is judged |
 | `handlePlayerPosLook` answers an `S08` with the packet's own yaw/pitch (not `% 360`) and its `onGround`; ViaRewind writes `y + 1.62F` and the client's last `onGround`, so the answer's y is `y + 1.62F - 1.62F` and may be on ground | `TeleportQueue` matches that answer exactly (`legacyAnswerY`); BadPacketsM |
 
 ## Known gaps
 
-- No legit 1.7 trace yet: the rules are from the client's code and 11 synthetic 1.7 patterns (`sim17-*` in
-  `SimScenarios`). Needed: 1.7.10 legit traces (PvP, stairs and slabs, sneaking, water, ladders).
+- No legit 1.7 trace of a person yet: the rules are from the client's code, 11 synthetic 1.7 patterns (`sim17-*` in
+  `SimScenarios`) and the live test's 1.7.10 bots (`docs/LIVE-TEST.md`, scenario `versions`). Needed: 1.7.10 legit traces (PvP, stairs and slabs, sneaking, water, ladders).
 - Block hit boxes for aiming at blocks (Scaffold, Interact) are 1.8's (1.7 differs for a few rare blocks: ascending
   activator rails, buttons on floors and ceilings shown as levers, wall banners shown as signs).

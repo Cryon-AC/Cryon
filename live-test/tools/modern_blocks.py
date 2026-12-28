@@ -43,6 +43,15 @@ def legacy(name, props):
         return (61, FACING4.get(props.get("facing", "north"), 2))
     if name == "ladder":
         return (65, FACING4.get(props.get("facing", "north"), 2))
+    if name == "white_carpet":
+        return (171, 0)
+    if name in ("smooth_stone_slab", "oak_slab"):
+        half = props["type"]
+        slab, double = (44, 43) if name == "smooth_stone_slab" else (126, 125)
+        return (double, 0) if half == "double" else (slab, 8 if half == "top" else 0)
+    if name == "oak_stairs":
+        # Its corners come from the neighbours, as in 1.8.
+        return (53, {"east": 0, "west": 1, "south": 2, "north": 3}[props["facing"]] + (4 if props["half"] == "top" else 0))
     if name.endswith("_wool"):
         return (35, 0)
     return None

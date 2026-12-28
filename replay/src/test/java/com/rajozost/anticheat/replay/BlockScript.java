@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.blocks.WorldBlocks;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -83,9 +84,13 @@ final class BlockScript {
     }
 
     static BlockScript read(byte[] trace) throws IOException {
+        return read(new ByteArrayInputStream(trace));
+    }
+
+    static BlockScript read(InputStream trace) throws IOException {
         BlockScript script = new BlockScript();
         Reader ahead = script.new Reader();
-        TraceReader reader = new TraceReader(new ByteArrayInputStream(trace));
+        TraceReader reader = new TraceReader(trace);
         while (reader.peekNanos() != Long.MAX_VALUE) {
             reader.step(ahead);
         }

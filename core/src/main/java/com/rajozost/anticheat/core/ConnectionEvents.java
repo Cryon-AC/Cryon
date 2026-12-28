@@ -707,6 +707,23 @@ public interface ConnectionEvents {
     default void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
     }
 
+    /** {@link #serverBlockBait}: the block was written. */
+    int BAIT_SHOWN = 0;
+    /** {@link #serverBlockBait}: as {@link #BAIT_SHOWN}, for a test by staff: its result is told, never reported. */
+    int BAIT_TEST = 1;
+    /** {@link #serverBlockBait}: the server's own air was written over it. */
+    int BAIT_GONE = 2;
+    /** {@link #serverBlockBait}: it ended in a way that makes it say nothing (the world changed there, a teleport). */
+    int BAIT_VOID = 3;
+
+    /**
+     * Not a packet: what the platform did with a block of 1.8 state {@code state} ({@code id << 4 | data}) at a place
+     * where the server's world has air, which only this client is shown (AutoMineA, from 2026-12-28). Written right after
+     * the block change, and before the transaction that follows it.
+     */
+    default void serverBlockBait(long nanos, int action, int x, int y, int z, int state) {
+    }
+
     /**
      * {@code S1C EntityMetadata} for the own entity with watcher index 0, the flag byte (2 sneaking, 8 sprinting, 16
      * eating/blocking): the server's echo of its own flags, which overwrites the client's sprint flag without
@@ -736,6 +753,26 @@ public interface ConnectionEvents {
      * if it is, and from each {@code S1C} that carries it (from 2026-12-28).
      */
     default void serverMobBaby(long nanos, int entityId, boolean baby) {
+    }
+
+    /**
+     * Where another player close to this one looks, as the client is sent it (yaw and pitch in 1/256 turns, signed bytes),
+     * after the move it came with. For the staff who watch the fight again ({@code FightClip}); no check reads it (from
+     * 2026-12-28).
+     */
+    default void serverEntityLook(long nanos, int entityId, int yaw, int pitch) {
+    }
+
+    /** {@link #serverEntityCue}: the player swung its arm ({@code S0B}, animation 0). */
+    int CUE_SWING = 0;
+    /** {@link #serverEntityCue}: the player was hurt ({@code S19}, status 2). */
+    int CUE_HURT = 1;
+
+    /**
+     * What a player close to this one, or this one itself, is shown to do ({@link #CUE_SWING}, {@link #CUE_HURT}). Read as
+     * {@link #serverEntityLook} is (from 2026-12-28).
+     */
+    default void serverEntityCue(long nanos, int entityId, int cue) {
     }
 
     /**

@@ -33,6 +33,18 @@ tasks.register<Test>("traceSummary") {
     outputs.upToDateWhen { false }
 }
 
+// A folder of recordings (/cryon record, /cryon trace) through every check, one short report (docs/RECORDING.md):
+// ./gradlew :replay:recordings -Drecordings=<folder> [-Drecordings.legit=<players>] [-Drecordings.cheat=<players>] [-Drecordings.out=<file>]
+tasks.register<JavaExec>("recordings") {
+    description = "Writes build/recordings-report.md: which checks flag, on whom, where, and on how much fighting."
+    classpath = project.the<SourceSetContainer>()["test"].runtimeClasspath
+    mainClass.set("com.rajozost.anticheat.replay.RecordingReport")
+    workingDir = projectDir
+    listOf("recordings", "recordings.legit", "recordings.cheat", "recordings.out").forEach { k ->
+        System.getProperty(k)?.let { systemProperty(k, it) }
+    }
+}
+
 // Packet fuzzer (docs/FUZZ.md), CI's own job: 300 seeds each of vanilla and chaos, the long memory runs.
 // ./gradlew :replay:fuzz [-Dfuzz.seeds=300] [-Dfuzz.seed=<n>] [-Dfuzz.ticks=2400] [-Dfuzz.memory.ticks=36000]
 tasks.register<Test>("fuzz") {

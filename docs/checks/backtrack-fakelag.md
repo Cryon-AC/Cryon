@@ -1377,6 +1377,14 @@ things do not count as play, whichever is longer:
 - the part over 250 ms of every pause between two ticks: a frozen game handles nothing, and an outage ends with all its
   ticks at once.
 
+Time is one count, the ticks themselves are the other (2026-12-28). The client's packets keep their order, so when its ticks
+come at once after a silence, those written before it had the transaction are at most the ones due by then: the time from the
+last tick before that to the acknowledgement, plus how late that tick may have been. **More than 11 ticks** beyond them, still
+without the answer, fail as well: a frame's ten, and the one a freeze broke off. A Blink in both directions ends like that; an
+outage does not, since the machine acknowledges nothing in it, nor does a freeze, which ends with the answers. Each tick in
+which the server wrote chunks, up to a second before, allows one tick more: a slow computer's network thread may still be
+busy with them.
+
 One failure per hold, of weight 1.5: two within 12 s confirm. By default it only alerts and logs. `mitigate: true` drops
 the player's hits while a proven hold lasts (it aims at a world it stopped updating), and a confirmed violation cancels
 hits like the combat checks. No setback: Blink In does not move the player.
@@ -1408,8 +1416,23 @@ On those real connections no transaction counted as received before it was (54,0
 are in `BlinkInSimulationTest`, single cases in `LagChecksTest`, and `LiveBlinkInTest` plays a Blink In and two honest bots
 on a real server. A trace of a real cheat at ordinary ping is missing.
 
-Known false-positive risks: a machine that ends the TCP connection within about 10 ms of the player, when only the way
-down behind it stops; a client whose network thread is stuck for half a second while the game runs (not seen).
+**The ticks of a Blink in both directions (2026-12-28).** Requires more testing. Network simulator, one blink every 8 s of a
+fight, three clients (1.8.9, 1.12.2, 1.17), 20 and 120 fps, 252 blinks per cell, failed by BlinkG (before: 0 everywhere):
+
+| Length | 8 ms | 60 ms | 160 ms | 250 ms |
+|---|---|---|---|---|
+| 600 ms | 0 | 0 | 0 | 0 |
+| 700 ms | 250 | 107 | 31 | 106 |
+| 800 ms, 1.2 s, 2 s | 252 | 252 | 252 | 252 |
+
+A real server and TCP connection (`LiveBlinkInTest`): 11 of 11 holds of 1.2 s, 0 failures on the honest bots. Honest players
+drawn at random (3,000 of 10 minutes: line, computer, freezes, client version, server stalls): 0 failures. In 369 real
+recordings, whose freezes end with up to 23 ticks at once, only what waited on the way down comes near 11 ticks.
+Shorter blinks end within what one frame may run, and are left to the other checks.
+
+Known false-positive risks: a machine that ends the TCP connection within 2 ms of the player (on the same computer or
+router), when the way behind it stops; a client whose network thread is stuck for half a second while the game runs (not
+seen).
 
 ## BacktrackH: ticks without packets the machine had (2026-12-26)
 

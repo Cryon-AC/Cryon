@@ -112,7 +112,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/anticheat-live
-          key: live-paper-1.8.8-445-pe-2.14.0-oracle-3-via-5.13.1-modern-1.21.11-133
+          key: live-paper-1.8.8-445-pe-2.14.0-oracle-3-via-5.13.1-rewind-4.2.1-modern-1.21.11-133
           restore-keys: live-paper-1.8.8-445-pe-2.14.0
       - name: 1.12.2-, 1.16.5-, 1.20.1- og 1.21.4-bots gennem ViaVersion (Java 17-server, 42 bots, 120 s)
         if: ${{ !cancelled() }}
@@ -129,6 +129,11 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=viapvp -Dlive.humans.seconds=100 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java17=$JAVA_HOME_17_X64/bin/java
+      - name: Legit 1.7.10-1.21.4-bots mod mobs, blokke, kister og teleports gennem ViaVersion og ViaRewind (58 bots, 100 s)
+        if: ${{ !cancelled() }}
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=versions -Dlive.humans.seconds=100 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java17=$JAVA_HOME_17_X64/bin/java
       - name: Live-test af moderne server (Paper 1.21.11, eksperimentel motor)
         if: ${{ !cancelled() }}
         env:
@@ -142,7 +147,7 @@ jobs:
       - name: Live-rapport
         if: always()
         run: |
-          for r in rough via viapvp modern modern-blocks modern-phase; do cat "live-test/build/live/live-$r-report.md" || true; done >> "$GITHUB_STEP_SUMMARY"
+          for r in rough via viapvp versions modern modern-blocks modern-phase modern-wall; do cat "live-test/build/live/live-$r-report.md" || true; done >> "$GITHUB_STEP_SUMMARY"
       # Its own step: a step's summary holds at most 1 MiB.
       - name: Live-rapport under lag
         if: always()
@@ -166,6 +171,9 @@ jobs:
             live-test/build/live/viapvp/corpus/
             live-test/build/live/viapvp/server/console.log
             live-test/build/live/viapvp/server/plugins/Cryon/violations.log
+            live-test/build/live/versions/corpus/
+            live-test/build/live/versions/server/console.log
+            live-test/build/live/versions/server/plugins/Cryon/violations.log
           if-no-files-found: ignore
 
   # A full green run on main marks the build as tested (testbuild-pick.sh); a failure on main becomes an issue.
