@@ -132,10 +132,8 @@ final class OutboundBridge implements PacketListener {
         }
         long now = System.nanoTime();
         ConnectionEvents sink = session.sink();
-        if (session.context().selfEntityId() == -1 && type != PacketType.Play.Server.JOIN_GAME
-                && session.entityId != -1) {
-            // JOIN_GAME went out before the session existed (see InboundBridge.onUserLogin).
-            sink.serverJoinGame(now, session.entityId);
+        if (type != PacketType.Play.Server.JOIN_GAME) {
+            session.joinFirst(now);
         }
 
         LastHitCopy copy = session.lastHitCopy();

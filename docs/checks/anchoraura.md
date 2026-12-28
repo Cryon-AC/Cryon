@@ -1,7 +1,7 @@
 # AnchorAuraA
 
-Code: `core/.../check/anchoraura/AnchorAuraChecks`, the evidence in `core/.../check/Evidence`, the client's ticks in
-`core/.../version/TickGrid`. New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
+Code: `core/.../check/anchoraura/AnchorAuraChecks`, the evidence in `core/.../check/Evidence`, the aim in
+`core/.../check/ExactAim`, the client's ticks in `core/.../version/TickGrid`. New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
 
 AnchorAuraA fails a player who places, charges and sets off respawn anchors as no hand can: AnchorAura / AutoAnchor and
 anchor macros. Only 1.16+ clients on a 1.16+ server, which says which item each click was made with (`traceUsedItem`,
@@ -19,7 +19,7 @@ before `clientBlockPlace`).
 
 ## The rule
 
-One pool of evidence (`Evidence`) with three kinds; the strongest one counts, less ln 3. A report needs ln 1,000,000, the
+One pool of evidence (`Evidence`) with four kinds; the strongest one counts, less ln 4. A report needs ln 1,000,000, the
 next one ln 10 more; the second confirms.
 
 - **Speed:** ticks from the first click to the third: +6.5 for 0, +4.6 for 1 (lag makes a 1 of a hand's 2 once in 100),
@@ -34,6 +34,9 @@ next one ln 10 more; the second confirms.
   ticks: a wheel that starts 47 ms after every click does it 0.80, 0.68 and 0.56 of the time for 2, 3 and 4 slots
   (assumed: 0.88, 0.78, 0.70). A module or macro that readies its next item does it every time, whatever it waits before
   the click. +0.10, +0.22 or +0.33 each time, -1.4 to -2.3 when it did not. One slot away proves nothing.
+- **Aim** (2026-12-28): a module turns to the exact middle of the block, or of the face it clicks. Each of the three
+  clicks that moved its aim by a degree or more is compared with those points, as a crystal's are
+  (`docs/checks/crystalaura.md`, Aim). Three exact ones are enough, whatever the module waits.
 - Judged are only spans whose ticks are certain and took no longer than their ticks do. The first click's tick has to
   be certain too: when packets come in one bunch, the ticks before it look like one, and the span too short.
 
@@ -61,6 +64,10 @@ No allocation unless the check reports; at most 4 anchors are followed at a time
   6-13 clicks a second, 16 of 16 fights each. Hands that press the key or turn the wheel 10-70 ms after the click, on four
   hotbar layouts: 0 flags in 5,760 fights.
 
+- **Turned to the middle** (2026-12-28), 3-14 ticks between the clicks, the look kept for the click or 4 ticks more: 16 of
+  16 fights of a minute. Hands fitted to real players that aim at the block, 2,800 fights of 5 minutes: 0 flags.
+- An aura that turns to the block for its clicks only is ScaffoldD's and ScaffoldI's as well (`docs/checks/scaffold.md`).
+- A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Simulator patterns `sim19-*anchor*` (`docs/SIMULATOR.md`), unit tests `AnchorAuraChecksTest`.
 - Requires more testing.
 

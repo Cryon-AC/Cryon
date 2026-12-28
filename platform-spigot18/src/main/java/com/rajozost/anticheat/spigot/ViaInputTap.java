@@ -13,12 +13,14 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Reads a 1.21.2+ client's {@code PLAYER_INPUT} (its keys) before ViaVersion on this server cancels it for the 1.8
- * server ({@code ConnectionEvents.clientInput}). One per such connection, right in front of ViaVersion's decoder, where
- * each frame is one packet of the client's own protocol, decompressed (ViaVersion moves its decoder behind the
- * decompressor when compression starts, during the login, before the session exists). Each frame is passed on
- * unchanged; the handler looks at two bytes of it: no copy, no allocation. It runs on the connection's event loop
- * before ViaVersion and PacketEvents handle the same frame, so the keys reach the session in wire order.
+ * Reads a 1.21.2+ client's {@code PLAYER_INPUT} (its keys) and {@code CLIENT_TICK_END} before ViaVersion on this server
+ * cancels them for the 1.8 server ({@code ConnectionEvents.clientInput}, {@code clientTickDone}). One per such
+ * connection, right in front of ViaVersion's decoder, where each frame is one packet of the client's own protocol,
+ * decompressed (ViaVersion moves its decoder behind the decompressor when compression starts, during the login, before
+ * the session exists). Each frame is passed on unchanged; the handler looks at two bytes of it: no copy, no allocation.
+ * It runs on the connection's event loop before ViaVersion and PacketEvents handle the same frame, so the keys reach the
+ * session in wire order; the end of a tick is told once they have handled it, after the flying packet ViaVersion 5.13+
+ * may make of it.
  */
 final class ViaInputTap extends ChannelInboundHandlerAdapter {
 
@@ -26,42 +28,68 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
     /** ViaVersion's decoder ({@code ViaInjector.getDecoderName}). */
     static final String VIA_DECODER = "via-decoder";
 
-    /** Receives the key byte of each {@code PLAYER_INPUT} ({@link Session#clientInput}). */
-    interface Keys {
+    /** Receives what the tap reads ({@link ClientTicks}). */
+    interface Reader {
+        /** The key byte of a {@code PLAYER_INPUT}. */
         void clientInput(long nanos, int flags);
+
+        /** A {@code CLIENT_TICK_END}, once ViaVersion and the checks have handled its frame. */
+        void clientTickDone(long nanos);
     }
 
-    private final Keys keys;
-    private final int packetId;
+    private final Reader reader;
+    private final int inputId;
+    private final int tickEndId;
     private final Logger log;
     private final String name;
     /** False once the plugin disables: the handler then only passes frames on until it is removed. */
     private volatile boolean active = true;
     private boolean failed;
 
-    private ViaInputTap(Keys keys, int packetId, Logger log, String name) {
-        this.keys = keys;
-        this.packetId = packetId;
+    private ViaInputTap(Reader reader, int inputId, int tickEndId, Logger log, String name) {
+        this.reader = reader;
+        this.inputId = inputId;
+        this.tickEndId = tickEndId;
         this.log = log;
         this.name = name;
     }
 
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
+        boolean tickEnd = false;
         if (active && msg instanceof ByteBuf) {
-            int flags = inputFlags((ByteBuf) msg, packetId);
+            ByteBuf frame = (ByteBuf) msg;
+            tickEnd = isTickEnd(frame, tickEndId);
+            int flags = tickEnd ? -1 : inputFlags(frame, inputId);
             if (flags >= 0) {
                 try {
-                    keys.clientInput(System.nanoTime(), flags);
+                    reader.clientInput(System.nanoTime(), flags);
                 } catch (RuntimeException e) {
-                    if (!failed) {
-                        failed = true;
-                        log.log(Level.WARNING, "Reading the keys of " + name + " failed", e);
-                    }
+                    failed("keys", e);
                 }
             }
         }
         ctx.fireChannelRead(msg);
+        if (tickEnd) {
+            try {
+                reader.clientTickDone(System.nanoTime());
+            } catch (RuntimeException e) {
+                failed("tick end", e);
+            }
+        }
+    }
+
+    private void failed(String what, RuntimeException e) {
+        if (!failed) {
+            failed = true;
+            log.log(Level.WARNING, "Reading the " + what + " of " + name + " failed", e);
+        }
+    }
+
+    /** Whether {@code frame} is a {@code CLIENT_TICK_END} packet: its id {@code packetId} alone, one byte. */
+    static boolean isTickEnd(ByteBuf frame, int packetId) {
+        int at = frame.readerIndex();
+        return frame.writerIndex() - at == 1 && frame.getByte(at) == packetId;
     }
 
     /**
@@ -89,11 +117,10 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
             return;
         }
         Channel ch = (Channel) channel;
-        Keys keys = session::clientInput;
         String name = session.context().name();
         try {
             ch.eventLoop().execute(() -> {
-                ViaInputTap tap = add(ch, id, keys, log, name);
+                ViaInputTap tap = add(ch, session.protocol(), session.clientTicks, log, name);
                 if (tap != null) {
                     session.inputTap = tap;
                     session.sink().clientInput(System.nanoTime(), InputKeys.STATE);
@@ -105,15 +132,16 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
     }
 
     /**
-     * Event loop: adds a tap reading {@code packetId} in front of ViaVersion's decoder, or returns null when the
-     * pipeline has no such decoder, already has a tap or the connection closed.
+     * Event loop: adds a tap reading the packets of a client of {@code protocol} in front of ViaVersion's decoder, or
+     * returns null when the pipeline has no such decoder, already has a tap or the connection closed.
      */
-    static ViaInputTap add(Channel ch, int packetId, Keys keys, Logger log, String name) {
+    static ViaInputTap add(Channel ch, int protocol, Reader reader, Logger log, String name) {
         ChannelPipeline pipeline = ch.pipeline();
         if (!ch.isOpen() || pipeline.get(VIA_DECODER) == null || pipeline.get(NAME) != null) {
             return null;
         }
-        ViaInputTap tap = new ViaInputTap(keys, packetId, log, name);
+        ViaInputTap tap = new ViaInputTap(reader, Protocols.playerInputPacketId(protocol),
+                Protocols.tickEndPacketId(protocol), log, name);
         try {
             pipeline.addBefore(VIA_DECODER, NAME, tap);
         } catch (RuntimeException e) {

@@ -407,10 +407,10 @@ Teleport answers are never ticks and never dropped.
 
 ## 1.21.2+ clients through ViaVersion (from 2026-12-20)
 
-Judged by the same model when ViaVersion 5.13+ runs on this server: it turns each tick's `CLIENT_TICK_END` into a
-status-only flying packet when the tick sent no movement, so a flying packet ends every tick as for 1.8
-(`docs/CLIENT-1.9.md`). Older ViaVersion, ViaVersion on the proxy and 1.9-1.21.1 skip idle ticks; from 2026-12-21 they
-are judged as in the next section. Difference: ViaVersion counts a teleport answer as its tick's
+Judged by the same model where the client's `CLIENT_TICK_END` is read (from 2026-12-28: any ViaVersion on this server, or a
+1.21.2+ server): a tick without movement gets a status-only flying packet, so a flying packet ends every tick as for 1.8
+(`docs/CLIENT-1.9.md`). ViaVersion on the proxy and 1.9-1.21.1 skip idle ticks; from 2026-12-21 they are judged as in the
+next section. Where only ViaVersion 5.13's own flying packet comes, a teleport answer counts as its tick's
 movement, so after a teleport to the last sent position (a freeze plugin teleporting every tick) that tick has no
 flying packet of its own; each teleport answer of such a client gives TimerB one tick back
 (`TimerTickEndTest`: an answer every 2nd tick, 0 failures with it, over 100 without). ViaVersion's rotation packet
@@ -424,7 +424,7 @@ are dropped as those of 1.8.9 (`timer-drop`, from 2026-12-26).
 
 ## 1.9+ clients that skip idle ticks (from 2026-12-21)
 
-1.9-1.21.1 (and 1.21.2+ before ViaVersion 5.13) send nothing in a tick without movement, rotation or an onGround
+1.9-1.21.1 send nothing in a tick without movement, rotation or an onGround
 change, apart from a position every 20 ticks; ViaVersion on a proxy fills such ticks with a status-only packet on its
 own 50 ms clock. They are now judged instead of skipped:
 

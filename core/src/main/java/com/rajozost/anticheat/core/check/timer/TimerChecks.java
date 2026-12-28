@@ -80,7 +80,7 @@ public final class TimerChecks extends CheckFamily implements PlayerContext.Tick
                                  float pitch, float expectedYaw, float expectedPitch, int relativeFlags) {
         if (player.skipsTicks()) {
             extra.flyingSeen(player.latency());
-        } else if (player.tickEndReported() && player.serverProtocol() == Protocols.V1_8) {
+        } else if (player.answersHideTicks()) {
             slow.giveBack(TickRate.NORMAL_NANOS);
         }
     }

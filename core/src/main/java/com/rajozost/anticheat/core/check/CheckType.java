@@ -988,8 +988,9 @@ public enum CheckType {
                     + "packet is hand-built (NoSlow, AutoBlock, AutoPot).",
             Rule.standard()),
     /** Attack or right click on a player the client has removed from its world. */
-    BADPACKETS_U("BadPackets", "U", "attacked a player its client had already removed",
-            "Hit a player the client had already removed from its world (aura with a stored target, backtrack).",
+    BADPACKETS_U("BadPackets", "U", "attacked a player or end crystal its client had already removed",
+            "Hit a player or an end crystal the client had already removed from its world (aura with a stored "
+                    + "target, backtrack).",
             Rule.standard()),
     /** A yaw jump of whole turns from a quiet tick: a rotation wrapped to +-180 (1.8.9 never wraps its yaw). */
     BADPACKETS_V("BadPackets", "V", "sent a yaw wrapped by whole turns (rotation computed in +-180)",
@@ -1242,6 +1243,16 @@ public enum CheckType {
     INTERACT_F("Interact", "F", "clicked or dug a block as the game never does",
             "Clicked or dug a block as the game never does: past its look, out of reach, with the off hand "
                     + "alone or with a made-up packet (modern servers).",
+            Rule.standard().noMitigation()),
+    /** A second movement packet between two of a 1.21.2+ client's own tick ends. */
+    PACKETORDER_F("PacketOrder", "F", "moved twice in one tick (packet criticals, mace kill, TP aura)",
+            "Sent two movement packets in one tick, which the client ends itself (vanilla sends one). Packet "
+                    + "criticals, MaceKill, TPAura.",
+            Rule.standard().noMitigation()),
+    /** A 1.21.2+ client's key packet where, when or with keys no client sends it. */
+    PACKETORDER_G("PacketOrder", "G", "sent its keys as the game never does",
+            "Sent its keys twice in a tick, unchanged, or before a click or after the movement of their tick, or "
+                    + "sneaks without the sneak key.",
             Rule.standard().noMitigation()),
     /**
      * Dug a block only it was shown, behind and above its player, that no eye saw (mining bots, Nuker).

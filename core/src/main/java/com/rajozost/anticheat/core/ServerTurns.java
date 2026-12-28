@@ -58,6 +58,11 @@ final class ServerTurns {
         }
     }
 
+    /** One was written that the client has not answered. */
+    boolean pending() {
+        return count > 0;
+    }
+
     /** Answers so far: movement packets that are no tick. */
     long answers() {
         return answers;

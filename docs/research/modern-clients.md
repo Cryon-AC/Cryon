@@ -66,7 +66,7 @@ Nothing was copied; Grim and ViaVersion are named in `CREDITS.md` already.
 | 1.20.2 | Configuration phase, chunk batches | Handled inside Via; the server never sees them | - | Not applicable here | - |
 | 1.20.5 | Item components | Via translates items; `ignore-1_20_5-1_21_4-click-items`, `emulate-negative-jump-boost` | `ExploitB` (books) | Crasher is version-free | - |
 | 1.21 | Use-item carries the rotation; duplicate packet gone | Via writes a `C06` before each use (`fix-1_21-placement-rotation`, on) | `BadPacketsJ` | `clientUseRotation` | - |
-| 1.21.2 | `CLIENT_TICK_END` every tick | Via 5.13+: a status-only flying packet when the tick sent no movement | `TickTimer`, `PacketOrderO`, `BadPacketsR` (native packets only) | `sendsTickEnd`, `skipsTicks`; exact ticks for these clients | - |
+| 1.21.2 | `CLIENT_TICK_END` every tick | Via 5.13+: a status-only flying packet when the tick sent no movement | `TickTimer`, `PacketOrderO`, `BadPacketsR` (native packets only) | `sendsTickEnd`, `skipsTicks`; read before Via (`ViaInputTap`, `clientTickDone`, from 2026-12-28): exact ticks with every Via, PacketOrderF and G, BadPacketsK and KillAuraA behind the movement | - |
 | 1.21.2 | `PLAYER_INPUT` with every key | Cancelled by Via unless riding (then a steer packet) | Grim's movement and sprint checks use it on 1.21.2+ servers | Read before Via (`ViaInputTap`, `clientInput`, from 2026-12-22); JumpA, InventoryWalkC, SprintA and RefillA/B judge them | G7 |
 | 1.21.2 | Status-only flying also on horizontal collision; boats lerp 3 steps | Passed | `BadPacketsW`, `ReachInterpolationData` | Status-only rule in `CLIENT-1.9.md` | - |
 | 1.21.4 | `PLAYER_LOADED`; sword blocks as a consumable | Loaded cancelled; Via gives swords a block-animation consumable, no shield | sprint checks 1.21.4 branch | AutoBlock/NoSlow off for 1.9+ | G8 |
@@ -155,6 +155,10 @@ from a screen.
 | CrystalAura: hits and places when it sees the crystal come or go, random delay or not | None; a hand cannot answer within 2 ticks | CrystalAuraA | Needs a modern server (#335) |
 | CrystalAura: aims at the exact middle of every crystal, whatever its delays | None; a hand's look spreads by degrees | CrystalAuraA | Needs a modern server (#335) |
 | CrystalAura, AnchorAura, Surround, AutoTrap, packet mining: block clicks with a made-up point, hand or number | The point is on the look's ray to a float's last digit, the off hand follows the main hand, predictions count up by one | InteractF | Needs a modern server (#335) |
+| CrystalAura, AnchorAura, Surround: turns to the block for its click and back, or keeps the look some ticks | None; a hand's flick speeds up and slows down | ScaffoldD, ScaffoldI | Yes (#752) |
+| CrystalAura, AnchorAura: turns, sends the movement packet and clicks after it | Clicks come before the tick's movement packet | BadPacketsK | Yes (#752) |
+| CrystalAura: hits a crystal that is gone | A click on an entity the client no longer has | BadPacketsU | Needs a modern server (#752) |
+| AnchorAura: aims at the exact middle of the block | None; a hand's look spreads by degrees | AnchorAuraA | Needs a modern server (#752) |
 | CrystalAura: turns onto the crystal's centre in one tick | None; a hand's flick takes several ticks | KillAuraG | Crystals in the End (2026-12-22) |
 | AnchorAura, BedAura: place, charge and set off in one tick | One block picked per tick, no slot change between two clicks | FastPlaceB, PacketOrderC | Yes (#304, 2026-12-22); beds explode in the Nether and End |
 | AnchorAura, BedAura: one click per tick | Look, reach and line of sight to each block | ScaffoldB/C, InteractA, FastPlaceA | Yes (#303, #304) |
@@ -163,6 +167,7 @@ from a screen.
 | Auto stun slam: axe, hit, mace, hit in one tick | A slot change between two clicks of a tick | PacketOrderC | Needs a modern server (#754) |
 | Mace, breach and attribute swap macros: the weapon away so many ticks after each hit | None; a hand is not that regular | AutoToolC | Needs a modern server (#754) |
 | AutoTotem, AutoArmor, Refill, inventory cleaner | Window 0 clicked with no screen open | RefillA, InventoryWalkC (1.21.2+), RefillB (1.9+) | Yes (2026-12-22) |
+| AutoTotem: opens the inventory for a tick and swaps a totem | The cursor starts in the middle of the window; the mouse needs time to a slot | RefillB (1.21.2+) | Needs a modern server (#752) |
 | AutoTotem, Offhand, AutoDoubleHand: a new totem in a hand within 2 ticks of a pop, or always as many ticks after it | None; a hand needs 3 ticks and is not that regular | AutoTotemA | Needs a modern server (#372) |
 | MaceKill, TPAura, ElytraTarget | Movement no input gives | PredictionA, ReachA | Mace and elytra need a modern server |
 

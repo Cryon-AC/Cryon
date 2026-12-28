@@ -1,0 +1,51 @@
+package com.rajozost.anticheat.spigot;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.version.Protocols;
+
+/**
+ * The keys and the tick ends of one 1.21.2+ client, from where they are read: before ViaVersion on a 1.8.8 server
+ * ({@link ViaInputTap}), off the wire on a modern one ({@link ModernInboundBridge}). Network thread only.
+ */
+final class ClientTicks implements ViaInputTap.Reader {
+
+    private final Session session;
+
+    ClientTicks(Session session) {
+        this.session = session;
+    }
+
+    /** The packets held for a use were followed by this one, so they go first. */
+    @Override
+    public void clientInput(long nanos, int flags) {
+        session.flushUse();
+        session.sink().clientInput(nanos, flags);
+    }
+
+    /**
+     * The client ended a tick, whatever ViaVersion made of that. One that sent no movement (idle, dead, loading, looking
+     * through another entity) becomes the flying packet a 1.8 client would have sent: ViaVersion writes it from 5.13 on,
+     * but not in the tick after a teleport's answer.
+     */
+    @Override
+    public void clientTickDone(long nanos) {
+        PlayerContext context = session.context();
+        session.joinFirst(nanos);
+        session.flushUse();
+        if (!context.tickEndReported()) {
+            if (!context.idleFillerHidden()) {
+                return; // ViaVersion's own idle packets come on another clock: no telling which one ends a tick
+            }
+            session.sink().clientTickEnd(nanos);
+        }
+        session.packets.markInWorld();
+        session.packets.markFlying(nanos);
+        if (context.ends().moves() == 0 && !context.ticksMissing(nanos)) {
+            session.sink().clientFlying(nanos, false, 0, 0, 0, false, 0F, 0F, context.self().onGround());
+            if (session.engine().protocol() == Protocols.V1_8) {
+                session.setback.noteTeleportAnswers(); // as InboundBridge after every other flying packet
+            }
+        }
+        session.sink().clientTickDone(nanos);
+    }
+}

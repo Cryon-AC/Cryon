@@ -98,6 +98,11 @@ final class HeldViewRule {
                             + "answered): %s on the target's positions within the window",
                     a.heldNanos / 1e6, floor, window, a.mob ? "a mob's spawn or a teleport" : "a spawn or a teleport", on);
         }
+        if (a.freshReachLimit < a.reachLimit) {
+            return String.format("hit with a reach of %.1f that a client within the window no longer has (%.1f): view held "
+                            + "%.0fms over the %.0fms floor (window +%.0fms), ray %.3f on it, %s within the window",
+                    a.reachLimit, a.freshReachLimit, a.heldNanos / 1e6, floor, window, a.minRayDistance, on);
+        }
         return a.answersHeld ? String.format("hit where the target was %.0fms+ ago: view held %.0fms over the %.0fms "
                         + "floor (window +%.0fms), ray %.3f on the held view, %s on its positions within the window",
                 window + floor, a.heldNanos / 1e6, floor, window, a.minRayDistance, on)

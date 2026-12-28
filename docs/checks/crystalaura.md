@@ -1,6 +1,6 @@
 # CrystalAuraA
 
-Code: `core/.../check/crystalaura/` (`CrystalAuraChecks`; the timing in `SightTest`, the aim in `ExactAim`, which click
+Code: `core/.../check/crystalaura/` (`CrystalAuraChecks`; the timing in `SightTest`, the aim in `check/ExactAim`, which click
 belongs to which crystal in `TickClicks`, the pace in `HitPace`), the evidence in `core/.../check/Evidence`, the client's ticks in
 `core/.../version/TickGrid`. New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
 
@@ -25,6 +25,9 @@ another crystal than the last one, or from another side, is compared:
 
 The logarithms of module to hand are added up. Three exact hits are enough for a report. A hand that keeps still on one
 spot counts once.
+
+From 2026-12-28 the click that places a crystal is compared too, with the middle of the obsidian, of the face it clicks and
+of the cell above. A click after its tick's movement packet looks from one tick further on, so both eyes are tried.
 
 ## Timing
 
@@ -101,6 +104,10 @@ from the sight.
 
 - **Hands and the pace:** highest evidence 5.2 of 15.4, also to a beat that never drifts, off by 12 ms or more. Only the
   same beat off by 8 ms is reported (7 of 144 fights); a trained drummer is off by about 12 ms.
+- An aura that turns to the block or the crystal for its clicks only is ScaffoldD's, ScaffoldI's and KillAuraG's as well.
+- `CrystalPvpTest`: 1,050 fights of 3 minutes on 7 releases against every check at once: 0 flags from this check,
+  AnchorAuraA, AutoTotemA, ScaffoldD and I, BadPacketsC, K and U, RefillA and B or InventoryWalkC.
+- A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Simulator patterns `sim19-*crystal*` (`docs/SIMULATOR.md`), unit tests `CrystalAuraChecksTest`.
 - Requires more testing.
 

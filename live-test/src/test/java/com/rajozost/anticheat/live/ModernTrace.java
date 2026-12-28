@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
+import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.replay.NoOpConnectionEvents;
 import com.rajozost.anticheat.replay.TraceReader;
@@ -117,12 +118,16 @@ final class ModernTrace {
         };
         // CheckRegistry.attachModern
         player.addListeners(new TimerChecks(CheckConfig::defaults, sink));
-        new BadPacketsChecks(CheckConfig::defaults, sink).addAnswerListeners(player);
+        BadPacketsChecks packets = new BadPacketsChecks(CheckConfig::defaults, sink);
+        packets.addAnswerListeners(player);
+        packets.addPostListener(player);
+        packets.addTargetListeners(player);
         CombatChecks combat = new CombatChecks(CheckConfig::defaults, sink);
         player.addListeners(combat);
         player.addListeners(new KillAuraChecks(CheckConfig::defaults, sink));
         player.addListeners(new AutoClickerChecks(CheckConfig::defaults, sink));
         player.addListeners(new PacketOrderChecks(CheckConfig::defaults, sink));
+        player.addListeners(new SilentClickChecks(CheckConfig::defaults, sink));
         read(file, player);
         judged = combat.evaluatedAttacks();
     }

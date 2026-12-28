@@ -1373,6 +1373,24 @@ class BadPacketsChecksTest {
         assertEquals(1, checks.failures(CheckType.BADPACKETS_T));
     }
 
+    /** Disguise plugins remove the player and show a mob or an object under the same id. */
+    @Test
+    void hitOnAPlayerShownAsAMobPassesU() {
+        for (int kind = 0; kind < 2; kind++) {
+            player.serverSpawnPlayer(-900 * MS, 7, 0, 0, 0);
+            player.serverDestroyEntities(-890 * MS, new int[]{7});
+            if (kind == 0) {
+                player.serverSpawnMob(-889 * MS, 7, 54, 0, 0, 0);
+            } else {
+                player.serverSpawnObject(-889 * MS, 7, 78, 0, 0, 0, 0, 0, 0); // an armor stand
+            }
+            send(-1 - kind, -1 - kind);
+            answer(-1 - kind);
+            player.clientAttack(-870 * MS, 7);
+            assertEquals(0, checks.failures(CheckType.BADPACKETS_U));
+        }
+    }
+
     @Test
     void hitOnRemovedPlayerFailsU() {
         player.serverSpawnPlayer(-900 * MS, 7, 0, 0, 0);

@@ -1,10 +1,11 @@
 package com.rajozost.anticheat.core;
 
 /**
- * Players the server removed from this client ({@code S13}), with the own transaction written before: once a later
+ * Players the server removed from this client ({@code S13}), and end crystals on a modern server, with the own
+ * transaction written before: once a later
  * one is answered, the client's world has no such entity (entity ids are never reused; a new spawn removes it here).
  */
-final class RemovedPlayers {
+final class RemovedEntities {
 
     private static final int CAPACITY = 64;
     private final int[] ids = new int[CAPACITY];
@@ -38,7 +39,7 @@ final class RemovedPlayers {
         }
     }
 
-    /** True if the client has certainly removed player {@code id}, given the acknowledged sequence. */
+    /** True if the client has certainly removed entity {@code id}, given the acknowledged sequence. */
     boolean certainlyRemoved(int id, long acked) {
         for (int i = 0; i < count; i++) {
             if (ids[i] == id) {

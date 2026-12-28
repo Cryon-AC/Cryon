@@ -140,11 +140,12 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     private final HeldItem hand = new HeldItem(this, latency, listeners, charge);
     private final DigState digs = new DigState(this);
     private final Clicks clicks = new Clicks(this, listeners, attacks, digs);
-    private final KeyInput keys = new KeyInput();
+    private final TickEnds ends = new TickEnds();
+    private final KeyInput keys = new KeyInput(ends);
     private final RespawnState respawns = new RespawnState(this, latency, self, keys);
     private long lastChunkSeq = -1;
     private int chunkTicks;
-    private final TickSpans spans = new TickSpans(this, latency, self, teleports, world);
+    private final TickSpans spans = new TickSpans(this, latency, self, teleports, world, ends);
     private final MoveProof moveProof = new MoveProof(this, self);
     private final UseTicks uses = new UseTicks();
     private final ActionOrder order = new ActionOrder(this, latency, window);
@@ -288,7 +289,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         uses.onFlying(self, hasLook);
         boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround,
                 order.actionsThisTick() > 0 && !skipsTicks()
-                        && (!Protocols.sendsTickEnd(protocol) || teleports.answers() == spans.answersAtTickEnd()))
+                        && (!answersHideTicks() || teleports.answers() == spans.answersAtTickEnd()))
                 || turns != null && turns.onFlying(latency.ackedSequence(), protocol, hasPos, hasLook, yaw, pitch,
                 onGround);
         if (teleportAnswer) {
@@ -341,6 +342,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         tickHadLook = hasLook;
         tickMaybeUse = hasPos && hasLook && UseRotations.candidate(protocol, self, x, y, z, onGround);
         tickStatusOnly = !hasPos && !hasLook && onGround == (skipsTicks() ? self.tickGround() : self.onGround());
+        ends.onMove(!tickMaybeUse && !selfPossiblyRiding() && (!hasLook || packetAnswers() == ends.answersAtEnd()
+                && teleports.pending() == 0 && !teleports.maybeAnswer() && (turns == null || !turns.pending())));
         float tickYaw = hasLook ? yaw : self.yaw();
         float tickPitch = hasLook ? pitch : self.pitch();
         clicks.countTick(tickYaw, tickPitch);
@@ -401,6 +404,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         clicks.nextTick();
         digs.nextTick();
         uses.nextTick();
+        ends.nextTick();
         order.nextTick();
         abilities.nextTick();
         teleports.endTick();
@@ -434,7 +438,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
      * The client's packets may come without the movement packets that end their ticks (a 1.9+ player that the server
      * killed a while ago), so nothing that counts per tick can judge them. They do nothing on the server.
      */
-    private boolean ticksMissing(long nanos) {
+    public boolean ticksMissing(long nanos) {
         return Protocols.translatorDropsDeadMoves(protocol, serverProtocol) && life.movesEnded(nanos);
     }
 
@@ -472,8 +476,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             // client may have run since its last flying packet, as at a use; the next one counts this span again.
             spans.coverSkippedTicksUntil(nanos);
         }
-        boolean queued = attacks.enqueue(nanos, entityId, swung, order.entityActionThisTick(), teleports.answers(),
-                attackCharge);
+        boolean queued = attacks.enqueue(nanos, entityId, swung, order.entityActionThisTick() || keys.sentInTick(),
+                ends.moved(), teleports.answers(), attackCharge);
         if (swingsAfter) {
             clicks.expectSwing(entityId, queued);
         }
@@ -882,6 +886,13 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void clientTickDone(long nanos) {
+        ends.onEnd(packetAnswers());
+        spans.onEnd();
+        keys.endOfTick();
+    }
+
+    @Override
     public void clientViaSettings(long nanos, int settings) {
         viaSettings = settings & ViaSettings.ALL;
         viaSettingsReported = true;
@@ -913,7 +924,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         resolveBeforeTickEnd(nanos, yaw, pitch);
         uses.aimed(self, yaw, pitch);
         listeners.onUseRotation(nanos, yaw, pitch);
-        if (!uses.onUse(self, protocol, yaw, pitch)) {
+        if (ends.read() || !uses.onUse(self, protocol, yaw, pitch)) {
             return;
         }
         if (skipsTicks()) {
@@ -950,10 +961,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /**
      * With {@link #clientTickEnd}: ViaVersion counts a teleport's answer as the movement of the tick after it
      * ({@code MovementTracker.markMovementReceived}), so that tick has no flying packet if it ended where the client last
-     * sent it was. A server that gets the tick end itself (1.21.2+) sees every tick.
+     * sent it was. Where the tick end itself is read ({@link #clientTickDone}), every tick is seen.
      */
     public boolean answersHideTicks() {
-        return !skipsTicks() && Protocols.sendsTickEnd(protocol) && !Protocols.sendsTickEnd(serverProtocol);
+        return !skipsTicks() && Protocols.sendsTickEnd(protocol) && !Protocols.sendsTickEnd(serverProtocol)
+                && !ends.read();
     }
 
     /** A tick may end without a flying packet ({@link Protocols#skipsTicks}): 1.9+ unless {@link #clientTickEnd}. */
@@ -1223,6 +1235,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** Respawns the client has processed: a change means that its packets come from a new player entity. */
     public int newEntities() {
         return respawns.newEntities();
+    }
+
+    /** A respawn is written that the client has not certainly processed. */
+    public boolean respawnPending() {
+        return respawns.pending() > 0;
     }
 
     /**
@@ -1627,8 +1644,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
      * client's own (or written for one of its uses). False if the filler may arrive, or if it is not known.
      */
     public boolean idleFillerHidden() {
-        return viaSettingsReported && ((viaSettings & ViaSettings.NMS_PLAYER_TICKING) != 0
-                || (viaSettings & ViaSettings.SIMULATE_PT) == 0);
+        return viaSettingsReported && ViaSettings.hidesIdleFiller(viaSettings);
     }
 
     public UUID uuid() {
@@ -1727,6 +1743,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** The flying packets it sent for item uses. */
     public UseTicks uses() {
         return uses;
+    }
+
+    /** The ends of a 1.21.2+ client's ticks as it sends them. */
+    public TickEnds ends() {
+        return ends;
     }
 
     /** The order of its packets within a tick. */

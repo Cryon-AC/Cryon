@@ -75,8 +75,9 @@ pending ring, nothing allocated unless a failure is reported.
 ## Modern servers (from 2026-12-22)
 
 A, B and M also judge clients on a modern server (only flags): pings (`ClientboundPingPacket`, 1.17+) are answered on
-the main thread in the order they came, and each teleport is confirmed by its id, so the rules are the same. The other
-letters are 1.8.9 rules and not registered there yet. `LiveModernServerTest` on Paper 1.21.11: 0 flags for legit
+the main thread in the order they came, and each teleport is confirmed by its id, so the rules are the same. From
+2026-12-28 C (clicks on an entity not sent yet), U (clicks on one that is gone) and K (post) too; their facts hold on every
+release. The other letters are 1.8.9 rules and not registered there yet. `LiveModernServerTest` on Paper 1.21.11: 0 flags for legit
 clients through teleports, a second configuration phase and `/tick`; a client that leaves every 20th ping out gives
 BadPacketsA, one that ignores a teleport BadPacketsM, and neither gives anything else.
 
@@ -216,6 +217,8 @@ flying packet; the next frame's answer then lands between the action and the nex
 
 - `PlayerContext` stores, for the first action of each span, the acknowledged transaction and teleport answer count at
   its arrival; when the span's flying packet arrives with either changed, the action was post (`postActionThisTick`).
+- 1.21.2+ clients whose tick ends are read (from 2026-12-28, `docs/CLIENT-1.9.md`): an action between a tick's movement
+  packet and its `CLIENT_TICK_END` is post, without an answer in between (`ActionOrder.afterMovement`).
 - Not judged in a tick where a teleport or respawn may have applied (`rotationForcedThisTick`: a fresh player can skip
   a flying packet) or while the camera may be on another entity. Attacks are KillAuraA's. C0D, C16, chat, C0C and
   abilities are not judged (sent from places that are not tick-bound, or no event in our model).
@@ -230,6 +233,12 @@ Measured: 0 failures on all corpus traces and all 146 project traces (every chea
 their actions in the pre event). Wanted: a post-event cheat trace (Scaffold/AutoBlock/AutoPot set to "Post", e.g.
 Raven/Rise-style clients) to confirm it on real traffic. Several ticks in one frame (low FPS catching up) pass: no
 answer falls between them.
+
+**Modern servers (2026-12-28).** `Minecraft.tick` runs `handleKeybinds` before the level's tick sends the movement packet,
+and pings are answered between ticks, so the rule is the same. Modules there often turn first, send their movement and
+click after it; within a few clicks a ping's answer falls in between. Not judged while riding. 2,800 simulated anchor
+fights of 5 minutes and 42 crystal fights: 0 failures; a crystal aura that clicks after its movement is confirmed on every
+release from 1.12 to 1.21.11, and so is an anchor aura on a real server (`LiveModernPvpTest`). Requires more testing.
 
 **Memory (2026-12-22).** K passed on every tick with `decay` 0.05, so a failure was forgotten in two seconds. A client
 that answers transactions itself on its network thread leaves an answer inside a tick only now and then (the gap between a
@@ -546,6 +555,12 @@ player the client no longer has.
 spawn (`S0C`) has come, no click can hit the player. Only players the plugin has seen spawn are counted. Up to 64
 removed players are remembered at a time. Exact. A 1.7.10 client runs `getMouseOver` before it handles the tick's
 packets, so for 1.7 the answer must have come before the previous tick-ending flying packet (`docs/CLIENT-1.7.md`).
+
+**Modern servers (2026-12-28).** End crystals count too (`RemovedEntities`), attacks and right clicks: an aura that hits the
+crystal it stored after it is gone. A respawn into a new world clears the list.
+
+**Fixed 2026-12-28.** Only a new player spawn took an id off the list. Disguise plugins remove the player and show a mob or
+an object under the same id, and every hit on it failed. Now any spawn does.
 
 **Buffer.** Like P. Alerts only, ban-vl 0.
 

@@ -47,7 +47,7 @@ final class EntityUpdates {
     /** Paintings and item frames. */
     private final Hangings hangings = new Hangings();
     private final RidingTracker riding = new RidingTracker();
-    private final RemovedPlayers removed = new RemovedPlayers();
+    private final RemovedEntities removed = new RemovedEntities();
     /** Clicks of a 1.9+ client on entities it was never sent (crystal auras that guess the next entity id). */
     private final UnspawnedTargets unspawned = new UnspawnedTargets();
     private final double[] dismountScratch = new double[6];
@@ -63,9 +63,6 @@ final class EntityUpdates {
     // ---- spawns ------------------------------------------------------------------------------------------------
 
     void spawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
-        if (!removed.isEmpty()) {
-            removed.remove(entityId);
-        }
         mobs.forget(entityId);
         mobHulls.forget(entityId);
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
@@ -75,11 +72,11 @@ final class EntityUpdates {
 
     /** {@link ConnectionEvents#serverEntitySpawn}, on a modern server. */
     void spawnModern(long nanos, int entityId, int type, double x, double y, double z) {
+        entitySpawned(entityId, nanos);
         if (type >= ConnectionEvents.SPAWN_OTHER) {
             others.onSpawnMob(entityId, type - ConnectionEvents.SPAWN_OTHER);
             return;
         }
-        entitySpawned(entityId, nanos);
         if (type == ConnectionEvents.SPAWN_END_CRYSTAL) {
             int fixedX = (int) Math.floor(x * 32.0D);
             int fixedY = (int) Math.floor(y * 32.0D);
@@ -93,9 +90,6 @@ final class EntityUpdates {
         if (type != -1) {
             // Only players so far: a modern server's mobs have other boxes than MobSizes.
             return;
-        }
-        if (!removed.isEmpty()) {
-            removed.remove(entityId);
         }
         entities.onSpawnAt(entityId, x, y, z, latency.sentSequence());
         snapshot.spawned(entities.get(entityId), nanos);
@@ -163,8 +157,11 @@ final class EntityUpdates {
         listeners.onCrystalSpawn(entityId, fixedX, fixedY, fixedZ);
     }
 
-    /** A first-time spawn of {@code id} is being written. */
+    /** A spawn of {@code id} is being written, of any kind: a plugin may show a player it removed as a mob. */
     void entitySpawned(int id, long nanos) {
+        if (!removed.isEmpty()) {
+            removed.remove(id);
+        }
         if (unspawned.spawned(id, latency.sentSequence())) {
             listeners.onUnspawnedTarget(id, false, nanos);
         }
@@ -276,7 +273,7 @@ final class EntityUpdates {
             gone.onDestroy(seq);
         }
         if (!listeners.crystal.isEmpty()) {
-            crystalDestroyed(entityId);
+            crystalDestroyed(entityId, seq);
         }
         mobs.onDestroy(entityId, seq);
         mobHulls.onDestroy(entityId, seq);
@@ -287,11 +284,12 @@ final class EntityUpdates {
         unspawned.destroyed(entityId);
     }
 
-    private void crystalDestroyed(int entityId) {
+    private void crystalDestroyed(int entityId, long seq) {
         TrackedPlayer mob = mobs.get(entityId);
         if (mob == null || mob.mobType() != MobSizes.ENDER_CRYSTAL) {
             return;
         }
+        removed.add(entityId, seq);
         listeners.onCrystalDestroy(entityId);
     }
 

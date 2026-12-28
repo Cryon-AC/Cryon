@@ -32,7 +32,7 @@ public final class ScaffoldChecks extends ClickFamily
     /** ScaffoldA, B and C: this many blocks off count a failure twice. */
     private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D};
 
-    private final LookBack looks = new LookBack(sub(CheckType.SCAFFOLD_D), sub(CheckType.SCAFFOLD_I));
+    private final LookBack looks = new LookBack(sub(CheckType.SCAFFOLD_D), sub(CheckType.SCAFFOLD_I), 3, 1.0D);
     private final AnchorRule anchor = new AnchorRule(sub(CheckType.SCAFFOLD_E));
     private final ClickedBlocks blocks = new ClickedBlocks(sub(CheckType.SCAFFOLD_F), sub(CheckType.SCAFFOLD_H));
     private final FaceClick click = new FaceClick();
@@ -101,7 +101,7 @@ public final class ScaffoldChecks extends ClickFamily
         maxTicks += 1L + gap;
         boolean blind = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick()
                 || player.selfPossiblyRiding();
-        looks.tick(player, maxTicks, blind);
+        looks.tick(player, nanos, maxTicks, blind);
         if (blind) {
             // Teleport, respawn, world change, camera or vehicle: E never chains a click across it, clicked or not.
             anchor.reset();
