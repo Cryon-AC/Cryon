@@ -54,8 +54,8 @@ public final class FastBreakChecks extends CheckFamily
     private int blockId;
     private int itemId;
     /**
-     * The block was just broken here. With the button held a 1.14+ client goes on without a START if another one comes to
-     * its place ({@link Protocols#keepsBrokenBlock}), from no damage and after the break delay.
+     * The block was just broken here. With the button held a 1.14+ client goes on without a START if another one comes
+     * to its place ({@link Protocols#keepsBrokenBlock}), from no damage and after the break delay.
      */
     private boolean again;
     /** {@link PlayerContext#clientPackets} of the last ABORT of a timed dig. */

@@ -147,7 +147,8 @@ class ModernServerDigTest {
         for (int i = 0; i < 2_000; i++) {
             attribute(ConnectionEvents.ATTRIBUTE_MINING_EFFICIENCY, random.nextBoolean() ? 0.0D
                     : (1 + random.nextInt(5)) * (1 + random.nextInt(5)) + 1);
-            attribute(ConnectionEvents.ATTRIBUTE_BLOCK_BREAK_SPEED, random.nextInt(4) > 0 ? 1.0D : random.nextDouble() * 2);
+            attribute(ConnectionEvents.ATTRIBUTE_BLOCK_BREAK_SPEED,
+                    random.nextInt(4) > 0 ? 1.0D : random.nextDouble() * 2.0D);
             int h = random.nextInt(3);
             int c = random.nextInt(3);
             effect(HASTE, h);

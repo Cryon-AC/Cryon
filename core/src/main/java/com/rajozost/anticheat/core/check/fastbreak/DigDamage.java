@@ -9,8 +9,8 @@ import com.rajozost.anticheat.core.self.ModernSelf;
 /**
  * The most damage a dig can have done to its block, added up as the client does it ({@code curBlockDamageMP}): the
  * item's speed on the block, the player's effects and attributes, the ground, the block's hardness. The block and the
- * item are 1.8's ({@link BreakSpeed}), with the faster rules of a 1.9+ client, or on a modern server what the server says
- * of them ({@link DugBlock}). Where the client may have one of two values, the faster counts. Network thread.
+ * item are 1.8's ({@link BreakSpeed}), with the faster rules of a 1.9+ client, or on a modern server what the server
+ * says of them ({@link DugBlock}). Where the client may have one of two values, the faster counts. Network thread.
  */
 final class DigDamage {
 
