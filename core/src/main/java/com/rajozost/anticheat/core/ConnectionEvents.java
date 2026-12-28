@@ -225,8 +225,14 @@ public interface ConnectionEvents {
     int ATTRIBUTE_GRAVITY = 7;
     /** {@link #serverEntityAttribute}: {@code jump_strength}. */
     int ATTRIBUTE_JUMP_STRENGTH = 8;
+    /** {@link #serverEntityAttribute}: {@code air_drag_modifier} (26.2+), as the two below from 2026-12-28. */
+    int ATTRIBUTE_AIR_DRAG = 9;
+    /** {@link #serverEntityAttribute}: {@code friction_modifier} (26.2+). */
+    int ATTRIBUTE_FRICTION = 10;
+    /** {@link #serverEntityAttribute}: {@code bounciness} (26.2+). */
+    int ATTRIBUTE_BOUNCINESS = 11;
     /** One more than the last {@code ATTRIBUTE_}. */
-    int ATTRIBUTES = 9;
+    int ATTRIBUTES = 12;
 
     /**
      * The value of an entity's attribute after its modifiers, from {@code ClientboundUpdateAttributesPacket} of a modern

@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.prediction;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -39,6 +40,8 @@ final class TickWriter {
     private int lastSprintChanges;
     /** No tick of the client may be missing between the last one and this one. */
     private boolean oneTick;
+    /** The client let go of the item it used since the last tick. */
+    boolean letGo;
     /** The position last reported in a tick. */
     private double reportedX = Double.NaN;
     private double reportedY = Double.NaN;
@@ -135,8 +138,16 @@ final class TickWriter {
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !player.riding().possiblyRiding(player.selfEntityId(), acked)
                 && !player.possiblyDead(acked) && !player.loadingWorld();
-        if (!usable) {
+        ModernSelf modern = player.modernSelf();
+        if (!usable || modern != null && !walks(modern)) {
             flags |= TickQueue.UNKNOWN;
+        }
+        if (modern != null && modern.moves.glideStarted()) {
+            flags |= TickQueue.GLIDES;
+        }
+        if (letGo) {
+            letGo = false;
+            flags |= TickQueue.LET_GO;
         }
         if (teleported) {
             flags |= TickQueue.RESET | player.teleportAnswerDoubt() << TickQueue.RESET_DOUBT;
@@ -163,6 +174,11 @@ final class TickWriter {
             flags |= TickQueue.FORGET;
         }
         return flags;
+    }
+
+    /** On a modern server: it is as large as a player and does not glide, spin or sleep, as far as the server knows. */
+    private static boolean walks(ModernSelf self) {
+        return !self.moves.possible() && !self.tinyPossible() && self.scale().sure() && self.scale().applied() == 1.0D;
     }
 
     /** What the client said of itself. */
@@ -251,7 +267,7 @@ final class TickWriter {
             ring.nanos[i] = nanos;
             ring.item[i] = item;
             ring.attacks[i] = player.clicks().movementAttacksThisTick();
-            given.write(ring, i, acked);
+            given.write(ring, i, acked, player.modernSelf());
             ring.ghosts[i] = ghosts;
             ring.boats.write(i, player.boats(), self.x(), self.y(), self.z());
             ring.written++;

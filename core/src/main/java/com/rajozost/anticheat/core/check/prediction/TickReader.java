@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
+import com.rajozost.anticheat.core.movement.OwnTraits;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.movement.ServerBlocks;
@@ -43,6 +44,14 @@ final class TickReader {
     static final int STRIDER_SETTLE = 40;
     /** Ticks a Knockback item seen on the hotbar still allows every attack of a tick to slow the player. */
     static final int KNOCKBACK_SETTLE = 200;
+    /** The server had the player in leather boots in the last tick, since this tick, sent with this transaction. */
+    private boolean lastLeather;
+    private long leatherChanged = Long.MIN_VALUE / 2;
+    private long leatherSeq;
+    /** {@code TridentItem.releaseUsing}: a Riptide throw spins for 20 ticks. */
+    private static final int SPIN_TICKS = 22;
+    /** The first tick after a Riptide throw. */
+    private long spinEnd;
     /** The tick a Knockback item was last seen (from the start: as if just seen). */
     private long knockbackSeen;
     private int lastStrider = -1;
@@ -83,7 +92,11 @@ final class TickReader {
         long acked = ring.acked[i];
         world.clientHaste(ring.haste[i] - 1);
         world.at(acked, ring.nanos[i]);
-        t.unknown = (flags & TickQueue.UNKNOWN) != 0 || world.flying();
+        if ((flags & TickQueue.LET_GO) != 0 && world.table() != null && world.riptide()) {
+            spinEnd = ring.read + SPIN_TICKS;
+        }
+        t.unknown = (flags & TickQueue.UNKNOWN) != 0 || world.flying() || ring.read < spinEnd
+                || (flags & TickQueue.GLIDES) != 0 && world.glider();
         t.pending = (flags & TickQueue.TELEPORT_PENDING) != 0;
         if ((flags & TickQueue.FORGET) != 0) {
             state.predictor.forget();
@@ -159,6 +172,7 @@ final class TickReader {
         t.flySpeed = ring.flySpeed[i];
         t.flyToggle = ring.flyToggle[i];
         state.mayFly = ClientFlight.mayFly(t.fly);
+        t.own = ring.own == null ? OwnTraits.PLAIN : leather(ring.own[i], world.leatherBoots(), acked);
         boots(t, world.depthStrider(), acked);
         boolean answer = setback.answers(t);
         ring.boats.load(i);
@@ -170,6 +184,21 @@ final class TickReader {
             velocities.clear(i, answer);
         }
         velocities.offer(t, acked, ring.later[i]);
+    }
+
+    /**
+     * The server's boots now, leather or not. The client changes its own at once, and gets a change of the server's with
+     * the packets of its tick: as {@link #boots}, either for a while after one.
+     */
+    private OwnTraits leather(OwnTraits own, boolean leather, long acked) {
+        if (leather != lastLeather) {
+            lastLeather = leather;
+            leatherChanged = ring.read;
+            leatherSeq = state.latency == null ? Long.MAX_VALUE : state.latency.sentSequence() + 1;
+        }
+        own.leatherBoots = leather;
+        own.bootsUnsure = ring.read - leatherChanged < STRIDER_SETTLE && acked <= leatherSeq;
+        return own;
     }
 
     /** The Depth Strider levels the client's boots may have, the server's now being {@code strider}. */

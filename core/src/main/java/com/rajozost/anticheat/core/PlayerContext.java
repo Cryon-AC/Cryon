@@ -658,7 +658,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         gameMode.onAcked(latency.ackedSequence());
         if (modernSelf != null) {
-            modernSelf.onAcked(latency.ackedSequence());
+            modernSelf.onAcked(latency.ackedSequence(), latency.sentSequence());
             turns.onAcked(latency.ackedSequence(), protocol);
         }
         teleports.onAcked(latency.ackedSequence(), anomaly > 0,
@@ -1145,6 +1145,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         if (flags < 0) {
             return;
         }
+        if (modernSelf != null) {
+            modernSelf.onFlags(flags, latency.sentSequence());
+        }
         listeners.onServerSelfFlags(flags);
         if (using && Protocols.newerThan18(protocol)) {
             listeners.onServerUseFlag((flags & FLAG_USING_ITEM) != 0);
@@ -1153,6 +1156,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverSelfUse(long nanos, int flags) {
+        if (modernSelf != null) {
+            modernSelf.onUse(flags, latency.sentSequence());
+        }
         boolean using = (flags & USE_FLAG_USING) != 0;
         hand.staleUse().onServerFlags(using ? FLAG_USING_ITEM : 0);
         listeners.onServerSelfUse(flags);

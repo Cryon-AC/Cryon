@@ -22,6 +22,8 @@ public final class ModernSelf {
         PLAIN[ConnectionEvents.ATTRIBUTE_SNEAKING_SPEED] = 0.3D;
         PLAIN[ConnectionEvents.ATTRIBUTE_GRAVITY] = 0.08D;
         PLAIN[ConnectionEvents.ATTRIBUTE_JUMP_STRENGTH] = 0.42F;
+        PLAIN[ConnectionEvents.ATTRIBUTE_AIR_DRAG] = 1.0D;
+        PLAIN[ConnectionEvents.ATTRIBUTE_FRICTION] = 1.0D;
     }
 
     /** Own pings after a glide starts in which the server's pose for it arrives (one is sent each server tick). */
@@ -36,6 +38,8 @@ public final class ModernSelf {
     /** The server's pose, applied when the client's tick ends: what is pending came to it since, or not yet. */
     private final SyncedValue told = new SyncedValue(ConnectionEvents.POSE_STANDING);
     private int pose;
+    /** Gliding and riptide. */
+    public final OtherMoves moves = new OtherMoves();
     /** Own pings sent when the client last started to glide. */
     private long glideSeq = Long.MIN_VALUE;
 
@@ -89,9 +93,21 @@ public final class ModernSelf {
     /** The client started to glide ({@link ConnectionEvents#ACTION_START_GLIDING}): it is in that pose from now on. */
     public void onGlide(long sentSeq) {
         glideSeq = sentSeq;
+        moves.onGlide(sentSeq);
     }
 
-    public void onAcked(long ackedSeq) {
+    /** {@link ConnectionEvents#serverSelfFlags}. */
+    public void onFlags(int flags, long seqBefore) {
+        moves.onFlags(flags, seqBefore);
+    }
+
+    /** {@link ConnectionEvents#serverSelfUse}. */
+    public void onUse(int flags, long seqBefore) {
+        moves.onUse(flags, seqBefore);
+    }
+
+    public void onAcked(long ackedSeq, long sentSeq) {
+        moves.onAcked(ackedSeq, sentSeq);
         for (SyncedValue attribute : attributes) {
             if (attribute != scale) {
                 attribute.onAcked(ackedSeq);

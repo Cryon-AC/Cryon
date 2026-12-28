@@ -130,12 +130,10 @@ final class ShiftedStart {
             for (int x = x0; x <= x1; x++) {
                 for (int z = z0; z <= z1; z++) {
                     int s = w.state(x, y, z);
-                    int id = s >>> 4;
-                    if (s < 0 || id > 255 || y == y0 && w.borderWall(x, z) != 0) {
+                    if (!BlockEffects.one(s) || y == y0 && w.borderWall(x, z) != 0) {
                         return false;
                     }
-                    int kind = Surroundings.OPEN[id] ? 0 : Surroundings.PLAIN_FLOOR[id]
-                            && BlockShapes.fullCube(id, w.protocol()) ? 1 : 2;
+                    int kind = BlockEffects.open(w, s) ? 0 : BlockEffects.plainFloor(w, s) ? 1 : 2;
                     if (kind == 2 || layer >= 0 && kind != layer) {
                         return false;
                     }

@@ -3,6 +3,8 @@ package com.rajozost.anticheat.core.check.prediction;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.InputRule;
+import com.rajozost.anticheat.core.movement.OwnTraits;
+import com.rajozost.anticheat.core.movement.PredictionWorld;
 
 /**
  * The client's ticks on their way from the network thread to the main thread: a fixed ring, and what each tick's flags
@@ -35,6 +37,10 @@ final class TickQueue {
     static final int EFFECT_ALT = 1 << 13;
     /** {@link ClientTick#maybeAnswer}. */
     static final int MAYBE_ANSWER = 1 << 21;
+    /** The client says that it glides, which it only can in something to glide with ({@link PredictionWorld#glider}). */
+    static final int GLIDES = 1 << 28;
+    /** It let go of an item in this tick: with a Riptide trident it is thrown ({@link PredictionWorld#riptide}). */
+    static final int LET_GO = 1 << 29;
     /** {@link ClientTick#resetDoubt}, two bits. */
     static final int RESET_DOUBT = 22;
     /** {@link ClientTick#back}, and {@link ClientTick#backLikely}. */
@@ -118,6 +124,8 @@ final class TickQueue {
     final int[] flyToggle = new int[MAX_QUEUED];
     /** The highest Haste level (amplifier + 1, 0 none) the client may hold in the tick. */
     final int[] haste = new int[MAX_QUEUED];
+    /** {@link ClientTick#own}; null for a client that has none. */
+    OwnTraits[] own;
     /** {@link ClientTick#ghosts} of each queued tick. */
     final int[] ghosts = new int[MAX_QUEUED];
     /** Ticks written so far (the index the next one gets). */
@@ -132,6 +140,15 @@ final class TickQueue {
     /** {@link #ghosts}: the ticks that may have been skipped, and these flags. */
     static final int GHOST_SNEAK_EITHER = 1 << 8;
     static final int GHOST_SPRINT_EITHER = 1 << 9;
+
+    /** Before the first tick of a modern server's client. */
+    void makeOwn() {
+        OwnTraits[] traits = new OwnTraits[MAX_QUEUED];
+        for (int i = 0; i < MAX_QUEUED; i++) {
+            traits[i] = new OwnTraits();
+        }
+        own = traits;
+    }
 
     /** Under the lock: no room but the place of the tick being judged, which is still read. */
     boolean full() {

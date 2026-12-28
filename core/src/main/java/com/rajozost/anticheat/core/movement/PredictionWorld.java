@@ -108,6 +108,21 @@ public interface PredictionWorld extends BlockStates {
         return depthStrider();
     }
 
+    /** On a modern server: it wears something it can glide with. */
+    default boolean glider() {
+        return false;
+    }
+
+    /** On a modern server: it carries a trident with Riptide where its hands reach. */
+    default boolean riptide() {
+        return false;
+    }
+
+    /** On a modern server: it wears leather boots, which carry it over powder snow. */
+    default boolean leatherBoots() {
+        return false;
+    }
+
     /** {@link #pistonEvent}: the client certainly had not handled it before the tick. */
     int PISTON_NO = 0;
     /** {@link #pistonEvent}: the client may have handled it before the tick. */

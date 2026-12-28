@@ -41,9 +41,13 @@ final class PlayerShapes {
         if (catchUnsure(p)) {
             out.markUncertain();
         }
+        boolean over = above(p, y + 1) && !p.sneaking;
+        if (p.own.bootsUnsure && over) {
+            out.markUncertain();
+        }
         if (p.fallDistance > CATCHING_FALL) {
             a.box(0, 0, 0, 1, CAUGHT, 1);
-        } else if (p.own.leatherBoots && above(p, y + 1) && !p.sneaking) {
+        } else if (p.own.leatherBoots && over) {
             a.box(0, 0, 0, 1, 1, 1);
         }
     }

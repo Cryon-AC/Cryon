@@ -131,7 +131,7 @@ final class MoveReach {
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
                 int s = w.state(x, y, z);
-                if (s < 0 || !BlockShapes.fullCube(s >>> 4, w.protocol())) {
+                if (!BlockEffects.one(s) || !BlockEffects.fullCube(w, s)) {
                     return true;
                 }
             }

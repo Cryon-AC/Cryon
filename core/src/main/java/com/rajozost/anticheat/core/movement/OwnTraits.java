@@ -33,6 +33,8 @@ public final class OwnTraits {
     public boolean weaving;
     /** It walks on powder snow. */
     public boolean leatherBoots;
+    /** It may have put them on or taken them off since: {@link #leatherBoots} or not. */
+    public boolean bootsUnsure;
 
     /** {@code LivingEntity.getEffectiveGravity} for a tick whose motion is {@code motionY}. */
     double gravity(double motionY) {

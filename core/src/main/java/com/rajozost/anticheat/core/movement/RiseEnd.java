@@ -49,11 +49,11 @@ final class RiseEnd {
                     if (state == 0) {
                         continue;
                     }
-                    if (state < 0 || state >>> 12 != 0 || OpenHeight.moves(state >>> 4)
-                            && (ground && by < feet || !OpenHeight.bounces(state >>> 4))) {
+                    if (!BlockEffects.one(state) || BlockEffects.moves(w, state)
+                            && (ground && by < feet || !BlockEffects.bounces(w, state))) {
                         return true;
                     }
-                    wall |= beside && by == head && BlockShapes.fullCube(state >>> 4, w.protocol());
+                    wall |= beside && by == head && BlockEffects.fullCube(w, state);
                     if (!wall && by >= head - 1) {
                         BlockShapes.collect(w, bx, by, bz, x - side, top - HAIR, z - side, x + side, top + rise + HAIR,
                                 z + side, boxes);

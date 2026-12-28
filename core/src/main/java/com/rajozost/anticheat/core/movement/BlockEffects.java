@@ -19,6 +19,7 @@ public final class BlockEffects {
     private static final int WEB = 30;
     private static final int SOUL_SAND = 88;
     private static final int SLIME_BLOCK = 165;
+    private static final int BED_BLOCK = 26;
 
     private BlockEffects() {
     }
@@ -43,6 +44,31 @@ public final class BlockEffects {
     static boolean liquid(BlockStates w, int state) {
         return tabled(w, state) ? w.table().fluid(state) != BlockTable.DRY
                 : Materials.water(state >>> 4) || Materials.lava(state >>> 4);
+    }
+
+    /** One state, known: not {@link BlockStates#UNKNOWN}, not one of two ({@link BlockStates#twoStates}). */
+    static boolean one(int state) {
+        return state >>> 13 == 0;
+    }
+
+    /** It changes a player's vertical motion: a liquid, cobweb, ladder, vine, slime, bed, piston and the like. */
+    static boolean moves(BlockStates w, int state) {
+        return tabled(w, state) ? w.table().kind(state) != 0 || w.table().is(state, BlockTable.CLIMBABLE)
+                || w.table().fluid(state) != BlockTable.DRY : OpenHeight.MOVES[state >>> 4];
+    }
+
+    /** It {@link #moves} only a player who falls onto it. */
+    static boolean bounces(BlockStates w, int state) {
+        if (tabled(w, state)) {
+            return property(w, state, BOUNCE) != 0;
+        }
+        return state >>> 4 == SLIME_BLOCK || state >>> 4 == BED_BLOCK;
+    }
+
+    /** Whether a tick that reached the block (a ladder, slime) leaves another motion than one that did not. */
+    static boolean lifts(BlockStates w, int state) {
+        return tabled(w, state) ? moves(w, state) && w.table().fluid(state) == BlockTable.DRY
+                : Materials.ladder(state >>> 4) || state >>> 4 == SLIME_BLOCK;
     }
 
     /** Any state, two or none known as well: a liquid that may be there (1.8's, not when it is one of two). */

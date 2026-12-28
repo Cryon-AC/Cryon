@@ -147,7 +147,7 @@ final class KnockbackStates {
                 }
                 for (int y = y0; y <= y1; y++) {
                     int b = w.state(x, y, z);
-                    if (b != 0 && (b < 0 || !Surroundings.OPEN[b >>> 4])) {
+                    if (b != 0 && (!BlockEffects.one(b) || !BlockEffects.open(w, b))) {
                         return false;
                     }
                 }

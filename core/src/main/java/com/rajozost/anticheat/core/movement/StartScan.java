@@ -268,8 +268,13 @@ final class StartScan {
 
     /** As {@link #onLadder}, or powder snow in leather boots, which a wall or the jump key lifts a player out of. */
     boolean lifts(BlockStates w) {
-        return onLadder(w) || w.table() != null && p.own.leatherBoots
+        if (onLadder(w)) {
+            return true;
+        }
+        boolean snow = w.table() != null && (p.own.leatherBoots || p.own.bootsUnsure)
                 && (p.protocol >= Protocols.V1_21_5 ? (p.body & Body.IN_SNOW) != 0 : inKind(w, BlockTable.POWDER_SNOW));
+        p.uncertain |= snow && p.own.bootsUnsure;
+        return snow && p.own.leatherBoots;
     }
 
     /** The feet are in a block of this {@link BlockTable#kind}. */

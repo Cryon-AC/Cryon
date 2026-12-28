@@ -116,6 +116,8 @@ public final class ClientTick {
     /** The attribute may hold the other sprint state (the server's S20 replaced the client's modifiers). */
     public boolean speedEither;
     public int jumpBoost;
+    /** What only a modern server gives it. */
+    public OwnTraits own = OwnTraits.PLAIN;
     /**
      * The client may have handled an attribute snapshot or a Jump Boost change in this tick or not: both are tried,
      * the other with {@link #altWalkSpeed}, {@link #altSprintSpeed} and {@link #altJumpBoost}.
