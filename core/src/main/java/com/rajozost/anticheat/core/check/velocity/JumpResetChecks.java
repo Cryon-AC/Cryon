@@ -57,6 +57,8 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     static final int MIN_RESETS = 18;
     /** VelocityE: a jump this many ticks before the knockback tick counts as an early (anticipated) jump. */
     static final int EARLY_TICKS = 3;
+    /** VelocityE by positions: landings in a row without a jump that show the player neither holds nor buffers it. */
+    static final int QUIET_LANDINGS = 20;
     static final byte OUTCOME_NONE = 0;
     static final byte OUTCOME_RESET = 1;
     /** Jumped too early, or by the keys pressed too late. */
@@ -106,11 +108,16 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     private long tickNo;
     private long lastJumpTick = Long.MIN_VALUE / 2;
     private long jumpResets;
+    /** VelocityE: hit since the last landing, and landings after a hit in a row that no jump followed at once. */
+    private boolean hitInAir;
+    private int quietLandings;
     /** VelocityI's evidence. */
     private final JumpTiming jumpTiming = new JumpTiming();
     /** The client's keys are reported (1.21.2+), and the jump key was up in the last tick. */
     private boolean keyed;
     private boolean jumpKeyUp;
+    /** {@link #jumpKeyUp} before this tick. */
+    private boolean jumpKeyWasUp;
     /** The jump key went down in this tick. */
     private boolean pressed;
     /** The tick of the last outcome if that was {@link #OUTCOME_NONE}: a press soon after makes it a miss. */
@@ -209,6 +216,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
             exactJump = jumped && known;
         }
         observe(player.keys(), self, usable, known, exactJump);
+        boolean hit = false;
         for (int i = 0; i < resetPending; ) {
             if (!usable) {
                 resetUnclear[i] = true;
@@ -216,9 +224,8 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
             if (resetTick[i] < 0 && acked >= resetSeq[i]) {
                 // The first tick that may hold the knockback.
                 resetTick[i] = tickNo;
-                boolean early = tickNo - lastJumpTick <= EARLY_TICKS;
-                resetOutcome[i] = prevOnGround && exactJump ? OUTCOME_RESET
-                        : early ? OUTCOME_MISSED : prevOnGround && !jumped ? OUTCOME_NONE : -1;
+                hit = true;
+                resetOutcome[i] = outcome(exactJump, jumped);
             }
             if (resetTick[i] >= 0 && acked > resetSeq[i]) {
                 // Certainly applied by now: only a knockback that may have come in this tick alone is placed.
@@ -237,10 +244,40 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
             }
             i++;
         }
+        landing(hit, usable, known, jumped);
         if (jumped) {
             lastJumpTick = tickNo;
         }
         latePress();
+    }
+
+    /**
+     * VelocityE: what a knockback in this tick says about the jump, or -1. A player who came down in the tick right
+     * before it could not have jumped any sooner, and a jump key that is held or was pressed a little early jumps in
+     * exactly this tick: the landing times that jump, not the packet. It counts where the keys show a press in this
+     * tick, or by positions once {@link #QUIET_LANDINGS} landings without a hit were followed by no jump.
+     */
+    private byte outcome(boolean exactJump, boolean jumped) {
+        if (tickNo - lastJumpTick <= EARLY_TICKS) {
+            return OUTCOME_MISSED;
+        }
+        boolean free = keyed ? jumpKeyWasUp : prevUsable && (ppOnGround || quietLandings >= QUIET_LANDINGS);
+        if (!prevOnGround || !free) {
+            return -1;
+        }
+        return exactJump ? OUTCOME_RESET : jumped ? -1 : OUTCOME_NONE;
+    }
+
+    /** VelocityE by positions: the first tick on the ground after a hit, without another hit in it. */
+    private void landing(boolean hit, boolean usable, boolean known, boolean jumped) {
+        if (prevOnGround && !ppOnGround && hitInAir && !hit) {
+            if (jumped || !usable) {
+                quietLandings = 0;
+            } else if (known) {
+                quietLandings++;
+            }
+        }
+        hitInAir = hit || hitInAir && !prevOnGround;
     }
 
     /** VelocityE by the keys: a press soon after a knockback without a jump aimed at it and missed. */
@@ -264,6 +301,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         }
         boolean key = (keys.inputKeys() & InputKeys.JUMP) != 0;
         boolean judged = usable && reported && jumpKeyUp;
+        jumpKeyWasUp = jumpKeyUp;
         pressed = judged && key;
         jumpTiming.onKeyedTick(judged, prevOnGround, self.onGround(), key || exactJump);
         jumpKeyUp = reported && !key;

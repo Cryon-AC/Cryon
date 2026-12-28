@@ -74,6 +74,7 @@ final class ModernOutboundBridge implements PacketListener {
     private static final int TOTEM_POP = 35;
 
     private final SessionRegistry sessions;
+    private final FailureLog failures;
     private final ModernWindows windows;
     private final int serverProtocol;
     /** 26.3+: an entity's moves and position syncs are paths of steps with their ticks. */
@@ -81,8 +82,9 @@ final class ModernOutboundBridge implements PacketListener {
     private final boolean entities;
     private final boolean blocks;
 
-    ModernOutboundBridge(SessionRegistry sessions, int serverProtocol) {
+    ModernOutboundBridge(SessionRegistry sessions, int serverProtocol, FailureLog failures) {
         this.sessions = sessions;
+        this.failures = failures;
         this.serverProtocol = serverProtocol;
         this.windows = new ModernWindows(serverProtocol);
         this.steps = Protocols.statesSteps(serverProtocol);
@@ -100,6 +102,13 @@ final class ModernOutboundBridge implements PacketListener {
         long t0 = System.nanoTime();
         try {
             handleSend(event, t0);
+        } catch (RuntimeException e) {
+            // The packet goes on to the client all the same, as in OutboundBridge.
+            failures.failed("Reading the server's " + event.getPacketType().getName(), e);
+            Session session = sessions.get(event.getUser());
+            if (session != null) {
+                session.missed.missed(t0);
+            }
         } finally {
             Perf.record(Perf.Section.OUTBOUND, System.nanoTime() - t0);
         }

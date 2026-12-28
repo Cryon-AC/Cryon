@@ -1,64 +1,30 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSet;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.Exemptions;
-import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.check.LateViaKillAura;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
-import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
-import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
-import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
-import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
-import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
-import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
-import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
-import com.rajozost.anticheat.core.check.client.ClientChecks;
-import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
-import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
+import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
-import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
-import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
-import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
-import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
-import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
-import com.rajozost.anticheat.core.check.interact.InteractChecks;
-import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
-import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
-import com.rajozost.anticheat.core.check.killaura.LastHitChecks;
-import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
-import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
-import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
-import com.rajozost.anticheat.core.check.lag.FlushChecks;
-import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
-import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
-import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
-import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
-import com.rajozost.anticheat.core.check.refill.RefillChecks;
-import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
-import com.rajozost.anticheat.core.check.wall.WallChecks;
-import com.rajozost.anticheat.core.check.wtap.WTapChecks;
-import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -124,232 +90,58 @@ final class CheckRegistry {
         }
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
         session.setSpoofNames(settings.shield().names());
-        // Brand, Forge mod list and plugin channels: every client; a missing brand is judged for 1.8 clients only.
-        session.register(new ClientChecks(cfg, settings::clientRules, sink, session.protocol(),
-                session.versionName()));
-        // Crasher: fed by InboundBridge before the server handles a packet, which it drops on a failure (mitigate).
-        // Every client: Via translates 1.9+ packets to 1.8 ones before they reach the bridge, and floods are floods.
-        session.register(new CrasherChecks(cfg, sink));
-        if (!session.fullChecks()) {
-            attachVia(session, cfg, sink);
-            return;
+        CheckSet checks = new CheckSet(host(session), cfg, sink);
+        checks.everyClient(session.protocol(), session.versionName());
+        if (session.fullChecks()) {
+            // No check: every sword block ends with the client's own release, so a missing one shows (NoItemRelease).
+            session.register(new WornSword(session.user(), settings::swordWearWaits));
+            checks.native18();
+        } else if (session.protocol() == Protocols.UNKNOWN) {
+            // No release's rules to follow: the version branches would take it for 1.8.
+            CombatChecks combat = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink)));
+            session.context().addTickListener(combat); // releases held reports (CombatReports)
+            session.context().addAttackListener(combat);
+        } else {
+            // The version is the login's here, so this server's ViaVersion translates: its block settings apply.
+            checks.via(session.protocol(), viaBlocks,
+                    ViaSwordBlocking.features(plugin.getServer().getPluginManager().getPlugin("ViaVersion")));
+            session.keepModernCombat(session.check(CombatChecks.class));
         }
-        // No check: every sword block ends with the client's own release, so a missing one shows (NoItemRelease).
-        session.register(new WornSword(session.user(), settings::swordWearWaits));
-        session.register(new CombatChecks(cfg, sink));
-        // Server-side hit validation: the verdict HitHold waits for at the end of the attack's tick.
-        session.register(new HitValidator(cfg));
-        // Long-term combat profile (staff information for /ac profile, never a check).
-        session.register(new CombatProfile());
-        // 1.9+ clients (through ViaVersion) do not send a flying packet every tick.
-        session.register(new TimerChecks(cfg, sink));
-        // TickBase: a frame skipped a due tick (answers), then the skipped ticks were made up and a hit; O(1) per packet.
-        session.register(new TickBaseChecks(cfg, sink));
-        // BacktrackF: answer delays against the target's next move (smart Backtrack, any ping), and the answer after a
-        // tick's entity moves against the one right before them; O(1) per packet.
-        session.register(new BacktrackWaitChecks(cfg, sink));
-        // BacktrackI, FakeLagE: answers later in the fights and around own hits than in between, however little, over
-        // many fights.
-        session.register(new FightLiftChecks(cfg, sink));
-        // FakeLagD: stalls that end with the player's only attack, or during which the target comes into reach, more often
-        // than chance; attacks behind the first tick of a frame.
-        session.register(new FlushChecks(cfg, sink));
-        session.register(new KillAuraChecks(cfg, sink, session.camera()));
-        session.register(new InventoryChecks(cfg, sink));
-        // The 1.8.9 position-send rule (1.9+: the release's, above).
-        session.register(new CriticalsChecks(cfg, sink));
-        session.register(new LagChecks(cfg, sink));
-        session.context().addTickListener(session.setback::trackTick);
-        // Judged on the main thread by WallService, which may read blocks.
-        session.register(new WallChecks(cfg, sink, session.camera()));
-        // Judged at the attack; WallService tells it which players and entities the server knows more about.
-        session.register(new EntityWallChecks(cfg, sink, session.camera(),
-                obstacles.view(session)));
-        // KillAuraL: judges only while the last-hit trap shows this client a copy (LastHitService).
-        session.register(new LastHitChecks(cfg, sink, obstacles.view(session)));
-        session.register(new JumpResetChecks(cfg, sink));
-        session.register(new KnockbackDelayChecks(cfg, sink));
-        session.register(new KnockbackDisplaceChecks(cfg, sink));
-        session.register(new AutoClickerChecks(cfg, sink));
-        // The platform writes what each START and FINISH dug (InboundBridge, DigTargets).
-        session.register(new FastBreakChecks(cfg, sink));
-        // AutoToolA: slot change and fresh dig start in one tick, with the dug item from DigTargets; AutoToolB: slot
-        // change and hit in one tick. O(1) per packet.
-        session.register(new AutoToolChecks(cfg, sink));
-        // The platform writes where each block click points (InboundBridge); O(1) per click and per tick.
-        session.register(new FastPlaceChecks(cfg, sink));
-        // Eye, look and reach of each block click, judged in the flying packet that ends its tick.
-        session.register(new ScaffoldChecks(cfg, sink));
-        // InteractB-D judged in the flying packet that ends the interaction's tick; InteractA on the main thread by
-        // WallService, which may read blocks.
-        session.register(new InteractChecks(cfg, sink, obstacles.view(session)));
-        // Judged on the main thread by WallService, which reads the full cubes the client had settled on.
-        PhaseChecks phase = new PhaseChecks(cfg, sink);
-        session.register(phase);
-        // Every tick predicted with the 1.8.9 movement code on the main thread by WallService, against the server's
-        // blocks; the network thread only records the tick's facts.
-        PredictionChecks prediction = new PredictionChecks(cfg, sink);
-        // A move Phase fails (drained first by WallService) is Phase's alert; PredictionA buffers it quietly.
-        prediction.setMoveOwner(phase);
-        prediction.setFallDebt(fallDebt(session));
-        session.register(prediction);
-        // Order of keep-alive answers against transactions; O(1) per keep-alive answer.
-        session.register(new PingSpoofChecks(cfg, sink));
-        // PingSpoofH: a knockback moved in a tick that arrived before the answer written ahead of it; O(8) per tick.
-        session.register(new KnockbackOrderChecks(cfg, sink));
-        // Order and age of the answers to our own transactions; O(1) per answer and per tick.
-        session.register(new BadPacketsChecks(cfg, sink));
-        // Reaction from a heard bite on the own hook to the reel-in; O(1) per event.
-        session.register(new AutoFishChecks(cfg, sink));
-        // Distinct blocks dug per tick; O(1) per dig packet.
-        session.register(new NukerChecks(cfg, sink));
-        // One crosshair pick per tick, arm swing with every dig; O(1) per packet.
-        session.register(new PacketOrderChecks(cfg, sink));
-        // Block/unblock order (C08 while blocking, C07 + C08 in one tick); O(1) per packet.
-        session.register(new AutoBlockChecks(cfg, sink));
-        // First click after a container opened, shift-click bursts; O(1) per packet.
-        session.register(new ChestStealerChecks(cfg, sink));
-        session.register(new AutoPotChecks(cfg, sink));
-        session.register(new RefillChecks(cfg, sink));
-        // FastBow: a bow release from a yaw the camera never had; O(1) per tick.
-        session.register(new FastBowChecks(cfg, sink));
-        // HorseJump: the riding jump power replayed from the C0C jump keys; O(1) per packet.
-        session.register(new HorseJumpChecks(cfg, sink));
-        session.register(new AntiFireballChecks(cfg, sink));
-        // Sprint resets after hits: delay and length in client ticks; O(1) per packet.
-        session.register(new WTapChecks(cfg, sink));
-        // Blocking through hits during an own-packet hold, then release and attack in the burst; O(1) per packet.
-        session.register(new BlockHitChecks(cfg, sink));
-        // Silence through the hurt-resistance span after landed hits, then a click right when it ends; O(branches)
-        // per tick while a sample is open.
-        session.register(new HitSelectChecks(cfg, sink));
-        // Hits in the very tick the knockback is applied (x/z x0.6) against the player's own hit rate around it.
-        session.register(new VelocityHitChecks(cfg, sink));
     }
 
-    /** A 1.9+ client (ViaVersion on this server): every check as a version branch of its release. */
-    private void attachVia(Session session, Supplier<CheckConfig> cfg, ViolationSink sink) {
-        // 1.9+ clients (ViaVersion) get Reach/Hitbox with their release's geometry (AttackGeometry.setVersion:
-        // border, eye heights, look, omission). 1.9-1.21.1 skip idle ticks: the entity model follows the ticks
-        // they may have run without a flying packet as optional ticks (PlayerContext.coverSkippedTicks), so every
-        // attack is judged; 1.21.2+ end every tick with one when ViaVersion 5.13+ turns CLIENT_TICK_END into
-        // one, as 1.8 does (PlayerContext.clientTickEnd).
-        // Timer and Velocity judge every 1.9+ client as version branches of the same checks (their release's
-        // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps).
-        // So does PredictionA (also for knockback): the release's movement code tick by tick.
-        // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
-        // pick; the aim checks D, G, M and Aim with the release's eye heights, hitbox and tick gaps),
-        // AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval across it),
-        // AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick), Scaffold,
-        // FastPlace, Interact, FastBreak, AutoTool and Nuker (BlockPick: the release's eye heights, look and
-        // inside hits; BreakSpeed: its tool rules; spans that may hold skipped ticks counted at their most and never
-        // taken for one tick). BadPackets and PacketOrder too: each rule with the release's packet facts (Protocols,
-        // TickSpans; docs/CLIENT-1.9.md). So do the inventory families (InventoryWalk A/B, ChestStealer, Refill,
-        // AutoPot, FastBow): tick counts and same-tick rules on spans proven one tick, the C16 only
-        // up to 1.11.2. So do KeepSprint (only hits the attack charge surely let slow the sprint) and Criticals (the
-        // D on ticks proven adjacent; C stays 1.8). So do WTap
-        // (the release's double tap and sneak rules, charged hits), HitSelect and BlockHit. So does AntiFireball
-        // (Fireballs: the release's flight and packet rules). MisplaceB and the hit-point checks with the
-        // release's pick (CombatChecks, "1.9+ clients").
-        // The lag families judge every 1.9+ client as version branches (docs/CLIENT-1.9.md, "Lag"): answers come
-        // at the start of a frame as on 1.8.9; ticks the client skipped and ViaVersion's idle packets are not
-        // taken for stalls, bursts or slowed ticks; 1.19.4+ keep-alive answers held behind a frozen window are not
-        // taken for PingSpoof. In the same order as for a 1.8 client below.
-        // They stop it as they stop a 1.8 client (Punisher.stops).
-        CombatChecks checks = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink)));
-        if (session.protocol() == Protocols.UNKNOWN) {
-            // No release's rules to follow: the version branches below would take it for 1.8.
-            session.context().addTickListener(checks); // releases held reports (CombatReports)
-            session.context().addAttackListener(checks);
-            return;
-        }
-        // Right clicks: ReachC, and HitboxD, ReachD, MisplaceA on the hit point against the release's pick box.
-        session.context().addListeners(checks);
-        session.register(new TimerChecks(cfg, sink));
-        session.register(new TickBaseChecks(cfg, sink));
-        session.register(new BacktrackWaitChecks(cfg, sink));
-        session.register(new FightLiftChecks(cfg, sink));
-        session.register(new FlushChecks(cfg, sink));
-        session.register(new JumpResetChecks(cfg, sink));
-        session.register(new VelocityHitChecks(cfg, sink));
-        // Held knockbacks by the answers around the S12, as for 1.8; KnockbackDelayD only over ticks the client's
-        // motion proves it sent (every tick with the 1.21.2+ tick end).
-        session.register(new KnockbackDelayChecks(cfg, sink));
-        // PredictionA with the release's movement code (PlayerPhysics version branches, the blocks it
-        // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService, and with it
-        // its input rules (InputRule), GroundSpoofA/B by the release's rules, and the NoFall debt: the server's own.
-        // The version is the login's here, so this server's ViaVersion translates: its block settings apply.
-        // PhaseA-D with the release's lowest box, axis order, move threshold and shapes (no glitch guard), drained
-        // first, so a move Phase fails is Phase's alert.
-        PhaseChecks modernPhase = new PhaseChecks(cfg, sink);
-        session.register(modernPhase);
-        // Sword blocks as the release blocks through this server's ViaVersion: its shield in the off hand
-        // (1.9-1.21.3, shield-blocking), or the sword itself (1.21.4+, ViaVersion 5.2.1+).
-        int via = ViaSwordBlocking.features(plugin.getServer().getPluginManager().getPlugin("ViaVersion"));
-        PredictionChecks modernPrediction = new PredictionChecks(cfg, sink, via);
-        modernPrediction.setVia(viaBlocks);
-        modernPrediction.setMoveOwner(modernPhase);
-        modernPrediction.setFallDebt(fallDebt(session));
-        session.register(modernPrediction);
-        // CriticalsD: the ticks the release may skip (CriticalsChecks).
-        session.register(new CriticalsChecks(cfg, sink));
-        // WTapA, B, D, E by the release's sprint rules (a stop without a reason is PredictionA's); BlockHitA: a hold is a
-        // silence of every packet for a client that skips idle ticks; HitSelectA/B on exact ages.
-        session.register(new WTapChecks(cfg, sink));
-        session.register(new BlockHitChecks(cfg, sink));
-        session.register(new HitSelectChecks(cfg, sink));
-        // KillAuraE and J: an item use counts from the packet that proves it (SureUse), like PredictionA's.
-        session.register(new KillAuraChecks(cfg, sink, session.camera(), via));
-        session.register(new LagChecks(cfg, sink));
-        session.context().addTickListener(session.setback::trackTick);
-        // WallA to WallE with the release's eye, look and pick border (AttackResult), its outlines of the blocks that
-        // are not full cubes (RayShapes, by WallService's view) and its boxes of sneaking players.
-        session.register(new WallChecks(cfg, sink, session.camera()));
-        session.register(new EntityWallChecks(cfg, sink, session.camera(),
-                obstacles.view(session)));
-        session.register(new LastHitChecks(cfg, sink, obstacles.view(session)));
-        // KnockbackDisplace: A and B where the release aims with the yaw the server knocks back with (up to 1.10),
-        // C on every release's mouse; holds counted in the ticks they may span.
-        session.register(new KnockbackDisplaceChecks(cfg, sink));
-        session.register(new AutoClickerChecks(cfg, sink));
-        session.register(new PingSpoofChecks(cfg, sink));
-        session.register(new KnockbackOrderChecks(cfg, sink));
-        session.register(new AutoBlockChecks(cfg, sink, via));
-        // The release's break speeds (BreakSpeed: its tool and hardness rules) and dig order; spans that may hold
-        // skipped ticks are counted at their most.
-        session.register(new FastBreakChecks(cfg, sink));
-        session.register(new AutoToolChecks(cfg, sink));
-        session.register(new FastPlaceChecks(cfg, sink));
-        // Its click targets are drained by WallService against the world, as a 1.8 client's are.
-        session.register(new ScaffoldChecks(cfg, sink));
-        // The release's pick (BlockPick, pick border); InteractA drained by WallService.
-        session.register(new InteractChecks(cfg, sink, obstacles.view(session)));
-        session.register(new NukerChecks(cfg, sink));
-        session.register(new BadPacketsChecks(cfg, sink));
-        session.register(new PacketOrderChecks(cfg, sink));
-        session.register(new InventoryChecks(cfg, sink));
-        session.register(new ChestStealerChecks(cfg, sink));
-        session.register(new AutoPotChecks(cfg, sink));
-        if (Protocols.announcesInventory(session.protocol())) {
-            session.register(new RefillChecks(cfg, sink));
-        } else {
-            // 1.12+ open their own inventory without a packet: the last world action (RefillB) and the keys of
-            // 1.21.2+ clients (RefillA, Via on this server) take the C16's place.
-            session.register(new ModernRefillChecks(cfg, sink));
-        }
-        session.register(new FastBowChecks(cfg, sink));
-        // Reactions to a bite and the death screen's delay by time (idle and dead 1.9+ clients send no flying
-        // packets), the riding jump by the keys ViaVersion repeats.
-        session.register(new AutoFishChecks(cfg, sink));
-        session.register(new HorseJumpChecks(cfg, sink));
-        // The release's fireball flight and pick (Fireballs.setVersion).
-        session.register(new AntiFireballChecks(cfg, sink));
-        if (Protocols.playerInputPacketId(session.protocol()) >= 0) {
-            // 1.21.2+ keys (ViaInputTap, Via on this server; nothing to judge without them): JumpA (NoJumpDelay
-            // from the jump key), JumpB (a jump without the key) and InventoryWalkC (keys behind a screen) as exact version branches.
-            session.register(new JumpChecks(cfg, sink));
-            session.register(new InventoryWalkChecks(cfg, sink));
-        }
+    /** What {@link CheckSet} needs of a session. */
+    private CheckSet.Host host(Session session) {
+        return new CheckSet.Host() {
+            @Override
+            public void add(Object check) {
+                session.register(check);
+            }
+
+            @Override
+            public CameraWatch camera() {
+                return session.camera();
+            }
+
+            @Override
+            public EntityWallChecks.Occluders occluders() {
+                return obstacles.view(session);
+            }
+
+            @Override
+            public PredictionChecks.FallDebt fallDebt() {
+                return CheckRegistry.this.fallDebt(session);
+            }
+
+            @Override
+            public Supplier<ClientRules> clientRules() {
+                return settings::clientRules;
+            }
+
+            @Override
+            public void lagChecksAdded() {
+                session.context().addTickListener(session.setback::trackTick);
+            }
+        };
     }
 
     /**

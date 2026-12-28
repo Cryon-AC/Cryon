@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.sim.CrystalSimulation.Aura;
 import com.rajozost.anticheat.core.sim.CrystalSimulation.Hand;
 import com.rajozost.anticheat.core.sim.HumanClicks;
 import com.rajozost.anticheat.core.sim.HumanHand;
+import com.rajozost.anticheat.core.sim.LootSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.SimSocket;
 import com.rajozost.anticheat.core.sim.TotemSimulation;
@@ -1042,6 +1043,25 @@ final class SimScenarios {
         s.add(automation("sim-cheststealer-instant", "cheat", "ChestStealerA,ChestStealerB,ChestStealerC", "ChestStealer"
                 + " with delay 0: every item in the first tick", 339, Activity.CHEST, Module.CHESTSTEALER_INSTANT,
                 c -> c.durationMs = 300_000));
+        s.add(loot("sim-legit-loot", "legit", "-", "empties 60 chests with a fast hand (10 bits a second), the closest"
+                + " slot next", 437, c -> c.bitsPerSecond = 10));
+        s.add(loot("sim-legit-loot-spam", "legit", "-", "sweeps over the rows with 12 shift-clicks a second", 438, c -> {
+            c.style = LootSimulation.Style.SPAM;
+            c.order = LootSimulation.Order.SNAKE;
+            c.cps = 12;
+        }));
+        s.add(loot("sim-cheststealer-slow", "cheat", "ChestStealerD", "ChestStealer that starts like a hand and takes a slot"
+                + " every 150-200 ms, in order", 439, c -> {
+                    c.style = LootSimulation.Style.STEALER;
+                    c.order = LootSimulation.Order.ROWS;
+                }));
+        s.add(loot("sim-cheststealer-slow-shuffled", "cheat", "ChestStealerD", "the same every 200-250 ms, in any order", 440,
+                c -> {
+                    c.style = LootSimulation.Style.STEALER;
+                    c.order = LootSimulation.Order.ANY;
+                    c.minDelayMs = 200;
+                    c.maxDelayMs = 250;
+                }));
         s.add(automation("sim-disabler-sprint", "cheat", "WTapB", "Disabler, sprint mode: C0B START_SPRINTING every tick", 340,
                 Activity.IDLE, Module.DISABLER_SPRINT, c -> c.durationMs = 60_000));
         s.add(automation("sim-disabler-sprint-toggle", "cheat", "BadPacketsF", "Disabler, sprint toggle: STOP and START_SPRINTING every tick", 341,
@@ -1755,6 +1775,17 @@ final class SimScenarios {
             c.module = module;
             tweak.accept(c);
             new AutomationSimulation(c, sink).run();
+        });
+    }
+
+    private static Scenario loot(String name, String label, String expected, String notes, long seed,
+                                 Consumer<LootSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, new String[]{"ChestStealer"}, sink -> {
+            LootSimulation.Config c = new LootSimulation.Config();
+            c.seed = seed;
+            c.chests = 60;
+            tweak.accept(c);
+            new LootSimulation(c, sink).run();
         });
     }
 

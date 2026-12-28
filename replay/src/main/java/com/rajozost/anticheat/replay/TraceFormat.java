@@ -320,6 +320,9 @@ public final class TraceFormat {
     /** {@code int id, byte size} (from 2026-12-28). See {@code ConnectionEvents.serverSlimeSize}. */
     public static final byte SERVER_SLIME_SIZE = 107;
 
+    /** {@code byte slots} (from 2026-12-28). See {@code ConnectionEvents.serverChestSlots}. */
+    public static final byte SERVER_CHEST_SLOTS = 108;
+
     private TraceFormat() {
     }
 }

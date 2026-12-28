@@ -154,7 +154,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
   2. Et nyt check kun alarmerer og logger; `.mitigates()` (hvad det gør: `Mitigation`, `.setsBack()`,
      `.cancelsItself()`), `.bans()`, `.exact()`/`.statistical()` (point mod ban), `.validated()`/`.proof()`,
      `.clearAt(...)`, `.lagSensitive()` giver det mere (`C/check/Rule.java`, også standarder flere regler deler).
-  3. `session.register(new XChecks(...))` i `P/CheckRegistry` (`attach`: 1.8 og 1.7, `attachVia`: 1.9+, `attachModern`: moderne server); kobles på
+  3. `host.add(new XChecks(...))` i `C/check/CheckSet` (`native18`: 1.8 og 1.7, `via`: 1.9+; også belastningstesten bruger den), på en moderne server `session.register(...)` i `P/CheckRegistry.attachModern`; kobles på
      alle listener-lister, klassen implementerer, i kaldsrækkefølge.
   4. Ny familie: med i præcis ét `Check` (et enkelt ID der vinder over sin families; `CheckTest` kræver det) + rækken i
      `docs/CHECKS.md`. Flise i `P/menu/Category`.

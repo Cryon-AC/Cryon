@@ -7,53 +7,19 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.CombatChecks;
-import com.rajozost.anticheat.core.check.HitValidator;
+import com.rajozost.anticheat.core.check.CheckSet;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
-import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
-import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
-import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
-import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
-import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
-import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
-import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
-import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
-import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
-import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
-import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
-import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
-import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
-import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
-import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
-import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
-import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
-import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.nuker.NukerChecks;
-import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
-import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
-import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.check.refill.RefillChecks;
-import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
-import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
-import com.rajozost.anticheat.core.check.wtap.WTapChecks;
-import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
-import com.rajozost.anticheat.core.check.jump.JumpChecks;
-import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
-import com.rajozost.anticheat.core.profile.CombatProfile;
 
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -72,14 +38,17 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Random;
 import java.util.function.Supplier;
 
 /**
  * Load test: a full server of simulated players, every one a corpus trace replayed side by side one server tick (50 ms)
- * at a time, through every check {@code CheckRegistry.attach} registers for a 1.8 client, plus the main-thread drains
+ * at a time, through every check {@link CheckSet} gives a 1.8 client, plus the main-thread drains
  * {@code WallService} runs once per server tick (motion checks, PhaseA, PredictionA, WallA, InteractA). On top of its
  * own trace, every player sees {@code visible} other simulated players walking around it (spawn, then a relative move
  * per server tick each), so the per-entity tracking costs what it costs on a crowded server.
@@ -257,7 +226,7 @@ class ServerLoadTest {
         final Random random;
         final int[] order;
         int next;
-        /** A 1.9+ client (ViaVersion): its own traces and the checks {@code CheckRegistry.attach} gives it. */
+        /** A 1.9+ client (ViaVersion): its own traces and the checks {@link CheckSet} gives it. */
         final boolean modern;
         /** CPU and heap of its packets in the measured ticks, and of its drains. */
         long packetNanos;
@@ -542,109 +511,78 @@ class ServerLoadTest {
             p.fingerprint = p.fingerprint * 31L + v.check.ordinal() * 1_000_003L
                     + Double.doubleToLongBits(v.magnitude) + (v.confirmed ? 7L : 0L);
         };
-        CameraWatch camera = new CameraWatch();
-        CrasherChecks crasher = new CrasherChecks(CFG, sink);
-        if (p.modern) {
-            modernChecks(p, ctx, sink, camera, crasher);
-        } else {
-            nativeChecks(p, ctx, sink, camera, crasher);
-        }
+        CrasherChecks crasher = checks(p, ctx, sink, p.modern ? protocol(trace) : ClientChecks.PROTOCOL_1_8);
         blocks(p, ctx, crasher);
     }
 
-    /** CheckRegistry.attach for a native 1.8 client, in its order. */
-    private static void nativeChecks(Player p, PlayerContext ctx, ViolationSink sink, CameraWatch camera,
-                                     CrasherChecks crasher) {
-        ctx.addListeners(new ClientChecks(CFG, () -> ClientRules.DEFAULTS, sink, ClientChecks.PROTOCOL_1_8, "1.8.9"));
-        ctx.addListeners(new CombatChecks(CFG, sink));
-        ctx.addListeners(new HitValidator(CFG));
-        ctx.addListeners(new CombatProfile());
-        TimerChecks timer = new TimerChecks(CFG, sink);
-        ctx.addListeners(timer);
-        ctx.addListeners(new TickBaseChecks(CFG, sink));
-        ctx.addListeners(new com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks(CFG, sink));
-        ctx.addListeners(new com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks(CFG, sink));
-        ctx.addListeners(new com.rajozost.anticheat.core.check.lag.FlushChecks(CFG, sink));
-        ctx.addListeners(new KillAuraChecks(CFG, sink, camera));
-        ctx.addListeners(new InventoryChecks(CFG, sink));
-        ctx.addListeners(new CriticalsChecks(CFG, sink));
-        ctx.addListeners(new LagChecks(CFG, sink));
-        p.walls = new WallChecks(CFG, sink, camera);
-        ctx.addListeners(p.walls);
-        EntityWallChecks entityWalls = new EntityWallChecks(CFG, sink, camera, EntityWallChecks.Occluders.PACKETS_ONLY);
-        ctx.addListeners(entityWalls);
-        ctx.addListeners(new JumpResetChecks(CFG, sink));
-        ctx.addListeners(new KnockbackDelayChecks(CFG, sink));
-        ctx.addListeners(new KnockbackDisplaceChecks(CFG, sink));
-        ctx.addListeners(new AutoClickerChecks(CFG, sink));
-        ctx.addListeners(new FastBreakChecks(CFG, sink));
-        ctx.addListeners(new FastPlaceChecks(CFG, sink));
-        ctx.addListeners(new ScaffoldChecks(CFG, sink));
-        p.interact = new InteractChecks(CFG, sink, EntityWallChecks.Occluders.PACKETS_ONLY);
-        ctx.addListeners(p.interact);
-        p.phase = new PhaseChecks(CFG, sink);
-        ctx.addListeners(p.phase);
-        p.prediction = new PredictionChecks(CFG, sink);
-        ctx.addListeners(p.prediction);
-        ctx.addListeners(new PingSpoofChecks(CFG, sink));
-        ctx.addListeners(new KnockbackOrderChecks(CFG, sink));
-        ctx.addListeners(new BadPacketsChecks(CFG, sink));
-        ctx.addListeners(new AutoFishChecks(CFG, sink));
-        ctx.addListeners(new NukerChecks(CFG, sink));
-        ctx.addListeners(new PacketOrderChecks(CFG, sink));
-        ctx.addListeners(new AutoBlockChecks(CFG, sink));
-        ctx.addListeners(new ChestStealerChecks(CFG, sink));
-        ctx.addListeners(crasher);
-        ctx.addListeners(new AutoPotChecks(CFG, sink));
-        ctx.addListeners(new RefillChecks(CFG, sink));
-        ctx.addListeners(new FastBowChecks(CFG, sink));
-        ctx.addListeners(new HorseJumpChecks(CFG, sink));
-        ctx.addListeners(new AntiFireballChecks(CFG, sink));
-        ctx.addListeners(new WTapChecks(CFG, sink));
-        ctx.addListeners(new BlockHitChecks(CFG, sink));
-        ctx.addListeners(new HitSelectChecks(CFG, sink));
-        ctx.addListeners(new VelocityHitChecks(CFG, sink));
-        ctx.addListeners(new AutoToolChecks(CFG, sink));
+    /** The checks the plugin registers for the client ({@link CheckSet}); the ones the test drains go to {@code p}. */
+    private static CrasherChecks checks(Player p, PlayerContext ctx, ViolationSink sink, int protocol) {
+        CameraWatch camera = new CameraWatch();
+        Map<Class<?>, Object> added = new HashMap<>();
+        CheckSet checks = new CheckSet(new CheckSet.Host() {
+            @Override
+            public void add(Object check) {
+                added.put(check.getClass(), check);
+                ctx.addListeners(check);
+            }
+
+            @Override
+            public CameraWatch camera() {
+                return camera;
+            }
+
+            @Override
+            public EntityWallChecks.Occluders occluders() {
+                return EntityWallChecks.Occluders.PACKETS_ONLY;
+            }
+
+            @Override
+            public PredictionChecks.FallDebt fallDebt() {
+                return (damage, fallen, jumpBoost) -> { };
+            }
+
+            @Override
+            public Supplier<ClientRules> clientRules() {
+                return () -> ClientRules.DEFAULTS;
+            }
+        }, CFG, sink);
+        if (p.modern) {
+            checks.everyClient(protocol, null);
+            checks.via(protocol, 0, 0);
+        } else {
+            checks.everyClient(protocol, "1.8.9");
+            checks.native18();
+        }
+        p.phase = (PhaseChecks) added.get(PhaseChecks.class);
+        p.prediction = (PredictionChecks) added.get(PredictionChecks.class);
+        p.walls = (WallChecks) added.get(WallChecks.class);
+        p.interact = (InteractChecks) added.get(InteractChecks.class);
+        return (CrasherChecks) added.get(CrasherChecks.class);
     }
 
-    /** CheckRegistry.attach for a 1.9+ client (ViaVersion), in its order. */
-    private static void modernChecks(Player p, PlayerContext ctx, ViolationSink sink, CameraWatch camera,
-                                     CrasherChecks crasher) {
-        ctx.addListeners(new ClientChecks(CFG, () -> ClientRules.DEFAULTS, sink, 767, null));
-        ctx.addListeners(crasher);
-        CombatChecks combat = new CombatChecks(CFG, sink);
-        ctx.addListeners(combat);
-        TimerChecks timer = new TimerChecks(CFG, sink);
-        ctx.addListeners(timer);
-        ctx.addListeners(new JumpResetChecks(CFG, sink));
-        ctx.addListeners(new VelocityHitChecks(CFG, sink));
-        ctx.addListeners(new KnockbackDelayChecks(CFG, sink));
-        p.phase = new PhaseChecks(CFG, sink);
-        ctx.addListeners(p.phase);
-        p.prediction = new PredictionChecks(CFG, sink);
-        p.prediction.setMoveOwner(p.phase);
-        ctx.addListeners(p.prediction);
-        ctx.addListeners(new CriticalsChecks(CFG, sink));
-        ctx.addListeners(new KillAuraChecks(CFG, sink, camera));
-        ctx.addListeners(new AutoClickerChecks(CFG, sink));
-        ctx.addListeners(new AutoBlockChecks(CFG, sink));
-        ctx.addListeners(new FastBreakChecks(CFG, sink));
-        ctx.addListeners(new AutoToolChecks(CFG, sink));
-        ctx.addListeners(new FastPlaceChecks(CFG, sink));
-        ctx.addListeners(new ScaffoldChecks(CFG, sink));
-        p.interact = new InteractChecks(CFG, sink, EntityWallChecks.Occluders.PACKETS_ONLY);
-        ctx.addListeners(p.interact);
-        ctx.addListeners(new NukerChecks(CFG, sink));
-        ctx.addListeners(new BadPacketsChecks(CFG, sink));
-        ctx.addListeners(new PacketOrderChecks(CFG, sink));
-        ctx.addListeners(new InventoryChecks(CFG, sink));
-        ctx.addListeners(new ChestStealerChecks(CFG, sink));
-        ctx.addListeners(new AutoPotChecks(CFG, sink));
-        ctx.addListeners(new RefillChecks(CFG, sink));
-        ctx.addListeners(new FastBowChecks(CFG, sink));
-        // 1.21.2+ keys; the older releases' traces carry none, so these only cost their listener calls there.
-        ctx.addListeners(new JumpChecks(CFG, sink));
-        ctx.addListeners(new InventoryWalkChecks(CFG, sink));
+    /** Per trace of a 1.9+ client, its {@link #protocol}: read once, before the measured ticks need it again. */
+    private static final Map<byte[], Integer> PROTOCOLS = new IdentityHashMap<>();
+
+    /** The client's release as the trace names it at its start, before every other record. */
+    private static int protocol(byte[] trace) throws IOException {
+        Integer known = PROTOCOLS.get(trace);
+        if (known != null) {
+            return known;
+        }
+        int[] named = new int[1];
+        TraceReader reader = new TraceReader(new ByteArrayInputStream(trace));
+        NoOpConnectionEvents names = new NoOpConnectionEvents() {
+            @Override
+            public void clientVersion(long nanos, int protocol) {
+                named[0] = protocol;
+            }
+        };
+        for (int record = 0; record < 2 && reader.peekNanos() != Long.MAX_VALUE; record++) {
+            reader.step(names); // the server's version may come first
+        }
+        assertTrue(Protocols.newerThan18(named[0]), "the trace names no 1.9+ client: " + named[0]);
+        PROTOCOLS.put(trace, named[0]);
+        return named[0];
     }
 
     /** The platform's half: the world the drains read, and the packets' way in. */
