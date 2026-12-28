@@ -24,7 +24,9 @@ abstract class ModernLooker extends ModernBuilder {
         /** Digs the block behind the one it looks at. */
         THROUGH,
         /** Clicks a block in the air. */
-        AIR
+        AIR,
+        /** Says that a block is broken at 70 % of its damage, which is what a server takes. */
+        FAST
     }
 
     private static final int C_USE_ITEM = 0x40;
@@ -132,11 +134,16 @@ abstract class ModernLooker extends ModernBuilder {
     }
 
     @Override
+    float breaksAt() {
+        return hand == Hand.FAST ? 0.7F : 1.0F;
+    }
+
+    @Override
     void click(Connection out) throws IOException {
         if (random.nextInt(3) == 0) {
             return;
         }
-        if (hand != Hand.HONEST && random.nextInt(2) == 0 && misclick(out)) {
+        if ((hand == Hand.THROUGH || hand == Hand.AIR) && random.nextInt(2) == 0 && misclick(out)) {
             misclicks++;
             return;
         }
@@ -158,8 +165,7 @@ abstract class ModernLooker extends ModernBuilder {
             if (at == null || !inRegion(at.x, at.y, at.z)) {
                 return false;
             }
-            dig(out, at);
-            return true;
+            return dig(out, at);
         }
         looksAt(0);
         BlockHit at = BlockHit.cell(eyes(), look, 1.5D + 2.0D * random.nextDouble());

@@ -36,7 +36,9 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
         /** Takes no motion from the server. */
         NO_KNOCKBACK,
         /** Goes up a wall it runs into. */
-        CLIMB
+        CLIMB,
+        /** {@link Hand#FAST}. */
+        FAST_BREAK
     }
 
     private static final int S_LOGIN = 0x30;
@@ -63,8 +65,6 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
     private static final int POSE = 20;
     private static final int SHARED_FLAGS = 0;
     private static final int LIVING_FLAGS = 8;
-    /** {@code Minecraft.rightClickDelay}. */
-    private static final int USE_DELAY = 4;
     /** To the middle of a block that it turns to. */
     private static final double REACH = 4.0D;
     private static final int HOVER_TICKS = 10;
@@ -95,7 +95,8 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
     private final ArrayDeque<String> ticks = new ArrayDeque<>();
 
     public ModernRunner(float speed, long seed, Cheat cheat) {
-        super(speed, seed, cheat == Cheat.DIG_THROUGH ? Hand.THROUGH : cheat == Cheat.CLICK_AIR ? Hand.AIR : Hand.HONEST);
+        super(speed, seed, cheat == Cheat.DIG_THROUGH ? Hand.THROUGH : cheat == Cheat.CLICK_AIR ? Hand.AIR
+                : cheat == Cheat.FAST_BREAK ? Hand.FAST : Hand.HONEST);
         random = new Random(seed + 2000L);
         this.cheat = cheat;
         world.body(this);
@@ -111,7 +112,7 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
     }
 
     public int cheated() {
-        return cheated + misclicks();
+        return cheated + misclicks() + brokenEarly();
     }
 
     /** Motions and explosions the server sent it. */
