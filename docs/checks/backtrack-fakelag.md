@@ -15,7 +15,7 @@ attack. Only native 1.8.x clients are checked.
 | BacktrackH | Backtrack on lines where the others cannot judge: at a high ping, with lost packets, jitter or a full line | in fights, ticks run without packets that the client's machine had acknowledged (the kernel's TCP data), in more seconds than 3x the player's calm rate gives by chance |
 | BacktrackI | Backtrack of any kind that is on in fights or around own hits, from about 10 ms up | keep-alives or answers come later in the fights than in the calm play around them, right after own hits than between them, or among hits than in the breaks, by more than an honest player's computer adds (4, 2 and 4 ms), with a chance of one in a billion over all fights |
 | FakeLagE | FakeLag of any kind that is on in fights or lets go for own hits, from about 10 ms up | the same where the player's own ticks come later too, or right before own hits |
-| FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, beyond what 2.5x the player's calm hold rate gives by chance |
+| FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, longer than the line's own calm lateness and beyond what 2.5x the player's calm hold rate gives by chance |
 | FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink); LagRange, holding packets or putting the client to sleep; an aura in a client that froze | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (binomial tail ≤ 1e-5 over the last 16 or 32 stalls); or the target comes into reach during the stalls or just before them (LagRange, TickBase of one tick), far more often than around as many ticks of the fight at any other time (chance ≤ 1e-4 over the last 64); or an attack is proven to be behind the first tick of its frame |
 
 ## Model
@@ -35,10 +35,11 @@ H ms, so its "hold" exceeds its tick gap only by the line's jitter. This rule wa
 showed ~60 ms hitches with 105-110 ms tick gaps. From 2026-12-22 a combat hold must also outlast what the client's own
 frames explain, see "BacktrackA and slow frames".
 
-**Outbound hold (FakeLagA).** A gap of 150 ms to 2 s between two flying packets that ends in a burst whose
-transaction answers (arriving up to 20 ms after the gap ends) are more than 150 ms (+ `margin`) above the floor. Gaps
-over 2 s are freezes and belong to the timer checks (TimerB's freeze allowance). From 2026-12-23 the late answers must
-also come between the ticks: all of them in one row is a game that froze, see "FakeLagA, frame hitches and lost packets".
+**Outbound hold (FakeLagA).** A gap of 150 ms to 2 s between two flying packets that ends in a burst whose transaction
+answers (arriving up to 20 ms after the gap ends) are more than 150 ms (+ `margin`) above the floor, or more than this
+line's answers are late in calm play if that is longer (from 2026-12-28). Gaps over 2 s are freezes and belong to the
+timer checks (TimerB's freeze allowance). From 2026-12-23 the late answers must also come between the ticks: all of them
+in one row is a game that froze, see "FakeLagA, frame hitches and lost packets".
 
 **Combat hold.** A hold counts only if the player attacked within 1 s before it began or while it lasted.
 
@@ -315,6 +316,15 @@ about 50 ms apart. A freeze in calm play no longer raises the calm rate either.
 
 Every real cheat trace has the same FakeLagA failures as before. Simulated FakeLag, Blink and LagRange are caught as often
 on clean lines and more often on lossy ones, where a freeze in calm play no longer hides them.
+
+**A line that stalls by itself (2026-12-28, #751).** An honest bot on a line with 35 ms of jitter and 2 % loss was
+confirmed in the live test (`docs/LIVE-TEST.md`, `rough`): such a line stalls for over 150 ms every few seconds, and a
+short calm may show none of it. A hold must now be longer than what the player's answers are late in calm play (the k-th
+slowest calm second, as for BacktrackE's window). Where that is over 150 ms, the line is taken to stall longer than it
+once in 15 s at least, seen or not. Simulator, five minutes of fights on such lines (10-200 ms, jitter up to 70 ms each
+way, 2-4.5 % loss): 3 of 2,880 legit sessions confirmed before, 0 of 7,200 now. On the same lines FakeLag 200 and 300 ms
+are still caught, and each of 28 simulated lag cheats is caught by some rule in as many sessions as before.
+`BadLineStallsTest`.
 
 A LagRange that puts the client to sleep (`sim-bypass-lagrange-sleep`, `-aura`) is judged by FakeLagD, with as many
 flags as before.
@@ -730,10 +740,14 @@ BacktrackE was confirmed on one of them in two runs of seven. Three causes:
   switch on the line looks the same.
 - *A loss that took more than three timeouts.* With a loss the kernel counted during it, the one long silence in 30 s may last
   1.5 s (its credit is still at most 1 s). A second lost segment gives a second silence right after the burst: what follows is
-  dated on from that burst, not from its arrival.
+  dated on from that burst, not from its arrival, also when the burst itself pauses for the round trip that the second
+  retransmission takes. An answer the client's machine had nothing for (a loss both ways) does not undo that date.
 - *A freeze in the middle of a tick.* The client then writes the rest of that tick, with its hit, before it answers a second of
   transactions. The hit was refused as `STALLED`, although it could be judged: the fresh view had nothing else to show. Now
   `STALLED` is only for hits without an attacker state or without a floor, as it was meant.
+
+The samples may be up to 50 ms apart: a loaded server reads them less often. Ticks that come less than 100 ms late are no
+full upload, so an answer held for 40 ms gains nothing.
 
 Behind a proxy that ends TCP the kernel cannot tell. The hits on a full upload are still refused there, but BacktrackE
 reports nothing when the client's ticks come as late as its answers, one after the other (`TickDue.steadyLateNanos`). A
