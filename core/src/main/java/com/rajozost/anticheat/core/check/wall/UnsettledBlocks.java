@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.blocks.ClickEffects;
 import com.rajozost.anticheat.core.movement.BlockStates;
 
 import static com.rajozost.anticheat.core.check.wall.BlockRecord.ACT_ONLY;

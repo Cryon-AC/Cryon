@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.wall;
+package com.rajozost.anticheat.core.blocks;
 
 /**
  * What a 1.8.9 right click on a block ({@code C08} with a face) can change in the client's own world before the server
@@ -108,14 +108,14 @@ public final class ClickEffects {
      * (air, tall grass, dead bush, vine, one snow layer, double grass and fern). Not a liquid: a placement next to it
      * goes into it by its material ({@link #replaceable}).
      */
-    static boolean takesPlacement(int state) {
+    public static boolean takesPlacement(int state) {
         int id = state >> 4;
         return state >= 0 && (id == 0 || id == 31 || id == 32 || id == 106 || id == 78 && (state & 7) == 0
                 || id == 175 && ((state & 15) == 2 || (state & 15) == 3));
     }
 
     /** {@code BlockSnow.canPlaceBlockAt}: a snow layer stands on {@code state} (also on one of seven layers or more). */
-    static boolean holdsSnow(int state) {
+    public static boolean holdsSnow(int state) {
         int id = state >> 4;
         return state > 0 && id < HOLDS_SNOW.length && (HOLDS_SNOW[id] || id == 78 && (state & 7) >= 6);
     }

@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.movement.MotionView;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;

@@ -24,19 +24,13 @@ file	spigot.EspShield	925
 file	spigot.FishBaitService	575
 file	spigot.InboundBridge	725
 file	spigot.ModernOutboundBridge	575
-file	spigot.OutboundBridge	850
+file	spigot.OutboundBridge	825
 file	spigot.ReplayService	525
 file	spigot.Session	700
 file	spigot.UploadService	575
 file	spigot.WallService	575
-import	core.DigState uses core.check.fastbreak.BreakSpeed	0
-import	core.blocks.OwnClicks uses core.check.wall.ClickEffects	0
-import	core.blocks.WaitingClicks uses core.check.wall.ClickEffects	0
-import	core.check.CombatChecks uses core.check.velocity.MotionView	0
 import	core.check.LateViaKillAura uses core.check.killaura.KillAuraChecks	0
-import	core.check.SwimHits uses core.check.velocity.MotionView	0
 import	core.check.autoblock.AutoBlockChecks uses core.check.noslow.ServerEnds	0
-import	core.check.autotool.AutoToolChecks uses core.check.fastbreak.BreakSpeed	0
 import	core.check.badpackets.SwordBlockRule uses core.check.noslow.SureUse	0
 import	core.check.fastbow.FastBowChecks uses core.check.autopot.AutoPotChecks	0
 import	core.check.interact.InteractChecks uses core.check.scaffold.ClickedBlocks	0
@@ -66,7 +60,6 @@ import	core.check.phase.ShapeSweep uses core.check.wall.BlockView	0
 import	core.check.prediction.HeldUse uses core.check.noslow.SureUse	0
 import	core.check.prediction.SprintFacts uses core.check.wtap.SprintEchoes	0
 import	core.check.refill.ModernRefillChecks uses core.check.inventory.InventoryWalkChecks	0
-import	core.check.scaffold.ScaffoldChecks uses core.check.velocity.MotionView	0
 import	core.tracking.ClientWorld uses core.check.wall.BlockView	0
 method	core.RidingReach.distance	100
 method	core.TeleportQueue.onFlying	100
@@ -81,8 +74,8 @@ method	core.check.phase.MoveReader.onClientTick	75
 method	core.check.prediction.SetbackTarget.take	100
 method	core.check.prediction.TargetRun.project	75
 method	core.check.prediction.TickReader.load	100
-method	core.check.prediction.VelocityQueue.consume	100
-method	core.check.prediction.VelocityQueue.offer	125
+method	core.check.prediction.VelocityQueue.consume	75
+method	core.check.prediction.VelocityQueue.offer	100
 method	core.check.wtap.WTapChecks.onFlagPacket	100
 method	core.combat.AttackGeometry.evaluateEyes	100
 method	core.movement.BlockShapes.special	175

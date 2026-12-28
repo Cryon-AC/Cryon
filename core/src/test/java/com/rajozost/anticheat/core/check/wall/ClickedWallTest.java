@@ -6,7 +6,7 @@ import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
-import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
+import com.rajozost.anticheat.core.movement.BreakSpeed;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;

@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.velocity;
+package com.rajozost.anticheat.core.movement;
 
 import com.rajozost.anticheat.core.version.SwimPose;
 

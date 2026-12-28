@@ -1,6 +1,6 @@
 # FastBreak: FastBreakA
 
-Code: `core/.../check/fastbreak/FastBreakChecks` (judgement) and `BreakSpeed` (1.8 hardness and tool table); judged on
+Code: `core/.../check/fastbreak/FastBreakChecks` (judgement) and `core/.../movement/BreakSpeed` (1.8 hardness and tool table); judged on
 the network thread from `PlayerContext.DigListener`, `TickListener` and `MotionListener` (own `S1D`/`S1E`). The
 platform writes what each `C07` START and FINISH dug (`DigTargets`, contract record `digTarget`): block id at the
 position in the server's world, held item id and its Efficiency level.

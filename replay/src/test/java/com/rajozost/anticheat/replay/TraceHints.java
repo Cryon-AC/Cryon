@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.movement.MotionView;
 
 /**
  * What a trace says about the player's surroundings beyond its blocks, for the corpus replay's {@link MotionView}s.

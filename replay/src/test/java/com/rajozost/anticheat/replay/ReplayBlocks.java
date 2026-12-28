@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.blocks.WorldBlocks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
-import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
+import com.rajozost.anticheat.core.movement.BreakSpeed;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 
 import java.util.Arrays;

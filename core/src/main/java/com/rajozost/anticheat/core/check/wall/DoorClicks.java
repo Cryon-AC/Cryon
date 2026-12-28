@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.blocks.ClickEffects;
+
 /**
  * Clicks after which the client may keep another block than the server sends back, by {@link BlockSync}'s lock: on a
  * door's upper half, and with a snow layer two blocks from the one it ends in ({@link BlockRecord#DOOR_HALF}).

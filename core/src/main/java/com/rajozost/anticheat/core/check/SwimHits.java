@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.core.check;
 
-import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.movement.MotionView;
 import com.rajozost.anticheat.core.version.SwimPose;
 
 import java.util.concurrent.atomic.AtomicInteger;
