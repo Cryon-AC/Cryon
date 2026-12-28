@@ -238,6 +238,8 @@ class ServerLoadTest {
         ConnectionEvents feed;
         PlayerContext ctx;
         TraceWorld world;
+        /** The 1.8 client's own blocks as the plugin follows them; null for a trace without blocks. */
+        ReplayBlocks own;
         TraceBlockView wallView;
         MotionView view;
         PhaseChecks phase;
@@ -359,6 +361,7 @@ class ServerLoadTest {
                 p.wallView.release();
                 p.reader = null;
                 p.world = null;
+                p.own = null;
                 p.wallView = null;
                 p.view = null;
                 p.feed = null;
@@ -473,10 +476,13 @@ class ServerLoadTest {
         }
         p.wallView.at(now);
         long t0 = System.nanoTime();
+        if (p.own != null) {
+            p.own.tick(now);
+        }
         if (p.phase != null) {
             p.phase.drain(p.wallView, false);
         }
-        p.prediction.drain(p.world);
+        p.prediction.drain(p.own != null ? p.own : p.world);
         p.mark++;
         if (p.walls != null) {
             p.walls.drain(p.wallView, now, WallChecks.NEVER, p.mark, p.mark);
@@ -512,7 +518,7 @@ class ServerLoadTest {
                     + Double.doubleToLongBits(v.magnitude) + (v.confirmed ? 7L : 0L);
         };
         CrasherChecks crasher = checks(p, ctx, sink, p.modern ? protocol(trace) : ClientChecks.PROTOCOL_1_8);
-        blocks(p, ctx, crasher);
+        blocks(p, ctx, crasher, p.modern ? null : script(trace));
     }
 
     /** The checks the plugin registers for the client ({@link CheckSet}); the ones the test drains go to {@code p}. */
@@ -586,11 +592,13 @@ class ServerLoadTest {
     }
 
     /** The platform's half: the world the drains read, and the packets' way in. */
-    private static void blocks(Player p, PlayerContext ctx, CrasherChecks crasher) {
+    private static void blocks(Player p, PlayerContext ctx, CrasherChecks crasher, BlockScript script) {
         // The trace's blocks: PredictionA's world, WallA/PhaseA/InteractA's view and the motion checks' boxes.
         TraceWorld world = new TraceWorld();
-        TraceBlockView wallView = new TraceBlockView(world);
+        ReplayBlocks own = script != null && script.playable() ? new ReplayBlocks(script, world, ctx) : null;
+        TraceBlockView wallView = new TraceBlockView(world, own);
         p.world = world;
+        p.own = own;
         p.wallView = wallView;
         TraceHints hints = new TraceHints();
         p.view = CorpusTest.recorded(PLAIN_OPEN_AIR, world);
@@ -626,6 +634,21 @@ class ServerLoadTest {
                 world.chunk(kind, chunkX, chunkZ, ctx.latency().sentSequence());
             }
         });
+        if (own != null) {
+            p.feed = new ConnectionEventsTee(own.before, new ConnectionEventsTee(p.feed, own.after));
+        }
+    }
+
+    private static final Map<byte[], BlockScript> SCRIPTS = new IdentityHashMap<>();
+
+    /** The trace's blocks, read once as {@link #protocol} is. */
+    private static BlockScript script(byte[] trace) throws IOException {
+        BlockScript script = SCRIPTS.get(trace);
+        if (script == null) {
+            script = BlockScript.read(trace);
+            SCRIPTS.put(trace, script);
+        }
+        return script;
     }
 
     /**

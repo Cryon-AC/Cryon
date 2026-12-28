@@ -202,6 +202,34 @@ class PlayerBlocksTest {
     }
 
     @Test
+    void theBlocksAroundAPlacedBlockStayKnown() {
+        server.set(X, Y - 1, Z, STONE);
+        join();
+        player.clicked(X, Y - 1, Z, 1, 1.0F, 1, 0, false, 0, 100);
+        next();
+        for (int[] at : new int[][] {{X - 1, Y, Z}, {X + 1, Y, Z}, {X, Y, Z - 1}, {X, Y, Z + 1}, {X, Y + 1, Z}}) {
+            assertEquals(0, player.state(at[0], at[1], at[2], 0, 100));
+        }
+    }
+
+    @Test
+    void theFirstLoadOfAColumnThatMayHaveBeenThereShowsItWasNot() {
+        join();
+        server.set(X, Y, Z, WOOL);
+        player.newWorld(tick, false);
+        next();
+        next();
+        long loaded = tick;
+        assertEquals(PlayerBlocks.LOADED, player.column(X, Z, loaded, 0), "nothing says otherwise");
+        player.columnSent(0, 0, true, loaded, 100);
+        next();
+        assertEquals(PlayerBlocks.MAYBE, player.column(X, Z, loaded, 99));
+        assertEquals(BlockStates.UNKNOWN, at(loaded, 99), "it may have sunk into the blocks to come");
+        assertEquals(PlayerBlocks.MAYBE, player.column(X, Z, loaded, 200));
+        assertEquals(WOOL, at(loaded + 1, 200));
+    }
+
+    @Test
     void aSectionTakesBackWhatTheClientDid() {
         server.set(X, Y, Z, STONE);
         join();
