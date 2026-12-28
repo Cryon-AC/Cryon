@@ -40,7 +40,7 @@ import java.util.function.Supplier;
  * one whose frame gave the hand more time than a tick ({@link InputTime}).
  */
 public final class JumpResetChecks extends CheckFamily implements PlayerContext.TickListener,
-        PlayerContext.MotionListener {
+        PlayerContext.MotionListener, PlayerContext.TransactionListener {
 
     /** Knockbacks smaller than this (blocks per tick) are not used. */
     static final double MIN_HORIZONTAL = 0.1D;
@@ -116,9 +116,8 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     /** VelocityI's evidence. */
     private final JumpTiming jumpTiming = new JumpTiming();
     private final InputTime inputTime = new InputTime();
-    /** The most and the least time the hand had for this tick's keys. */
-    private long mostNanos;
-    private long leastNanos;
+    /** The time the hand had for this tick's keys. */
+    private long keyNanos;
     /** The client's keys are reported (1.21.2+), and the jump key was up in the last tick. */
     private boolean keyed;
     private boolean jumpKeyUp;
@@ -159,6 +158,11 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     }
 
     @Override
+    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        inputTime.onAnswer(nanos);
+    }
+
+    @Override
     public void onServerExplosion(PlayerContext player, double x, double y, double z) {
         hideJumps(player);
     }
@@ -184,8 +188,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
             // A translator's packet for a tick the client skipped (it moved nothing): the next packet is the tick.
             return;
         }
-        mostNanos = inputTime.onTick(nanos);
-        leastNanos = InputTime.atLeast(mostNanos, !player.skipsTicks());
+        keyNanos = inputTime.onTick(nanos, player.skipsTicks());
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
         boolean usable = hasPrev && self.hasPosition() && self.hasLook()
@@ -284,7 +287,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
             return lastJumpReset ? -1 : OUTCOME_MISSED;
         }
         boolean free = keyed ? jumpKeyWasUp : prevUsable && (ppOnGround || quietLandings >= QUIET_LANDINGS);
-        if (!prevOnGround || !free || mostNanos > JumpTiming.LONGEST_NANOS) {
+        if (!prevOnGround || !free || keyNanos > JumpTiming.LONGEST_NANOS) {
             return -1;
         }
         return exactJump ? OUTCOME_RESET : jumped ? -1 : OUTCOME_NONE;
@@ -318,16 +321,14 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         if (!keyed) {
             // Standing: on the ground after the last two moves. A held jump key leaves the ground the tick after
             // landing, so bunny hops never count and cannot raise the share before the knockback tick.
-            jumpTiming.onTick(usable && prevUsable && ppOnGround && prevOnGround && known, exactJump, mostNanos,
-                    leastNanos);
+            jumpTiming.onTick(usable && prevUsable && ppOnGround && prevOnGround && known, exactJump, keyNanos);
             return;
         }
         boolean key = (keys.inputKeys() & InputKeys.JUMP) != 0;
         boolean judged = usable && reported && jumpKeyUp;
         jumpKeyWasUp = jumpKeyUp;
         pressed = judged && key;
-        jumpTiming.onKeyedTick(judged, prevOnGround, self.onGround(), key || exactJump, mostNanos,
-                leastNanos);
+        jumpTiming.onKeyedTick(judged, prevOnGround, self.onGround(), key || exactJump, keyNanos);
         jumpKeyUp = reported && !key;
     }
 

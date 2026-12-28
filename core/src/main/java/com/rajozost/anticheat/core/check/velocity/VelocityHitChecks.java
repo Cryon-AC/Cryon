@@ -27,8 +27,8 @@ import java.util.function.Supplier;
  * <p>A knockback is placed in one tick as VelocityE places it (the transaction before {@code S12} not answered before
  * the tick, the one after it answered by its end), and counts while the player was fighting (a hit on a player in the
  * {@value #FIGHT_TICKS} ticks before). The baseline is the player's own hit rate in the {@value #BEFORE_TICKS} ticks
- * before and {@value #AFTER_TICKS} after each knockback tick (too soon for a reaction), of those in which the hand had
- * about as much time to click ({@link InputTime}); a knockback with fewer than {@value #MIN_AROUND} is left out. Among the last {@value #WINDOW}
+ * before and {@value #AFTER_TICKS} after each knockback tick (too soon for a reaction), raised by as much more time as
+ * the hand had for its clicks in the knockback ticks than in those ({@link InputTime}). Among the last {@value #WINDOW}
  * knockbacks, and among the last 120 and 300 once that many are recorded ({@link #WINDOWS}), a hit in the knockback tick
  * fails when that many or more such hits are less likely than {@code 10^-margin} under the baseline (binomial tail, the
  * baseline with a prior of one hit in two ticks, raised by two of its standard errors). O(1) per tick, fixed arrays;
@@ -38,11 +38,11 @@ import java.util.function.Supplier;
  * <p>1.9+ clients that skip idle ticks ({@code PlayerContext.skipsTicks}): a hit in a tick the client did not send is
  * counted with the next packet. Hits of one tick come after that frame's transaction answers, so a hit made before
  * the newest answer that the tick's packet arrived with belongs to an earlier frame; unless the motion proves no tick
- * was skipped ({@link TickGaps#adjacent}), such a knockback tick is left out (it may hold a skipped tick's hit), and
- * such a tick beside one counts with the hit.
+ * was skipped ({@link TickGaps#adjacent}), such a knockback tick is left out (it may hold a skipped tick's hit). A tick
+ * beside one counts with all of the wait before its packet and the hits in it.
  */
 public final class VelocityHitChecks extends CheckFamily implements PlayerContext.TickListener,
-        PlayerContext.MotionListener, AttackListener {
+        PlayerContext.MotionListener, PlayerContext.TransactionListener, AttackListener {
 
     /** Knockbacks judged together, and how many must be recorded before any is judged. */
     static final int WINDOW = 40;
@@ -63,8 +63,11 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
     static final int BEFORE_TICKS = 2;
     static final int AFTER_TICKS = 2;
     public static final int BASE_TICKS = BEFORE_TICKS + AFTER_TICKS;
-    /** A knockback counts only with this many of them that had about as much time for clicks ({@link InputTime}). */
-    static final int MIN_AROUND = 2;
+    /** A knockback whose frame had more time for clicks says too little: an even hand hits in nearly every one. */
+    private static final int LONGEST_MICROS = 100_000;
+    /** A tick beside a knockback counts one hit, or two with more time than this, and at most two ticks' time. */
+    private static final int TWO_HITS_MICROS = 75_000;
+    private static final int MOST_MICROS = 100_000;
     /** A knockback counts only with a hit on a player this many ticks before it. */
     static final int FIGHT_TICKS = 10;
     /** Ticks of hit history kept (power of two, above {@link #FIGHT_TICKS}). */
@@ -85,27 +88,29 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
     private final byte[] hits = new byte[HISTORY];
     private final boolean[] usableAt = new boolean[HISTORY];
     private final InputTime inputTime = new InputTime();
-    /** The least time the hand had for the clicks of each tick. */
-    private final long[] leastNanos = new long[HISTORY];
+    /** The time since the packet before each tick's, at most {@link #MOST_MICROS}: for the clicks counted in it. */
+    private final int[] micros = new int[HISTORY];
 
     private final long[] kbSeq = new long[MAX_PENDING];
     private final long[] kbTick = new long[MAX_PENDING];
     private int kbPending;
     /** The last knockback placed in one tick, waiting for its ticks after; -1 if none. */
     private long placed = -1;
-    /** The most time the hand had for the clicks of that tick. */
-    private long placedNanos;
+    /** The time the hand had for the clicks of that tick's frame. */
+    private int placedMicros;
 
-    /** The last {@value #LONGEST} knockbacks: a hit in the knockback tick, the ticks around it and those with a hit. */
+    /** The last {@value #LONGEST} knockbacks: a hit in the knockback tick, the hits around it and the time for each. */
     private final boolean[] hitRing = new boolean[LONGEST];
-    private final byte[] tickRing = new byte[LONGEST];
     private final byte[] baseRing = new byte[LONGEST];
+    private final int[] hitMicros = new int[LONGEST];
+    private final int[] baseMicros = new int[LONGEST];
     private int count;
     private int next;
-    /** Per {@link #WINDOWS} entry: knockback ticks with a hit, ticks around them, and hits in those, over that window. */
+    /** Per {@link #WINDOWS} entry: the sums of the above over that window. */
     private final int[] hitsIn = new int[WINDOWS.length];
-    private final int[] ticksIn = new int[WINDOWS.length];
     private final int[] baseIn = new int[WINDOWS.length];
+    private final long[] hitMicrosIn = new long[WINDOWS.length];
+    private final long[] baseMicrosIn = new long[WINDOWS.length];
 
     private long samples;
     private double lowestLog = 0.0D;
@@ -152,6 +157,11 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
     }
 
     @Override
+    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        inputTime.onAnswer(nanos);
+    }
+
+    @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (player.skipsTicks() && player.tickStatusOnly()) {
             // A translator's packet for a tick the client skipped: its hits go with the next packet.
@@ -173,8 +183,8 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
         int slot = (int) (tick & (HISTORY - 1));
         hits[slot] = (byte) Math.min(Byte.MAX_VALUE, hitsThisTick);
         usableAt[slot] = usable;
-        long most = inputTime.onTick(nanos);
-        leastNanos[slot] = InputTime.atLeast(most, !skips || gaps.adjacent());
+        long frame = inputTime.onTick(nanos, skips) / 1000L;
+        micros[slot] = (int) Math.min(MOST_MICROS, inputTime.sinceLast() / 1000L);
         hitsThisTick = 0;
         unclearThisTick = false;
         if (placed >= 0 && tick - placed == AFTER_TICKS) {
@@ -189,8 +199,8 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
                 // Certainly applied: judged only when it may have come in this tick alone. A knockback while one is
                 // still waiting for its ticks after replaces it (a combo: one sample per tick span).
                 if (kbTick[i] == tick) {
-                    placed = merged ? -1 : tick;
-                    placedNanos = most;
+                    placed = merged || frame > LONGEST_MICROS ? -1 : tick;
+                    placedMicros = (int) Math.min(frame, LONGEST_MICROS);
                 }
                 remove(i);
                 continue;
@@ -205,8 +215,8 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
             return;
         }
         boolean fighting = false;
-        int around = 0;
         int base = 0;
+        int baseTime = 0;
         for (long k = kb - FIGHT_TICKS; k <= kb + AFTER_TICKS; k++) {
             int s = (int) (k & (HISTORY - 1));
             if (!usableAt[s]) {
@@ -218,16 +228,23 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
             if (k < kb && hits[s] > 0) {
                 fighting = true;
             }
-            if (k >= kb - BEFORE_TICKS && InputTime.comparable(leastNanos[s], placedNanos)) {
-                around++;
-                base += hits[s] > 0 ? 1 : 0;
+            if (k >= kb - BEFORE_TICKS) {
+                base += Math.min(hits[s], micros[s] > TWO_HITS_MICROS ? 2 : 1);
+                baseTime += micros[s];
             }
         }
-        if (!fighting || around < MIN_AROUND) {
+        if (!fighting) {
             return;
         }
-        int now = hits[(int) (kb & (HISTORY - 1))];
-        boolean hit = now > 0;
+        int slot = (int) (kb & (HISTORY - 1));
+        record(hits[slot] > 0, placedMicros, base, baseTime);
+        samples++;
+        if (count >= MIN_SAMPLES) {
+            judge(player, hits[slot]);
+        }
+    }
+
+    private void record(boolean hit, int time, int base, int baseTime) {
         for (int w = 0; w < WINDOWS.length; w++) {
             // The knockback leaving this window: the one recorded WINDOWS[w] knockbacks ago.
             if (count >= WINDOWS[w]) {
@@ -235,26 +252,30 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
                 if (hitRing[out]) {
                     hitsIn[w]--;
                 }
-                ticksIn[w] -= tickRing[out];
                 baseIn[w] -= baseRing[out];
+                hitMicrosIn[w] -= hitMicros[out];
+                baseMicrosIn[w] -= baseMicros[out];
             }
             if (hit) {
                 hitsIn[w]++;
             }
-            ticksIn[w] += around;
             baseIn[w] += base;
+            hitMicrosIn[w] += time;
+            baseMicrosIn[w] += baseTime;
         }
         if (count < LONGEST) {
             count++;
         }
         hitRing[next] = hit;
-        tickRing[next] = (byte) around;
         baseRing[next] = (byte) base;
+        hitMicros[next] = time;
+        baseMicros[next] = baseTime;
         next = (next + 1) % LONGEST;
-        samples++;
-        if (count < MIN_SAMPLES) {
-            return;
-        }
+    }
+
+    /** {@code now} hits in the knockback tick recorded last. */
+    private void judge(PlayerContext player, int now) {
+        boolean hit = now > 0;
         // The least likely window: the short one from MIN_SAMPLES on, the longer ones once full.
         double log = 0.0D;
         int n = 0;
@@ -264,7 +285,7 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
             if (count < len) {
                 break;
             }
-            double p = baseline(baseIn[i], ticksIn[i]);
+            double p = Math.min(1.0D, baseline(baseIn[i], len * BASE_TICKS) * moreTime(i));
             if (i > 0 && hitsIn[i] <= len * p) {
                 // At or below the expected count: the tail is about one half or more, far from any margin.
                 continue;
@@ -282,7 +303,7 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
             return;
         }
         if (hit && log < -s.margin) {
-            double rate = (double) baseIn[w] / Math.max(1, ticksIn[w]);
+            double rate = moreTime(w) * baseIn[w] / (n * BASE_TICKS);
             check.fail(player, s, sink, -log / 10.0D, String.format("hit in the knockback tick %d of the last %d "
                     + "knockbacks, %.0f%% of the ticks before them (1 in 10^%.1f by chance), %d hit%s this time",
                     hitsIn[w], n, 100.0D * rate, -log, now, now == 1 ? "" : "s"));
@@ -291,6 +312,14 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
             // cannot pay its failures back with the knockbacks it leaves alone.
             check.pass(s);
         }
+    }
+
+    /**
+     * How many times as long the hand had for the clicks of a knockback tick as for those of a tick beside one, on
+     * average over window {@code w}; not less than once.
+     */
+    private double moreTime(int w) {
+        return Math.max(1.0D, (double) hitMicrosIn[w] * BASE_TICKS / Math.max(1L, baseMicrosIn[w]));
     }
 
     /**
