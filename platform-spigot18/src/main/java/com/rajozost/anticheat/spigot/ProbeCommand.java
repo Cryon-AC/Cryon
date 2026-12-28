@@ -16,13 +16,15 @@ final class ProbeCommand {
     private FishBaitService fishBaits;
     private VelocityProbe velocityProbe;
     private LastHitService lastHits;
+    private MineBaitService mineBaits;
     /** Per target and probe: when it may be forced again (nanos). Main thread. */
     private final Map<String, Long> probeCooldown = new HashMap<>();
     static final long PROBE_COOLDOWN_SECONDS = 15L;
-    static final List<String> PROBES = Arrays.asList("autofish", "lasthit", "velocity");
+    static final List<String> PROBES = Arrays.asList("autofish", "automine", "lasthit", "velocity");
 
     /** The decoy probes {@code /ac probe} can force. */
-    void setDecoys(FishBaitService fish, VelocityProbe velocity, LastHitService lastHit) {
+    void setDecoys(FishBaitService fish, VelocityProbe velocity, LastHitService lastHit, MineBaitService mine) {
+        this.mineBaits = mine;
         this.lastHits = lastHit;
         this.fishBaits = fish;
         this.velocityProbe = velocity;
@@ -35,8 +37,8 @@ final class ProbeCommand {
     void probe(CommandSender sender, Player target, Session session, String[] args) {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
-            sender.sendMessage(ChatColor.WHITE + "/cryon probe <player> autofish|lasthit|velocity: autofish [levels|silent|move|"
-                    + "dip|splash|particles|real|pulse [size [ticks]]] = fake bite (silent and move are invisible, the others are tests; pulse without a size tries 0.01-0.12; silent = pulse 0.06 + silent splash), lasthit = a fake guard in front of the player for 14 s, velocity = small hop"
+            sender.sendMessage(ChatColor.WHITE + "/cryon probe <player> autofish|automine|lasthit|velocity: autofish [levels|silent|move|"
+                    + "dip|splash|particles|real|pulse [size [ticks]]] = fake bite (silent and move are invisible, the others are tests; pulse without a size tries 0.01-0.12; silent = pulse 0.06 + silent splash), automine = a fake block behind the player while it digs, lasthit = a fake guard in front of the player for 14 s, velocity = small hop"
                     + " (visible, ~0.2 block)");
             return;
         }
@@ -50,38 +52,12 @@ final class ProbeCommand {
         }
         String problem;
         if (kind.equals("autofish")) {
-            // No variant: the level test (stops at the first level taken, the invisible ones come first).
-            boolean levels = args.length < 4 || args[3].equalsIgnoreCase("levels");
-            FishBaitService.Variant variant = levels ? FishBaitService.Variant.SILENT : args.length >= 4
-                    ? FishBaitService.Variant.of(args[3]) : FishBaitService.Variant.SILENT;
-            double pulse = -1.0D;
-            if (variant == FishBaitService.Variant.PULSE && args.length >= 5) {
-                try {
-                    pulse = Double.parseDouble(args[4].replace(',', '.'));
-                } catch (NumberFormatException e) {
-                    pulse = 0.0D;
-                }
-            }
-            int ticks = 1;
-            if (variant == FishBaitService.Variant.PULSE && args.length >= 6) {
-                try {
-                    ticks = Integer.parseInt(args[5]);
-                } catch (NumberFormatException e) {
-                    ticks = 0;
-                }
-            }
-            problem = fishBaits == null ? "not ready" : variant == null
-                    ? "unknown variant; pick levels|" + String.join("|", FishBaitService.Variant.ids())
-                    : variant == FishBaitService.Variant.PULSE && args.length >= 5 && !(pulse > 0.0D && pulse <= FishBaitService.MAX_PULSE)
-                    ? "pulse size must be between 0 and " + FishBaitService.pulse(FishBaitService.MAX_PULSE)
-                    + " (e.g. 0.03)" : ticks < 1 || ticks > FishBaitService.MAX_PULSE_TICKS
-                    ? "pulse ticks must be 1-" + FishBaitService.MAX_PULSE_TICKS + " (e.g. pulse 0.06 2)" : null;
+            problem = autofish(sender, target, session, args);
+        } else if (kind.equals("automine")) {
+            problem = mineBaits == null ? "not ready" : mineBaits.force(target, session, sender);
             if (problem == null) {
-                String plan = levels ? fishBaits.forceLevels(target, session, sender)
-                        : variant == FishBaitService.Variant.PULSE && pulse < 0.0D
-                        ? fishBaits.forcePulses(target, session, sender)
-                        : fishBaits.force(target, session, sender, variant, Math.max(pulse, 0.0D), ticks);
-                sender.sendMessage(ChatTheme.PREFIX + "AutoFish bait on " + target.getName() + ": " + plan);
+                sender.sendMessage(ChatTheme.PREFIX + "AutoMine bait on " + target.getName() + ": sent as soon as the player"
+                        + " digs block after block in the open (waits up to " + MineBaitService.WAIT_SECONDS + " s)");
             }
         } else if (kind.equals("lasthit")) {
             problem = lastHits == null ? "not ready" : lastHits.probe(target, session, sender);
@@ -104,5 +80,43 @@ final class ProbeCommand {
         if (probeCooldown.size() > 256) {
             probeCooldown.values().removeIf(t -> now - t >= 0);
         }
+    }
+
+    /** Returns why there is no bait, or null when it is on its way. */
+    private String autofish(CommandSender sender, Player target, Session session, String[] args) {
+        // No variant: the level test (stops at the first level taken, the invisible ones come first).
+        boolean levels = args.length < 4 || args[3].equalsIgnoreCase("levels");
+        FishBaitService.Variant variant = levels ? FishBaitService.Variant.SILENT : args.length >= 4
+                ? FishBaitService.Variant.of(args[3]) : FishBaitService.Variant.SILENT;
+        double pulse = -1.0D;
+        if (variant == FishBaitService.Variant.PULSE && args.length >= 5) {
+            try {
+                pulse = Double.parseDouble(args[4].replace(',', '.'));
+            } catch (NumberFormatException e) {
+                pulse = 0.0D;
+            }
+        }
+        int ticks = 1;
+        if (variant == FishBaitService.Variant.PULSE && args.length >= 6) {
+            try {
+                ticks = Integer.parseInt(args[5]);
+            } catch (NumberFormatException e) {
+                ticks = 0;
+            }
+        }
+        String problem = fishBaits == null ? "not ready" : variant == null
+                ? "unknown variant; pick levels|" + String.join("|", FishBaitService.Variant.ids())
+                : variant == FishBaitService.Variant.PULSE && args.length >= 5 && !(pulse > 0.0D && pulse <= FishBaitService.MAX_PULSE)
+                ? "pulse size must be between 0 and " + FishBaitService.pulse(FishBaitService.MAX_PULSE)
+                + " (e.g. 0.03)" : ticks < 1 || ticks > FishBaitService.MAX_PULSE_TICKS
+                ? "pulse ticks must be 1-" + FishBaitService.MAX_PULSE_TICKS + " (e.g. pulse 0.06 2)" : null;
+        if (problem == null) {
+            String plan = levels ? fishBaits.forceLevels(target, session, sender)
+                    : variant == FishBaitService.Variant.PULSE && pulse < 0.0D
+                    ? fishBaits.forcePulses(target, session, sender)
+                    : fishBaits.force(target, session, sender, variant, Math.max(pulse, 0.0D), ticks);
+            sender.sendMessage(ChatTheme.PREFIX + "AutoFish bait on " + target.getName() + ": " + plan);
+        }
+        return problem;
     }
 }

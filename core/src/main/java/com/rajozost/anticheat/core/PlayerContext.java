@@ -422,6 +422,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         listeners.onDecoy(action, decoyId, realId, value, nanos);
     }
 
+    @Override
+    public void serverBlockBait(long nanos, int action, int x, int y, int z, int state) {
+        listeners.onBlockBait(action, x, y, z, nanos);
+    }
+
     /**
      * The client's packets may come without the movement packets that end their ticks (a 1.9+ player that the server
      * killed a while ago), so nothing that counts per tick can judge them. They do nothing on the server.

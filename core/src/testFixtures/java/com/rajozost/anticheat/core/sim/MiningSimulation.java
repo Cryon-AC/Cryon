@@ -43,7 +43,16 @@ public final class MiningSimulation {
          * Packet mine with instant rebreak: digs one block, then sends a FINISH for the same place every 10th tick, so
          * that it breaks again as soon as the server puts it back.
          */
-        REBREAK
+        REBREAK,
+        /** The Nuker with the face it sees in every packet, so that only what it aims at and digs gives it away. */
+        SCANNER,
+        /** The same with its look rounded to whole steps of the mouse. */
+        SCANNER_ROUNDED,
+        /**
+         * A macro on a fixed route: the button held down, and every 2-3 s a quarter turn to the next of four rotations,
+         * over a few ticks.
+         */
+        ROUTE
     }
 
     public static final int SELF = 1;
@@ -69,6 +78,8 @@ public final class MiningSimulation {
     /** Round trip and jitter per packet, ms. */
     public double pingMs = 40.0D;
     public double jitterMs = 10.0D;
+    /** AutoMineA's baits: a block only this client is shown, every 30-60 s, for 20 server ticks. */
+    public boolean baits;
     private final Random hand;
     private final Random net;
 
@@ -89,6 +100,8 @@ public final class MiningSimulation {
     /** To the client: due time, and a transaction id, or a block that came back ({@code BLOCK + cell}). */
     private final ArrayDeque<long[]> down = new ArrayDeque<>();
     private static final long BLOCK = 1L << 32;
+    /** A bait taken back: {@code BAIT_GONE + cell}. */
+    private static final long BAIT_GONE = 1L << 33;
     private long nextServer;
     private int serverTick;
     private long lastDown;
@@ -175,14 +188,16 @@ public final class MiningSimulation {
             server(at);
             while (!down.isEmpty() && down.peek()[0] <= now) {
                 long what = down.poll()[1];
-                if (what >= BLOCK) {
+                if (what >= BAIT_GONE) {
+                    clientStone[(int) (what - BAIT_GONE)] = false;
+                } else if (what >= BLOCK) {
                     clientStone[(int) (what - BLOCK)] = true;
                 } else {
                     sink.clientTransaction(at, 0, (short) what, true);
                 }
             }
-            if (digger == Digger.HAND) {
-                boolean click = moveHand();
+            if (digger == Digger.HAND || digger == Digger.ROUTE) {
+                boolean click = digger == Digger.HAND ? moveHand() : moveRoute();
                 pick(headYaw, pitch);
                 click(at, click);
             } else {
@@ -222,11 +237,45 @@ public final class MiningSimulation {
                     toClient(BLOCK + cell);
                 }
             }
+            if (baits) {
+                bait();
+            }
             sink.serverTransaction(nextServer, 0, transaction, false);
             toClient(transaction);
             transaction = (short) (transaction == -30_000 ? -1 : transaction - 1);
             nextServer += TICK;
         }
+    }
+
+    private int baitCell = -1;
+    private int baitAt = 600;
+
+    /** Shows the client a block in the air under the ceiling, behind its look, or takes it back. */
+    private void bait() {
+        if (serverTick < baitAt) {
+            return;
+        }
+        if (baitCell >= 0) {
+            bait(ConnectionEvents.BAIT_GONE, 0, BAIT_GONE + baitCell);
+            baitCell = -1;
+            baitAt = serverTick + 600 + net.nextInt(600);
+            return;
+        }
+        LookVector.vanilla(yaw, pitch, look);
+        int bx = net.nextInt(2 * HALF - 1) - HALF + 1;
+        int bz = net.nextInt(2 * HALF - 1) - HALF + 1;
+        double dy = FLOOR + 3.5D - EYE_Y;
+        if (look.x * (bx + 0.5D - EYE_X) + look.y * dy + look.z * (bz + 0.5D - EYE_Z) > -1.0D) {
+            return;
+        }
+        baitCell = cell(bx, FLOOR + 3, bz);
+        baitAt = serverTick + 20;
+        bait(ConnectionEvents.BAIT_SHOWN, STONE, BLOCK + baitCell);
+    }
+
+    private void bait(int action, int state, long what) {
+        sink.serverBlockBait(nextServer, action, x(baitCell), y(baitCell), z(baitCell), state);
+        toClient(what);
     }
 
     private void toClient(long what) {
@@ -396,6 +445,26 @@ public final class MiningSimulation {
         return press;
     }
 
+    // ---- the macro -------------------------------------------------------------------------------------------------
+
+    private static final float[] ROUTE_YAWS = {0.0F, 90.0F, 180.0F, 270.0F};
+    private static final float ROUTE_PITCH = 25.0F;
+    private int leg;
+
+    /** Turns a third of the way each tick, then sets the leg's rotation. Presses the button once. */
+    private boolean moveRoute() {
+        if (tick >= nextAt) {
+            leg++;
+            nextAt = tick + 40 + hand.nextInt(20);
+        }
+        float goal = ROUTE_YAWS[leg % ROUTE_YAWS.length] + 360.0F * (leg / ROUTE_YAWS.length);
+        yaw = Math.abs(goal - yaw) < 2.0F ? goal : yaw + (goal - yaw) / 3.0F;
+        pitch = ROUTE_PITCH;
+        boolean press = !held;
+        held = true;
+        return press;
+    }
+
     // ---- the modules -----------------------------------------------------------------------------------------------
 
     private int target = -1;
@@ -460,7 +529,13 @@ public final class MiningSimulation {
                 atPitch = toPitch;
             }
         }
-        yaw = atYaw;
-        pitch = atPitch;
+        yaw = digger == Digger.SCANNER_ROUNDED ? inSteps(yaw, atYaw) : atYaw;
+        pitch = digger == Digger.SCANNER_ROUNDED ? inSteps(pitch, atPitch) : atPitch;
+    }
+
+    /** As close to {@code to} as whole mouse counts take the angle {@code from}. */
+    private float inSteps(float from, float to) {
+        double step = f1 * 0.15D;
+        return (float) (from + Math.rint((to - from) / step) * step);
     }
 }
