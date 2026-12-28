@@ -6,7 +6,7 @@ import com.rajozost.anticheat.core.shield.ShieldOption;
 /** What each Anti-ESP switch is called and does, and a rule's text. */
 final class MenuTexts {
 
-    /** A 1.9+ client (ViaVersion) is judged by the rule's version branch ({@code CheckRegistry.attachVia}). */
+    /** A 1.9+ client (ViaVersion) is judged by the rule's version branch ({@code CheckSet.via}). */
     static String ruleText(CheckType type) {
         return type.text() + " 1.9+ clients: judged with their version's rules.";
     }

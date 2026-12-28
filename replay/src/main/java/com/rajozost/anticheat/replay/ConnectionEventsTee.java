@@ -515,6 +515,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverChestSlots(long nanos, int slots) {
+        first.serverChestSlots(nanos, slots);
+        second.serverChestSlots(nanos, slots);
+    }
+
+    @Override
     public void serverSlimeSize(long nanos, int entityId, int size) {
         first.serverSlimeSize(nanos, entityId, size);
         second.serverSlimeSize(nanos, entityId, size);

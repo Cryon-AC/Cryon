@@ -1443,11 +1443,17 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverChestSlots(long nanos, int slots) {
+        window.chestSlots(slots);
+    }
+
+    @Override
     public void serverOpenWindow(long nanos, int windowId) {
         // Open on the client only once it processed the packet: proven by the first click.
         window.serverOpen(windowId);
         clicks.translatorWindow(true);
         listeners.onServerOpenWindow(windowId, nanos);
+        window.chestSlots(0);
     }
 
     @Override

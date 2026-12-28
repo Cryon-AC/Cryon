@@ -336,10 +336,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
             cryon.setTabCompleter(command);
         }
         inbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(new ModernInboundBridge(sessions, sessions.engine().protocol()),
+                .registerListener(new ModernInboundBridge(sessions, sessions.engine().protocol(), mainTick.failures()),
                         PacketListenerPriority.LOWEST);
         outbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol()),
+                .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol(), mainTick.failures()),
                         PacketListenerPriority.MONITOR);
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks, new WorldCopies(sessions.engine())));
         if (sessions.engine().blocks() != null) {

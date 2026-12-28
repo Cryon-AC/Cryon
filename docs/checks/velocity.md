@@ -32,7 +32,9 @@ the air), others too late (no jump at all).
   death) and knockbacks whose vertical motion equals a jump's (0.42 + 0.1 per jump boost level) are left out.
 - **Outcome** per knockback: *reset* when the player was on the ground before the tick and the tick's move rose by
   exactly a jump (both positions sent, not omitted); *early* when it jumped 1-3 ticks before; *none* when it stood on
-  the ground and did not jump. Knockbacks in the air without an early jump say nothing and are not recorded.
+  the ground and did not jump. Knockbacks in the air without an early jump say nothing and are not recorded, and one in
+  the tick after a landing only counts for a player who does not jump at landings (from 2026-12-28, "Hands that press
+  late" below).
 - **Judged** at each reset over the last 50 recorded knockbacks: 18+ resets with at most `margin` (0) early jumps per
   reset fail. Weight 1, threshold 2.5, every other recorded knockback takes `decay` (0.1). Alerts only, ban-vl 0.
   O(1) per tick, fixed arrays; the 50-entry count runs once per knockback.
@@ -41,7 +43,7 @@ the air), others too late (no jump at all).
 
 | Trace | Ground knockbacks | Resets | Early | VelocityE |
 |---|---|---|---|---|
-| `velocity-drip-legit-alfa` (requested Drip Legit, Chance 100) | 83 | 44-46 | 1 | 21 failed / 19 confirmed, first at 86 s, confirmed at 90 s |
+| `velocity-drip-legit-alfa` (requested Drip Legit, Chance 100) | 83 | 44-46 | 1 | 17 failed / 15 confirmed, confirmed at 100 s |
 | Charli's Vape tests 6 and 7 (some hand jumps) | 48 / 67 | 7 / 4 | 7 / 2 | 0 |
 | every other trace (legit, Backtrack, KB delay, ...) | up to 180 | 0-3 | 0-3 | 0 |
 
@@ -50,9 +52,9 @@ fails; a human aiming at the tick with an error of -3..+3 ticks (300 seeds), and
 the ticks with 20 % one tick early and 20 % late (300 seeds), are never confirmed. With `margin` 0.05 the near-perfect
 human was confirmed once in 300 runs, so the default is 0.
 
-**Known risks:** a human who jump-resets at 40+ % and never jumps early in 50 knockbacks; nothing in the traces comes
-close (most resets by hand: 7 of 48, with 7 early). No legit trace from a player who practices jump resetting exists
-yet. A module that sometimes jumps 1-3 ticks early on purpose, or resets fewer than 18 of 50, passes. Wanted:
+**Known risks:** a human who jump-resets at 40+ % and never jumps early in 50 knockbacks ("Hands that press late" below);
+nothing in the traces comes close (most resets by hand: 7 of 48, with 7 early). No legit trace from a player who
+practices jump resetting exists yet. A module that sometimes jumps 1-3 ticks early on purpose, or resets fewer than 18 of 50, passes. Wanted:
 `velocity-legit-jumpreset` (a good PvP player jump-resetting on purpose for 2 minutes) and Raven/Slinky/Vape
 JumpReset modules. A module that also jumps at random in fights is VelocityI's (2026-12-20).
 
@@ -188,23 +190,12 @@ positions a late press looks like a player who did nothing, so only half of the 
 - A jump without the key is JumpB's ([jump.md](jump.md)); VelocityI counts it as a press.
 - Every other client, and a 1.21.2+ one whose keys do not reach this server, is judged by positions as before.
 
-**Hands, simulated on their own** (`JumpKeyDuel`, 300 knockbacks a fight, 200 fights a row; "spread" is the standard
-deviation of the press around the tick's middle, "late" the hand's habit). A spread of 35 ms is an assumption about a very
-good player, not a measurement: a 25 ms hand, and hits that come a tick sooner or later than the last one. Fights with a
-confirmed flag:
-
-| Hand | Hits every | VelocityI by keys | VelocityE by keys | VelocityI by positions | VelocityE by positions |
-|---|---|---|---|---|---|
-| spread 35 ms | 10-12 ticks | 0 | 0 | 0 | 20 |
-| spread 35 ms, 25 ms late | 10-12 | 0 | 0 | 0 | 129 |
-| spread 35 ms, 40 ms late | 14-25 | 0 | 0 | 37 | 104 |
-| spread 50 ms, 40 ms late | 10-12 | 0 | 0 | 0 | 53 |
-| spread 80 ms, 40 ms early to 40 ms late | both | 0 | 0 | 0 | 0-2 |
-| taps jump at every landing | both | 0 | 0 | 0 | 0 |
-| reacts 200 ms after the hit | both | 0 | 0 | 0 | 0 |
-
-A spread of 30 ms has no VelocityI failure by keys either (3,600 fights, lowest chance 10^-5.4). At 25 ms the limit is
-reached: up to 3 of the 200 fights of a row are confirmed, by either rule.
+**Hands, simulated on their own** (`JumpKeyDuel`, `JumpKeyTimingTest`: 300 knockbacks a fight, 200 fights a row; the hand
+aims at every hit with a spread of 35, 50 or 80 ms around the tick's middle and a habit of 40 ms early to 40 ms late; or
+it taps jump at every landing, or reacts 200 ms after the hit): 0 fights with a confirmed VelocityI or VelocityE. This
+hand knows every next hit, also after a pause, which no player does. A spread of 30 ms has no VelocityI
+failure either (3,600 fights, lowest chance 10^-5.4). At 25 ms the limit is reached: up to 3 of the 200 fights of a row
+are confirmed, by either rule.
 
 **Modules** (40 fights a row, hits every 10-12, 12-18 and 14-25 ticks): one that presses the key for all or half of its
 knockbacks and jumps at random in at most one tick in 50 is confirmed by VelocityI in 40 of 40 at every rhythm, after 22
@@ -213,10 +204,44 @@ ladders and explosions on the releases from 1.21.2 to 26.4 (360 runs, 38,856 jum
 ViaVersion (`docs/LIVE-TEST.md`) a 1.21.4 bot with the module is confirmed at its 22nd knockback, and the legit 1.21.4
 bots have no velocity flag. Requires more testing with a real 1.21.x client.
 
-**Known risk, by positions only (1.8.9 and every client without keys):** the table's right side. A skilled player whose
-jumps come late rather than early has hardly any early jump, and VelocityE takes that for a module. No trace shows it
-yet. Both rules only alert. Wanted: `velocity-legit-jumpreset` on 1.8.9 and on 1.21.x, a good player who jump-resets on
-purpose for 2 minutes.
+Players judged by positions: see "Hands that press late" below.
+
+### Hands that press late, by positions (1.8.9 and every client without keys, 2026-12-28)
+
+Simulated players who press a little late were flagged by both rules. Two causes, one in the rule and one in the
+simulation (`JumpHandTimingTest`, hits at the times of recorded fights: about half come exactly 10 ticks after the last
+one, as soon as the hurt time allows, the others after a pause of any length):
+
+- **VelocityE took landings for timing.** A knockback of 0.36 lasts about as long as the hurt time, so in a long combo the
+  player comes down in the tick right before the next hit. No jump is possible sooner, and a jump key that is held, or was
+  pressed up to 100 ms early, jumps in exactly the knockback tick: a perfect reset, never an early one. A player who only
+  held the jump key was confirmed in every simulated combo. Such a knockback now counts only once the player has come
+  down 20 times in a row after a hit, without another hit in that tick, and did not jump at once (`QUIET_LANDINGS`): then
+  it neither holds nor buffers the key. By the keys it counts where the key was up before the tick.
+- **The simulated hand knew every next hit**, also after a pause of random length. A hand that keeps the beat of the combo
+  and sees the other hits coming to within 50 ms is not flagged.
+
+Fights with a confirmed flag, by positions (300 knockbacks each; the hand keeps the beat with a spread of 25 or 35 ms, sees
+the other hits coming with the spread in the table, and is 25 ms early to 40 ms late):
+
+| Player | VelocityE before | VelocityE | VelocityI |
+|---|---|---|---|
+| holds jump, a hit every 10 ticks | 100 of 100 | 0 of 100 | 0 of 100 |
+| hand, a hit every 10 ticks | 1,733 of 2,000 | 0 of 2,000 | 0 of 2,000 |
+| recorded hits, 50 ms after a pause | 3 of 2,000 | 0 of 2,000 | 0 of 2,000 |
+| recorded hits, 35 ms after a pause | 13 of 2,000 | 2 of 2,000 | 2 of 2,000 |
+| recorded hits, 25 ms after a pause | 53 of 2,000 | 15 of 2,000 | 111 of 2,000 |
+
+Modules that reset all, 70 % or half of the knockbacks they can, recorded hits: both rules confirm 100 of 100. The recorded
+module traces: `velocity-drip-legit-alfa` 17 failures instead of 21, confirmed after 100 s instead of 90;
+`velocity-driplite-legit-c76-zombie` 11 as before. Every legit trace has 0.
+
+**What a trace must decide:** how well a good player sees a hit coming after a pause. That is a guess in the table, and
+the traces hold only one player who jumps at hits by hand (7 jumps in the knockback tick, 7 one tick early, 2 two ticks
+early), who would never be flagged. Wanted: `velocity-legit-jumpreset` on 1.8.9 and on 1.21.x, a good player who
+jump-resets on purpose in a real fight for 2 minutes. Count its jumps by ticks before the hit, for hits 10-12 ticks after
+the last one and for the others. About as many early as exact ones: the rules stay. Fewer than one early jump per ten exact
+ones after a pause: `MIN_RESETS` and `JumpTiming.PEAK` are too low for clients without keys.
 
 ## The knockback share in PredictionA's detail (was VelocityD, removed 2026-12-22)
 
