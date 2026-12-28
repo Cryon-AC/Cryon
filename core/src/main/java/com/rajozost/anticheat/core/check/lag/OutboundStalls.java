@@ -16,10 +16,8 @@ import com.rajozost.anticheat.core.check.SubCheck;
  * Packets held on the way out come in the order they were written, tick by tick: a stall is a hold only if its late
  * answers come in {@value #HELD_ROWS}+ rows with a flying packet between them.
  *
- * <p>A line with jitter and lost packets stalls like that by itself, and a short calm may not show how often. So a hold in
- * a fight must be longer than what this line does while the player is calm ({@link PlayerContext#calmAllowanceNanos}), and
- * one that stalls longer than {@value #OUTBOUND_EXCESS_MS} ms then is taken to go beyond that {@link #BAD_LINE_RATE} times
- * a second at least, seen or not. Out of combat every stall counts: the allowance shrinks again while the line stays bad.
+ * <p>A line with jitter and lost packets stalls like that by itself, and a short calm may not show how often ({@link
+ * #badLine}). There every stall in calm play counts, also one whose answers came in one row.
  */
 final class OutboundStalls {
 
@@ -28,8 +26,10 @@ final class OutboundStalls {
     static final int MAX_STALL_GAP_MS = 2000;
     static final double FAKELAG_RATIO = 2.5D;
     static final int HELD_ROWS = 2;
-    /** The allowance is about the slowest second of ten calm ones: a few seconds of the last sixty go beyond it. */
-    static final double BAD_LINE_RATE = 1.0D / 15.0D;
+    /** Answers that usually come this far above the floor: a line with jitter. Frames alone make about 10 ms. */
+    static final int JITTER_MS = 20;
+    /** Stalls a second a bad line makes at least: one of its ten calm seconds is that late. */
+    static final double BAD_LINE_RATE = 0.1D;
     /** How long after a stall its late answers are read, at most: a flush may reach the server in several parts. */
     static final long LATE_READ_NANOS = 250_000_000L;
 
@@ -120,20 +120,16 @@ final class OutboundStalls {
         stall = false;
         rows += lateSinceFlying ? 1 : 0;
         long excess = maxRtt - floor;
-        long least = Math.round(check.settings().margin * MS);
-        if (skips && ticks < 2 || excess <= OUTBOUND_EXCESS_MS * MS + least) {
+        if (skips && ticks < 2 || excess <= OUTBOUND_EXCESS_MS * MS + Math.round(check.settings().margin * MS)) {
             return;
         }
-        // All late answers in one frame: a freeze, which never fails and says nothing about the line.
+        boolean badLine = badLine(player);
+        // All late answers in one frame: a freeze, which never fails and says nothing about a good line.
         boolean proven = rows >= HELD_ROWS;
         if (!rate.inCombat(start)) {
-            if (proven) {
+            if (proven || badLine) {
                 rate.addCalm();
             }
-            return;
-        }
-        long calm = player.calmAllowanceNanos(end, floor);
-        if (excess <= calm + least) {
             return;
         }
         check.judged++;
@@ -141,11 +137,19 @@ final class OutboundStalls {
             return;
         }
         int recent = rate.addCombat(end);
-        if (rate.tooOften(recent, calm > OUTBOUND_EXCESS_MS * MS ? BAD_LINE_RATE : 0.0D)) {
+        if (rate.tooOften(recent, badLine ? BAD_LINE_RATE : 0.0D)) {
             // Every failed hold is reported; only confirmed ones count as violations for punishment.
             check.failWeighted(player, FightHolds.weight(excess), excess / 1e6, String.format(
                     "%.0fms without ticks, then a burst with answers %.0fms above the %.0fms floor, %d combat holds in"
                             + " %ds", (end - start) / 1e6, excess / 1e6, floor / 1e6, recent, FightHolds.WINDOW_SECONDS));
         }
+    }
+
+    /**
+     * The line has jitter, and one of ten calm seconds has an answer as late as a stall's. A FakeLag that also holds in
+     * calm play makes such seconds too, but on its good line the answers between its holds are on time.
+     */
+    private boolean badLine(PlayerContext player) {
+        return line.meanExcess > JITTER_MS * MS && player.calmAllowanceNanos(end, floor) > OUTBOUND_EXCESS_MS * MS;
     }
 }

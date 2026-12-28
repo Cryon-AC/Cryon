@@ -115,6 +115,14 @@ final class HoldChance {
         return Chance.negativeBinomial((int) (held / hold), usual / hold, known / (known + WINDOW_SECONDS));
     }
 
+    /**
+     * The window was held for more than half of its time: worth two failures. A line that loses packets holds for a tenth
+     * of it, and a Blink of 2 s has only four or five holds in one, too few for a second failure on holds of its own.
+     */
+    boolean mostlyHeld() {
+        return held > WINDOW_SECONDS / 2.0D;
+    }
+
     double heldMs() {
         return held * 1000.0D;
     }

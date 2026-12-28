@@ -242,12 +242,21 @@ class LagChecksTest {
         }
     }
 
+    /** Its holds in calm play make its own answers late there, and that must not excuse the ones in the fight. */
+    @Test
+    void aFakeLagThatAlsoHoldsInCalmPlayFails() {
+        Wire w = new Wire(8, 8);
+        w.holds(w.outboundHolds, 1_000, 8_000, 220, 5, false);
+        w.holds(w.outboundHolds, 41_000, 1_000, 220, 12, true);
+        assertTrue(w.run(55_000).violations(CheckType.FAKELAG_A) > 0);
+    }
+
     /**
-     * A line that stalled every two seconds, was quiet for a minute and stalls again in a fight. While it was bad its stalls
-     * were no longer than its own allowance, and until 2026-12-28 they were then forgotten: an honest bot behind a VPN.
+     * A line that stalled every two seconds, was quiet for a minute and stalls again in a fight: an honest bot behind a
+     * VPN. What it did before still counts when its answers are no longer late.
      */
     @Test
-    void calmStallsCountWhenTheAllowanceHasShrunkAgain() {
+    void stallsOfAMinuteAgoStillShowABadLine() {
         Wire line = new Wire(8, 8);
         line.holds(line.outboundHolds, 1_000, 2_000, 250, 20, false);
         line.holds(line.outboundHolds, 101_000, 2_000, 250, 5, true);
@@ -258,6 +267,15 @@ class LagChecksTest {
         Wire cheat = new Wire(8, 8);
         cheat.holds(cheat.outboundHolds, 101_000, 2_000, 250, 5, true);
         assertTrue(cheat.run(112_000).failures(CheckType.FAKELAG_A) > 0);
+    }
+
+    /** Slinky's Blink "In": four holds of 1.9 s are most of ten seconds, and as good as two failures. */
+    @Test
+    void aWindowHeldMostOfTheTimeIsConfirmedBacktrackBAtOnce() {
+        Wire w = new Wire(8, 8);
+        w.holds(w.inboundHolds, 40_000, 2_400, 1_900, 4, true);
+        LagChecks checks = w.run(52_000);
+        assertTrue(checks.violations(CheckType.BACKTRACK_B) > 0);
     }
 
     @Test

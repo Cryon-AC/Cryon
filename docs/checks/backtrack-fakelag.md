@@ -319,18 +319,28 @@ on clean lines and more often on lossy ones, where a freeze in calm play no long
 
 **A line that stalls by itself (2026-12-28, #751).** An honest bot on a line with 35 ms of jitter and 2 % loss was
 confirmed in the live test (`docs/LIVE-TEST.md`, `rough`): such a line stalls for over 150 ms every few seconds, and a
-short calm may show none of it. A hold must now be longer than what the player's answers are late in calm play (the k-th
-slowest calm second, as for BacktrackE's window). Where that is over 150 ms, the line is taken to stall longer than it
-once in 15 s at least, seen or not. Simulator, five minutes of fights on such lines (10-200 ms, jitter up to 70 ms each
-way, 2-4.5 % loss): 3 of 2,880 legit sessions confirmed before, 0 of 7,200 now. Out of combat every stall over 150 ms
-still counts for the calm rate: without those under the allowance an honest bot behind a VPN was confirmed when its
-allowance shrank in a fight (`LagChecksTest.calmStallsCountWhenTheAllowanceHasShrunkAgain`). 932 recordings of honest
-bots now give no confirmed lag flag.
+short calm may show hardly any of it. A line counts as bad when its everyday answers come more than 20 ms above the floor
+on average (23-34 ms for the bots on such lines, about 10 ms for every recorded FakeLag and LagRange) and the k-th slowest
+calm second is over 150 ms late (as for BacktrackE's window). On a bad line:
 
-The price is on lossy lines, for cheats other rules catch: with 35 ms of jitter and 2 % loss FakeLagA confirms Blink 600 in
-1 of 32 sessions (11 before) and Backtrack 150 and 250 in 22 and 25 (27 and 28 before). BlinkB and BacktrackH confirm
-all of them. FakeLag 200 and 300 ms are caught in every session there, and each of 28 simulated lag cheats is caught by
-some rule in as many sessions as before. `BadLineStallsTest`.
+- it is taken to stall once in 10 s at least, seen or not;
+- a stall in calm play counts also when its answers came in one row, which elsewhere is a freeze;
+- the calm rate is only known from a few stalls, so the chance is negative binomial, as for BacktrackB.
+
+On any other line nothing changed: a FakeLag that also holds in calm play makes calm seconds late too, but its answers
+between the holds are on time (`fakelag-drip-static200-legit-flush`: 22 failures, 21 confirmed, as before).
+
+| Five minutes, confirmed sessions | Before | Now |
+|---|---|---|
+| Legit, 70 ms of jitter each way, 1-2 % loss | 2 of 2,400 | 0 |
+| Legit, 2-4.5 % loss or bursts, up to 70 ms of jitter | 3 of 2,880 | 0 of 2,880 |
+| Recordings of honest bots on bad lines (live test) | 2 of 932 | 0 |
+| FakeLag 200 and 300 ms, 35 ms of jitter, 2 % loss | 96 of 96 | 96 |
+| Blink 600 there (BlinkB confirms all) | 11 of 32 | 1 |
+| Backtrack 150 and 250 there (BacktrackH confirms all) | 55 of 64 | 18 |
+
+Each of 28 simulated lag cheats is caught by some rule in as many sessions as before. `BadLineStallsTest`,
+`LagChecksTest.aFakeLagThatAlsoHoldsInCalmPlayFails`.
 
 A LagRange that puts the client to sleep (`sim-bypass-lagrange-sleep`, `-aura`) is judged by FakeLagD, with as many
 flags as before.
@@ -387,17 +397,21 @@ ping, unsteady, 2 % loss: 1526 ms in 8 holds, #469).
 and in a fight that is more: other players' moves and our own transactions. An honest bot with 35 ms of jitter and 2 %
 loss was confirmed in the live test (`rough`, 70 bots on such lines): 0.33 holds a second in fights and 0.19 out of
 them, but 0.36 and 0.39 for every 100 packets sent. So a calm second now counts for as much of a fight as the packets
-sent in it (moves of other entities and transactions; at most 4 times fewer). On 530 recordings of honest bots on bad
-lines 3 failed before, one of them confirmed, now none. All 192 real traces give the same failures as before, and so do
-the simulated Backtracks. `HoldChanceTest.aLineThatLosesPacketsHoldsMoreInAFight` (88 of 500 fights before).
+sent in it (moves of other entities and transactions; at most 4 times fewer). On 932 recordings of honest bots on bad
+lines 8 failed before and 4 were confirmed; now, with the change below, 1 and 0.
+`HoldChanceTest.aLineThatLosesPacketsHoldsMoreInAFight` (88 of 500 fights before).
 
 **A hold counts in one failure (2026-12-28, #751).** The window slides, so one rare moment of a bad line failed at each
 of its next holds, and the second failure confirmed. Now the holds of a failure are used up, and the next failure needs
 3 new ones: two rare moments within about a minute. Computed for the line above, 40,000 honest fights of 2.5 minutes:
-confirmed in 0.04-0.08 % of them (1 % before); on a line that holds twice as often in 0.3-0.6 % (5 % before).
-The price, for a simulated Backtrack 150 that holds on every hit (32 fights a line): 31 confirmed as before on two
-good lines, 5 s later; on one with 35 ms of jitter and 2 % loss 25 instead of 30, 27 s later. Long real holds fail less
-often, but every trace and simulator scenario that BacktrackB caught still fails it.
+confirmed in 0.04-0.08 % of them (1 % before); on a line that holds twice as often in 0.3-0.6 % (5 % before). A window
+held for more than half its time counts as two failures: a lossy line holds for a tenth of it, and a Blink of 2 s has
+only four holds in one (`blink-slinky-in-2.0s`: confirmed at the fourth, as before).
+
+The price, for a simulated Backtrack 150 that holds on every hit (32 fights a line): 31 confirmed as before on two good
+lines, 5 s later; on one with 35 ms of jitter and 2 % loss 25 instead of 30, 27 s later (BacktrackH confirms all 32). Every
+recording in the corpus that needs BacktrackB is still confirmed. Two that other rules confirm no longer are by BacktrackB:
+`lagrange-drip-delay302` and `knockbackdelay-vape-200-250`.
 
 | Simulated, 5 minutes | Fixed limit | Chance |
 |---|---|---|
@@ -405,8 +419,7 @@ often, but every trace and simulator scenario that BacktrackB caught still fails
 | ... confirmed | 139 | 1 |
 | Vape Backtrack, Latency 100 (real trace) | 53 / 52 | 65 / 64 (15 / 14 since a hold counts once) |
 
-The Backtrack rules together catch the same cheats as before: corpus, simulator and red team are unchanged. Requires
-more testing.
+The Backtrack rules together catch the same cheats as before in the corpus and the simulator. Requires more testing.
 
 | Trace | Held in worst 10 s | BacktrackB | First confirmed | BacktrackA first |
 |---|---|---|---|---|
