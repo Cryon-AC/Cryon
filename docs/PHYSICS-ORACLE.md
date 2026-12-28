@@ -372,7 +372,8 @@ vouch for (inside a block made of parts, a motion of 1E-7 in a liquid) counts as
 The scenes once more, end to end: every packet the client writes goes through `Wire` into a `PlayerContext` with PredictionA
 and its relatives, and `JudgedWorld` gives them the client's blocks. The server is up to two ticks away each way. It throws
 the player, and on every second seed teleports it and turns its head: absolute and relative, with and without the motion,
-handled by the client's own `handleMovePlayer`. No rule may fail once, and 75 % of a scene's ticks have to be judged.
+handled by the client's own `handleMovePlayer`. No rule may fail once, and 75 % of a scene's ticks have to be judged, of
+those the client tells of: before 1.21.2 it sends nothing for one in which it stands still.
 Blocks the server changes are left out (they arrive in the middle of a tick, which the live test plays).
 
 On half of the seeds others walk after the player (`Company`: a player, a mob, a boat, a happy ghast) and push it or stand
