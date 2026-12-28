@@ -20,7 +20,7 @@ plain words what the player did (`flags.properties`). `violations.log` writes th
 | KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM; AnchorAuraA; AutoBlockA, AutoBlockB; AutoToolB, AutoToolC; BadPacketsG; CrystalAuraA; KnockbackDisplaceB, KnockbackDisplaceC |
 | Aim | Rotations made by an aimbot or aim assist instead of a mouse. | AimH, AimM, AimP; KillAuraD |
 | Wall | Hits through blocks, another player, a painting or an item frame. | WallA, WallB, WallC, WallD, WallE |
-| AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |
+| AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |
 | Velocity | Takes less knockback than the server sent, or takes it late. | VelocityE, VelocityG, VelocityI; KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
 | HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA; HitSelectA, HitSelectB; WTapA, WTapB, WTapD, WTapE |
 | Criticals | Critical hits without a real fall. | CriticalsC, CriticalsD |

@@ -144,7 +144,7 @@ class ClickEvidenceTest {
 
     @Test
     void regularWindowsOfTwoFightsAreNotOneFight() {
-        SubCheck rule = new SubCheck(CheckType.AUTOCLICKER_B, CheckConfig::defaults, v -> { });
+        SubCheck rule = new SubCheck(CheckType.AUTOCLICKER_E, CheckConfig::defaults, v -> { });
         JudgedRun run = new JudgedRun(rule, 10);
         for (int k = 0; k < 4; k++) {
             run.add(true, true);

@@ -606,7 +606,7 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
   interval is known when as many flying packets lie between the two clicks as the most ticks they may span (the
   spans' own bounds, capped for all of them together by the time since the anchors before the first click's span:
   one skipped tick shadows the next second of spans, but they hold it once). Otherwise it lies between the two.
-  Such an interval breaks B's pairs and I's run, and leaves an H block unjudged unless both its bounds take it in.
+  Such an interval breaks I's run, and leaves an H block unjudged unless both its bounds take it in.
   D and G take it at its shortest, with the window's budget: the time since the anchors before the window's first
   click bounds the ticks all its intervals together may lack, since the intervals between two clicks add up to the
   ticks between the first and the last. D counts that many of its 1-tick intervals as longer; G takes the largest
@@ -1399,7 +1399,7 @@ Measured: `docs/checks/antifireball.md`.
   before its answer.
 - 1.17-1.20.6: an unmoved position-and-look followed by its rotation again is the shape of a use ViaVersion cancelled;
   BadPacketsL and D excuse it at most every other tick-ending packet.
-- KillAuraI and AutoClickerB, E, H, I and J need proven ticks. D and G judge with the window's
+- KillAuraI and AutoClickerE, H, I and J need proven ticks. D and G judge with the window's
   tick budget, A/C and KillAuraA's swing rule judge everything.
 - KeepSprint for 1.9+ judges only charged hits: with ViaVersion's speed nearly all; without it (or before the own
   `S20` is answered) only hits 5 ticks after the last one.

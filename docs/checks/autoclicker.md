@@ -1,10 +1,11 @@
-# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ
+# AutoClicker: AutoClickerA, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ
 
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
 Code: `core/.../check/autoclicker/`; clicks are counted in `Clicks.leftClicksThisTick()` (`LeftClicks`).
 `AutoClickerChecks` turns them into rates (A, C: `ClickRate`) and gaps in ticks (`ClickInterval`), which every other rule
-gets: B `RhythmRule`, D, E and G `EvenRules` (one window of 100 gaps), H `BoundRule`, I `HeldRule`, J `ShelfRule`.
+gets: D, E and G `EvenRules` (one window of 100 gaps), H `BoundRule`, I `HeldRule`, J `ShelfRule`.
+`GapSpread` tells them whether the gaps are a program's or two fingers' ("Two fingers in turns" below).
 
 ## What counts as a click
 
@@ -50,7 +51,7 @@ gaps. Teleport answers are not ticks. What a client's own freezes and frames do 
 
 1.9+ clients (ViaVersion, from 2026-12-21): the swing after an attack is the click, and the swing after a successful
 item use (`C08` face 255) is not one. 1.9-1.21.1 send no flying packet in an idle tick, so a span may hold skipped
-ticks: its clicks are spread over them for A and C, and B, D, E/G, H, I and J judge only intervals of known length
+ticks: its clicks are spread over them for A and C, and D, E/G, H, I and J judge only intervals of known length
 (`docs/CLIENT-1.9.md`, "KillAura and AutoClicker"). Their held button swings once in each skipped tick, so a span of
 theirs counts no click while a dig runs or in the 6 spans after one.
 
@@ -67,9 +68,8 @@ only clicks per second while the game keeps up:
   and a hand at 17 clicks/s has one in every tick. AutoClickerI does not count runs there.
 - **Fewer than 20 frames a second**: two or three ticks run in one frame, and the later ones never have a click, so the
   gaps are those of the frames: 1 and 2 ticks in turn, never 3. Ticks right behind the one before (under 25 ms) that
-  hold no click over 16 of them are such ticks, those that a line held up are not (`MouseReads`). B leaves out windows
-  where they make more than one in ten of the 2-tick gaps, H needs its shortest and longest gap once without them, and J
-  a shelf of gaps without them.
+  hold no click over 16 of them are such ticks, those that a line held up are not (`MouseReads`). H needs its
+  shortest and longest gap once without them, and J a shelf of gaps without them.
 
 | Simulated, sessions of 10 minutes | Before | After |
 |---|---|---|
@@ -77,14 +77,13 @@ only clicks per second while the game keeps up:
 | The same, confirmed by A | 7-24 of 24 | 0 |
 | 264 sessions of 11 hands at 8 / 10 / 13 / 15 / 17 fps, confirmed by H | 98 / 84 / 81 / 80 / 80 | 0 / 0 / 0 / 0 / 1 |
 | The same by J | 145 / 18 / 1 / 43 / 13 | 0 |
-| The same by B at 15 / 17 fps | 44 / 20 | 0 |
 | Clickers of 23-60 clicks/s on a line that stalls, held or in bursts: caught by A and C | all that A and C judge | the same |
 | 213 recordings and the red team's 14 clickers | | flagged by the same rules |
 
 A 1.7 client's packets wait for the answer to the last ones (Nagle), which hides its frames: below 20 fps it still fails
 H now and then.
 
-**Evidence that counted twice.** The judgements within one fight that B, D, E, G and J count went on over a pause that
+**Evidence that counted twice.** The judgements within one fight that D, E, G and J count went on over a pause that
 started the rest over (two drags of 130 clicks failed E) and over a break in which nothing was judged. A run of I could
 begin at a double click, which made drag clicking fail (18 of 48 sessions, now 5). Tests: `ClickTimingTest`,
 `ClickEvidenceTest`.
@@ -98,25 +97,62 @@ second (default 22) fails that second: weight 1, up to 2 at 5 clicks/s over the 
 This is a rate cap, not proof of a program: drag clicking can pass 22 clicks/s by hand, so the cap is a server
 policy. Raise `margin` if drag clicking is allowed.
 
-## AutoClickerB (rhythm)
+## Two fingers in turns (butterfly clicking; 2026-12-28, #743)
 
-Click intervals are counted in client ticks (0 = a second click in the same tick, a gap over 20 ticks ends a series).
-Over the last 300 intervals, every 20 new intervals:
+Two fingers that take turns share one beat. That made an honest butterfly at 12-18 clicks a second look like a program to
+four rules: its slow gaps never come in pairs (AutoClickerB, removed: [removed.md](removed.md)), its gaps are one of two
+lengths for hundreds of clicks (E), they stay between the same bounds (H), and near 18 clicks a second there is one in
+every tick now and then (D, I).
 
-- `p` = share of 2-tick gaps among the 1- and 2-tick gaps,
-- `q` = how often a 2-tick gap is followed by another 2-tick gap (among 2-tick gaps followed by a 1- or 2-tick gap),
-- `ratio = q / p`; at least 40 such pairs are needed.
+What sets a program apart is how the gaps add up (`GapSpread`). `V1`, `V2` and `V8` are the variances of one gap, of two in
+a row and of eight, in ticks². Rounding to ticks adds the same to all three, so it cancels in their differences.
 
-A human's gaps are close to independent: `ratio` is 0.2-1.0. Vape's Normal randomisation spaces clicks so that a slow
-gap is never followed by another slow gap (`ratio` ≈ 0.04). `ratio` ≤ `margin` (0.10) fails that step: weight 1,
-threshold 2.5, a passed step removes 0.5.
+| | Two in a row: `V2 - V1` | Eight in a row: `V8` |
+|---|---|---|
+| A program that draws each delay | `V1` or near it: the second gap knows nothing of the first | 8 x the delay's variance |
+| A program on a schedule | about 0 | at most 0.27, little more than the rounding |
+| Two fingers in turns | about 0, below 0 in uneven turns: a late click makes one gap longer and the next one shorter | 0.35-0.9: the beat wanders |
 
-**Known false-positive risk:** butterfly clicking with two fingers in even turns. Simulated at 16 clicks/s it fails B and
-H; no recording of a real one that even exists, and measured hands do not come near. Requires more testing.
+- **Drawn**: `V2 - V1` is at least half of `V1`. **Drawn wide**: it is also at least 0.1 + 20 / gaps.
+- E fails after 140 gaps when they are drawn or on a schedule, any others after 340.
+- H fails after 150 gaps when they are drawn wide. Any others take 300 gaps between the same bounds without a double
+  click, or 700 without a hesitation.
+- I fails at the second run when the last 20 gaps were all one tick, or gaps of 2 ticks follow each other as often as
+  chance has it (half as often at least, over 150 gaps). Any others take a fifth run.
+- J's gaps must be drawn wide too, and D's margin is 0.86.
 
-Clicking almost only 1-tick gaps (~19-20 clicks/s) gives too few 2-tick gaps to judge; a clicker that randomises
-like a human (Vape Extra/Extra+, most Drip modes) passes. Other anticheats mostly use a CPS cap plus a "too even"
-standard deviation, which flags jitter and butterfly clickers; this check uses only the order of gaps.
+Simulated sessions of 5 minutes in fights of 4-16 s (`TwoFingers`), 80 in each of five kinds of turns: even, uneven (35:65)
+and far uneven (20:80), each press off by 4-6 % of the cycle, each cycle by 5-8 %. 2 % double clicks and 2 % hesitations,
+where recorded hands have 7-16 % of both. Sessions with a confirmed flag, of 400:
+
+| Clicks a second | Before | After |
+|---|---|---|
+| 11 | G 3, H 28, J 8 | G 3, H 1 |
+| 12 | B 1, H 40, J 21 | J 2 |
+| 13 | B 80, E 2, H 41, J 18 | 0 |
+| 14 | B 80, E 30, H 66, J 60 | H 1 |
+| 15 | B 176, E 43, H 82, J 57 | 0 |
+| 16 | B 325, E 40, H 85, I 2, J 9 | 0 |
+| 17 | B 395, E 31, H 97, I 29 | I 1 |
+| 18 | B 400, D 16, E 22, H 133, I 224 | D 2, E 6, I 9 |
+
+A program with nothing but a small random delay does the same as two fingers in even turns, so only the length of the run
+tells there, and it takes longer. Simulated clickers, 40 sessions of 5 minutes, median time of fighting and pauses until
+the first confirmed flag:
+
+| Delays | Before | After |
+|---|---|---|
+| Uniform 70-130 / 71-125 / 83-125 ms | 38 / 35 / 35 s | 52 / 49 / 48 s |
+| Uniform 62-100 / 60-90 / 50-100 ms | 65 s (39 of 40) / 16 / 15 s | 46 / 39 / 38 s |
+| Uniform 62-83 / 65-80 / 55-71 ms | 16 / 16 / 13 s | 22 / 17 / 13 s |
+| Uniform 60-150 / 90-110 ms | 38 / 29 s | 44 / 30 s |
+| Log-normal 50-100 ms | 30 s | half of them |
+| Log-normal 60-150 ms | 24 of 40 | 17 of 40 |
+
+Recordings: every clicker that was confirmed still is, but for Slinky jitter 14 (one of two) and Drip 011, whose gaps are
+those of a beat for as long as they last: one failure each. `legit-npc-before-spawn-fix` no longer fails (B, twice confirmed).
+
+**Wanted:** a butterfly at 14-18 clicks a second by a known hand, two minutes of fights. Requires more testing.
 
 ## AutoClickerC (short bursts)
 
@@ -140,14 +176,14 @@ clicks/s for half a second: like AutoClickerA's cap this is a server policy, rai
 
 ## AutoClickerD (even, fast clicking; 2026-11-16)
 
-Of the last 100 click intervals (within series, as for B), the share that is exactly one tick is judged every 10 new
-intervals. Above `margin` (0.83) the step fails: weight 1-2 (2 at a click in every tick), threshold 2.5, a passed
-step removes 0.25. New check: log and alert only (`ban-vl` 0).
+Of the last 100 click intervals (within series: a gap over 20 ticks ends one), the share that is exactly one tick is
+judged every 10 new intervals. Above `margin` (0.86, until 2026-12-28 0.83) the step fails: weight 1-2 (2 at a click in
+every tick), threshold 2.5, a passed step removes 0.25. New check: log and alert only (`ban-vl` 0).
 
 Why it separates: clicks are only seen per client tick, so a clicker running at 18-20 clicks/s puts one click in
 nearly every tick. A hand that fast is not that even: jitter clicking tops out around 14-16 clicks/s (60-80 % one-tick
 gaps), and a butterfly or drag click lands several clicks in one tick (0-tick gaps). AutoClickerA (22/s over 5 s)
-misses these clickers because they stay at 16-19/s, and B needs enough 2-tick gaps to judge.
+misses these clickers because they stay at 16-19/s.
 
 | Traces (all offline traces, 2026-11-16) | Most 1-tick gaps of 100 | AutoClickerD |
 |--------|---------------------|--------------|
@@ -181,7 +217,8 @@ Vape KillAura angle 25 with AimAssist hits inside the hitbox, so before AutoClic
 Simulated hand clicks (Gaussian intervals, 20,000 clicks): the most one-tick gaps in 100 reach 79-82 at 16
 clicks/s and 86-89 at 17 clicks/s with 5-20 ms jitter. So in practice the check fails steady clicking at about 17
 clicks/s or more without double clicks, for 100 clicks in a row (~6 s). **Known false-positive risk:** a human who
-jitter-clicks at 17+ clicks/s for 6 s. No such legit trace exists yet; raise `margin` (0.90 = ~18/s) if one shows up.
+jitter-clicks at 17+ clicks/s for 6 s. No such legit trace exists yet; raise `margin` (0.90 = ~18/s) if one shows up. Two
+fingers at 18 clicks a second failed 0.83 in 36 of 800 simulated sessions and 0.86 in 4.
 
 ## AutoClickerE (fast clicks without outlier gaps; 2026-11-22)
 
@@ -192,11 +229,11 @@ count of outliers. Measured on every trace (2026-11-22): deviation, kurtosis, sk
 predictability of the next gap and click/rotation coupling separate nothing below the rates A-D already cover. What
 does separate is the outliers:
 
-Every 10 intervals the last 100 (within series, as for B and D) are judged. With mean `m` ticks, an interval is an
+Every 10 intervals the last 100 (within series, as for D) are judged. With mean `m` ticks, an interval is an
 outlier when it is neither `floor(m)` nor `floor(m) + 1` ticks (at 13 clicks/s: a double click in one tick, or a gap of
-3+ ticks). A judgement is **tight** at 12.5+ clicks/s with at most `margin` (0) outliers. 5 tight judgements in a row
-(140 intervals) fail, every further one too: weight 1, threshold 2.5 (confirmed at 7 in a row), a passed judgement
-removes 0.5. Window and run outlast pauses while the window's mean gap is 1+ tick (20 clicks/s or less; over a break of
+3+ ticks). A judgement is **tight** at 12+ clicks/s (12.5 until 2026-12-28) with at most `margin` (0) outliers. 5 tight
+judgements in a row (140 intervals; 25 when they could be two fingers': "Two fingers in turns") fail, every further one
+too: weight 1, threshold 2.5 (confirmed at 7 in a row), a passed judgement removes 0.5. Window and run outlast pauses while the window's mean gap is 1+ tick (20 clicks/s or less; over a break of
 30 s+ see "Short fights with long breaks"); a 3 s pause only restarts the judgement step, so the clicking after it is judged at the same steps as before
 (2026-12-20, issue #37). A faster window (band 0-1, drag and butterfly) still starts over after a 3 s pause. O(1) per interval (a histogram of the window). Log and alert only.
 
@@ -243,7 +280,7 @@ Read before AutoClickerG and H (licences checked; see `CREDITS.md`): Karhu (MIT,
 ## AutoClickerG (steady clicks at 5-10.5 CPS; 2026-12-15)
 
 E only judges 12.5+ CPS. A clicker on a fixed delay below that (100 ms ± 10 ms, a KillAura with APS 10) passed every
-check: D needs 1-tick gaps, B 1- and 2-tick pairs, E the rate. G uses E's 100-interval window (same cadence; since
+check: D needs 1-tick gaps, E the rate. G uses E's 100-interval window (same cadence; since
 2026-12-20 G keeps window and run through 3 s pauses, see the red team section; before, the same 3 s
 pause reset) and judges, at 5-10.5 CPS, the variance of the intervals minus `f(1-f)`, the least variance any
 whole-tick intervals with that mean can have (mean 2.3 ticks: at best 70 % 2-tick and 30 % 3-tick gaps, variance
@@ -275,8 +312,9 @@ Vape Extra/Extra+ and Slinky butterfly randomise each delay independently betwee
 so at tick level they look like a hand in every per-window statistic (see "Signals that separate nothing"). What they do
 not have is a hand's tail: their longest gap is the same in every block. Per block of 50 click intervals (within
 series, gaps up to 20 ticks, 0 for several clicks in one tick) H keeps the shortest and longest interval. A block with
-at least 2 ticks between them and the same pair as the block before extends the run; `margin` (5) blocks in a row
-(250 intervals) fail, and every further block too: weight 1, threshold 2.5, a passed block removes 0.5. A spread of
+at least 2 ticks between them and the same pair as the block before extends the run; `margin` (3, until 2026-12-19 5)
+blocks in a row (150 intervals) fail when their delays were drawn ("Two fingers in turns"), and every further block too:
+weight 1, threshold 2.5, a passed block removes 0.5. A spread of
 0-1 (only 1- and 2-tick gaps) is D and E's case and resets the run. Until 2026-12-20 the 3 s pause reset it like E; now
 blocks and run outlast pauses, and a longest gap above 4 ticks counts only when the block reaches it 3+ times
 (see "Red team"). O(1) per interval.
@@ -349,7 +387,8 @@ intervals quickly: D confirmed alfa's 2026-11-18 trace after 15.6 s. I counts a 
 clicks in consecutive ticks, i.e. 11+ clicks in 11 ticks at exactly 20 clicks/s; a run that keeps going counts again
 every 20 ticks. A second counted run within 20 s (400 ticks) fails with weight 2.5, so it is confirmed at once; a
 counted run with no other one in the window passes and removes 0.5. A double click (two clicks in a tick) or a skipped
-tick ends a run. O(1) per tick: a ring of 4 tick numbers.
+tick ends a run. O(1) per tick: a ring of 4 tick numbers. From 2026-12-28 it takes a fifth run when the gaps could be two
+fingers' ("Two fingers in turns").
 
 Ported from PR #113 (2026-11-18, never merged; its ID AutoClickerE has since been given to another check). Its margin
 was 7; on today's corpus and archive 7 fails `legit-sneak-ceiling-02` (3 confirmed flags), so 9 is the strictest
@@ -374,7 +413,7 @@ check. Log and alert only (ban-vl 0). The human model's fastest hand (18 CPS, `l
 Vape Extra/Extra+ draw a fast delay and add a "drop" to some clicks. At tick resolution that is one or two common
 gaps (1-2 ticks at 12-20 CPS) plus a shelf at 3-4 ticks that stops dead: Vape Extra+ 004 has 26 gaps of 3 ticks, 20
 of 4 and none of 5-20 in 415. A hand's slow gaps are hesitations that thin out tick by tick (delta002: 71, 38, 12, 17,
-8, 18 gaps of 3-8 ticks). Every 10 intervals the last 200 (within series, as for B and D) are judged at 10+ CPS: a gap `g` of 3-6 ticks, at least 2 above the most common gap, with at least 8 intervals and at
+8, 18 gaps of 3-8 ticks). Every 10 intervals the last 200 (within series, as for D) are judged at 10+ CPS: a gap `g` of 3-6 ticks, at least 2 above the most common gap, with at least 8 intervals and at
 least half the count of `g - 1` (the shelf), and not one interval of `g + 1` to `g + 3` ticks (the cliff). `margin` (4)
 such judgements in a row fail, and every further one: weight 1, threshold 2.5, a passed judgement removes 0.5. O(1) per
 interval (a histogram of the window), O(21) per judgement, no allocation. Log and alert only (ban-vl 0, no
@@ -426,7 +465,7 @@ family they are what they were.
 What the clicker attacks in `RedTeam.java` changed here:
 
 - **A clicker held only for combos (2026-12-20).** E, G and H started over after every 3 s without a click. G and H now
-  keep window, blocks and run until a 30 s pause, like B, D and J. E keeps its window and run too, and a 3 s pause
+  keep window, blocks and run until a 30 s pause, like D and J. E keeps its window and run too, and a 3 s pause
   restarts only the judgement step: keeping the step as well failed `legit-highping-200ms-25min`. Windows faster than
   20 clicks/s still start over, or a hand that drags in bursts would fail.
 - **H: a long gap reached once is a hesitation (2026-12-20).** A drawn delay reaches its upper bound again and again, so
@@ -442,11 +481,10 @@ What the clicker attacks in `RedTeam.java` changed here:
 
 | Check | Run within a fight | Over a break of 30 s+ | Longest run of a simulated hand over breaks |
 |---|---|---|---|
-| B | 1 judgement (300 clicks) | 30 (880) | 23 |
 | D | 1 (100) | 10 (190) | 3 |
-| E | 5 (140) | 40 (490) | 26 |
+| E | 5 (140; 25 (340) for a beat) | 40 (490) | 26 |
 | G | 8 (170) | 24 (330) | 18 |
-| H | 3 blocks (150; 6 with clicks around a dig) | 9 (450) | 8 |
+| H | 3 blocks (150; 6 with clicks around a dig or a beat) | 9 (450) | 8 |
 | J | 4 (230) | 25 (440) | 11 |
 
 The last column is the longest run in 5,040 sessions of 60 fights (seven fitted hands, fights of 2-15 s, breaks of
