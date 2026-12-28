@@ -557,9 +557,13 @@ sim-noitemrelease-crits-50ms	cheat	AutoBlockA=64 BadPacketsG=168 KillAuraE=64
 sim-noitemrelease-crits-200ms	cheat	AutoBlockA=50 BadPacketsG=432 KillAuraE=49
 sim-legit-mining	legit	-
 sim-legit-mining-150ms	legit	-
-sim-nuker-face-down	cheat	InteractE=449
-sim-nuker-face-up	cheat	InteractE=506
-sim-packetmine-rebreak	cheat	BadPacketsX=597 NukerB=521
+sim-nuker-face-down	cheat	AutoMineB=420 InteractE=449
+sim-nuker-face-up	cheat	AutoMineB=420 InteractE=506
+sim-packetmine-rebreak	cheat	AutoMineB=1 BadPacketsX=597 NukerB=521
+sim-legit-mining-baits	legit	-
+sim-automine-scanner	cheat	AutoMineA=3 AutoMineB=419
+sim-automine-scanner-rounded	cheat	AutoMineA=5 AutoMineB=173
+sim-automine-route	cheat	AutoMineC=116
 sim-legit-walk	legit	-
 sim17-legit-combat-40ms	legit	-
 sim17-legit-combat-150ms-jitter	legit	-

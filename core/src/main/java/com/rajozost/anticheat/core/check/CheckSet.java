@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -176,6 +177,8 @@ public final class CheckSet {
         host.add(new AutoFishChecks(config, sink));
         // Distinct blocks dug per tick; O(1) per dig packet.
         host.add(new NukerChecks(config, sink));
+        // Baits, aim and turns of a mining player; O(1) per tick, 21 angles per newly dug block.
+        host.add(new AutoMineChecks(config, sink));
         // One crosshair pick per tick, arm swing with every dig; O(1) per packet.
         host.add(new PacketOrderChecks(config, sink));
         // Block/unblock order (C08 while blocking, C07 + C08 in one tick); O(1) per packet.
@@ -307,6 +310,8 @@ public final class CheckSet {
         // The release's pick (BlockPick, pick border); InteractA drained by WallService.
         host.add(new InteractChecks(config, sink, host.occluders()));
         host.add(new NukerChecks(config, sink));
+        // Baits, aim and turns of a mining player; O(1) per tick, 21 angles per newly dug block.
+        host.add(new AutoMineChecks(config, sink));
         host.add(new BadPacketsChecks(config, sink));
         host.add(new PacketOrderChecks(config, sink));
     }

@@ -33,7 +33,7 @@ final class StaffCommands {
         RECORD("record [on | off]", "Record every player all the time, under pseudonyms."),
         LASTHIT("lasthit [add <player> | remove <player> | clear]",
                 "Choose who is tested with the last-hit trap at the next guard kill."),
-        PROBE("probe <player> autofish [variant] | lasthit | velocity",
+        PROBE("probe <player> autofish [variant] | automine | lasthit | velocity",
                 "Request one staff diagnostic probe."),
         PRESET("preset " + ClaudeConfig.NAME, "Apply the named configuration preset."),
         BANWAVE("banwave [run | cancel <player> | add <player> [reason] | clear | on | off]",

@@ -327,6 +327,9 @@ public final class TraceFormat {
     /** {@code int id, boolean baby} (from 2026-12-28). See {@code ConnectionEvents.serverMobBaby}. */
     public static final byte SERVER_MOB_BABY = 109;
 
+    /** {@code byte action, int x, short y, int z, short state} (from 2026-12-28). See {@code ConnectionEvents.serverBlockBait}. */
+    public static final byte SERVER_BLOCK_BAIT = 110;
+
     private TraceFormat() {
     }
 }

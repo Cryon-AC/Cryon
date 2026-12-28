@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -154,6 +155,7 @@ final class BenchSession {
                 new BadPacketsChecks(CFG, out),
                 new AutoFishChecks(CFG, out),
                 new NukerChecks(CFG, out),
+                new AutoMineChecks(CFG, out),
                 new PacketOrderChecks(CFG, out),
                 new AutoBlockChecks(CFG, out),
                 new ChestStealerChecks(CFG, out),
