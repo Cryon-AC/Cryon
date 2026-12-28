@@ -17,8 +17,9 @@ import org.junit.jupiter.api.Test;
  * The rules that read the kernel's TCP data, on a real server (docs/checks/backtrack-fakelag.md): the plugin counts the
  * bytes each connection is given and reads from the kernel which of them the bot's machine has acknowledged. A bot that
  * does not handle them for 1.2 s every 4 s fails BlinkG, also when it keeps its own packets back meanwhile; two that do
- * (60 and 12 fps) do not. Nor does one whose connection ends in a proxy ({@link LagProxy}), which acknowledges for it whatever the line behind it loses. A bot that
- * holds every answer from its spawn on fails PingSpoofC: its pings at login prove that its own machine acknowledges.
+ * (60 and 12 fps) do not. Nor does one whose connection ends in a proxy ({@link LagProxy}), which acknowledges for it
+ * whatever the line behind it loses. A bot that holds every answer from its spawn on fails PingSpoofC: its pings at login
+ * prove that its own machine acknowledges.
  * {@code -Dlive.scenario=blinkin}.
  */
 class LiveBlinkInTest {
