@@ -580,11 +580,20 @@ A client handles packets and runs ticks on one thread, and what its answers prov
 - **1.7** in every tick (`NetworkManager.processReceivedPackets`), so an answer does not end the frame.
 
 **TimerA.** The catch-up of a frame counted from the clock its answers prove, which is too late for 1.14+ and 1.7
-(`Protocols.handlesPacketsAsTheyCome`). For these the frame's ticks may also catch up what the frame before worked on
-its packets, at most ten ticks. On 1.14+ only if a chunk or a new world was written since the last tick's answer
-(`PlayerContext.hadToLoad`): nothing else a frame handles there takes long. On 1.7 all that a tick does can take that
-time, and the ticks after a pause of over 75 ms (`FrameLengths.BUSY_NANOS`) are one frame for as long as they come faster
-than the timer lets them. Nothing changes on 1.8-1.13.
+(`Protocols.handlesPacketsAsTheyCome`). On 1.14+ the frame's ticks may also catch up what the frame before worked on
+its packets, at most ten ticks, and only if a chunk or a new world was written since the last tick's answer
+(`PlayerContext.hadToLoad`): nothing else a frame handles there takes long. Nothing changes on 1.8-1.13.
+
+On **1.7** all that a tick does can take that time, so no answer counts for the frame it came in (`TurnedFrames`). The
+timer read its clock before the first of the frame's ticks, so it had come at least as far as the tick before that one
+proved. Which tick was the first shows in the view: the mouse turns it once a frame, after its ticks (1.7.10's
+`Entity.setAngles` has one caller, `EntityRenderer.updateCameraAndRender`). Only a teleport, a new world and mounting a
+horse (`EntityHorse.mount`) turn it within a tick; those are no turn here. A view that turned since the last tick proves
+that the frame of that one is over; it began after the turn before, and at most ten ticks ago. Without a turn the frame
+may be any with the last tick in it, and may still have ticks to run: up to 450 ms less is proven. So a fast timer is
+caught as fast as on 1.8.9 but for one tick more, and one whose player never moves the mouse after about 0.5 s of extra
+ticks. The first way (a frame lasts for as long as its ticks come faster than the timer lets them after a pause of 75
+ms) did not know a tick of 40-60 ms, which makes no pause.
 
 **TimerB.** Ticks that take over 50 ms make a frame of ten ticks last over 0.5 s, and vanilla loses what else was due
 (up to 1.12.1 everything after a frame of over 1 s, and the timer dips). The first tick of the next frame showed the
@@ -608,7 +617,7 @@ failures / confirmed sessions:
 
 | Legit | Before | Now |
 |---|---|---|
-| TimerA, 1.7 | 68,529 / 1,226 | 792 / 128 (ticks of 30 ms and more) |
+| TimerA, 1.7 | 68,529 / 1,226 | 0 / 0 since `TurnedFrames` |
 | TimerA, 1.8.9 | 0 / 0 | 0 / 0 |
 | TimerA, 1.21.11 | 25,243 / 697 | 15 / 0 |
 | TimerA, 1.14-1.21.1 (skips idle ticks, 504 sessions) | 2,497 / 180 | 15 / 0 |
@@ -621,6 +630,17 @@ TimerB after the three rules above, sessions of 2 min with a confirmed flag (`Ti
 | Stretches of up to 3 s with ticks of 60-120 ms, 1.7 / 1.8.9 / 1.21.11 | 1,431 / 0 / 108 of 1,536 | 0 / 0 / 0 |
 | The same with 10-50 ms of jitter and 1 % loss, 20-144 fps | 1,498 / 2 / 290 of 1,536 | 7 / 0 / 5 |
 | 1.12.2, all three | 0 | 0 |
+
+TimerA on 1.7, 24 sessions of 2 min each at 20-80 ms, whether the view turns in 0, 5, 30, 60 or 100 % of the frames
+(`TimerBusyClientTest` keeps a cut), sessions with a confirmed flag, or the median time to the first one:
+
+| | Before `TurnedFrames` | Now |
+|---|---|---|
+| Legit, ticks of 40 / 45 / 50 / 55 / 60 ms all the time | 11 / 24 / 24 / 23 / 5-11 of 24 | 0 |
+| Legit, stretches of up to 3 s with ticks of 60 / 90 / 120 ms | 20-22 / 17-22 / 7 of 24 | 0 |
+| The same with 10-50 ms of jitter and 1 % loss, 20-144 fps | 24 / 21-23 / 10-11 of 24 | 0 |
+| Timer 1.01x / 1.02x / 1.05x / 1.1x / 1.5x, the view turns now and then | 22.8 / 10.9 / 4.3 / 2.2 / 0.4 s | 28.4 / 13.5 / 5.3 / 2.7 / 0.5 s |
+| The same, the view never turns | 22.8 / 10.9 / 4.3 / 2.2 / 0.5 s | 78.5 / 37.3 / 14.5 / 7.2 / 1.5 s |
 
 Slow timers of 0.97x to 0.5x are confirmed after 13, 6.7, 3.1, 1.6 and 0.8 s on 1.8.9 and 1.21.11, as before, whether the
 player turns or not.
@@ -671,6 +691,6 @@ joining at rate 10; 1.1x gives TimerA, 0.8x TimerB.
 - Freezes together with extreme uplink jitter: a client freezing for 1.0-1.4 s every 20 s behind uniform uplink jitter
   of 300-400 ms (150 ms ping) fails TimerB 3
   times in 15 x 10 min at 400 ms. No real trace shows it.
-- TimerA still fails some 1.7 clients whose ticks take 40-60 ms.
+- 1.7: a player who never moves the mouse gets about 0.5 s of extra ticks before TimerA fails one.
 - Movement gained by the extra ticks is not undone by the drop alone: the next accepted packet carries the whole
   position, so the server applies it. A confirmed TimerA sets back (`mitigation.setback`).

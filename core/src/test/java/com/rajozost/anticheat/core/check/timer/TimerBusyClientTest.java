@@ -116,8 +116,7 @@ class TimerBusyClientTest {
                     p.turning = seed % 3 * 0.45D;
                     p.walks = true;
                     Result r = run(protocol, p, seed, 1.0D, 150);
-                    // TimerA on 1.7 still takes some of them for a fast timer (docs/checks/timer.md).
-                    return r.slow + (protocol == Protocols.V1_7_6 ? 0 : r.fast);
+                    return r.slow + r.fast;
                 }).sum();
                 assertEquals(0, failed, protocol + ", ticks of " + ms + " ms");
             }
@@ -126,11 +125,11 @@ class TimerBusyClientTest {
 
     /** The same all the time, whether the player looks around, walks or stands still. */
     @Test
-    void aComputerThatIsAlwaysTooSlowHasNoSlowTimer() {
+    void aComputerThatIsAlwaysTooSlowHasNoTimer() {
         // {chance that a frame turns the view, walks}
         double[][] players = {{0.9D, 1}, {0.4D, 1}, {0.05D, 1}, {0, 1}, {0, 0}};
         for (int protocol : CLIENTS) {
-            for (double ms : new double[]{50, 60, 70, 110}) {
+            for (double ms : new double[]{45, 50, 60, 110}) {
                 for (double[] player : players) {
                     long failed = LongStream.range(0, 6).parallel().map(seed -> {
                         TimerSimulation.Profile p = new TimerSimulation.Profile();
@@ -140,10 +139,31 @@ class TimerBusyClientTest {
                         p.tickMs = ms;
                         p.turning = player[0];
                         p.walks = player[1] > 0;
-                        return run(protocol, p, seed, 1.0D, 120).slow;
+                        Result r = run(protocol, p, seed, 1.0D, 120);
+                        return r.slow + r.fast;
                     }).sum();
                     assertEquals(0, failed, protocol + ", ticks of " + ms + " ms, turns " + player[0]);
                 }
+            }
+        }
+    }
+
+    /** 1.7 answers in every tick, so TimerA waits for the view to show its frames; a rested one costs ten ticks. */
+    @Test
+    void aFastTimerOn17IsCaught() {
+        // {speed, confirmed within s, the same for a player who never turns}
+        double[][] cheats = {{1.02D, 20, 45}, {1.05D, 9, 18}, {1.2D, 2.5D, 5}, {2.0D, 0.8D, 1.5D}};
+        for (double[] cheat : cheats) {
+            for (long seed = 0; seed < 12; seed++) {
+                TimerSimulation.Profile p = new TimerSimulation.Profile();
+                p.pingMs = 20 + 30 * (seed % 3);
+                p.jitterMs = 5;
+                p.fps = seed % 4 < 2 ? 60 : 144;
+                p.walks = true;
+                p.turning = seed % 2 * 0.3D;
+                double after = run(Protocols.V1_7_6, p, seed, cheat[0], 90).caughtAfter;
+                assertTrue(after >= 0 && after <= cheat[p.turning > 0 ? 1 : 2], "speed " + cheat[0] + ", turns "
+                        + p.turning + ": confirmed after " + after + " s");
             }
         }
     }

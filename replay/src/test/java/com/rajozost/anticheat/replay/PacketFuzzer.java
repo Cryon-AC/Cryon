@@ -2188,10 +2188,15 @@ final class PacketFuzzer {
         if (r.nextInt(3) == 0) {
             cy += (int) Math.round(r.nextGaussian());
         }
-        turn(cx, cy);
+        if (firstOfFrame) {
+            turn(cx, cy);
+        }
     }
 
-    /** Entity.setAngles with the mouse counts of the frames before this tick. */
+    /**
+     * Entity.setAngles with the mouse counts of the frames before this tick. Every version calls it once a frame, after
+     * the frame's ticks (1.7.10: only {@code EntityRenderer.updateCameraAndRender}), so ticks that catch up share a look.
+     */
     private void turn(int countsX, int countsY) {
         float fx = (float) countsX * mouseStep;
         float fy = (float) countsY * mouseStep;
