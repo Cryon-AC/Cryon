@@ -416,9 +416,10 @@ final class TickFollower {
         if (!verdict.strict && !pinned
                 && (chosen.end.movedInLiquid() || chosen.end.onLadder || blocks.endsOnLadder(chosen.end))
                 && (from.posSlack > 0.0D && verdict.offset > Margins.LANDED
-                        || chosen.end.walls.touchedWall(w, search.start))) {
+                        || chosen.end.walls.touchedWall(w, search.start)
+                        || !chosen.end.movedInLiquid() && t.protocol >= Protocols.V1_14)) {
             // The closest input was lifted at a wall, or was not: the client may have done the other, also at a wall
-            // that one stayed clear of from a start whose position was not sent.
+            // that one stayed clear of from a start whose position was not sent. 1.14+ climb by the jump key alone.
             client.otherStart = ClientState.OTHER_LIFT;
             client.liftedY = chosen.end.otherMotionY;
         } else if (!verdict.strict && !pinned) {

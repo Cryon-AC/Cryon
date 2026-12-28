@@ -137,6 +137,7 @@ final class JudgeRun {
         int protocol = client.protocol;
         player.serverVersion(0L, protocol);
         player.clientVersion(0L, protocol);
+        player.clientTickEnd(0L);
         player.serverJoinGame(0L, SELF);
         player.serverGameMode(0L, 0);
         player.serverHealth(0L, 20.0F, 20);
