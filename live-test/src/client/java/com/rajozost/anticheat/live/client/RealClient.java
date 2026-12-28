@@ -365,6 +365,27 @@ final class RealClient {
         reach.call(connection, "handleMovePlayer", packet);
     }
 
+    /** {@code ClientboundSetEntityDataPacket} for its own player: its flag byte if not -1, its pose if not null. */
+    void told(int flags, Object pose) throws ReflectiveOperationException {
+        if (flags >= 0) {
+            reach.call(call("getEntityData"), "set", field("DATA_SHARED_FLAGS_ID"), (byte) flags);
+        }
+        if (pose != null) {
+            call("setPose", pose);
+        }
+    }
+
+    /** {@code ClientboundUpdateAttributesPacket} with the movement speed: the sprint's modifier in it, or not. */
+    void sprintSpeed(boolean sprints) throws ReflectiveOperationException {
+        Object speed = call("getAttribute", reach.constant("world.entity.ai.attributes.Attributes", "MOVEMENT_SPEED"));
+        Object modifier = field("SPEED_MODIFIER_SPRINTING");
+        // By its type: another method of the name takes the modifier's id.
+        speed.getClass().getMethod("removeModifier", modifier.getClass()).invoke(speed, modifier);
+        if (sprints) {
+            reach.call(speed, "addTransientModifier", modifier);
+        }
+    }
+
     /** The server's {@code ClientboundPlayerRotationPacket}, 1.21.2+. */
     void rotate(float yaw, float pitch) throws ReflectiveOperationException {
         reach.call(connection, "handleRotatePlayer", Reach.record(

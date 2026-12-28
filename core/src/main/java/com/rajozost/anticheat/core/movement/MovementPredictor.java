@@ -28,6 +28,7 @@ public final class MovementPredictor extends PredictedTick {
     private final IdleTicks idle = new IdleTicks(dig, chosen, client, search);
     private final StartSearch starts = new StartSearch(dig, pistons, chosen, client, search, blocks, webs, idle, from);
     private final TeleportStart teleports = new TeleportStart(chosen, client, search, verdict);
+    private final WordStarts words = new WordStarts(client);
     private final TickJudge judge = new TickJudge(dig, pistons, chosen, client, search, verdict, from, shifts);
     private final KnockbackStates pushed = new KnockbackStates(chosen, client, search, verdict, from);
     private final LeftOutFollower leftOut =
@@ -147,6 +148,9 @@ public final class MovementPredictor extends PredictedTick {
         }
         if (t.back && !t.reset) {
             teleports.putBack(t);
+        }
+        if (t.word != 0) {
+            words.begin(t);
         }
         webs.begin(client, t);
         if (!starts.run(world, dig, t)) {
