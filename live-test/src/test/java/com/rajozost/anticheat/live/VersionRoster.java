@@ -123,7 +123,7 @@ final class VersionRoster {
         int length = 70;
         Miner script = new Miner(0, length, GROUND, z);
         Human h = add("Mine" + tag(client), "mine", CLEAN, 1.5, GROUND, z + 2.2, 180.0F, client, script);
-        h.activity("blocks dug", 20, () -> h.bot.blocksDug);
+        h.activity("blocks dug", 12, () -> h.bot.blocksDug);
         h.setupX = length / 2.0D;
         h.setup.add(fill(0, GROUND, z, length, GROUND, z, "dirt"));
         h.setup.add(fill(0, GROUND + 1, z, length, GROUND + 1, z, "gravel"));

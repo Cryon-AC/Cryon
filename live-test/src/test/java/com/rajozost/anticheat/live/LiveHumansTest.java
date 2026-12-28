@@ -102,7 +102,8 @@ class LiveHumansTest {
             this.name = name;
             this.behaviour = behaviour;
             this.link = link;
-            this.seed = seed;
+            // Another number plays the same scenario with other hands and choices.
+            this.seed = seed + 100_000L * Long.getLong("live.humans.seed", 0L);
             this.x = x;
             this.y = y;
             this.z = z;
@@ -471,7 +472,10 @@ class LiveHumansTest {
                             com.rajozost.anticheat.live.script.Cheats.jumpReset(on, k == 0)).client(ModernBot.V1_21_4);
                     c.expected.add(k == 0 ? "VelocityI" : "JumpB");
                     c.activity("knockbacks", 30, () -> c.bot.knockbacks);
-                    Human o = new Human(on, "pvp", l, seed++, 4.5, GROUND, z + 0.5, 90.0F, new Fighter(cn));
+                    // A hand: Fighter's own aim has a top speed, which AimH finds in a long fight.
+                    Fighter foe = new Fighter(cn);
+                    foe.skill = nextHand();
+                    Human o = new Human(on, "pvp", l, seed++, 4.5, GROUND, z + 0.5, 90.0F, foe);
                     o.activity("attacks", 15, () -> o.bot.attacksSent);
                     h.add(c);
                     h.add(o);

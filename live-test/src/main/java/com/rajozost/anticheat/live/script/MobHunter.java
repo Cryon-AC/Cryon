@@ -5,8 +5,8 @@ import com.rajozost.anticheat.live.RemoteMob;
 import com.rajozost.anticheat.live.RemotePlayer;
 
 /**
- * A {@link Fighter} among the mobs of its pen: it takes one after the other, aims at the middle of small ones and looks
- * further down for them. The mobs hop and walk at it and knock it about.
+ * A {@link Fighter} among the mobs of its pen: it takes one after the other of the kind it hit least, aims at the middle
+ * of small ones and looks further down for them. The mobs hop and walk at it and knock it about.
  */
 public final class MobHunter extends Fighter {
 
@@ -36,17 +36,25 @@ public final class MobHunter extends Fighter {
         return r instanceof RemoteMob && Math.abs(r.x - homeX) < pen && Math.abs(r.z - homeZ) < pen;
     }
 
+    private int hitsOn(RemoteMob m) {
+        return m.type == RemoteMob.SLIME ? slimeHits : m.baby() ? babyHits : grownHits;
+    }
+
     @Override
     protected RemotePlayer target(Bot b) {
         RemotePlayer now = null;
         int seen = 0;
+        int fewest = Integer.MAX_VALUE;
         RemotePlayer other = null;
         for (RemotePlayer r : b.players()) {
             if (!inPen(r)) {
                 continue;
             }
             now = r.entityId == target ? r : now;
-            if (b.random.nextInt(++seen) == 0) {
+            int h = hitsOn((RemoteMob) r);
+            seen = h < fewest ? 0 : seen;
+            if (h <= fewest && b.random.nextInt(++seen) == 0) {
+                fewest = h;
                 other = r;
             }
         }
