@@ -104,7 +104,7 @@ class LagChecksTest {
         /** When the game answers a transaction it could handle at {@code t}. */
         long answered(long t) {
             for (long[] f : slowFrames) {
-                if (t >= f[0] && t < f[2]) {
+                if (t >= f[0] && t <= f[2]) {
                     return t < f[1] ? f[1] : f[2] + 2;
                 }
             }

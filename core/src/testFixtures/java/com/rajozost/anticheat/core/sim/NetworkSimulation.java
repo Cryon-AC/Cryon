@@ -313,6 +313,8 @@ public final class NetworkSimulation {
         public boolean slowSteady;
         /** Windows [from, to) ms without frames (a freeze: window dragged, GC pause, loading). */
         public long[][] freezes = new long[0][];
+        /** Windows [from, to) ms in which a tick that begins stands still until {@code to} (loading, a GC pause). */
+        public long[][] tickFreezes = new long[0][];
         /** Fights: [from, to) ms. Outside them the player walks around alone. */
         public long[][] fights = {{20_000, 45_000}, {65_000, 90_000}, {105_000, 115_000}};
         /** Chance per tick of an attack while fighting. */
@@ -1538,17 +1540,22 @@ public final class NetworkSimulation {
                 clickTicks = (int) due;
                 double cost = cfg.tickCostMs > 0 && fighting(t) ? cfg.tickCostMs : 0;
                 frameHit = false;
+                double stood = 0;
                 for (long k = 0; k < due; k++) {
                     tickBase += tickMs;
+                    long begins = t + Math.round(stood + k * cost);
+                    if (inside(cfg.tickFreezes, begins)) {
+                        stood += release(cfg.tickFreezes, begins) - begins;
+                    }
                     readsMouse = k == 0;
                     if (cfg.v17) {
                         handleReceived(t);
                     }
-                    tick(t + Math.round(k * cost), t + Math.round((k + cfg.tickSendShare) * cost));
+                    tick(t + Math.round(stood + k * cost), t + Math.round(stood + (k + cfg.tickSendShare) * cost));
                 }
                 readsMouse = true;
                 // The next frame waits for this one's ticks.
-                frameAt = cfg.drawsAfterTicks ? frameAt + due * cost : Math.max(frameAt, t + due * cost);
+                frameAt = cfg.drawsAfterTicks ? frameAt + stood + due * cost : Math.max(frameAt, t + stood + due * cost);
                 if (frameHit && cfg.hitFrameMs > 0.0D) {
                     frameAt += cfg.hitFrameMs * (0.5D + blockRandom.nextDouble());
                 }

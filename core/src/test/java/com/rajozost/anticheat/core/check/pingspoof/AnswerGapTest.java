@@ -202,6 +202,40 @@ class AnswerGapTest {
     }
 
     /**
+     * An upload queue of 200 ms empties for a moment while the game stands still for 200 ms, so one keep-alive now and
+     * then is much faster than every answer. The others overtake a transaction too, and none shows an answer that was held.
+     */
+    @Test
+    void aBusyLineThatEmptiesForAMomentPassesG() {
+        java.util.TreeMap<Long, Runnable> wire = new java.util.TreeMap<>();
+        for (long t = 0; t < 180_000; t += 50) {
+            long sent = t * MS;
+            wire.put(sent, () -> transaction(sent));
+            wire.put(emptied(t + 10, true) * MS + t * 10, () -> answerTransaction(emptied(sent / MS + 10, true) * MS));
+            wire.put(emptied(t + 20, true) * MS + t * 10 + 1, () -> player.clientFlying(emptied(sent / MS + 20, true) * MS,
+                    true, 0.0D, 64.0D, 0.0D, false, 0.0F, 0.0F, true));
+            if (t % 250 == 50) {
+                wire.put(sent + 1, () -> player.serverKeepAlive(sent + 1, sent));
+                wire.put(emptied(t + 10, false) * MS + t * 10 - 1,
+                        () -> player.clientKeepAlive(emptied(sent / MS + 10, false) * MS, sent));
+            }
+        }
+        wire.values().forEach(Runnable::run);
+        assertTrue(checks.gap.nanos() > 80 * MS, "gap " + checks.gap.nanos() / 1e6);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_G), violations.toString());
+    }
+
+    /** When what the client could write at {@code ms} arrives; the game writes nothing in the first 200 ms of every 3 s. */
+    private static long emptied(long ms, boolean byGame) {
+        long into = ms % 3_000;
+        long written = byGame && into < 200 ? ms - into + 200 : ms;
+        into = written % 3_000;
+        // The queue is empty from 50 to 150 ms into the freeze: what was in it has arrived by then.
+        return into >= 50 && into < 150 ? written + 10 : into < 50 ? written - into + 60
+                : Math.min(written + 210, written - into + 3_060);
+    }
+
+    /**
      * 20 fps in step with the server's ticks, and each transaction comes as the game reads its queue: it waits for the
      * next frame, and the keep-alive behind it is answered just before the older transaction this frame read.
      */

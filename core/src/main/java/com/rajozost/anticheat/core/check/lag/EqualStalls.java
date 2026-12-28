@@ -9,15 +9,21 @@ import com.rajozost.anticheat.core.util.RecentTimes;
 
 /**
  * BlinkD: stalls under a second that all last the same, as those of a blink with a fixed duration. A full-burst stall
- * fails when at least {@value #MATCHES} earlier ones lasted the same within {@value #SPREAD_MS} ms: short ones back to
- * back (a blink restarts right after its flush; what a line repeats comes with its loss bursts), longer ones anywhere in
- * the window. O(capacity), no allocation.
+ * fails when at least {@value #MATCHES} earlier ones ({@value #ONE_LOSS_MATCHES} if one lost packet lasts as long) lasted
+ * the same within {@value #SPREAD_MS} ms: short ones back to back (a blink restarts right after its flush; what a line
+ * repeats comes with its loss bursts), longer ones anywhere in the window. O(capacity), no allocation.
  */
 final class EqualStalls {
 
     static final int MIN_STALL_MS = 200;
     static final int MAX_STALL_MS = 1000;
     static final int MATCHES = 5;
+    /**
+     * A stall no longer than the floor + {@value #ONE_LOSS_MS} ms may be one lost packet's, and a line that loses 4-5 % of
+     * them on a steady round trip repeats those: more of them must be equal.
+     */
+    static final int ONE_LOSS_MS = 240;
+    static final int ONE_LOSS_MATCHES = 8;
     static final long SPREAD_MS = 8L;
     static final int WINDOW_SECONDS = 30;
     /** Back to back: at most this much normal play between two of them. */
@@ -43,9 +49,10 @@ final class EqualStalls {
         this.series = series;
     }
 
-    void judge(PlayerContext player, BlinkStall stall) {
+    /** Remembers the stall. True if it failed. */
+    boolean judge(PlayerContext player, BlinkStall stall) {
         if (!counts(stall)) {
-            return;
+            return false;
         }
         long stalled = stall.length();
         boolean spaced = !stall.resendLow || stalled >= SPACED_MIN_STALL_MS * MS;
@@ -71,12 +78,14 @@ final class EqualStalls {
         }
         lengths[starts.add(stall.start)] = stalled;
         // Above the low floors the equal ones must also stand out from all recent full-burst stalls (as in BlinkF).
-        if (matches >= MATCHES && (stall.resendLow || series.beyondChance(recentEqual))) {
-            series.fail(player, check, stalled, String.format(
-                    "%.0fms without ticks, then %d ticks at once; %d earlier stalls %s lasted the same (%.0f-%.0fms)",
-                    stalled / 1e6, stall.ticks, matches, spaced ? "of the last " + SPACED_WINDOW_SECONDS + "s"
-                            : "in a row", shortest / 1e6, longest / 1e6));
+        int needed = stalled <= stall.resend + ONE_LOSS_MS * MS ? ONE_LOSS_MATCHES : MATCHES;
+        if (matches < needed || !stall.resendLow && !series.beyondChance(recentEqual)) {
+            return false;
         }
+        return series.fail(player, check, stalled, String.format(
+                "%.0fms without ticks, then %d ticks at once; %d earlier stalls %s lasted the same (%.0f-%.0fms)",
+                stalled / 1e6, stall.ticks, matches, spaced ? "of the last " + SPACED_WINDOW_SECONDS + "s"
+                        : "in a row", shortest / 1e6, longest / 1e6));
     }
 
     /**
