@@ -2,17 +2,22 @@ package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
+import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
+import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
+import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.sim.IdlePacketTask;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -147,6 +152,8 @@ class CrystalPvpTest {
         private int[] digging;
         private int diggingSlot;
         private int openFor = -1;
+        /** The screen closes after this tick: its keys are still up. */
+        private boolean closing;
         private int keys;
         private int sentKeys;
         private int hitCrystal;
@@ -240,11 +247,16 @@ class CrystalPvpTest {
                     new ScaffoldChecks(CheckConfig::defaults, raised::add), interact,
                     new NukerChecks(CheckConfig::defaults, raised::add),
                     new BadPacketsChecks(CheckConfig::defaults, raised::add),
+                    new CrystalAuraChecks(CheckConfig::defaults, raised::add),
+                    new AnchorAuraChecks(CheckConfig::defaults, raised::add),
+                    new AutoTotemChecks(CheckConfig::defaults, raised::add),
+                    new SilentClickChecks(CheckConfig::defaults, raised::add),
                     new PacketOrderChecks(CheckConfig::defaults, raised::add)}) {
                 ctx.addListeners(check);
             }
             if (keyed) {
                 ctx.addListeners(new ModernRefillChecks(CheckConfig::defaults, raised::add));
+                ctx.addListeners(new InventoryWalkChecks(CheckConfig::defaults, raised::add));
             }
             ctx.serverJoinGame(nanos(), 1);
             ctx.serverPlayerPosLook(nanos(), x, 64, z, yaw, pitch, 0);
@@ -658,6 +670,7 @@ class CrystalPvpTest {
                 double when = now + r.nextDouble() * 40D;
                 at(when, () -> send(() -> in.clientWindowClick(nanos(), 0, s, 0, shift ? 1 : 0)));
             } else if (openFor < 0) {
+                closing = true;
                 at(now + 42D, () -> send(() -> in.clientCloseWindow(nanos(), 0)));
                 nextLeft = Math.max(nextLeft, now + 200D);
                 nextRight = Math.max(nextRight, now + 150D);
@@ -665,7 +678,8 @@ class CrystalPvpTest {
         }
 
         private void move() {
-            boolean open = openFor >= 0;
+            boolean open = openFor >= 0 || closing;
+            closing = false;
             if (--strafeFor < 0) {
                 strafe = r.nextInt(3) == 0 ? 0 : r.nextBoolean() ? 1 : -1;
                 strafeFor = 3 + r.nextInt(12);
@@ -722,8 +736,10 @@ class CrystalPvpTest {
 
         // ---- the hand ----------------------------------------------------------------------------------------------
 
+        /** A finger slips now and then; a hand whose clicks never do is a clicker's (AutoClickerE and H). */
         private double interval() {
-            return Math.max(45D, 1000D / cps + spread * r.nextGaussian());
+            double slip = r.nextInt(25) == 0 ? 1.4D + r.nextDouble() : 1D;
+            return Math.max(45D, 1000D / cps * slip + spread * r.nextGaussian());
         }
 
         private void newAim() {

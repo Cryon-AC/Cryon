@@ -993,8 +993,9 @@ public enum CheckType {
                     + "packet is hand-built (NoSlow, AutoBlock, AutoPot).",
             Rule.standard()),
     /** Attack or right click on a player the client has removed from its world. */
-    BADPACKETS_U("BadPackets", "U", "attacked a player its client had already removed",
-            "Hit a player the client had already removed from its world (aura with a stored target, backtrack).",
+    BADPACKETS_U("BadPackets", "U", "attacked a player or end crystal its client had already removed",
+            "Hit a player or an end crystal the client had already removed from its world (aura with a stored "
+                    + "target, backtrack).",
             Rule.standard()),
     /** A yaw jump of whole turns from a quiet tick: a rotation wrapped to +-180 (1.8.9 never wraps its yaw). */
     BADPACKETS_V("BadPackets", "V", "sent a yaw wrapped by whole turns (rotation computed in +-180)",

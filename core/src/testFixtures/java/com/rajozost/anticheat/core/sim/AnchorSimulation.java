@@ -60,6 +60,15 @@ public final class AnchorSimulation {
         public double wheel;
         /** ... and this long from one slot to the next. */
         public double notch = 12D;
+        /** A hand fitted to a real player aims at the block, frame by frame ({@link HumanHand}); null: it is still. */
+        public HumanHand.Skill human;
+        /**
+         * The module turns to the middle of the block for each click and hands the camera, which looks about, back after
+         * it: past it by so many degrees (one sigma); {@code -1}: it does not turn.
+         */
+        public double turns = -1D;
+        /** ... and keeps the look for so many ticks after its last click. */
+        public int hold;
     }
 
     private static final double TICK = 50D;
@@ -82,6 +91,18 @@ public final class AnchorSimulation {
     private float yaw = -90F;
     private float pitch = 35F;
     private float sentYaw = yaw;
+    private float sentPitch = pitch;
+    private HumanHand human;
+    private final int[] counts = new int[2];
+    private double lastFrame;
+    /** The point the hand aims at. */
+    private double aimX = 3.5D;
+    private double aimY = 64.2D;
+    private double aimZ = 0.5D;
+    /** The module's last turn. */
+    private long turnedAt = Long.MIN_VALUE / 2L;
+    private float turnedYaw;
+    private float turnedPitch;
     /** Ticks since the last packet with a position. */
     private int sinceMoved;
     /** The item in hand, an index of {@link #ITEMS}; {@link #between}: the wheel stands on another slot, else -1. */
@@ -108,6 +129,7 @@ public final class AnchorSimulation {
         this.cfg = cfg;
         this.sink = sink;
         this.r = new Random(cfg.seed * 6151L + 5L);
+        human = cfg.human == null ? null : new HumanHand(cfg.human, new Random(cfg.seed * 31L + 7L));
     }
 
     private boolean keyed() {
@@ -176,6 +198,9 @@ public final class AnchorSimulation {
         while (!inbox.isEmpty()) {
             inbox.poll().run();
         }
+        if (human != null) {
+            aim();
+        }
         if (cfg.macroCps > 0D) {
             for (; handAt <= now; handAt += Math.max(30D, 1000D / cfg.macroCps + cfg.macroSpread * r.nextGaussian())) {
                 clicks++;
@@ -200,6 +225,29 @@ public final class AnchorSimulation {
             tick();
         }
         tickDue = Math.max(tickDue, now - TICK);
+    }
+
+    /** One frame of the hand that aims. */
+    private void aim() {
+        double dt = now - lastFrame;
+        lastFrame = now;
+        if (r.nextDouble() < dt / 700D) {
+            aimX = 3.5D + 0.25D * r.nextGaussian();
+            aimY = 64.2D + 0.25D * r.nextGaussian();
+            aimZ = 0.5D + 0.25D * r.nextGaussian();
+        }
+        double step = cfg.human.stepDeg();
+        human.frame(now, dt, yawTo(aimX, aimZ), pitchTo(aimX, aimY, aimZ), yaw, pitch, step, counts);
+        yaw += (float) (counts[0] * step);
+        pitch = Math.max(-90F, Math.min(90F, pitch - (float) (counts[1] * step)));
+    }
+
+    private static double yawTo(double x, double z) {
+        return Math.toDegrees(Math.atan2(z - 0.5D, x - 0.5D)) - 90D;
+    }
+
+    private static double pitchTo(double x, double y, double z) {
+        return -Math.toDegrees(Math.atan2(y - 64D - (double) 1.62F, Math.hypot(x - 0.5D, z - 0.5D)));
     }
 
     /** Key and click in turn; the next anchor once the last one is gone and the hand has seen it. */
@@ -288,21 +336,30 @@ public final class AnchorSimulation {
             }
         }
         // The mouse seldom rests; the player stands still.
-        yaw += (float) ((r.nextInt(5) - 2) * 0.0324D);
+        if (human == null) {
+            yaw += (float) ((r.nextInt(5) - 2) * 0.0324D);
+        }
+        if (cfg.turns >= 0D) {
+            yaw = (float) (Math.round((40D * Math.sin(tick / 30D)) / 0.15D) * 0.15D);
+            pitch = 5F;
+        }
+        boolean turned = tick - turnedAt <= cfg.hold;
+        float py = turned ? turnedYaw : yaw;
+        float pp = turned ? turnedPitch : pitch;
         boolean hasPos = ++sinceMoved >= 20;
-        boolean hasLook = yaw != sentYaw;
+        boolean hasLook = py != sentYaw || pp != sentPitch;
         if (hasPos || hasLook || keyed()) {
             // 1.9-1.21.1 send nothing in an idle tick, 1.21.2+ only the tick's end (a status packet on this contract).
-            float py = yaw;
             up(() -> {
-                sink.clientFlying(nanos(), hasPos, 0.5D, 64D, 0.5D, hasLook, py, pitch, true);
+                sink.clientFlying(nanos(), hasPos, 0.5D, 64D, 0.5D, hasLook, py, pp, true);
                 if (keyed()) {
                     sink.clientTickEnd(nanos());
                 }
             });
         }
         sinceMoved = hasPos ? 0 : sinceMoved;
-        sentYaw = yaw;
+        sentYaw = py;
+        sentPitch = pp;
     }
 
     private int delay(int step) {
@@ -329,6 +386,11 @@ public final class AnchorSimulation {
         syncSlot();
         int y = onAnchor ? 64 : 63;
         int face = onAnchor ? 4 : 1;
+        if (cfg.turns >= 0D) {
+            turnedAt = tick;
+            turnedYaw = (float) (yawTo(3.5D, 0.5D) + cfg.turns * r.nextGaussian());
+            turnedPitch = (float) (pitchTo(3.5D, onAnchor ? 64.5D : 64D, 0.5D) + cfg.turns * r.nextGaussian());
+        }
         up(() -> {
             sink.traceUsedItem(nanos(), item, 0);
             sink.clientBlockPlace(nanos(), face);

@@ -113,7 +113,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |
 | `answers` | `C/TransactionAnswers` | Transaction-svar set i strømmen. |
 | (pr. angreb) | `C/combat/AttackResult` | Dommen til `AttackListener`: geometri, swung, afterEntityAction, pakkeorden. |
-| `serverRotations`, `window`, `life`, `removed` | `ServerRotations`, `WindowState`, `LifeState`, `RemovedPlayers` | S08-rotationer, åbne vinduer, død/respawn, fjernede spillere. |
+| `serverRotations`, `window`, `life`, `removed` | `ServerRotations`, `WindowState`, `LifeState`, `RemovedEntities` | S08-rotationer, åbne vinduer, død/respawn, fjernede spillere og crystals. |
 | `listeners` | `C/ContextListeners` | Én `CopyOnWriteArrayList` pr. listener-interface, i registreringsrækkefølge, og én metode pr. hændelse, der kalder dem. |
 - Listener-interfaces (i `C/PlayerEvents`, skrives `PlayerContext.TickListener`; + `C/combat/AttackListener`): Attack, Tick (`onClientTick`),
   Transaction, KeepAlive, Flag, Motion, ItemUse, Dig, Place, Fish, Window, Health, Death, TeleportAnswer, Vehicle,
