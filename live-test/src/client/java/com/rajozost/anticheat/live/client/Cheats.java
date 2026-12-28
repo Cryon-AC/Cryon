@@ -31,7 +31,8 @@ enum Cheats {
     }),
     NO_KNOCKBACK("takes no knockback", "thrown", (c, t) -> { }),
     NO_FALL("says it is on the ground all the time", "stone", (c, t) -> { }),
-    KEEP_SPRINT("is not slowed by its own hits", "stone", (c, t) -> { });
+    KEEP_SPRINT("is not slowed by its own hits", "stone", (c, t) -> { }),
+    FAST_BREAK("says that a block is broken at 70 % of its damage", "slowness", (c, t) -> { });
 
     private static final int TICKS = 600;
     /** A seed whose {@link Company} has a player. */
@@ -64,6 +65,7 @@ enum Cheats {
                 run.alwaysGround = this == NO_FALL;
                 run.alwaysSneaks = this == SNEAK;
                 run.keepsSprint = this == KEEP_SPRINT;
+                run.digsUntil = this == FAST_BREAK ? 0.7F : 1.0F; // what a server takes
                 run.run(this == KEEP_SPRINT ? WITH_RIVAL : 0, TICKS);
                 return !run.flags.isEmpty();
             }

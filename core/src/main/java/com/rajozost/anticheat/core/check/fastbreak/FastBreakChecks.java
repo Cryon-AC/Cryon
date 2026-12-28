@@ -53,6 +53,16 @@ public final class FastBreakChecks extends CheckFamily
     private int z;
     private int blockId;
     private int itemId;
+    /**
+     * The block was just broken here. With the button held a 1.14+ client goes on without a START if another one comes to
+     * its place ({@link Protocols#keepsBrokenBlock}), from no damage and after the break delay.
+     */
+    private boolean again;
+    /** {@link PlayerContext#clientPackets} of the last ABORT of a timed dig. */
+    private long abortPacket = -1L;
+    /** The START broke in on a dig ({@link #again} before it), which goes on if its block breaks at once. */
+    private boolean brokeIn;
+    private boolean againBefore;
     /** A 1.9+ client's dig: damage ticks bounded by its swings since START. */
     private boolean modern;
     private long swingsAtStart;
@@ -88,6 +98,12 @@ public final class FastBreakChecks extends CheckFamily
         awaitingFinish = false;
         if (action == ConnectionEvents.DIG_START) {
             boolean timed = !player.gameMode().possibly(GameModeTracker.CREATIVE);
+            if (again) {
+                damage.pause(); // a client that dug on without a START sends no ABORT either
+            }
+            brokeIn = again || abortPacket == player.clientPackets() - 1L;
+            againBefore = again;
+            again = false;
             diggingBefore = timed && digging;
             digging = timed;
             awaitingStart = timed;
@@ -107,6 +123,10 @@ public final class FastBreakChecks extends CheckFamily
         } else if (action == ConnectionEvents.DIG_ABORT) {
             digging &= !awaitingStart;
             awaitingStart = false;
+            if (digging) {
+                damage.pause();
+                abortPacket = player.clientPackets();
+            }
             restart(player);
             // Back on the block from the next tick; a 26.3+ client's teleport ABORT comes before its tick's dig.
             damagePending = digging && modern && slot;
@@ -185,8 +205,14 @@ public final class FastBreakChecks extends CheckFamily
             boolean timed = damage.start(player, blockId, itemId, efficiency, modern);
             if (Double.isInfinite(damage.base())) {
                 // Broken at once: nothing to time. The server keeps the block it was digging before, so a FINISH for
-                // that one still breaks it; the client dropped it (currentBlock's y is -1): no damage from here on.
+                // that one still breaks it; the client dropped it (currentBlock's y is -1): no damage from here on. A
+                // 1.14+ client did not: back on that block, it goes on from what it had done before the ABORT.
                 digging = diggingBefore;
+                if (brokeIn && Protocols.keepsBrokenBlock(player.protocol())) {
+                    damage.resume();
+                    again = againBefore;
+                    damagePending = false;
+                }
                 return;
             }
             this.x = x;
@@ -198,12 +224,20 @@ public final class FastBreakChecks extends CheckFamily
             digging &= timed; // unknown or unbreakable: nothing to time
         } else if (awaitingFinish) {
             awaitingFinish = false;
-            if (x != this.x || y != this.y || z != this.z || blockId != this.blockId) {
+            if (x != this.x || y != this.y || z != this.z || blockId != this.blockId && !again) {
                 broken(0);
                 return;
             }
             double finish = damage.finish(player, blockId, itemId, efficiency, modern);
-            if (finish > damage.base() && (slotAfterStart < 0 || slotAfterStart == player.hand().heldSlot())) {
+            if (again) {
+                this.blockId = blockId;
+                this.itemId = itemId;
+                if (finish > 0.0D && !Double.isInfinite(finish)) {
+                    judge(player, damage.withFinish(player, finish), LATE_TOOL_EPSILON);
+                } else {
+                    broken(0);
+                }
+            } else if (finish > damage.base() && (slotAfterStart < 0 || slotAfterStart == player.hand().heldSlot())) {
                 // The START's tick changed the slot after it (clickBlock does not sync the slot, onPlayerDamageBlock
                 // does), or the main thread had not moved the item yet: the faster item counts for every tick. A slot
                 // changed later does not: isHittingPosition compares the held item, so the client starts over.
@@ -211,6 +245,11 @@ public final class FastBreakChecks extends CheckFamily
                 judge(player, damage.withFinish(player, finish), LATE_TOOL_EPSILON);
             } else {
                 judge(player, damage.progress(), 0.0D);
+            }
+            if (Protocols.keepsBrokenBlock(player.protocol())) {
+                restart(player);
+                again = true;
+                digging = true;
             }
         }
     }

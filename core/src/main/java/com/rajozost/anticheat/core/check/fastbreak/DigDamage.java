@@ -35,6 +35,10 @@ final class DigDamage {
     /** On a modern server the same in two parts: what multiplied the item's own speed, and what came of Efficiency. */
     private double totalShare;
     private double totalEfficiency;
+    private float pausedProgress;
+    private double pausedStrength;
+    private double pausedShare;
+    private double pausedEfficiency;
 
     /** False for a block that is not known, cannot be broken or breaks at once: {@link #base} says which. */
     boolean start(PlayerContext player, int blockId, int itemId, int efficiency, boolean modern) {
@@ -85,7 +89,7 @@ final class DigDamage {
         DugBlock own = player.digs().dug();
         if (own != null) {
             double sum = own.speed() * totalShare + (own.speed() > 1.0F ? totalEfficiency : 0.0D);
-            return sum / hardness / (own.drops() ? 30.0D : 100.0D);
+            return sum / own.hardness() / (own.drops() ? 30.0D : 100.0D);
         }
         return totalStrength / strength * finish;
     }
@@ -123,6 +127,21 @@ final class DigDamage {
 
     float progress() {
         return progress;
+    }
+
+    /** An ABORT: what the dig had done stays, for {@link #resume}. */
+    void pause() {
+        pausedProgress = progress;
+        pausedStrength = totalStrength;
+        pausedShare = totalShare;
+        pausedEfficiency = totalEfficiency;
+    }
+
+    void resume() {
+        progress = pausedProgress;
+        totalStrength = pausedStrength;
+        totalShare = pausedShare;
+        totalEfficiency = pausedEfficiency;
     }
 
     boolean broken() {

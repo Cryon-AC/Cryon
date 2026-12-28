@@ -189,6 +189,76 @@ class ModernServerDigTest {
         assertTrue(checks.violations(CheckType.FASTBREAK_A) > 0);
     }
 
+    /** The START, ABORT or FINISH of the client's dig at {@code at}, as the server hears it; stone of 10 ticks. */
+    private void stone(int action, int at, float hardness) {
+        ctx.clientDigging(nanos, action);
+        if (action != ConnectionEvents.DIG_ABORT) {
+            ctx.digSpeed(nanos, hardness == 0.0F ? 9 : 7, 5.0F, hardness, BOTH);
+            ctx.digTarget(nanos, at, 64, 0, -1, 0, 0);
+        }
+    }
+
+    private void digging(int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            ctx.clientSwing(nanos);
+            endTick();
+        }
+    }
+
+    private static final float TEN_TICKS = 5.0F / 30.0F * 10.0F * 0.999F;
+
+    /** A flower that breaks at once in the middle of a dig leaves the dig as it is ({@code startDestroyBlock}). */
+    @Test
+    void aFlowerInTheMiddleOfADig() {
+        client(Protocols.V1_21_11);
+        for (int i = 0; i < 20; i++) {
+            digging(6);
+            stone(ConnectionEvents.DIG_START, 1, TEN_TICKS);
+            ctx.clientSwing(nanos);
+            digging(6);
+            stone(ConnectionEvents.DIG_ABORT, 1, TEN_TICKS);
+            stone(ConnectionEvents.DIG_START, 2, 0.0F);
+            digging(1);
+            stone(ConnectionEvents.DIG_ABORT, 1, TEN_TICKS);
+            stone(ConnectionEvents.DIG_START, 3, 0.0F);
+            digging(1);
+            digging(i < 10 ? 3 : 2); // the second half says it is broken a tick early
+            stone(ConnectionEvents.DIG_FINISH, 1, TEN_TICKS);
+            digging(1);
+            if (i == 9) {
+                assertEquals(0, checks.failures());
+                assertEquals(10, checks.judged());
+            }
+        }
+        assertEquals(20, checks.judged());
+        assertEquals(10, checks.failures());
+    }
+
+    /** With the button held a block that comes to the place of a broken one is dug without a new START. */
+    @Test
+    void aCobblestoneGenerator() {
+        client(Protocols.V1_21_11);
+        digging(6);
+        stone(ConnectionEvents.DIG_START, 1, TEN_TICKS);
+        ctx.clientSwing(nanos);
+        digging(9);
+        stone(ConnectionEvents.DIG_FINISH, 1, TEN_TICKS);
+        digging(1);
+        for (int i = 0; i < 20; i++) {
+            digging(5 + 9);
+            stone(ConnectionEvents.DIG_FINISH, 1, TEN_TICKS);
+            digging(1);
+        }
+        assertEquals(0, checks.failures(), "max x" + checks.maxSpeed());
+        assertEquals(21, checks.judged());
+        for (int i = 0; i < 20; i++) {
+            digging(5);
+            stone(ConnectionEvents.DIG_FINISH, 1, TEN_TICKS);
+            digging(1);
+        }
+        assertEquals(20, checks.failures());
+    }
+
     /** The client still has the last item's Efficiency until the server's word on the new one reaches it. */
     @Test
     void theAttributeCountsAsTheClientHasIt() {

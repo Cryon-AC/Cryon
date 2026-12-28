@@ -413,19 +413,8 @@ final class RealClient {
         for (Map.Entry<String, Double> a : scene.attributes.entrySet()) {
             attribute(a.getKey(), a.getValue());
         }
-        Class<?> effects = reach.type("world.effect.MobEffects");
         for (Map.Entry<String, Integer> e : scene.effects.entrySet()) {
-            // Renamed in 1.21.5: SPEED was MOVEMENT_SPEED, SLOWNESS MOVEMENT_SLOWDOWN, JUMP_BOOST JUMP.
-            String old = switch (e.getKey()) {
-                case "SPEED" -> "MOVEMENT_SPEED";
-                case "SLOWNESS" -> "MOVEMENT_SLOWDOWN";
-                case "JUMP_BOOST" -> "JUMP";
-                default -> e.getKey();
-            };
-            Object effect = Reach.field(effects, Reach.field(effects, e.getKey()) != null ? e.getKey() : old).get(null);
-            Object instance = reach.type("world.effect.MobEffectInstance").getConstructor(
-                    reach.type("core.Holder"), int.class, int.class).newInstance(effect, 1_000_000, e.getValue());
-            reach.method(player.getClass(), "forceAddEffect", 2).invoke(player, instance, null);
+            effect(e.getKey(), e.getValue());
             // A client's effects change no attribute: the server sends those.
             if (e.getKey().equals("SPEED")) {
                 attribute("MOVEMENT_SPEED", 0.1F * (1.0D + 0.2F * (e.getValue() + 1)));
@@ -435,6 +424,69 @@ final class RealClient {
         }
     }
 
+    /** Gives an effect, or takes it with {@code amplifier} -1. */
+    void effect(String name, int amplifier) throws ReflectiveOperationException {
+        // Renamed in 1.21.5.
+        String old = switch (name) {
+            case "SPEED" -> "MOVEMENT_SPEED";
+            case "SLOWNESS" -> "MOVEMENT_SLOWDOWN";
+            case "JUMP_BOOST" -> "JUMP";
+            case "HASTE" -> "DIG_SPEED";
+            case "MINING_FATIGUE" -> "DIG_SLOWDOWN";
+            default -> name;
+        };
+        Class<?> effects = reach.type("world.effect.MobEffects");
+        Object effect = Reach.field(effects, Reach.field(effects, name) != null ? name : old).get(null);
+        if (amplifier < 0) {
+            call("removeEffectNoUpdate", effect);
+            return;
+        }
+        Object instance = reach.type("world.effect.MobEffectInstance").getConstructor(
+                reach.type("core.Holder"), int.class, int.class).newInstance(effect, 1_000_000, amplifier);
+        reach.method(player.getClass(), "forceAddEffect", 2).invoke(player, instance, null);
+    }
+
+    /** An item of that name, before 1.21 with that level of Efficiency; from 1.21 on an attribute has it. */
+    Object item(String name, int efficiency) throws ReflectiveOperationException {
+        Object item = reach.constant("world.item.Items", name);
+        bind(item);
+        Object stack = reach.call(item, "getDefaultInstance");
+        if (efficiency > 0) {
+            reach.call(stack, "enchant", reach.constant("world.item.enchantment.Enchantments", "EFFICIENCY"), efficiency);
+        }
+        return stack;
+    }
+
+    /** 26.x: an item's components come with the data packs; here it has none. */
+    private void bind(Object item) throws ReflectiveOperationException {
+        Object holder = reach.call(item, "builtInRegistryHolder");
+        if (reach.method(holder.getClass(), "bindComponents", 1) != null) {
+            reach.call(holder, "bindComponents", reach.constant("core.component.DataComponentMap", "EMPTY"));
+        }
+    }
+
+    void hold(Object stack) throws ReflectiveOperationException {
+        call("setItemInHand", reach.constant("world.InteractionHand", "MAIN_HAND"), stack);
+    }
+
+    private Object position(Pick at) throws ReflectiveOperationException {
+        return reach.type("core.BlockPos").getConstructor(int.class, int.class, int.class).newInstance(at.x, at.y, at.z);
+    }
+
+    /** The block state there. */
+    Object state(Pick at) throws ReflectiveOperationException {
+        return blocks.state(position(at));
+    }
+
+    float hardness(Pick at) throws ReflectiveOperationException {
+        return (Float) reach.call(state(at), "getDestroySpeed", level, position(at));
+    }
+
+    /** {@code BlockState.getDestroyProgress}: what one tick of digging does to the block. */
+    float digging(Pick at) throws ReflectiveOperationException {
+        return (Float) reach.call(state(at), "getDestroyProgress", player, level, position(at));
+    }
+
     /** Holds the use key on the bow in its hand, or lets go. */
     void use(boolean held) throws ReflectiveOperationException {
         if (held == is("isUsingItem")) {
@@ -442,13 +494,7 @@ final class RealClient {
         }
         if (held) {
             Object hand = reach.constant("world.InteractionHand", "MAIN_HAND");
-            Object bow = reach.constant("world.item.Items", "BOW");
-            Object holder = reach.call(bow, "builtInRegistryHolder");
-            if (reach.method(holder.getClass(), "bindComponents", 1) != null) {
-                // 26.x: an item's components come with the data packs; a bow is drawn without any.
-                reach.call(holder, "bindComponents", reach.constant("core.component.DataComponentMap", "EMPTY"));
-            }
-            call("setItemInHand", hand, reach.call(bow, "getDefaultInstance"));
+            hold(item("BOW", 0));
             call("startUsingItem", hand);
         } else {
             call("stopUsingItem");

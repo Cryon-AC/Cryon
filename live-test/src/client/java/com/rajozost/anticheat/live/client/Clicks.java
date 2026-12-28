@@ -19,7 +19,10 @@ final class Clicks implements ClientBlocks.World {
     /** {@code BLOCK_INTERACTION_RANGE}. */
     private static final double RANGE = 4.5D;
 
-    record Click(RealClient.Pick on, boolean dig) {
+    /** {@link Click#action} of a right click; else {@code ConnectionEvents.DIG_}. */
+    static final int USE = -1;
+
+    record Click(RealClient.Pick on, int action) {
     }
 
     private final BlockClickChecks checks;
@@ -41,24 +44,27 @@ final class Clicks implements ClientBlocks.World {
         world = new ClientWorld(shown.table(), this).of(blocks, shown.protocol());
     }
 
-    /** {@code Minecraft.handleKeybinds}: a click of the tick, or null. */
+    /** {@code Minecraft.handleKeybinds}: the use button on a block in this tick, or null. */
     Click click(RealClient client) throws ReflectiveOperationException {
         RealClient.Pick on = random.nextInt(3) > 0 ? null : client.pick(RANGE);
         if (on == null) {
             return null;
         }
         made++;
-        return new Click(on, random.nextInt(3) == 0);
+        return new Click(on, USE);
     }
 
     /** As {@code ModernInboundBridge} tells it. */
-    void arrives(long nanos, Click click) {
+    void arrives(long nanos, Click click, Digs digs) throws ReflectiveOperationException {
         RealClient.Pick on = click.on;
-        if (click.dig) {
-            int action = random.nextBoolean() ? ConnectionEvents.DIG_START : ConnectionEvents.DIG_FINISH;
-            player.clientRawFields(nanos, ConnectionEvents.RAW_DIG, action, on.x(), on.y(), on.z(), on.side());
-            player.clientDigging(nanos, action);
-            player.digTarget(nanos, on.x(), on.y(), on.z(), -1, 0, 0);
+        if (click.action != USE) {
+            player.clientRawFields(nanos, ConnectionEvents.RAW_DIG, click.action, on.x(), on.y(), on.z(), on.side());
+            player.clientDigging(nanos, click.action);
+            if (click.action != ConnectionEvents.DIG_ABORT) {
+                made++;
+                digs.tell(nanos, on);
+                player.digTarget(nanos, on.x(), on.y(), on.z(), -1, 0, 0);
+            }
         } else {
             player.clientClickPoint(nanos, false, on.x(), on.y(), on.z(), on.side(), (float) (on.atX() - on.x()),
                     (float) (on.atY() - on.y()), (float) (on.atZ() - on.z()));
