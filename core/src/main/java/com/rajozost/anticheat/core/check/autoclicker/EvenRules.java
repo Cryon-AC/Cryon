@@ -17,9 +17,13 @@ final class EvenRules {
     /** AutoClickerD: judgements in a row before a failure over a break (190 intervals). */
     private static final int ONE_TICK_LONG_RUN = 10;
     /** AutoClickerE: lowest mean rate (clicks per second) of a judged window. */
-    private static final double TIGHT_MIN_CPS = 12.5D;
-    /** AutoClickerE: judgements in a row before a failure (legit traces at most 4), and over a break (490 intervals). */
+    private static final double TIGHT_MIN_CPS = 12.0D;
+    /**
+     * AutoClickerE: judgements in a row before a failure for clicks that are a program's by their spread too ({@link
+     * GapSpread}; 140 intervals, legit traces at most 4), for any others (340 intervals), and over a break (490 intervals).
+     */
     static final int TIGHT_RUN = 5;
+    private static final int TIGHT_BEAT_RUN = 25;
     private static final int TIGHT_LONG_RUN = 40;
     /** AutoClickerG: rate band (clicks per second) of a judged window; above it a hand is as steady at tick level. */
     private static final double STEADY_MIN_CPS = 5.0D;
@@ -32,6 +36,7 @@ final class EvenRules {
     private final SubCheck tightRule;
     private final SubCheck steadyRule;
     private final TickAnchors anchors;
+    private final GapSpread spread;
     final IntervalWindow window = new IntervalWindow(INTERVALS);
     // Of each interval in the window: whether its length is unknown, its floor, and whether its click was mixed.
     private final boolean[] unknown = new boolean[INTERVALS];
@@ -56,11 +61,13 @@ final class EvenRules {
     /** AutoClickerD: most 1-tick intervals in a judged window. */
     int mostOnes;
 
-    EvenRules(SubCheck oneTickRule, SubCheck tightRule, SubCheck steadyRule, TickAnchors anchors) {
+    EvenRules(SubCheck oneTickRule, SubCheck tightRule, SubCheck steadyRule, TickAnchors anchors,
+              GapSpread spread) {
         this.oneTickRule = oneTickRule;
         this.tightRule = tightRule;
         this.steadyRule = steadyRule;
         this.anchors = anchors;
+        this.spread = spread;
         oneTick = new JudgedRun(oneTickRule, ONE_TICK_LONG_RUN);
         tight = new JudgedRun(tightRule, TIGHT_LONG_RUN);
         steady = new JudgedRun(steadyRule, STEADY_LONG_RUN);
@@ -151,7 +158,7 @@ final class EvenRules {
 
     /**
      * AutoClickerE: the mean rate is at least {@link #TIGHT_MIN_CPS} and at most {@code margin} of the 100 intervals lie
-     * outside {@code floor(mean)} and {@code floor(mean) + 1} ticks.
+     * outside {@code floor(mean)} and {@code floor(mean) + 1} ticks. Two fingers in even turns are as tight for a while.
      */
     private void judgeTight(PlayerContext player) {
         // Mean interval in ticks is sum / 100; a rate of c clicks per second is a mean of 20 / c ticks.
@@ -159,9 +166,15 @@ final class EvenRules {
         int outliers = INTERVALS - window.histogram[low] - window.histogram[low + 1];
         CheckSettings s = tightRule.settings();
         tight.add(window.sum * TIGHT_MIN_CPS <= 20.0D * INTERVALS && outliers <= s.margin, window.oneFight());
-        if (tight.fails(TIGHT_RUN)) {
+        if (!tight.fails(TIGHT_RUN)) {
+            return;
+        }
+        int n = judged(tight);
+        if (tight.length < TIGHT_BEAT_RUN && !spread.drawn(n) && !spread.scheduled(n)) {
+            tightRule.pass();
+        } else {
             tightRule.failWeighted(player, 1.0D, tight.length - TIGHT_RUN + 1, String.format(
-                    "%d click intervals in a row only %d or %d ticks (%.1f clicks/s)", judged(tight), low, low + 1,
+                    "%d click intervals in a row only %d or %d ticks (%.1f clicks/s)", n, low, low + 1,
                     window.sum == 0 ? 20.0D : 20.0D * INTERVALS / window.sum));
         }
     }

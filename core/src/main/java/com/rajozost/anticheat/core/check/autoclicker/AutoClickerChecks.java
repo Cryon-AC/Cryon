@@ -26,12 +26,12 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     private final TickTimes times = new TickTimes();
     private final MouseReads reads = new MouseReads();
     final ClickRate rate = new ClickRate(sub(CheckType.AUTOCLICKER_A), sub(CheckType.AUTOCLICKER_C), times);
-    final RhythmRule rhythm = new RhythmRule(sub(CheckType.AUTOCLICKER_B));
+    private final GapSpread spread = new GapSpread();
     final EvenRules even = new EvenRules(sub(CheckType.AUTOCLICKER_D), sub(CheckType.AUTOCLICKER_E),
-            sub(CheckType.AUTOCLICKER_G), anchors);
-    final BoundRule bound = new BoundRule(sub(CheckType.AUTOCLICKER_H));
-    final HeldRule held = new HeldRule(sub(CheckType.AUTOCLICKER_I), times);
-    final ShelfRule shelf = new ShelfRule(sub(CheckType.AUTOCLICKER_J));
+            sub(CheckType.AUTOCLICKER_G), anchors, spread);
+    final BoundRule bound = new BoundRule(sub(CheckType.AUTOCLICKER_H), spread);
+    final HeldRule held = new HeldRule(sub(CheckType.AUTOCLICKER_I), times, spread);
+    final ShelfRule shelf = new ShelfRule(sub(CheckType.AUTOCLICKER_J), spread);
     private final ClickInterval interval = new ClickInterval();
 
     private long ticks;
@@ -50,9 +50,9 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     private long unknownIntervals;
 
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,
-                CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
-                CheckType.AUTOCLICKER_I, CheckType.AUTOCLICKER_J);
+        super(config, sink, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D,
+                CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H, CheckType.AUTOCLICKER_I,
+                CheckType.AUTOCLICKER_J);
     }
 
     @Override
@@ -112,8 +112,6 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
             }
             if (fewest <= ClickInterval.MAX_TICKS) {
                 feed(player, i.of((int) fewest, (int) Math.min(most, ClickInterval.MAX_TICKS + 1)));
-            } else {
-                rhythm.add(player, -1, true);
             }
             nextTick = fewest == 1 && most == 1 && !i.eitherMixed;
         }
@@ -135,18 +133,22 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
 
     /** One interval within a series, for every rule that judges them. O(1), no allocation. */
     private void feed(PlayerContext player, ClickInterval i) {
-        unknownIntervals += i.known() ? 0 : 1;
+        if (i.known()) {
+            spread.add(i.ticks);
+        } else {
+            unknownIntervals++;
+            spread.onPause();
+        }
         bound.add(player, i);
         shelf.add(player, i);
         even.add(player, i);
-        rhythm.add(player, i.known() ? i.ticks : -1, i.read);
     }
 
     /** A pause of {@code pause} ticks since the last click. Every window and run without a word here goes on. */
     private void pause(long pause) {
+        spread.onPause();
         bound.onPause(pause);
         if (pause >= IntervalWindow.BREAK_TICKS) {
-            rhythm.onBreak();
             even.onBreak();
             shelf.onBreak();
             bound.onBreak();

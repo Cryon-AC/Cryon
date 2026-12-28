@@ -42,7 +42,8 @@ final class CheckFileValues {
 
     /** Checks taken out of the plugin (the IDs are never reused): {@link #migrate} removes their old values. */
     static final String[] REMOVED_CHECKS = {"BacktrackD", "BacktrackG", "CombatScoreA", "AimJ", "AimO", "AimA", "AimB",
-            "AimC", "AimD", "AimE", "AimF", "AimG", "AimI", "AimK", "AimL", "AimN", "AutoClickerF",
+            "AimC", "AimD", "AimE", "AimF", "AimG", "AimI", "AimK", "AimL", "AimN", "AutoClickerB",
+            "AutoClickerF",
             "AutoPotA", "AutoRespawnA", "BlinkA", "BlinkC", "CriticalsA", "CriticalsB",
             "CriticalsE", "FakeLagB", "FastBowA", "FastEatA", "FastLadderA", "FlyA", "FlyB",
             "HitboxC", "KeepSprint", "KeepSprintA", "KeepSprintB", "KillAuraB", "KillAuraF", "KillAuraK",
@@ -54,7 +55,7 @@ final class CheckFileValues {
 
     /** Settings of features that no longer exist (the first last-hit trap, the proxy plugin, the Discord webhook). */
     static final String[] REMOVED_SETTINGS = {"guard-clone", "blinkg-proxy", "discord", "alts.discord",
-            "mitigation.setback-newer-clients", "checks.Backtrack.rules.G"};
+            "mitigation.setback-newer-clients", "checks.Backtrack.rules.G", "checks.AutoClicker.rules.B"};
 
     /** Set once a config.yml listing every check with its defaults (before 2026-12-16) has been cut down. */
     static final String SHORT_CONFIG_MIGRATION = "migrations.short-config";

@@ -98,7 +98,7 @@ class ClickTimingTest {
             for (int fps : new int[]{8, 10, 14}) {
                 List<AutoClickerChecks> hand = sessions(client, Clicker.HUMAN, c -> c.fps = fps);
                 List<AutoClickerChecks> butterfly = sessions(client, Clicker.BUTTERFLY, c -> c.fps = fps);
-                for (CheckType rule : new CheckType[]{CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_H, CheckType.AUTOCLICKER_J}) {
+                for (CheckType rule : new CheckType[]{CheckType.AUTOCLICKER_H, CheckType.AUTOCLICKER_J}) {
                     assertEquals(0, failures(hand, rule), rule + " " + client + " " + fps + " fps");
                     assertEquals(0, failures(butterfly, rule), rule + " butterfly " + client + " " + fps + " fps");
                 }
