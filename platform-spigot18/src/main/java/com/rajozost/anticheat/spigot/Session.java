@@ -210,32 +210,14 @@ public final class Session {
     /** Flying packets that wait for the next one. Network thread. */
     final HeldPackets held = new HeldPackets(this);
 
-    /**
-     * Network thread, before ViaVersion: a 1.21.2+ client's keys ({@link ViaInputTap}). The packets held for a use
-     * were followed by this one, so they go first.
-     */
-    void clientInput(long nanos, int flags) {
-        held.flushUse();
-        sink().clientInput(nanos, flags);
-    }
-
+    /** A 1.21.2+ client's keys and tick ends. */
+    final ClientTicks clientTicks = new ClientTicks(this);
     /** The {@link ViaInputTap} in this connection's pipeline, or null. */
     volatile ViaInputTap inputTap;
 
     /** The server engine this session runs on. */
     ServerEngine engine() {
         return engine;
-    }
-
-    private boolean tickMoved;
-
-    /** Network thread, modern servers: the client's current tick has sent its movement packet. */
-    boolean tickMoved() {
-        return tickMoved;
-    }
-
-    void tickMoved(boolean moved) {
-        tickMoved = moved;
     }
 
     private volatile int protocol;
@@ -304,6 +286,16 @@ public final class Session {
     /** Where this connection's packets go: its context, behind the recordings that run. */
     ConnectionEvents sink() {
         return recorders.sink();
+    }
+
+    /**
+     * Before a packet counts: JOIN_GAME may have gone out before the session existed, and the login's own task
+     * ({@link UnseenJoin}) can run after packets already read, like the answer to a spawn plugin's S08.
+     */
+    void joinFirst(long now) {
+        if (entityId != -1 && context.selfEntityId() == -1) {
+            sink().serverJoinGame(now, entityId);
+        }
     }
 
     public User user() {

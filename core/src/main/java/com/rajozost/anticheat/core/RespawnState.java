@@ -50,6 +50,7 @@ final class RespawnState {
     }
 
     void joinWritten() {
+        keys.mayBeReplaced();
         loadingTicks = 0;
         versionOpen = !versionNamed;
     }
@@ -60,6 +61,7 @@ final class RespawnState {
     }
 
     void written() {
+        keys.mayBeReplaced();
         keys.respawnWritten(respawnsPending == 0);
         if (respawnsPending == 0) {
             respawnKeeps = RESPAWN_KEEPS_ALL;
@@ -77,6 +79,7 @@ final class RespawnState {
 
     /** The client processed the last S07: what follows comes from its new player entity. */
     void processed() {
+        keys.mayBeReplaced();
         boolean unmoved = loadingTicks >= 0 || respawnsPending > 1;
         respawnsPending = 0;
         newEntities++;

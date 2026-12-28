@@ -67,6 +67,14 @@ public final class ViaSettings {
         return KEYS[index];
     }
 
+    /**
+     * With these options ViaVersion's idle filler never reaches the server: the server ticks an idle player itself, or
+     * no one does.
+     */
+    public static boolean hidesIdleFiller(int settings) {
+        return (settings & NMS_PLAYER_TICKING) != 0 || (settings & SIMULATE_PT) == 0;
+    }
+
     /** The options that differ from {@link #DEFAULTS} as {@code key=value}, comma separated, or "defaults". */
     public static String differences(int settings) {
         StringBuilder out = new StringBuilder();

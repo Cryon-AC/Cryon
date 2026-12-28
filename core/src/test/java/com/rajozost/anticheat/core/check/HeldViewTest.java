@@ -155,6 +155,53 @@ class HeldViewTest {
         assertEquals(1, checks.violations(CheckType.BACKTRACK_E));
     }
 
+    /**
+     * The reach gets shorter while the answers are held (creative ends; on a modern server any attribute): the client
+     * still hits as far as it knows it may. One stall is a line's, however many hits it gives; they are refused.
+     */
+    @Test
+    void aLongerReachOnAHeldViewIsJudgedAsTheView() {
+        ctx.serverGameMode(now * MS, 1);
+        ticks(8, 8, false);
+        ticks(20, 0, false);
+        attack();
+        assertEquals(HitValidator.ALLOW, verdictOfLast());
+        ctx.serverGameMode(now * MS, 0);
+        ticks(8, 0, true);
+        for (int i = 0; i < 5; i++) {
+            attack();
+            assertEquals(HitValidator.BACKTRACK, verdictOfLast(), "still refused");
+            ticks(1, 0, true);
+        }
+        assertEquals(new ArrayList<>(), violations);
+        assertEquals(1, checks.failures(CheckType.BACKTRACK_E));
+        // Answered: the longer reach is gone for good.
+        answerHeld(now - 25);
+        attack();
+        assertEquals(HitValidator.REACH, verdictOfLast());
+        assertEquals(1, checks.failures(CheckType.REACH_B));
+    }
+
+    /** A client that does so again and again: a Backtrack's holds. */
+    @Test
+    void aLongerReachHeldAgainAndAgainIsReported() {
+        ticks(8, 8, false);
+        for (int i = 0; i < 20 && violations.isEmpty(); i++) {
+            ctx.serverGameMode(now * MS, 1);
+            ticks(20, 0, false);
+            ctx.serverGameMode(now * MS, 0);
+            ticks(8, 0, true);
+            attack();
+            ticks(1, 0, false);
+        }
+        assertEquals(CheckType.BACKTRACK_E, violations.get(0).check);
+        assertTrue(violations.get(0).detail.contains("no longer has"), violations.get(0).detail);
+    }
+
+    private int verdictOfLast() {
+        return HitValidator.verdict(CheckConfig.defaults(), results.get(results.size() - 1));
+    }
+
     /** Holds as often while calm: the line is bad, and stays quiet however long it fights. */
     @Test
     void aLineThatHoldsWhileCalmTooIsNotReported() {

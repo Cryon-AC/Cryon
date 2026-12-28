@@ -68,7 +68,6 @@ final class HeldPackets {
         if (early.held()) {
             ticked();
             early.release(session.sink());
-            session.tickMoved(true);
         }
     }
 

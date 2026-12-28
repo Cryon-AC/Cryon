@@ -126,32 +126,6 @@ class AutoClickerChecksTest {
     }
 
     @Test
-    void independentGapsPassRhythm() {
-        // A human at ~15 clicks/s: each gap is 2 ticks with probability 0.35, whatever came before.
-        Random random = new Random(1);
-        int[] g = new int[2_000];
-        for (int i = 0; i < g.length; i++) {
-            g[i] = random.nextDouble() < 0.35D ? 2 : 1;
-        }
-        gaps(g);
-        assertTrue(checks.rhythm.lowest > 0.5D, "ratio " + checks.rhythm.lowest);
-        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_B));
-    }
-
-    @Test
-    void slowGapsThatNeverPairFailRhythm() {
-        // A clicker spacing ~15 clicks/s: a 2-tick gap is always followed by a 1-tick gap.
-        Random random = new Random(1);
-        int[] g = new int[2_000];
-        for (int i = 0; i < g.length; i++) {
-            g[i] = i > 0 && g[i - 1] == 2 ? 1 : random.nextDouble() < 0.5D ? 2 : 1;
-        }
-        gaps(g);
-        assertEquals(0.0D, checks.rhythm.lowest, 1e-9);
-        assertTrue(checks.violations(CheckType.AUTOCLICKER_B) > 0);
-    }
-
-    @Test
     void burstAtHundredClicksPerSecondIsConfirmedWithinHalfASecond() {
         click(new int[]{0, 1}, 200);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_C));
@@ -219,7 +193,6 @@ class AutoClickerChecksTest {
         click(new int[]{0}, 80);
         click(new int[]{1, 0, 1, 1, 0, 1, 0, 1, 0, 0}, 400);
         assertEquals(failed, checks.failures(CheckType.AUTOCLICKER_D));
-        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_B));
     }
 
     @Test
@@ -561,8 +534,6 @@ class AutoClickerChecksTest {
     void clickerInShortFightsWithLongBreaksIsJudged() {
         // The red team's "clicker-fights": fights of 3-4 s with 45 s between them never filled a window before the next
         // break cleared it, and no clicker up to 16 clicks/s was ever judged.
-        AutoClickerChecks b = clickerFights(60, 18, 60, 51, 67); // 17 clicks/s +- 8 ms
-        assertTrue(b.violations(CheckType.AUTOCLICKER_B) > 0, "ratio " + b.rhythm.lowest);
         AutoClickerChecks d = clickerFights(61, 8, 50, 48, 54); // 19.6 clicks/s +- 3 ms
         assertTrue(d.violations(CheckType.AUTOCLICKER_D) > 0, "ones " + d.even.mostOnes);
         AutoClickerChecks e = clickerFights(62, 14, 50, 63, 79); // 14 clicks/s +- 8 ms
@@ -603,9 +574,8 @@ class AutoClickerChecksTest {
             for (int seed = 1; seed <= 5; seed++) {
                 AutoClickerChecksTest session = new AutoClickerChecksTest();
                 session.humanFights(new HumanClicks(skill, new Random(seed)), new Random(seed), 60);
-                for (CheckType type : new CheckType[]{CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_D,
-                        CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
-                        CheckType.AUTOCLICKER_J}) {
+                for (CheckType type : new CheckType[]{CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E,
+                        CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H, CheckType.AUTOCLICKER_J}) {
                     assertEquals(0, session.checks.violations(type), skill + " " + seed + " " + type.id());
                 }
             }
@@ -728,44 +698,18 @@ class AutoClickerChecksTest {
     }
 
     @Test
-    void handSlowingFromEighteenToEightClicksPerSecondPassesB() {
-        // External review: a rate drift was said to pool 2-tick gaps where 3-tick gaps follow them. Those pairs are
-        // not counted (only 1- and 2-tick followers are), and the slow part pairs 2-tick gaps more often, not less.
-        for (int seed = 60; seed < 64; seed++) {
-            AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, v -> { });
-            PlayerContext p = new PlayerContext(UUID.randomUUID(), "p");
-            p.addTickListener(c);
-            Random r = new Random(seed);
-            double t = 0;
-            int lastTick = 0;
-            for (int k = 0; k < 3000; k++) {
-                double mean = 55.0D + 70.0D * (k % 600) / 600.0D;
-                t += Math.max(15.0D, mean + 0.25D * mean * r.nextGaussian());
-                int at = (int) (t / 50.0D);
-                for (int i = lastTick; i < at; i++) {
-                    p.clientFlying(nanos, false, 0, 0, 0, false, 0, 0, true);
-                }
-                p.clientSwing(nanos);
-                lastTick = at;
-            }
-            assertTrue(!Double.isNaN(c.rhythm.lowest), "seed " + seed + " never judged");
-            assertEquals(0, c.failures(CheckType.AUTOCLICKER_B), "seed " + seed + " ratio " + c.rhythm.lowest);
-        }
-    }
-
-    @Test
-    void judgedChecksAreTheNineConsecutiveTypes() {
+    void judgedChecksAreTheEightConsecutiveTypes() {
         // fail/pass index the SubCheck array by ordinal distance from AutoClickerA.
         int judged = 0;
         for (CheckType type : CheckType.values()) {
             if (type.family().equals("AutoClicker")) {
                 int index = type.ordinal() - CheckType.AUTOCLICKER_A.ordinal();
-                assertTrue(index >= 0 && index < 9, type + " at " + index);
+                assertTrue(index >= 0 && index < 8, type + " at " + index);
                 judged++;
             }
         }
-        assertEquals(9, judged);
-        assertEquals(8, CheckType.AUTOCLICKER_J.ordinal() - CheckType.AUTOCLICKER_A.ordinal());
+        assertEquals(8, judged);
+        assertEquals(7, CheckType.AUTOCLICKER_J.ordinal() - CheckType.AUTOCLICKER_A.ordinal());
     }
 
     /** Human-like clicks: Gaussian gaps around {@code meanMs} with {@code sdMs}, plus a pause of 6-15 ticks per 30. */

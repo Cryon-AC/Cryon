@@ -12,8 +12,8 @@ Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the op
 - Which checks judge a 1.9+ client: `CheckSet.via`. What a flag does: `Punisher.stops`, `Punisher.mayBan`.
 - Version: PacketEvents, or the proxy (`ClientVersions`, `vv:proxy_details`; violations wait until it is known:
   `LateViaCombat`, `LateVersion`). Protocol numbers and facts: `Protocols`.
-- Ticks without a flying packet: `SkippedTicks`, `IdleSkips`. Held keys on 1.21.2+: `ViaInputTap`, in front of
-  ViaVersion's decoder → `Session.clientInput`.
+- Ticks without a flying packet: `SkippedTicks`, `IdleSkips`. Held keys and tick ends on 1.21.2+: `ViaInputTap`, in front
+  of ViaVersion's decoder → `ClientTicks`, `KeyInput`, `TickEnds`.
 - Sword blocking: `SwordBlocking`; attack charge: `AttackCharge`; block picking: `BlockPick`; block shapes for rays:
   `RayShapes`; blocks PredictionA and PhaseC/D judge on: `ModernBlocks`.
 
@@ -36,8 +36,9 @@ Reach, Hitbox and Misplace only flagged. Requires more testing with real 1.9+ cl
 
 - **Vanilla clients, decompiled** (Mojang's own jars, `piston-data.mojang.com`, Vineflower): 1.9.4, 1.10.2, 1.11,
   1.11.2, 1.12, 1.12.1, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.1, 1.16.2, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.1,
-  1.20.2, 1.20.4, 1.21.1, 1.21.4, 1.21.5, 1.21.8, 1.21.9, 1.21.10, 1.21.11, 26.1, 26.3, 26.4. Classes were found by their constants (the move threshold in `LocalPlayer`, the
-  sine scale in `Mth`, NBT keys in `Entity`), so obfuscated names did not matter. 26.1 ships unobfuscated.
+  1.20.2, 1.20.4, 1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.9, 1.21.10, 1.21.11, 26.1, 26.2, 26.3, 26.4,
+  26.4.1. Classes were found by their constants (the move threshold in `LocalPlayer`, the sine scale in `Mth`, NBT keys
+  in `Entity`), so obfuscated names did not matter. 26.1 ships unobfuscated.
 - **Paper 1.21.4** (`fill.papermc.io`, Mojang names): `Player`, `Entity`, `LivingEntity`, `ProjectileUtil`, `Mth`.
 - **ViaVersion** source (GPL-3.0): what reaches a 1.8 server (below).
 - **GrimAC** (GPL-3.0): its list of per-version eye heights and the 0.03/0.0002 movement threshold, checked against
@@ -108,14 +109,22 @@ one that a block was placed over).
   the first 20, answers to teleports too, but passes every other packet on (`docs/checks/badpackets.md`, BadPacketsM).
 - **1.21.2+ end every tick** with `CLIENT_TICK_END` (`Minecraft.tick`, after the level tick). ViaVersion 5.13.0
   (2026-12-11, #5108, `MovementTracker.endClientTick`) turns it into a status-only flying packet when the tick sent no
-  movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+ from then on). One flying packet per
-  tick, as 1.8: no gate, exact eye, Timer. Before 5.13 these clients skip idle ticks like 1.9-1.21.1. The plugin
-  detects the method at startup (log line `Client versions: this server's ViaVersion ...`) and reports it per session
-  (`ConnectionEvents.clientTickEnd`, trace record 68); a proxy's ViaVersion is never assumed to do it. A teleport
-  answer counts as the movement of its tick (`markMovementReceived`): after a teleport to the last sent position the
-  tick has no flying packet of its own; PredictionA tries that idle tick once per answer, and other players' positions,
-  a hit's aim and every check that counts ticks take one that may have run (`PlayerContext.answersHideTicks`,
-  `tickGap`). From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
+  movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+ from then on); older versions drop it. A
+  teleport's answer counts as the movement of its tick there (`markMovementReceived`), and from 5.13.1 (#5178) a dead
+  player's flying packets stop after 20 ticks.
+- **The tick end as the client sent it** (from 2026-12-28, `TickEnds`): `ViaInputTap` reads the one-byte frame
+  (`Protocols.tickEndPacketId`: 0x0B for 1.21.2-1.21.5, 0x0C for 1.21.6-1.21.11, 0x0D for 26.x) and tells the session once
+  ViaVersion has handled it; on a 1.21.2+ server the bridge reads it off the wire. `ClientTicks` gives a tick without a
+  movement packet its status-only one, so every tick has exactly one with every ViaVersion, also behind a teleport's
+  answer: no gate, exact eye, Timer. The end itself is `clientTickDone` (trace record 112). What it proves: one movement
+  packet a tick (PacketOrderF), nothing behind it (BadPacketsK, KillAuraA), the keys once and before it (PacketOrderG).
+  A dead player's ticks, whose movement ViaVersion drops, are counted as ticks without a flying packet
+  (`TickEnds.unseen`, `TickSpans.hiddenTicks`).
+  Not read: behind a proxy's ViaVersion, for a release whose packet ids are not listed, and where ViaVersion's idle task
+  writes packets of its own (`simulate-pt` on and `nms-player-ticking` off, before 5.13). With 5.13+ the flying packet still
+  comes then (`ConnectionEvents.clientTickEnd`, trace record 68, found at startup), but not in the tick behind a
+  teleport's answer: PredictionA tries that idle tick once per answer, and other players' positions, a hit's aim and every
+  check that counts ticks take one that may have run (`PlayerContext.answersHideTicks`, `tickGap`).
 - **A tick end proves no player tick** (1.21.2+, `PlayerContext.tickEndAlone`). 1.21.4+ `LocalPlayer.tick` runs only
   once `hasClientLoaded`: after every join and respawn the player hangs where the teleport put it, neither falling nor
   taking knockback, until its section is compiled (up to 1.21.8 59 ticks at most, `clientLoadedTimeoutTimer`; from
@@ -627,7 +636,7 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
   interval is known when as many flying packets lie between the two clicks as the most ticks they may span (the
   spans' own bounds, capped for all of them together by the time since the anchors before the first click's span:
   one skipped tick shadows the next second of spans, but they hold it once). Otherwise it lies between the two.
-  Such an interval breaks B's pairs and I's run, and leaves an H block unjudged unless both its bounds take it in.
+  Such an interval breaks I's run, and leaves an H block unjudged unless both its bounds take it in.
   D and G take it at its shortest, with the window's budget: the time since the anchors before the window's first
   click bounds the ticks all its intervals together may lack, since the intervals between two clicks add up to the
   ticks between the first and the last. D counts that many of its 1-tick intervals as longer; G takes the largest
@@ -1425,7 +1434,7 @@ Measured: `docs/checks/antifireball.md`.
   before its answer.
 - 1.17-1.20.6: an unmoved position-and-look followed by its rotation again is the shape of a use ViaVersion cancelled;
   BadPacketsL and D excuse it at most every other tick-ending packet.
-- KillAuraI and AutoClickerB, E, H, I and J need proven ticks. D and G judge with the window's
+- KillAuraI and AutoClickerE, H, I and J need proven ticks. D and G judge with the window's
   tick budget, A/C and KillAuraA's swing rule judge everything.
 - KeepSprint for 1.9+ judges only charged hits: with ViaVersion's speed nearly all; without it (or before the own
   `S20` is answered) only hits 5 ticks after the last one.

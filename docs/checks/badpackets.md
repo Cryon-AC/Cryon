@@ -217,6 +217,8 @@ flying packet; the next frame's answer then lands between the action and the nex
 
 - `PlayerContext` stores, for the first action of each span, the acknowledged transaction and teleport answer count at
   its arrival; when the span's flying packet arrives with either changed, the action was post (`postActionThisTick`).
+- 1.21.2+ clients whose tick ends are read (from 2026-12-28, `docs/CLIENT-1.9.md`): an action between a tick's movement
+  packet and its `CLIENT_TICK_END` is post, without an answer in between (`ActionOrder.afterMovement`).
 - Not judged in a tick where a teleport or respawn may have applied (`rotationForcedThisTick`: a fresh player can skip
   a flying packet) or while the camera may be on another entity. Attacks are KillAuraA's. C0D, C16, chat, C0C and
   abilities are not judged (sent from places that are not tick-bound, or no event in our model).

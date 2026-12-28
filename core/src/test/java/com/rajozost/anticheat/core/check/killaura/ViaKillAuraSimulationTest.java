@@ -68,8 +68,8 @@ class ViaKillAuraSimulationTest {
      * reacts to the crosshair, and fails it as often as a 1.8 client (20 seeds: 3 of 460 runs for 1.8, 1.12.2 and
      * 1.21.1 each); {@link ViaTriggerTest} judges it.
      */
-    private static final CheckType[] JUDGED = {CheckType.KILLAURA_A, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B,
-            CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
+    private static final CheckType[] JUDGED = {CheckType.KILLAURA_A, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_C,
+            CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
             CheckType.AUTOCLICKER_I, CheckType.AUTOCLICKER_J};
 
     @Test
@@ -178,7 +178,7 @@ class ViaKillAuraSimulationTest {
 
     /**
      * Clickers on a steady connection (40 ms): a 1.9+ client is caught like a 1.8 one where its ticks are known, by
-     * the same checks (every tick D/E/I, bounded H, tight B/E, fixed G). A fixed 10 clicks/s needs AutoClickerG's 170
+     * the same checks (every tick D/E/I, bounded H, tight E, fixed G), in five minutes. A fixed 10 clicks/s needs AutoClickerG's 170
      * intervals in a row whole, which skipped ticks break up (1.12.2 sends no flying packet in a tick without a move
      * of 0.03 or a turn). With 80 ms of jitter a 1.9+ client's intervals are mostly of unknown length and not judged
      * (printed only): no false flag, but no detection either.
@@ -194,6 +194,7 @@ class ViaKillAuraSimulationTest {
                     int caughtSeeds = 0;
                     for (long seed = 1; seed <= SEEDS; seed++) {
                         Profile p = new Profile().named(CLICKER_NAMES[c]);
+                        p.durationMs = 300_000.0D;
                         p.clickMinMs = CLICKERS[c][0];
                         p.clickMaxMs = CLICKERS[c][1];
                         if (net.startsWith("250")) {

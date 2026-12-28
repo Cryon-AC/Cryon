@@ -76,6 +76,8 @@ final class ModernEncoder implements InvocationHandler {
     private int sequence;
     private float[] point;
     private boolean diggingPending;
+    /** When a status-only packet that changed nothing came: the bridge makes it of the tick end right behind; -1 = none. */
+    private long idleAt = -1L;
     private int digAction;
     /** A teleport's answer whose position is the next event ({@link Protocols#confirmsWithPosition}). */
     private boolean confirmPending;
@@ -149,6 +151,12 @@ final class ModernEncoder implements InvocationHandler {
             // No block looked up: still a START or FINISH on the wire.
             dig(t, digAction, 0, 0, 0);
         }
+        if (idleAt >= 0L && !(name.equals("clientTickDone") && idleAt == t)) {
+            // Another time than the tick end's: the client's own (the contact with a wall changed).
+            boolean ground = wire.session.context().self().onGround();
+            position(PacketType.Play.Client.PLAYER_FLYING, idleAt, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, ground);
+        }
+        idleAt = -1L;
         if (wire.serverProtocol >= Protocols.V26_1 && name.equals("clientInteractEntity")) {
             if (!(boolean) a[2]) {
                 return null; // one packet a click there, with the point
@@ -161,7 +169,7 @@ final class ModernEncoder implements InvocationHandler {
         }
         packets++;
         encode(name, t, a);
-        if (between != null && !diggingPending && !confirmPending && !WAITS_FOR_THE_NEXT.contains(name)) {
+        if (between != null && !diggingPending && !confirmPending && idleAt < 0L && !WAITS_FOR_THE_NEXT.contains(name)) {
             between.accept(t);
         }
         return null;
@@ -287,6 +295,9 @@ final class ModernEncoder implements InvocationHandler {
                 break;
             case "clientStatus":
                 in(PacketType.Play.Client.CLIENT_STATUS, t, b -> varInt(b, (int) a[1] == 0 ? 0 : 1));
+                break;
+            case "clientTickDone":
+                in(PacketType.Play.Client.CLIENT_TICK_END, t, b -> { });
                 break;
             default:
                 server(name, t, a);
@@ -612,16 +623,12 @@ final class ModernEncoder implements InvocationHandler {
             });
             return;
         }
-        boolean idle = tickEnds && !pos && !look && ground == wire.session.context().self().onGround();
-        if (!idle || r.nextInt(4) == 0) {
+        if (tickEnds && !pos && !look && ground == wire.session.context().self().onGround()) {
+            idleAt = t;
+        } else {
             position(pos ? look ? PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION
                     : PacketType.Play.Client.PLAYER_POSITION : look ? PacketType.Play.Client.PLAYER_ROTATION
                     : PacketType.Play.Client.PLAYER_FLYING, t, pos, x, y, z, look, yaw, pitch, ground);
-            idle = false;
-        }
-        if (tickEnds && (idle || wire.session.tickMoved())) {
-            in(PacketType.Play.Client.CLIENT_TICK_END, t, b -> {
-            });
         }
     }
 

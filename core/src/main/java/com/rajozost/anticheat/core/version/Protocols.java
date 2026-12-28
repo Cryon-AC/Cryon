@@ -462,6 +462,17 @@ public final class Protocols {
     }
 
     /**
+     * The id of the serverbound {@code CLIENT_TICK_END} packet (no payload) in the client's own protocol, or -1 where
+     * {@link #playerInputPacketId} has none either.
+     */
+    public static int tickEndPacketId(int protocol) {
+        if (playerInputPacketId(protocol) < 0) {
+            return -1;
+        }
+        return protocol <= V1_21_5 ? 0x0B : protocol <= V1_21_11 ? 0x0C : 0x0D;
+    }
+
+    /**
      * 1.9+: a tick without movement or rotation sends no packet, so a flying packet does not end every tick. Not when
      * the translator turns the tick end into a flying packet for such a tick ({@code tickEnd}: ViaVersion 5.13+ on
      * this server for a 1.21.2+ client, {@code PlayerContext.clientTickEnd}).

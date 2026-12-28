@@ -99,17 +99,11 @@ final class ModernInboundBridge implements PacketListener {
                 || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
             flying(event, session, sink, now);
         } else if (type == PacketType.Play.Client.CLIENT_TICK_END) {
-            // Minecraft.tick, 1.21.2+: the end of every tick in a world. A tick that sent no movement (idle, dead,
-            // loading, looking through another entity) becomes the flying packet a 1.8 client would have sent.
-            // For an older client ViaBackwards makes them up, on a timer of its own (PlayerPacketsTickTask).
-            if (!Protocols.sendsTickEnd(session.protocol())) {
-                return;
+            // Minecraft.tick, 1.21.2+: the end of every tick in a world. For an older client ViaBackwards makes them up,
+            // on a timer of its own (PlayerPacketsTickTask).
+            if (Protocols.sendsTickEnd(session.protocol())) {
+                session.clientTicks.clientTickDone(now);
             }
-            if (!session.tickMoved()) {
-                joined(session, now);
-                sink.clientFlying(now, false, 0, 0, 0, false, 0F, 0F, session.context().self().onGround());
-            }
-            session.tickMoved(false);
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
@@ -227,13 +221,8 @@ final class ModernInboundBridge implements PacketListener {
         if (!answer) {
             session.held.ticked();
         }
-        long answers = session.context().packetAnswers();
         sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                 hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
-        if (session.context().packetAnswers() == answers) {
-            // Not an answer to a teleport or a rotation, which the client sends from its packet handler: this tick's movement.
-            session.tickMoved(true);
-        }
     }
 
     /** A teleport's answer in one packet ({@link Protocols#confirmsWithPosition}): the two of before. */
@@ -253,9 +242,7 @@ final class ModernInboundBridge implements PacketListener {
 
     /** Before the client's first tick is judged: who it is, as in InboundBridge (the login's own task can run later). */
     private static void joined(Session session, long now) {
-        if (session.context().selfEntityId() == -1 && session.entityId != -1) {
-            session.sink().serverJoinGame(now, session.entityId);
-        }
+        session.joinFirst(now);
         session.packets.markInWorld();
         session.packets.markFlying(now);
     }

@@ -8,16 +8,25 @@ import com.rajozost.anticheat.core.util.RecentTimes;
 /** AutoClickerI: runs of single clicks in consecutive ticks, a clicker held down for moments. O(1), no allocation. */
 final class HeldRule {
 
-    /** Ticks within which a second counted run fails, and ticks of one run that count once more. */
+    /**
+     * Counted runs before one that fails when the gaps are a program's ({@link GapSpread}: the last {@link #ONLY_ONES}
+     * all a tick, or drawn one by one over the last {@link #DRAWN}), and otherwise: two fingers in even turns at 18
+     * clicks a second have some too. The ticks they lie within, and ticks of one run that count once more.
+     */
+    private static final int EARLIER_RUNS = 1;
+    private static final int EARLIER_RUNS_OF_A_BEAT = 4;
+    private static final int ONLY_ONES = 20;
+    private static final int DRAWN = 150;
     private static final int WINDOW_TICKS = 400;
     private static final int REPEAT_TICKS = 20;
-    /** Buffer weight of a failure; a second run within the window is the evidence, so it confirms. */
+    /** Buffer weight of a failure; the runs before it are the evidence, so it confirms. */
     static final double FAIL_WEIGHT = 2.5D;
 
     private final SubCheck rule;
     private final TickTimes times;
+    private final GapSpread spread;
     /** Ticks at which runs were counted. */
-    private final RecentTimes counted = new RecentTimes(4);
+    private final RecentTimes counted = new RecentTimes(EARLIER_RUNS_OF_A_BEAT);
     private int run;
     /** The run's length to count it at next, if that is more than the margin asks for. */
     private int due;
@@ -26,7 +35,8 @@ final class HeldRule {
     /** The longest run so far (intervals). */
     int longest;
 
-    HeldRule(SubCheck rule, TickTimes times) {
+    HeldRule(SubCheck rule, TickTimes times, GapSpread spread) {
+        this.spread = spread;
         this.rule = rule;
         this.times = times;
     }
@@ -46,11 +56,12 @@ final class HeldRule {
         due = run + REPEAT_TICKS;
         int others = counted.within(tick, WINDOW_TICKS);
         counted.add(tick);
-        if (others == 0) {
+        boolean program = spread.onlyOnes(ONLY_ONES) || spread.slowInPairs(DRAWN);
+        if (others < (program ? EARLIER_RUNS : EARLIER_RUNS_OF_A_BEAT)) {
             rule.pass();
         } else {
             rule.failWeighted(player, FAIL_WEIGHT, run - s.margin, String.format(
-                    "%d clicks in %d ticks in a row, %d such run(s) before within %d s", run + 1, run + 1, others,
+                    "%d clicks in %d ticks in a row, %d such runs before within %d s", run + 1, run + 1, others,
                     WINDOW_TICKS / 20));
         }
     }

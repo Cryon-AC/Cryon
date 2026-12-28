@@ -171,6 +171,8 @@ final class ConfigMigrations {
             {CheckType.PINGSPOOF_D, "margin", 100.0D},
             // Built anew 2026-12-27: on, but it does nothing until staff chooses a player (last-hit.players).
             {CheckType.KILLAURA_L, "enabled", false},
+            // 2026-12-28: two fingers in even turns at 18 clicks a second are as even as the old limit allowed.
+            {CheckType.AUTOCLICKER_D, "margin", 0.83D},
     };
 
     private ConfigMigrations() {

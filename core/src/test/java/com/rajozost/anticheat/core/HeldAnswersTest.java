@@ -153,7 +153,7 @@ class HeldAnswersTest {
         }
         attack(t, 7);
         assertEquals(AttackResult.Status.OK, statuses.get(0));
-        assertEquals(HitValidator.REACH, (int) verdicts.get(0), "5 blocks in survival");
+        assertEquals(HitValidator.BACKTRACK, (int) verdicts.get(0), "5 blocks in survival");
     }
 
     @Test

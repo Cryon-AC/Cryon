@@ -185,6 +185,7 @@ class TraceRoundTripTest {
             writer.clientInput(6L, 0x100);
             writer.clientInput(7L, 0x7F);
             writer.clientInput(8L, 0x1FF);
+            writer.clientTickDone(8L);
             writer.serverSpawnObject(9L, 77, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 16, 2080, -48, -800, 0, 12);
             writer.serverSpawnHanging(10L, 78, 4, 3, -30_000_000, 255, 30_000_000, 3);
             writer.serverSpawnHanging(11L, 79, -1, -1, 1, 0, -2, 0);
@@ -207,6 +208,11 @@ class TraceRoundTripTest {
             public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch,
                                           boolean onGround) {
                 seen.add(nanos + " " + x + " " + y + " " + z + " " + yaw + " " + pitch + " " + onGround);
+            }
+
+            @Override
+            public void clientTickDone(long nanos) {
+                seen.add(nanos + " tick done");
             }
 
             @Override
@@ -241,7 +247,7 @@ class TraceRoundTripTest {
             }
         });
         assertEquals(java.util.Arrays.asList("1 42 2", "2 42 170", "3 tick end", "4 1.5 64.0 -2.25 90.5 -12.0 true",
-                "5 via 23130", "6 input 256", "7 input 127", "8 input 511",
+                "5 via 23130", "6 input 256", "7 input 127", "8 input 511", "8 tick done",
                 "9 object 77 51 16 2080 -48 -800 0 12", "10 hanging 78 4 3 -30000000 255 30000000 3",
                 "11 hanging 79 -1 -1 1 0 -2 0", "12 socket 11 2 -9223372036854775808 9223372036854775807 -1 -1",
                 "13 socket 12 1 -5 7 31000 1448"), seen);

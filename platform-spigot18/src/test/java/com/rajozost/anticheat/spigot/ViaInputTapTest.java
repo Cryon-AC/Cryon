@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.version.Protocols;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler;
@@ -9,6 +10,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.logging.Logger;
 
@@ -29,6 +31,27 @@ class ViaInputTapTest {
         @Override
         public void channelRead(ChannelHandlerContext ctx, Object msg) {
             frames.add(msg);
+        }
+    }
+
+    private static final class Reads implements ViaInputTap.Reader {
+        final List<Integer> keys = new ArrayList<>();
+        /** The frames ViaVersion had when each tick end was told. */
+        final List<Integer> tickEnds = new ArrayList<>();
+        final Recorder via;
+
+        Reads(Recorder via) {
+            this.via = via;
+        }
+
+        @Override
+        public void clientInput(long nanos, int flags) {
+            keys.add(flags);
+        }
+
+        @Override
+        public void clientTickDone(long nanos) {
+            tickEnds.add(via.frames.size());
         }
     }
 
@@ -58,10 +81,10 @@ class ViaInputTapTest {
         Recorder via = new Recorder();
         EmbeddedChannel ch = new EmbeddedChannel(new ChannelHandler[]{new ChannelInboundHandlerAdapter()});
         ch.pipeline().addFirst(ViaInputTap.VIA_DECODER, via);
-        List<Integer> keys = new ArrayList<>();
-        ViaInputTap tap = ViaInputTap.add(ch, 0x2A, (nanos, flags) -> keys.add(flags), LOG, "t");
+        Reads reads = new Reads(via);
+        ViaInputTap tap = ViaInputTap.add(ch, Protocols.V1_21_6, reads, LOG, "t");
         assertNotNull(tap);
-        assertNull(ViaInputTap.add(ch, 0x2A, (nanos, flags) -> keys.add(flags), LOG, "t"), "one tap per pipeline");
+        assertNull(ViaInputTap.add(ch, Protocols.V1_21_6, reads, LOG, "t"), "one tap per pipeline");
         List<String> names = ch.pipeline().names();
         assertEquals(names.indexOf(ViaInputTap.VIA_DECODER) - 1, names.indexOf(ViaInputTap.NAME));
 
@@ -71,7 +94,7 @@ class ViaInputTapTest {
         Object notABuffer = "message";
         ch.writeInbound(move, input, other, notABuffer);
 
-        assertEquals(java.util.Arrays.asList(0x41), keys);
+        assertEquals(Arrays.asList(0x41), reads.keys);
         assertEquals(4, via.frames.size());
         assertSame(move, via.frames.get(0));
         assertSame(input, via.frames.get(1));
@@ -80,19 +103,25 @@ class ViaInputTapTest {
         assertEquals(0, input.readerIndex());
         assertEquals(1, input.refCnt());
 
+        // The end of a tick is told once ViaVersion has its frame: what it makes of that comes first.
+        ch.writeInbound(frame(0x0C), frame(0x0B), frame(0x0C, 0x00), frame(0x0C));
+        assertEquals(Arrays.asList(5, 8), reads.tickEnds);
+        assertEquals(1, reads.keys.size());
+
         // The plugin disables: the tap stops reading and leaves the pipeline.
         ViaInputTap.remove(ch, tap);
         assertEquals(-1, ch.pipeline().names().indexOf(ViaInputTap.NAME));
-        ch.writeInbound(frame(0x2A, 0x01));
-        assertEquals(1, keys.size());
-        assertEquals(5, via.frames.size());
+        ch.writeInbound(frame(0x2A, 0x01), frame(0x0C));
+        assertEquals(1, reads.keys.size());
+        assertEquals(2, reads.tickEnds.size());
+        assertEquals(10, via.frames.size());
         ch.finish();
     }
 
     @Test
     void noViaVersionDecoderNoTap() {
         EmbeddedChannel ch = new EmbeddedChannel(new ChannelHandler[]{new ChannelInboundHandlerAdapter()});
-        assertNull(ViaInputTap.add(ch, 0x2A, (nanos, flags) -> { }, LOG, "t"));
+        assertNull(ViaInputTap.add(ch, Protocols.V1_21_6, new Reads(new Recorder()), LOG, "t"));
         ch.finish();
     }
 
@@ -103,13 +132,23 @@ class ViaInputTapTest {
         ch.pipeline().addFirst(ViaInputTap.VIA_DECODER, via);
         Logger quiet = Logger.getLogger("test.quiet");
         quiet.setUseParentHandlers(false);
-        ViaInputTap.add(ch, 0x28, (nanos, flags) -> {
-            throw new IllegalStateException("boom");
+        ViaInputTap.add(ch, Protocols.V1_21_2, new ViaInputTap.Reader() {
+            @Override
+            public void clientInput(long nanos, int flags) {
+                throw new IllegalStateException("boom");
+            }
+
+            @Override
+            public void clientTickDone(long nanos) {
+                throw new IllegalStateException("boom");
+            }
         }, quiet, "t");
         ByteBuf input = frame(0x28, 0x01);
-        ch.writeInbound(input);
-        assertEquals(1, via.frames.size());
+        ByteBuf tickEnd = frame(0x0B);
+        ch.writeInbound(input, tickEnd);
+        assertEquals(2, via.frames.size());
         assertSame(input, via.frames.get(0));
+        assertSame(tickEnd, via.frames.get(1));
         ch.finish();
     }
 }
