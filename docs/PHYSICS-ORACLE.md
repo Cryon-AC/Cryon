@@ -162,6 +162,8 @@ tracker's packets 0-6 ticks late, and Mojang's own zombie on the client. The cli
 to 2.47 blocks outside the server's path (1 tick in 10 more than 0.18). `OwnMotion` holds all but 32 of 476,000 ticks.
 Those are mobs within a rounding of an edge, which fall off it or step up it on the client only. The radius it gives is
 0.05 (median), 0.68 (90%), 1.36 (99%).
+The same for slimes of size 1-8 with the server's smaller box, some given another size on the way: all but 28 of 476,000
+ticks, radius 0.38 (median), 0.95 (90%), 1.72 (99%).
 
 ## Pistons
 

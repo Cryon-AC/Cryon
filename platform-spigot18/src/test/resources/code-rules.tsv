@@ -1,6 +1,5 @@
 # What broke the code rules when CodeRulesTest was written. May only shrink (-Dcoderules.update=true).
 # rule	what	most lines it may have (0: an import)
-file	core.EntityUpdates	525
 file	core.HeldItem	550
 file	core.TeleportQueue	700
 file	core.blocks.PlayerBlocks	550

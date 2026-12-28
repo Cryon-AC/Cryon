@@ -61,6 +61,16 @@ final class StepRanges {
         }
     }
 
+    /** The mob may have moved by {@code low} (at most 0) to {@code high} (at least 0) more on x and z. */
+    void shift(double low, double high) {
+        for (int i = 0; i < ranges.length; i += 2) {
+            if (i % RANGE != 2) {
+                ranges[i] += low;
+                ranges[i + 1] += high;
+            }
+        }
+    }
+
     /**
      * A tick: one step towards the update, then the {@code motion}, down to at most {@code floor} below the path. With
      * {@code optional} the tick may not have run.
