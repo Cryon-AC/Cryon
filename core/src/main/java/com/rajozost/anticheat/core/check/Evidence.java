@@ -21,8 +21,20 @@ public final class Evidence {
     private double reported;
 
     public Evidence(int kinds) {
+        this(kinds, Math.log(kinds));
+    }
+
+    private Evidence(int kinds, double choice) {
         this.kinds = new double[kinds];
-        choice = Math.log(kinds);
+        this.choice = choice;
+    }
+
+    /**
+     * For events that each speak to one kind only (hits, by hotbar slot): every kind sees its own share of them, so all
+     * of them together report a hand no more often than one that sees all, and none has to come later.
+     */
+    public static Evidence split(int kinds) {
+        return new Evidence(kinds, 0D);
     }
 
     /** Adds {@code value} to {@code kind}; false when nothing is left that speaks for it. */
