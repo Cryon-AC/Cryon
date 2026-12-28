@@ -86,11 +86,12 @@ final class SlowTicks {
 
     void start(int protocol, long nanos, long clock) {
         lastClock = clock;
+        seenClock = clock;
         lowestLag = nanos - clock;
         balance = floor();
         stretchStart = balance;
         beforeFrame = Long.MAX_VALUE;
-        busy.start(protocol, nanos);
+        busy.start(protocol);
         dip.afterGap(protocol, nanos);
     }
 
@@ -110,6 +111,12 @@ final class SlowTicks {
      * can be because it waits for the next frame. {@code proven}: the tick came right after the previous packet's.
      */
     void onTick(PlayerContext player, long nanos, long gap, long frozen, long clock, long room, boolean proven) {
+        boolean turns = busy.turns(player.self());
+        boolean legacy = Protocols.legacy(player.protocol());
+        if (legacy && !turns) {
+            // 1.7 answers in every tick: only its view shows its frames, and the ticks of one were due when it began.
+            clock = seenClock;
+        }
         // How much of the last tick's own lateness this one no longer has: time the client spent too.
         long returned = Math.min(late, Math.max(0L, waiting - Math.max(0L, nanos - clock - lowestLag)));
         if (Math.min(gap + returned, frozen) > FreezeDip.GAP_NANOS) {
@@ -123,13 +130,7 @@ final class SlowTicks {
         seenClock = clock;
         long answered = seenAnswer;
         seenAnswer = player.latency().ackedSequence();
-        boolean turns = busy.sees(player.self());
-        // 1.7 answers in every tick: only its view shows its frames.
-        if (Protocols.legacy(player.protocol()) ? turns : seenAnswer != answered) {
-            balance = busy.begins(nanos, gap, balance, turns, player.skipsTicks());
-        } else {
-            busy.goesOn(gap, turns);
-        }
+        onFrame(player, nanos, gap, turns, legacy ? turns : seenAnswer != answered || busy.followsBurst(nanos));
         long before = balance;
         boolean endless = busy.afterEndless();
         if (endless) {
@@ -163,8 +164,17 @@ final class SlowTicks {
         balance = Math.max(floor(), balance + credit + waited - waiting - length.longest - length.scaled(LEAK_NANOS));
         // Behind a queue the loss shows first when its answers come, and the allowance may have ended by then.
         balance -= dip.absorbs(nanos, gap, waiting > length.scaled(CREDIT_NANOS) ? balance + waiting : balance);
-        balance = endless ? Math.min(balance, before) : balance;
+        balance = Math.min(balance, endless ? before : busy.atMost());
         judge(player, nanos);
+    }
+
+    /** The tick is the first of a frame ({@code begins}), or one more of the last one. */
+    private void onFrame(PlayerContext player, long nanos, long gap, boolean turns, boolean begins) {
+        if (begins) {
+            balance = busy.begins(nanos, gap, balance, player.skipsTicks());
+        } else {
+            busy.goesOn(nanos, gap, turns);
+        }
     }
 
     /**
@@ -240,7 +250,7 @@ final class SlowTicks {
             return;
         }
         long margin = margin(player, s.margin, nanos);
-        behind = busy.judged(behind, margin);
+        behind = busy.judged(behind);
         if (behind <= margin) {
             rule.pass(s);
             return;
