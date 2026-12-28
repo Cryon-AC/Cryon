@@ -298,7 +298,7 @@ final class ReplayService {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     if (p.hasPermission(Alerts.ALERT_PERMISSION)) {
-                        WatchText.saved(p, line, number);
+                        PlaybackText.saved(p, line, number);
                     }
                 }
             });

@@ -47,7 +47,7 @@ final class StaffTabs {
             }
             return StaffCommands.matching(args[2], queued);
         }
-        if (((entry == StaffCommands.Entry.VIEW || entry == StaffCommands.Entry.WATCH) && args.length == 2)
+        if (((entry == StaffCommands.Entry.VIEW || entry == StaffCommands.Entry.PLAY) && args.length == 2)
                 || (entry == StaffCommands.Entry.REPLAYS && args.length == 3
                 && (args[1].equalsIgnoreCase("keep") || args[1].equalsIgnoreCase("gem")))) {
             String prefix = args[args.length - 1];
@@ -55,8 +55,8 @@ final class StaffTabs {
             if (entry == StaffCommands.Entry.VIEW && "trace".startsWith(prefix.toLowerCase(Locale.ROOT))) {
                 numbers.add("trace");
             }
-            if (entry == StaffCommands.Entry.WATCH) {
-                numbers.addAll(StaffCommands.matching(prefix, WatchCommand.CONTROLS));
+            if (entry == StaffCommands.Entry.PLAY) {
+                numbers.addAll(StaffCommands.matching(prefix, PlaybackCommand.CONTROLS));
             }
             for (File f : replays.list(null)) {
                 if (numbers.size() >= 20) {

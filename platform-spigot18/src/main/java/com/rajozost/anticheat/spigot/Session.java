@@ -555,14 +555,14 @@ public final class Session {
     }
 
     /** The replay this staff member watches, or null; the main thread sets it. */
-    private volatile WatchStage watchStage;
+    private volatile PlaybackStage playbackStage;
 
-    WatchStage watchStage() {
-        return watchStage;
+    PlaybackStage playbackStage() {
+        return playbackStage;
     }
 
-    void setWatchStage(WatchStage stage) {
-        watchStage = stage;
+    void setPlaybackStage(PlaybackStage stage) {
+        playbackStage = stage;
     }
 
     private volatile CombatChecks modernCombat;

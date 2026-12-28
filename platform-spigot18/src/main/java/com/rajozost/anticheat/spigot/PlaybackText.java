@@ -15,8 +15,8 @@ import org.bukkit.entity.Player;
 
 import java.util.Locale;
 
-/** What {@code /cryon watch} writes: the line above the hotbar, the flags as they fire and the buttons. */
-final class WatchText {
+/** What {@code /cryon play} writes: the line above the hotbar, the flags as they fire and the buttons. */
+final class PlaybackText {
 
     private static final String[][] BUTTONS = {
             {"Pause", "pause", "Stop the time, or let it run again"},
@@ -26,7 +26,7 @@ final class WatchText {
             {"Leave", "stop", "Back to where you were"},
     };
 
-    private WatchText() {
+    private PlaybackText() {
     }
 
     /** {@code -3.2 s | 11 clicks/s | ping 43 ms | Hit 2.87 blocks}. */
@@ -87,13 +87,13 @@ final class WatchText {
             return;
         }
         user.sendMessage(Component.empty().append(AdventureSerializer.fromLegacyFormat(line + " "))
-                .append(button("Watch", "See the fight again. Only you see it.", "/cryon watch " + number)));
+                .append(button("Play", "See the fight again. Only you see it.", "/cryon play " + number)));
     }
 
     static void buttons(User user, String title) {
         Component line = AdventureSerializer.fromLegacyFormat(ChatTheme.PREFIX + title + " ");
         for (String[] b : BUTTONS) {
-            line = Component.empty().append(line).append(button(b[0], b[2], "/cryon watch " + b[1]))
+            line = Component.empty().append(line).append(button(b[0], b[2], "/cryon play " + b[1]))
                     .append(Component.text(" "));
         }
         user.sendMessage(line);

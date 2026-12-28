@@ -45,7 +45,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private TraceCommand traces;
     private CheckMenu menu;
     private ReplayService replays;
-    private WatchService watching;
+    private PlaybackService watching;
     private RecordingService recordings;
     private TcpQueueProbe tcpProbe;
     private StatusPingProbe statusProbe;
@@ -251,7 +251,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getDataFolder().mkdirs();
         margins = new MarginService(this, sessions, checks, new File(getDataFolder(), "margins.properties"));
         margins.start();
-        watching = new WatchService(this, sessions, replays);
+        watching = new PlaybackService(this, sessions, replays);
         watching.start(mainTick);
         diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, watching, recordings,
                 margins);

@@ -16,8 +16,8 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** {@code /cryon watch} without a server: its words, its angles and where the staff member stands. */
-class WatchTest {
+/** {@code /cryon play} without a server: its words, its angles and where the staff member stands. */
+class PlaybackTest {
 
     private static final long TICK = 50_000_000L;
 
@@ -48,24 +48,24 @@ class WatchTest {
     void theLineAboveTheHotbar() throws Exception {
         FightClip clip = clip();
         Playhead at = new Playhead(clip.frames);
-        assertTrue(ChatColor.stripColor(WatchText.bar(clip, at, -1)).startsWith("-1.0 s | 1 clicks/s"));
+        assertTrue(ChatColor.stripColor(PlaybackText.bar(clip, at, -1)).startsWith("-1.0 s | 1 clicks/s"));
         for (int i = 0; i < 30; i++) {
             at.advance();
         }
         at.togglePause();
-        String bar = ChatColor.stripColor(WatchText.bar(clip, at, -1));
+        String bar = ChatColor.stripColor(PlaybackText.bar(clip, at, -1));
         assertTrue(bar.startsWith("+0.5 s | 5 clicks/s"), bar);
         assertTrue(bar.endsWith("| Paused"), bar);
-        assertEquals(ChatColor.GREEN + "Hit from 2.87 blocks", WatchText.hit(2.87F));
-        assertEquals(ChatColor.RED + "Hit from 3.21 blocks", WatchText.hit(3.21F));
-        assertTrue(WatchText.hit(-2.5F).contains("Hit 2.50 blocks away without aiming"));
+        assertEquals(ChatColor.GREEN + "Hit from 2.87 blocks", PlaybackText.hit(2.87F));
+        assertEquals(ChatColor.RED + "Hit from 3.21 blocks", PlaybackText.hit(3.21F));
+        assertTrue(PlaybackText.hit(-2.5F).contains("Hit 2.50 blocks away without aiming"));
         assertEquals("[Cryon] alfa flagged Reach (A): ray 3.300 > 3.0",
-                ChatColor.stripColor(WatchText.flag(clip, clip.flags.get(0))));
+                ChatColor.stripColor(PlaybackText.flag(clip, clip.flags.get(0))));
     }
 
     @Test
     void theStaffStandsBesideTheFightAndLooksAtIt() throws Exception {
-        Location at = WatchService.view(clip(), null);
+        Location at = PlaybackService.view(clip(), null);
         assertEquals(6.0D, Math.abs(at.getX()), 1.0e-6D, "beside the line between them");
         assertEquals(2.0D, at.getZ(), 1.0e-6D, "halfway");
         // A step along the look comes closer to the middle of the fight.
@@ -78,9 +78,9 @@ class WatchTest {
 
     @Test
     void angles() {
-        assertEquals(20.0F, WatchFigure.turn(170.0F, -170.0F));
-        assertEquals(-20.0F, WatchFigure.turn(-170.0F, 170.0F));
-        assertEquals(10.0F, WatchFigure.turn(725.0F, 15.0F));
+        assertEquals(20.0F, PlaybackFigure.turn(170.0F, -170.0F));
+        assertEquals(-20.0F, PlaybackFigure.turn(-170.0F, 170.0F));
+        assertEquals(10.0F, PlaybackFigure.turn(725.0F, 15.0F));
         // What a wrapper read from the packet's byte goes back to the same byte.
         for (int b = -128; b < 128; b++) {
             assertEquals(b, NearLooks.angle(b * 360.0F / 256.0F));

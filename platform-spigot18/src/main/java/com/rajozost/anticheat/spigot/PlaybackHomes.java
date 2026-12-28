@@ -22,7 +22,7 @@ import java.util.function.Consumer;
  * Where the staff who watch a replay were before, and how. Also in a file, so one who loses the connection, or whose
  * server stops, is put back at the next join instead of staying a spectator in the middle of nowhere. Main thread.
  */
-final class WatchHomes {
+final class PlaybackHomes {
 
     private static final class Home {
         final String world;
@@ -66,7 +66,7 @@ final class WatchHomes {
     private final Consumer<String> warn;
     private final Map<UUID, Home> homes = new HashMap<>();
 
-    WatchHomes(File file, Background io, Consumer<String> warn) {
+    PlaybackHomes(File file, Background io, Consumer<String> warn) {
         this.file = file;
         this.io = io;
         this.warn = warn;

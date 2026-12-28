@@ -30,7 +30,7 @@ and `cryon.report` (default: operators), and `cryon.lasthit` for the guards of t
 | `/cryon profile <player>` | Long-term combat profile. |
 | `/cryon alts <player>` | Informational account similarity, not a ban verdict. Alias: `alt`. |
 | `/cryon replays [player]` or `/cryon replays keep <nr>` | List or retain a replay. Alias: `replay`. |
-| `/cryon watch <nr> [seconds]`, then `pause\|slow\|again\|eyes\|stop` | [See the fight again](WATCH.md) in the world; only you see it. |
+| `/cryon play <nr> [seconds]`, then `pause\|slow\|again\|eyes\|stop` | [See the fight again](PLAYBACK.md) in the world; only you see it. |
 | `/cryon view <nr>` or `/cryon view trace <nr>` | Generate a staff replay/trace viewer page. |
 | `/cryon test [on\|off\|list [player]\|zip\|clear]` | Manage test capture. `clear` deletes test replay files. |
 | `/cryon record [on\|off]` | [Record every player](RECORDING.md) all the time, under pseudonyms; without an argument the state and the space used. |

@@ -14,10 +14,10 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * A fight played on one client ({@code /cryon watch}): figures no other client is told of and the server has no entity
+ * A fight played on one client ({@code /cryon play}): figures no other client is told of and the server has no entity
  * for. Made on the main thread; everything else runs on the connection's network thread ({@link #run}).
  */
-final class WatchStage {
+final class PlaybackStage {
 
     /** The client gets the place first, then the figures. */
     private static final int WAIT_TICKS = 20;
@@ -31,7 +31,7 @@ final class WatchStage {
     private final User user;
     private final int selfId;
     private final FightClip clip;
-    private final List<WatchFigure> figures;
+    private final List<PlaybackFigure> figures;
     private final Playhead playhead;
     /** One tick is waiting on the network thread: a slow connection skips ticks instead of piling them up. */
     private final AtomicBoolean ticking = new AtomicBoolean();
@@ -42,7 +42,7 @@ final class WatchStage {
     private int lastHit = -1;
     private boolean ended;
 
-    WatchStage(Session session, int selfId, FightClip clip, List<WatchFigure> figures) {
+    PlaybackStage(Session session, int selfId, FightClip clip, List<PlaybackFigure> figures) {
         this.session = session;
         this.user = session.user();
         this.selfId = selfId;
@@ -79,13 +79,13 @@ final class WatchStage {
             return;
         }
         if (ticks == WAIT_TICKS) {
-            for (WatchFigure f : figures) {
+            for (PlaybackFigure f : figures) {
                 f.identity.writeJoin(user);
             }
-            WatchText.buttons(user, "Watching " + clip.player);
+            PlaybackText.buttons(user, "Watching " + clip.player);
         }
         int reached = playhead.advance();
-        for (WatchFigure f : figures) {
+        for (PlaybackFigure f : figures) {
             f.stand(user, playhead.frame(), playhead.between());
         }
         if (reached >= 0) {
@@ -95,12 +95,12 @@ final class WatchStage {
             look(-1);
         }
         if (ticks % BAR_EVERY_TICKS == 0) {
-            WatchText.bar(user, clip, playhead, lastHit);
+            PlaybackText.bar(user, clip, playhead, lastHit);
         }
     }
 
     private void reach(int frame) {
-        for (WatchFigure f : figures) {
+        for (PlaybackFigure f : figures) {
             f.act(user, frame);
         }
         if (!Float.isNaN(clip.hit(frame))) {
@@ -115,11 +115,11 @@ final class WatchStage {
             Integer before = told.get(flag.check);
             if (before == null || frame - before >= FLAG_QUIET_FRAMES || frame == clip.focus) {
                 told.put(flag.check, frame);
-                WatchText.flag(user, clip, flag);
+                PlaybackText.flag(user, clip, flag);
             }
         }
         if (playhead.atEnd()) {
-            WatchText.buttons(user, "The replay is over");
+            PlaybackText.buttons(user, "The replay is over");
         }
     }
 
@@ -170,7 +170,7 @@ final class WatchStage {
 
     /** Network thread: a click on an entity; true if it was a figure, which the server does not know. */
     static boolean takes(Session session, WrapperPlayClientInteractEntity click, PacketReceiveEvent event) {
-        WatchStage stage = session.watchStage();
+        PlaybackStage stage = session.playbackStage();
         return stage != null && stage.takes(click, event);
     }
 
@@ -193,7 +193,7 @@ final class WatchStage {
     void end() {
         run(() -> {
             look(-1);
-            for (WatchFigure f : figures) {
+            for (PlaybackFigure f : figures) {
                 f.hide(user);
                 if (ticks >= WAIT_TICKS) {
                     f.identity.writeLeave(user);

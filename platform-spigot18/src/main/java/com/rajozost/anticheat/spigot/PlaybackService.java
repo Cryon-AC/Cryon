@@ -35,11 +35,11 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * {@code /cryon watch}: a saved replay played again in the world for the one staff member who asked ({@link WatchStage}).
+ * {@code /cryon play}: a saved replay played again in the world for the one staff member who asked ({@link PlaybackStage}).
  * The file is read on a thread of its own; per tick the main thread only hands each stage to its connection. The staff
  * member is a spectator meanwhile: nothing it meets there can push it, be hit by it or see it. Main thread.
  */
-final class WatchService implements Listener {
+final class PlaybackService implements Listener {
 
     private static final int AFTER_SECONDS = 5;
     private static final double VIEW_DISTANCE = 6.0D;
@@ -49,19 +49,19 @@ final class WatchService implements Listener {
     private final SessionRegistry sessions;
     private final ReplayService replays;
     private final Background io;
-    private final WatchHomes homes;
-    private final Map<UUID, WatchStage> stages = new HashMap<>();
+    private final PlaybackHomes homes;
+    private final Map<UUID, PlaybackStage> stages = new HashMap<>();
     /** Whose replay is being read. */
     private final Set<UUID> reading = new HashSet<>();
     /** Whom this class is moving right now: its own events are not the player leaving. */
     private UUID moving;
 
-    WatchService(Plugin plugin, SessionRegistry sessions, ReplayService replays) {
+    PlaybackService(Plugin plugin, SessionRegistry sessions, ReplayService replays) {
         this.plugin = plugin;
         this.sessions = sessions;
         this.replays = replays;
-        this.io = new Background(plugin, "Cryon-watch", "Watching replays");
-        this.homes = new WatchHomes(new File(plugin.getDataFolder(), "watching.properties"), io,
+        this.io = new Background(plugin, "Cryon-playback", "Watching replays");
+        this.homes = new PlaybackHomes(new File(plugin.getDataFolder(), "playback.properties"), io,
                 plugin.getLogger()::warning);
     }
 
@@ -82,14 +82,14 @@ final class WatchService implements Listener {
 
     private void tick() {
         if (!stages.isEmpty()) {
-            for (WatchStage stage : stages.values()) {
+            for (PlaybackStage stage : stages.values()) {
                 stage.tick();
             }
         }
     }
 
     /** What {@code player} watches now, or null. */
-    WatchStage stage(Player player) {
+    PlaybackStage stage(Player player) {
         return stages.get(player.getUniqueId());
     }
 
@@ -122,7 +122,7 @@ final class WatchService implements Listener {
                 if (now != null) {
                     String problem = read == null ? why : show(now, read);
                     if (problem != null) {
-                        WatchCommand.refuse(now, problem);
+                        PlaybackCommand.refuse(now, problem);
                     }
                 }
             });
@@ -142,7 +142,7 @@ final class WatchService implements Listener {
         if (world == null) {
             return "The fight was in the world " + clip.world + ", which is not loaded.";
         }
-        List<WatchFigure> figures = figures(player, clip);
+        List<PlaybackFigure> figures = figures(player, clip);
         if (figures == null) {
             return "This server's packets cannot be written.";
         }
@@ -152,9 +152,9 @@ final class WatchService implements Listener {
             leave(player, false);
             return "Another plugin did not let you become a spectator there.";
         }
-        WatchStage stage = new WatchStage(session, player.getEntityId(), clip, figures);
+        PlaybackStage stage = new PlaybackStage(session, player.getEntityId(), clip, figures);
         stages.put(player.getUniqueId(), stage);
-        session.setWatchStage(stage);
+        session.setPlaybackStage(stage);
         if (clip.world == null) {
             player.sendMessage(ChatTheme.PREFIX + "The world was not saved with this replay. If this is the wrong one, go"
                     + " to the right world and open it again.");
@@ -206,8 +206,8 @@ final class WatchService implements Listener {
     }
 
     /** The flagged player in red under its own name, the others in blue. */
-    private static List<WatchFigure> figures(Player viewer, FightClip clip) {
-        List<WatchFigure> out = new ArrayList<>();
+    private static List<PlaybackFigure> figures(Player viewer, FightClip clip) {
+        List<PlaybackFigure> out = new ArrayList<>();
         for (Figure f : clip.figures) {
             boolean flagged = out.isEmpty();
             Player online = flagged ? Bukkit.getPlayerExact(clip.player) : null;
@@ -217,7 +217,7 @@ final class WatchService implements Listener {
                 return null;
             }
             List<Equipment> gear = CopyLooks.dyed(flagged ? Color.RED : Color.BLUE);
-            out.add(new WatchFigure(identity, f, gear));
+            out.add(new PlaybackFigure(identity, f, gear));
         }
         return Collections.unmodifiableList(out);
     }
@@ -237,10 +237,10 @@ final class WatchService implements Listener {
 
     /** Takes the figures away. */
     private void close(UUID id) {
-        WatchStage stage = stages.remove(id);
+        PlaybackStage stage = stages.remove(id);
         if (stage != null) {
             stage.end();
-            stage.session.setWatchStage(null);
+            stage.session.setPlaybackStage(null);
         }
     }
 
@@ -250,7 +250,7 @@ final class WatchService implements Listener {
 
     @EventHandler
     public void onSneak(PlayerToggleSneakEvent event) {
-        WatchStage stage = event.isSneaking() ? stage(event.getPlayer()) : null;
+        PlaybackStage stage = event.isSneaking() ? stage(event.getPlayer()) : null;
         if (stage != null) {
             stage.ownEyes();
         }

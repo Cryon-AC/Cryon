@@ -1,17 +1,17 @@
 # Watching a flagged fight in the game
 
-`/cryon watch <nr>` plays a saved [auto-replay](REPLAY.md) again in the world, for the staff member who asked and nobody
+`/cryon play <nr>` plays a saved [auto-replay](REPLAY.md) again in the world, for the staff member who asked and nobody
 else. Requires more testing on real clients.
 
 ## Use
-- When a replay is saved, staff with `cryon.admin` get a **[Watch]** button in the chat. `/cryon replays` lists the numbers.
+- When a replay is saved, staff with `cryon.admin` get a **[Play]** button in the chat. `/cryon replays` lists the numbers.
 - You become a spectator beside the place of the fight. After a second it plays, from 10 seconds before the flag to 5 after
-  it (`/cryon watch <nr> <seconds>`: up to 30 before, as far back as the file goes).
+  it (`/cryon play <nr> <seconds>`: up to 30 before, as far back as the file goes).
 - The flagged player wears red under its own name, up to four players it hit wear blue. Sparks: the flagged player attacked
   here. A red flash: the server hurt the player.
 - Above the hotbar: the time to the flag, clicks per second, ping, and how far away the last hit was (red: over 3.0). Flags
   come in the chat as they fired.
-- Buttons in the chat, or `/cryon watch pause | slow | again | eyes | stop`: stop the time, a quarter of the speed, from
+- Buttons in the chat, or `/cryon play pause | slow | again | eyes | stop`: stop the time, a quarter of the speed, from
   the start, through the next player's eyes (or click a player; sneak to leave), back to where you were.
 
 ## What you see
@@ -29,13 +29,13 @@ else. Requires more testing on real clients.
 - **No recorder of its own.** The auto-replay's file is read by `ClipReader` through a `PlayerContext` of its own, on one
   background thread (a normal replay: 5-100 ms). The two records it added to the traces, `serverEntityLook` and
   `serverEntityCue`, are written only for players within 12 blocks and are read by no check.
-- **Only one client.** The figures (`WatchFigure`) are packets to that one connection, written past every plugin; the
+- **Only one client.** The figures (`PlaybackFigure`) are packets to that one connection, written past every plugin; the
   server has no entity for them. A click on one never reaches the server.
 - **The staff member** is a real spectator, so the figures cannot push it and it cannot hit or be seen by the players who
-  are there now. Its place and game mode are kept in `plugins/Cryon/watching.properties` until it is back, so a lost
+  are there now. Its place and game mode are kept in `plugins/Cryon/playback.properties` until it is back, so a lost
   connection or a stopped server does not leave it there. Another game mode or world ends the replay.
 - **Cost:** nothing while nobody watches. While someone does, the main thread hands one task per viewer and tick to that
   viewer's network thread (`/cryon perf`: auto-replay), which writes only what changed. A slow connection skips ticks.
 
-Test: `ClipReaderTest` (the opponent stands exactly where a simulated 1.8.9 client showed it), `WatchTest`, and on a real
-server `-Dlive.scenario=watch` ([LIVE-TEST.md](LIVE-TEST.md)).
+Test: `ClipReaderTest` (the opponent stands exactly where a simulated 1.8.9 client showed it), `PlaybackTest`, and on a real
+server `-Dlive.scenario=playback` ([LIVE-TEST.md](LIVE-TEST.md)).

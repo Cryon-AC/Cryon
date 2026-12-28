@@ -9,22 +9,22 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-/** {@code /cryon watch}: opens a replay in the game, and what the buttons under it do. */
-final class WatchCommand {
+/** {@code /cryon play}: opens a replay in the game, and what the buttons under it do. */
+final class PlaybackCommand {
 
     static final List<String> CONTROLS = Collections.unmodifiableList(Arrays.asList("pause", "slow", "again", "eyes",
             "stop"));
     private static final int BEFORE_SECONDS = 10;
     private static final int MOST_SECONDS = 30;
 
-    private final WatchService watching;
+    private final PlaybackService watching;
 
-    WatchCommand(WatchService watching) {
+    PlaybackCommand(PlaybackService watching) {
         this.watching = watching;
     }
 
-    /** {@code /cryon watch <nr> [seconds before the flag]} or {@code /cryon watch pause|slow|again|eyes|stop}. */
-    void watch(CommandSender sender, String[] args) {
+    /** {@code /cryon play <nr> [seconds before the flag]} or {@code /cryon play pause|slow|again|eyes|stop}. */
+    void play(CommandSender sender, String[] args) {
         if (!(sender instanceof Player)) {
             sender.sendMessage(ChatColor.RED + "Only players can watch a replay in the game. /cryon view <nr> makes a web"
                     + " page of it.");
@@ -44,7 +44,7 @@ final class WatchCommand {
                 before = Math.max(1, Math.min(MOST_SECONDS, Integer.parseInt(args[2])));
             }
         } catch (NumberFormatException e) {
-            sender.sendMessage(ChatColor.WHITE + "/cryon watch <replay nr> [seconds before the flag]: see the fight again,"
+            sender.sendMessage(ChatColor.WHITE + "/cryon play <replay nr> [seconds before the flag]: see the fight again,"
                     + " only you see it. /cryon replays lists the numbers.");
             return;
         }
@@ -52,9 +52,9 @@ final class WatchCommand {
     }
 
     private void control(Player player, String what) {
-        WatchStage stage = watching.stage(player);
+        PlaybackStage stage = watching.stage(player);
         if (stage == null) {
-            refuse(player, "You are not watching a replay. /cryon watch <nr> opens one.");
+            refuse(player, "You are not watching a replay. /cryon play <nr> opens one.");
             return;
         }
         switch (what) {

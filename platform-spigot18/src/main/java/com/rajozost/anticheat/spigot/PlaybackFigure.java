@@ -24,7 +24,7 @@ import java.util.List;
  * One player of a watched fight on the watching client: writes its {@link Figure} as packets, past every listener. Nothing
  * is written for what has not changed. Network thread of that client.
  */
-final class WatchFigure {
+final class PlaybackFigure {
 
     private static final int HURT = 2;
     private static final int FLAGS = 0;
@@ -44,7 +44,7 @@ final class WatchFigure {
     private int sentYaw;
     private int sentPitch;
 
-    WatchFigure(CopyIdentity identity, Figure figure, List<Equipment> gear) {
+    PlaybackFigure(CopyIdentity identity, Figure figure, List<Equipment> gear) {
         this.identity = identity;
         this.figure = figure;
         this.gear = gear;

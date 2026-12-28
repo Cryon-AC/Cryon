@@ -22,11 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@code /cryon watch} on a real server: a reach cheat is flagged, the fight is saved, and a staff member far away sees it
+ * {@code /cryon play} on a real server: a reach cheat is flagged, the fight is saved, and a staff member far away sees it
  * again while a bystander at the place is told of nobody new. Then through the cheat's eyes, back home, and once more with
- * a lost connection in the middle. {@code -Dlive.scenario=watch}.
+ * a lost connection in the middle. {@code -Dlive.scenario=playback}.
  */
-class LiveWatchTest {
+class LivePlaybackTest {
 
     /** A client that notes what it is told of others, and like vanilla's sends no movement through another's eyes. */
     private static final class Viewer extends Bot {
@@ -104,8 +104,8 @@ class LiveWatchTest {
     }
 
     @Test
-    void watch() throws Exception {
-        if (!"watch".equals(System.getProperty("live.scenario"))) {
+    void playback() throws Exception {
+        if (!"playback".equals(System.getProperty("live.scenario"))) {
             return;
         }
         Path dir = Paths.get(System.getProperty("live.dir"));
@@ -117,7 +117,7 @@ class LiveWatchTest {
         Bot victim = new Bot("Victim", 2L, new Dummy());
         Viewer staff = new Viewer("Staff", 3L);
         Viewer bystander = new Viewer("Bystander", 4L);
-        try (TestServer server = new TestServer(dir.resolve("server-watch"), cache, java,
+        try (TestServer server = new TestServer(dir.resolve("server-playback"), cache, java,
                 Paths.get(System.getProperty("live.plugin")))) {
             server.helper(Paths.get(System.getProperty("live.helper")));
             server.start(null);
@@ -146,7 +146,7 @@ class LiveWatchTest {
             staff.spawnedIds.clear();
             staff.swings = 0;
             staff.hurts = 0;
-            staff.chatMessage("/cryon watch " + Integer.parseInt(number));
+            staff.chatMessage("/cryon play " + Integer.parseInt(number));
             await("the staff is a spectator", () -> staff.gameMode == 3);
             await("a whole replay", () -> staff.chat.stream().anyMatch(l -> l.contains("The replay is over")));
             Set<Integer> figures = new TreeSet<>(staff.spawnedIds);
@@ -166,8 +166,8 @@ class LiveWatchTest {
             assertEquals(before, new TreeSet<>(bystander.spawnedIds), "nobody else is told of the figures");
 
             // Through the cheat's eyes, longer than a client may be silent for, and out again.
-            staff.chatMessage("/cryon watch again");
-            staff.chatMessage("/cryon watch eyes");
+            staff.chatMessage("/cryon play again");
+            staff.chatMessage("/cryon play eyes");
             await("another's eyes", staff::away);
             assertTrue(figures.contains(staff.camera), "camera " + staff.camera);
             Thread.sleep(8000);
@@ -177,14 +177,14 @@ class LiveWatchTest {
             RemotePlayer clicked = staff.players().stream().filter(r -> "Opponent".equals(r.name)).findFirst().get();
             staff.hit(clicked);
             await("the clicked player's eyes", () -> staff.camera == clicked.entityId);
-            staff.chatMessage("/cryon watch stop");
+            staff.chatMessage("/cryon play stop");
             await("back home", () -> staff.gameMode == 0 && Math.hypot(staff.p.x - 300.5D, staff.p.z - 300.5D) < 1.0D);
             assertTrue(!staff.away(), "its own eyes at home");
             Thread.sleep(500);
             assertTrue(staff.players().stream().noneMatch(r -> figures.contains(r.entityId)), "the figures are gone");
 
             // A lost connection in the middle: put back at the next join.
-            staff.chatMessage("/cryon watch " + number);
+            staff.chatMessage("/cryon play " + number);
             await("a spectator again", () -> staff.gameMode == 3);
             Thread.sleep(3000);
             staff.disconnect();

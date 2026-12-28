@@ -34,7 +34,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private final ProfileCommand profile;
     private final SessionProfiles profiles;
     private final ReplayCommand replay;
-    private final WatchCommand watch;
+    private final PlaybackCommand playback;
     private final RecordingService recordings;
     private final PerfCommand perf;
     private final MarginsCommand margins;
@@ -45,7 +45,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private final ProbeCommand probes = new ProbeCommand();
 
     Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir,
-                ReplayService replays, WatchService watching, RecordingService recordings,
+                ReplayService replays, PlaybackService watching, RecordingService recordings,
                 MarginService marginService) {
         this.plugin = plugin;
         this.sessions = sessions;
@@ -61,7 +61,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.profile = new ProfileCommand(checks, sessions);
         this.profiles = new SessionProfiles(checks);
         this.replay = new ReplayCommand(plugin, checks, replays, traceDir);
-        this.watch = new WatchCommand(watching);
+        this.playback = new PlaybackCommand(watching);
         this.recordings = recordings;
         this.perf = new PerfCommand(plugin);
         this.margins = new MarginsCommand(marginService);
@@ -169,8 +169,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "view":
                 replay.view(sender, args);
                 return true;
-            case "watch":
-                watch.watch(sender, args);
+            case "play":
+                playback.play(sender, args);
                 return true;
             case "test":
                 replay.test(sender, args);
