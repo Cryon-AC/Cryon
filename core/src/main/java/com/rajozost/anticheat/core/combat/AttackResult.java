@@ -97,6 +97,8 @@ public final class AttackResult {
 
     /** The client's entity reach: {@link #CREATIVE_REACH} if the client may be in creative, else {@link #SURVIVAL_REACH}. */
     public double reachLimit = SURVIVAL_REACH;
+    /** As {@link #reachLimit}, of a client that answers within its window: what {@link #freshRayDistance} is held to. */
+    public double freshReachLimit = SURVIVAL_REACH;
     /** True if the client may be in spectator mode (attacks are not real hits there). */
     public boolean spectatorPossible;
 
@@ -290,7 +292,7 @@ public final class AttackResult {
     /** True if the hit is legitimate on the client's held view but not on the fresh one: Backtrack's advantage. */
     public boolean heldAdvantage() {
         return status == Status.OK && minRayDistance <= reachLimit && freshRayDistance == freshRayDistance
-                && freshRayDistance > reachLimit;
+                && freshRayDistance > freshReachLimit;
     }
 
     /** The eyes measured so far are the ones the client's packets say: kept for {@link #standUp}. */
@@ -381,6 +383,7 @@ public final class AttackResult {
         reachInterpretations = a.reachInterpretations;
         System.arraycopy(a.interpretationRayDistance, 0, interpretationRayDistance, 0, interpretationRayDistance.length);
         reachLimit = a.reachLimit;
+        freshReachLimit = a.freshReachLimit;
         spectatorPossible = a.spectatorPossible;
         prevYaw = a.prevYaw;
         prevPitch = a.prevPitch;
@@ -440,6 +443,7 @@ public final class AttackResult {
         attackerPositionApproximate = false;
         swimEye = false;
         reachLimit = SURVIVAL_REACH;
+        freshReachLimit = SURVIVAL_REACH;
         spectatorPossible = false;
         heldNanos = -1;
         answersStalled = false;

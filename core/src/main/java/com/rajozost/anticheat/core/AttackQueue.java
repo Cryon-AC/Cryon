@@ -186,8 +186,10 @@ final class AttackQueue {
     /** {@code aimed}: with the look of its tick; else on arrival, in any direction. */
     private void judge(PendingAttack a, boolean aimed) {
         AttackResult r = result;
-        // A game mode or reach a client answering within the window would have processed counts as processed.
-        double reach = attacker.reach(a.freshSeq);
+        // A longer reach that a client answering within the window would no longer have is a held view's (BacktrackE), as
+        // a target's old position is: a line stalls too. One that holds more often than a line does keeps none.
+        double freshReach = attacker.reach(a.freshSeq);
+        double reach = held.heldOften() ? freshReach : attacker.reach(-1L);
         geometry.setSpear(attacker.spearExtra(reach, a.freshSeq));
         TrackedPlayer target = tracked(a.target);
         // A mob beyond the model's cap: only the box of its server positions is known (ReachB, like DEGRADED).
@@ -210,6 +212,7 @@ final class AttackQueue {
         }
         r.status = status;
         r.reachLimit = reach;
+        r.freshReachLimit = freshReach;
         a.describe(r);
         r.clientTick = self.tick();
         r.spectatorPossible = attacker.mayBe(GameModeTracker.SPECTATOR, a.freshSeq);
@@ -299,13 +302,20 @@ final class AttackQueue {
         if (r.status != Status.OK && r.status != Status.HELD) {
             return;
         }
+        measureFreshView(r, a, target);
+        if (r.freshReachLimit < r.reachLimit && r.freshRayDistance != r.freshRayDistance) {
+            r.freshAsShown();
+        }
+    }
+
+    private void measureFreshView(AttackResult r, PendingAttack a, TrackedPlayer target) {
         boolean needed = a.freshCount > 0;
         // Whether TrackedPlayer.fresh is followed for this client's ticks and this target.
         if (r.status == Status.OK && !owner.skipsTicks() && !target.queued()) {
             TrackedPlayer within = target.fresh();
             if (within != null) {
                 if (within != evaluatedFresh || a.sneaking != evaluatedFreshSneaking) {
-                    geometry.evaluate(look(a), within, r.reachLimit, freshResult);
+                    geometry.evaluate(look(a), within, r.freshReachLimit, freshResult);
                     evaluatedFresh = within;
                     evaluatedFreshSneaking = a.sneaking;
                 }
@@ -313,7 +323,7 @@ final class AttackQueue {
             }
             // If no line explains its holds, the hit is judged by when it arrived, not by when the uplink clock says it
             // was sent: a lag switch holds both ways and would be dated back every time.
-            needed &= r.heldOften && !(r.freshRayDistance > r.reachLimit);
+            needed &= r.heldOften && !(r.freshRayDistance > r.freshReachLimit);
         }
         if (needed) {
             freshDistances(r, a, target);
@@ -329,7 +339,7 @@ final class AttackQueue {
         double ray = freshRay(a, target);
         double point = freshPoint(a, target);
         attacker.pose();
-        if (!geometry.eyes().lowPossible() || !(ray > r.reachLimit)) {
+        if (!geometry.eyes().lowPossible() || !(ray > r.freshReachLimit)) {
             r.setFresh(ray, point, ray, point, ray, point);
             return;
         }
