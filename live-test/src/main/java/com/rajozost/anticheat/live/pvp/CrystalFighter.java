@@ -40,7 +40,7 @@ public final class CrystalFighter extends PvpPlayer {
     }
 
     @Override
-    void handle(int id, Buf in) {
+    public void packet(int id, Buf in) {
         if (id == S_LOGIN) {
             crystals.clear();
         } else if (id == S_ADD_ENTITY) {

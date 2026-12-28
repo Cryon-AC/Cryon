@@ -48,7 +48,7 @@ public final class TotemFighter extends PvpPlayer {
     }
 
     @Override
-    void handle(int id, Buf in) {
+    public void packet(int id, Buf in) {
         if (id == S_LOGIN) {
             self = in.readInt();
         } else if (id == S_ENTITY_EVENT && in.readInt() == self && in.readByte() == TOTEM_POP) {

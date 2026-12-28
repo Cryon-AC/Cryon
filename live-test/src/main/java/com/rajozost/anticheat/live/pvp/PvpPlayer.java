@@ -11,10 +11,7 @@ import com.rajozost.anticheat.live.net.Connection;
 import com.rajozost.anticheat.live.script.Aim;
 
 import java.io.IOException;
-import java.util.Arrays;
-import java.util.Queue;
 import java.util.Random;
-import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * A 1.21.11 player on one spot of a floor of full blocks who fights with what modern servers add: the tick of {@code
@@ -58,13 +55,13 @@ abstract class PvpPlayer implements ModernClient.Script {
     double z;
     private boolean stands;
     private volatile boolean on;
-    /** What the server sent since the last tick: the game handles it on the thread of its ticks. */
-    private final Queue<Received> received = new ConcurrentLinkedQueue<>();
     float yaw;
     float pitch;
     /** The view a module gives back after its click, or NaN. */
     private float cameraYaw = Float.NaN;
     private float cameraPitch;
+    private float silentYaw;
+    private float silentPitch;
     int slot;
     private int sentSlot;
     private int sequence;
@@ -91,9 +88,6 @@ abstract class PvpPlayer implements ModernClient.Script {
         this.on = on;
     }
 
-    /** A packet the server sent, on the thread of the ticks. */
-    abstract void handle(int id, Buf in);
-
     /** One tick of the fight, after the slot was sent and before the movement packet. */
     abstract void fight() throws IOException;
 
@@ -101,31 +95,9 @@ abstract class PvpPlayer implements ModernClient.Script {
     abstract void mouse();
 
     @Override
-    public final void packet(int id, Buf in) {
-        if (id == S_ADD_ENTITY || id == S_BLOCK_UPDATE || id == S_ENTITY_EVENT || id == S_LOGIN
-                || id == S_REMOVE_ENTITIES) {
-            byte[] body = Arrays.copyOfRange(in.array(), in.readerIndex(), in.readerIndex() + in.readable());
-            received.add(new Received(id, body));
-        }
-    }
-
-    private static final class Received {
-        private final int id;
-        private final byte[] body;
-
-        Received(int id, byte[] body) {
-            this.id = id;
-            this.body = body;
-        }
-    }
-
-    @Override
     public final void tick(int tick, Connection connection) throws IOException {
         out = connection;
         now += TICK;
-        for (Received r = received.poll(); r != null; r = received.poll()) {
-            handle(r.id, Buf.wrap(r.body, 0, r.body.length));
-        }
         if (!stands || !on) {
             return;
         }
@@ -183,7 +155,17 @@ abstract class PvpPlayer implements ModernClient.Script {
         cameraPitch = pitch;
         yaw += wrap(yawTo(toX, toZ) - yaw) + (float) (off * random.nextGaussian());
         pitch = pitchTo(toX, toY, toZ) + (float) (off * random.nextGaussian());
+        silentYaw = yaw;
+        silentPitch = pitch;
         pick();
+    }
+
+    /** The same turn for this tick too. */
+    void silentlyAgain() {
+        cameraYaw = yaw;
+        cameraPitch = pitch;
+        yaw = silentYaw;
+        pitch = silentPitch;
     }
 
     private float yawTo(double toX, double toZ) {

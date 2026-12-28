@@ -103,8 +103,9 @@ class LiveModernPvpTest {
         totems("LegitTotem", 3L, TotemFighter.Way.KEYS);
         totems("LegitInventory", 4L, TotemFighter.Way.INVENTORY);
         crystals("SlowCrystal", 5L, true, "KillAuraG");
-        anchors("FastAnchor", new AnchorFighter(6L, 1, 1), "AnchorAuraA");
-        anchors("SlowAnchor", new AnchorFighter(7L, 2, 5), "ScaffoldD");
+        anchors("FastAnchor", new AnchorFighter(6L, 1, 1, false), "AnchorAuraA");
+        anchors("SlowAnchor", new AnchorFighter(7L, 2, 5, false), "ScaffoldD");
+        anchors("ExactAnchor", new AnchorFighter(10L, 3, 9, true), "AnchorAuraA", "BadPacketsK");
         totems("FastTotem", 8L, TotemFighter.Way.MODULE_KEYS, "AutoTotemA");
         totems("OpensInventory", 9L, TotemFighter.Way.MODULE_INVENTORY, "RefillB");
         Path dir = Paths.get(System.getProperty("live.dir"));

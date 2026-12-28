@@ -12,11 +12,16 @@ import java.io.IOException;
 public final class AnchorFighter extends PvpPlayer {
 
     private static final int STEPS = 3;
+    private static final int HOLD = 4;
     private static final int[] AT = {3, 0};
 
     private final boolean module;
     private final int delayMin;
     private final int delayMax;
+    /** It clicks once its turn is out, and keeps looking there for {@link #HOLD} ticks, as many modules do. */
+    private final boolean late;
+    private boolean clickDue;
+    private int held = HOLD;
     /** The anchor as the client sees it, or null. */
     private int[] anchor;
     /** Clicks made on it. */
@@ -32,18 +37,20 @@ public final class AnchorFighter extends PvpPlayer {
         module = false;
         delayMin = 0;
         delayMax = 0;
+        late = false;
     }
 
     /** A module that waits so many ticks from one click to the next. */
-    public AnchorFighter(long seed, int delayMin, int delayMax) {
+    public AnchorFighter(long seed, int delayMin, int delayMax, boolean late) {
         super(seed);
         module = true;
         this.delayMin = delayMin;
         this.delayMax = delayMax;
+        this.late = late;
     }
 
     @Override
-    void handle(int id, Buf in) {
+    public void packet(int id, Buf in) {
         if (id == S_BLOCK_UPDATE && anchor != null && step == STEPS) {
             int[] at = new int[3];
             readPosition(in.readLong(), at);
@@ -80,17 +87,11 @@ public final class AnchorFighter extends PvpPlayer {
 
     @Override
     void fight() throws IOException {
-        if (step == STEPS || !module && !arrived()) {
+        if (module) {
+            aura();
             return;
         }
-        if (module) {
-            if (now >= nextPress) {
-                double height = anchor == null ? 0.0D : 0.5D;
-                silently(Math.floor(x) + AT[0] + 0.5D, y + height, Math.floor(z) + AT[1] + 0.5D, 1.0D);
-                slot = step;
-                click();
-                nextPress = now + TICK * between(delayMin, delayMax);
-            }
+        if (step == STEPS || !arrived()) {
             return;
         }
         // Slot key, click, slot key, click: each some 60 ms after the one before.
@@ -102,6 +103,32 @@ public final class AnchorFighter extends PvpPlayer {
             }
             pressed = !pressed;
             nextPress = Math.max(now - TICK, nextPress) + around(62.0D, 13.0D);
+        }
+    }
+
+    private void aura() throws IOException {
+        if (step < STEPS && now >= nextPress) {
+            // To the exact middle of the block, or a degree past it.
+            silently(Math.floor(x) + AT[0] + 0.5D, y + (anchor == null ? 0.0D : 0.5D), Math.floor(z) + AT[1] + 0.5D,
+                    late ? 0.0D : 1.0D);
+            held = 0;
+            slot = step;
+            nextPress = now + TICK * between(delayMin, delayMax);
+            clickDue = late;
+            if (!late) {
+                click();
+            }
+        } else if (late && held < HOLD) {
+            held++;
+            silentlyAgain();
+        }
+    }
+
+    @Override
+    public void afterMovement() throws IOException {
+        if (clickDue) {
+            clickDue = false;
+            click();
         }
     }
 

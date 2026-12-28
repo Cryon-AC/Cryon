@@ -126,6 +126,10 @@ public final class ModernClient implements Connection.Listener {
             return 0.0F;
         }
 
+        /** What a module sends after the tick's movement and before its end, where the game itself sends nothing. */
+        default void afterMovement() throws IOException {
+        }
+
         /** The player's move of the tick, after the clicks: null if it stands still. */
         default Move move(int tick) {
             return null;
@@ -748,6 +752,9 @@ public final class ModernClient implements Connection.Listener {
         }
         aimed = false;
         sendPosition(1);
+        if (script != null) {
+            script.afterMovement();
+        }
         connection.send(C_TICK_END, new Buf());
         sentTicks++;
     }
