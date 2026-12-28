@@ -78,8 +78,8 @@ public final class Rule {
     static final CheckSettings HIT_POINT = new CheckSettings(true, true, 2.01D, 0.01D, 0.0D);
 
     /**
-     * CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolC, ChestStealerD: a failure (weight 2) is {@link Evidence} no hand
-     * has; two confirm.
+     * CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolC, ChestStealerD, RefillC, AutoPotD: a failure (weight 2) is
+     * {@link Evidence} no hand has; two confirm.
      */
     static final CheckSettings EVIDENCE = new CheckSettings(true, true, 3.0D, 1.0D, 0.0D);
 

@@ -42,7 +42,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | BlockHit, AutoBlock (legit) | RV VS | `sim-legit-blockhit-*`, `wtap-blockhit` | AutoBlockA/B; a plain block after the hit is what a hand does | ✅ |
 | AutoBlock that holds packets (blink, lag) so the block stays up | not in the lists read | `sim-autoblock-*`, `autoblock-*` | BlockHitA, FakeLagD | ✅ red team #426 |
 | AntiBot, Teams (target filters) | all | none: a target filter sends nothing | - | - |
-| AutoPot, AutoHeal, AutoGapple, AutoPotion | LB FDP RV VS AU WU MT | `sim-autopot`, `sim-autopot-spread` | AutoPotB, C, PacketOrderC, BadPacketsK | ✅ |
+| AutoPot, AutoHeal, AutoGapple, AutoPotion | LB FDP RV VS AU WU MT | `sim-autopot`, `sim-autopot-spread` | AutoPotB, C, D, PacketOrderC, BadPacketsK | ✅ |
 | AutoSoup, AutoHead | LB FDP WU | `sim-autosoup` | PacketOrderC, D | ✅ |
 | BowAimbot (silent), ProjectileAimbot, Quiver, Trueshot | LB LBn FDP MT WU | `sim-bowaimbot-silent` | FastBowB | ✅ |
 | FastBow, BowSpam | LB FDP MT | `sim-fastbow` | FastBowA, TimerA, BadPacketsD/E/I | ✅ |
@@ -90,7 +90,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 
 | Module (also called) | Clients | Profile | Caught by | |
 |---|---|---|---|---|
-| Refill (Replenish, AutoRefill, Restock) | LBn MT WU | `sim-refill-no-open`, `sim-refill-simulated` | RefillA/B | ✅ |
+| Refill (Replenish, AutoRefill, Restock) | LBn MT WU | `sim-refill-no-open`, `sim-refill-simulated`, `sim-refill-slow` | RefillA/B/C | ✅ |
 | AutoArmor | all | same clicks as `sim-refill-*` | RefillA/B (named AutoArmor), AutoClickerF | ✅ #223 |
 | InvManager (InventoryCleaner, ChestCleaner, AutoDrop) | all | `sim-invmanager-silent`, `sim-invmanager-no-open`, `sim-refill-*` | RefillA/B (named InvManager), InventoryWalkA/B | ✅ #223 |
 | ChestStealer (AutoSteal) | all | `sim-cheststealer`, `sim-cheststealer-instant`, `sim-cheststealer-slow*` | ChestStealerA-D | ✅ |
