@@ -33,9 +33,13 @@ public final class SocketAcks {
     /** Until the samples of a new connection have shown how soon its other end acknowledges. */
     private static final long NEW_NANOS = 5_000_000_000L;
 
-    /** When the samples that proved more than the one before were read, and the last transaction each covers. */
+    /** When the samples that proved more than the one before were read, ... */
     private final RecentTimes reads = new RecentTimes(REMEMBERED);
+    /** ... the last transaction each covers, and when the sample before it was read, which did not. */
     private final long[] sequences = new long[REMEMBERED];
+    private final long[] before = new long[REMEMBERED];
+    /** When the last sample was read that tells what is acknowledged. */
+    private long told = Stamps.NEVER;
     private long received;
     private long receivedWritten = Stamps.NEVER;
     private int peer = ConnectionEvents.PEER_UNKNOWN;
@@ -83,8 +87,11 @@ public final class SocketAcks {
         if (covered > received && covered > latency.ackedSequence()) {
             received = covered;
             receivedWritten = writtenNanos;
-            sequences[reads.add(readNanos)] = covered;
+            int slot = reads.add(readNanos);
+            sequences[slot] = covered;
+            before[slot] = told;
         }
+        told = readNanos;
     }
 
     /**
@@ -125,6 +132,26 @@ public final class SocketAcks {
         return at;
     }
 
+    /**
+     * The newest own transaction whose acknowledgement may have come before {@code nanos}: a later one had not come when a
+     * sample was read at that time or after it. {@link Long#MAX_VALUE} if none was. An acknowledgement waits in a full
+     * upload as the client's packets do, and there is none for what was lost on the way down. O(samples since).
+     */
+    public long acknowledgedBy(long nanos) {
+        if (!ofPlayer() || told == Stamps.NEVER || told - nanos < 0L) {
+            return Long.MAX_VALUE;
+        }
+        long newest = received;
+        for (int k = 1; k <= reads.size(); k++) {
+            int slot = reads.slot(k);
+            newest = sequences[slot];
+            if (before[slot] == Stamps.NEVER || before[slot] - nanos < 0L) {
+                break;
+            }
+        }
+        return newest;
+    }
+
     /** When the newest own transaction was written that the player's machine is known to have, or {@link Stamps#NEVER}. */
     public long newestReceived() {
         return receivedWritten;
@@ -149,6 +176,14 @@ public final class SocketAcks {
     public long unreadNanos(long sequence) {
         long had = seesHolds() ? receivedNanos(sequence) : Stamps.NEVER;
         return had == Stamps.NEVER ? Stamps.NEVER : ticks.dueNanos() - had;
+    }
+
+    /**
+     * How late the client's last tick came by its own clock ({@link TickDue#lateNanos}), 0 if not known: a full upload keeps
+     * the ticks waiting as long as the answers. Known without samples, but a client may leave out ticks to look late.
+     */
+    public long tickLateNanos() {
+        return ticks.lateNanos();
     }
 
     /**
@@ -177,6 +212,11 @@ public final class SocketAcks {
      */
     public boolean inOrder(long from, long to) {
         return inOrderSince != Long.MAX_VALUE && inOrderSince - from <= 0L && readNanos - to >= 0L;
+    }
+
+    /** True if a segment of a client is known to have waited behind a lost one after {@code from} (see {@link #inOrder}). */
+    public boolean lostSince(long from) {
+        return ofPlayer() && inOrderSince != Long.MAX_VALUE && inOrderSince - from > 0L;
     }
 
     /** The samples are about the player's own machine. */

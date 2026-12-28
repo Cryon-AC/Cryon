@@ -21,6 +21,8 @@ final class HeldViewRule {
      */
     private static final double STALL_WEIGHT = 0.2D;
     private static final long WITHHELD_NANOS = 60_000_000_000L;
+    /** {@link AttackResult#heldNanos} leaves out one tick. */
+    private static final long TICK_NANOS = 50_000_000L;
 
     private final SubCheck rule;
     /** Of the last failure: the acknowledged sequence, {@link AttackResult#heldSerial} and its time. */
@@ -46,6 +48,11 @@ final class HeldViewRule {
             if (!a.heldOften) {
                 rule.pass(s);
             }
+            return;
+        }
+        if (a.heldNanos + TICK_NANOS <= a.windowNanos + player.socket().tickLateNanos()) {
+            // The client's own ticks come as late: a full upload. The hit is refused all the same, or a client could buy
+            // itself a held view by leaving out a few ticks.
             return;
         }
         double share = share(a);

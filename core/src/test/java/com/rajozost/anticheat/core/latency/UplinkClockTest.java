@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.latency;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,7 +22,7 @@ class UplinkClockTest {
 
     @Test
     void calmPacketsKeepTheirArrival() {
-        UplinkClock clock = new UplinkClock();
+        UplinkClock clock = new UplinkClock(new SocketAcks());
         calm(clock, 1000);
         assertEquals(1030 * MS, clock.onPacketInTick(1030 * MS));
     }
@@ -31,7 +33,7 @@ class UplinkClockTest {
      */
     @Test
     void hitInAnUplinkBurstIsDatedByTheTickClock() {
-        UplinkClock clock = new UplinkClock();
+        UplinkClock clock = new UplinkClock(new SocketAcks());
         calm(clock, 1000);
         long burst = 1500 * MS;
         for (int k = 1; k <= 4; k++) {
@@ -48,7 +50,7 @@ class UplinkClockTest {
      */
     @Test
     void hitAfterAFrameHitchKeepsItsArrival() {
-        UplinkClock clock = new UplinkClock();
+        UplinkClock clock = new UplinkClock(new SocketAcks());
         calm(clock, 1000);
         long burst = 1500 * MS;
         for (long w = 1050; w <= 1450; w += 50) {
@@ -80,7 +82,7 @@ class UplinkClockTest {
      */
     @Test
     void longSilencesEarnCreditOnce() {
-        UplinkClock clock = new UplinkClock();
+        UplinkClock clock = new UplinkClock(new SocketAcks());
         assertTrue(hitAfterSilence(clock, 0, 400) > 0);
         assertTrue(hitAfterSilence(clock, 1_450, 400) > 0, "short silences are always dated");
         assertTrue(hitAfterSilence(clock, 2_900, 600) > 0, "the first lost retransmission");
@@ -92,13 +94,13 @@ class UplinkClockTest {
             assertTrue(hitAfterSilence(clock, from, 400) > 0);
         }
         assertTrue(hitAfterSilence(clock, from, 600) > 0, "30 s without one");
-        assertEquals(0, hitAfterSilence(new UplinkClock(), 0, 700), "beyond three timeouts");
+        assertEquals(0, hitAfterSilence(new UplinkClock(new SocketAcks()), 0, 700), "beyond three timeouts");
     }
 
     /** The tick itself is dated as a hit in it is, one tick after the one before. */
     @Test
     void ticksInABurstAreDated() {
-        UplinkClock clock = new UplinkClock();
+        UplinkClock clock = new UplinkClock(new SocketAcks());
         calm(clock, 1000);
         long burst = 1500 * MS;
         assertEquals(1052 * MS, clock.onTick(burst));
@@ -109,7 +111,7 @@ class UplinkClockTest {
     /** A slow client (ticks 60 ms apart) never runs ahead of the tick clock: every packet keeps its arrival. */
     @Test
     void slowTicksEarnNoCredit() {
-        UplinkClock clock = new UplinkClock();
+        UplinkClock clock = new UplinkClock(new SocketAcks());
         for (long t = 0; t < 30_000; t += 60) {
             clock.onTick(t * MS);
         }
@@ -122,11 +124,44 @@ class UplinkClockTest {
      */
     @Test
     void packetInTheSilenceBoundsTheBurst() {
-        UplinkClock clock = new UplinkClock();
+        UplinkClock clock = new UplinkClock(new SocketAcks());
         calm(clock, 1000);
         clock.onPacket(1300 * MS);
         long burst = 1500 * MS;
         clock.onTick(burst);
         assertEquals(1350 * MS, clock.onPacketInTick(burst));
+    }
+
+    /** A loss that the kernel saw may take longer than three timeouts, but no more often than one that it did not see. */
+    @Test
+    void aLossTheKernelSawEarnsCreditOnce() {
+        SocketAcks socket = new SocketAcks();
+        UplinkClock clock = new UplinkClock(socket);
+        sawLoss(socket, 1_500);
+        assertTrue(hitAfterSilence(clock, 0, 1_000) > 0);
+        sawLoss(socket, 3_600);
+        assertEquals(0, hitAfterSilence(clock, 2_100, 1_000), "again within 30 s");
+        clock = new UplinkClock(socket);
+        assertEquals(0, hitAfterSilence(clock, 4_000, 1_000), "none lost in this silence");
+        sawLoss(socket, 12_000);
+        assertEquals(0, hitAfterSilence(new UplinkClock(socket), 10_000, 1_600), "longer than a line");
+    }
+
+    private static void sawLoss(SocketAcks socket, long atMs) {
+        socket.onSample(new LatencyTracker(), atMs * MS, ConnectionEvents.PEER_PLAYER, 0L, atMs * MS, -1, -1);
+    }
+
+    /** Two segments were lost: what waited behind the second one comes in a burst of its own, sent just as long ago. */
+    @Test
+    void aSecondBurstOfOneLossIsDatedLikeTheFirst() {
+        SocketAcks socket = new SocketAcks();
+        UplinkClock clock = new UplinkClock(socket);
+        calm(clock, 1000);
+        sawLoss(socket, 1_500);
+        assertEquals(1052 * MS, clock.onTick(1_950 * MS));
+        assertEquals(1102 * MS, clock.onTick(2_050 * MS), "sent right after the tick before it");
+        assertEquals(1152 * MS, clock.onPacketInTick(2_050 * MS));
+        assertEquals(2_100 * MS, clock.onTick(2_100 * MS), "on its own");
+        assertEquals(2_200 * MS, clock.onPacketInTick(2_200 * MS) + 50 * MS, "the line had let everything through");
     }
 }

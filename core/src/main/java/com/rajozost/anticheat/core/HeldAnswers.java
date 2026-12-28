@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.HoldRate;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.ProxyLeg;
+import com.rajozost.anticheat.core.latency.SocketAcks;
 import com.rajozost.anticheat.core.latency.UplinkClock;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
@@ -17,8 +18,9 @@ final class HeldAnswers {
 
     private final LatencyTracker latency;
     private final ProxyLeg leg;
+    private final SocketAcks socket;
     private final CalmJitter calmJitter = new CalmJitter();
-    private final UplinkClock uplink = new UplinkClock();
+    private final UplinkClock uplink;
     /** The attack that just arrived and the latest flying packet, dated by {@link #uplink}. */
     private long arrivalDated;
     private long tickDated;
@@ -29,9 +31,11 @@ final class HeldAnswers {
     private final HoldRate holdRate = new HoldRate();
     private boolean pausedTick;
 
-    HeldAnswers(LatencyTracker latency, ProxyLeg leg) {
+    HeldAnswers(LatencyTracker latency, ProxyLeg leg, SocketAcks socket) {
         this.latency = latency;
         this.leg = leg;
+        this.socket = socket;
+        uplink = new UplinkClock(socket);
     }
 
     /** An attack arrived. {@code everyTick}: a flying packet ends every tick; only such a client keeps the tick clock. */
@@ -100,10 +104,11 @@ final class HeldAnswers {
         if (floor >= 0 && latency.oldestPendingAgeNanos(nanos) > floor + FreshWindow.freshToleranceNanos) {
             long window = window(nanos, floor);
             long dated = dated(tickDated, nanos, floor + window);
-            fresh = Math.max(acked, latency.sequenceSentBy(dated - floor - window));
+            long due = latency.sequenceSentBy(dated - floor - window);
+            fresh = Math.max(acked, reached(due, dated, window));
             // A bad line's window forgets its calm in a long fight and falls back to the unknown one: its calm pauses
             // count from there on, not only those beyond the window it had then.
-            paused = fresh > acked || calm && window > FreshWindow.unknownWindowNanos
+            paused = due > acked || calm && window > FreshWindow.unknownWindowNanos
                     && latency.sequenceSentBy(dated - floor - FreshWindow.unknownWindowNanos) > acked;
         }
         onHold(nanos, calm, fresh > acked, paused);
@@ -142,6 +147,17 @@ final class HeldAnswers {
     }
 
     /**
+     * {@code due}, but no newer than what the client's machine had for {@code window} at {@code nanos}, as far as its
+     * kernel's acknowledgements tell ({@link SocketAcks#acknowledgedBy}): what the line has not brought yet, or brought as
+     * late as it takes the client's own packets back, the client did not hold. Not for one that begins to hold more often
+     * in fights than while calm: a switch on the line does that, too.
+     */
+    private long reached(long due, long nanos, long window) {
+        return holdRate.oftenerThanLine() ? due
+                : Math.min(due, socket.acknowledgedBy(nanos - FreshWindow.sinceAcknowledged(window)));
+    }
+
+    /**
      * When a packet of the uplink clock's date {@code dated} is judged: at its arrival when the client held an answer
      * beyond {@code allowed} even then, as nothing in the burst shows that it was sent early (a client that holds its
      * answers and leaves out ticks would earn the credit).
@@ -167,7 +183,7 @@ final class HeldAnswers {
         long dated = dated(Math.min(a.nanos, arrivalDated), a.nanos, floor + window);
         a.held = Math.max(0L, latency.oldestPendingAgeNanos(dated) - floor - TICK_NANOS);
         long cutoff = dated - floor - window;
-        a.freshSeq = latency.sequenceSentBy(cutoff);
+        a.freshSeq = reached(latency.sequenceSentBy(cutoff), dated, window);
         if (target == null || target.degraded()) {
             return dated;
         }

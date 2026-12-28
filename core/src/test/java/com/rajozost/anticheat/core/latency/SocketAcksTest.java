@@ -38,6 +38,26 @@ class SocketAcksTest {
         assertEquals(Stamps.NEVER, acks.receivedNanos(5));
     }
 
+    /** What had not come when a sample was read did not come before it, whenever a later sample saw it. */
+    @Test
+    void acknowledgedByIsTheNewestThatMayHaveCome() {
+        assertEquals(Long.MAX_VALUE, acks.acknowledgedBy(0L), "no sample");
+        sent(6); // written at 50, 100, ... 300
+        sample(310, 100); // 1 and 2
+        sample(330, 149); // nothing new
+        sample(350, 200); // 3 and 4
+        assertEquals(2, acks.acknowledgedBy(300 * MS));
+        assertEquals(2, acks.acknowledgedBy(320 * MS));
+        assertEquals(4, acks.acknowledgedBy(340 * MS), "may have come between the last two samples");
+        assertEquals(4, acks.acknowledgedBy(350 * MS));
+        assertEquals(Long.MAX_VALUE, acks.acknowledgedBy(351 * MS), "no sample since");
+        // A sample that only tells of lost packets says nothing of acknowledgements.
+        acks.onSample(latency, 400 * MS, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, 0L, -1, -1);
+        assertEquals(Long.MAX_VALUE, acks.acknowledgedBy(351 * MS));
+        acks.onSample(latency, 420 * MS, ConnectionEvents.PEER_PROXY, 300 * MS, 0L, -1, -1);
+        assertEquals(Long.MAX_VALUE, acks.acknowledgedBy(300 * MS), "a proxy's acknowledgements are not the player's");
+    }
+
     /** A 1.7 client's socket gathers small packets for a round trip: that much later its ticks may come. */
     @Test
     void aLegacyClientsMarginHoldsItsRoundTrip() {

@@ -80,6 +80,7 @@ final class TickDue {
     private double usuallyLate;
     private boolean legacy;
     private long due = Stamps.NEVER;
+    private long late;
 
     void onAnswer(long nanos, long roundTrip) {
         lastAnswer = nanos;
@@ -113,7 +114,7 @@ final class TickDue {
         lastOffset = offset;
         fastBefore = answered && fast;
         answered = false;
-        long late = shown == 0 ? 0L : Math.max(0L, offset - offsets.min(age));
+        late = shown == 0 ? 0L : Math.max(0L, offset - offsets.min(age));
         usuallyLate += (Math.min(late, MAX_BEHIND_NANOS) - usuallyLate) * LATE_WEIGHT;
         due = alone < MIN_TICKS || shown < MIN_FAST_TICKS || late > MAX_BEHIND_NANOS
                 || usuallyLate > (legacy ? MAX_GATHERED_LATE_NANOS : MAX_LATE_NANOS) ? Stamps.NEVER
@@ -137,6 +138,11 @@ final class TickDue {
      */
     long dueNanos() {
         return due;
+    }
+
+    /** How late the last tick came by that clock, 0 if nothing shows it. */
+    long lateNanos() {
+        return late;
     }
 
     /**
