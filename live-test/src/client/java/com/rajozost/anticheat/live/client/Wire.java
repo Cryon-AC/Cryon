@@ -16,7 +16,6 @@ final class Wire {
     private final PlayerContext player;
     private final int protocol;
     private final EarlyAnswer early = new EarlyAnswer();
-    private boolean moved;
     /** Turns the on-ground of every packet that says it is in the air: a player that takes no fall damage. */
     boolean alwaysGround;
     /** Says that it holds the shift key, whether it does or not: a player that sneaks at the speed it walks. */
@@ -48,7 +47,7 @@ final class Wire {
             float yaw = look ? (Float) Reach.get(packet, "yRot") : 0.0F;
             float pitch = look ? (Float) Reach.get(packet, "xRot") : 0.0F;
             if (!early.offer(protocol, player.pendingTeleports(), now, position, x, y, z, look, yaw, pitch, ground)) {
-                fly(() -> player.clientFlying(now, position, x, y, z, look, yaw, pitch, ground));
+                player.clientFlying(now, position, x, y, z, look, yaw, pitch, ground);
             }
         } else if (name.startsWith("ServerboundPlayerCommandPacket")) {
             action(now, Reach.get(packet, "action").toString());
@@ -59,23 +58,16 @@ final class Wire {
         }
     }
 
-    /** Whether the packet was a tick's: an answer to a teleport or a rotation is none. */
-    private void fly(Runnable packet) {
-        long answers = player.packetAnswers();
-        packet.run();
-        moved |= player.packetAnswers() == answers;
-    }
-
     private void release() {
         if (early.held()) {
-            fly(() -> early.release(player));
+            early.release(player);
         }
     }
 
     private void confirmed(long now, Object packet) throws ReflectiveOperationException {
         int id = (Integer) Reach.get(packet, "id");
         if (early.held()) {
-            fly(() -> early.confirmed(id, player));
+            early.confirmed(id, player);
             return;
         }
         player.clientTeleportConfirm(now, id);
@@ -120,12 +112,14 @@ final class Wire {
         }
     }
 
-    /** {@code ServerboundClientTickEndPacket}, 1.21.2+: the bridge gives the checks a tick for one that sent no move. */
+    /** {@code ServerboundClientTickEndPacket}, 1.21.2+, as {@code ClientTicks} tells of it. */
     void tickEnd(long now) {
         release();
-        if (Protocols.sendsTickEnd(protocol) && !moved) {
-            player.clientFlying(now, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, player.self().onGround());
+        if (Protocols.sendsTickEnd(protocol)) {
+            if (player.ends().moves() == 0 && !player.ticksMissing(now)) {
+                player.clientFlying(now, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, player.self().onGround());
+            }
+            player.clientTickDone(now);
         }
-        moved = false;
     }
 }
