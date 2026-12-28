@@ -303,6 +303,8 @@ sim-legit-slime-1-150ms	legit	-
 sim-legit-slime-2-150ms	legit	-
 sim-legit-slime-4-150ms	legit	-
 sim-reach-3.4-slime	cheat	ReachA=124 ReachB=92
+sim-legit-baby-cow-150ms	legit	-
+sim-reach-3.4-baby-cow	cheat	HitboxB=9 MisplaceB=1 ReachA=13 ReachB=1
 sim-bypass-reach-3.1	cheat	HitboxB=21 ReachA=10 ReachB=2
 sim-legit-blockhit-40ms	legit	-
 sim-legit-blockhit-300ms	legit	-

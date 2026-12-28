@@ -323,6 +323,9 @@ public final class TraceFormat {
     /** {@code byte slots} (from 2026-12-28). See {@code ConnectionEvents.serverChestSlots}. */
     public static final byte SERVER_CHEST_SLOTS = 108;
 
+    /** {@code int id, boolean baby} (from 2026-12-28). See {@code ConnectionEvents.serverMobBaby}. */
+    public static final byte SERVER_MOB_BABY = 109;
+
     private TraceFormat() {
     }
 }

@@ -56,7 +56,6 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
-import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import io.netty.buffer.ByteBuf;
@@ -190,12 +189,7 @@ final class OutboundBridge implements PacketListener {
                 sink.serverEntityVelocity(now, spawn.getEntityId(), velocityShort(v.getX()), velocityShort(v.getY()),
                         velocityShort(v.getZ()));
             }
-            if (MobSizes.slime(spawn.getEntityType().getLegacyId(ClientVersion.V_1_8))) {
-                int size = WatcherBytes.find(spawn.getEntityMetadata(), WatcherBytes.SLIME_SIZE);
-                if (size >= 0) {
-                    sink.serverSlimeSize(now, spawn.getEntityId(), (byte) size);
-                }
-            }
+            MobMetadata.spawned(sink, now, spawn);
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.SPAWN_ENTITY) {
             if (spawnObject((ByteBuf) event.getByteBuf(), Protocols.newerThan18(session.protocol()), sink, now)) {
@@ -411,7 +405,7 @@ final class OutboundBridge implements PacketListener {
                     schedulePostTransaction(event, session);
                 }
             } else {
-                // Another tracked player's flag byte (a 1.14+ client shows it crouched while sneaking), or a slime's size.
+                // Another tracked player's flag byte (a 1.14+ client shows it crouched while sneaking), or a mob's size.
                 Object used = event.getLastUsedWrapper();
                 int id = used instanceof WrapperPlayServerEntityMetadata
                         ? ((WrapperPlayServerEntityMetadata) used).getEntityId() : EspShield.peekEntityId(event);
@@ -422,12 +416,9 @@ final class OutboundBridge implements PacketListener {
                         if (flags >= 0) {
                             sink.serverEntityFlags(now, id, flags);
                         }
-                    } else if ((mob = session.context().mobs().get(id)) != null && MobSizes.slime(mob.mobType())) {
-                        int size = WatcherBytes.of(event, used, WatcherBytes.SLIME_SIZE);
-                        if (size >= 0) {
-                            sink.serverSlimeSize(now, id, (byte) size);
-                            schedulePostTransaction(event, session);
-                        }
+                    } else if ((mob = session.context().mobs().get(id)) != null
+                            && MobMetadata.changed(sink, now, mob, event, used)) {
+                        schedulePostTransaction(event, session);
                     }
                 }
             }

@@ -153,8 +153,8 @@ those left out on purpose. 2026-12-28: every size was right; the wither skeleton
 or not in between, against the tracked box. The 1.9+ sizes are not covered: they have no oracle.
 
 `MobSizeModernOracleTest` (in `oracleTest`): the 1.9+ sizes against the numbers in Mojang's own server jars, read from
-the classes without running them (`MojangMobs`), for 1.10.2, 1.13.2, 1.16.5, 1.20.4, 1.21.11 and 26.4.1: every type and
-slimes of size 1-127. Also run once on 20 more releases from 1.9 to 26.3 (2026-12-28): all passed, and only the rabbit
+the classes without running them (`MojangMobs`), for 1.10.2, 1.13.2, 1.16.5, 1.20.4, 1.21.11, 26.1 and 26.4.1: every type,
+slimes of size 1-127 and every baby (not foals). Also run once on 20 more releases from 1.9 to 26.3 (2026-12-28): all passed, and only the rabbit
 differs between them (larger from 26.1). ViaVersion's own changes are not in it: a type's size is its largest variant's.
 
 `MobMotionOracle17Test` (1.7.10): a zombie that walks, hops, is knocked back and falls off blocks on a server, its
@@ -164,6 +164,11 @@ Those are mobs within a rounding of an edge, which fall off it or step up it on 
 0.05 (median), 0.68 (90%), 1.36 (99%).
 The same for slimes of size 1-8 with the server's smaller box, some given another size on the way: all but 11 of 476,000
 ticks, radius 0.45 (median), 1.00 (90%), 1.85 (99%).
+And for a cow that grows up and is made young again on the way.
+
+`MobGrowthOracleTest` (1.8.8): Mojang's own animals and villagers on a client, made babies, grown and babies again while
+they move or stand, packets 0-4 ticks late, 540 runs of 400 ticks. The client's box is always inside the core's, and
+exactly it once an update has followed the last change.
 
 ## Pistons
 

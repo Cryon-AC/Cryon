@@ -2816,6 +2816,7 @@ final class PacketFuzzer {
                         h.nextInt(20_000) - 10_000);
                 sink.serverSlimeSize(t, id, h.nextInt(256) - 128);
                 sink.serverSlimeSize(t, id, 1 + h.nextInt(8));
+                sink.serverMobBaby(t, 2 + h.nextInt(32), h.nextBoolean());
                 sink.serverSpawnHanging(t, h.nextInt(3) == 0 ? id : 60 + h.nextInt(24), h.nextInt(6) - 1,
                         h.nextInt(6) - 1, h.nextInt(600) - 300, h.nextInt(256), h.nextInt(600) - 300, h.nextInt());
                 break;

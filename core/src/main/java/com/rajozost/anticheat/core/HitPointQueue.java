@@ -101,6 +101,8 @@ final class HitPointQueue {
         if (r.outsideBox > 0.0D) {
             r.movedBox = geometry.hitPoints().movedBox(attacker.eye(), target, r.hitX, r.hitY, r.hitZ);
         }
-        r.rayResidual = geometry.hitPoints().offRays(attacker.look(attacker.eye()), target, r.hitX, r.hitY, r.hitZ);
+        // An item's pick is told from the one box the client had.
+        r.rayResidual = target.mobType() >= 0 && target.sizeChanging() && geometry.itemPick() ? 0.0D
+                : geometry.hitPoints().offRays(attacker.look(attacker.eye()), target, r.hitX, r.hitY, r.hitZ);
     }
 }
