@@ -16,7 +16,7 @@ final class InputTime {
     /** No tick was skipped in a wait up to this: two frames at 25 fps, with a tick in the second, are 80 ms. */
     private static final long ONE_TICK_NANOS = 85_000_000L;
     /** What a client sends in one frame arrives within this. */
-    private static final long SAME_FRAME_NANOS = 5_000_000L;
+    static final long SAME_FRAME_NANOS = 5_000_000L;
     private static final long NONE = Long.MIN_VALUE;
 
     private long lastTick = NONE;

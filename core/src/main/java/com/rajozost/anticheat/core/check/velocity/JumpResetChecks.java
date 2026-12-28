@@ -25,7 +25,8 @@ import java.util.function.Supplier;
  * misses fall on both sides: some jumps come 1-3 ticks early (the knockback then lands in the air), others too late
  * (no jump). A module that jumps in response to the {@code S12} hits the tick and never jumps early. Over the last
  * {@link #RESET_HISTORY} knockbacks on the ground, {@link #MIN_RESETS}+ exact jump resets with at most
- * {@code margin} early jumps per reset fail. Where the client reports its keys (1.21.2+), a press up to
+ * {@code margin} early jumps per reset fail; a reset in a tick with more time for the keys than usual counts as less
+ * than one ({@link JumpTiming#ease}). Where the client reports its keys (1.21.2+), a press up to
  * {@link #EARLY_TICKS} ticks after the knockback is a miss like an early one.
  *
  * <h2>VelocityI: a jump in the knockback tick far more often than in the tick before</h2>
@@ -102,6 +103,9 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     private final byte[] outcomes = new byte[RESET_HISTORY];
     private int outcomeCount;
     private int outcomeNext;
+    /** What each reset among them is worth in percent: less where the tick had more time for the keys. */
+    private final byte[] worths = new byte[RESET_HISTORY];
+    private int windowWorth;
     /** Exact jump resets and missed ones among {@link #outcomes}, kept as they enter and leave. */
     private int windowResets;
     private int windowMissed;
@@ -336,9 +340,12 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         if (outcomeCount == RESET_HISTORY) {
             // Full: the oldest outcome (at outcomeNext) leaves the window.
             countOutcome(outcomes[outcomeNext], -1);
+            windowWorth -= worths[outcomeNext];
             outcomeCount--;
         }
         outcomes[outcomeNext] = outcome;
+        worths[outcomeNext] = (byte) (outcome == OUTCOME_RESET ? 100.0D / JumpTiming.ease(keyNanos) : 0.0D);
+        windowWorth += worths[outcomeNext];
         outcomeNext = (outcomeNext + 1) % RESET_HISTORY;
         outcomeCount++;
         countOutcome(outcome, 1);
@@ -349,7 +356,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         int resets = windowResets;
         int missed = windowMissed;
         CheckSettings s = settings(CheckType.VELOCITY_E);
-        boolean significant = resets >= MIN_RESETS && missed <= s.margin * resets;
+        boolean significant = windowWorth >= MIN_RESETS * 100 && missed <= s.margin * resets;
         if (!s.enabled || significant && outcome != OUTCOME_RESET) {
             // No pass while the window fails: a module that resets a share of the knockbacks only cannot pay its
             // failures back with the others.
