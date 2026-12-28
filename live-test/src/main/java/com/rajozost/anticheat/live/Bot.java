@@ -269,6 +269,8 @@ public class Bot {
     public double misplace;
     /** Ignore own velocity packets (Velocity 0 %). */
     public boolean ignoreVelocity;
+    /** Own velocity packets taken. */
+    public int knockbacks;
     /** Keep full speed and sprint while using an item (NoSlow). */
     public boolean noSlow;
     /** Never say that the use key is up again (NoItemRelease). */
@@ -1399,6 +1401,7 @@ public class Bot {
                     p.motionX = in.readShort() / 8000.0D;
                     p.motionY = in.readShort() / 8000.0D;
                     p.motionZ = in.readShort() / 8000.0D;
+                    knockbacks++;
                 } else if (eid != entityId) {
                     world.boats.velocity(eid, in.readShort(), in.readShort(), in.readShort());
                 }

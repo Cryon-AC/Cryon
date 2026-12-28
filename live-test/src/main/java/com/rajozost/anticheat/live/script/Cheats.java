@@ -24,6 +24,31 @@ public final class Cheats {
     }
 
     /**
+     * Jump reset: a fighter that jumps in the tick each knockback comes in, by the jump key ({@code key}) or by calling
+     * the jump itself ({@code LivingEntity.jumpFromGround}).
+     */
+    public static Fighter jumpReset(String target, boolean key) {
+        return new Fighter(target) {
+            private int taken;
+
+            @Override
+            public void tick(Bot b) {
+                super.tick(b);
+                boolean knockback = b.knockbacks != taken;
+                taken = b.knockbacks;
+                if (!knockback || !b.p.onGround) {
+                    return;
+                }
+                if (key) {
+                    b.jump = true;
+                } else if (!b.jump) {
+                    b.p.motionY = Math.max((double) 0.42F, b.p.motionY);
+                }
+            }
+        };
+    }
+
+    /**
      * Misplace 0.1: every other player is shown 0.1 block closer (the pick, the hits and the block-hit points use
      * the moved box); block-hits now and then, like {@link #blockHitter}.
      */
