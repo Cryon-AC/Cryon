@@ -110,6 +110,11 @@ public final class Cheats {
 
     /** Blink: holds every outgoing packet for {@code holdTicks}, then sends them at once, every {@code everyTicks}. */
     public static Walker blink(double x, double z, int holdTicks, int everyTicks) {
+        return blink(x, z, holdTicks, everyTicks, false);
+    }
+
+    /** {@code bothWays}: it handles nothing the server sends meanwhile either, as {@link #blinkIn}. */
+    public static Walker blink(double x, double z, int holdTicks, int everyTicks, boolean bothWays) {
         return new Walker(x, z, 8) {
             private int t;
 
@@ -117,6 +122,7 @@ public final class Cheats {
             public void tick(Bot b) {
                 super.tick(b);
                 int phase = t++ % everyTicks;
+                b.holdInbound = bothWays && phase >= everyTicks - holdTicks;
                 if (phase == everyTicks - holdTicks) {
                     b.holdOutgoing();
                 } else if (phase == 0 && t > 1) {

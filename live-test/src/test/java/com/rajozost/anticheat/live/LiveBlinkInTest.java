@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The rules that read the kernel's TCP data, on a real server (docs/checks/backtrack-fakelag.md): the plugin counts the
  * bytes each connection is given and reads from the kernel which of them the bot's machine has acknowledged. A bot that
- * does not handle them for 1.2 s every 4 s fails BlinkG, two that do (60 and 12 fps) do not. Nor does one whose
- * connection ends in a proxy ({@link LagProxy}), which acknowledges for it whatever the line behind it loses. A bot that
+ * does not handle them for 1.2 s every 4 s fails BlinkG, also when it keeps its own packets back meanwhile; two that do
+ * (60 and 12 fps) do not. Nor does one whose connection ends in a proxy ({@link LagProxy}), which acknowledges for it whatever the line behind it loses. A bot that
  * holds every answer from its spawn on fails PingSpoofC: its pings at login prove that its own machine acknowledges.
  * {@code -Dlive.scenario=blinkin}.
  */
@@ -51,9 +51,11 @@ class LiveBlinkInTest {
         Bot pingSpoof = new Bot("PingSpoof", 4L + RELAYED, new Walker(180.5 + 60 * RELAYED, 0.5, 8));
         pingSpoof.transactionDelayNanos = HELD_NANOS;
         pingSpoof.keepAliveDelayNanos = HELD_NANOS;
+        Bot bothWays = new Bot("BlinkBoth", 5L + RELAYED, Cheats.blink(240.5 + 60 * RELAYED, 0.5, 24, 80, true));
         List<Bot> bots = new ArrayList<>(legit);
         bots.add(0, cheat);
         bots.add(pingSpoof);
+        bots.add(bothWays);
         List<LagProxy> proxies = new ArrayList<>();
         try (TestServer server = new TestServer(dir.resolve("server-blinkin"), cache, java,
                 Paths.get(System.getProperty("live.plugin")))) {
@@ -87,11 +89,13 @@ class LiveBlinkInTest {
 
             Violations log = Violations.read(server.dataFolder().resolve("violations.log"));
             log.entries.forEach(e -> System.out.println(e.line));
-            long failed = log.of(cheat.name).stream().filter(e -> e.check.equals("BlinkG")).count();
-            long confirmed = log.of(cheat.name).stream().filter(e -> e.check.equals("BlinkG") && e.confirmed).count();
             int holds = SECONDS / 4;
-            assertTrue(failed >= holds - 3 && confirmed >= holds - 5, () -> "BlinkG failed " + failed + " times in "
-                    + holds + " holds, confirmed " + confirmed + ": " + server.tail(30));
+            for (Bot bot : new Bot[]{cheat, bothWays}) {
+                long failed = log.of(bot.name).stream().filter(e -> e.check.equals("BlinkG")).count();
+                long confirmed = log.of(bot.name).stream().filter(e -> e.check.equals("BlinkG") && e.confirmed).count();
+                assertTrue(failed >= holds - 3 && confirmed >= holds - 5, () -> "BlinkG failed " + bot.name + " " + failed
+                        + " times in " + holds + " holds, confirmed " + confirmed + ": " + server.tail(30));
+            }
             assertTrue(log.byCheck(pingSpoof.name).get("PingSpoofC") != null, () -> pingSpoof.name + " passed PingSpoofC: "
                     + server.tail(30));
             for (Bot bot : legit) {
