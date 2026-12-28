@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
+import java.util.UUID;
+
 /**
  * The 1.8.9 client's {@code generic.movementSpeed} attribute, tick by tick, as the client really holds it.
  *
@@ -23,9 +25,12 @@ public final class ClientSpeed {
 
     /** {@code EntityPlayer.applyEntityAttributes}: movement speed base. */
     public static final double DEFAULT_BASE = 0.10000000149011612D;
-    /** {@code EntityLivingBase.sprintingSpeedBoostModifierUUID} and its amount. */
-    private static final long SPRINT_MOST = 0x662A6B8DDA3E4C1CL;
-    private static final long SPRINT_LEAST = 0x881396EA6097278DL;
+    /** {@code EntityLivingBase.sprintingSpeedBoostModifierUUID} (1.21+: {@code minecraft:sprinting}) and its amount. */
+    public static final UUID SPRINT = new UUID(0x662A6B8DDA3E4C1CL, 0x881396EA6097278DL);
+    private static final long SPRINT_MOST = SPRINT.getMostSignificantBits();
+    private static final long SPRINT_LEAST = SPRINT.getLeastSignificantBits();
+    /** {@code LivingEntity.SPEED_MODIFIER_POWDER_SNOW}, 1.17+ (1.21+: {@code minecraft:powder_snow}). */
+    public static final UUID FROST = new UUID(0x1EAF83FF72074596L, 0xB37AD7A07B3EC4CEL);
     private static final double SPRINT_AMOUNT = 0.30000001192092896D;
     private static final int CAPACITY = 32;
     private static final int MAX_MODIFIERS = 16;

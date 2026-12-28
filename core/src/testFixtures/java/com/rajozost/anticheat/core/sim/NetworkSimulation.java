@@ -1640,7 +1640,8 @@ public final class NetworkSimulation {
         }
         inReachNow = inReach;
         if (cfg.cheat == Cheat.LAG_RANGE) {
-            lagRange(t, inReach);
+            // The cheat goes by the distance, wherever the crosshair is.
+            lagRange(t, boxDistance(shownX) < cfg.attackReach);
         }
         int attacks = 0;
         int misses = 0;

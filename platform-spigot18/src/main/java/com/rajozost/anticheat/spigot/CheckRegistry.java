@@ -169,8 +169,8 @@ final class CheckRegistry {
     }
 
     /** What {@link #attachModern} registers, for the server log. */
-    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D, KillAuraA, F, G, I and"
-            + " M, Aim, AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U, CrystalAuraA,"
+    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D, KillAuraA, E, F, G, I,"
+            + " J and M, Aim, AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U, CrystalAuraA,"
             + " AnchorAuraA, AutoTotemA, InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC";
 
     /**
