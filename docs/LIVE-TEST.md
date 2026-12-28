@@ -16,6 +16,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=.
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=api -Dlive.java=...           # the API for other plugins
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=watch -Dlive.java=...         # watch-only does nothing to a player
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=recording -Dlive.java=...     # the constant recording (RECORDING.md)
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=soak -Dlive.java=...          # long crowded fights, recording, logins, reloads
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...         # a flagged fight again (PLAYBACK.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
@@ -46,6 +47,11 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.perf.clients` | 47 | perf scenario: protocols the bot pairs get in turn; 340, 754, 763, 769 join through ViaVersion on `live.java17` |
 | `live.perf.via` | false | perf scenario: that server for 1.8.9 bots too |
 | `live.perf.baseline` | true | perf scenario: `false` skips the plain-Paper run (when profiling the plugin) |
+| `live.soak.bots`, `live.soak.seconds` | 40, 120 | soak scenario: bots, seconds per fight |
+| `live.soak.phases` | all | soak scenario: some of `plain,record,churn,reload,disk` |
+| `live.soak.reloads` | 3 | soak scenario: how many `/reload`s |
+| `live.soak.everyAddress` | false | soak scenario: an empty `server-ip` instead of 127.0.0.1 |
+| `live.soak.dump` | false | soak scenario: a heap dump after each phase (`live-test/build/live/soak-<phase>.hprof`) |
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.lasthit.client` | 47 | lasthit scenario: the players' protocol; 340, 754, 763, 769 join through ViaVersion on `live.java17` |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
@@ -405,6 +411,22 @@ PacketEvents + plugin; server CPU per thread group from `/proc/<pid>/task` over 
 
 Profiling the server: async-profiler (`asprof -d 28 -e itimer -i 1ms -t -o collapsed -f out.txt <pid>`) attached once
 `Perf measurement reset.` is in `perf-on/console.log`, or a flight recording through `live.serverArgs`.
+
+## Load and stability (`LiveSoakTest`, #746)
+
+`-Dlive.scenario=soak`: a crowd of duelling pairs, most in sight of each other, in five phases. After each one everyone has
+left and three GCs have run: a session still in memory is a leak (the server's scheduler keeps the last task, and with it at
+most one session). Player hands come from `HumanHand`; the plain `Aim` turns like a smoothing aim, which AimH flags.
+
+- `plain`, `record`: a long fight without and with `/cryon record on`: whole ticks (`liveticks` of LiveHelper reads the
+  server's own tick times), `/ac perf`, CPU per thread group, disk.
+- `churn`: a tenth of the crowd leaves and comes back, again and again.
+- `reload`: 20 x `/cryon reload`, then `/reload` with everyone online. Nobody may be thrown out, the plugin must
+  start again, whoever joins next must be followed, and the old plugin must leave the memory.
+- `disk`: `recording.max-disk-mb` at its least, 50, the folder read every 20 ms.
+
+Read "Machine idle" first: near 0 the bots take the CPU the server needs, and what is measured is the machine. 80 bots left
+3-5 % on 4 cores; their longest ticks were the GC's stops. Report: `live-soak-report.md`.
 
 ## API (`LiveApiTest`)
 

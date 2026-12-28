@@ -72,8 +72,10 @@ public final class SessionRegistry {
         online.add(player);
     }
 
-    Session create(User user) {
+    /** {@code entityId}: the player's own, -1 if it is not known. */
+    Session create(User user, int entityId) {
         Session session = new Session(user, viaTickEnd, viaSettings, viaAttackSpeed, clientBlocks, engine);
+        session.entityId = entityId;
         session.startedLate(user.getUUID() != null && online.remove(user.getUUID()));
         checks.registry().attach(session);
         for (Consumer<Session> l : createListeners) {

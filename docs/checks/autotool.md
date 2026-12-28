@@ -1,6 +1,6 @@
-# AutoToolA (switching to the tool in the tick digging starts) and AutoToolB (switching in the tick of the hit)
+# AutoToolA (switching to the tool in the tick digging starts), AutoToolB (switching in the tick of the hit) and AutoToolC (putting the weapon away the same ticks after every hit)
 
-Code: `core/.../check/autotool/AutoToolChecks.java`. Ported from PR #138 (2026-11-19, never merged) on 2026-12-16.
+Code: `core/.../check/autotool/AutoToolChecks.java`; AutoToolC: `WeaponSwapChecks.java`. Ported from PR #138 (2026-11-19, never merged) on 2026-12-16.
 
 ## Rule
 
@@ -65,3 +65,43 @@ two hits is a reason to switch). `margin` (14) or more switched hits of the last
 
 The hand on the wheel sets the margin: at 12 it was confirmed 6 times in that half hour. **Wanted:** a legit fight with
 many quick weapon switches, and an AutoWeapon or attribute swap trace.
+
+## AutoToolC (2026-12-28, #754)
+
+Modern servers, 1.9+ clients. A mace, a breach sword or an axe is taken out for one hit and put away again. **By hand
+that is a legitimate technique**, and so is switching in the tick of the hit (a slot key pressed up to a tick before the
+click gives the same packets), so AutoToolB does not run there. What a macro does and a hand does not is put the weapon
+away the same number of ticks after its hit, hit after hit.
+
+**What a hand can do.** Read from the 1.20.6 and 1.21.11 clients (`Minecraft.tick`, `handleKeybinds`, `MouseHandler`,
+`KeyMapping`):
+
+| Fact | Consequence |
+|---|---|
+| The slot is sent at the start of a tick, the slot keys are read after that, then the clicks | A slot key after the hit is seen 2 ticks after it at the soonest, or with the next click |
+| From 1.13 the wheel turns the slot between ticks, one slot per notch | It is seen in the very next tick; several slots have to fit between the hit's tick and the next |
+| Both presses are cut to ticks | The same number of ticks again: 0.87 of the time at best for a hand 8 ms off (one standard deviation), 0.90 for one 6 ms off |
+| A swing at nothing does not send the slot | The weapon of such a click comes a tick later; it is not judged |
+| A key can have two functions (1.21.9+), and a held key repeats | The weapon's slot on the attack button and the sword's key held down put the weapon away 2 ticks after every hit. No click of that hand is with a slot before the weapon's, so 2 ticks count only after such a click |
+
+**Rule.** For each weapon slot the check expects what it saw last: so many ticks to that slot. The same again speaks for
+a macro (0.98 against 0.90 for a hand; in the next tick 0.88, 0.78 and 0.70 for 2, 3 and 4 slots, as the wheel of
+AnchorAuraA). Anything else takes back what about 19 such hits gave. A fast hand also loses hits to the tick's end and
+would look exact in those that are left, so these count against a macro too: a weapon put away without a hit, a hit that
+lands with a slot the wheel passes or with the next one, and a wheel that turns on. `Evidence` decides: a million to
+one for the first report, ten to one for each after it; two confirm. Only ticks that are certain speak for a macro
+(`TickGrid`), and a slot the server set is not judged. O(1) per packet, no allocation. Alerts and log only.
+
+**Who has the rest.** The weapon back in the tick of the hit, and axe and mace in one tick (stun slam): PacketOrderC, from
+the second hit on. A fall made up for the smash: the movement rules, not a rule of its own.
+
+| Measured (`SwapSimulation`, `WeaponSwapChecksTest`) | Result |
+|---|---|
+| 18,000 fights of 5 minutes, every hand drawn at random: keys, wheel, stun slam, held key, 15-315 fps, up to 25 ms jitter; 4.0 million weapon swaps | 0 reports; most evidence 5.4 of the 13.8 a report needs |
+| Macro, 3-5 ticks after every hit | confirmed after about 190 hits |
+| Macro, in the next tick, 3 slots away | confirmed after about 70 hits |
+| Stun slam macro, 2-4 ticks from hit to hit | confirmed after about 190 slams |
+| Macro in the tick of the hit | PacketOrderC, second hit |
+| The same fights as packets through the bridges, with world changes (`PvpBridgeFuzzTest`) | 0 reports; macros caught |
+
+Requires more testing. **Wanted:** a legit fight with a mace or attribute swapping on a 1.21 server.

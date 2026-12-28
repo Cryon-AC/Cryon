@@ -373,3 +373,18 @@ what two runs differ by. A CPU profile finds no hot spot in Cryon's code: its li
 threads take extra (about 90 us per player and tick, a third of it `PlayerContext.clientFlying`). The rest is
 PacketEvents around every outgoing packet, the ping per tick and its answer. Limits: a flat world, clients without
 physics, and only the checks of `CheckRegistry.attachModern`.
+
+## A whole server for a long time (`LiveSoakTest`, 2026-12-28)
+
+Paper 1.8.8, Java 8, 1 GB heap, 4 cores shared with the bots; pairs of duelling bots, most in sight of each other, 180 s
+measured per phase ([LIVE-TEST.md](LIVE-TEST.md)). No tick took 50 ms in any phase; the machine was 70 % idle.
+
+| 40 bots | Whole tick, mean / p99 / longest | Cryon on the main thread | Network threads | Cryon's own threads |
+|---|---|---|---|---|
+| Fight | 4.4 / 10.9 / 35 ms | 1.40 ms per tick | 592 ms/s | 30 ms/s |
+| The same, `/cryon record on` | 4.1 / 10.7 / 17 ms | 1.30 ms per tick | 534 ms/s | 49 ms/s |
+| Ten logins a second, recorded | 10.4 / 28.1 / 42 ms | 1.74 ms per tick | | |
+
+Recording costs the main thread nothing that can be measured, and 29 MB in those 3 minutes. Memory after everyone has left stays
+the same from phase to phase (84-86 MB). 80 bots left the machine 3-5 % idle, still at 19.9-20 TPS; the ticks over 50 ms
+there fell together with the JVM's own GC stops.

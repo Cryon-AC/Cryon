@@ -122,6 +122,12 @@ public final class TestServer implements Closeable {
         }
     }
 
+    /** Listens on every address, as a server with an empty {@code server-ip} (the default is 127.0.0.1 alone). */
+    public TestServer everyAddress() {
+        address = "";
+        return this;
+    }
+
     /** One more JVM option for the server. */
     public TestServer jvmArg(String arg) {
         jvmArgs.add(arg);
@@ -216,6 +222,7 @@ public final class TestServer implements Closeable {
     }
 
     private String oldConfig;
+    /** {@code server-ip}: where the server listens. */
     private String address = "127.0.0.1";
     private List<String> launcher = new ArrayList<>();
     private final List<Path> via = new ArrayList<>();
