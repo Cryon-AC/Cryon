@@ -44,7 +44,7 @@ class SpawnObjectTest {
     void readsAnEndCrystalAndLeavesTheBufferAlone() {
         PlayerContext ctx = context();
         ByteBuf buf = packet(ConnectionEvents.OBJECT_ENDER_CRYSTAL, 0xAC, 0x02);
-        assertTrue(OutboundBridge.spawnObject(buf, true, ctx, 1L));
+        assertTrue(ObjectSpawns.spawn(buf, true, ctx, 1L));
         assertEquals(1, buf.readerIndex());
         assertEquals(1, ctx.mobs().size());
         assertEquals(112, ctx.mobs().get(300).serverFixedX());
@@ -56,12 +56,12 @@ class SpawnObjectTest {
     void otherObjectsAreOnlyKnownByTheirId() {
         PlayerContext ctx = context();
         // A dropped item (2), which no player can hit, and an armor stand (78) and a crystal before a 1.8 client.
-        assertFalse(OutboundBridge.spawnObject(packet(2, 0x05), true, ctx, 1L));
+        assertFalse(ObjectSpawns.spawn(packet(2, 0x05), true, ctx, 1L));
         assertFalse(ctx.otherTargets().mayHave(5, 0L));
-        assertFalse(OutboundBridge.spawnObject(packet(78, 0xFF, 0xFF, 0xFF, 0xFF, 0x07), true, ctx, 1L));
+        assertFalse(ObjectSpawns.spawn(packet(78, 0xFF, 0xFF, 0xFF, 0xFF, 0x07), true, ctx, 1L));
         assertTrue(ctx.otherTargets().mayHave(Integer.MAX_VALUE, 0L));
         PlayerContext old = new PlayerContext(UUID.randomUUID(), "t");
-        assertFalse(OutboundBridge.spawnObject(packet(ConnectionEvents.OBJECT_ENDER_CRYSTAL, 0x05), false, old, 1L));
+        assertFalse(ObjectSpawns.spawn(packet(ConnectionEvents.OBJECT_ENDER_CRYSTAL, 0x05), false, old, 1L));
         assertTrue(old.otherTargets().mayHave(5, 0L));
         assertEquals(0, ctx.mobs().size() + old.mobs().size());
     }
@@ -73,13 +73,13 @@ class SpawnObjectTest {
         for (EntityType type : new EntityType[] {EntityTypes.ZOMBIE, EntityTypes.SQUID,
                 EntityTypes.ARMOR_STAND, EntityTypes.OAK_BOAT, EntityTypes.OAK_CHEST_BOAT, EntityTypes.CHEST_MINECART,
                 EntityTypes.GLOW_ITEM_FRAME, EntityTypes.PAINTING, EntityTypes.INTERACTION}) {
-            assertEquals(ConnectionEvents.SPAWN_OTHER, ModernOutboundBridge.kind(type), type.getName().toString());
+            assertEquals(ConnectionEvents.SPAWN_OTHER, ModernSpawns.kind(type), type.getName().toString());
         }
         for (EntityType type : new EntityType[] {EntityTypes.ITEM, EntityTypes.ARROW, EntityTypes.EXPERIENCE_ORB}) {
-            assertEquals(0, ModernOutboundBridge.kind(type), type.getName().toString());
+            assertEquals(0, ModernSpawns.kind(type), type.getName().toString());
         }
-        assertEquals(ConnectionEvents.SPAWN_DRAGON, ModernOutboundBridge.kind(EntityTypes.ENDER_DRAGON));
-        assertEquals(-1, ModernOutboundBridge.kind(EntityTypes.PLAYER));
+        assertEquals(ConnectionEvents.SPAWN_DRAGON, ModernSpawns.kind(EntityTypes.ENDER_DRAGON));
+        assertEquals(-1, ModernSpawns.kind(EntityTypes.PLAYER));
     }
 
     /** What reaches the core as {@code serverSpawnHanging}. */
@@ -101,7 +101,7 @@ class SpawnObjectTest {
         ByteBuf buf = packet(71, 0x05);
         buf.setInt(3, -7 * 32).setInt(buf.writerIndex() - 4, 3);
         assertArrayEquals(new long[]{1, 5, 0, 0, -7, 64, -2, 3},
-                hanging(sink -> assertTrue(OutboundBridge.spawnObject(buf, false, sink, 1L))));
+                hanging(sink -> assertTrue(ObjectSpawns.spawn(buf, false, sink, 1L))));
         assertEquals(1, buf.readerIndex());
     }
 
@@ -139,12 +139,12 @@ class SpawnObjectTest {
                     }
                     return null;
                 });
-        assertTrue(OutboundBridge.spawnObject(packet(63, 0x05), false, ctx, 1L));
+        assertTrue(ObjectSpawns.spawn(packet(63, 0x05), false, ctx, 1L));
         assertArrayEquals(new long[]{1, 5, 63, 112, 2048, -48, 0, 0, 0}, got);
         ByteBuf shot = packet(64, 0x06);
         shot.setInt(shot.writerIndex() - 4, 9);
         shot.writeShort(-800).writeShort(3).writeShort(400);
-        assertTrue(OutboundBridge.spawnObject(shot, false, ctx, 2L));
+        assertTrue(ObjectSpawns.spawn(shot, false, ctx, 2L));
         assertArrayEquals(new long[]{2, 6, 64, 112, 2048, -48, -800, 3, 400}, got);
     }
 }

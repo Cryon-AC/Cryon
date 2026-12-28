@@ -24,13 +24,6 @@ final class EntityUpdates {
     static final int MAX_MOBS = 96;
     /** Mobs beyond {@link #MAX_MOBS} kept as a box each; beyond this, the rest of a mob farm is not judged. */
     static final int MAX_MOB_HULLS = 1024;
-    /**
-     * Traces before {@code traceEntityView}: how far the client may show an entity the trace starts with from its
-     * server position, in blocks (half the box). About the lag of a moving player's view: 3 interpolation ticks and a
-     * few in flight at a sprint-jump.
-     */
-    static final double SNAPSHOT_VIEW_HORIZONTAL = 1.5D;
-    static final double SNAPSHOT_VIEW_VERTICAL = 1.0D;
 
     private final PlayerContext player;
     private final LatencyTracker latency;
@@ -58,8 +51,8 @@ final class EntityUpdates {
     /** Clicks of a 1.9+ client on entities it was never sent (crystal auras that guess the next entity id). */
     private final UnspawnedTargets unspawned = new UnspawnedTargets();
     private final double[] dismountScratch = new double[6];
-    /** Time of the last {@code traceSelfState}: spawns written with it start a trace or replay segment. */
-    private long snapshotNanos = Long.MIN_VALUE;
+    /** What a trace or replay segment starts with. */
+    private final SnapshotView snapshot = new SnapshotView();
 
     EntityUpdates(PlayerContext player, LatencyTracker latency, ContextListeners listeners) {
         this.player = player;
@@ -76,9 +69,7 @@ final class EntityUpdates {
         mobs.forget(entityId);
         mobHulls.forget(entityId);
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
-        if (nanos == snapshotNanos) {
-            snapshotView(entities.get(entityId));
-        }
+        snapshot.spawned(entities.get(entityId), nanos);
         entitySpawned(entityId, nanos);
     }
 
@@ -107,9 +98,7 @@ final class EntityUpdates {
             removed.remove(entityId);
         }
         entities.onSpawnAt(entityId, x, y, z, latency.sentSequence());
-        if (nanos == snapshotNanos) {
-            snapshotView(entities.get(entityId));
-        }
+        snapshot.spawned(entities.get(entityId), nanos);
     }
 
     void spawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
@@ -131,17 +120,14 @@ final class EntityUpdates {
             return;
         }
         mobs.onSpawnMob(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence());
-        if (nanos == snapshotNanos && !slime) {
-            snapshotView(mobs.get(entityId));
+        if (!slime) {
+            snapshot.spawned(mobs.get(entityId), nanos);
         }
     }
 
     /** {@link ConnectionEvents#serverSlimeSize}. */
     void slimeSize(long nanos, int entityId, int size) {
-        TrackedPlayer spawned = mobs.onSlimeSize(entityId, size, latency.sentSequence());
-        if (spawned != null && nanos == snapshotNanos) {
-            snapshotView(spawned);
-        }
+        snapshot.spawned(mobs.onSlimeSize(entityId, size, latency.sentSequence()), nanos);
     }
 
     /** {@code S0E}; {@code floor}: {@link TickSpans#skipClockFloor}. */
@@ -182,28 +168,6 @@ final class EntityUpdates {
         if (unspawned.spawned(id, latency.sentSequence())) {
             listeners.onUnspawnedTarget(id, false, nanos);
         }
-    }
-
-    /**
-     * A spawn written with the start of a trace or replay segment (same time as its {@code traceSelfState}) is the
-     * server position; the client may still be interpolating towards it or not have the latest moves. Traces from
-     * 2026-12-22 on follow it with the box the live tracker knew ({@code traceEntityView}, which replaces this one);
-     * older ones get {@link #SNAPSHOT_VIEW_HORIZONTAL} / {@link #SNAPSHOT_VIEW_VERTICAL} around it.
-     */
-    private static void snapshotView(TrackedPlayer p) {
-        if (p == null) {
-            return;
-        }
-        double x = p.serverX();
-        double y = p.serverY();
-        double z = p.serverZ();
-        p.viewWithin(x - SNAPSHOT_VIEW_HORIZONTAL, y - SNAPSHOT_VIEW_VERTICAL, z - SNAPSHOT_VIEW_HORIZONTAL,
-                x + SNAPSHOT_VIEW_HORIZONTAL, y + SNAPSHOT_VIEW_VERTICAL, z + SNAPSHOT_VIEW_HORIZONTAL);
-    }
-
-    /** The spawns written with this time start a trace or replay segment. */
-    void snapshotAt(long nanos) {
-        snapshotNanos = nanos;
     }
 
     // ---- moves -------------------------------------------------------------------------------------------------
@@ -491,6 +455,10 @@ final class EntityUpdates {
 
     MobHulls mobHulls() {
         return mobHulls;
+    }
+
+    SnapshotView snapshot() {
+        return snapshot;
     }
 
     OtherTargets others() {

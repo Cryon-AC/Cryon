@@ -1215,7 +1215,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
         self.restore(x, y, z, yaw, pitch, onGround);
-        world.snapshotAt(nanos);
+        world.snapshot().startsAt(nanos);
     }
 
     @Override
