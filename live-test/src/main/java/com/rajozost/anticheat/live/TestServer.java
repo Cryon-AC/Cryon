@@ -196,6 +196,11 @@ public final class TestServer implements Closeable {
         return this;
     }
 
+    /** Lets commands summon mobs: the 1.8 server refuses those of a kind that server.properties switches off. */
+    public void mobs() {
+        mobs = true;
+    }
+
     /** After {@link #via}: also installs ViaBackwards and ViaRewind, for 1.7 clients. */
     public TestServer rewind(Path cache) throws IOException {
         via.add(download(BACKWARDS_URL, BACKWARDS_SHA256, cache.resolve("ViaBackwards-5.13.1.jar")));
@@ -205,6 +210,7 @@ public final class TestServer implements Closeable {
 
     private String oldConfig;
     private final List<Path> via = new ArrayList<>();
+    private boolean mobs;
 
     /** Also loads the LiveHelper plugin (a spawn plugin and slow join handlers, as on a real server). */
     public TestServer helper(Path jar) {
@@ -247,8 +253,8 @@ public final class TestServer implements Closeable {
                 "level-type=FLAT",
                 "generate-structures=false",
                 "spawn-protection=0",
-                "spawn-monsters=false",
-                "spawn-animals=false",
+                "spawn-monsters=" + mobs,
+                "spawn-animals=" + mobs,
                 "spawn-npcs=false",
                 "difficulty=0",
                 "gamemode=0",

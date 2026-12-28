@@ -563,11 +563,13 @@ class LiveHumansTest {
             boolean versions = "versions".equals(outName);
             if (versions) {
                 server.rewind(cache);
+                server.mobs();
             }
             server.start(null);
             if (versions) {
                 // Peaceful has no slimes and zombies; by day the zombies burn.
                 server.command("difficulty 1");
+                server.command("gamerule doMobSpawning false");
                 server.command("gamerule doDaylightCycle false");
                 server.command("time set 14000");
             }
