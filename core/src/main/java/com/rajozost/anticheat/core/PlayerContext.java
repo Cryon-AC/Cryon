@@ -1118,10 +1118,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
                                float yaw, float pitch, int relativeFlags) {
         serverMotionSeq = latency.sentSequence();
         recordServerRotation();
-        if ((relativeFlags & RELATIVE_POSITION) != 0) {
-            self.reset();
-        }
-        // Also a relative one: its id, not its position, tells the answer.
+        // Also a relative one: its id, not its position, tells the answer. Until then the client is where it said last.
         teleports.addWithId(latency.sentSequence(), id, serverMotions);
     }
 
