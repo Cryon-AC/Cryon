@@ -58,6 +58,8 @@ final class StatusPingProbe implements PacketListener, Listener {
 
     private static final long OPEN_NANOS = 30_000_000_000L;
     static final int MAX_OPEN = 1_024;
+    /** A ping read this soon after the response was written came with the request. */
+    private static final long TOGETHER_NANOS = 1_000_000L;
 
     private final JavaPlugin plugin;
     private final SessionRegistry sessions;
@@ -158,10 +160,19 @@ final class StatusPingProbe implements PacketListener, Listener {
         long now = System.nanoTime();
         long rtt = now - written;
         InetAddress address = address(event.getUser());
-        if (address == null || rtt <= 0 || !guard.testLocal() && PeerGuard.reserved(address)) {
+        if (address == null || !roundTrip(rtt, guard.testLocal())
+                || !guard.testLocal() && PeerGuard.reserved(address)) {
             return;
         }
         samples.record(address, rtt, now);
+    }
+
+    /**
+     * False for a ping that did not wait for the response: vanilla's client does, but a launcher or a server-list tool on
+     * the player's computer may write its request and its ping together. No player's own address is this near.
+     */
+    static boolean roundTrip(long rtt, boolean testLocal) {
+        return rtt > 0 && (testLocal || rtt >= TOGETHER_NANOS);
     }
 
     /** Network thread, right after {@code JoinGame} was written: the join keep-alive. */
