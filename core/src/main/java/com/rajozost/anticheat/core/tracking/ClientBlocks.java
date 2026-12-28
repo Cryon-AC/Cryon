@@ -481,6 +481,11 @@ public final class ClientBlocks {
         return unclear ? BlockStates.UNKNOWN : other == NONE ? one : BlockStates.either(one, other);
     }
 
+    /** True if a piston may be moving blocks, and the player with them, in reach of the cell at {@code tick}. */
+    synchronized boolean nearPiston(int x, int y, int z, long tick) {
+        return pistons.near(x, y, z, tick);
+    }
+
     /**
      * Where the client may have gone back to by the tick without a word of the server's: once it has the answer to an own
      * change and the block that it restores collides with its player, it puts the player where that stood as it made the
