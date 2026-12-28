@@ -77,20 +77,6 @@ class TurnSpeedTest {
         assertTrue(raised.stream().anyMatch(v -> v.confirmed), "lowest: " + check.lowest());
     }
 
-    /** The turns of one odd minute fail once: the small ones after it are not judged together with them again. */
-    @Test
-    void turnsThatFailedAreNotJudgedAgain() {
-        for (int i = 0; i < 30 && raised.isEmpty(); i++) {
-            fight(2, left -> Math.min(left, 6.0D * (0.7D + 0.6D * random.nextDouble())));
-        }
-        for (int t = 0; t < 2000; t++) {
-            attacked = t % 3 == 0 ? EAST : -1;
-            yaw = EAST_YAW + (float) (2.0D * random.nextGaussian());
-            tick();
-        }
-        assertEquals(1, raised.size(), raised.toString());
-    }
-
     @Test
     void handThatFlicksPasses() {
         fight(200, left -> left * (0.1D + 0.15D * random.nextDouble()));

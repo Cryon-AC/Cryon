@@ -67,14 +67,6 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         /** Clicks next to a player that hit nothing, and those made while the crosshair was off every player. */
         long misses;
         long offClicks;
-
-        void set(Totals o) {
-            tick = o.tick;
-            exits = o.exits;
-            offTicks = o.offTicks;
-            misses = o.misses;
-            offClicks = o.offClicks;
-        }
     }
 
     private final SubCheck check;
@@ -85,8 +77,6 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private long clicks;
     private long nextFail;
     private long lastClick = Long.MIN_VALUE / 2;
-    /** The totals at the last failure: what it judged is no evidence again. */
-    private final Totals judged = new Totals();
 
     // Crosshair state at the end of the previous tick.
     private boolean prevKnown;
@@ -140,7 +130,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
 
     /**
      * {@code oneTick}: the span was one tick; {@code blockClick}: it had a C07 START, the attack key on a block;
-     * {@code mobHits}: its attacks on mobs.
+     * {@code mobHits}: its attacks on anything but a player.
      */
     void onTick(AimTick t, boolean oneTick, boolean blockClick, int mobHits) {
         total.tick++;
@@ -226,7 +216,12 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     }
 
     private void click(PlayerContext player, boolean miss, boolean off) {
-        before[(int) (clicks % LONG_WINDOW)].set(total);
+        Totals now = before[(int) (clicks % LONG_WINDOW)];
+        now.tick = total.tick;
+        now.exits = total.exits;
+        now.offTicks = total.offTicks;
+        now.misses = total.misses;
+        now.offClicks = total.offClicks;
         total.misses += miss ? 1L : 0L;
         total.offClicks += off ? 1L : 0L;
         clicks++;
@@ -246,21 +241,20 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             check.pass();
         } else if (clicks >= nextFail) {
             nextFail = clicks + FAIL_EVERY;
-            judged.set(total);
             check.fail(player, 1.0D, detail);
         }
     }
 
     /** First rule, on the clicks since {@code s}: the alert, or null. */
     private String allHit(Totals s) {
-        long offHits = total.offClicks - Math.max(s.offClicks, judged.offClicks);
+        long offHits = total.offClicks - s.offClicks;
         if (total.misses != s.misses || !leftOften(s)
                 || offHits == 0L && expected(s, WINDOW) < MIN_EXPECTED_OFF_CLICKS) {
             return null;
         }
         return String.format("%d clicks next to a player in %.1f s all hit, while the crosshair left it %d times"
-                + " (%d ticks off, %s)", WINDOW, ticksSince(s) / 20.0D, exits(s), offTicks(s),
-                offHits > 0 ? offHits + " hit" + (offHits == 1 ? "" : "s") + " while off"
+                + " (%d ticks off, %s)", WINDOW, ticksSince(s) / 20.0D, total.exits - s.exits,
+                total.offTicks - s.offTicks, offHits > 0 ? offHits + " hit" + (offHits == 1 ? "" : "s") + " while off"
                 : String.format("%.1f clicks expected there, none came", expected(s, WINDOW)));
     }
 
@@ -272,21 +266,12 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         }
         return String.format("%d clicks next to a player in %.1f s, none while the crosshair was off it,"
                 + " though it left %d times (%d ticks off, %.1f clicks expected there; %d misses on target)",
-                LONG_WINDOW, ticksSince(s) / 20.0D, exits(s), offTicks(s),
+                LONG_WINDOW, ticksSince(s) / 20.0D, total.exits - s.exits, total.offTicks - s.offTicks,
                 expected(s, LONG_WINDOW), total.misses - s.misses);
     }
 
     private boolean leftOften(Totals s) {
-        return exits(s) >= check.settings().margin && offTicks(s) >= MIN_OFF_TICKS;
-    }
-
-    /** Since {@code s}, but not counting what a failure since then was made of. */
-    private long exits(Totals s) {
-        return total.exits - Math.max(s.exits, judged.exits);
-    }
-
-    private long offTicks(Totals s) {
-        return total.offTicks - Math.max(s.offTicks, judged.offTicks);
+        return total.exits - s.exits >= check.settings().margin && total.offTicks - s.offTicks >= MIN_OFF_TICKS;
     }
 
     private long ticksSince(Totals s) {
@@ -295,7 +280,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
 
     /** Clicks the window's own rate would have put into its ticks off. */
     private double expected(Totals s, int window) {
-        return (double) offTicks(s) * window / ticksSince(s);
+        return (double) (total.offTicks - s.offTicks) * window / ticksSince(s);
     }
 
     /**

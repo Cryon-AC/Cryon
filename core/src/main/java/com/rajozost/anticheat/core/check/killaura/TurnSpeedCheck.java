@@ -11,7 +11,7 @@ import java.util.Arrays;
  */
 final class TurnSpeedCheck {
 
-    /** Turns judged together, and the new ones from one judgement to the next; after a failure all of them are new. */
+    /** Turns judged together, and the new ones from one judgement to the next. */
     static final int WINDOW = 600;
     static final int STRIDE = 100;
     /** Degrees in a tick: less is no turn, but following a player or a shaking hand. */
@@ -78,7 +78,6 @@ final class TurnSpeedCheck {
                     + " slower than %.1f deg per tick (half of them than %.1f), and %d turns to an opponent far off"
                     + " were no faster at %.0f deg (%.2f times the nearer half)", WINDOW, fast, middle, far, farthest,
                     growth));
-            count = 0L; // the next one needs turns of its own
         } else {
             check.pass();
         }

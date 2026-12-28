@@ -382,10 +382,10 @@ class TriggerTest {
      * Every third tick a hit, on {@code other} in the south-east (yaw -45); now and then the crosshair passes the
      * friend, who is hit too.
      */
-    private long fightNextToAFriend(int other, boolean short_) {
+    private long fightNextToAFriend(int other, boolean brief) {
         answer();
         boolean modern = Protocols.swingsAfterAttack(protocol());
-        for (int i = 0; i < (short_ ? 300 : 1200); i++) {
+        for (int i = 0; i < (brief ? 300 : 1200); i++) {
             boolean friend = i % 24 < 3;
             if (i % 3 == 1) {
                 int hit = (i + 23) % 24 < 3 ? TARGET : other;
@@ -428,21 +428,5 @@ class TriggerTest {
             tick(near ? ON : 0.0F);
         }
         assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
-    }
-
-    /**
-     * One lucky stretch, 50 hits in a row while the target slips out five times, followed by plain hits on it: the
-     * slips are evidence once, not again with every tenth click after them.
-     */
-    @Test
-    void slipsAlreadyJudgedAreNoNewEvidence() {
-        float last = 0.0F;
-        for (int i = 0; i < 400; i++) {
-            float yaw = i >= 100 && i < 160 && i % 12 >= 7 ? OFF : ON;
-            tick(yaw, last == ON && i % 2 == 0, true);
-            last = yaw;
-        }
-        assertEquals(1, checks.failures(CheckType.KILLAURA_I), raised.toString());
-        assertEquals(0, checks.violations(CheckType.KILLAURA_I), raised.toString());
     }
 }
