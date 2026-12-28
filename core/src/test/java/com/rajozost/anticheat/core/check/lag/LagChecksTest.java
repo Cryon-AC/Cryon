@@ -623,6 +623,8 @@ class LagChecksTest {
     }
 
     private CheckConfig config = CheckConfig.defaults();
+    /** The server writes chunks in every tick from the first ms to the second. */
+    private long[] chunks = {0, 0};
 
     /**
      * Ticks and transactions every 50 ms at {@code ping} ms each way; what reaches the client in [{@code from},
@@ -682,6 +684,9 @@ class LagChecksTest {
                 ctx.clientFlying(nanos, true, 0, 64, 0, true, 0, 0, true);
             } else if (e[1] == 1) {
                 ctx.serverTransaction(nanos, 0, (short) e[2], false);
+                if (e[0] >= chunks[0] && e[0] < chunks[1]) {
+                    ctx.traceChunk(nanos, ConnectionEvents.CHUNK_LOAD, 0, 0);
+                }
             } else if (e[1] == 2) {
                 ctx.clientTransaction(nanos, 0, (short) e[2], true);
             } else {
@@ -731,6 +736,18 @@ class LagChecksTest {
         }
         // A frame's ten ticks, and the one before it.
         assertEquals(0, inbound(4, 5_000, 5_550, Held.CLIENT_BOTH_WAYS, Kernel.BYTES).failures(CheckType.BLINK_G));
+    }
+
+    /** Each tick of chunks may keep the client's network thread busy for a tick: a new row does not hide a Blink. */
+    @Test
+    void chunksBeforeAHoldCountATickEach() {
+        chunks = new long[]{4_600, 4_800};
+        assertEquals(1, inbound(4, 5_000, 6_200, Held.CLIENT_BOTH_WAYS, Kernel.BYTES).failures(CheckType.BLINK_G), "a row");
+        assertEquals(0, inbound(4, 5_000, 5_750, Held.CLIENT_BOTH_WAYS, Kernel.BYTES).failures(CheckType.BLINK_G), "a row");
+        chunks = new long[]{2_800, 5_000};
+        assertEquals(0, inbound(4, 5_000, 6_200, Held.CLIENT_BOTH_WAYS, Kernel.BYTES).failures(CheckType.BLINK_G), "a world");
+        chunks = new long[]{1_000, 3_200};
+        assertEquals(1, inbound(4, 5_000, 6_200, Held.CLIENT_BOTH_WAYS, Kernel.BYTES).failures(CheckType.BLINK_G), "long ago");
     }
 
     /** A 1.9+ player who stands still sends nothing for up to a second: that time does not count, the rest does. */

@@ -34,8 +34,6 @@ final class UnreadPackets {
     private static final long SILENCE_NANOS = 250 * MS;
     /** The most ticks one frame runs, and the one a freeze broke off, which ends before the client reads anything. */
     private static final int FRAME_TICKS = 10 + 1;
-    /** Chunks sent this many transactions (a second) before it may keep the client's network thread busy. */
-    private static final int CHUNK_TRANSACTIONS = 20;
     private static final long UNKNOWN = Long.MAX_VALUE / 4;
     /** Ticks remembered: a power of two, three seconds of them. */
     private static final int TICKS = 64;
@@ -108,10 +106,9 @@ final class UnreadPackets {
             }
         }
         long had = floor <= MAX_FLOOR_MS * MS && player.socket().direct()
-                && player.lastChunkSeq() < oldest - CHUNK_TRANSACTIONS
                 ? player.socket().receivedNanos(oldest) : Stamps.NEVER;
         if (had != Stamps.NEVER && (failed == Stamps.NEVER || had - failed > 0)
-                && ticksWithout(had) > FRAME_TICKS + margin / TICK_NANOS) {
+                && ticksWithout(had) > FRAME_TICKS + chunkTicks(player, oldest) + margin / TICK_NANOS) {
             fail(player, nanos, floor, had);
         }
     }
@@ -128,6 +125,11 @@ final class UnreadPackets {
             }
         }
         return 0L;
+    }
+
+    /** Every tick of chunks from the second before may keep the client's network thread busy for as long. */
+    private static int chunkTicks(PlayerContext player, long oldest) {
+        return oldest - player.lastChunkSeq() > PlayerContext.CHUNK_PAUSE ? 0 : player.chunkTicks();
     }
 
     private void fail(PlayerContext player, long nanos, long floor, long had) {

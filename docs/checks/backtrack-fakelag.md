@@ -1343,8 +1343,9 @@ Time is one count, the ticks themselves are the other (2026-12-28). The client's
 come at once after a silence, those written before it had the transaction are at most the ones due by then: the time from the
 last tick before that to the acknowledgement, plus how late that tick may have been. **More than 11 ticks** beyond them, still
 without the answer, fail as well: a frame's ten, and the one a freeze broke off. A Blink in both directions ends like that; an
-outage does not, since the machine acknowledges nothing in it, nor does a freeze, which ends with the answers. Not judged
-within a second after a chunk was sent: a slow computer's network thread may still be busy with it.
+outage does not, since the machine acknowledges nothing in it, nor does a freeze, which ends with the answers. Each tick in
+which the server wrote chunks, up to a second before, allows one tick more: a slow computer's network thread may still be
+busy with them.
 
 One failure per hold, of weight 1.5: two within 12 s confirm. By default it only alerts and logs. `mitigate: true` drops
 the player's hits while a proven hold lasts (it aims at a world it stopped updating), and a confirmed violation cancels
