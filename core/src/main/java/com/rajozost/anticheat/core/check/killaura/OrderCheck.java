@@ -15,13 +15,16 @@ import com.rajozost.anticheat.core.version.Protocols;
  *
  * <p>1.9+ sends the swing directly after the attack ({@link com.rajozost.anticheat.core.Clicks#attacksWithoutSwing}).
  * Where a span may hold a tick without a flying packet, the change or the answer may belong to that one: the order says
- * nothing there, for the player or against.
+ * nothing there, for the player or against. A 1.21.2+ client's own tick ends show it for each attack
+ * ({@link com.rajozost.anticheat.core.TickEnds}).
  */
 final class OrderCheck {
 
     private static final int NO_SWING = 1;
     private static final int AFTER_ACTION = 2;
     private static final int POST = 4;
+    /** {@link #POST} by the client's own tick end, whatever the server answered or turned. */
+    private static final int SURELY_POST = 8;
     /**
      * How much an attack of a 1.9+ client says, failed or passed, where only the packets' timing proves its span one
      * tick ({@link #fail}). Players sneak and sprint in the ticks they stand still in all the time, so a timing that
@@ -56,7 +59,8 @@ final class OrderCheck {
     void onAttack(PlayerContext player, AttackResult a, int i) {
         boolean post = player.latency().ackedSequence() != a.ackedSequenceAtArrival
                 || player.teleportAnswers() != a.teleportAnswersAtArrival;
-        flags[i] = (a.swung ? 0 : NO_SWING) | (a.afterEntityAction ? AFTER_ACTION : 0) | (post ? POST : 0);
+        flags[i] = (a.swung ? 0 : NO_SWING) | (a.afterEntityAction ? AFTER_ACTION : 0) | (post ? POST : 0)
+                | (a.afterMovement ? SURELY_POST : 0);
     }
 
     /** {@code targets[0..attacks)}: the entity ids attacked in the tick that ended; {@code unknown}: not judged. */
@@ -70,7 +74,7 @@ final class OrderCheck {
         if (unknown || !check.settings().enabled || modern && player.clicks().swingMayBeDroppedInTick()) {
             return;
         }
-        int judged = player.rotationForcedThisTick() ? NO_SWING | AFTER_ACTION : NO_SWING | AFTER_ACTION | POST;
+        int judged = NO_SWING | AFTER_ACTION | SURELY_POST | (player.rotationForcedThisTick() ? 0 : POST);
         double weight = player.spans().tickCertain() ? 1.0D
                 : player.spans().skippedBeforeTick() == 0 ? BY_TIMING : 0.0D;
         for (int i = 0; i < attacks; i++) {
@@ -94,8 +98,8 @@ final class OrderCheck {
 
     private static String reasons(int wrong) {
         return (((wrong & NO_SWING) != 0 ? ", without arm swing" : "")
-                + ((wrong & AFTER_ACTION) != 0 ? ", after sprint/sneak change in same tick" : "")
-                + ((wrong & POST) != 0 ? ", sent after its tick's movement packet" : "")).substring(1);
+                + ((wrong & AFTER_ACTION) != 0 ? ", after sprint/sneak/key change in same tick" : "")
+                + ((wrong & (POST | SURELY_POST)) != 0 ? ", sent after its tick's movement packet" : "")).substring(1);
     }
 
     /**

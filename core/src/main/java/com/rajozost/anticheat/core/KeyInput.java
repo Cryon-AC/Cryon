@@ -7,6 +7,13 @@ import com.rajozost.anticheat.core.version.Protocols;
 /** The movement keys a 1.21.2+ client reports ({@link ConnectionEvents#clientInput}). */
 public final class KeyInput {
 
+    /** {@link #strayInput}: the same keys as the last ones, ... */
+    public static final int REPEATED = 1;
+    /** ... a second packet in one tick, ... */
+    public static final int SECOND = 1 << 1;
+    /** ... after its tick's movement packet. */
+    public static final int LATE = 1 << 2;
+
     /**
      * Whose keys the last {@link PlayerContext#clientInput} since that S07 shows: none came, one of the two players',
      * the new one's.
@@ -26,6 +33,16 @@ public final class KeyInput {
     /** The keys came from the player before or after a respawn that keeps none: known again with the next input. */
     private boolean inputUnsure;
     private long inputPackets;
+    private final TickEnds ends;
+    private int stray;
+    /** A packet came since the client's last tick end ({@link TickEnds#read}). */
+    private boolean sentInTick;
+    /** The next packet may be the first of a new player, which may repeat the keys of the old one. */
+    private boolean mayBeFirst = true;
+
+    KeyInput(TickEnds ends) {
+        this.ends = ends;
+    }
 
     /** {@code respawnsPending}: respawns written that the client has not certainly processed. */
     void onInput(int flags, int respawnsPending, int protocol, SelfState self) {
@@ -37,6 +54,11 @@ public final class KeyInput {
             respawnInput = respawnsPending == 1 && !inputUnsure && (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW
                     : INPUT_EITHER;
         }
+        if (!state) {
+            stray |= strayAs(!inputUnsure && !mayBeFirst && (flags & InputKeys.ALL) == inputKeys);
+            sentInTick = ends.read();
+        }
+        mayBeFirst = state || respawnsPending > 0;
         inputUnsure = false;
         inputKeys = flags & InputKeys.ALL;
         if (state) {
@@ -50,6 +72,33 @@ public final class KeyInput {
         }
         inputPackets++;
         inputKeysThroughout &= inputKeys;
+    }
+
+    private int strayAs(boolean repeated) {
+        return (repeated ? REPEATED : 0) | (ends.moved() ? LATE : sentInTick ? SECOND : 0);
+    }
+
+    /** The client may have a new player from here on: a join, or a respawn written or processed. */
+    void mayBeReplaced() {
+        mayBeFirst = true;
+    }
+
+    /** The client's tick ended ({@link TickEnds}). */
+    void endOfTick() {
+        sentInTick = false;
+    }
+
+    /** The current tick's keys were sent already ({@link TickEnds#read} only): its clicks are over. */
+    boolean sentInTick() {
+        return sentInTick;
+    }
+
+    /**
+     * Valid during {@link PlayerEvents.TickListener} callbacks: what no client does with its key packets, of those since
+     * the previous tick-ending flying packet ({@link #REPEATED}, {@link #SECOND}, {@link #LATE}).
+     */
+    public int strayInput() {
+        return stray;
     }
 
     /** An {@code S07} is written; {@code first}: no other one waits. */
@@ -73,6 +122,7 @@ public final class KeyInput {
 
     /** After the tick listeners. */
     void nextTick() {
+        stray = 0;
         inputKeysThroughout = inputKeys;
     }
 

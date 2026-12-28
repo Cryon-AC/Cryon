@@ -31,6 +31,10 @@ public final class ActionOrder {
     private long orderAcked;
     private long orderAnswers;
     private int postActionThisTick = -1;
+    /** The first action since the previous tick-ending flying packet that came in that packet's tick, or -1. */
+    private int afterMovement = -1;
+    /** The first dig or right click behind its tick's key packet, or -1. */
+    private int afterKeys = -1;
     /** First world action ({@code WORLD_*}) of this span sent while the client was certainly dead, or -1. */
     private int deadActionThisTick = -1;
     /** A sneak/sprint C0B arrived in the current client tick. */
@@ -45,6 +49,13 @@ public final class ActionOrder {
     /** An action packet ({@code ORDER_*}). */
     void action(int kind) {
         actionsThisTick++;
+        if (afterMovement < 0 && player.ends().moved()) {
+            afterMovement = kind;
+        }
+        if (afterKeys < 0 && (kind == ORDER_DIG || kind == ORDER_PLACE || kind == ORDER_INTERACT)
+                && player.keys().sentInTick() && !player.ends().moved()) {
+            afterKeys = kind;
+        }
         if (orderKind < 0) {
             orderKind = kind;
             orderAcked = latency.ackedSequence();
@@ -77,8 +88,10 @@ public final class ActionOrder {
     void endTick() {
         // A transaction or teleport answer after an action of this span: the client handles server packets only
         // at the start of a frame, before its ticks, so the action came after the previous tick's flying packet.
-        postActionThisTick = orderKind >= 0
+        // Where the client's own tick ends are read, no answer is needed to know (TickEnds).
+        postActionThisTick = afterMovement >= 0 ? afterMovement : orderKind >= 0
                 && (latency.ackedSequence() != orderAcked || player.packetAnswers() != orderAnswers) ? orderKind : -1;
+        afterMovement = -1;
         orderKind = -1;
         actionsThisTick = 0;
         entityActionThisTick = false;
@@ -87,19 +100,29 @@ public final class ActionOrder {
     /** After the tick listeners. */
     void nextTick() {
         postActionThisTick = -1;
+        afterKeys = -1;
         deadActionThisTick = -1;
     }
 
     /**
      * Valid during {@link PlayerEvents.TickListener} callbacks: the first action packet ({@code ORDER_*}: C0A, C07,
      * C08, C0B, C09, C0E, C02 interact) of the span this tick closed that was followed by a transaction or teleport
-     * answer before the flying packet, i.e. sent after the previous tick's flying packet ("post"); -1 for none. The
+     * answer before the flying packet, or by its tick's own end ({@link TickEnds}), i.e. sent after the previous tick's
+     * flying packet ("post"); -1 for none. The
      * 1.8.9 client sends all of them from {@code runTick} key/screen handling or {@code onUpdateWalkingPlayer}, before
      * the tick's flying packet, and answers server packets only at the start of a frame (client reference T3, T4, M1,
      * M3).
      */
     public int postActionThisTick() {
         return postActionThisTick;
+    }
+
+    /**
+     * Valid during {@link PlayerEvents.TickListener} callbacks: the first dig or right click ({@code ORDER_*}) that a
+     * 1.21.2+ client whose tick ends are read sent after the {@code PLAYER_INPUT} of its tick, or -1.
+     */
+    public int clickAfterKeysThisTick() {
+        return afterKeys;
     }
 
     /**

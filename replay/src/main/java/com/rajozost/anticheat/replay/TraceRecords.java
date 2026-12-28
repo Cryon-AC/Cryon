@@ -299,6 +299,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void clientTickDone(long nanos) {
+        record(TraceFormat.CLIENT_TICK_DONE, nanos).end();
+    }
+
+    @Override
     public void clientViaSettings(long nanos, int settings) {
         record(TraceFormat.CLIENT_VIA_SETTINGS, nanos).i32(settings).end();
     }

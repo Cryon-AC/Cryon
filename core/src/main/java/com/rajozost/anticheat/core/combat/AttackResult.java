@@ -221,8 +221,13 @@ public final class AttackResult {
      * order vanilla's {@code clickMouse} always produces (client reference T3).
      */
     public boolean swung;
-    /** True if a sneak or sprint change (entity action) arrived earlier in the same client tick. */
+    /**
+     * True if a sneak or sprint change (entity action), or a 1.21.2+ client's keys, arrived earlier in the same client
+     * tick.
+     */
     public boolean afterEntityAction;
+    /** True if its tick had already sent its movement packet ({@code TickEnds.moved}: the client's tick ends are read). */
+    public boolean afterMovement;
     /**
      * A 1.9+ client's attack charge when it arrived: {@link AttackCharge#FULL} (surely above 0.9),
      * {@link AttackCharge#LOW} or {@link AttackCharge#UNKNOWN}. Meaningless for 1.8 and 1.7 clients.
@@ -404,6 +409,7 @@ public final class AttackResult {
         crouched.copyFrom(a.crouched);
         swung = a.swung;
         afterEntityAction = a.afterEntityAction;
+        afterMovement = a.afterMovement;
         charge = a.charge;
         ackedSequenceAtArrival = a.ackedSequenceAtArrival;
         teleportAnswersAtArrival = a.teleportAnswersAtArrival;

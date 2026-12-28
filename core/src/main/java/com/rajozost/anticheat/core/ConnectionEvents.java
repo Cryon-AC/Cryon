@@ -833,6 +833,15 @@ public interface ConnectionEvents {
     }
 
     /**
+     * {@code CLIENT_TICK_END} of a 1.21.2+ client, as it sent it: the end of every {@code Minecraft.tick} in a world,
+     * after the tick's movement packet (from 2026-12-28; {@code TickEnds}). Before ViaVersion on this server, where it
+     * drops the packet, and right after the status-only {@link #clientFlying} that stands for a tick which sent no
+     * movement: ViaVersion's own (5.13+), or the bridge's where nothing else ends that tick.
+     */
+    default void clientTickDone(long nanos) {
+    }
+
+    /**
      * Not a packet, a fact of the connection like {@link #clientVersion}, right after it: the options of ViaVersion on
      * this server that change what reaches the checks ({@code version.ViaSettings} bits), read once at startup (from
      * 2026-12-22). Absent when the server has no ViaVersion (a proxy translates, or the client is 1.8): the defaults.

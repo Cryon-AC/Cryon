@@ -327,6 +327,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientTickDone(long nanos) {
+        first.clientTickDone(nanos);
+        second.clientTickDone(nanos);
+    }
+
+    @Override
     public void clientViaSettings(long nanos, int settings) {
         first.clientViaSettings(nanos, settings);
         second.clientViaSettings(nanos, settings);

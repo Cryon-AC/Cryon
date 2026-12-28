@@ -1234,6 +1234,16 @@ public enum CheckType {
     INTERACT_F("Interact", "F", "clicked or dug a block as the game never does",
             "Clicked or dug a block as the game never does: past its look, out of reach, with the off hand "
                     + "alone or with a made-up packet (modern servers).",
+            Rule.standard().noMitigation()),
+    /** A second movement packet between two of a 1.21.2+ client's own tick ends. */
+    PACKETORDER_F("PacketOrder", "F", "moved twice in one tick (packet criticals, mace kill, TP aura)",
+            "Sent two movement packets in one tick, which the client ends itself (vanilla sends one). Packet "
+                    + "criticals, MaceKill, TPAura.",
+            Rule.standard().noMitigation()),
+    /** A 1.21.2+ client's key packet where, when or with keys no client sends it. */
+    PACKETORDER_G("PacketOrder", "G", "sent its keys as the game never does",
+            "Sent its keys twice in a tick, unchanged, or before a click or after the movement of their tick, or "
+                    + "sneaks without the sneak key.",
             Rule.standard().noMitigation());
 
     private final String family;

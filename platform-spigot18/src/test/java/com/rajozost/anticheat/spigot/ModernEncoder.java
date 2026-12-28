@@ -450,7 +450,7 @@ final class ModernEncoder implements InvocationHandler {
                     : PacketType.Play.Client.PLAYER_FLYING, t, pos, x, y, z, look, yaw, pitch, ground);
             idle = false;
         }
-        if (tickEnds && (idle || wire.session.tickMoved())) {
+        if (tickEnds && (idle || wire.session.context().ends().moves() > 0)) {
             in(PacketType.Play.Client.CLIENT_TICK_END, t, b -> {
             });
         }

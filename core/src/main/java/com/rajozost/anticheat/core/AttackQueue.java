@@ -99,8 +99,8 @@ final class AttackQueue {
      * {@code PlayerContext.coverSkippedTicks}): a cheat could otherwise send sixteen attacks and then an impossible one.
      * Returns whether it was queued. {@code charge}: {@link AttackResult#charge}.
      */
-    boolean enqueue(long nanos, int entityId, boolean swung, boolean afterEntityAction, long teleportAnswers,
-                    byte charge) {
+    boolean enqueue(long nanos, int entityId, boolean swung, boolean afterEntityAction, boolean afterMovement,
+                    long teleportAnswers, byte charge) {
         boolean fits = !full();
         if (!fits && !owner.skipsTicks()) {
             droppedAttacks++;
@@ -115,6 +115,7 @@ final class AttackQueue {
         a.serial = attackSerial;
         a.swung = swung;
         a.afterAction = afterEntityAction;
+        a.afterMovement = afterMovement;
         a.charge = charge;
         a.acked = latency.ackedSequence();
         a.teleportAnswers = teleportAnswers;
