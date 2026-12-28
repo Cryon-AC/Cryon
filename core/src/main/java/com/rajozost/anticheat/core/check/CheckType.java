@@ -827,15 +827,19 @@ public enum CheckType {
             "The aim jumped away for an item use and exactly back, twice.",
             Rule.of(2.5D, 0.5D, 2.0D).noMitigation()),
     /**
-     * Over all sessions, most heals (healing potion, soup) came within 2 ticks of the damage before them (AutoPot).
+     * Over all sessions, most heals (healing potion, soup, golden apple, head) came within 2 ticks of the damage before them (AutoPot).
      *
      * <p>AutoPotC: margin = largest legit share of reflex heals (all sessions); a judged share at or under it removes
      * 0.5.
      */
     AUTOPOT_C("AutoPot", "C", "healed faster than a human reacts to damage, over many sessions",
-            "Over all sessions, most heals (potion, soup) came within 2 ticks of the hit before them (no "
-                    + "human reaction).",
+            "Over all sessions, most heals (potion, soup, golden apple) came within 2 ticks of the hit "
+                    + "before them (no human reaction).",
             Rule.of(2.5D, 0.5D, 0.6D).noMitigation()),
+    /** The look turned away for a throw and was handed back as no mouse does it (silent rotation over any ticks). */
+    AUTOPOT_D("AutoPot", "D", "looked away for a throw and back as no hand can",
+            "Turned down for its throws and back in one tick each, or back to the exact same look, again and again.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Click in the own inventory that was never opened (no C16).
      *

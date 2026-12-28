@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.core.check;
 
 /**
- * The looks of the last {@value #RING} ticks, and the exact way back after a click (ScaffoldI, InteractD): silent
+ * The looks of the last {@value #RING} ticks, and the exact way back after a click (ScaffoldI, InteractD, AutoPotD): silent
  * rotations turn to the block only for the click and hand the camera's own look back, bit for bit. A hand that turns
  * away and back moves the mouse by another count of steps in at least one axis, and a float sum of the steps there and
  * back is not always the start again. No allocation.
@@ -16,6 +16,10 @@ public final class LookReturns {
     /** ... and at least this far in pitch (degrees); the margin adds. */
     public static final double PITCH_MIN = 10.0D;
 
+    private final double yawMin;
+    private final double pitchMin;
+    /** One axis turned far enough is a turn away. */
+    private final boolean oneAxis;
     private final MouseStepLimit mouse = new MouseStepLimit();
     private final float[] yaws = new float[RING];
     private final float[] pitches = new float[RING];
@@ -32,6 +36,22 @@ public final class LookReturns {
     private int covered;
     private boolean turnedToClick;
     private long home;
+
+    /** Turns of {@link #YAW_MIN} and {@link #PITCH_MIN}, both: a look at a block. */
+    public LookReturns() {
+        this(YAW_MIN, PITCH_MIN, false);
+    }
+
+    private LookReturns(double yawMin, double pitchMin, boolean oneAxis) {
+        this.yawMin = yawMin;
+        this.pitchMin = pitchMin;
+        this.oneAxis = oneAxis;
+    }
+
+    /** Turns of {@code degrees} in yaw or in pitch: a look down for a throw leaves the yaw alone. */
+    public static LookReturns ofOneAxis(double degrees) {
+        return new LookReturns(degrees, degrees, true);
+    }
 
     private static int slot(long tick) {
         return (int) (tick & (RING - 1));
@@ -80,8 +100,8 @@ public final class LookReturns {
 
     /**
      * After {@link #click}, at the first tick of a new look: looks back up to {@link #WINDOW} ticks for the nearest tick
-     * with the same yaw and pitch, bit for bit. If the look turned at least {@link #YAW_MIN} degrees in yaw and
-     * {@link #PITCH_MIN} in pitch away from it in between, and a click came in between (up to the return's own tick, whose
+     * with the same yaw and pitch, bit for bit. If the look turned far enough (30 degrees in yaw and
+     * 10 in pitch, or {@link #ofOneAxis}) away from it in between, and a click came in between (up to the return's own tick, whose
      * click arrived before the flying packet that returned), the client went back to exactly the look it left: the number
      * of clicks that covers, else 0. O({@link #WINDOW}) on a tick that changed the look while a click lies in the window.
      */
@@ -118,7 +138,7 @@ public final class LookReturns {
             devYaw = Math.max(devYaw, yawFromHome(j));
             devPitch = Math.max(devPitch, pitchFromHome(j));
         }
-        if (devYaw < YAW_MIN + margin || devPitch < PITCH_MIN + margin) {
+        if (!turned(devYaw, devPitch, 1.0D, margin)) {
             return 0;
         }
         covered = 0;
@@ -144,7 +164,13 @@ public final class LookReturns {
     }
 
     private boolean halfway(long tick, double margin) {
-        return yawFromHome(tick) >= (YAW_MIN + margin) / 2 && pitchFromHome(tick) >= (PITCH_MIN + margin) / 2;
+        return turned(yawFromHome(tick), pitchFromHome(tick), 0.5D, margin);
+    }
+
+    private boolean turned(double byYaw, double byPitch, double share, double margin) {
+        boolean far = byYaw >= (yawMin + margin) * share;
+        boolean steep = byPitch >= (pitchMin + margin) * share;
+        return oneAxis ? far || steep : far && steep;
     }
 
     private double yawFromHome(long tick) {
@@ -166,6 +192,11 @@ public final class LookReturns {
     public double weight(long now) {
         chance = mouse.returnChance(devYaw, devPitch);
         return mouse.returnWeight(now, chance);
+    }
+
+    /** An upper bound for the player's mouse step, in degrees ({@link MouseStepLimit#bound}). */
+    public double mouseStep() {
+        return mouse.bound();
     }
 
     /** The return just weighed, over {@code what}. */
