@@ -121,6 +121,11 @@ public final class ModernClient implements Connection.Listener {
 
         float yaw(int tick);
 
+        /** Asked right after {@link #yaw}. */
+        default float pitch(int tick) {
+            return 0.0F;
+        }
+
         /** The player's move of the tick, after the clicks: null if it stands still. */
         default Move move(int tick) {
             return null;
@@ -724,6 +729,7 @@ public final class ModernClient implements Connection.Listener {
             Move move = script.move(t);
             position = c;
             yaw = script.yaw(t);
+            pitch = script.pitch(t);
             if (move != null) {
                 position = move.feet;
                 sendPosition((move.onGround ? 1 : 0) | (move.wall ? 2 : 0));
