@@ -87,11 +87,13 @@ final class EntitySize {
     /**
      * Another size, in an {@code S1C} written after transaction {@code seqBefore}. The box keeps its lowest corner
      * again, until an update after this packet; until the client has certainly processed both, it is the largest of all.
+     * Returns how much half the width changes by.
      */
-    void onSlimeSize(int size, long seqBefore) {
+    double onSlimeSize(int size, long seqBefore) {
         if (size == slimeSize) {
-            return;
+            return 0.0D;
         }
+        double before = movedHalfWidth;
         slimeSize = size;
         slimeSeq = Math.max(seqBefore, 0L);
         corner = Math.min(corner, movedHalfWidth);
@@ -101,6 +103,7 @@ final class EntitySize {
         halfWidth = Math.max(halfWidth, MobSizes.slimeReach(size, corner, protocol));
         standingHeight = width;
         height = Math.max(height, width);
+        return movedHalfWidth - before;
     }
 
     int slimeSize() {
@@ -123,15 +126,21 @@ final class EntitySize {
         }
     }
 
-    /** A client tick: the client has processed everything written before transaction {@code ackedLo}. */
-    void tick(long ackedLo) {
-        if (movedSeq >= 0L && movedSeq < ackedLo) {
+    /**
+     * A client tick: the client has processed everything written before transaction {@code ackedLo}. With {@code
+     * optional} it may not have run, and only a tick gives a 1.7 client's slime its size.
+     */
+    void tick(long ackedLo, boolean optional) {
+        if (movedSeq >= 0L && movedSeq < ackedLo && (slimeSeq < 0L || !Protocols.legacy(protocol))) {
             movedSeq = MOVED;
             halfWidth = movedHalfWidth;
             corner = movedHalfWidth;
         }
-        if (slimeSeq >= 0L && slimeSeq < ackedLo) {
+        if (slimeSeq >= 0L && slimeSeq < ackedLo && !(optional && Protocols.legacy(protocol))) {
             slimeSeq = -1L;
+            if (Protocols.legacy(protocol)) {
+                halfWidth = movedHalfWidth;
+            }
             height = standingHeight;
         }
         if (sizeSeq >= 0L && sizeSeq < ackedLo) {

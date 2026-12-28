@@ -53,7 +53,7 @@ public final class VanillaCombatSimulation {
         public boolean postTransaction = true;
         /** The target is a mob of this {@code MobSizes} type (spawned with {@code S0F}, hit on its box); -1: a player. */
         public int mobType = -1;
-        /** The size of the target when it is a slime ({@code mobType} 55); not on 1.7. */
+        /** The size of the target when it is a slime ({@code mobType} 55). */
         public int slimeSize = 0;
         /** Probability per tick of a right click (block-hit) when the mouse-over ray hits within {@link #interactReach}. */
         public double rightClickChance = 0.0;
@@ -756,7 +756,7 @@ public final class VanillaCombatSimulation {
         switch (cfg.mobType) {
             case 55: // slime
                 return cfg.protocol >= 766 ? 0.52F * (float) cfg.slimeSize : cfg.protocol >= 477
-                        ? 2.04F * (0.255F * (float) cfg.slimeSize) : 0.51000005F * (float) cfg.slimeSize;
+                        ? 2.04F * (0.255F * (float) cfg.slimeSize) : (legacy ? 0.6F : 0.51000005F) * (float) cfg.slimeSize;
             case 54: // zombie
                 return 0.6F;
             case 92: // cow
