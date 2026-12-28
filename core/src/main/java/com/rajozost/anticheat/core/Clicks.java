@@ -37,8 +37,9 @@ public final class Clicks {
     /** {@link PlayerContext#clientPackets} of the last {@code C0A}. */
     private long swingPacket = -1L;
     /**
-     * {@link PlayerContext#clientPackets} of a 1.9+ item use ({@code C08} face 255): a swing directly after it is the
-     * use's ({@code startUseItem}: a use that succeeds swings, e.g. a snowball held down every 4 ticks), not a click.
+     * {@link PlayerContext#clientPackets} of an item use ({@code C08} face 255) that may swing: a swing directly after it
+     * is the use's, not a click. In 1.9+ every use that succeeds swings ({@code startUseItem}), in 1.7 and 1.8 the
+     * fishing rod ({@code ItemFishingRod.onItemRightClick}); held down, one every 4 ticks.
      */
     private long useSwingPacket = -1L;
     /** {@link PlayerContext#clientPackets} at the last {@code C07} drop of a 1.9+ client; -1 for none. */
@@ -175,7 +176,7 @@ public final class Clicks {
             // rightClickMouse() swings right after a successful C08 placement.
             placeSwingPending = false;
         } else if (useSwingPacket == packet - 1L) {
-            // A 1.9+ item use, or a 1.15+ right click on an entity, that succeeded swings right after it.
+            // An item use, or a 1.15+ right click on an entity, that succeeded swings right after it.
             useSwingPacket = -1L;
         } else {
             if (dropPacket != packet - 1L) {

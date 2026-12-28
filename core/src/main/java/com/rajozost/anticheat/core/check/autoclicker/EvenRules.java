@@ -66,6 +66,13 @@ final class EvenRules {
         steady = new JudgedRun(steadyRule, STEADY_LONG_RUN);
     }
 
+    void onBreak() {
+        window.onBreak();
+        oneTick.onBreak();
+        tight.onBreak();
+        steady.onBreak();
+    }
+
     void onPause() {
         sincePause = 0L;
         tightAcrossPause = window.sum >= Math.min(window.count, INTERVALS);

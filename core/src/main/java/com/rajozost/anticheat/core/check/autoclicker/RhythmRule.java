@@ -20,12 +20,17 @@ final class RhythmRule {
     /** What an interval is: another gap, or one of 1 or 2 ticks; one of those after a 2-tick gap. */
     private static final int OTHER = 0;
     private static final int AFTER_TWO = 2;
+    /** Set for a 2-tick gap that was one frame's two ticks ({@link ClickInterval#read}), not the clicker's gap. */
+    private static final int FRAME = 8;
+    /** One in this many 2-tick gaps may be a frame's; with more the rhythm is that of the frames. */
+    private static final int MOST_FRAMES = 10;
 
     private final SubCheck rule;
     private final JudgedRun run;
     private final byte[] window = new byte[INTERVALS];
     /** How many of the window are {@link #OTHER}, 1 tick, 2 ticks, 1 tick after 2 and 2 ticks after 2. */
     private final int[] kinds = new int[5];
+    private int frames;
     private long count;
     private long lastBreak;
     private int previous = -1;
@@ -39,16 +44,20 @@ final class RhythmRule {
 
     void onBreak() {
         lastBreak = count;
+        run.onBreak();
     }
 
-    /** One interval, or -1: a pause, or a gap of unknown length, that ends a series. */
-    void add(PlayerContext player, int interval) {
+    /** One interval ({@code read}: {@link ClickInterval#read}), or -1: a pause, or a gap of unknown length, that ends a series. */
+    void add(PlayerContext player, int interval, boolean read) {
         int slot = (int) (count % INTERVALS);
         if (count >= INTERVALS) {
-            kinds[window[slot]]--;
+            kinds[window[slot] & FRAME - 1]--;
+            frames -= window[slot] / FRAME;
         }
         int kind = interval != 1 && interval != 2 ? OTHER : previous == 2 ? AFTER_TWO + interval : interval;
-        window[slot] = (byte) kind;
+        int frame = interval == 2 && !read ? 1 : 0;
+        window[slot] = (byte) (kind + FRAME * frame);
+        frames += frame;
         kinds[kind]++;
         previous = interval;
         count++;
@@ -57,7 +66,11 @@ final class RhythmRule {
         if (count < INTERVALS || count % STEP != 0L || afterTwo < MIN_PAIRS) {
             return;
         }
-        double share = (double) (kinds[2] + twoAfterTwo) / (INTERVALS - kinds[OTHER]);
+        int twos = kinds[2] + twoAfterTwo;
+        if (frames * MOST_FRAMES > twos) {
+            return;
+        }
+        double share = (double) twos / (INTERVALS - kinds[OTHER]);
         double ratio = (double) twoAfterTwo / afterTwo / share;
         lowest = lowest <= ratio ? lowest : ratio;
         CheckSettings s = rule.settings();
