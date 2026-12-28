@@ -157,6 +157,10 @@ public interface PlayerEvents {
          */
         default void onServerSelfFlags(PlayerContext player, int flags) {
         }
+
+        /** {@link ConnectionEvents#serverSelfUse} ({@code USE_FLAG} bits), of a modern server only. */
+        default void onServerSelfUse(PlayerContext player, int flags) {
+        }
     }
 
     /**

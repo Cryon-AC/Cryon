@@ -5,24 +5,30 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.SyncedValue;
 
 /**
- * What only a modern server tells its client about itself and an attack depends on: how far it reaches, its scale and
- * its pose. Null in {@code PlayerContext} on a 1.8.8 server, where none of it exists. Network thread.
+ * What only a modern server tells its client about itself: the attributes an attack or a move depends on, among them how
+ * far it reaches and its scale, and its pose. Null in {@code PlayerContext} on a 1.8.8 server, where none of it exists.
+ * Network thread.
  */
 public final class ModernSelf {
 
-    /** {@code Attributes.ENTITY_INTERACTION_RANGE} without modifiers. */
-    public static final double DEFAULT_ENTITY_RANGE = 3.0D;
-    /** {@code Attributes.BLOCK_INTERACTION_RANGE} without modifiers. */
-    public static final double DEFAULT_BLOCK_RANGE = 4.5D;
-    /** {@code Attributes.STEP_HEIGHT} of a player without modifiers. */
-    public static final double DEFAULT_STEP_HEIGHT = 0.6D;
+    /** A player's attributes without modifiers ({@code Attributes}), by {@code ConnectionEvents.ATTRIBUTE_}. */
+    private static final double[] PLAIN = new double[ConnectionEvents.ATTRIBUTES];
+
+    static {
+        PLAIN[ConnectionEvents.ATTRIBUTE_ENTITY_RANGE] = 3.0D;
+        PLAIN[ConnectionEvents.ATTRIBUTE_SCALE] = 1.0D;
+        PLAIN[ConnectionEvents.ATTRIBUTE_BLOCK_RANGE] = 4.5D;
+        PLAIN[ConnectionEvents.ATTRIBUTE_STEP_HEIGHT] = 0.6D;
+        PLAIN[ConnectionEvents.ATTRIBUTE_SNEAKING_SPEED] = 0.3D;
+        PLAIN[ConnectionEvents.ATTRIBUTE_GRAVITY] = 0.08D;
+        PLAIN[ConnectionEvents.ATTRIBUTE_JUMP_STRENGTH] = 0.42F;
+    }
+
     /** Own pings after a glide starts in which the server's pose for it arrives (one is sent each server tick). */
     private static final int GLIDE_ANSWER = 5;
 
-    private final SyncedValue entityRange = new SyncedValue(DEFAULT_ENTITY_RANGE);
-    private final SyncedValue blockRange = new SyncedValue(DEFAULT_BLOCK_RANGE);
-    private final SyncedValue scale = new SyncedValue(1.0D);
-    private final SyncedValue stepHeight = new SyncedValue(DEFAULT_STEP_HEIGHT);
+    private final SyncedValue[] attributes = new SyncedValue[ConnectionEvents.ATTRIBUTES];
+    private final SyncedValue scale;
     /** 1 for a pose with the low eye (gliding, swimming, crawling, a riptide spin), else 0. */
     private final SyncedValue lowPose = new SyncedValue(0.0D);
     /** 1 for the pose of a sleeper or a dead player, whose box is a fifth of a block on every side, else 0. */
@@ -33,20 +39,30 @@ public final class ModernSelf {
     /** Own pings sent when the client last started to glide. */
     private long glideSeq = Long.MIN_VALUE;
 
+    public ModernSelf() {
+        for (int i = 0; i < attributes.length; i++) {
+            attributes[i] = new SyncedValue(PLAIN[i]);
+        }
+        scale = attributes[ConnectionEvents.ATTRIBUTE_SCALE];
+    }
+
+    /** The value of an {@code ATTRIBUTE_} without modifiers. */
+    public static double plain(int attribute) {
+        return PLAIN[attribute];
+    }
+
     /** Returns false for an attribute that is none of these. */
     public boolean onAttribute(int attribute, double value, long seqBefore) {
-        if (attribute == ConnectionEvents.ATTRIBUTE_ENTITY_RANGE) {
-            entityRange.set(value, seqBefore);
-        } else if (attribute == ConnectionEvents.ATTRIBUTE_BLOCK_RANGE) {
-            blockRange.set(value, seqBefore);
-        } else if (attribute == ConnectionEvents.ATTRIBUTE_SCALE) {
-            scale.set(value, seqBefore);
-        } else if (attribute == ConnectionEvents.ATTRIBUTE_STEP_HEIGHT) {
-            stepHeight.set(value, seqBefore);
-        } else {
+        if (attribute < 0 || attribute >= attributes.length) {
             return false;
         }
+        attributes[attribute].set(value, seqBefore);
         return true;
+    }
+
+    /** What it has of an {@code ATTRIBUTE_}, after its modifiers. */
+    public SyncedValue attribute(int attribute) {
+        return attributes[attribute];
     }
 
     /**
@@ -76,11 +92,13 @@ public final class ModernSelf {
     }
 
     public void onAcked(long ackedSeq) {
-        entityRange.onAcked(ackedSeq);
-        blockRange.onAcked(ackedSeq);
+        for (SyncedValue attribute : attributes) {
+            if (attribute != scale) {
+                attribute.onAcked(ackedSeq);
+            }
+        }
         lowPose.onAcked(ackedSeq);
         tiny.onAcked(ackedSeq);
-        stepHeight.onAcked(ackedSeq);
     }
 
     /**
@@ -103,12 +121,12 @@ public final class ModernSelf {
 
     /** The farthest it may reach, having processed what was written before transaction {@code processedSeq} (or -1). */
     public double entityRange(long processedSeq) {
-        return entityRange.high(processedSeq);
+        return attributes[ConnectionEvents.ATTRIBUTE_ENTITY_RANGE].high(processedSeq);
     }
 
     /** The farthest it may click a block. */
     public double blockRange() {
-        return blockRange.high();
+        return attributes[ConnectionEvents.ATTRIBUTE_BLOCK_RANGE].high();
     }
 
     /** Whether its eye may be at the height of the low poses. */
@@ -153,15 +171,14 @@ public final class ModernSelf {
 
     /** How high it steps up a block's side ({@code LivingEntity.maxUpStep}). */
     public SyncedValue stepHeight() {
-        return stepHeight;
+        return attributes[ConnectionEvents.ATTRIBUTE_STEP_HEIGHT];
     }
 
     /** Writes the state at the start of a trace or replay segment. */
     public void write(ConnectionEvents out, long nanos, int selfId) {
-        write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_ENTITY_RANGE, entityRange, DEFAULT_ENTITY_RANGE);
-        write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_BLOCK_RANGE, blockRange, DEFAULT_BLOCK_RANGE);
-        write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_SCALE, scale, 1.0D);
-        write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_STEP_HEIGHT, stepHeight, DEFAULT_STEP_HEIGHT);
+        for (int i = 0; i < attributes.length; i++) {
+            write(out, nanos, selfId, i, attributes[i], PLAIN[i]);
+        }
         if (pose != ConnectionEvents.POSE_STANDING) {
             out.serverEntityPose(nanos, selfId, pose);
         }

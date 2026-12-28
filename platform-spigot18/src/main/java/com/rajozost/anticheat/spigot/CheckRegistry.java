@@ -169,9 +169,11 @@ final class CheckRegistry {
     }
 
     /** What {@link #attachModern} registers, for the server log. */
-    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D, KillAuraA, F, G, I and"
-            + " M, Aim, AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA, B and M, CrystalAuraA, AnchorAuraA,"
-            + " AutoTotemA, AutoToolC, InteractF, RefillA/B and InventoryWalkC";
+    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D,"
+            + " KillAuraA, E, F, G, I, J and M, Aim, AutoClicker,"
+            + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA, B and M,"
+            + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolC,"
+            + " InteractF, RefillA/B and InventoryWalkC";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so

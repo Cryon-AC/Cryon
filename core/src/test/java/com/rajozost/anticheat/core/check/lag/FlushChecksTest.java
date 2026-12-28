@@ -218,26 +218,32 @@ class FlushChecksTest {
     @Test
     void aLagRangeFails() {
         for (boolean sleeps : new boolean[]{false, true}) {
-            for (int ms : new int[]{200, 300}) {
-                for (double line : new double[]{20, 80, 150}) {
-                    for (long seed : SEEDS) {
-                        FlushChecks d = run(seed, line, c -> {
-                            strafing(c);
-                            c.cheat = NetworkSimulation.Cheat.LAG_RANGE;
-                            c.cheatMs = ms;
-                            c.cheatMinMs = ms * 7 / 10;
-                            c.recoilMs = 500;
-                            c.lagRangeFreezes = sleeps;
-                        });
-                        String what = (sleeps ? "sleep " : "hold ") + ms + " ms at " + line + " ms, seed " + seed + ": "
-                                + d.failures() + " failures, " + d.reachStalls() + " stalls";
-                        assertTrue(d.violations() > 0, what);
-                        if (sleeps) {
-                            assertTrue(d.failures() > 3 && d.reachStalls() > 4 * d.failures(), what);
+            for (int pause : new int[]{0, 500}) {
+                for (int ms : new int[]{200, 300}) {
+                    for (double line : new double[]{20, 80, 150}) {
+                        for (long seed : SEEDS) {
+                            lagRangeFails(sleeps, pause, ms, line, seed);
                         }
                     }
                 }
             }
+        }
+    }
+
+    private static void lagRangeFails(boolean sleeps, int pause, int ms, double line, long seed) {
+        FlushChecks d = run(seed, line, c -> {
+            strafing(c);
+            c.cheat = NetworkSimulation.Cheat.LAG_RANGE;
+            c.cheatMs = ms;
+            c.cheatMinMs = ms * 7 / 10;
+            c.recoilMs = pause;
+            c.lagRangeFreezes = sleeps;
+        });
+        String what = (sleeps ? "sleep " : "hold ") + ms + " ms, pause " + pause + ", at " + line + " ms, seed " + seed + ": "
+                + d.failures() + " failures, " + d.reachStalls() + " stalls";
+        assertTrue(d.violations() > 0, what);
+        if (sleeps) {
+            assertTrue(d.failures() > 3 && d.reachStalls() > 4 * d.failures(), what);
         }
     }
 
