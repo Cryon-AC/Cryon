@@ -112,7 +112,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         line.onFloor(player, floor);
         stalls.onTick(player, nanos, floor);
         blinks.onTick(player, nanos, floor);
-        overtaken.onTick(nanos);
+        overtaken.onTick();
         unread.onTick(player, nanos, floor);
         if (line.lastFlying >= 0 && line.judged()) {
             long gap = nanos - line.lastFlying;
