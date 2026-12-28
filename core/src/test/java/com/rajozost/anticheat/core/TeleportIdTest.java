@@ -58,6 +58,16 @@ class TeleportIdTest {
         assertEquals(123.456, ctx.self().x());
     }
 
+    @Test
+    void aRelativeTeleportThatIsIgnoredCounts() {
+        position(1, 5, true);
+        teleport(1, 3, 0x07);
+        ctx.serverTransaction(2, 0, (short) -7, false);
+        position(3, 5, true);
+        ctx.clientTransaction(4, 0, (short) -7, true);
+        assertEquals(1, ctx.unansweredTeleports());
+    }
+
     /** Its last position tells a use's packet from a tick (UseRotations) until the client handles the teleport. */
     @Test
     void aRelativeTeleportUnderWayLeavesTheClientWhereItWas() {

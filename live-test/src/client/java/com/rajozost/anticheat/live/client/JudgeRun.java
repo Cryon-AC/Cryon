@@ -60,7 +60,8 @@ final class JudgeRun {
     boolean alwaysGround;
     boolean alwaysSneaks;
 
-    int ticks;
+    /** Those the client told of: one before 1.21.2 sends nothing for a tick in which it stands still. */
+    long ticks;
     long judged;
     final Map<String, Integer> flags = new TreeMap<>();
     final List<String> examples = new ArrayList<>();
@@ -90,6 +91,8 @@ final class JudgeRun {
         PredictionChecks checks = new PredictionChecks(() -> config, this::flagged);
         player = new PlayerContext(new UUID(client.protocol, seed), "client");
         player.addListeners(checks);
+        long[] told = new long[1];
+        player.addTickListener((p, nanos) -> told[0]++);
         wire = new Wire(player, client.protocol);
         wire.alwaysGround = alwaysGround;
         wire.alwaysSneaks = alwaysSneaks;
@@ -121,8 +124,8 @@ final class JudgeRun {
             up.add(new Sent(at, "end"));
             deliver(begin + TICK - 1L);
             checks.drain(world, begin + TICK - 1L);
-            ticks++;
         }
+        ticks += told[0];
         judged += checks.judged();
         deliver(Long.MAX_VALUE);
         if (player.packetAnswers() != answered || player.unansweredTeleports() != 0L) {
