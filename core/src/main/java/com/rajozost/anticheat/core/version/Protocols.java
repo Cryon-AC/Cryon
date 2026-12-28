@@ -183,7 +183,8 @@ public final class Protocols {
 
     /** The {@link LookVector} formula of the client's look vector. */
     public static int lookFormula(int protocol) {
-        return protocol >= V1_21_11 ? LookVector.FORMULA_DOUBLE_INDEX
+        return protocol >= V26_4 ? LookVector.FORMULA_NEAREST_INDEX
+                : protocol >= V1_21_11 ? LookVector.FORMULA_DOUBLE_INDEX
                 : protocol >= V1_13 ? LookVector.FORMULA_MODERN : LookVector.FORMULA_LEGACY;
     }
 

@@ -128,7 +128,7 @@ final class LastHitService implements Listener {
     }
 
     private boolean inUse() {
-        return (settings().everyone || !players.isEmpty()) && checkOn();
+        return (settings().everyone || !players.isEmpty()) && checkOn() && !checks.watch().on();
     }
 
     private boolean tested(Player player) {
@@ -325,12 +325,12 @@ final class LastHitService implements Listener {
             now.copy.run(now.copy::despawn);
         }
         LastHitCopy copy = new LastHitCopy(session, identity, guard.getEntityId(), guard.getLocation().getYaw(),
-                guard.getLocation().getPitch(), (float) guard.getHealth(), false, () -> checks.settings().shield(),
+                guard.getLocation().getPitch(), (float) guard.getHealth(), false, () -> checks.settings().shieldInUse(),
                 (verdict, flags) -> main(() -> result.hit(verdict.proven(), flags)));
         copies.put(player.getUniqueId(), new Shown(copy, fight, ticks));
         session.setLastHitCopy(copy);
         byte flags = flags(guard);
-        List<Equipment> gear = CopyLooks.gear(guard, checks.settings().shield().equipment());
+        List<Equipment> gear = CopyLooks.gear(guard, checks.settings().shieldInUse().equipment());
         copy.run(() -> copy.spawn(flags, gear));
     }
 
@@ -342,7 +342,10 @@ final class LastHitService implements Listener {
 
     /** Main thread: {@code /cryon probe <player> lasthit}; null when it has started, else why not. */
     String probe(Player target, Session session, CommandSender staff) {
-        return LastHitDummy.start(plugin, session, target, () -> checks.settings().shield(), staff);
+        if (checks.watch().on()) {
+            return WatchCommand.NO_PROBES;
+        }
+        return LastHitDummy.start(plugin, session, target, () -> checks.settings().shieldInUse(), staff);
     }
 
     /** Why {@code player} cannot be shown a copy now, or null. */

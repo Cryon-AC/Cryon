@@ -6,6 +6,28 @@ are the **shipped file defaults**, not a promise that a manually removed key has
 Numerical limits are code-enforced unless described as recommended. Do not copy real credentials, addresses, names
 or raw trace contents into issues, PRs or example configuration. Keep upload credentials and webhook URLs private.
 
+## `watch-only`
+
+`watch-only: false` is the shipped default. With `true` Cryon flags, alerts, logs and records as always, and does nothing to
+any player, whatever the rest of this file says: no setback, refused hit, dropped or changed packet, probe, fake bite,
+last-hit trap, anti-ESP, sword or item fix, kick or ban. Use it to try Cryon on a server without risk.
+
+- Turn it on and off with `/cryon watch on|off`, in `/cryon menu`, or here with `/cryon reload`. The other settings keep
+  their values and count again the moment it is off.
+- To start on a live server without anything happening first: write `watch-only: true` in `plugins/Cryon/config.yml`
+  before the first start (that one line is enough), or start once without players and run `/cryon watch on` in the
+  console.
+- The startup log says when it is on, and staff with `cryon.alerts` are told when they join.
+- `/cryon watch` shows what Cryon would have done since it was turned on, in total and for the ten players it would have
+  done the most to. Setbacks within a second of each other count as one, and a player is banned once. It is kept in
+  `plugins/Cryon/watch-only.txt` over restarts, and starts again from zero the next time watch-only is turned on.
+- The ban counts start again when it is turned on or off, so nobody is banned for what they did during the trial.
+- Crash packets go through too: only watching means that Cryon protects the server from nothing.
+- Cryon still sends its own pings (window confirmations, keep-alives), which the checks need. The client answers them by
+  itself and shows nothing.
+- With [anti-ESP names](checks/anti-esp.md) on, players who are online keep the names they were told until they join again.
+- A value that is not `true` or `false` counts as on, also in a config.yml that does not parse at the start.
+
 ## Checks
 
 `checks: {}` is the shipped default. A key left out uses the built-in value in `CheckConfig` and `CheckFileValues`;

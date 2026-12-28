@@ -64,6 +64,10 @@ final class IdleTicks {
                 if (keysBefore != 0 && search.bestScore > Margins.LANDED) {
                     used |= ghostSearch(from, w, t, client.preferTrig, keysBefore);
                 }
+                if (client.lastSneaking != t.sneaking && search.bestScore > Margins.LANDED) {
+                    // It crouched where it stood and then set off: 1.14+ slows only the ticks after the key's first.
+                    used |= ghostSearch(from, w, t, client.preferTrig, 0, 2);
+                }
             }
             // Or a key pressed in the first of them only (walked back, tapped forward and let go).
             for (int first = 1; first < 9 && search.bestScore > search.looseSlack
@@ -229,7 +233,9 @@ final class IdleTicks {
             idleFirst.tick(w, InputRun.FORWARD[first], InputRun.STRAFE[first], false, t.itemUse == 1);
             idleFirst.endPose(w);
             search.runs.simulations++;
-            if (!client.idles(idleFirst) || sameState(idleFirst, ghostPrev)) {
+            // At rest with another shift key than before, the next tick starts with another pose.
+            if (!client.idles(idleFirst)
+                    || sameState(idleFirst, ghostPrev) && idleFirst.sneaking == ghostPrev.sneaking) {
                 break;
             }
             improved |= idleRuns(idleFirst, w, t, trig, most - n, tap == 0 ? first : -1, sprint);

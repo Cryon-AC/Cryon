@@ -36,8 +36,11 @@ final class Setbacks {
     /** x, y, z, motion x, y, z of a PredictionA setback (main thread). */
     private final double[] setbackTarget = new double[6];
 
-    Setbacks(JavaPlugin plugin, Supplier<SetbackRules> setbackRules) {
+    private final WatchOnly watch;
+
+    Setbacks(JavaPlugin plugin, Supplier<SetbackRules> setbackRules, WatchOnly watch) {
         this.plugin = plugin;
+        this.watch = watch;
         this.setbackRules = setbackRules;
     }
 
@@ -50,6 +53,10 @@ final class Setbacks {
      * Location per tick; a setback allocates one.
      */
     void guard(Session session, Player player, long now) {
+        if (watch.on()) {
+            watched(session, player, now);
+            return;
+        }
         if (session.setback.takeBlink(player.getWorld(), back) && !exempt(player)) {
             blinkSetback(session, player, now);
             return;
@@ -60,6 +67,16 @@ final class Setbacks {
             return;
         }
         moveSafePlace(session, player, now);
+    }
+
+    /** Watch-only mode: a setback that was asked for only counts, and the safe position moves on as always. */
+    private void watched(Session session, Player player, long now) {
+        boolean blink = session.setback.takeBlink(player.getWorld(), back);
+        if (session.setback.take() == 0 && !blink) {
+            moveSafePlace(session, player, now);
+        } else if (!exempt(player)) {
+            watch.allows(WatchOnly.Act.SETBACK, session);
+        }
     }
 
     private static boolean exempt(Player player) {

@@ -2,7 +2,6 @@ package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BoxList;
-import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.tracking.Boats;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -209,6 +208,11 @@ public class Bot {
     public int attackClicks;
     /** LWJGL fills the mouse buffer once per frame, so every click of a frame is handled in its first tick. */
     private boolean firstOfFrame;
+    /** The attack key is held: digs the block under the crosshair ({@link Digger}). A press is a click as well. */
+    public boolean attackKey;
+    private final Digger digger = new Digger();
+    /** Blocks this client broke. */
+    public int blocksDug;
     /** Right-click presses in this tick, and whether the use key is held. */
     public int usePresses;
     public boolean useKey;
@@ -456,13 +460,20 @@ public class Bot {
         return false;
     }
 
+    /** 1.7.10 handles the server's packets in the tick, after its pick, not at the start of a frame. */
+    protected boolean packetsInTick() {
+        return false;
+    }
+
     private void loop() {
         long nextTick = Long.MIN_VALUE;
         long nextFrame = Long.MIN_VALUE;
         while (running) {
             long frameStart = System.nanoTime();
             try {
-                processInbox();
+                if (!packetsInTick() || !inWorld) {
+                    processInbox();
+                }
                 while (!delayedTransactions.isEmpty() && frameStart - delayedTransactions.peek()[0] >= 0) {
                     long[] tx = delayedTransactions.poll();
                     send(C_TRANSACTION, new Buf().writeByte((int) tx[1]).writeShort((short) tx[2]).writeBoolean(true));
@@ -608,8 +619,15 @@ public class Bot {
             send(C_STATUS, new Buf().writeVarInt(0));
         }
         // PlayerControllerMP.updateController: a changed hotbar slot is synced at the start of the tick.
-        syncHeldItem();
-        pick();
+        if (packetsInTick()) {
+            // 1.7.10: getMouseOver, then updateController with the item sync and the server's packets.
+            pick();
+            syncHeldItem();
+            processInbox();
+        } else {
+            syncHeldItem();
+            pick();
+        }
         attackClicks = 0;
         usePresses = 0;
         if (health > 0.0F && go && started) {
@@ -621,6 +639,7 @@ public class Bot {
             sneakKey = false;
             sprintKey = false;
             useKey = false;
+            attackKey = false;
         }
         if (!firstOfFrame) {
             attackClicks = 0;
@@ -667,8 +686,18 @@ public class Bot {
             if (useKey && rightClickDelay == 0 && !usingItem) {
                 rightClickMouse();
             }
-            // sendClickBlockToController(false): the attack key is up again, so a miss locks only this tick's clicks.
-            leftClickCounter = 0;
+            // sendClickBlockToController: with the attack key up again a miss locks only this tick's clicks.
+            if (!attackKey) {
+                leftClickCounter = 0;
+            }
+            if (leftClickCounter <= 0 && !usingItem) {
+                if (attackKey && hitBlock[0] != Integer.MIN_VALUE
+                        && world.state(hitBlock[0], hitBlock[1], hitBlock[2]) != 0) {
+                    digger.hold(this);
+                } else if (!attackKey || hitBlock[0] == Integer.MIN_VALUE) {
+                    ticksSinceLastSwing = digger.release(this) ? 0 : ticksSinceLastSwing;
+                }
+            }
         }
         if (!playerTicks()) {
             // 1.9+: LocalPlayer.tick returns early (and sends nothing).
@@ -679,7 +708,7 @@ public class Bot {
             playerUpdate();
         }
         for (RemotePlayer r : players.values()) {
-            r.tick();
+            r.tick(world);
         }
         world.boats.tick();
         afterTick();
@@ -719,8 +748,11 @@ public class Bot {
                     sz -= dz / dist * shift;
                 }
             }
-            box.setPlayer(sx, r.y, sz);
-            box.maxY = r.y + r.height();
+            r.box(box);
+            box.minX += sx - r.x;
+            box.maxX += sx - r.x;
+            box.minZ += sz - r.z;
+            box.maxZ += sz - r.z;
             box.expand(pickBorder);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             if (d == 0.0D || d < bestD || (best == null && d == 0.0D)) {
@@ -740,8 +772,10 @@ public class Bot {
         if (best != null) {
             double cut = gameMode == 1 ? 6.0D : entityReach;
             if (bestD * look.length() > cut) {
-                // A pointed entity beyond 3.0 leaves a miss, not the block behind it.
-                hitBlock[0] = Integer.MIN_VALUE;
+                // A pointed entity beyond 3.0 leaves a miss, not the block behind it (1.7.10: the block).
+                if (!Protocols.legacy(world.protocol())) {
+                    hitBlock[0] = Integer.MIN_VALUE;
+                }
                 return;
             }
             hitEntity = best;
@@ -849,15 +883,18 @@ public class Bot {
             // A Knockback sword slows on every hit, sprinting or not; the 1.21+ client does not know the enchantment.
             boolean charged = !swingAfterAttack || attackStrength() > 0.9F;
             boolean sword = knockbackSword && world.protocol() < Protocols.V1_21;
-            if ((sprinting && charged || sword) && !keepSprint) {
+            if (hitEntity.slowsAttacker() && (sprinting && charged || sword) && !keepSprint) {
                 p.motionX *= 0.6D;
                 p.motionZ *= 0.6D;
                 setSprinting(false);
             }
             ticksSinceLastSwing = 0; // resetCooldown
         } else if (hitBlock[0] != Integer.MIN_VALUE) {
-            // The bots never dig by clicking; a human would start breaking the block here.
+            // Only a script that holds the attack key digs; a human would start breaking the block here.
             leftClickCounter = 0;
+            if (attackKey) {
+                digger.press(this);
+            }
         } else {
             if (gameMode != 1) {
                 leftClickCounter = 10;
@@ -967,8 +1004,7 @@ public class Bot {
         }
         Aabb other = new Aabb();
         for (RemotePlayer r : players.values()) {
-            other.setPlayer(r.x, r.y, r.z);
-            other.maxY = r.y + r.height();
+            r.box(other);
             if (other.maxX > x && other.minX < x + 1 && other.maxY > y && other.minY < y + 1 && other.maxZ > z
                     && other.minZ < z + 1) {
                 return false;
@@ -1407,6 +1443,16 @@ public class Bot {
                 }
                 break;
             }
+            case 0x0F: { // Spawn Mob
+                int eid = in.readVarInt();
+                RemoteMob m = new RemoteMob(eid, world.protocol(), in.readUnsignedByte(), in.readInt(), in.readInt(),
+                        in.readInt(), random);
+                in.skip(3);
+                m.velocity(in.readShort() / 8000.0D, in.readShort() / 8000.0D, in.readShort() / 8000.0D);
+                m.metadata(in.readMetadata());
+                players.put(eid, m);
+                break;
+            }
             case 0x12: { // Entity Velocity
                 int eid = in.readVarInt();
                 if (eid == entityId && !ignoreVelocity) {
@@ -1414,6 +1460,9 @@ public class Bot {
                     p.motionY = in.readShort() / 8000.0D;
                     p.motionZ = in.readShort() / 8000.0D;
                     knockbacks++;
+                } else if (eid != entityId && players.containsKey(eid)) {
+                    players.get(eid).velocity(in.readShort() / 8000.0D, in.readShort() / 8000.0D,
+                            in.readShort() / 8000.0D);
                 } else if (eid != entityId) {
                     world.boats.velocity(eid, in.readShort(), in.readShort(), in.readShort());
                 }
@@ -1672,7 +1721,7 @@ public class Bot {
         pendingPitchCounts = 0;
     }
 
-    private void teleport(Buf in) {
+    protected void teleport(Buf in) {
         double x = in.readDouble();
         double y = in.readDouble();
         double z = in.readDouble();
@@ -1716,10 +1765,21 @@ public class Bot {
         beforeTeleportAnswer();
         send(C_POSITION_LOOK, new Buf().writeDouble(p.x).writeDouble(p.y).writeDouble(p.z).writeFloat(yaw)
                 .writeFloat(pitch).writeBoolean(false));
+        placed();
+    }
+
+    /** The first position puts the player into its world. */
+    protected final void placed() {
         if (!spawned) {
             headYaw = yaw;
             spawned = true;
         }
+    }
+
+    /** Turns not drawn yet are lost with a teleport. */
+    protected final void dropTurn() {
+        pendingYawCounts = 0;
+        pendingPitchCounts = 0;
     }
 
     /** 1.9+: the teleport is confirmed before its position answer. */
