@@ -177,6 +177,12 @@ public final class Session {
         }
     }
 
+    /**
+     * The player's own entity id, or -1; set before the session is registered. The {@code getPlayer()} of a packet that was
+     * on its way when the session began is null.
+     */
+    int entityId = -1;
+
     private boolean startedLate;
     /** Modern servers: which blocks the client sees, or null if they are not followed. */
     private final BlockFeed blocks;

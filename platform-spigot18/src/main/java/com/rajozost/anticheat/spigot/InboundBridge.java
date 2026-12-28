@@ -116,10 +116,12 @@ final class InboundBridge implements PacketListener {
     /** Creates the session of a player who joined, with the entity id and game mode the server gave it. */
     static void open(SessionRegistry sessions, UserLoginEvent event) {
         Object joined = event.getPlayer();
+        int entityId = -1;
         if (joined instanceof org.bukkit.entity.Player) {
             // PacketEvents fills the profile when LOGIN_SUCCESS is encoded or from its own join listener; either can
             // come after this event (#206). The session's context takes its identity once, now: the same values.
             org.bukkit.entity.Player p = (org.bukkit.entity.Player) joined;
+            entityId = p.getEntityId();
             com.github.retrooper.packetevents.protocol.player.UserProfile profile = event.getUser().getProfile();
             if (profile.getUUID() == null) {
                 profile.setUUID(p.getUniqueId());
@@ -128,7 +130,7 @@ final class InboundBridge implements PacketListener {
                 profile.setName(p.getName());
             }
         }
-        Session session = sessions.create(event.getUser());
+        Session session = sessions.create(event.getUser(), entityId);
         // The server writes JOIN_GAME before this event fires, so the session never sees it and would not know the
         // player's own entity id (PredictionA judges only the player's own S12) or game mode (a creative player would be
         // judged as survival: ScaffoldC/InteractC at 4.5 instead of 5.0). Take both from Bukkit instead. The client
@@ -136,13 +138,12 @@ final class InboundBridge implements PacketListener {
         Object player = event.getPlayer();
         if (player instanceof org.bukkit.entity.Player) {
             org.bukkit.entity.Player p = (org.bukkit.entity.Player) player;
-            int id = p.getEntityId();
             int mode = gameModeId(p.getGameMode());
             // Its S09 went out with the join too; a client in slot 0 never names its slot before it changes it.
             int hand = session.fullChecks() && session.engine().fullPlatform() ? p.getInventory().getHeldItemSlot() : -1;
             ChannelHelper.runInEventLoop(event.getUser().getChannel(), () -> {
                 if (session.context().selfEntityId() == -1) {
-                    session.sink().serverJoinGame(System.nanoTime(), id);
+                    session.sink().serverJoinGame(System.nanoTime(), session.entityId);
                 }
                 if (mode != -1 && !session.context().gameMode().known()) {
                     session.sink().serverGameMode(System.nanoTime(), mode);
@@ -354,10 +355,10 @@ final class InboundBridge implements PacketListener {
             }
         }
         ConnectionEvents sink = session.sink();
-        if (session.context().selfEntityId() == -1 && event.getPlayer() instanceof org.bukkit.entity.Player) {
+        if (session.context().selfEntityId() == -1 && session.entityId != -1) {
             // JOIN_GAME went out before the session existed, and onUserLogin's task can run after packets already read
             // (the answer to a spawn plugin's S08 from PlayerJoinEvent): the join comes first.
-            sink.serverJoinGame(now, ((org.bukkit.entity.Player) event.getPlayer()).getEntityId());
+            sink.serverJoinGame(now, session.entityId);
         }
         CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null && crasher.onPacket(session.context(), now)) {
