@@ -80,6 +80,11 @@ public final class PickLooks {
         return formula;
     }
 
+    /** True for a client that picks with the rotation it has as its tick ends, and with no other. */
+    boolean current() {
+        return !headYaw && !itemPick;
+    }
+
     /** Fills the arrays with the looks of {@code v}; {@code idleTicks}: also those of a tick without a flying packet. */
     int of(PickView v, boolean idleTicks) {
         // One attack asks for the same rotations up to four times (evaluate, the fresh view, the hit point, HitSelectA's

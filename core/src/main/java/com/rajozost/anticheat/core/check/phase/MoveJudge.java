@@ -47,6 +47,10 @@ final class MoveJudge {
     private boolean tabled;
     /** How far a position the client left out may be from the last one. */
     private double omitted;
+    /** What the client had answered by the position before the one that is judged, and by that one. */
+    private long answeredBefore = Long.MIN_VALUE;
+    private long answeredNow = Long.MIN_VALUE;
+    private long now = Long.MIN_VALUE;
 
     MoveJudge(PlayerBox box, Reference reference, BlockHit hit, CubeSweep cubes, ShapeSweep shapes,
               ArrivedBlock arrived) {
@@ -75,6 +79,16 @@ final class MoveJudge {
         arrived.beginDrain(blocks, blockWorld, shapeWorld, omitted);
         remembers = Protocols.putsBack(version);
         box.version(version);
+    }
+
+    /** The move is looked at now, in the order they came. */
+    void next(SentMove move) {
+        if (move.nanos != now) {
+            // Not a teleport's position and the move from it, which came with one tick.
+            answeredBefore = answeredNow;
+            now = move.nanos;
+        }
+        answeredNow = move.acked;
     }
 
     /** {@code blockWorld} with the blocks and shapes the client's release has. */
@@ -193,7 +207,7 @@ final class MoveJudge {
         view.readAt(move.nanos);
         cubes.in(view, move.acked);
         shapes.in(view, world, move.acked);
-        for (int i = world.returns(returns) - 1; i >= 0; i--) {
+        for (int i = world.returns(answeredBefore, returns) - 1; i >= 0; i--) {
             reference.place(returns[3 * i], returns[3 * i + 1], returns[3 * i + 2]);
             if (!cubes.into(move.x, move.y, move.z, settings[INTO_CUBE].margin)
                     && !cubes.through(move.x, move.y, move.z, slack, step)

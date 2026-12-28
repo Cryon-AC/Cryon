@@ -35,9 +35,15 @@ public final class EyeHeights {
      */
     private int lyingNeeds;
     private boolean forcedPossible;
+    /** One that is stuck in a block keeps the pose it had, also standing with its shift key down ({@link #keepsPose}). */
+    private boolean keepsPose;
+    /** How many of the last {@link #of}'s poses the client has only where it lies or is stuck: the last ones. */
+    private int lyingPoses;
     /** {@link #of} adds the poses the client's packets do not say ({@link #lowEyes}). */
     private int lowEyes = SwimPose.OWN;
     private boolean standPossible;
+    /** The server has it in a low pose ({@link #setLying}). */
+    private boolean lying;
 
     void setVersion(int protocol) {
         sneakEye = Protocols.sneakEyeHeight(protocol);
@@ -45,6 +51,14 @@ public final class EyeHeights {
         staysLow = Protocols.newerThan18(protocol);
         lyingNeeds = protocol >= Protocols.V1_14 ? SwimPose.LYING : SwimPose.CROUCHED;
         flyingShiftStands = Protocols.flyingShiftStands(protocol);
+    }
+
+    /**
+     * The world around the attacker is known block by block (a modern server's): whether it is stuck in one shows as
+     * {@link SwimPose#LYING}.
+     */
+    void keepsPose() {
+        keepsPose = true;
     }
 
     /** The scales the client may have now ({@code Attributes.SCALE}): its eye heights are multiplied by them. */
@@ -64,6 +78,14 @@ public final class EyeHeights {
     public void setPose(boolean lowPossible, boolean mayFly) {
         swimPossible = swims && lowPossible;
         standPossible = flyingShiftStands && mayFly;
+    }
+
+    /**
+     * A modern server says that the client may be in a pose with the low eye (it glides, swims, crawls): the blocks around
+     * it need not explain it.
+     */
+    public void setLying(boolean possible) {
+        lying = possible;
     }
 
     /**
@@ -106,8 +128,14 @@ public final class EyeHeights {
         if (forced && n == 1 && !sneaking) {
             heights[n++] = sneakEye;
         }
+        lyingPoses = 0;
         if (swimPossible || forced && swims && lowEyes >= lyingNeeds) {
             heights[n++] = SWIM_EYE_HEIGHT;
+            lyingPoses++;
+        }
+        if (keepsPose && forced && lowEyes == SwimPose.LYING && heights[0] != SelfState.EYE_HEIGHT) {
+            heights[n++] = SelfState.EYE_HEIGHT;
+            lyingPoses++;
         }
         return scaleCount == 0 || scaleCount == 1 && scales[0] == 1.0D ? n : scaled(n);
     }
@@ -142,6 +170,14 @@ public final class EyeHeights {
             least = Math.min(least, (float) scales[s]);
         }
         return least;
+    }
+
+    private double mostScale() {
+        double most = scaleCount == 0 ? 1.0D : scales[0];
+        for (int s = 1; s < scaleCount; s++) {
+            most = Math.max(most, scales[s]);
+        }
+        return most;
     }
 
     /**
@@ -185,7 +221,10 @@ public final class EyeHeights {
         // How low its pose can be where the world leaves no room, or in water.
         out.eyeLowest = swims || staysLow
                 ? (double) ((float) (swims ? SWIM_EYE_HEIGHT : sneakEye) * leastScale()) : Double.NaN;
+        out.eyeHighest = keepsPose ? (double) ((float) SelfState.EYE_HEIGHT * (float) mostScale()) : out.eyeHigh;
         out.maySwim = swimPossible;
+        out.scale = mostScale();
+        out.lying = lying;
     }
 
     /** How many of the {@code count} of {@link #of} are upright: the swimming pose comes last. */
@@ -206,6 +245,6 @@ public final class EyeHeights {
 
     /** How many of the {@code count} of {@link #withLow} come before the lying pose's. */
     int crouched(int count) {
-        return swims && lyingNeeds == SwimPose.LYING ? count - perPose() : count;
+        return lyingNeeds == SwimPose.LYING ? count - lyingPoses * perPose() : count;
     }
 }

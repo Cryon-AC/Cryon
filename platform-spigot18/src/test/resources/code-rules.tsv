@@ -97,7 +97,6 @@ method	spigot.ModernInboundBridge.handleReceive	150
 method	spigot.ModernOutboundBridge.handleSend	225
 method	spigot.OutboundBridge.handleSend	375
 method	spigot.PerfCommand.perf	75
-method	spigot.ProbeCommand.probe	75
 method	spigot.ProfileCommand.lines	100
 method	spigot.ReportService.write	75
 method	spigot.ServerSettings.read	75

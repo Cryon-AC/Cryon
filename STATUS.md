@@ -154,6 +154,9 @@ false flag and lose no detection; a red team searches each cheat's settings for 
 | NukerA | #124 | Merged | Requires more testing | START/FINISH on 2+ different blocks in one tick (1.8.9 only digs the selected block). Exact. 0 failures on 257 traces (1,700+ dig ticks incl. FastMine/Haste/Eff V). Alerts, ban-vl 0. |
 | NukerB | #319 | Merged | Requires more testing | START/FINISH on air or a liquid the client had settled (`BlockSync`). Exact. Live only. Alerts, ban-vl 0. |
 | NukerC | #319 | Merged | Requires more testing | ABORT/FINISH on a block that was never STARTed (1.8.9 `PlayerControllerMP`, incl. y -1 after instant break). Exact. 0 of 41 judged on 352 traces. Alerts, ban-vl 0. |
+| AutoMineA | #747 | Merged | Requires more testing | Bait: while a player digs block after block, now and then its client alone is shown one more block behind and above it, out of view, for at most four seconds. Digging it, three times. Alerts, ban-vl 0. |
+| AutoMineB | #747 | Merged | Requires more testing | The look within 0.005 (three times) or 0.1 degrees (five times) of the exact middle of each new block dug or one of its faces. By hand 0 of 734. Alerts, ban-vl 0. |
+| AutoMineC | #747 | Merged | Requires more testing | Four turns in a row while mining end on exactly the yaw and pitch of an earlier one. By hand 0 of 264. Alerts, ban-vl 0. |
 | AutoToolA | #317 | Merged | Requires more testing | Switched to the tool for the block (`digTarget`) in the tick a fresh dig started, 2 digs in a row. Ported from #138 (margin 2: legit at most 1 in 33 switched digs). Alerts, ban-vl 0. From 2026-12-22 (#225) also a switch one tick after the START (abort-restart of the same block). |
 | AutoToolB | #265 | In PR | Requires more testing | Switched to another slot in the tick of the hit in 14 of the last 16 hits on players (AutoWeapon, attribute swap). 53,232 hits in every trace: at most 3 of 16. Alerts and log only. |
 | PacketOrderA | #235 | Merged | Requires more testing | One tick names two different things the crosshair can point at: an entity and a block, or different entities/blocks across hits, right clicks, digs and block clicks (1.8.9 only clicks the tick's single `objectMouseOver`). Exact. 0 failures on 70,944 click ticks (corpus 44,206 + 175 project traces 26,738). Aura + Scaffold/Nuker/AutoBlock on a block. Alerts, ban-vl 0. |
@@ -242,7 +245,8 @@ idle-tick rules on its own prediction): 13 simulated releases with skipped ticks
 head hitters 0 legit failures, NoFall/NoGround/OmniSprint/wall sprint/sneak sprint/NoJumpDelay flagged on every one
 (`ModernMovementChecksTest`). From 2026-12-22 also PhaseA-D (the release's lowest box, 1.14+ axis order, move
 threshold, `ModernBlocks` shapes): 0 legit failures, walking into walls flagged on every release (and on a modern server,
-experimental, through the server's own shapes: `docs/checks/phase.md`); and the NoSlow rule: 0 legit failures, NoSlow
+experimental, through the server's own shapes: `docs/checks/phase.md`; from 2026-12-28 also WallA, C and D:
+`docs/checks/wall.md`); and the NoSlow rule: 0 legit failures, NoSlow
 flagged on every release.
 From 2026-12-22 (#243) the burst after an uplink stall of more than a second is no longer read as single ticks
 (`SkippedTicks.most`, the client's transaction answers): PredictionA, SpeedA and FlyA (deleted since) failed 1.9-1.21.1 clients there

@@ -424,6 +424,10 @@ public final class TraceReader {
             case TraceFormat.SERVER_DECOY:
                 sink.serverDecoy(nanos, in.readByte(), in.readInt(), in.readInt(), in.readInt());
                 break;
+            case TraceFormat.SERVER_BLOCK_BAIT:
+                sink.serverBlockBait(nanos, in.readByte(), in.readInt(), in.readShort(), in.readInt(),
+                        in.readUnsignedShort());
+                break;
             case TraceFormat.SERVER_SLOT_KNOCKBACK:
                 sink.serverSlotKnockback(nanos, in.readByte());
                 break;
@@ -458,24 +462,27 @@ public final class TraceReader {
             case TraceFormat.SERVER_ABILITIES:
                 sink.serverAbilities(nanos, in.readUnsignedByte(), in.readFloat(), in.readFloat());
                 break;
-            case TraceFormat.SERVER_MOVEMENT_SPEED: {
-                double base = in.readDouble();
-                int n = in.readUnsignedShort();
-                long[] most = new long[n];
-                long[] least = new long[n];
-                double[] amounts = new double[n];
-                int[] ops = new int[n];
-                for (int i = 0; i < n; i++) {
-                    most[i] = in.readLong();
-                    least[i] = in.readLong();
-                    amounts[i] = in.readDouble();
-                    ops[i] = in.readUnsignedByte();
-                }
-                sink.serverMovementSpeed(nanos, base, most, least, amounts, ops);
+            case TraceFormat.SERVER_MOVEMENT_SPEED:
+                movementSpeed(nanos, sink);
                 break;
-            }
             default:
                 throw new IOException("unknown record type " + type);
         }
+    }
+
+    private void movementSpeed(long nanos, ConnectionEvents sink) throws IOException {
+        double base = in.readDouble();
+        int n = in.readUnsignedShort();
+        long[] most = new long[n];
+        long[] least = new long[n];
+        double[] amounts = new double[n];
+        int[] ops = new int[n];
+        for (int i = 0; i < n; i++) {
+            most[i] = in.readLong();
+            least[i] = in.readLong();
+            amounts[i] = in.readDouble();
+            ops[i] = in.readUnsignedByte();
+        }
+        sink.serverMovementSpeed(nanos, base, most, least, amounts, ops);
     }
 }

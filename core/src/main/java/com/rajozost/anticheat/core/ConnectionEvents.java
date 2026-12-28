@@ -707,6 +707,23 @@ public interface ConnectionEvents {
     default void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
     }
 
+    /** {@link #serverBlockBait}: the block was written. */
+    int BAIT_SHOWN = 0;
+    /** {@link #serverBlockBait}: as {@link #BAIT_SHOWN}, for a test by staff: its result is told, never reported. */
+    int BAIT_TEST = 1;
+    /** {@link #serverBlockBait}: the server's own air was written over it. */
+    int BAIT_GONE = 2;
+    /** {@link #serverBlockBait}: it ended in a way that makes it say nothing (the world changed there, a teleport). */
+    int BAIT_VOID = 3;
+
+    /**
+     * Not a packet: what the platform did with a block of 1.8 state {@code state} ({@code id << 4 | data}) at a place
+     * where the server's world has air, which only this client is shown (AutoMineA, from 2026-12-28). Written right after
+     * the block change, and before the transaction that follows it.
+     */
+    default void serverBlockBait(long nanos, int action, int x, int y, int z, int state) {
+    }
+
     /**
      * {@code S1C EntityMetadata} for the own entity with watcher index 0, the flag byte (2 sneaking, 8 sprinting, 16
      * eating/blocking): the server's echo of its own flags, which overwrites the client's sprint flag without

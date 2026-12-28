@@ -83,6 +83,12 @@ public final class BlockCache implements BlockView {
         return view.type(x, y, z, ackedSequence);
     }
 
+    /** Not remembered, like {@link #type}. */
+    @Override
+    public int lowestPose(Stance s) {
+        return view.lowestPose(s);
+    }
+
     /** The slot holding this block's answers (asking {@link #solid} for a new one), or -1 if the table is full. */
     private int slot(int x, int y, int z, long ackedSequence) {
         long key = ((long) x & 0x3FFFFFFL) << 38 | ((long) y & 0xFFFL) << 26 | ((long) z & 0x3FFFFFFL);

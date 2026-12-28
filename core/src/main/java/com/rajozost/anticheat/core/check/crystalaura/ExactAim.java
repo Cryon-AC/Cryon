@@ -71,7 +71,7 @@ final class ExactAim {
         pick.follow(player);
         int heights = pick.eyes(player, eyes, 0);
         double scale = player.modernSelf() == null ? 1D
-                : player.modernSelf().eyeScale(player.latency().sentSequence());
+                : player.modernSelf().eyeScale(self.sneaking(), player.latency());
         double value = 0D;
         for (int i = 0; i < hits; i++) {
             if (!anew(i, self.baseX(), self.baseY() + eyes[0] * scale, self.baseZ())) {

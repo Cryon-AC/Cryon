@@ -1252,7 +1252,30 @@ public enum CheckType {
     PACKETORDER_G("PacketOrder", "G", "sent its keys as the game never does",
             "Sent its keys twice in a tick, unchanged, or before a click or after the movement of their tick, or "
                     + "sneaks without the sneak key.",
-            Rule.standard().noMitigation());
+            Rule.standard().noMitigation()),
+    /**
+     * Dug a block only it was shown, behind and above its player, that no eye saw (mining bots, Nuker).
+     *
+     * <p>AutoMineA: +1 per bait dug, {@code decay} per bait left alone while it dug on. A bot does not take every bait
+     * (others may lie nearer), so one left alone takes little off; the third taken is confirmed with up to two between.
+     */
+    AUTOMINE_A("AutoMine", "A", "dug a hidden bait block only it was shown",
+            "Dug a fake block that only its own client was shown, behind and above it where a player cannot see "
+                    + "it (bait), three times.",
+            Rule.of(2.5D, 0.25D, 0.0D).noMitigation()),
+    /**
+     * Looked exactly at the middle of block after block as it dug them (mining bots, Nuker).
+     *
+     * <p>AutoMineB: an exact look (0.005 degrees) weighs 2, a close one (0.1) 1, any other removes {@code decay}: three
+     * exact ones or five close ones in a row are confirmed. By hand 0 of 734 were close.
+     */
+    AUTOMINE_B("AutoMine", "B", "aimed at the exact middle of block after block",
+            "Turned to the exact middle of each new block it dug, to within a tenth of a degree, again and again.",
+            Rule.of(4.5D, 0.5D, 0.0D).noMitigation()),
+    /** Turned to a rotation it had turned to before, to the last digit, four times in a row while mining (macro). */
+    AUTOMINE_C("AutoMine", "C", "turned to exactly the same rotations again and again while mining",
+            "Ended four turns in a row on exactly the same yaw and pitch as an earlier turn while mining (macro).",
+            Rule.of(3.5D, 1.0D, 0.0D).noMitigation());
 
     private final String family;
     private final String letter;
