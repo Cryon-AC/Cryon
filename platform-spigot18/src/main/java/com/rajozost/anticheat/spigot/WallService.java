@@ -244,6 +244,9 @@ final class WallService implements Listener {
                 Player online = tickPlayers[i];
                 tickSessions[i] = null;
                 tickPlayers[i] = null;
+                if (online != null && session.ownWorld() != null) {
+                    session.ownWorld().answer(session.packets, now);
+                }
                 if (online != null && session.drained.prediction != null) {
                     try {
                         // After the drains: this tick's movement failures are known before the safe position may

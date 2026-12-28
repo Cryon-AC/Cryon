@@ -4,10 +4,12 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.blocks.Unanswered;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
@@ -17,10 +19,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * The anti-cheat's own packets to one client: transactions, canaries, keep-alive probes, and what follows a setback.
+ * The anti-cheat's own packets to one client: transactions, canaries, keep-alive probes, what follows a setback,
+ * and blocks the server's answer to a click leaves out.
  * Nothing goes out before the client has a world.
  */
-final class OwnPackets {
+final class OwnPackets implements Unanswered.Answer {
 
     static final int PROBE_SILENCE_MS = 100;
     static final int PROBE_EVERY_MS = 100;
@@ -132,6 +135,14 @@ final class OwnPackets {
             return;
         }
         user.sendPacket(new WrapperPlayServerMultiBlockChange(new Vector3i(chunkX, 0, chunkZ), null, blocks));
+    }
+
+    /** Main thread: one {@code S23}, which the outbound bridge sees as any other. */
+    @Override
+    public void send(int x, int y, int z, int state) {
+        if (inWorld) {
+            user.sendPacket(new WrapperPlayServerBlockChange(new Vector3i(x, y, z), state));
+        }
     }
 
     /** Network thread: a flying packet arrived. */
