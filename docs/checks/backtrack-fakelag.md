@@ -15,7 +15,7 @@ attack. Only native 1.8.x clients are checked.
 | BacktrackH | Backtrack on lines where the others cannot judge: at a high ping, with lost packets, jitter or a full line | in fights, ticks run without packets that the client's machine had acknowledged (the kernel's TCP data), in more seconds than 3x the player's calm rate gives by chance |
 | BacktrackI | Backtrack of any kind that is on in fights or around own hits, from about 10 ms up | keep-alives or answers come later in the fights than in the calm play around them, right after own hits than between them, or among hits than in the breaks, by more than an honest player's computer adds (4, 2 and 4 ms), with a chance of one in a billion over all fights |
 | FakeLagE | FakeLag of any kind that is on in fights or lets go for own hits, from about 10 ms up | the same where the player's own ticks come later too, or right before own hits |
-| FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, beyond what 2.5x the player's calm hold rate gives by chance |
+| FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, longer than the line's own calm lateness and beyond what 2.5x the player's calm hold rate gives by chance |
 | FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink); LagRange, holding packets or putting the client to sleep; an aura in a client that froze | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (binomial tail ≤ 1e-5 over the last 16 or 32 stalls); or the target comes into reach during the stalls or just before them (LagRange, TickBase of one tick), far more often than around as many ticks of the fight at any other time (chance ≤ 1e-4 over the last 64); or an attack is proven to be behind the first tick of its frame |
 
 ## Model
@@ -35,10 +35,11 @@ H ms, so its "hold" exceeds its tick gap only by the line's jitter. This rule wa
 showed ~60 ms hitches with 105-110 ms tick gaps. From 2026-12-22 a combat hold must also outlast what the client's own
 frames explain, see "BacktrackA and slow frames".
 
-**Outbound hold (FakeLagA).** A gap of 150 ms to 2 s between two flying packets that ends in a burst whose
-transaction answers (arriving up to 20 ms after the gap ends) are more than 150 ms (+ `margin`) above the floor. Gaps
-over 2 s are freezes and belong to the timer checks (TimerB's freeze allowance). From 2026-12-23 the late answers must
-also come between the ticks: all of them in one row is a game that froze, see "FakeLagA, frame hitches and lost packets".
+**Outbound hold (FakeLagA).** A gap of 150 ms to 2 s between two flying packets that ends in a burst whose transaction
+answers (arriving up to 20 ms after the gap ends) are more than 150 ms (+ `margin`) above the floor, or more than this
+line's answers are late in calm play if that is longer (from 2026-12-28). Gaps over 2 s are freezes and belong to the
+timer checks (TimerB's freeze allowance). From 2026-12-23 the late answers must also come between the ticks: all of them
+in one row is a game that froze, see "FakeLagA, frame hitches and lost packets".
 
 **Combat hold.** A hold counts only if the player attacked within 1 s before it began or while it lasted.
 
@@ -316,6 +317,31 @@ about 50 ms apart. A freeze in calm play no longer raises the calm rate either.
 Every real cheat trace has the same FakeLagA failures as before. Simulated FakeLag, Blink and LagRange are caught as often
 on clean lines and more often on lossy ones, where a freeze in calm play no longer hides them.
 
+**A line that stalls by itself (2026-12-28, #751).** An honest bot on a line with 35 ms of jitter and 2 % loss was
+confirmed in the live test (`docs/LIVE-TEST.md`, `rough`): such a line stalls for over 150 ms every few seconds, and a
+short calm may show hardly any of it. A line counts as bad when its everyday answers come more than 20 ms above the floor
+on average (23-34 ms for the bots on such lines, about 10 ms for every recorded FakeLag and LagRange) and the k-th slowest
+calm second is over 150 ms late (as for BacktrackE's window). On a bad line:
+
+- it is taken to stall once in 10 s at least, seen or not;
+- a stall in calm play counts also when its answers came in one row, which elsewhere is a freeze;
+- the calm rate is only known from a few stalls, so the chance is negative binomial, as for BacktrackB.
+
+On any other line nothing changed: a FakeLag that also holds in calm play makes calm seconds late too, but its answers
+between the holds are on time (`fakelag-drip-static200-legit-flush`: 22 failures, 21 confirmed, as before).
+
+| Five minutes, confirmed sessions | Before | Now |
+|---|---|---|
+| Legit, 70 ms of jitter each way, 1-2 % loss | 2 of 2,400 | 0 |
+| Legit, 2-4.5 % loss or bursts, up to 70 ms of jitter | 3 of 2,880 | 0 of 2,880 |
+| Recordings of honest bots on bad lines (live test) | 2 of 932 | 0 |
+| FakeLag 200 and 300 ms, 35 ms of jitter, 2 % loss | 96 of 96 | 96 |
+| Blink 600 there (BlinkB confirms all) | 11 of 32 | 1 |
+| Backtrack 150 and 250 there (BacktrackH confirms all) | 55 of 64 | 18 |
+
+Each of 28 simulated lag cheats is caught by some rule in as many sessions as before. `BadLineStallsTest`,
+`LagChecksTest.aFakeLagThatAlsoHoldsInCalmPlayFails`.
+
 A LagRange that puts the client to sleep (`sim-bypass-lagrange-sleep`, `-aura`) is judged by FakeLagD, with as many
 flags as before.
 
@@ -356,7 +382,7 @@ time, not the link to combat. It uses BacktrackA's inbound holds (answers 50 ms+
 hold longer than any tick gap in it, floor at most 80 ms) and adds up those of 150 ms or more that began in the last
 10 s of a fight. It fails at the end of a hold when they are 3 or more, add up to 750 ms (+ `margin`), and the player's
 own line would hold that much by itself less than once in 1,000 times. A failure adds `1 + min(1, hold / 200 ms)`;
-buffer, decay and threshold as BacktrackA, so the second long hold is confirmed.
+buffer, decay and threshold as BacktrackA, so the second failure is confirmed.
 
 **What the line does by itself (`HoldChance`, 2026-12-23).** A real downlink loses a segment now and then and holds as
 much while the player walks alone; a cheat holds for its delay, again and again, when a target is near. So the time out
@@ -367,14 +393,33 @@ holds seen. Until 2026-12-23 it was a fixed limit, 1250 ms and 3 times the calm 
 calm holds is often a third of the truth, so lines with jitter and loss failed (a 1.21.4 bot of the live test with 80 ms
 ping, unsteady, 2 % loss: 1526 ms in 8 holds, #469).
 
+**Packets, not seconds (2026-12-28, #751).** A line loses packets, so it holds the more often the more the server sends,
+and in a fight that is more: other players' moves and our own transactions. An honest bot with 35 ms of jitter and 2 %
+loss was confirmed in the live test (`rough`, 70 bots on such lines): 0.33 holds a second in fights and 0.19 out of
+them, but 0.36 and 0.39 for every 100 packets sent. So a calm second now counts for as much of a fight as the packets
+sent in it (moves of other entities and transactions; at most 4 times fewer). On 932 recordings of honest bots on bad
+lines 8 failed before and 4 were confirmed; now, with the change below, 1 and 0.
+`HoldChanceTest.aLineThatLosesPacketsHoldsMoreInAFight` (88 of 500 fights before).
+
+**A hold counts in one failure (2026-12-28, #751).** The window slides, so one rare moment of a bad line failed at each
+of its next holds, and the second failure confirmed. Now the holds of a failure are used up, and the next failure needs
+3 new ones: two rare moments within about a minute. Computed for the line above, 40,000 honest fights of 2.5 minutes:
+confirmed in 0.04-0.08 % of them (1 % before); on a line that holds twice as often in 0.3-0.6 % (5 % before). A window
+held for more than half its time counts as two failures: a lossy line holds for a tenth of it, and a Blink of 2 s has
+only four holds in one (`blink-slinky-in-2.0s`: confirmed at the fourth, as before).
+
+The price, for a simulated Backtrack 150 that holds on every hit (32 fights a line): 31 confirmed as before on two good
+lines, 5 s later; on one with 35 ms of jitter and 2 % loss 25 instead of 30, 27 s later (BacktrackH confirms all 32). Every
+recording in the corpus that needs BacktrackB is still confirmed. Two that other rules confirm no longer are by BacktrackB:
+`lagrange-drip-delay302` and `knockbackdelay-vape-200-250`.
+
 | Simulated, 5 minutes | Fixed limit | Chance |
 |---|---|---|
 | Legit fights on 8 lines with jitter and 2-6 % loss: sessions with a failure | 242 of 1,680 | 4 |
 | ... confirmed | 139 | 1 |
-| Vape Backtrack, Latency 100 (real trace) | 53 / 52 | 65 / 64 |
+| Vape Backtrack, Latency 100 (real trace) | 53 / 52 | 65 / 64 (15 / 14 since a hold counts once) |
 
-The Backtrack rules together catch the same cheats as before: corpus, simulator and red team are unchanged. Requires
-more testing.
+The Backtrack rules together catch the same cheats as before in the corpus and the simulator. Requires more testing.
 
 | Trace | Held in worst 10 s | BacktrackB | First confirmed | BacktrackA first |
 |---|---|---|---|---|
@@ -511,9 +556,10 @@ refused for it; until then such a view returned -1 and the hit was not judged at
 Most real Backtrack traces were recorded against players standing still or walking straight at the attacker, where
 an old position is hardly anywhere else: the cheat gains nothing there and nothing is refused.
 
-Known false positives (hits lost, never a ban): a legit player whose downlink stalls only in fights, or who fights from
-the first second on a bad line and stalls more than 200 ms, or whose downlink freezes for more than a second; in each
-case the target was not where they hit any more. Raise `margin` (blocks; 0.28 is one tick of sprinting) or disable
+Known false positives (hits lost, never a ban): a legit player whose downlink stalls only in fights; behind a proxy that
+ends TCP also one who fights from the first second on a bad line and stalls more than 200 ms, whose upload fills in a
+fight, or whose downlink freezes for more than a second (elsewhere the kernel tells, see 2026-12-28 below); in each case
+the target was not where they hit any more. Raise `margin` (blocks; 0.28 is one tick of sprinting) or disable
 BacktrackE to give them the hit.
 
 **Behind a proxy (2026-12-26).** The floor in the next section is the player's own part of it behind TCPShield, HAProxy and
@@ -714,6 +760,47 @@ No Backtrack or lag switch is confirmed in fewer sessions than before, and some 
 release: 14 / 13 more). The ones that hold now and then take as long as on 1.8.9: a lag switch of 200 ms on a 20 ms line
 12 → 34 s, 1.8.9 30 s. With 400 seeds on the worst lines (300 ms, loss 0.2-4 %) 9 of 2,400 sessions of 1.12.2 are
 confirmed, 2 of 1.8.9. `HeldViewTest`.
+
+**The kernel's word: full uploads, lost packets, freezes (2026-12-28, #751).** Honest bots on real TCP lines with loss,
+Wi-Fi pauses and uploads, on slow computers that freeze (`docs/LIVE-TEST.md`, `rough`), lost 41 of 28,779 hits, and
+BacktrackE was confirmed on one of them in two runs of seven. Three causes:
+
+- *The line, not the client.* An upload that starts in a fight keeps the client's hits waiting as long as its answers, but
+  only silences were dated (`UplinkClock`), not a queue that fills. A lost packet on the way down holds the view for
+  several round trips. The kernel knows better (`SocketAcks.acknowledgedBy`): what the player's machine had not acknowledged
+  `window` before the hit, the client did not hold. Its acknowledgements wait in the same upload as its hits, and it sends
+  none for what was lost. The window is 40 ms shorter for that (at least 50 ms, or the window): an honest answer takes
+  the acknowledgement along, only a client that holds its answers leaves it to wait. No such credit where the kernel only
+  sees a machine in between, or once the holds come much more often in fights than while calm (`HoldRate.doubtful`): a
+  switch on the line looks the same.
+- *A loss that took more than three timeouts.* With a loss the kernel counted during it, the one long silence in 30 s may last
+  1.5 s (its credit is still at most 1 s). A second lost segment gives a second silence right after the burst: what follows is
+  dated on from that burst, not from its arrival, also when the burst itself pauses for the round trip that the second
+  retransmission takes. An answer the client's machine had nothing for (a loss both ways) does not undo that date.
+- *A freeze in the middle of a tick.* The client then writes the rest of that tick, with its hit, before it answers a second of
+  transactions. The hit was refused as `STALLED`, although it could be judged: the fresh view had nothing else to show. Now
+  `STALLED` is only for hits without an attacker state or without a floor, as it was meant.
+
+The samples may be up to 50 ms apart: a loaded server reads them less often. Ticks that come less than 100 ms late are no
+full upload, so an answer held for 40 ms gains nothing.
+
+Behind a proxy that ends TCP the kernel cannot tell. The hits on a full upload are still refused there, but BacktrackE
+reports nothing when the client's ticks come as late as its answers, one after the other (`TickDue.steadyLateNanos`). A
+client that leaves out ticks to look like that gains nothing: its hits are refused.
+
+| Hits refused (network simulator, 3 seeds) | Before | Now |
+|---|---|---|
+| the 28,779 hits of the honest bots, replayed | 41 | 0 |
+| legit: an upload of 200 / 400 ms in the fights only | 106-134 / 155-166 of 650 | 0 / 0 |
+| the same behind a proxy: refused; BacktrackE failures | 106-166; 27-45 | the same; 0 |
+| legit: downlink frozen 0.8-4.8 s every 8 s | 72 of 1,201 | 0 |
+| legit: bad wifi, fighting from the first second | 6 of 2,429 | 0 |
+| legit: 160 ms line, 3 % loss / the same from the first second | 5 / 3 | 2 / 0 (silences beyond 1 s) |
+| legit, same as a cheat: bad wifi / downlink holds only while fighting | 301 / 115 of ~1,300 | 286 / 111 |
+| Backtrack 150 / 250 / 400 ms | 302 / 973 / 999 of ~1,280 | 300 / 964 / 996 |
+| Backtrack 250 / 400 / 600 ms on a 160 ms line | 793 / 1,003 / 971 | 792 / 1,003 / 971 |
+| Backtrack 300 / 600 ms on a 300 ms line | 769 / 985 | 759 / 979 |
+| Blink 1.5 / 3 s | 117 / 472 of 1,250 | 101 / 458 (the first hit of a burst) |
 
 ## FakeLagC
 
@@ -997,7 +1084,9 @@ behind an answer is held back if the client still owes one to a transaction it h
   answer counts, as long as the slowest one of the last 3 s. Not when a keep-alive was answered in the silence: then that
   is the proof.
 - Or its game went on without a tick (`RunningGame`): it answered in one frame, and in a later one again. A frozen game
-  cannot.
+  cannot, but up to 1.12.1 `Minecraft.Timer` forgets a freeze of over 1 s: the frame after it answers what waited and
+  runs no tick. From 2026-12-28 (#751) the ticks are due from that frame on (`LagLine.dueSince`): the first hit after
+  such a freeze was refused.
 
 The rule before did not know that a game can freeze in the middle of a tick, and took the end of that tick for held.
 Measured on 52 hours of simulated fights of legit players with freezes, slow computers, loss, Wi-Fi and full uplinks
@@ -1231,7 +1320,9 @@ more at a floor of 80 ms or less: **0 in legit traces**. The legit ones (680-850
 
 BlinkF fails a full-burst stall of **700 ms** or more at a floor of **80 ms** or less when another one began within
 **30 s** before it, of any length and whether the server's packets were handled on time or not. A burst that a game frozen
-in the middle of a tick brings (at most 10 ticks, one run of answers, at most 10 ticks) does not count (2026-12-28). Judged after BlinkB
+in the middle of a tick brings (at most 10 ticks, one run of answers, at most 10 ticks) does not count (2026-12-28). On a
+slow computer those 10 ticks take 50 ms or more, and the frames after them bring what was due since: such ticks belong to
+the freeze too, as long as they are at most 2 more than the time since the 10 ticks began. Judged after BlinkB
 and BlinkE and after BlinkD (one failure per stall). Weight, buffer, setback and no ban as BlinkE.
 
 Why 700 ms: one lost uplink segment holds the ticks behind it until it gets through. Two losses of it (fast
@@ -1536,7 +1627,7 @@ every lag cheat caught before is caught again.
 - **Bad wifi only while fighting** is the same signal as a lag cheat and cannot be told apart.
 - **Uplink credit (BacktrackE, 2026-12-21).** A tick in an uplink burst is dated by the client's tick clock, so a
   client that sends fewer ticks than time passed during a hold gets its hit dated up to the silence (at most twice
-  floor + 200 ms, once in 30 s three times) too early. A 1.8 client sends a flying packet every tick, and 1.9+ clients (which may skip ticks) are never dated;
+  floor + 200 ms, once in 30 s three times or, with a loss the kernel counted, 1 s) too early. A 1.8 client sends a flying packet every tick, and 1.9+ clients (which may skip ticks) are never dated;
   a cheat that drops ticks to earn the credit still has to hold its uplink, which FakeLagA-D and the Blink checks
   judge on their own.
 

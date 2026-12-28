@@ -14,6 +14,8 @@ public class ChestUser implements Bot.Script {
     private Aim aim;
     private int phase;
     private int wait;
+    /** When the player has seen what the window that just opened holds. */
+    private long seen;
     private int clicks;
     private double awayX;
     private double awayZ;
@@ -64,6 +66,8 @@ public class ChestUser implements Bot.Script {
                     opened++;
                     phase = 3;
                     wait = 6 + b.random.nextInt(8);
+                    // Ticks that a slow computer catches up are no time to see what is in the chest.
+                    seen = System.nanoTime() + wait * 50_000_000L;
                     clicks = 2 + b.random.nextInt(4);
                 } else if (--wait <= 0) {
                     phase = 0;
@@ -74,7 +78,7 @@ public class ChestUser implements Bot.Script {
                     phase = 4;
                     break;
                 }
-                if (--wait > 0) {
+                if (--wait > 0 || System.nanoTime() - seen < 0L) {
                     break;
                 }
                 int slot = -1;

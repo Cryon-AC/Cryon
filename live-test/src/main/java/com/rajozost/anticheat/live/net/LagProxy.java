@@ -35,6 +35,10 @@ public final class LagProxy implements Closeable {
         public final double lossPercent;
         /** Losses are resent as TCP does ({@link #fastRetransmit()}), not always after a timeout. */
         private boolean fast;
+        /** Uploads on the player's line ({@link Upload}): one after this many seconds, for this many, by this much. */
+        private double uploadEvery;
+        private double uploadFor;
+        private double uploadMs;
 
         /**
          * A lost read is resent as the sender's kernel does it, or at the retransmission timeout if that is sooner: the
@@ -47,6 +51,18 @@ public final class LagProxy implements Closeable {
             return this;
         }
 
+        /** Every {@code every} seconds an upload of about {@code lasts} seconds keeps the way up waiting by up to {@code ms}. */
+        public Profile uploads(double every, double lasts, double ms) {
+            uploadEvery = every;
+            uploadFor = lasts;
+            uploadMs = ms;
+            return this;
+        }
+
+        public boolean uploads() {
+            return uploadMs > 0.0D;
+        }
+
         public Profile(String name, int oneWayMs, int jitterMs, double lossPercent) {
             this.name = name;
             this.oneWayMs = oneWayMs;
@@ -57,7 +73,8 @@ public final class LagProxy implements Closeable {
         @Override
         public String toString() {
             return String.format(Locale.ROOT, "%s (%d ms RTT, +-%d ms jitter each way, %.0f %% loss)", name,
-                    2 * oneWayMs, jitterMs, lossPercent);
+                    2 * oneWayMs, jitterMs, lossPercent)
+                    + (uploadMs == 0.0D ? "" : String.format(Locale.ROOT, ", uploads of %.0f ms", uploadMs));
         }
     }
 
@@ -68,7 +85,9 @@ public final class LagProxy implements Closeable {
     public final int port;
     public final Profile profile;
     private final ServerSocket listener;
-    private final int targetPort;
+    private final InetSocketAddress target;
+    /** The address the server sees; null = any of this machine's. */
+    private final InetAddress from;
     private final long seed;
     private volatile boolean closed;
     private volatile Socket client;
@@ -77,7 +96,13 @@ public final class LagProxy implements Closeable {
     private final AtomicInteger stalls = new AtomicInteger();
 
     public LagProxy(int targetPort, Profile profile, long seed) throws IOException {
-        this.targetPort = targetPort;
+        this(new InetSocketAddress(InetAddress.getLoopbackAddress(), targetPort), null, profile, seed);
+    }
+
+    /** A machine on the player's way that ends its connection (a gaming VPN) and goes on from {@code from}. */
+    public LagProxy(InetSocketAddress target, InetAddress from, Profile profile, long seed) throws IOException {
+        this.target = target;
+        this.from = from;
         this.profile = profile;
         this.seed = seed;
         listener = new ServerSocket(0, 4, InetAddress.getLoopbackAddress());
@@ -131,6 +156,33 @@ public final class LagProxy implements Closeable {
         }
     }
 
+    /** An upload on the same line: it fills the queue within a second and a half, and lets go when it ends. */
+    private static final class Upload {
+        private final Profile profile;
+        private final Random random;
+        private long from;
+        private long to;
+
+        Upload(Profile profile, Random random) {
+            this.profile = profile;
+            this.random = random;
+            next(System.nanoTime());
+        }
+
+        private void next(long after) {
+            from = after + (long) (profile.uploadEvery * (0.5D + random.nextDouble()) * 1e9);
+            to = from + (long) (profile.uploadFor * (0.5D + random.nextDouble()) * 1e9);
+        }
+
+        /** What a packet written at {@code now} waits. */
+        long at(long now) {
+            if (now - to >= 0L) {
+                next(now);
+            }
+            return now - from < 0L ? 0L : (long) (profile.uploadMs * 1e6 * Math.min(1.0D, (now - from) / 1.5e9));
+        }
+    }
+
     /** One connection at a time (a bot that rejoins gets the next accept). */
     private void accept() {
         int n = 0;
@@ -138,7 +190,10 @@ public final class LagProxy implements Closeable {
             try {
                 Socket c = listener.accept();
                 Socket u = new Socket();
-                u.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), targetPort), 10_000);
+                if (from != null) {
+                    u.bind(new InetSocketAddress(from, 0));
+                }
+                u.connect(target, 10_000);
                 c.setTcpNoDelay(true);
                 u.setTcpNoDelay(true);
                 client = c;
@@ -243,6 +298,7 @@ public final class LagProxy implements Closeable {
         ArrayDeque<Segment> queue = new ArrayDeque<>();
         long oneWay = profile.oneWayMs * 1_000_000L;
         boolean linux = !"up".equals(dir);
+        Upload upload = !linux && profile.uploadMs > 0.0D ? new Upload(profile, random) : null;
         long timeout = 2 * oneWay + (linux ? 200_000_000L : 300_000_000L);
         Thread reader = new Thread(() -> {
             byte[] buf = new byte[1 << 16];
@@ -251,7 +307,7 @@ public final class LagProxy implements Closeable {
                 while ((r = in.read(buf)) >= 0) {
                     long now = System.nanoTime();
                     Segment s = new Segment();
-                    s.due = now + Math.max(0L, oneWay + jitter.at(now));
+                    s.due = now + Math.max(0L, oneWay + jitter.at(now)) + (upload == null ? 0L : upload.at(now));
                     s.data = java.util.Arrays.copyOf(buf, r);
                     if (random.nextDouble() * 100.0D < profile.lossPercent) {
                         s.due += timeout;

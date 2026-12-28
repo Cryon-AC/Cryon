@@ -70,12 +70,12 @@ client stays up.
 
 After a tick gap over 800 ms (a possible client freeze over 1 s) the vanilla timer may run slow for some seconds and
 lose up to 1 s in total (client reference M6): each clock sync across a freeze moves `timeSyncAdjustment` at most a
-fifth of the way to zero, and it recovers a fifth of the way back per second. Each such gap grants 1 s (at most 2 s
-banked, for 30 s) that absorbs positive balance, but only on ticks less than 500 ms apart (a client ticking every
-half second or slower is a slow timer, not a dip), and per tick at most twice what a client slowed by that modelled
-dip loses (20% after one freeze, fading by a fifth per second). So a slow timer switched on right after a freeze is
-no longer hidden by the whole second. Found on a real trace (Vape Backtrack test, 5.5 s freeze, then 6 TimerB
-failures); the simulator models it.
+fifth of the way to zero, and it recovers a fifth of the way back per second. Each such gap grants 1 s for 30 s (what
+earlier ones left counts for at most twice what their dip can still lose) that absorbs positive balance, but only on
+ticks less than 500 ms apart (a client ticking every half second or slower is a slow timer, not a dip), and per tick at
+most twice what a client slowed by that modelled dip loses (up to 20% after one freeze, fading by a fifth per second).
+So a slow timer switched on right after a freeze is no longer hidden by the whole second. Found on a real trace (Vape
+Backtrack test, 5.5 s freeze, then 6 TimerB failures); the simulator models it.
 
 The margin applies in full only while a freeze allowance is alive (30 s after a freeze). Otherwise a tenth of it
 (30 ms by default, a third until 2026-12-04) is used: without a recent freeze, legitimate balances stay far below that (largest on the
@@ -341,7 +341,8 @@ margin, although the client had not lost a tick. Now:
   up to 0.7 s every second: 54 of 60 legit sessions of 5 minutes failed, now 0; with freezes of up to 1.5 s,
   half-second downlink stalls and 0.5 % loss on top 6 of 60, now 1, as many as before #434. A 10 % slow timer on these
   lines is confirmed sooner than before #434 (29 instead of 37 s, 42 instead of 63 s). `late` is at most the time
-  since the tick before it, so answers held for longer than that still come back in full.
+  since the tick before it, so answers held for longer than that still come back in full; from 2026-12-28 two gaps over
+  150 ms in a row add up (`Standstill`).
 
 A fixed floor of −100 ms was measured too: clients at 5 to 7 fps fail, since one of their frames moves the balance by
 150 ms.
@@ -672,6 +673,23 @@ step changes, rates 1 to 60): 0 failures. A 5 % faster and a 10 % slower client 
 and 5.
 On a real Paper 1.21.11 (`LiveModernServerTest`): 0 flags for legit clients through rates 7 to 40 and a freeze, also
 joining at rate 10; 1.1x gives TimerA, 0.8x TimerB.
+
+**A freeze behind a lost packet (2026-12-28, TimerB, #751).** A legit bot on a 400 ms line was confirmed in the live test
+(`rough`) after a freeze of just over a second. A packet had been lost right before it, so the last tick before the freeze
+came late, and the server saw 730 ms without a tick: no freeze, no allowance for the slow timer after it. How late a tick
+was shows when the next answers come, but the client had frozen in the middle of a tick: it sent that tick before it
+answered. `Standstill` now keeps such a gap open for a second, adds what later answers prove the tick before it was late
+(two lost packets in a row add up), and takes off the ticks that came faster than the client runs them: it ran those
+before the gap ended, so it did not stand still. The dip after a freeze follows its length, and one freeze is counted once.
+
+| Simulator, two minutes, 40-400 ms, 0-2 % loss, 12-144 fps, freezes of 0.7-2.5 s | Before | Now |
+|---|---|---|
+| Legit: failed / confirmed | 147 / 106 of 14,400 | 2 / 0 |
+| Slow timer, 7 % / 15 %, with freezes: failed ticks | 1,102 / 3,418 | 1,326 / 3,909 |
+| The same with 1 % loss | 1,005 / 2,785 | 1,132 / 3,285 |
+| Slow timer, 7 % / 15 %, no freezes, 400 ms, 1 % loss | 1,246 / 3,624 | 1,182 / 3,343 (20 of 20 sessions confirmed, as before) |
+
+`TimerFreezeTest`.
 
 ## Limitations
 

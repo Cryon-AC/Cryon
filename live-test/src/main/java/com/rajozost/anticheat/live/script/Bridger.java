@@ -84,6 +84,9 @@ public final class Bridger implements Bot.Script {
             if (lookTicks > 0) {
                 lookTicks--;
                 aim.toward(b, lookYaw, 20.0F);
+                if (lookTicks == 0) {
+                    newPitch(b); // a hand does not come back to the same look
+                }
             } else {
                 aim.toward(b, BACK, pitch);
             }

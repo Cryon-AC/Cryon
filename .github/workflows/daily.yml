@@ -86,7 +86,8 @@ jobs:
           cat replay/build/jmh-budget.txt || true
           { echo '### JMH-budget'; echo '```'; cat replay/build/jmh-budget.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
 
-  # The live test's 1.9+ half (docs/LIVE-TEST.md): newer clients through ViaVersion and Paper 1.21.11.
+  # The live test's 1.9+ half (docs/LIVE-TEST.md): newer clients through ViaVersion and Paper 1.21.11. And honest 1.8.9
+  # clients on bad lines and slow computers.
   live:
     name: Live-test (1.9+ og moderne server)
     needs: pick
@@ -104,6 +105,7 @@ jobs:
           java-version: |
             25
             21
+            8
             17
       - uses: gradle/actions/setup-gradle@v4
       # Paper 1.8.8 build 445 and Paper 1.21.11 build 133 (LiveModernServerTest), their patched jars and PacketEvents
@@ -138,6 +140,11 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java
+      - name: Ærlige 1.8.9-bots på dårlige linjer og langsomme computere (rigtig TCP med tab, Wi-Fi, upload; 70 bots, 120 s)
+        if: ${{ !cancelled() }}
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=rough -Dlive.humans.seconds=120 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       # Their jars (1 GB) are not cached: they would push the other caches out.
       - name: Rigtige 1.20.6-26.4-klienter mod bevægelsesmotoren
         if: ${{ !cancelled() }}
@@ -148,7 +155,7 @@ jobs:
       - name: Live-rapport
         if: always()
         run: |
-          for r in via viapvp versions modern modern-pvp modern-blocks modern-phase modern-wall; do cat "live-test/build/live/live-$r-report.md" || true; done >> "$GITHUB_STEP_SUMMARY"
+          for r in rough via viapvp versions modern modern-pvp modern-blocks modern-phase modern-wall; do cat "live-test/build/live/live-$r-report.md" || true; done >> "$GITHUB_STEP_SUMMARY"
       # Its own step: a step's summary holds at most 1 MiB.
       - name: Live-rapport under lag
         if: always()
@@ -167,6 +174,9 @@ jobs:
             live-test/build/live/via/corpus/
             live-test/build/live/via/server/console.log
             live-test/build/live/via/server/plugins/Cryon/violations.log
+            live-test/build/live/rough/corpus/
+            live-test/build/live/rough/server/console.log
+            live-test/build/live/rough/server/plugins/Cryon/violations.log
             live-test/build/live/viapvp/corpus/
             live-test/build/live/viapvp/server/console.log
             live-test/build/live/viapvp/server/plugins/Cryon/violations.log

@@ -110,7 +110,7 @@ final class BlinkStalls {
             reading = true;
             unordered = false;
             stall.begin(line, player.latency(), nanos, floor, proofSent, provenAt);
-            game.onBurst(line);
+            game.onBurst(player, line);
         }
         proofSent = -1;
         provenAt = -1;
