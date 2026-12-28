@@ -27,6 +27,9 @@ public final class ClientWorld implements PredictionWorld, BlockView {
         /** It carries a trident with Riptide. */
         boolean riptide();
 
+        /** It wears leather boots. */
+        boolean leatherBoots();
+
         /** {@link PredictionWorld#ultraWarm}. */
         boolean ultraWarm();
     }
@@ -172,6 +175,11 @@ public final class ClientWorld implements PredictionWorld, BlockView {
     @Override
     public boolean riptide() {
         return owner == null || owner.riptide();
+    }
+
+    @Override
+    public boolean leatherBoots() {
+        return owner != null && owner.leatherBoots();
     }
 
     @Override

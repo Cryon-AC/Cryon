@@ -31,7 +31,8 @@ final class RealClient {
         "client/OptionInstance", "client/tutorial/Tutorial", "client/sounds/SoundManager",
         "client/multiplayer/ClientPacketListener", "client/multiplayer/ClientCommonPacketListenerImpl",
         "client/multiplayer/ClientLevel", "client/multiplayer/MultiPlayerGameMode", "client/multiplayer/PlayerInfo",
-        "client/player/FirstPersonHandsAndItems", "client/player/ItemActivation", "client/KeyMapping",
+        "client/player/FirstPersonHandsAndItems", "client/player/LocalPlayer.crit", "client/player/LocalPlayer.magicCrit",
+        "client/player/ItemActivation", "client/KeyMapping",
         "client/resources/sounds/UnderwaterAmbientSoundHandler",
         "client/resources/sounds/BubbleColumnAmbientSoundHandler",
         "client/resources/sounds/BiomeAmbientSoundsHandler", "client/ClientRecipeBook", "stats/StatsCounter",
@@ -302,6 +303,18 @@ final class RealClient {
         Object stranger = hollow("world.entity.item.ItemEntity");
         Reach.set(stranger, "passengers", field("passengers"));
         return stranger;
+    }
+
+    /** Another player, whom this one can hit. */
+    Object rival() throws ReflectiveOperationException {
+        Constructor<?> constructor = reach.type("client.player.RemotePlayer").getConstructors()[0];
+        return constructor.newInstance(level, answers.get("ClientPacketListener.getLocalGameProfile"));
+    }
+
+    /** {@code MultiPlayerGameMode.attack}, but for its packet. */
+    void attack(Object rival) throws ReflectiveOperationException {
+        call("attack", rival);
+        call("resetAttackStrengthTicker");
     }
 
     /** {@code Entity.push(Entity)}. */

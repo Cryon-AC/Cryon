@@ -116,6 +116,10 @@ final class InputRun {
 
     void run(BlockStates w, ClientTick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,
              boolean sprintSpeed, boolean item, int jump, int keys, double cx, double cy, double cz) {
+        if (start.struck != slowdowns > 0) {
+            start.struck = slowdowns > 0;
+            start.start = null;
+        }
         if (start.start == null && Protocols.modernCollision(t.protocol)) {
             start.fluids.begin(w);
         }

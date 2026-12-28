@@ -368,7 +368,7 @@ final class ServerBlockReader {
         }
     }
 
-    private static Object constant(String owner, String name) {
+    static Object constant(String owner, String name) {
         try {
             return type(owner).getField(name).get(null);
         } catch (ReflectiveOperationException e) {

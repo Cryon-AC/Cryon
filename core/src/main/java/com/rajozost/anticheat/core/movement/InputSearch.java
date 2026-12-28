@@ -193,6 +193,7 @@ final class InputSearch {
         start.pitch = t.pitch;
         // The sprint of the tick before: after idle ticks, the run's.
         start.airSprinting = from == idleNow ? idleNowSprint : from == idleRun ? idleRunSprint : client.lastSprinting;
+        start.struck = false;
         start.sprinting = t.sprinting;
         start.sneaking = t.sneaking;
         start.jumpBoost = t.jumpBoost;

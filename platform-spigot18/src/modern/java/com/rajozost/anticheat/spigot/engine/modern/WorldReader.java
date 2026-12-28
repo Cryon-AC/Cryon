@@ -112,6 +112,11 @@ final class WorldReader implements WorldBlocks {
         return ModernItems.riptide(player.getInventory());
     }
 
+    @Override
+    public boolean leatherBoots() {
+        return ServerEntities.leatherBoots(player);
+    }
+
     /** The attribute that makes lava run faster there is the nether's alone in vanilla. */
     @Override
     public boolean ultraWarm() {

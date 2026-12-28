@@ -26,6 +26,8 @@ final class JudgeRun {
     private static final long TICK = 50_000_000L;
     private static final int SELF = 1;
     private static final int EXAMPLES = 3;
+    /** Attack speeds: a hand, a sword, an axe, a mace. */
+    private static final double[] WEAPONS = {4.0D, 1.6D, 1.0D, 0.6D};
     /** Of a tick on the line: the client answers what came before it ticks. */
     private static final long ANSWER = 5_000_000L;
 
@@ -47,6 +49,12 @@ final class JudgeRun {
     private record Turn(float yaw, float pitch) {
     }
 
+    private record AttackSpeed(double speed) {
+    }
+
+    private record Hit(int id) {
+    }
+
     /** The bits of a teleport's flags: the position, the look, and from 1.21.2 on the motion, kept and turned. */
     private static final int POSITION = 0x07;
     private static final int LOOK = 0x18;
@@ -59,6 +67,8 @@ final class JudgeRun {
     boolean takesNoPush;
     boolean alwaysGround;
     boolean alwaysSneaks;
+    /** Its hits neither slow it nor stop its sprint. */
+    boolean keepsSprint;
 
     int ticks;
     long judged;
@@ -108,6 +118,7 @@ final class JudgeRun {
                 move(server, begin, begin + delay * TICK / 2);
             }
             if (company != null) {
+                arm(server, begin, begin + delay * TICK / 2);
                 for (Company.Place place : company.serve(player, begin, server)) {
                     down.add(new Sent(begin + delay * TICK / 2, place));
                 }
@@ -124,6 +135,7 @@ final class JudgeRun {
             client.press(in);
             cheat.tick(client, t);
             if (company != null) {
+                fight(company, server);
                 company.tick(true);
             }
             client.tick();
@@ -228,6 +240,31 @@ final class JudgeRun {
         }
     }
 
+    /** Now and then another weapon: how fast its attacks charge. */
+    private void arm(Random r, long begin, long arrives) {
+        if (r.nextInt(60) == 0) {
+            AttackSpeed weapon = new AttackSpeed(WEAPONS[r.nextInt(WEAPONS.length)]);
+            player.serverEntityAttribute(begin, SELF, ConnectionEvents.ATTRIBUTE_ATTACK_SPEED, weapon.speed);
+            down.add(new Sent(arrives, weapon));
+        }
+    }
+
+    private void fight(Company company, Random r) throws ReflectiveOperationException {
+        if (r.nextInt(6) != 0) {
+            return;
+        }
+        double[] motion = client.vector("getDeltaMovement");
+        boolean sprints = client.is("isSprinting");
+        int id = company.hit();
+        if (id >= 0) {
+            up.add(new Sent(at, new Hit(id)));
+            if (keepsSprint && sprints) {
+                client.push(motion[0], motion[1], motion[2]);
+                client.call("setSprinting", true);
+            }
+        }
+    }
+
     private void ping(long begin, long arrives, int number) {
         short id = (short) -(4 + number % 30000);
         player.serverTransaction(begin, 0, id, false);
@@ -248,6 +285,8 @@ final class JudgeRun {
             } else if (what instanceof Turn to) {
                 client.rotate(to.yaw, to.pitch);
                 answered++;
+            } else if (what instanceof AttackSpeed weapon) {
+                client.attribute("ATTACK_SPEED", weapon.speed);
             } else if (what instanceof Company.Place place) {
                 company.told(place);
             } else {
@@ -263,6 +302,9 @@ final class JudgeRun {
             Object what = sent.what;
             if (what instanceof Short id) {
                 player.clientTransaction(sent.at, 0, id, true);
+            } else if (what instanceof Hit hit) {
+                player.clientAttack(sent.at, hit.id);
+                player.clientSwing(sent.at);
             } else if (what.equals("use")) {
                 player.traceItemUse(sent.at, ConnectionEvents.USE_BOW);
                 player.clientBlockPlace(sent.at, ConnectionEvents.PLACE_FACE_USE_ITEM);

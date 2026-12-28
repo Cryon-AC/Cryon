@@ -467,6 +467,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         hand.staleUse().onAttack();
         listeners.onLeftClick(entityId, true, nanos);
         // The charge of this attack is known to the listeners (attackCharge().last()).
+        if (modernSelf != null) {
+            charge.attackSpeed(modernSelf.attribute(ATTRIBUTE_ATTACK_SPEED).low());
+        }
         byte attackCharge = charge.onAttack(latency.ackedSequence());
         listeners.onFlagPacket(nanos, FlagCause.ATTACK, entityId);
         if (!swingsAfter && !swung) {

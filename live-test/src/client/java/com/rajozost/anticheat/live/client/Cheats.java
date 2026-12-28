@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.live.client;
 
+import com.rajozost.anticheat.core.version.Protocols;
 import java.util.List;
 
 /**
@@ -29,9 +30,12 @@ enum Cheats {
         }
     }),
     NO_KNOCKBACK("takes no knockback", "thrown", (c, t) -> { }),
-    NO_FALL("says it is on the ground all the time", "stone", (c, t) -> { });
+    NO_FALL("says it is on the ground all the time", "stone", (c, t) -> { }),
+    KEEP_SPRINT("is not slowed by its own hits", "stone", (c, t) -> { });
 
     private static final int TICKS = 600;
+    /** A seed whose {@link Company} has a player. */
+    private static final int WITH_RIVAL = 2;
 
     final String text;
     private final String scene;
@@ -43,6 +47,14 @@ enum Cheats {
         this.before = before;
     }
 
+    /**
+     * Whether the release shows it: before 1.21.2 a client does not tell of each tick, so the hit may have been in one
+     * the server never heard of.
+     */
+    boolean shows(RealClient client) {
+        return this != KEEP_SPRINT || Protocols.sendsTickEnd(client.protocol);
+    }
+
     /** Whether it is caught in one run, by any rule. */
     boolean caught(RealClient client, List<Scene> scenes) throws ReflectiveOperationException {
         for (Scene s : scenes) {
@@ -51,7 +63,8 @@ enum Cheats {
                 run.takesNoPush = this == NO_KNOCKBACK;
                 run.alwaysGround = this == NO_FALL;
                 run.alwaysSneaks = this == SNEAK;
-                run.run(0, TICKS);
+                run.keepsSprint = this == KEEP_SPRINT;
+                run.run(this == KEEP_SPRINT ? WITH_RIVAL : 0, TICKS);
                 return !run.flags.isEmpty();
             }
         }

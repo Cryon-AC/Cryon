@@ -199,6 +199,15 @@ final class ServerBlocks {
         }
     }
 
+    /** The server's own player. */
+    static Object player(Player player) {
+        try {
+            return (Object) GET_PLAYER.invokeExact((Object) player);
+        } catch (Throwable e) {
+            throw failed(e);
+        }
+    }
+
     /** {@code ClientBlocks.World.handled}. Main thread, or a drain lane. */
     static int handled(Player player) {
         try {
@@ -225,7 +234,7 @@ final class ServerBlocks {
         return BlockTable.holds(state) ? REMAINS[state - BlockTable.FIRST] : state;
     }
 
-    private static MethodHandle find(String owner, String name, String returns, Class<?>... parameters) {
+    static MethodHandle find(String owner, String name, String returns, Class<?>... parameters) {
         try {
             Method m = type(owner).getMethod(name, parameters);
             // Covariant overrides leave bridges behind: take the method that returns what is meant.
@@ -271,7 +280,7 @@ final class ServerBlocks {
         }
     }
 
-    private static RuntimeException failed(Throwable e) {
+    static RuntimeException failed(Throwable e) {
         if (e instanceof Error) {
             throw (Error) e;
         }

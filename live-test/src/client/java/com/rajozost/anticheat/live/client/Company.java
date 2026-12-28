@@ -16,6 +16,7 @@ final class Company {
     /** {@code VecDeltaCodec}. */
     private static final double STEPS = 4096.0D;
     private static final double SPEED = 0.35D;
+    private static final double REACH = 2.5D;
 
     private enum Kind {
         PLAYER(0.6D, 1.8D, false, 0.0D), MOB(1.4D, 2.7D, false, 0.0D), BOAT(1.375D, 0.5625D, true, 0.2D),
@@ -38,6 +39,8 @@ final class Company {
         final Kind kind;
         final int id;
         final Object body;
+        /** A player: whom the client's own can hit. */
+        final Object rival;
         /** Where the server has it. */
         final double[] at = new double[3];
         /** Where the client shows it, what it is on its way to, and in how many ticks. */
@@ -46,10 +49,11 @@ final class Company {
         int left;
         boolean here;
 
-        Other(Kind kind, Object body) {
+        Other(Kind kind, RealClient client) throws ReflectiveOperationException {
             this.kind = kind;
             this.id = 100 + kind.ordinal();
-            this.body = body;
+            this.body = client.stranger();
+            this.rival = kind == Kind.PLAYER ? client.rival() : null;
         }
 
         double[] box() {
@@ -72,8 +76,8 @@ final class Company {
         ticksFirst = r.nextBoolean();
         lerp = r.nextBoolean() ? 3 : 10;
         Kind kind = Kind.values()[r.nextInt(Kind.values().length)];
-        others.add(new Other(kind, client.stranger()));
-        others.add(new Other(Kind.values()[(kind.ordinal() + 1) % Kind.values().length], client.stranger()));
+        others.add(new Other(kind, client));
+        others.add(new Other(Kind.values()[(kind.ordinal() + 1) % Kind.values().length], client));
         client.solids = this::solids;
     }
 
@@ -124,6 +128,20 @@ final class Company {
                 o.left = place.first ? 1 : o.kind == Kind.BOAT ? lerp : 3;
             }
         }
+    }
+
+    /** The client's player hits another that is near: its id, or -1 for none. */
+    int hit() throws ReflectiveOperationException {
+        double[] p = client.box();
+        for (Other o : others) {
+            double[] b = o.box();
+            if (o.rival != null && o.here && p[3] + REACH > b[0] && p[0] - REACH < b[3] && p[5] + REACH > b[2]
+                    && p[2] - REACH < b[5] && p[4] + 1.0D > b[1] && p[1] - 1.0D < b[4]) {
+                client.attack(o.rival);
+                return o.id;
+            }
+        }
+        return -1;
     }
 
     /** They tick in the client's level, before its player or after it. */

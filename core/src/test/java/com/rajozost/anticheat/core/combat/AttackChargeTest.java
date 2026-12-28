@@ -63,6 +63,30 @@ class AttackChargeTest {
     }
 
     @Test
+    void aModernServersSwordNeedsElevenTicksSinceTheLastReset() {
+        AttackCharge c = new AttackCharge();
+        c.newPlayer(0);
+        for (int i = 0; i < 20; i++) {
+            c.onTickEnd(1);
+        }
+        c.attackSpeed(1.6D);
+        assertEquals(FULL, c.onAttack(1));
+        for (int i = 0; i < 10; i++) {
+            c.onTickEnd(1);
+        }
+        assertEquals(UNKNOWN, c.onAttack(1), "ticker 10: 10.5 / 12.5 is 0.84");
+        for (int i = 0; i < 11; i++) {
+            c.onTickEnd(1);
+        }
+        assertEquals(FULL, c.onAttack(1), "ticker 11: 11.5 / 12.5 is 0.92");
+        c.attackSpeed(4.0D);
+        for (int i = 0; i < 4; i++) {
+            c.onTickEnd(1);
+        }
+        assertEquals(UNKNOWN, c.onAttack(1), "4.5 / 5 is not above 0.9");
+    }
+
+    @Test
     void viaAttackSpeedChargesInOneTickOnceTheClientHasIt() {
         AttackCharge c = new AttackCharge();
         c.viaAttackSpeed(20.0F);

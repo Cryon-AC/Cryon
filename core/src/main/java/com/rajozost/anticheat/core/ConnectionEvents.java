@@ -241,8 +241,10 @@ public interface ConnectionEvents {
     int ATTRIBUTE_FRICTION = 10;
     /** {@link #serverEntityAttribute}: {@code bounciness} (26.2+). */
     int ATTRIBUTE_BOUNCINESS = 11;
+    /** {@link #serverEntityAttribute}: {@code attack_speed}, how fast an attack charges (from 2026-12-28). */
+    int ATTRIBUTE_ATTACK_SPEED = 12;
     /** One more than the last {@code ATTRIBUTE_}. */
-    int ATTRIBUTES = 12;
+    int ATTRIBUTES = 13;
 
     /**
      * The value of an entity's attribute after its modifiers, from {@code ClientboundUpdateAttributesPacket} of a modern

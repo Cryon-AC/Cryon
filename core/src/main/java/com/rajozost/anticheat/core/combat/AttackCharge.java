@@ -24,6 +24,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
  * 0.9 at ticker 1 or more: only a reset earlier in its own tick, or a stack change at the end of the previous tick,
  * keeps it below. With 4 (no such {@code S20} processed since the player entity was made, ViaVersion adds none, or it
  * runs on a proxy whose settings this server does not know), the ticker must be at 5: no reset in the 4 ticks before.
+ * A modern server sends it with the item in the hand ({@link #attackSpeed}): 1.6 with a sword, so 11 ticks.
  *
  * <h2>What is seen</h2>
  * Attacks, swings (a miss is a swing without an attack), aborts, slot switches, window clicks, drops and item uses
@@ -66,6 +67,11 @@ public final class AttackCharge {
     static final int ITEM_UNKNOWN = Integer.MIN_VALUE;
     /** With attack speed 4, the ticker must be 5 (4.5 / 5 is 0.9, not above). */
     static final int DEFAULT_SPEED_TICKS = 5;
+    /** The charge an attack needs for the sprint knockback, of {@code 20 / attack speed} ticks. */
+    private static final double CHARGED_TICKS = 0.9D * 20.0D;
+    /** Rounding of the client's floats: the ticker that just reaches 0.9 is not above it. */
+    private static final double ROUNDING = 1.0E-4D;
+    private static final double SLOWEST = 1.0E-3D;
     /** Server hand changes kept as sequence intervals; more merge the oldest two (a superset). */
     static final int MAX_CHANGES = 16;
     private static final int HOTBAR = 9;
@@ -84,6 +90,8 @@ public final class AttackCharge {
     }
 
     private float viaSpeed;
+    /** The lowest ticker that is surely above 0.9 with the client's attack speed. */
+    private int chargedAt = DEFAULT_SPEED_TICKS;
     /** Sequence written before the first own {@code S20} since the player entity was made; -1 for none. */
     private long speedSeq = -1L;
 
@@ -138,6 +146,11 @@ public final class AttackCharge {
     /** The client's release: whether a teleport aborts its dig ({@code Protocols.teleportAbortsDig}). */
     public void teleportAborts(boolean aborts) {
         teleportAborts = aborts;
+    }
+
+    /** On a modern server, before an attack: the lowest attack speed the client may have. */
+    public void attackSpeed(double lowest) {
+        chargedAt = (int) Math.floor(CHARGED_TICKS / Math.max(SLOWEST, lowest) - 0.5D + ROUNDING) + 1;
     }
 
     /**
@@ -237,8 +250,8 @@ public final class AttackCharge {
             }
             return full;
         }
-        return tick - resetTick >= DEFAULT_SPEED_TICKS && tick - changeTick > DEFAULT_SPEED_TICKS && !changePending
-                && tick - stackTick > DEFAULT_SPEED_TICKS ? full : UNKNOWN;
+        return tick - resetTick >= chargedAt && tick - changeTick > chargedAt && !changePending
+                && tick - stackTick > chargedAt ? full : UNKNOWN;
     }
 
     /** {@code C0A}: an attack's (a 1.9+ client sends it after it), a miss's, a dig's, a use's or a drop's. */

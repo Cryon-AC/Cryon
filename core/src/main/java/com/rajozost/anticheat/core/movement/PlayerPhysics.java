@@ -66,6 +66,8 @@ public final class PlayerPhysics {
      * sprint.
      */
     public boolean airSprinting;
+    /** Its own hit just before the tick stopped that sprint: a swim ends with it. */
+    boolean struck;
     public boolean sneaking;
     /** {@code getAIMoveSpeed()}: the movement speed attribute value as a float (sprint modifier included). */
     public float moveSpeed = 0.1F;
@@ -220,6 +222,7 @@ public final class PlayerPhysics {
         yaw = o.yaw;
         sprinting = o.sprinting;
         airSprinting = o.airSprinting;
+        struck = o.struck;
         sneaking = o.sneaking;
         moveSpeed = o.moveSpeed;
         jumpBoost = o.jumpBoost;

@@ -89,6 +89,15 @@ public final class SyncedValue {
         return high;
     }
 
+    /** The lowest value the client may be using. */
+    public double low() {
+        double low = appliedLow;
+        for (int i = 0; i < count; i++) {
+            low = Math.min(low, pending[i]);
+        }
+        return low;
+    }
+
     /** Whether {@code value} is one that is not applied, though a client that answered {@code ackedSeq} may have it. */
     public boolean came(double value, long ackedSeq) {
         for (int i = 0; i < count && seqs[i] <= ackedSeq; i++) {
