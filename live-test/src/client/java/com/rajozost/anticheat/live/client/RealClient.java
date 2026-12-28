@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -238,7 +239,33 @@ final class RealClient {
         }
     }
 
-    void look(float yaw, float pitch) throws ReflectiveOperationException {
+    /** The keys and the look of one tick, but not the use key ({@link #use}). */
+    void press(Scene.Input in) throws ReflectiveOperationException {
+        key("Up", in.forward > 0);
+        key("Down", in.forward < 0);
+        key("Left", in.strafe > 0);
+        key("Right", in.strafe < 0);
+        key("Jump", in.jump);
+        key("Shift", in.sneak);
+        key("Sprint", in.sprint);
+        look(in.yaw, in.pitch);
+    }
+
+    /** A new player in the scene's world, dressed for it. */
+    void enter(Scene scene, Random r) throws ReflectiveOperationException {
+        blocks.clear();
+        scene.layout.build((x, y, z, block) -> {
+            try {
+                blocks.put(x, y, z, Scene.choose(block, r));
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(block, e);
+            }
+        }, r);
+        spawn(scene.startX, scene.startY, scene.startZ);
+        dress(scene);
+    }
+
+    private void look(float yaw, float pitch) throws ReflectiveOperationException {
         call("setYRot", yaw);
         call("setXRot", pitch);
     }

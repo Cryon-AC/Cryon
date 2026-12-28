@@ -101,6 +101,11 @@ public final class ServerBlocks implements BlockStates {
     }
 
     @Override
+    public BlockTable table() {
+        return world.table();
+    }
+
+    @Override
     public int protocol() {
         return world.protocol();
     }

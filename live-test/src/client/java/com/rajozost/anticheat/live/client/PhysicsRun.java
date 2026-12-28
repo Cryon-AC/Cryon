@@ -40,16 +40,7 @@ final class PhysicsRun {
 
     void run(int seed, int length) throws ReflectiveOperationException {
         Random r = new Random(scene.name.hashCode() * 31L + seed);
-        client.blocks.clear();
-        scene.layout.build((x, y, z, block) -> {
-            try {
-                client.blocks.put(x, y, z, Scene.choose(block, r));
-            } catch (ReflectiveOperationException e) {
-                throw new IllegalStateException(block, e);
-            }
-        }, r);
-        client.spawn(scene.startX, scene.startY, scene.startZ);
-        client.dress(scene);
+        client.enter(scene, r);
         Scene.Keys keys = scene.new Keys(r);
         PlayerPhysics p = new PlayerPhysics();
         p.protocol = client.protocol();
@@ -62,7 +53,8 @@ final class PhysicsRun {
             Scene.Input in = keys.next(client.number("getX"), client.number("getZ"));
             String before = state();
             boolean sprinted = client.is("isSprinting");
-            press(in);
+            client.use(in.using);
+            client.press(in);
             client.tick();
             p.yaw = in.yaw;
             p.pitch = in.pitch;
@@ -131,18 +123,6 @@ final class PhysicsRun {
         own.weaving = scene.effects.containsKey("WEAVING");
         own.leatherBoots = scene.boots;
         return own;
-    }
-
-    private void press(Scene.Input in) throws ReflectiveOperationException {
-        client.key("Up", in.forward > 0);
-        client.key("Down", in.forward < 0);
-        client.key("Left", in.strafe > 0);
-        client.key("Right", in.strafe < 0);
-        client.key("Jump", in.jump);
-        client.key("Shift", in.sneak);
-        client.key("Sprint", in.sprint);
-        client.use(in.using);
-        client.look(in.yaw, in.pitch);
     }
 
     /** What is not the same after a tick, null if all of it is. */

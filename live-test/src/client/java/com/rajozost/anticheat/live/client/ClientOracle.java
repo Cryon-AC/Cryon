@@ -17,6 +17,8 @@ public final class ClientOracle {
 
     static final String RESULT = "RESULT ";
     static final String EXAMPLE = "EXAMPLE ";
+    /** A scene against PredictionA. */
+    static final String JUDGED = "JUDGED ";
     /** A model made wrong on purpose passed. */
     static final String MISSED = "MISSED ";
 
@@ -40,6 +42,12 @@ public final class ClientOracle {
             if (!only.isEmpty() && !scene.name.matches(only) || !client.canWear(scene)) {
                 continue;
             }
+            if (!Boolean.getBoolean("oracle.physicsOnly")) {
+                judge(client, scene, first, seeds, ticks, out);
+            }
+            if (Boolean.getBoolean("oracle.judgeOnly")) {
+                continue;
+            }
             PhysicsRun run = new PhysicsRun(client, scene, p -> { });
             for (int seed = first; seed < first + seeds; seed++) {
                 run.run(seed, ticks);
@@ -54,6 +62,23 @@ public final class ClientOracle {
             wrongModels(client, out);
         }
         out.println("unanswered " + client.unanswered);
+    }
+
+    /** The same client against PredictionA. */
+    private static void judge(RealClient client, Scene scene, int first, int seeds, int ticks, PrintStream out)
+            throws ReflectiveOperationException {
+        if (scene.placed != null) {
+            return; // the server's blocks and the client's change at different times: LiveModernMoveTest
+        }
+        JudgeRun run = new JudgeRun(client, scene, (c, t) -> { });
+        for (int seed = first; seed < first + seeds; seed++) {
+            run.run(seed, ticks);
+        }
+        out.println(String.format(Locale.ROOT, "%s%s ticks %d judged %d flags %s", JUDGED, scene.name, run.ticks,
+                run.judged, run.flags));
+        for (String example : run.examples) {
+            out.println(EXAMPLE + example.replace(System.lineSeparator(), " // "));
+        }
     }
 
     /** A comparison that lets a wrong model pass proves nothing. */

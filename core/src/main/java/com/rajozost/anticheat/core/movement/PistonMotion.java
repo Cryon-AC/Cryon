@@ -346,6 +346,11 @@ public final class PistonMotion implements BlockStates {
     }
 
     @Override
+    public BlockTable table() {
+        return world.table();
+    }
+
+    @Override
     public int protocol() {
         return world.protocol();
     }

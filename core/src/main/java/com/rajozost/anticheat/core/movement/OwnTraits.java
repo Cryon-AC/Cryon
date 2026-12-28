@@ -36,6 +36,11 @@ public final class OwnTraits {
     /** It may have put them on or taken them off since: {@link #leatherBoots} or not. */
     public boolean bootsUnsure;
 
+    /** Whether it jumps and falls as a player nobody gave anything. */
+    boolean fallsPlainly() {
+        return gravity == PLAIN.gravity && jumpStrength == PLAIN.jumpStrength && levitation == 0 && !slowFalling;
+    }
+
     /** {@code LivingEntity.getEffectiveGravity} for a tick whose motion is {@code motionY}. */
     double gravity(double motionY) {
         return slowFalling && motionY <= 0.0D ? Math.min(gravity, SpecialMotion.SLOW_FALL_GRAVITY) : gravity;

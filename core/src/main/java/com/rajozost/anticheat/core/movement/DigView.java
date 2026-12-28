@@ -10,6 +10,7 @@ final class DigView implements BlockStates {
     static final int[] VARIANTS = {BlockShapes.CHEST_VARIANTS, BlockShapes.CHEST_VARIANTS,
             BlockShapes.ANVIL_VARIANTS};
     BlockStates world;
+    private BlockTable table;
     /** {@link ClientTick#solids}. */
     BoxList solids;
     /** Blocks read since the tick began ({@link InputRun#MAX_READS}). */
@@ -34,6 +35,17 @@ final class DigView implements BlockStates {
     final int[] bounds = {OWN_BOUNDS, OWN_BOUNDS, OWN_BOUNDS};
     /** Bit per kind whose shape an input asked for this tick. */
     int shared;
+
+    /** The world the next reads are for. */
+    void enter(BlockStates world) {
+        this.world = world;
+        table = world.table();
+    }
+
+    @Override
+    public BlockTable table() {
+        return table;
+    }
 
     @Override
     public int sharedBounds(int id) {
@@ -150,6 +162,11 @@ final class DigView implements BlockStates {
         public int state(int x, int y, int z) {
             int s = world.state(x, y, z);
             return BlockStates.twoStates(s) ? BlockStates.first(s) : s;
+        }
+
+        @Override
+        public BlockTable table() {
+            return table;
         }
 
         @Override
