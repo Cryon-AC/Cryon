@@ -124,7 +124,7 @@ final class ModernInboundBridge implements PacketListener {
             // on a timer of its own (PlayerPacketsTickTask).
             if (Protocols.sendsTickEnd(session.protocol())) {
                 joined(session, event, now);
-                session.clientTickDone(now);
+                session.clientTicks.clientTickDone(now);
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);

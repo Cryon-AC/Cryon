@@ -1,8 +1,8 @@
-# PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE
+# PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE, PacketOrderF, PacketOrderG
 
 What one 1.8.9 client tick can hold. Exact rules from `Minecraft.runTick`, judged at each tick-ending flying packet.
 Code: `core/.../check/packetorder/`: `PacketOrderChecks` gets the packets and judges B, `CrosshairRule` A, `SlotRule` C,
-`ScreenRules` D and E. Alerts and `violations.log` only (ban-vl 0, no mitigation). Ideas from Grim's `MultiActionsF` and `NoSwingBreak` (see
+`ScreenRules` D and E, `KeyPacketRule` G; F and G are for 1.21.2+ clients only. Alerts and `violations.log` only (ban-vl 0, no mitigation). Ideas from Grim's `MultiActionsF` and `NoSwingBreak` (see
 `CREDITS.md`).
 
 | Check | Fails when | Targets |
@@ -12,6 +12,8 @@ Code: `core/.../check/packetorder/`: `PacketOrderChecks` gets the packets and ju
 | PacketOrderC | a `C09` slot change after other actions of its tick that is not directly followed by the attack, right click, dig, release or `C08` it synced for; up to 1.12.2 also a slot change alone in the tick after a click | NoSlow and AutoBlock "switch" modes (`C09` to another slot and straight back), AutoPot, AutoSoup, AutoTool and weapon swaps that put the old item back a tick later |
 | PacketOrderD | a `C16` open inventory after a swing, attack, right click, `C08`, release, dig, drop or window click/close of its tick; a `C07` drop after a swing, attack, right click, `C08`, release, dig or window click/close; a window click or close after the tick's `C16` or after its clicks; an attack, swing, right click, `C08` or dig after the tick's `C0D` | AutoArmor, InventoryCleaner, AutoPot and ChestStealer modules that open the inventory and click at once, drop and open around their own clicks, or fight on in the tick they close it |
 | PacketOrderE | one tick holds a pickup (`C0E` mode 0 on a slot, or the double click's mode 6) and a shift-click (mode 1) | AutoArmor, InventoryCleaner, Refill and ChestStealer modules that mix both kinds of click |
+| PacketOrderF | 1.21.2+: a tick sends a second movement packet before its `CLIENT_TICK_END` | packet criticals, MaceKill, TPAura, NoFall and Blink modules that send positions of their own |
+| PacketOrderG | 1.21.2+: `PLAYER_INPUT` twice in a tick, with the keys sent last, behind the tick's movement packet, or before a dig or right click of its tick; up to 1.21.5 a sneak action that is not the shift key | modules that spoof keys or sneaking for the server, and clicks sent from the movement hook |
 
 ## Rules
 
@@ -203,6 +205,33 @@ confirms nothing. From 1.13 the wheel turns between the ticks, so the rule stops
 886 slot changes in 52 legit and cheat 1.8.9 traces: 0 like it; the one trace that has two is a 1.9+ client with a wheel.
 300 fuzzed clients each on 1.8.9, 1.7.10-26.4, with world events and with teleports: 0 flags. (The fuzzer had its own slot
 order wrong: it read the key before it sent the slot, and sent a dig's START with a sync `clickBlock` does not do.)
+
+## PacketOrderF and PacketOrderG: a 1.21.2+ client's own tick (2026-12-28)
+
+`Minecraft.tick` ends with `CLIENT_TICK_END` in every world tick. Read before ViaVersion or on a modern server
+(`TickEnds`, `docs/CLIENT-1.9.md`), it shows which packets one tick sent, without waiting for an answer to the server:
+
+1. between the ticks: the answers to the server's packets, teleports and rotations included, and window clicks;
+2. `handleKeybinds`: slot, swap, drop, attacks, uses, digs;
+3. `LocalPlayer.tick`: `PLAYER_INPUT` if a key changed, the sneak and sprint actions, then the movement packet;
+4. `CLIENT_TICK_END`.
+
+**F** counts the movement packets of 3: `sendPosition` sends at most one. Not counted, because the server side cannot tell
+them from another: a packet with a rotation while a teleport or rotation waits for its answer or was answered in that
+tick, a position-and-look packet at the last position (ViaVersion's for a use), and everything while riding.
+
+**G** judges the key packet. `lastSentInput` keeps it from repeating the same keys, but for the first one of a new player
+(join, respawn). Up to 1.21.5 `sendShiftKeyState` sends the sneak action of the same key in the same tick, so what the
+client last said of sneaking is the shift key at every movement packet; from 1.21.6 ViaVersion or the bridge makes the
+action from the key. Not compared: while a respawn is on the way, while riding, and before the player's first sneak action.
+
+The same tick end makes "sent after its tick's movement packet" exact in BadPacketsK and KillAuraA; an attack behind its
+tick's key packet counts as one behind a sprint or sneak change (KillAuraA).
+
+**Measured.** `TickEndOrderTest`: 6,000 ticks each of 12 releases (1.21.2-26.4) with clicks, uses, keys, sneaking,
+teleports and respawns: 0 failures; packet criticals, four status packets, an attack or a place behind the movement, each
+stray key packet and each sneak without the key fail. 300 fuzzed clients each of `versions`, `worlds`, `teleports` and
+`modernServer`: 0 flags. No trace yet. Ideas from Grim's `PacketOrderO` and `BadPacketsR` (`CREDITS.md`).
 
 ## Modern servers (from 2026-12-22)
 

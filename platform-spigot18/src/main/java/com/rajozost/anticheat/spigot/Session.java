@@ -35,7 +35,7 @@ import java.util.function.IntSupplier;
  * One connection: its PacketEvents user, its core context and the sink that receives its packets. The sink and the
  * context are only touched on the connection's network thread; fields used from other threads are atomic/volatile.
  */
-public final class Session implements ViaInputTap.Reader {
+public final class Session {
 
     private final User user;
     /** What sets this server apart from a 1.8 one. */
@@ -260,41 +260,8 @@ public final class Session implements ViaInputTap.Reader {
         }
     }
 
-    /**
-     * Network thread, before ViaVersion: a 1.21.2+ client's keys ({@link ViaInputTap}). The packets held for a use
-     * were followed by this one, so they go first.
-     */
-    @Override
-    public void clientInput(long nanos, int flags) {
-        flushUse();
-        sink().clientInput(nanos, flags);
-    }
-
-    /**
-     * Network thread: a 1.21.2+ client ended a tick ({@code CLIENT_TICK_END}), whatever ViaVersion made of that. A tick
-     * that sent no movement (idle, dead, loading, looking through another entity) becomes the flying packet a 1.8 client
-     * would have sent: ViaVersion writes one from 5.13 on, but not in the tick after a teleport's answer.
-     */
-    @Override
-    public void clientTickDone(long nanos) {
-        flushUse();
-        if (!context.tickEndReported()) {
-            if (!context.idleFillerHidden()) {
-                return; // ViaVersion's own idle packets come on another clock: no telling which one ends a tick
-            }
-            sink().clientTickEnd(nanos);
-        }
-        packets.markInWorld();
-        packets.markFlying(nanos);
-        if (context.ends().moves() == 0 && !context.ticksMissing(nanos)) {
-            sink().clientFlying(nanos, false, 0, 0, 0, false, 0F, 0F, context.self().onGround());
-            if (engine.protocol() == Protocols.V1_8) {
-                setback.noteTeleportAnswers(); // as InboundBridge after every other flying packet
-            }
-        }
-        sink().clientTickDone(nanos);
-    }
-
+    /** A 1.21.2+ client's keys and tick ends. */
+    final ClientTicks clientTicks = new ClientTicks(this);
     /** The {@link ViaInputTap} in this connection's pipeline, or null. */
     volatile ViaInputTap inputTap;
 

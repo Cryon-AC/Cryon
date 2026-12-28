@@ -139,7 +139,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     private final KeyInput keys = new KeyInput(ends);
     private final RespawnState respawns = new RespawnState(this, latency, self, keys);
     private long lastChunkSeq = -1;
-    private final TickSpans spans = new TickSpans(this, latency, self, teleports, world);
+    private final TickSpans spans = new TickSpans(this, latency, self, teleports, world, ends);
     private final MoveProof moveProof = new MoveProof(this, self);
     private final UseTicks uses = new UseTicks();
     private final ActionOrder order = new ActionOrder(this, latency, window);
@@ -397,6 +397,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         clicks.nextTick();
         digs.nextTick();
         uses.nextTick();
+        ends.nextTick();
         order.nextTick();
         abilities.nextTick();
         teleports.endTick();
@@ -861,6 +862,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientTickDone(long nanos) {
         ends.onEnd(packetAnswers());
+        spans.onEnd();
         keys.endOfTick();
     }
 

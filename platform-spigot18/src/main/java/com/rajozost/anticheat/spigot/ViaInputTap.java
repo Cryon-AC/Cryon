@@ -28,7 +28,7 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
     /** ViaVersion's decoder ({@code ViaInjector.getDecoderName}). */
     static final String VIA_DECODER = "via-decoder";
 
-    /** Receives what the tap reads ({@link Session}). */
+    /** Receives what the tap reads ({@link ClientTicks}). */
     interface Reader {
         /** The key byte of a {@code PLAYER_INPUT}. */
         void clientInput(long nanos, int flags);
@@ -120,7 +120,7 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
         String name = session.context().name();
         try {
             ch.eventLoop().execute(() -> {
-                ViaInputTap tap = add(ch, session.protocol(), session, log, name);
+                ViaInputTap tap = add(ch, session.protocol(), session.clientTicks, log, name);
                 if (tap != null) {
                     session.inputTap = tap;
                     session.sink().clientInput(System.nanoTime(), InputKeys.STATE);

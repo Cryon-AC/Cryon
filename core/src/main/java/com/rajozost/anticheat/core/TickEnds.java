@@ -16,6 +16,8 @@ public final class TickEnds {
     /** {@code PlayerContext.packetAnswers} at the last end. */
     private long answersAtEnd;
     private boolean secondMove;
+    /** Ticks that ended without any movement packet since the last one ({@code PlayerContext.ticksMissing}). */
+    private int unseen;
 
     /**
      * A movement packet that answers nothing. {@code sure}: it cannot be an answer the model did not know, nor one that
@@ -32,10 +34,26 @@ public final class TickEnds {
 
     /** The client's tick ended, {@code answers} being its answers to teleports and rotations so far. */
     void onEnd(long answers) {
+        if (moves == 0) {
+            unseen++;
+        }
         read = true;
         moves = 0;
         sureMoves = 0;
         answersAtEnd = answers;
+    }
+
+    /** After the tick listeners: the packet that ended their span has shown them the ticks before it. */
+    void nextTick() {
+        unseen = 0;
+    }
+
+    /**
+     * Ticks since the last tick-ending flying packet that ended without one: a dead player's, whose movement packets
+     * ViaVersion drops.
+     */
+    int unseen() {
+        return unseen;
     }
 
     long answersAtEnd() {

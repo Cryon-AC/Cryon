@@ -108,14 +108,22 @@ one that a block was placed over).
   the first 20, answers to teleports too, but passes every other packet on (`docs/checks/badpackets.md`, BadPacketsM).
 - **1.21.2+ end every tick** with `CLIENT_TICK_END` (`Minecraft.tick`, after the level tick). ViaVersion 5.13.0
   (2026-12-11, #5108, `MovementTracker.endClientTick`) turns it into a status-only flying packet when the tick sent no
-  movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+ from then on). One flying packet per
-  tick, as 1.8: no gate, exact eye, Timer. Before 5.13 these clients skip idle ticks like 1.9-1.21.1. The plugin
-  detects the method at startup (log line `Client versions: this server's ViaVersion ...`) and reports it per session
-  (`ConnectionEvents.clientTickEnd`, trace record 68); a proxy's ViaVersion is never assumed to do it. A teleport
-  answer counts as the movement of its tick (`markMovementReceived`): after a teleport to the last sent position the
-  tick has no flying packet of its own; PredictionA tries that idle tick once per answer, and other players' positions,
-  a hit's aim and every check that counts ticks take one that may have run (`PlayerContext.answersHideTicks`,
-  `tickGap`). From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
+  movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+ from then on); older versions drop it. A
+  teleport's answer counts as the movement of its tick there (`markMovementReceived`), and from 5.13.1 (#5178) a dead
+  player's flying packets stop after 20 ticks.
+- **The tick end as the client sent it** (from 2026-12-28, `TickEnds`): `ViaInputTap` reads the one-byte frame
+  (`Protocols.tickEndPacketId`: 0x0B for 1.21.2-1.21.5, 0x0C for 1.21.6-1.21.11, 0x0D for 26.x) and tells the session once
+  ViaVersion has handled it; on a 1.21.2+ server the bridge reads it off the wire. `ClientTicks` gives a tick without a
+  movement packet its status-only one, so every tick has exactly one with every ViaVersion, also behind a teleport's
+  answer: no gate, exact eye, Timer. The end itself is `clientTickDone` (trace record 112). What it proves: one movement
+  packet a tick (PacketOrderF), nothing behind it (BadPacketsK, KillAuraA), the keys once and before it (PacketOrderG).
+  A dead player's ticks, whose movement ViaVersion drops, are counted as ticks without a flying packet
+  (`TickEnds.unseen`, `TickSpans.hiddenTicks`).
+  Not read: behind a proxy's ViaVersion, for a release whose packet ids are not listed, and where ViaVersion's idle task
+  writes packets of its own (`simulate-pt` on and `nms-player-ticking` off, before 5.13). With 5.13+ the flying packet still
+  comes then (`ConnectionEvents.clientTickEnd`, trace record 68, found at startup), but not in the tick behind a
+  teleport's answer: PredictionA tries that idle tick once per answer, and other players' positions, a hit's aim and every
+  check that counts ticks take one that may have run (`PlayerContext.answersHideTicks`, `tickGap`).
 - **A tick end proves no player tick** (1.21.2+, `PlayerContext.tickEndAlone`). 1.21.4+ `LocalPlayer.tick` runs only
   once `hasClientLoaded`: after every join and respawn the player hangs where the teleport put it, neither falling nor
   taking knockback, until its section is compiled (up to 1.21.8 59 ticks at most, `clientLoadedTimeoutTimer`; from
