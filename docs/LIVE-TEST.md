@@ -283,7 +283,9 @@ stands in the middle of its course while it is built (`setupX`).
 Roster: PvP pairs of every release and a 1.21.4 player against a 1.8.9 one; sneak bridging and parkour of every
 release, a walker per release (and 1.8.9), and swimming on 1.12.2, all straight; at 150 ms the PvP pairs and the
 1.16.5 and 1.21.4 bridgers and parkour runners; and two controls (a 3.4-block reach cheat on 1.12.2 and on 1.21.4
-against a dummy of the same release), which must be caught by ReachA/B or HitboxA/B and stay out of the corpus.
+against a dummy of the same release), which must be caught by ReachA/B or HitboxA/B and stay out of the corpus. Two
+1.21.4 fighters with a jump reset module fight a 1.8.9 player: the one that presses the jump key must be caught by
+VelocityI, the one that calls the jump by JumpB (`Cheats.jumpReset`).
 Swimming stays on 1.12.2: 1.13+ water (swimming pose, the water-drag changes) is not in `PlayerPhysics`. Report
 `live-via-report.md` (it also lists the 1.21.4 attribute ids and bases the bot saw), traces in `via/corpus/`.
 `-Dlive.humans.blocks=true` prints the blocks around each bot and every chunk and block update with

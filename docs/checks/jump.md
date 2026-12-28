@@ -1,8 +1,9 @@
-# JumpA: the jump key of 1.21.2+ clients
+# JumpA and JumpB: the jump key of 1.21.2+ clients
 
 | Check | Fails | Targets |
 |---|---|---|
 | JumpA | a ground jump under 10 ticks after the last one with the jump key down all the way between | NoJumpDelay |
+| JumpB | a ground jump in a tick whose keys do not have the jump key | modules that make the jump themselves: jump reset, bunny hop, criticals |
 
 Every other client is held to the delay by PredictionA (NoJumpDelay in `input-rules.md`): its jump key is not sent, so
 only a run of early jumps no hand makes fails there. Until 2026-12-23 that was JumpA too.
@@ -33,3 +34,23 @@ Measured (`JumpChecksTest`, a client running 1.21.11's rule): held key under a c
 jumps never early; releasing the key a tick (also in a use-rotation tick) allows the early jump; consecutive
 use-rotation ticks while waiting count; a cut rise and a teleport are never judged. Needs a real 1.21.x trace with
 keys.
+
+## JumpB: a jump without the jump key (2026-12-28)
+
+`LivingEntity.aiStep` jumps only where `jumping` is set, and the player's `jumping` is `input.keyPresses.jump()` of the same
+tick, the keys `LocalPlayer` sends right after it (decompiled 1.21.3, 1.21.4, 1.21.5, 1.21.8, 1.21.11, 26.4; auto-jump
+presses the key in `input` too). A module that calls `jumpFromGround` leaves the key up, and the client itself says so.
+
+- A jump as JumpA counts it: from the ground, a rise of exactly the jump power to 1e-9. A knockback of 0.42 is another
+  number, as a short (0.42) and as `LpVec3` (0.42001), and no block is that high.
+- Not judged: before the first key packet of a session and after each respawn (one packet has every key; a session that
+  began with a reload does not know a key held since before it), while the client may look through another entity (it
+  keeps the `jumping` it had), and wherever JumpA starts over.
+- Exact, so a failure weighs 2 and the second is confirmed; a jump by the key takes 0.05 off. Alerts only.
+
+Measured: 0 in 38,856 jumps of simulated 1.21.2 to 26.4 clients between walls, slabs, ladders, ceilings, knockbacks and
+explosions, 0 in the packet fuzzer, 0 for legit 1.21.4 bots on a real 1.8.8 server with ViaVersion (PvP, parkour, deaths).
+A jump reset module that calls the jump on one knockback in ten is confirmed in 29 of 30 fights of five minutes; on the
+real server a bot with it was confirmed at its second jump. Requires more testing with a real 1.21.x client.
+
+A module that presses the key is VelocityE's and I's ([velocity.md](velocity.md)).

@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * VelocityI and VelocityE for 1.21.2+ clients, whose jump key is seen ({@link JumpKeyDuel}). Players who time their jump
  * by hand are measured on their own: they aim at the hit and err by a spread and a habit (early or late), in
- * milliseconds. Tapping along to a steady beat errs by 20-25 ms; hits that come a tick sooner or later than the last one
- * make that 35 ms at best.
+ * milliseconds. The best hand is assumed to err by 25 ms on a steady beat; hits that come a tick sooner or later than
+ * the last one make that 35 ms. No trace has measured either yet.
  */
 class JumpKeyTimingTest {
 

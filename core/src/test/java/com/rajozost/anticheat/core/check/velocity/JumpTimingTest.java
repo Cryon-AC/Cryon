@@ -219,7 +219,7 @@ class JumpTimingTest {
     /**
      * A module that resets only a share of the knockbacks: the knockbacks it leaves alone pay no failure back while the
      * window is significant (no pass then). Below about 30 % (or with random jumps) the window is not significant: a
-     * human's anticipation is allowed {@link JumpResetChecks#I_PEAK} times the rate of the tick before.
+     * human's anticipation is allowed {@link JumpTiming#PEAK} times the rate of the tick before.
      */
     @Test
     void lowRateJumpResetModulesAreConfirmed() {

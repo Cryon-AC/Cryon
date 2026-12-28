@@ -176,7 +176,8 @@ one that a block was placed over).
   each movement packet's tick; `/ac info` shows the count. Only with ViaVersion on this server (behind a proxy-side
   ViaVersion the server sees 1.8 frames). `KeyInput.inputKeysThroughout()` has the keys held in every input state
   since the last tick (a key let go in a tick whose only flying packet was a use rotation). Read by the 1.21.2+
-  branches of JumpA (NoJumpDelay from the jump key, `checks/jump.md`), InventoryWalkC (keys behind a screen,
+  branches of JumpA (NoJumpDelay from the jump key, `checks/jump.md`), JumpB (a jump without the key), VelocityE and I
+  (jump resets by the press, `checks/velocity.md`), InventoryWalkC (keys behind a screen,
   `checks/inventory.md`) and
   RefillA/B (own inventory clicked without its screen, `checks/refill.md`);
   PredictionA, NoSlow and KeepSprint can once the 1.9+ movement engine runs.

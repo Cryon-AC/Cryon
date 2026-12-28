@@ -7,7 +7,8 @@ ticks with a model of open air and were removed ([removed.md](removed.md); how t
 
 The checks here judge what the position alone does not show: jumps and hits timed by the knockback packet.
 
-Code: `core/.../check/velocity/JumpResetChecks` (E, I) and `VelocityHitChecks` (G), on the network thread. Client facts:
+Code: `core/.../check/velocity/JumpResetChecks` (E, I; I's evidence in `JumpTiming`) and `VelocityHitChecks` (G), on the
+network thread. Client facts:
 `docs/reference/client-1.8.9.md` V1-V8. The tick a knockback came in is known because the plugin writes a transaction
 right before and right after every `S12` for the player.
 
@@ -142,7 +143,7 @@ as often; a module adds a spike in exactly the tick the client applies `S12`.
   neither (with them the share before reached 15-30 % in `MovementSimulation` and hid a module resetting every
   knockback). The last 100 placed knockbacks are kept in two byte rings.
 - **Judged** at each exact reset with 20+ ground observations in the knockback tick and 10+ in the tick before: the
-  share before, `p = (k+1)/(n+2)`, plus two standard errors, times 4 (`I_PEAK`: a very good resetter with 60 % in the
+  share before, `p = (k+1)/(n+2)`, plus two standard errors, times 4 (`JumpTiming.PEAK`: a very good resetter with 60 % in the
   tick, 20 % early and 20 % late has 3.75), is the most the knockback tick may have. A binomial tail below
   `10^-margin` (6) fails, weight 1, threshold 2.5; each knockback tick standing without a jump takes `decay` (0.25)
   off. Alerts only, ban-vl 0.
@@ -171,6 +172,51 @@ took standing still counted only when it jumped, so its 28 resets of 61 (46 %) l
 **Known risks:** a module that resets under about 40 % of its knockbacks behind 12 %+ random jumps passes, as does one
 that jumps in the tick before as often as in the knockback tick (which gives up the reset on those knockbacks). Wanted:
 a legit trace from a player who jump-resets on purpose.
+
+### By the client's own keys (1.21.2+, 2026-12-28)
+
+A 1.21.2+ client sends its keys (`docs/CLIENT-1.9.md`; ViaVersion on this server), and the keys of a tick come before its
+movement packet (decompiled 1.21.3 to 26.4). So the server sees the press itself, whatever the knockback did to the
+position, and also a press that came too late to jump. A hand that misses the tick is late about as often as early; by
+positions a late press looks like a player who did nothing, so only half of the misses count.
+
+- **VelocityI** (`JumpTiming`) compares the presses in the knockback tick with those in the tick before **and the tick
+  after** it (100 ms is too soon for a reaction, so a press there is anticipation that came late). A tick counts where the
+  key was up before it and, for the knockback tick, the player stood on the ground. The limit is 3 times the share beside
+  it plus two standard errors (4 times by positions).
+- **VelocityE** counts a press up to 3 ticks after the knockback as a miss, like a jump that came early.
+- A jump without the key is JumpB's ([jump.md](jump.md)); VelocityI counts it as a press.
+- Every other client, and a 1.21.2+ one whose keys do not reach this server, is judged by positions as before.
+
+**Hands, simulated on their own** (`JumpKeyDuel`, 300 knockbacks a fight, 200 fights a row; "spread" is the standard
+deviation of the press around the tick's middle, "late" the hand's habit). A spread of 35 ms is an assumption about a very
+good player, not a measurement: a 25 ms hand, and hits that come a tick sooner or later than the last one. Fights with a
+confirmed flag:
+
+| Hand | Hits every | VelocityI by keys | VelocityE by keys | VelocityI by positions | VelocityE by positions |
+|---|---|---|---|---|---|
+| spread 35 ms | 10-12 ticks | 0 | 0 | 0 | 20 |
+| spread 35 ms, 25 ms late | 10-12 | 0 | 0 | 0 | 129 |
+| spread 35 ms, 40 ms late | 14-25 | 0 | 0 | 37 | 104 |
+| spread 50 ms, 40 ms late | 10-12 | 0 | 0 | 0 | 53 |
+| spread 80 ms, 40 ms early to 40 ms late | both | 0 | 0 | 0 | 0-2 |
+| taps jump at every landing | both | 0 | 0 | 0 | 0 |
+| reacts 200 ms after the hit | both | 0 | 0 | 0 | 0 |
+
+A spread of 30 ms has no VelocityI failure by keys either (3,600 fights, lowest chance 10^-5.4). At 25 ms the limit is
+reached: up to 3 of the 200 fights of a row are confirmed, by either rule.
+
+**Modules** (40 fights a row, hits every 10-12, 12-18 and 14-25 ticks): one that presses the key for all or half of its
+knockbacks and jumps at random in at most one tick in 50 is confirmed by VelocityI in 40 of 40 at every rhythm, after 22
+knockbacks (median) when it resets all of them in a loose fight and 90 at the slowest. Legit fights between walls, slabs,
+ladders and explosions on the releases from 1.21.2 to 26.4 (360 runs, 38,856 jumps): 0 flags. On a real 1.8.8 server with
+ViaVersion (`docs/LIVE-TEST.md`) a 1.21.4 bot with the module is confirmed at its 22nd knockback, and the legit 1.21.4
+bots have no velocity flag. Requires more testing with a real 1.21.x client.
+
+**Known risk, by positions only (1.8.9 and every client without keys):** the table's right side. A skilled player whose
+jumps come late rather than early has hardly any early jump, and VelocityE takes that for a module. No trace shows it
+yet. Both rules only alert. Wanted: `velocity-legit-jumpreset` on 1.8.9 and on 1.21.x, a good player who jump-resets on
+purpose for 2 minutes.
 
 ## The knockback share in PredictionA's detail (was VelocityD, removed 2026-12-22)
 

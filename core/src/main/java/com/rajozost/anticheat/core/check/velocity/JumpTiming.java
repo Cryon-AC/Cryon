@@ -28,8 +28,8 @@ final class JumpTiming {
     static final double PEAK = 4.0D;
     /**
      * By keys, where late presses count too: a hand that always aims at the middle of the tick and errs by 25 ms (one
-     * standard deviation) has 3.0. Tapping along to a steady beat is about that good; a hit that comes a tick sooner or
-     * later than the last one makes it 35 ms at best ({@code JumpKeyTimingTest}).
+     * standard deviation) has 3.0. Assumed to be the best a player does: hits that come a tick sooner or later than the
+     * last one make even that hand's error 35 ms ({@code JumpKeyTimingTest}).
      */
     static final double KEYED_PEAK = 3.0D;
     private static final byte UNKNOWN = -1;

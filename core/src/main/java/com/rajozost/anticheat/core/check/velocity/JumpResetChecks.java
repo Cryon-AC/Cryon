@@ -240,6 +240,11 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         if (jumped) {
             lastJumpTick = tickNo;
         }
+        latePress();
+    }
+
+    /** VelocityE by the keys: a press soon after a knockback without a jump aimed at it and missed. */
+    private void latePress() {
         if (pressed && noneTick < tickNo && tickNo - noneTick <= EARLY_TICKS) {
             outcomes[(outcomeNext + RESET_HISTORY - 1) % RESET_HISTORY] = OUTCOME_MISSED;
             windowMissed++;

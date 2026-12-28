@@ -346,7 +346,7 @@ final class CheckRegistry {
         session.register(new AntiFireballChecks(cfg, sink));
         if (Protocols.playerInputPacketId(session.protocol()) >= 0) {
             // 1.21.2+ keys (ViaInputTap, Via on this server; nothing to judge without them): JumpA (NoJumpDelay
-            // from the jump key) and InventoryWalkC (keys behind a screen) as exact version branches.
+            // from the jump key), JumpB (a jump without the key) and InventoryWalkC (keys behind a screen) as exact version branches.
             session.register(new JumpChecks(cfg, sink));
             session.register(new InventoryWalkChecks(cfg, sink));
         }
