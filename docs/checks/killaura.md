@@ -435,13 +435,13 @@ confirmed flag:
 |---|---|---|
 | Legit, opponent stands still | 20 of 404 | 0 of 280 |
 | Legit, stops clicking 100, 150, 200 or 250 ms after a slip, opponent stands still | 117-171 of 280 each | 0 of 280 each |
-| Legit, opponents move (recorded fights); also stopping, also 12-30 fps, 300 ms with jitter 80 | 0 | 0 of 140-280 each |
+| Legit, opponents move (recorded fights); also stopping, also 12-30 fps, 300 ms with jitter 80 | 0 | 0 of 280 each |
 | Triggerbot, opponents move | 15 of 28 | 56 of 56, median 2.5 min |
 | The same, one click in ten swings at nothing | 14 of 28 | 56 of 56 |
 | The same, clicks every 100-160 ms | 13 of 28 | 56 of 56 |
 | Triggerbot, opponent stands still | 28 of 28 | 49 of 56 |
 
-The highest odds a hand reached were e^4.9, with a stop after 100 ms (faster than a person sees it) e^8.6; triggerbots
+The highest odds a hand reached were e^6.0, with a stop after a slip e^9.6 (a second failure needs e^13); triggerbots
 reach e^40 to e^150 in ten minutes. On the recorded traces every aura this check confirmed still is, and no legit one
 fails. A silent aura turns to its target for every hit, so it never clicks beside anyone: it was only flagged here
 for the same break between fights, and KillAuraD, AimH and AimM confirm it in every session with or without this check.
