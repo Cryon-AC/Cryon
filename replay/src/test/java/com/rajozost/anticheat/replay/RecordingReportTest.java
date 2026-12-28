@@ -32,6 +32,7 @@ class RecordingReportTest {
 
     private static final String CHEAT = "reach-vape-4.0.actrace";
     private static final String LEGIT = "legit-pvp-b-01.actrace";
+    private static final String SPRINTS = "legit-bow-taps-echo-foxtrot-01.actrace";
     private static final String BLOCKS = "nojumpdelay-ceiling-01.actrace";
 
     @TempDir
@@ -53,6 +54,19 @@ class RecordingReportTest {
         String text = new RecordingText(report).toString();
         assertTrue(text.contains("| Reach (A) | "), text);
         assertTrue(text.contains("- Reach (A): player-00000001 at 0:"), text);
+    }
+
+    /** An older trace that starts in the middle of a sprint does not say so; the client's stop does. */
+    @Test
+    void aSprintTheTraceStartsInIsNoSpeed() throws IOException {
+        Path file = folder.resolve("a.actrace");
+        try (InputStream in = RecordingReportTest.class.getResourceAsStream("/archive/" + SPRINTS)) {
+            Files.copy(in, file);
+        }
+        RecordingReplay replay = replay(file);
+        assertTrue(replay.trace.sprintsUntold);
+        assertTrue(replay.judged.contains(CheckType.PREDICTION_A));
+        assertEquals(0, flags(replay, "PredictionA"));
     }
 
     @Test
