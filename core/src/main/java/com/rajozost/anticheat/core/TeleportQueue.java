@@ -10,7 +10,7 @@ import com.rajozost.anticheat.core.version.Protocols;
  * Teleports ({@code S08}) of one {@link PlayerContext} the client has not confirmed yet, as the transaction sequence
  * written before each, and the matching of the client's {@code C06} answers to them. A 1.8.8 server's teleports have
  * no id, so an answer is told by its position and rotation; a modern server's have one ({@link #addWithId}), and the
- * position right after its confirmation ({@link #onConfirm}) is the answer, wherever it is.
+ * position right after its confirmation ({@link #onConfirm}) is the answer, if it is where the teleport put the client.
  */
 final class TeleportQueue {
 
@@ -51,6 +51,8 @@ final class TeleportQueue {
     private final long[] motionsLast = new long[CAPACITY];
     /** The teleport's id, {@link #NO_ID} from a 1.8.8 server. */
     private final int[] ids = new int[CAPACITY];
+    /** Null from a 1.8.8 server, whose teleports keep the motion of their relative axes and clear the others'. */
+    private TeleportMotions motions;
     private int count;
     /** The first of the head's repeats was answered. */
     private boolean headAnswered;
@@ -223,7 +225,7 @@ final class TeleportQueue {
     /** The flying packet right after a confirmation: the teleport's answer, if it has the shape of one. */
     private boolean onConfirmedFlying(long nanos, boolean hasPos, double x, double y, double z,
                                       boolean hasLook, float yaw, float pitch, boolean onGround) {
-        boolean answer = hasPos && hasLook && !onGround;
+        boolean answer = hasPos && hasLook && !onGround && (joinConfirmed || putAt(x, y, z));
         if (joinConfirmed) {
             joinConfirmed = false;
         } else {
@@ -232,7 +234,7 @@ final class TeleportQueue {
                     respawnAnswered = true;
                 }
                 answerRotation(nanos, true, yaw, pitch);
-                answerMotion(relative[0], motionsLast[0]);
+                answerMotion(motions.answered(), motionsLast[0]);
                 answersInTick = 0;
             } else {
                 unanswered++;
@@ -302,6 +304,14 @@ final class TeleportQueue {
         return dx * dx + dy * dy + dz * dz <= radius * radius;
     }
 
+    /**
+     * Whether a client that confirmed the first pending teleport answers from where that put it. One that rides did not
+     * take it and answers from its seat; a new player entity's own place, which relative axes are added to, is not known.
+     */
+    private boolean putAt(double x, double y, double z) {
+        return headAt(x, y, z) || relative[0] != 0 && respawnEntry >= 0 || owner.selfPossiblyRiding();
+    }
+
     /** {@code handlePlayerPosLook}: an absolute axis clears the motion, whatever the velocities before it set. */
     private void answerMotion(int rel, long motions) {
         answerKeeps &= rel;
@@ -321,6 +331,9 @@ final class TeleportQueue {
     void endTick() {
         answerKeeps = PlayerContext.RELATIVE_POSITION;
         answersInTick = 0;
+        if (motions != null) {
+            motions.endTick();
+        }
     }
 
     /**
@@ -415,10 +428,11 @@ final class TeleportQueue {
     }
 
     /**
-     * A modern server's teleport, written after transaction {@code seq}. Its rotation is not judged yet: what the
-     * client answers with depends on its release.
+     * A modern server's teleport, written after transaction {@code seq}; {@code flags} as in
+     * {@link ConnectionEvents#serverTeleport}. Its rotation is not judged yet: what the client answers with depends on
+     * its release. Returns where to {@link TeleportMotions#put} what it does to the client's motion.
      */
-    void addWithId(long seq, int id, long motions) {
+    int addWithId(long seq, int id, double x, double y, double z, int flags, long velocities) {
         if (count == CAPACITY) {
             removeFirst();
         }
@@ -426,16 +440,19 @@ final class TeleportQueue {
             firstId = id;
         }
         ids[count] = id;
-        relative[count] = 0;
-        motionsFirst[count] = motions;
-        motionsLast[count] = motions;
+        xs[count] = x;
+        ys[count] = y;
+        zs[count] = z;
+        relative[count] = flags & PlayerContext.RELATIVE_POSITION;
+        motionsFirst[count] = velocities;
+        motionsLast[count] = velocities;
         repeats[count] = 0;
         rotations[count] = -1;
         rotationFlags[count] = 0;
         seqs[count] = seq;
         lastSeqs[count] = seq;
-        count++;
         addedEntries++;
+        return count++;
     }
 
     /** A respawn ({@code S07}) was written: the next S08 is the first the client answers with its new player entity. */
@@ -457,6 +474,16 @@ final class TeleportQueue {
         respawnAnswered = false;
     }
 
+    /** What a modern server's teleports do to the client's motion; null from a 1.8.8 server. */
+    TeleportMotions motions() {
+        return motions;
+    }
+
+    /** The server is a modern one. */
+    void withMotions() {
+        motions = new TeleportMotions(CAPACITY);
+    }
+
     private void removeFirst() {
         answerDeferred = false;
         headAnswered = false;
@@ -468,6 +495,9 @@ final class TeleportQueue {
         System.arraycopy(ys, 1, ys, 0, count - 1);
         System.arraycopy(zs, 1, zs, 0, count - 1);
         System.arraycopy(ids, 1, ids, 0, count - 1);
+        if (motions != null) {
+            motions.removeFirst(count);
+        }
         System.arraycopy(repeats, 1, repeats, 0, count - 1);
         System.arraycopy(relative, 1, relative, 0, count - 1);
         System.arraycopy(motionsFirst, 1, motionsFirst, 0, count - 1);

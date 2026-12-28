@@ -126,6 +126,8 @@ final class TickQueue {
     final int[] haste = new int[MAX_QUEUED];
     /** {@link ClientTick#own}; null for a client that has none. */
     OwnTraits[] own;
+    /** {@link ClientTick#resetMotionX}, Y and Z of each queued tick; null as {@link #own}. */
+    double[] resetMotion;
     /** {@link ClientTick#ghosts} of each queued tick. */
     final int[] ghosts = new int[MAX_QUEUED];
     /** Ticks written so far (the index the next one gets). */
@@ -148,6 +150,7 @@ final class TickQueue {
             traits[i] = new OwnTraits();
         }
         own = traits;
+        resetMotion = new double[3 * MAX_QUEUED];
     }
 
     /** Under the lock: no room but the place of the tick being judged, which is still read. */

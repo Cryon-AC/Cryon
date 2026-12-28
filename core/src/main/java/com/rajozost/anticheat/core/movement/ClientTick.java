@@ -38,6 +38,10 @@ public final class ClientTick {
     public double resetX;
     public double resetY;
     public double resetZ;
+    /** With {@link #reset}: what it set the motion of the other axes to; 0 but from a 1.21.2+ server. */
+    public double resetMotionX;
+    public double resetMotionY;
+    public double resetMotionZ;
     /**
      * With {@link #reset}: the position the client last reported in a tick before the teleport. Its answer
      * ({@code C06} from {@code handlePlayerPosLook}) leaves {@code EntityPlayerSP.lastReportedPos} alone, so a

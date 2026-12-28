@@ -118,6 +118,11 @@ final class TickReader {
         t.resetX = ring.resetX[i];
         t.resetY = ring.resetY[i];
         t.resetZ = ring.resetZ[i];
+        if (ring.resetMotion != null) {
+            t.resetMotionX = ring.resetMotion[3 * i];
+            t.resetMotionY = ring.resetMotion[3 * i + 1];
+            t.resetMotionZ = ring.resetMotion[3 * i + 2];
+        }
         t.back = (flags & TickQueue.PUT_BACK) != 0
                 && ((flags & TickQueue.PUT_BACK_CLICKED) == 0 || heldBy(world, i, flags));
         t.backLikely = (flags & TickQueue.PUT_BACK_LIKELY) != 0;

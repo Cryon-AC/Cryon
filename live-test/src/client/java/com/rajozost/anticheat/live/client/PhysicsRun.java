@@ -43,7 +43,7 @@ final class PhysicsRun {
         client.enter(scene, r);
         Scene.Keys keys = scene.new Keys(r);
         PlayerPhysics p = new PlayerPhysics();
-        p.protocol = client.protocol();
+        p.protocol = client.protocol;
         p.own = traits();
         copy(p);
         String last = "";

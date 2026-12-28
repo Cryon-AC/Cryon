@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -40,6 +41,17 @@ final class JudgeRun {
     private record Push(double x, double y, double z) {
     }
 
+    private record Teleport(int id, double[] to, double[] motion, float yaw, float pitch, int relative) {
+    }
+
+    private record Turn(float yaw, float pitch) {
+    }
+
+    /** The bits of a teleport's flags: the position, the look, and from 1.21.2 on the motion, kept and turned. */
+    private static final int POSITION = 0x07;
+    private static final int LOOK = 0x18;
+    private static final int MOTION = 0x1E0;
+
     private final RealClient client;
     private final Scene scene;
     private final Cheat cheat;
@@ -57,6 +69,9 @@ final class JudgeRun {
     private PlayerContext player;
     private Wire wire;
     private String now = "";
+    private int teleports;
+    /** Teleports and turns the client handled. */
+    private long answered;
 
     JudgeRun(RealClient client, Scene scene, Cheat cheat) {
         this.client = client;
@@ -72,12 +87,13 @@ final class JudgeRun {
         int delay = seed % 5;
         CheckConfig config = CheckConfig.defaults();
         PredictionChecks checks = new PredictionChecks(() -> config, this::flagged);
-        player = new PlayerContext(new UUID(client.protocol(), seed), "client");
+        player = new PlayerContext(new UUID(client.protocol, seed), "client");
         player.addListeners(checks);
-        wire = new Wire(player, client.protocol());
+        wire = new Wire(player, client.protocol);
         wire.alwaysGround = alwaysGround;
         down.clear();
         up.clear();
+        answered = 0L;
         join();
         JudgedWorld world = new JudgedWorld(client.blocks, scene.boots);
         client.packets = packet -> up.add(new Sent(at, packet));
@@ -85,6 +101,9 @@ final class JudgeRun {
         for (int t = 0; t < length; t++) {
             long begin = (t + 1) * TICK;
             serve(server, t, begin, begin + delay * TICK / 2);
+            if (seed % 2 == 1) {
+                move(server, begin, begin + delay * TICK / 2);
+            }
             at = begin + ANSWER + delay * TICK / 2;
             receive(begin + ANSWER);
             Scene.Input in = keys.next(client.number("getX"), client.number("getZ"));
@@ -103,6 +122,11 @@ final class JudgeRun {
             ticks++;
         }
         judged += checks.judged();
+        deliver(Long.MAX_VALUE);
+        if (player.packetAnswers() != answered || player.unansweredTeleports() != 0L) {
+            throw new IllegalStateException("seed " + seed + ": " + player.packetAnswers() + " of " + answered
+                    + " teleports and turns answered, " + player.unansweredTeleports() + " not");
+        }
     }
 
     /** When what the client writes now arrives. */
@@ -110,7 +134,7 @@ final class JudgeRun {
 
     /** Who it is, and what it wears. */
     private void join() throws ReflectiveOperationException {
-        int protocol = client.protocol();
+        int protocol = client.protocol;
         player.serverVersion(0L, protocol);
         player.clientVersion(0L, protocol);
         player.serverJoinGame(0L, SELF);
@@ -163,6 +187,32 @@ final class JudgeRun {
         }
     }
 
+    /** A server that now and then teleports the client, and turns it. */
+    private void move(Random r, long begin, long arrives) {
+        if (r.nextInt(30) == 0) {
+            boolean stays = r.nextInt(3) == 0;
+            boolean keepsLook = r.nextBoolean();
+            int relative = (stays ? POSITION : 0) | (keepsLook ? LOOK : 0);
+            double[] to = stays ? new double[] {0.0D, r.nextInt(3) * 0.5D, 0.0D}
+                    : new double[] {scene.startX, scene.startY + r.nextInt(2), scene.startZ};
+            double[] motion = new double[3];
+            if (client.protocol >= Protocols.V1_21_2 && r.nextBoolean()) {
+                relative |= MOTION;
+            } else if (client.protocol >= Protocols.V1_21_2 && r.nextBoolean()) {
+                motion = new double[] {r.nextDouble() - 0.5D, r.nextDouble() - 0.5D, r.nextDouble() - 0.5D};
+            }
+            Teleport teleport = new Teleport(++teleports, to, motion, keepsLook ? 0.0F : r.nextFloat() * 360.0F,
+                    keepsLook ? 0.0F : r.nextFloat() * 90.0F, relative);
+            player.serverTeleport(begin, teleport.id, to[0], to[1], to[2], motion[0], motion[1], motion[2],
+                    teleport.yaw, teleport.pitch, relative);
+            down.add(new Sent(arrives, teleport));
+        } else if (client.protocol >= Protocols.V1_21_2 && r.nextInt(40) == 0) {
+            Turn turn = new Turn(r.nextFloat() * 360.0F, r.nextFloat() * 90.0F);
+            player.serverRotation(begin, turn.yaw, turn.pitch, 0);
+            down.add(new Sent(arrives, turn));
+        }
+    }
+
     private void ping(long begin, long arrives, int number) {
         short id = (short) -(4 + number % 30000);
         player.serverTransaction(begin, 0, id, false);
@@ -177,6 +227,12 @@ final class JudgeRun {
                 if (!takesNoPush) {
                     client.push(push.x, push.y, push.z);
                 }
+            } else if (what instanceof Teleport to) {
+                client.teleport(to.id, to.to, to.motion, to.yaw, to.pitch, to.relative);
+                answered++;
+            } else if (what instanceof Turn to) {
+                client.rotate(to.yaw, to.pitch);
+                answered++;
             } else {
                 up.add(new Sent(at, what));
             }

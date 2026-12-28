@@ -40,10 +40,17 @@ final class RealClient {
         "world/entity/LivingEntity.playBlockFallSound", "world/level/block/HoneyBlock.fallOn",
         // 26.x first asks the chunks if there is any water or lava near.
         "world/level/block/PowderSnowBlock.canEntityWalkOnPowderSnow",
-        "world/entity/EntityFluidInteraction.hasFluidAndLoaded", "world/level/blockscan/BlockScanUtils.sectionBasedScan"};
+        "world/entity/EntityFluidInteraction.hasFluidAndLoaded", "world/level/blockscan/BlockScanUtils.sectionBasedScan",
+        "client/multiplayer/prediction/BlockStatePredictionHandler", "network/Connection.send",
+        "network/protocol/PacketUtils.ensureRunningOnSameThread"};
+    /** How it handles the server's packets that move it. */
+    private static final String[] REAL = {"client/multiplayer/ClientPacketListener.handleMovePlayer",
+        "client/multiplayer/ClientPacketListener.setValuesFromPositionPacket",
+        "client/multiplayer/ClientPacketListener.handleRotatePlayer"};
 
     final Reach reach;
     final SharedBlocks blocks;
+    final int protocol;
     Consumer<Object> packets = packet -> { };
 
     private final Object game;
@@ -65,12 +72,8 @@ final class RealClient {
     RealClient(ClientRelease release, Path dir) throws IOException, ReflectiveOperationException {
         List<Path> jars = ClientRelease.jars(dir);
         Path names = release.names(dir);
-        Set<String> hollow = new HashSet<>();
-        for (String name : HOLLOW) {
-            hollow.add("net/minecraft/" + name);
-        }
-        ClientLoader loader = new ClientLoader(jars, names == null ? null : new MojangNames(names, jars.get(0)), hollow,
-                Set.of(SharedBlocks.LOADED_WITH_THE_CLIENT));
+        ClientLoader loader = new ClientLoader(jars, names == null ? null : new MojangNames(names, jars.get(0)),
+                paths(HOLLOW), paths(REAL), Set.of(SharedBlocks.LOADED_WITH_THE_CLIENT));
         Thread.currentThread().setContextClassLoader(loader);
         reach = new Reach(loader);
         reach.callStatic(reach.type("SharedConstants"), "tryDetectVersion");
@@ -80,7 +83,8 @@ final class RealClient {
         tags.bind("FLUID", "fluid");
         tags.bind("ENTITY_TYPE", "entity_type");
         tags.bind("ITEM", "item");
-        blocks = new SharedBlocks(reach, loader, protocol());
+        protocol = (Integer) reach.callStatic(reach.type("SharedConstants"), "getProtocolVersion");
+        blocks = new SharedBlocks(reach, loader, protocol);
         game = hollow("client.Minecraft");
         level = hollow("client.multiplayer.ClientLevel");
         connection = hollow("client.multiplayer.ClientPacketListener");
@@ -93,12 +97,16 @@ final class RealClient {
         Answers.from(this::answer);
     }
 
-    private Object hollow(String type) throws ReflectiveOperationException {
-        return reach.hollow(reach.type(type));
+    private static Set<String> paths(String[] names) {
+        Set<String> paths = new HashSet<>();
+        for (String name : names) {
+            paths.add("net/minecraft/" + name);
+        }
+        return paths;
     }
 
-    int protocol() throws ReflectiveOperationException {
-        return (Integer) reach.callStatic(reach.type("SharedConstants"), "getProtocolVersion");
+    private Object hollow(String type) throws ReflectiveOperationException {
+        return reach.hollow(reach.type(type));
     }
 
     /** The game around the player, as far as anything asks. */
@@ -112,6 +120,9 @@ final class RealClient {
         Reach.set(game, "options", options);
         Reach.set(game, "gui", hollow("client.gui.Gui"));
         Reach.set(game, "gameMode", hollow("client.multiplayer.MultiPlayerGameMode"));
+        Reach.set(game, "level", level);
+        Reach.set(connection, "minecraft", game);
+        Reach.set(connection, "connection", hollow("network.Connection"));
         Reach.set(level, "random", random);
         if (Reach.field(level.getClass(), "isClientSide") != null) {
             Reach.flag(level, "isClientSide", true);
@@ -122,6 +133,8 @@ final class RealClient {
         answers.put("ClientPacketListener.getLocalGameProfile", Class.forName("com.mojang.authlib.GameProfile", true,
                 loader).getConstructor(UUID.class, String.class).newInstance(new UUID(1L, 2L), "oracle"));
         answers.put("ClientPacketListener.hasClientLoaded", true);
+        answers.put("ClientLevel.getBlockStatePredictionHandler",
+                hollow("client.multiplayer.prediction.BlockStatePredictionHandler"));
         answers.put("ClientLevel.toString", "level");
         answers.put("EntityFluidInteraction.hasFluidAndLoaded", true);
         answers.put("ClientLevel.hasChunk", true);
@@ -159,6 +172,7 @@ final class RealClient {
                 return level;
             case "ClientCommonPacketListenerImpl.send":
             case "ClientPacketListener.send":
+            case "Connection.send":
                 packets.accept(arguments[1]);
                 return null;
             case "KeyMapping.isDown":
@@ -218,6 +232,7 @@ final class RealClient {
         if (Reach.field(player.getClass(), "clientLoaded") != null) {
             Reach.flag(player, "clientLoaded", true);
         }
+        Reach.set(game, "player", player);
         call("setId", 1);
         call("setPos", x, y, z);
         call("setOldPosAndRot");
@@ -273,6 +288,35 @@ final class RealClient {
     /** {@code ClientPacketListener.handleSetEntityMotion}. */
     void push(double x, double y, double z) throws ReflectiveOperationException {
         call("setDeltaMovement", x, y, z);
+    }
+
+    /** The server's {@code ClientboundPlayerPositionPacket}, its relative axes as the protocol's bits. */
+    void teleport(int id, double[] to, double[] motion, float yaw, float pitch, int relative)
+            throws ReflectiveOperationException {
+        Class<?> type = reach.type("network.protocol.game.ClientboundPlayerPositionPacket");
+        Object axes = reach.callStatic(reach.anyType("world.entity.Relative", "world.entity.RelativeMovement"), "unpack",
+                relative);
+        Object packet;
+        if (type.isRecord()) {
+            Object change = Reach.record(reach.type("world.entity.PositionMoveRotation"), "position", vector(to),
+                    "deltaMovement", vector(motion), "yRot", yaw, "xRot", pitch);
+            packet = Reach.record(type, "id", id, "change", change, "relatives", axes);
+        } else {
+            packet = type.getConstructor(double.class, double.class, double.class, float.class, float.class, Set.class,
+                    int.class).newInstance(to[0], to[1], to[2], yaw, pitch, axes, id);
+        }
+        reach.call(connection, "handleMovePlayer", packet);
+    }
+
+    /** The server's {@code ClientboundPlayerRotationPacket}, 1.21.2+. */
+    void rotate(float yaw, float pitch) throws ReflectiveOperationException {
+        reach.call(connection, "handleRotatePlayer", Reach.record(
+                reach.type("network.protocol.game.ClientboundPlayerRotationPacket"), "yRot", yaw, "xRot", pitch));
+    }
+
+    private Object vector(double[] numbers) throws ReflectiveOperationException {
+        return reach.type("world.phys.Vec3").getConstructor(double.class, double.class, double.class)
+                .newInstance(numbers[0], numbers[1], numbers[2]);
     }
 
     /** One tick of the client's level: {@code ClientLevel.tickNonPassenger}. */

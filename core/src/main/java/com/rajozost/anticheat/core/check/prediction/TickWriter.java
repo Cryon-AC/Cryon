@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.TeleportMotions;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.ModernSelf;
@@ -151,6 +152,9 @@ final class TickWriter {
         }
         if (teleported) {
             flags |= TickQueue.RESET | player.teleportAnswerDoubt() << TickQueue.RESET_DOUBT;
+            if (modern != null && player.teleportMotions().unsure()) {
+                flags |= TickQueue.FORGET;
+            }
         }
         if (player.maybeTeleportAnswer()) {
             flags |= TickQueue.MAYBE_ANSWER;
@@ -252,6 +256,12 @@ final class TickWriter {
                 ring.resetSlackY[i] = omitted ? self.baseY() : reportedY;
                 ring.resetSlackZ[i] = omitted ? self.baseZ() : reportedZ;
                 ring.keeps[i] = player.teleportAnswerKeeps();
+                if (ring.resetMotion != null) {
+                    TeleportMotions set = player.teleportMotions();
+                    ring.resetMotion[3 * i] = set.x();
+                    ring.resetMotion[3 * i + 1] = set.y();
+                    ring.resetMotion[3 * i + 2] = set.z();
+                }
                 ring.handled[i] = player.teleportAnswerMotions() - unseen;
                 ring.clearedX[i] = player.teleportClearedX() - unseen;
                 ring.clearedY[i] = player.teleportClearedY() - unseen;

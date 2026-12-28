@@ -19,6 +19,7 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
+import com.rajozost.anticheat.core.version.EarlyAnswer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.UseRotations;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
@@ -218,6 +219,9 @@ public final class Session {
         int pending = engine.protocol() == Protocols.V1_8 ? context.pendingTeleports() : 0;
         return useRotations.offer(protocol, context.self(), pending, nanos, x, y, z, yaw, pitch, onGround, sink());
     }
+
+    /** Modern servers: a flying packet that may answer the teleport the client confirms next. Network thread only. */
+    final EarlyAnswer early = new EarlyAnswer();
 
     /** Modern servers: the client confirmed a teleport, so its next flying packet is the answer. */
     private boolean confirmed;

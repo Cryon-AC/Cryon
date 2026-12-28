@@ -284,13 +284,13 @@ final class TeleportStart {
     private static void place(PlayerPhysics s, ClientTick t) {
         s.place(t.resetX, t.resetY, t.resetZ);
         if ((t.resetKeeps & 1) == 0) {
-            s.motionX = 0.0D;
+            s.motionX = t.resetMotionX;
         }
         if ((t.resetKeeps & 2) == 0) {
-            s.motionY = 0.0D;
+            s.motionY = t.resetMotionY;
         }
         if ((t.resetKeeps & 4) == 0) {
-            s.motionZ = 0.0D;
+            s.motionZ = t.resetMotionZ;
         }
         if (t.setbackGround == ClientTick.SETBACK_AIR) {
             s.onGround = false;

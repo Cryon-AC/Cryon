@@ -803,6 +803,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         this.serverProtocol = protocol;
         modernSelf = protocol == Protocols.V1_8 ? null : new ModernSelf();
         turns = protocol == Protocols.V1_8 ? null : new ServerTurns();
+        if (protocol != Protocols.V1_8) {
+            teleports.withMotions();
+        }
     }
 
     /** Reach, scale and pose the server gives this client; null on a 1.8.8 server. */
@@ -1106,11 +1109,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
                                float yaw, float pitch, int relativeFlags) {
         serverMotionSeq = latency.sentSequence();
         recordServerRotation();
-        if ((relativeFlags & RELATIVE_POSITION) != 0) {
-            self.reset();
-        }
-        // Also a relative one: its id, not its position, tells the answer.
-        teleports.addWithId(latency.sentSequence(), id, serverMotions);
+        int entry = teleports.addWithId(latency.sentSequence(), id, x, y, z, relativeFlags, serverMotions);
+        teleports.motions().put(entry, serverProtocol >= Protocols.V1_21_2, relativeFlags, yaw, pitch, vx, vy, vz);
     }
 
     @Override
@@ -1908,6 +1908,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
      */
     public int teleportAnswerKeeps() {
         return teleports.answerKeeps();
+    }
+
+    /** What a modern server's teleports did to the motion ({@link #teleportAnswerKeeps}); null on a 1.8.8 server. */
+    public TeleportMotions teleportMotions() {
+        return teleports.motions();
     }
 
     /** During {@link TickListener} callbacks: the tick's packet may have been the last teleport's answer instead. */

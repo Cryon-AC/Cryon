@@ -90,6 +90,11 @@ final class ModernInboundBridge implements PacketListener {
         } else {
             session.flushUse();
         }
+        if (session.early.held() && type != PacketType.Play.Client.TELEPORT_CONFIRM) {
+            session.ticked();
+            session.early.release(sink);
+            session.tickMoved(true);
+        }
         if (type == PacketType.Play.Client.PLAYER_FLYING
                 || type == PacketType.Play.Client.PLAYER_POSITION
                 || type == PacketType.Play.Client.PLAYER_ROTATION
@@ -104,6 +109,12 @@ final class ModernInboundBridge implements PacketListener {
                 return; // CrasherD: not a number or outside the world: kept out of the checks' models
             }
             boolean answer = session.takeConfirmed();
+            if (!answer && session.engine().protocol() >= Protocols.V1_21_2
+                    && session.early.offer(session.protocol(), session.context().pendingTeleports(), now, hasPos,
+                            loc.getX(), loc.getY(), loc.getZ(), hasLook, loc.getYaw(), loc.getPitch(),
+                            flying.isOnGround())) {
+                return;
+            }
             if (hasPos && hasLook && !answer
                     && (session.protocol() < Protocols.V1_21 || session.engine().protocol() < Protocols.V1_21)
                     && session.offerUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch(),
@@ -208,7 +219,10 @@ final class ModernInboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.TELEPORT_CONFIRM) {
             WrapperPlayClientTeleportConfirm confirm = new WrapperPlayClientTeleportConfirm(event);
             session.teleportConfirmed();
-            if (Protocols.confirmsWithPosition(session.engine().protocol())) {
+            if (session.early.held()) {
+                session.takeConfirmed();
+                session.early.confirmed(confirm.getTeleportId(), sink);
+            } else if (Protocols.confirmsWithPosition(session.engine().protocol())) {
                 answered(session, confirm, event, now);
             } else {
                 sink.clientTeleportConfirm(now, confirm.getTeleportId());
