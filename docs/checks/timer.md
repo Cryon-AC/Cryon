@@ -600,9 +600,7 @@ ticks (M5); what was waited for is judged then. Three more rules from later the 
   eleventh is the next frame's, which on a fast computer comes before the next answer. It ended the wait too early.
 - **1.7** answers in every tick, so only a turn shows a frame. Its clock stands still until the view turns, and then shows
   all the time at once, as a 1.8 client's does. Where more than ten ticks came without a turn, they were several
-  frames, and any of them may have lost time: what they are behind is not judged. A slow timer on 1.7 is therefore not
-  seen while its player does not move the mouse, and later if they seldom do (3 % slower: after 13 s with a turn every
-  0.05 s, 17 s with one every 0.17 s, in half of the sessions of a minute with one every 0.3 s).
+  frames, and any of them may have lost time: what they are behind is not judged. Requires more testing on 1.7.
 
 Simulated (`TimerSimulation`, 1,440 sessions of 150 s per version at 5-100 ms: up to 20 chunks of 10 ms once a second,
 ticks of 0-40 ms, freezes; "long ticks": 1,728 sessions, of which 864 with stretches of up to 3 s with ticks of 60-120 ms),
@@ -671,7 +669,6 @@ joining at rate 10; 1.1x gives TimerA, 0.8x TimerB.
 - Freezes together with extreme uplink jitter: a client freezing for 1.0-1.4 s every 20 s behind uniform uplink jitter
   of 300-400 ms (150 ms ping) fails TimerB 3
   times in 15 x 10 min at 400 ms. No real trace shows it.
-- TimerB does not see a slow timer on 1.7 while its player does not move the mouse, and TimerA still fails some 1.7 clients
-  whose ticks take 40-60 ms.
+- TimerA still fails some 1.7 clients whose ticks take 40-60 ms.
 - Movement gained by the extra ticks is not undone by the drop alone: the next accepted packet carries the whole
   position, so the server applies it. A confirmed TimerA sets back (`mitigation.setback`).
