@@ -3,7 +3,7 @@ package com.rajozost.anticheat.live;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.rajozost.anticheat.live.script.Miner;
+import com.rajozost.anticheat.live.script.WallMiner;
 import com.rajozost.anticheat.live.script.MiningBot;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -44,7 +44,7 @@ class LiveAutoMineTest {
         Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
         Path java = Paths.get(System.getProperty("live.java",
                 Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        Miner miner = new Miner();
+        WallMiner miner = new WallMiner();
         MiningBot miningBot = new MiningBot();
         Bot hand = new Bot("Hand", 1L, miner);
         Bot nuker = new Bot("Nuker", 2L, miningBot);

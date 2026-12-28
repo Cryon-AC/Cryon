@@ -6,7 +6,7 @@ import com.rajozost.anticheat.live.Bot;
  * A player who mines the stone wall in front of them (towards positive z) by hand: the button stays down, and the mouse
  * goes to somewhere on the next block they see.
  */
-public final class Miner implements Bot.Script {
+public final class WallMiner implements Bot.Script {
 
     /** Blocks to each side and up that the player bothers with. */
     private static final int SIDE = 2;
