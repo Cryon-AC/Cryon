@@ -269,6 +269,10 @@ final class SocketSampler implements Runnable {
     }
 
     private void close() {
+        // The server may hold on to a plugin that was reloaded: its last players must not stay with it.
+        asked.clear();
+        answered.clear();
+        rows.clear();
         try {
             table.close();
         } catch (IOException e) {
