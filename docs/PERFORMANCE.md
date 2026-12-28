@@ -42,7 +42,8 @@ a primitive hash map, so the test world does not allocate on lookups.
 A full server, offline: 200 simulated players, each a corpus trace (in its own shuffled order, the next trace joins on
 the slot when one ends) replayed side by side one server tick (50 ms) at a time through every check
 `CheckSet` registers for a 1.8 client in the plugin, plus the main-thread drains `WallService` runs once per server tick
-(motion checks, PhaseA, PredictionA, WallA, InteractA) against the trace's blocks. On top of its own trace every player
+(motion checks, PhaseA, PredictionA, WallA, InteractA) against the trace's blocks, read as the plugin reads a 1.8 client's
+(`PlayerBlocks`). On top of its own trace every player
 sees N other simulated players walking around it (spawn, then one relative move per server tick each), so the per-entity
 tracking (`TrackedPlayer`) costs what it costs on a crowded server. Runs as its own CI step after the jar is uploaded
 (report in the log and the step summary) and opt-in locally:

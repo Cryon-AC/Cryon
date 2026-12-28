@@ -26,15 +26,32 @@ final class TraceBlockView implements BlockView {
     }
 
     private final TraceWorld blocks;
+    /** The client's own blocks as the plugin follows them, or null: the trace's. */
+    private final ReplayBlocks own;
     private final TraceWorld.LongIntMap written = new TraceWorld.LongIntMap();
     /** Cells inside a box the platform read ({@code traceScan}): ms since the origin at which they were first read. */
     private final TraceWorld.LongIntMap scanned = new TraceWorld.LongIntMap();
     private boolean scans;
     private long origin = Long.MIN_VALUE;
     private long now;
+    private long readNanos;
 
     TraceBlockView(TraceWorld blocks) {
+        this(blocks, null);
+    }
+
+    TraceBlockView(TraceWorld blocks, ReplayBlocks own) {
         this.blocks = blocks;
+        this.own = own;
+    }
+
+    @Override
+    public void readAt(long nanos) {
+        readNanos = nanos;
+    }
+
+    private int state(int x, int y, int z, long ackedSequence) {
+        return own != null ? own.exact(x, y, z, ackedSequence, readNanos) : blocks.state(x, y, z);
     }
 
     /** As {@link TraceWorld#release}, with the world behind it. */
@@ -42,6 +59,9 @@ final class TraceBlockView implements BlockView {
         written.release();
         scanned.release();
         blocks.release();
+        if (own != null) {
+            own.release();
+        }
     }
 
     void written(long nanos, int x, int y, int z) {
@@ -53,6 +73,7 @@ final class TraceBlockView implements BlockView {
 
     void at(long nanos) {
         now = nanos;
+        readNanos = nanos;
     }
 
     /** {@code traceScan}: every cell of the box was read from now on; one with no block written is air. */
@@ -125,7 +146,7 @@ final class TraceBlockView implements BlockView {
 
     @Override
     public boolean solid(int x, int y, int z, long ackedSequence) {
-        int state = blocks.state(x, y, z);
+        int state = state(x, y, z, ackedSequence);
         if (state <= 0 || !FULL[(state >> 4) & 0xFFF]) {
             return false;
         }
@@ -135,7 +156,7 @@ final class TraceBlockView implements BlockView {
     /** The block the client certainly had, as {@code BukkitBlockView} reads it for the lower poses' room. */
     @Override
     public int type(int x, int y, int z, long ackedSequence) {
-        int state = y < 0 || y > 255 ? 0 : certainState(x, y, z);
+        int state = y < 0 || y > 255 ? 0 : own != null ? state(x, y, z, ackedSequence) : certainState(x, y, z);
         return state < 0 ? -1 : state >> 4 & 0xFFF;
     }
 
@@ -147,18 +168,19 @@ final class TraceBlockView implements BlockView {
     /** WallD's shapes as the plugin's {@code BukkitBlockView} reads them, under the same recording rule. */
     @Override
     public int rayShape(int x, int y, int z, long ackedSequence) {
-        int state = blocks.state(x, y, z);
+        int state = state(x, y, z, ackedSequence);
         if (state <= 0) {
             return RayShapes.NONE;
         }
         int shape;
         if (RayShapes.door(state >>> 4)) {
             int oy = (state & 8) != 0 ? y - 1 : y + 1;
-            int other = blocks.state(x, oy, z);
+            int other = state(x, oy, z, ackedSequence);
             shape = other > 0 && settled(x, oy, z) ? RayShapes.door(state, other) : RayShapes.NONE;
         } else if (RayShapes.connects(state >>> 4)) {
-            shape = RayShapes.connected(state, neighbour(x, y, z - 1), neighbour(x, y, z + 1), neighbour(x - 1, y, z),
-                    neighbour(x + 1, y, z));
+            shape = RayShapes.connected(state, neighbour(x, y, z - 1, ackedSequence),
+                    neighbour(x, y, z + 1, ackedSequence), neighbour(x - 1, y, z, ackedSequence),
+                    neighbour(x + 1, y, z, ackedSequence));
         } else {
             shape = RayShapes.shape(state);
         }
@@ -166,13 +188,17 @@ final class TraceBlockView implements BlockView {
     }
 
     /** A recorded, settled neighbour's state; -1 otherwise (a cell the trace did not record may hold anything). */
-    private int neighbour(int x, int y, int z) {
-        int state = blocks.state(x, y, z);
+    private int neighbour(int x, int y, int z, long ackedSequence) {
+        int state = state(x, y, z, ackedSequence);
         return state >= 0 && settled(x, y, z) ? state : -1;
     }
 
     /** True if the cell was recorded and not written for {@link BlockSync#WINDOW_NANOS}. */
     boolean settled(int x, int y, int z) {
+        if (own != null) {
+            // Its own blocks are the ones it is certain to have.
+            return true;
+        }
         int ms = written.get(key(x, y, z), Integer.MIN_VALUE);
         return ms != Integer.MIN_VALUE && (now - origin) / 1_000_000L - ms >= BlockSync.WINDOW_NANOS / 1_000_000L;
     }

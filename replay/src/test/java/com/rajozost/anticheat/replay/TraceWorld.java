@@ -158,6 +158,11 @@ final class TraceWorld implements PredictionWorld {
         return !chunksReported || column(x, z) != BlockSync.COLUMN_EMPTY;
     }
 
+    /** The platform followed the client's chunks from too late on to know whether it has this one. */
+    boolean columnUntold(int x, int z) {
+        return newWorld == Long.MAX_VALUE && !loads.containsKey((long) (x >> 4) << 32 | ((z >> 4) & 0xFFFFFFFFL));
+    }
+
     /** The client certainly has the column at the tick set by {@link #at}. */
     boolean columnCertain(int x, int z) {
         return !chunksReported || column(x, z) == BlockSync.COLUMN_LOADED;
@@ -289,6 +294,17 @@ final class TraceWorld implements PredictionWorld {
 
     boolean recorded() {
         return recorded;
+    }
+
+    /** What the trace has told of the block, whatever the client had of it: -1 if nothing. */
+    int told(int x, int y, int z) {
+        int s = cells.get(key(x, y, z), UNKNOWN);
+        return s >= 0 ? s : s == COVERED_AIR ? 0 : UNKNOWN;
+    }
+
+    /** The trace names the chunk columns the client has ({@link #chunk}). */
+    boolean chunksRecorded() {
+        return chunksReported && !columnsInferred;
     }
 
     /** A position the client sent: the server scanned around it (traces with blocks), or the floor under it. */

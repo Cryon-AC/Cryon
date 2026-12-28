@@ -9,6 +9,7 @@ and the red team three times a week ([AGENTS.md](../AGENTS.md), "Daily checks").
 | Unit tests | `./gradlew :core:test --tests '*TimerChecks*'` | One check's rules | |
 | `CorpusTest` | `:replay:test --tests '*CorpusTest*'` | Every real trace replayed, also under the ClaudeConfig preset | [TRACING.md](TRACING.md) |
 | `SimulatorTest` | `:replay:test --tests '*SimulatorTest*'` | Corpus, archive and synthetic patterns: no new false flag, no lost detection. Update: `-Dsimulator.update=true` | [SIMULATOR.md](SIMULATOR.md) |
+| `ReplayBlocksTest` | `:replay:test --tests '*ReplayBlocksTest*'` | PredictionA and Phase on every trace with blocks, read through the plugin's own block model (`client-blocks`) | [design](design/player-blocks.md) |
 | `HumanModelTest` | `:replay:test --tests '*HumanModelTest*'` | Legit hands and clicks fitted per trace; refit with `HumanFitTool` | [HUMAN-MODEL.md](HUMAN-MODEL.md) |
 | Packet fuzzer | `:replay:fuzz` (24 seeds in `:replay:test`) | Vanilla streams flag nothing, chaos throws nothing, bounded memory. One seed: `-Dfuzz.seed=<n>`, trace in `replay/build/fuzz/` | [FUZZ.md](FUZZ.md) |
 | Grim benchmark | `:replay:grimBenchmark` | We catch at least what Grim catches. Update: `-Dgrim.update=true` | [GRIM-BENCHMARK.md](GRIM-BENCHMARK.md) |

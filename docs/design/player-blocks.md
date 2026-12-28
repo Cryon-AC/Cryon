@@ -28,6 +28,10 @@ else.
   only remembers that there are many: the copy waits for the next tick.
 - A missing column is vanilla's one empty chunk, shared by all of them: what the client sets in one shows in every
   other. In the one tick that may have the column or not, the engine plays both.
+- For a session that began after its client's chunks were sent (a reload), a column nothing was told of counts as there.
+  Its first load shows it was not: not known until that is answered.
+- A block click is played with the item its packet names. The server answers a click for two blocks only, so a guess at
+  any item would leave the ones around them unknown.
 - A reader may keep a block for the other ticks with the same answer only if `timed()` says it is the same in them.
 - `state` is what the movement engine reads (data only where it shapes the collision); `exact` is the one block with its
   data, for the ray traces, or not known.
@@ -51,4 +55,5 @@ place and open blocks by other rules and still read `BlockSync`.
 Experimental, on by default for 1.8 clients: PredictionA, Phase, Wall and Interact read it. `client-blocks: false` in
 `config.yml` and a restart turn it off. `-Dcryon.blocks.shadow=true` also compares it with `BlockSync` and logs every
 block the two disagree on. Tested against the vanilla client (`docs/PHYSICS-ORACLE.md`, "Blocks changing on the client's
-time").
+time"), and on real traces: `ReplayBlocks` feeds it a trace's blocks (`BlockScript` finds the tick each changed in), in
+`ReplayBlocksTest` and the load test.
