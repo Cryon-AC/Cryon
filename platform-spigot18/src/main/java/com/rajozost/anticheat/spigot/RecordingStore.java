@@ -52,6 +52,7 @@ final class RecordingStore {
     private final SimpleDateFormat stamp = new SimpleDateFormat("yyyyMMdd-HHmmss-SSS");
     /** Finished files, oldest first. */
     private final ArrayDeque<Finished> finished = new ArrayDeque<>();
+    private boolean scanned;
     private boolean warned;
 
     private static final class Finished {
@@ -73,13 +74,15 @@ final class RecordingStore {
         this.worker = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
                 Background.daemon("Cryon-recordings"), (task, e) -> { });
         worker.allowCoreThreadTimeOut(true);
-        worker.execute(this::scan);
     }
 
     void limits(long maxBytes, long maxAgeMillis) {
         this.maxBytes = maxBytes;
         this.maxAgeMillis = maxAgeMillis;
-        worker.execute(this::trim);
+        // Off and never used: not even the thread is started.
+        if (dir.isDirectory()) {
+            worker.execute(this::trim);
+        }
     }
 
     File dir() {
@@ -110,10 +113,11 @@ final class RecordingStore {
 
     /** Writes what is waiting, for at most {@code seconds}. */
     void close(int seconds) {
-        worker.execute(gzip::end);
         worker.shutdown();
         try {
-            worker.awaitTermination(seconds, TimeUnit.SECONDS);
+            if (worker.awaitTermination(seconds, TimeUnit.SECONDS)) {
+                gzip.end();
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -123,6 +127,7 @@ final class RecordingStore {
 
     /** The files of earlier runs; one a crash left open ends where it was cut. */
     private void scan() {
+        scanned = true;
         File[] files = dir.listFiles((d, n) -> n.endsWith(SUFFIX) || n.endsWith(SUFFIX + OPEN));
         if (files == null) {
             return;
@@ -142,8 +147,14 @@ final class RecordingStore {
         count = finished.size();
     }
 
-    /** Deletes the oldest finished files while there are too many bytes or they are too old. */
+    /**
+     * Deletes the oldest finished files while there are too many bytes or they are too old. The first call finds the files
+     * of earlier runs.
+     */
     private void trim() {
+        if (!scanned) {
+            scan();
+        }
         long oldest = maxAgeMillis <= 0L ? Long.MIN_VALUE : System.currentTimeMillis() - maxAgeMillis;
         boolean stuck = false;
         while (!stuck && !finished.isEmpty() && (bytes > maxBytes || finished.peekFirst().ended < oldest)) {

@@ -97,6 +97,16 @@ class RecordingStoreTest {
     }
 
     @Test
+    void neverUsedItStartsNoThread() {
+        RecordingStore store = store(new File(data, "recordings"));
+        store.limits(1L << 30, DAY);
+        assertTrue(Thread.getAllStackTraces().keySet().stream().noneMatch(t -> t.getName().equals("Cryon-recordings")
+                && t.isAlive()), "a thread without a recording");
+        store.close(1);
+        assertFalse(new File(data, "recordings").exists());
+    }
+
+    @Test
     void filesThatAreTooOldGo() throws Exception {
         File old = old(data, "20260101-000000-000_a.actrace.gz", 10, 15 * DAY);
         File newer = old(data, "20260102-000000-000_b.actrace.gz", 10, 13 * DAY);
