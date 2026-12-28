@@ -1,8 +1,10 @@
 package com.rajozost.anticheat.core.check.lag;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.latency.FreezeDip;
 import com.rajozost.anticheat.core.util.RecentTimes;
 import com.rajozost.anticheat.core.util.Stamps;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * What the lag checks read from one connection: its answers, its flying packets, and when the player fought.
@@ -50,6 +52,12 @@ final class LagLine {
     long lastAttack = Stamps.NEVER;
     /** Arrival of the last own attack or knockback, or {@link Stamps#NEVER}. */
     long lastCombat = Stamps.NEVER;
+
+    /**
+     * The last answer after a gap that may be a freeze of over 1 s, or -1. Up to 1.12.1 {@code Minecraft.Timer} forgets
+     * such a gap: the frame after it answers what waited and runs no tick, the next one is due a tick's time later.
+     */
+    private long resumed = -1L;
 
     /** Moves of other entities the server sent, and with its own transactions what it had sent at the last tick. */
     private long moves;
@@ -104,6 +112,9 @@ final class LagLine {
 
     void onAnswer(long nanos, long rttNanos) {
         answerSinceFlying = true;
+        if (nanos - Math.max(lastFlying, answers.size() == 0 ? nanos : answers.get(1)) >= FreezeDip.GAP_NANOS) {
+            resumed = nanos;
+        }
         rtts[answers.add(nanos)] = rttNanos;
     }
 
@@ -180,6 +191,11 @@ final class LagLine {
             }
         }
         return -1L;
+    }
+
+    /** When the ticks of a client last began to be due that sends none since: its last one, or the end of a freeze. */
+    long dueSince(int protocol) {
+        return Protocols.steadyTimer(protocol) ? lastFlying : Math.max(lastFlying, resumed);
     }
 
     /** Largest round trip among the recent answers that arrived at or after {@code since}, or 0. */

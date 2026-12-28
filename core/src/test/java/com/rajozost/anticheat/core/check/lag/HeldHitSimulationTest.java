@@ -78,7 +78,8 @@ class HeldHitSimulationTest {
     private static Map<String, Consumer<Config>> legit() {
         Map<String, Consumer<Config>> players = new LinkedHashMap<>();
         for (int fps : new int[]{8, 15, 60}) {
-            for (long length : new long[]{250, 400, 700}) {
+            // Over a second Minecraft.Timer forgets the time: the frame after it answers and runs no tick.
+            for (long length : new long[]{250, 400, 700, 1_100, 1_500}) {
                 String name = fps + " fps, stands still for " + length + " ms ";
                 players.put(name + "between frames", c -> {
                     c.fps = fps;

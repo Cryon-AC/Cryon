@@ -1084,7 +1084,9 @@ behind an answer is held back if the client still owes one to a transaction it h
   answer counts, as long as the slowest one of the last 3 s. Not when a keep-alive was answered in the silence: then that
   is the proof.
 - Or its game went on without a tick (`RunningGame`): it answered in one frame, and in a later one again. A frozen game
-  cannot.
+  cannot, but up to 1.12.1 `Minecraft.Timer` forgets a freeze of over 1 s: the frame after it answers what waited and
+  runs no tick. From 2026-12-28 (#751) the ticks are due from that frame on (`LagLine.dueSince`): the first hit after
+  such a freeze was refused.
 
 The rule before did not know that a game can freeze in the middle of a tick, and took the end of that tick for held.
 Measured on 52 hours of simulated fights of legit players with freezes, slow computers, loss, Wi-Fi and full uplinks
