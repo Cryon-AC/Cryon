@@ -40,7 +40,7 @@ import java.util.function.Supplier;
  * was skipped ({@link TickGaps#adjacent}), such a tick is not usable (it may hold a skipped tick's hit).
  */
 public final class VelocityHitChecks extends CheckFamily implements PlayerContext.TickListener,
-        PlayerContext.MotionListener, PlayerContext.TransactionListener, AttackListener {
+        PlayerContext.MotionListener, AttackListener {
 
     /** Knockbacks judged together, and how many must be recorded before any is judged. */
     static final int WINDOW = 40;
@@ -83,14 +83,16 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
     private final byte[] hits = new byte[HISTORY];
     private final boolean[] usableAt = new boolean[HISTORY];
     private final InputTime inputTime = new InputTime();
-    /** The time the hand had for the clicks of each tick. */
-    private final long[] inputNanos = new long[HISTORY];
+    /** The least time the hand had for the clicks of each tick. */
+    private final long[] leastNanos = new long[HISTORY];
 
     private final long[] kbSeq = new long[MAX_PENDING];
     private final long[] kbTick = new long[MAX_PENDING];
     private int kbPending;
     /** The last knockback placed in one tick, waiting for its ticks after; -1 if none. */
     private long placed = -1;
+    /** The most time the hand had for the clicks of that tick. */
+    private long placedNanos;
 
     /** The last {@value #LONGEST} knockbacks: a hit in the knockback tick, the ticks around it and those with a hit. */
     private final boolean[] hitRing = new boolean[LONGEST];
@@ -148,11 +150,6 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
     }
 
     @Override
-    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
-        inputTime.onAnswer(nanos);
-    }
-
-    @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (player.skipsTicks() && player.tickStatusOnly()) {
             // A translator's packet for a tick the client skipped: its hits go with the next packet.
@@ -169,12 +166,13 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
         boolean merged = skips && earlierHits > 0 && !gaps.adjacent();
         boolean usable = player.self().hasPosition() && !player.selfPossiblyRiding()
                 && player.camera().cameraEntityId() < 0
-                && !player.possiblyDead(acked) && !unclearThisTick && !merged;
+                && !player.possiblyDead(acked) && !unclearThisTick;
         earlierHits = 0;
         int slot = (int) (tick & (HISTORY - 1));
         hits[slot] = (byte) Math.min(Byte.MAX_VALUE, hitsThisTick);
         usableAt[slot] = usable;
-        inputNanos[slot] = inputTime.onTick(nanos, player.skipsTicks());
+        long most = inputTime.onTick(nanos);
+        leastNanos[slot] = InputTime.atLeast(most, !skips || gaps.adjacent());
         hitsThisTick = 0;
         unclearThisTick = false;
         if (placed >= 0 && tick - placed == AFTER_TICKS) {
@@ -189,7 +187,8 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
                 // Certainly applied: judged only when it may have come in this tick alone. A knockback while one is
                 // still waiting for its ticks after replaces it (a combo: one sample per tick span).
                 if (kbTick[i] == tick) {
-                    placed = tick;
+                    placed = merged ? -1 : tick;
+                    placedNanos = most;
                 }
                 remove(i);
                 continue;
@@ -203,7 +202,6 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
         if (kb <= FIGHT_TICKS) {
             return;
         }
-        long time = inputNanos[(int) (kb & (HISTORY - 1))];
         boolean fighting = false;
         int around = 0;
         int base = 0;
@@ -218,7 +216,7 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
             if (k < kb && hits[s] > 0) {
                 fighting = true;
             }
-            if (k >= kb - BEFORE_TICKS && InputTime.comparable(inputNanos[s], time)) {
+            if (k >= kb - BEFORE_TICKS && InputTime.comparable(leastNanos[s], placedNanos)) {
                 around++;
                 base += hits[s] > 0 ? 1 : 0;
             }

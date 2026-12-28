@@ -326,6 +326,22 @@ class VelocityWindowTest {
         }
     }
 
+    /** A knockback every tick for 3 s to a client 3 s behind: more on their way than the queue holds. */
+    @Test
+    void legitPassesMoreThanTheQueueHolds() {
+        Script hits = (t, i) -> {
+            if (i % 200 >= 40 && i % 200 < 100) {
+                t.velocity(0.4D * Math.cos(i), 0.36D, 0.4D * Math.sin(i));
+            }
+        };
+        for (int j = 0; j <= 2; j++) {
+            VelocityWindowTest t = play(60, j, false, 9900 + j, hits);
+            assertEquals(0, t.failures.size(), "jitter " + j + ": " + t.failures);
+            VelocityWindowTest cheat = play(60, 0, true, 9900 + j, hits);
+            assertTrue(cheat.windowFailures > 100, "window failures " + cheat.windowFailures);
+        }
+    }
+
     @Test
     void ignoredKnockbackInASalvoFails() {
         for (int n : new int[]{8, 17, 40}) {

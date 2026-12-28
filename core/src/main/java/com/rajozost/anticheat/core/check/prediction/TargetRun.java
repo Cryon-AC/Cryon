@@ -99,14 +99,14 @@ final class TargetRun {
             return false;
         }
         long next = target.foldFrom;
-        boolean gone = velocities.takenSize == VelocityQueue.MAX_TAKEN;
-        for (int k = velocities.takenSize - 1; k >= 0; k--) {
-            int r = (velocities.takenHead + k) % VelocityQueue.MAX_TAKEN;
-            if (velocities.takenTick[r] < from) {
+        boolean gone = velocities.taken.size == TakenVelocities.MAX;
+        for (int k = velocities.taken.size - 1; k >= 0; k--) {
+            int r = (velocities.taken.head + k) % TakenVelocities.MAX;
+            if (velocities.taken.tick[r] < from) {
                 gone = false;
                 break;
             }
-            next = velocities.takenSerial[r];
+            next = velocities.taken.serial[r];
         }
         if (gone) {
             return false;
@@ -158,10 +158,10 @@ final class TargetRun {
 
     /**
      * The taken velocities still hold every one from {@code serial} on (none fell out of {@link
-     * VelocityQueue#MAX_TAKEN}).
+     * TakenVelocities#MAX}).
      */
     private boolean takenCovers(long serial) {
-        return velocities.takenSize < VelocityQueue.MAX_TAKEN || velocities.takenSerial[velocities.takenHead] <= serial;
+        return velocities.taken.size < TakenVelocities.MAX || velocities.taken.serial[velocities.taken.head] <= serial;
     }
 
     /**
@@ -334,20 +334,20 @@ final class TargetRun {
     private void applyArrivedBy(PlayerPhysics g, long nanos) {
         long next = ghostNext;
         boolean skip = ghostContinued;
-        for (int k = 0; k < velocities.takenSize; k++) {
-            int r = (velocities.takenHead + k) % VelocityQueue.MAX_TAKEN;
-            if (velocities.takenSerial[r] < next) {
+        for (int k = 0; k < velocities.taken.size; k++) {
+            int r = (velocities.taken.head + k) % TakenVelocities.MAX;
+            if (velocities.taken.serial[r] < next) {
                 continue;
             }
-            if (velocities.takenNanos[r] > nanos) {
+            if (velocities.taken.nanos[r] > nanos) {
                 ghostStepNext = next;
                 return;
             }
-            if (!skip || !velocities.setbackS12(velocities.takenSerial[r])) {
-                applyVelocity(g, velocities.takenX[r], velocities.takenY[r], velocities.takenZ[r],
-                        velocities.takenAdds[r]);
+            if (!skip || !velocities.setbackS12(velocities.taken.serial[r])) {
+                applyVelocity(g, velocities.taken.x[r], velocities.taken.y[r], velocities.taken.z[r],
+                        velocities.taken.adds[r]);
             }
-            next = velocities.takenSerial[r] + 1;
+            next = velocities.taken.serial[r] + 1;
         }
         for (int k = 0; k < velocities.size; k++) {
             if (velocities.serial[k] < next) {
@@ -438,20 +438,20 @@ final class TargetRun {
         }
         long next = ghostNext;
         boolean skip = ghostContinued;
-        for (int k = 0; k < velocities.takenSize; k++) {
-            int r = (velocities.takenHead + k) % VelocityQueue.MAX_TAKEN;
-            if (velocities.takenSerial[r] < next) {
+        for (int k = 0; k < velocities.taken.size; k++) {
+            int r = (velocities.taken.head + k) % TakenVelocities.MAX;
+            if (velocities.taken.serial[r] < next) {
                 continue;
             }
-            if (velocities.takenArrive[r] > tickAcked && velocities.takenTick[r] > j) {
+            if (velocities.taken.arrive[r] > tickAcked && velocities.taken.tick[r] > j) {
                 ghostStepNext = next;
                 return;
             }
-            if (!skip || !velocities.setbackS12(velocities.takenSerial[r])) {
-                applyVelocity(g, velocities.takenX[r], velocities.takenY[r], velocities.takenZ[r],
-                        velocities.takenAdds[r]);
+            if (!skip || !velocities.setbackS12(velocities.taken.serial[r])) {
+                applyVelocity(g, velocities.taken.x[r], velocities.taken.y[r], velocities.taken.z[r],
+                        velocities.taken.adds[r]);
             }
-            next = velocities.takenSerial[r] + 1;
+            next = velocities.taken.serial[r] + 1;
         }
         // Not arrived yet: written when w ticks had arrived, by tick w + inFlight. In a continued chain, on the way
         // down a tick later (the lower point, and only this target guesses it: the next replays from the exact state).

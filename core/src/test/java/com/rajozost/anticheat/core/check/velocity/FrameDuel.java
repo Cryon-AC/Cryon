@@ -4,7 +4,9 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
+import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.sim.HumanClicks;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.ArrayDeque;
 import java.util.EnumMap;
@@ -40,14 +42,19 @@ final class FrameDuel {
     private static final double GROUND = 64.0D;
     private static final double JUMP = (double) 0.42F;
 
+    /** The client's release: one that skips idle ticks sends nothing for a tick without a move or a turn. */
+    int protocol = 47;
+    /** The share of ticks in which the hand does not turn. */
+    double still;
+
     // The fight.
     Frames frames = fps(60.0D);
     JumpKeyDuel.Fight fight = r -> 10 + r.nextInt(5);
     double downMs = 15.0D;
     double upMs = 15.0D;
     double jitterMs = 2.0D;
-    /** How often each hit's velocity is written. */
-    int velocities = 1;
+    /** The vertical motion of each velocity a hit writes, in the packet's 1/8000 (0.36). */
+    int[] lifts = {2880};
     /** The hand's clicks a second, 0 for none, and how unevenly they come (ms). */
     double cps;
     double clickJitterMs = 15.0D;
@@ -106,6 +113,8 @@ final class FrameDuel {
     private int unsent;
     private int jumpDelay;
     private boolean knockbackArrived;
+    private float yaw = -90.0F;
+    private boolean sentKey;
 
     private void toClient(Runnable event) {
         // What the server writes in the same ms arrives together.
@@ -134,11 +143,11 @@ final class FrameDuel {
         toClient(() -> toServer(() -> ctx.clientTransaction(nanos(), 0, id, true)));
     }
 
-    private void velocity() {
+    private void velocity(int lift) {
         transaction();
-        ctx.serverEntityVelocity(nanos(), SELF, 3000, 2880, 0);
+        ctx.serverEntityVelocity(nanos(), SELF, 3000, lift, 0);
         toClient(() -> {
-            motionY = 0.36D;
+            motionY = lift / 8000.0D;
             knockbackArrived = true;
         });
         transaction();
@@ -163,8 +172,15 @@ final class FrameDuel {
         ctx.addListeners(resets);
         ctx.addListeners(delays);
         now = 1L;
+        ctx.clientVersion(nanos(), protocol);
+        if (reportsKeys()) {
+            ctx.clientTickEnd(nanos());
+            ctx.clientInput(nanos(), InputKeys.STATE);
+        }
         ctx.serverJoinGame(nanos(), SELF);
-        ctx.serverSpawnPlayer(nanos(), TARGET, 80, 64 * 32, 16);
+        if (skill != null || cps > 0.0D || hitModule > 0.0D) {
+            ctx.serverSpawnPlayer(nanos(), TARGET, 80, 64 * 32, 16);
+        }
 
         double nextFrame = 5.0D;
         double lastFrame = 0.0D;
@@ -184,8 +200,8 @@ final class FrameDuel {
                 serverTick++;
                 transaction();
                 if (serverTick == nextHit) {
-                    for (int i = 0; i < velocities; i++) {
-                        velocity();
+                    for (int lift : lifts) {
+                        velocity(lift);
                     }
                     done++;
                     lastHit = serverTick;
@@ -252,6 +268,11 @@ final class FrameDuel {
         return jumps.aim(lastHit, hit, r) * 50.0D + downMs + 25.0D;
     }
 
+    /** The client sends its keys, and the end of every tick. */
+    private boolean reportsKeys() {
+        return protocol >= Protocols.V1_21_2;
+    }
+
     /** One client tick: {@code EntityLivingBase.onLivingUpdate} on flat ground, then its packets. */
     private void tick(int clicks, boolean jumpKey) {
         for (int i = 0; i < clicks; i++) {
@@ -259,6 +280,10 @@ final class FrameDuel {
                 ctx.clientSwing(nanos());
                 ctx.clientAttack(nanos(), TARGET);
             });
+        }
+        if (reportsKeys() && jumpKey != sentKey) {
+            sentKey = jumpKey;
+            toServer(() -> ctx.clientInput(nanos(), jumpKey ? InputKeys.JUMP : 0));
         }
         if (jumpDelay > 0) {
             jumpDelay--;
@@ -283,6 +308,13 @@ final class FrameDuel {
         }
         double at = y;
         boolean ground = onGround;
-        toServer(() -> ctx.clientFlying(nanos(), moved, 0.5D, at, 0.5D, true, -90.0F, 0.0F, ground));
+        boolean turned = still == 0.0D || random.nextDouble() >= still;
+        if (turned) {
+            yaw += 1.0F;
+        }
+        float look = yaw;
+        if (moved || turned || !ctx.skipsTicks()) {
+            toServer(() -> ctx.clientFlying(nanos(), moved, 0.5D, at, 0.5D, turned, look, 0.0F, ground));
+        }
     }
 }

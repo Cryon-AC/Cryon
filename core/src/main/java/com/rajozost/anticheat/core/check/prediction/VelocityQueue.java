@@ -98,17 +98,7 @@ final class VelocityQueue {
     long usedSeq;
     long usedAt = Long.MIN_VALUE;
     /** The last velocities taken off the queue, in order, with the tick that took them ({@link TargetRun#project}). */
-    static final int MAX_TAKEN = 8;
-    int takenHead;
-    int takenSize;
-    final long[] takenSerial = new long[MAX_TAKEN];
-    final long[] takenArrive = new long[MAX_TAKEN];
-    final long[] takenNanos = new long[MAX_TAKEN];
-    final double[] takenX = new double[MAX_TAKEN];
-    final double[] takenY = new double[MAX_TAKEN];
-    final double[] takenZ = new double[MAX_TAKEN];
-    final boolean[] takenAdds = new boolean[MAX_TAKEN];
-    final long[] takenTick = new long[MAX_TAKEN];
+    final TakenVelocities taken = new TakenVelocities();
 
     VelocityQueue(PredictionState state, TickQueue ring) {
         this.state = state;
@@ -238,20 +228,7 @@ final class VelocityQueue {
                     // Kept for the ghost (project, replayFrom): a legit client hit the same way, never set back, took
                     // it when it arrived (before the S08). Its tick is before the answer, so a replay from the answer
                     // does not take it again (the S12 after the S08 carries it).
-                    int r = (takenHead + takenSize) % MAX_TAKEN;
-                    if (takenSize == MAX_TAKEN) {
-                        takenHead = (takenHead + 1) % MAX_TAKEN;
-                    } else {
-                        takenSize++;
-                    }
-                    takenSerial[r] = this.serial[k];
-                    takenArrive[r] = arrive[k];
-                    takenNanos[r] = nanos[k];
-                    takenX[r] = x[k];
-                    takenY[r] = y[k];
-                    takenZ[r] = z[k];
-                    takenAdds[r] = adds[k];
-                    takenTick[r] = ring.read - 1;
+                    taken.add(this, k, ring.read - 1);
                 }
                 continue;
             }
@@ -481,20 +458,7 @@ final class VelocityQueue {
                 takenAt = ring.read - 1;
             }
             // Kept for the ghost (project): it may still have to apply it after the queue let it go.
-            int r = (takenHead + takenSize) % MAX_TAKEN;
-            if (takenSize == MAX_TAKEN) {
-                takenHead = (takenHead + 1) % MAX_TAKEN;
-            } else {
-                takenSize++;
-            }
-            takenSerial[r] = serial[k];
-            takenArrive[r] = arrive[k];
-            takenNanos[r] = nanos[k];
-            takenX[r] = x[k];
-            takenY[r] = y[k];
-            takenZ[r] = z[k];
-            takenAdds[r] = adds[k];
-            takenTick[r] = ring.read - 1;
+            taken.add(this, k, ring.read - 1);
         }
         System.arraycopy(seq, n, seq, 0, size - n);
         System.arraycopy(arrive, n, arrive, 0, size - n);
