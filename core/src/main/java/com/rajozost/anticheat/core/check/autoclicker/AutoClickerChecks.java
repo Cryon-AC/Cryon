@@ -11,7 +11,8 @@ import java.util.function.Supplier;
 
 /**
  * AutoClicker, judged on clicks per client tick ({@link Clicks#leftClicksThisTick()}) and the gaps between them in ticks,
- * so lag and packet bursts change nothing. How each rule was tuned is in {@code docs/checks/autoclicker.md}.
+ * so lag and packet bursts change nothing; {@link TickTimes} and {@link MouseReads} know the ticks a freeze or a low frame
+ * rate makes. How each rule was tuned is in {@code docs/checks/autoclicker.md}.
  */
 public final class AutoClickerChecks extends CheckFamily implements PlayerContext.TickListener {
 
