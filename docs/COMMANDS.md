@@ -19,6 +19,7 @@ and `cryon.report` (default: operators), and `cryon.lasthit` for the guards of t
 | `/cryon menu` | Open settings and check menu. |
 | `/cryon checks [check]` | List the [22 checks](CHECKS.md), or one check's rules with their settings. |
 | `/cryon toggle <check>` | Toggle a check (`Reach`) or one of its rules (`ReachA`) and persist it. |
+| `/cryon watch [on\|off]` | [Watch only](CONFIG.md#watch-only): flag, alert and log without doing anything to a player. Without an argument the state and what Cryon would have done. |
 | `/cryon alerts` | Toggle your own chat alerts. |
 | `/cryon reload` | Reload configuration; a failed reload retains current settings. |
 | `/cryon version` | Show installed build. |

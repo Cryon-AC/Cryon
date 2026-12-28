@@ -14,6 +14,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=blinkin -Dlive.java=...   
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=vialag -Dlive.java17=...      # 1.12.2-1.21.4 bots, lag, setbacks on
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=api -Dlive.java=...           # the API for other plugins
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=watch -Dlive.java=...         # watch-only does nothing to a player
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=recording -Dlive.java=...     # the constant recording (RECORDING.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
@@ -365,6 +366,13 @@ then its ban. Every event must come on the main thread, and every setback told i
 the bot back a few times too, with the same cause: those are told apart by the code that called, are not counted and stand in
 the console as `LIVEAPI other teleport`; a teleport by the helper itself (`liveapi teleport`) checks that before the flight. A
 failure shows the console since the step began.
+
+## Watch only (`LiveWatchOnlyTest`)
+
+`-Dlive.scenario=watch`: a server that starts with `watch-only: true` and auto-ban on, and a flying, a reaching and a timer bot.
+They are flagged and alerted, but get no teleport, setback or ban, also when staff run the ban queue, and the reaching bot's
+hits land. `/cryon watch` must have a setback, a refused hit, a dropped extra move and a ban, and the same after `/reload`.
+Turned off, the same flying is set back.
 
 ## Anti-ESP (`LiveShieldTest`)
 

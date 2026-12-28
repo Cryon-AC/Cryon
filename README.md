@@ -106,13 +106,16 @@ Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `
 
 ### First week on a server
 
-1. Keep the defaults: alerts on, auto-ban off. Give staff `cryon.alerts`.
-2. Play normally and watch `/cryon margins`: it shows how close legit players came to each limit. A check that flags a
+1. To try Cryon without any risk, write `watch-only: true` in `plugins/Cryon/config.yml` before the first start, or run
+   `/cryon watch on`. It then flags, alerts and logs, and does nothing to any player. `/cryon watch` shows what it would have
+   done; `/cryon watch off` lets it act ([details](docs/CONFIG.md#watch-only)).
+2. Keep the other defaults: alerts on, auto-ban off. Give staff `cryon.alerts`.
+3. Play normally and watch `/cryon margins`: it shows how close legit players came to each limit. A check that flags a
    player you trust: record `/cryon trace <player>` and report it before you raise its `margin`.
-3. 1.9+ clients may join through ViaVersion; `client-version.kick: true` keeps them out. The startup log line
+4. 1.9+ clients may join through ViaVersion; `client-version.kick: true` keeps them out. The startup log line
    `Client versions: ...` says whether ViaVersion was found on the server or the proxy
    ([`docs/checks/client.md`](docs/checks/client.md)).
-4. Only then consider `punishment.auto-ban` and per-check `ban-vl`, starting with the exact checks (the ones whose
+5. Only then consider `punishment.auto-ban` and per-check `ban-vl`, starting with the exact checks (the ones whose
    document says "Exact"). `/cryon preset ClaudeConfig` writes the strictest margins the corpus allows.
 
 ## Commands
@@ -175,6 +178,7 @@ main sections:
 
 | Section | Purpose |
 |---|---|
+| `watch-only` | `true`: flag, alert and log only; nothing happens to any player. |
 | `checks.<Check>` | Only what you change. For one of the [22 checks](docs/CHECKS.md): `enabled`, `alerts`, `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, `setback-vl`. For one of its rules (`checks.Reach.rules.A`) also `threshold` (buffer for a confirmed violation), `decay` and `margin` (extra tolerance beyond vanilla, default 0). `/cryon checks <check>` lists the rules with their current values. |
 | `client`, `client-version` | Forbidden brands, Forge mods and channels; what to do with non-1.8 clients joining through ViaVersion. |
 | `alerts`, `rating` | Alert cooldown in chat; how long a flag counts towards adaptive strictness and auto-replay. |

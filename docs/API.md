@@ -28,6 +28,8 @@ Ordinary Bukkit events, always on the main thread.
 | `CryonSetbackEvent` | Before a player is teleported back: check and target. | Yes: the player stays |
 | `CryonBanEvent` | Before a player is banned, at once or by a ban wave: check and reason. | Yes: no ban |
 
+With [`watch-only`](CONFIG.md#watch-only) on, only `CryonFlagEvent` is called: Cryon sets nobody back and bans nobody.
+
 A single flag that is not confirmed may come from a legit player; act on `isConfirmed()` only. A cheat can flag many times
 a second, so limit your own messages.
 
