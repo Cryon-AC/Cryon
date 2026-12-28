@@ -37,6 +37,7 @@ import java.lang.reflect.Proxy;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.logging.Logger;
 import org.bukkit.entity.Player;
 
 /**
@@ -61,6 +62,9 @@ final class ModernWire {
     final Engine engine;
     private final User user;
     private final Player player;
+    /** What {@link #receiveListed} and {@link #sendListed} failed to read. */
+    final Logger log = Logger.getAnonymousLogger();
+    private final FailureLog failures = new FailureLog(log);
     private final EmbeddedChannel channel = new EmbeddedChannel(new ChannelInboundHandlerAdapter());
     private final ModernInboundBridge inbound;
     private final ModernOutboundBridge outbound;
@@ -98,8 +102,8 @@ final class ModernWire {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
-        this.inbound = new ModernInboundBridge(sessions, serverProtocol);
-        this.outbound = new ModernOutboundBridge(sessions, serverProtocol);
+        this.inbound = new ModernInboundBridge(sessions, serverProtocol, failures);
+        this.outbound = new ModernOutboundBridge(sessions, serverProtocol, failures);
         session.sink().serverJoinGame(System.nanoTime(), self);
     }
 
@@ -148,6 +152,22 @@ final class ModernWire {
             }
             channel.runPendingTasks();
         }
+    }
+
+    /** As PacketEvents calls the listener: what the bridge throws is the listener's to handle. */
+    void receiveListed(PacketTypeCommon type, Body body) {
+        ByteBuf buf = Unpooled.buffer();
+        ByteBufHelper.writeVarInt(buf, type.getId(serverVersion.toClientVersion()));
+        body.write(buf);
+        inbound.onPacketReceive(new Received(channel, user, player, buf));
+    }
+
+    /** {@link #receiveListed} for a packet to the client. */
+    void sendListed(PacketTypeCommon type, Body body) {
+        ByteBuf buf = Unpooled.buffer();
+        ByteBufHelper.writeVarInt(buf, type.getId(serverVersion.toClientVersion()));
+        body.write(buf);
+        outbound.onPacketSend(new Sent(channel, user, player, buf));
     }
 
     private static void call(MethodHandle handle, Object bridge, Object event, long nanos) {

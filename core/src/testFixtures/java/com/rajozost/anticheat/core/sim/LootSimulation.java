@@ -1,0 +1,278 @@
+package com.rajozost.anticheat.core.sim;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+
+import java.util.Random;
+
+/**
+ * A 1.8.9 player who empties chests with shift-clicks, by hand or with a stealer. The mouse moves in continuous time and
+ * by Fitts' law ({@link Config#bitsPerSecond}, the click included); the client reads its clicks at the next tick, a frame
+ * that hangs reads them all at once and makes up for its ticks after it.
+ */
+public final class LootSimulation {
+
+    /** The way through the chest. */
+    public enum Order {
+        /** The slot closest to the mouse next. */
+        NEAREST,
+        /** Row by row, every other one backwards. */
+        SNAKE,
+        /** Row by row, each from the left. */
+        ROWS,
+        /** What the player wants most first. */
+        ANY
+    }
+
+    public enum Style {
+        /** Goes to a slot, stops, clicks. */
+        AIMED,
+        /** Clicks {@link Config#cps} times a second while the mouse sweeps over the rows. */
+        SPAM,
+        /** A mod that takes each slot the mouse passes with the button held, one a frame (Mouse Tweaks). */
+        DRAG,
+        /** Waits {@link Config#minDelayMs} to {@link Config#maxDelayMs} between two slots, however far. */
+        STEALER
+    }
+
+    /** Settings of one run. */
+    public static final class Config {
+        public long seed = 1;
+        public Style style = Style.AIMED;
+        public Order order = Order.NEAREST;
+        public int chests = 100;
+        public int chestSlots = 27;
+        public int minItems = 5;
+        public int maxItems = 14;
+        /** Throughput of the hand, and how much each way differs from it (one standard deviation, as a share). */
+        public double bitsPerSecond = 8;
+        public double spread = 0.2;
+        /** Time a way takes beside its bits, and the longest look for the next item now and then. */
+        public double baseMs = 30;
+        public double lookMs = 0;
+        /** Keeps a beat of this many ms where the hand can, or 0. */
+        public double beatMs = 0;
+        public double cps = 10;
+        /** Slots a second of a sweep. */
+        public double sweepSpeed = 25;
+        public int minDelayMs = 150;
+        public int maxDelayMs = 200;
+        public double fps = 144;
+        /** Share of ways with a frame that hangs 100-400 ms. */
+        public double hangs = 0;
+        public int pingMs = 40;
+        public double jitterMs = 3;
+        /** The clicks carry the stack in the slot, as those of a client before 1.17. */
+        public boolean stacks = true;
+        /** The client sends a packet for a tick it stood still in; 1.9-1.21.1 send one a second. */
+        public boolean idlePackets = true;
+    }
+
+    private static final long MS = 1_000_000L;
+    private static final int[] ITEMS = {1, 4, 265, 264, 322, 262, 364, 373, 276, 310};
+
+    private final Config cfg;
+    private final ConnectionEvents out;
+    private final Random r;
+    private final int[] stacks;
+    /** When the client's next tick is due, in ms, and the frame that hangs. */
+    private double tickEnd = 50;
+    private double hangsFrom;
+    private double hangsUntil;
+    private double arrived;
+    private int window;
+    private short transaction = -1;
+    private short action;
+    private double x;
+    private double y;
+    /** Until the next click of a sweep, in ms. */
+    private double press;
+    private boolean walking;
+    private double walked;
+    private int idle;
+
+    public LootSimulation(Config cfg, ConnectionEvents out) {
+        this.cfg = cfg;
+        this.out = out;
+        this.r = new Random(cfg.seed);
+        this.stacks = new int[cfg.chestSlots];
+    }
+
+    public void run() {
+        out.serverJoinGame(0L, 1);
+        double now = 100;
+        for (int i = 0; i < cfg.chests; i++) {
+            now = chest(now) + 1_500;
+            walking = true;
+            ticksUntil(now);
+            walking = false;
+        }
+    }
+
+    private double chest(double start) {
+        ticksUntil(start);
+        out.clientBlockPlace(at(start), 2);
+        window = window % 100 + 1;
+        long opened = at(start + 1);
+        out.serverTransaction(opened, 0, transaction, false);
+        transaction--;
+        out.serverChestSlots(opened, cfg.chestSlots);
+        out.serverOpenWindow(opened, window);
+        out.serverTransaction(opened, 0, transaction, false);
+        double shown = start + cfg.pingMs + 5;
+        ticksUntil(shown);
+        out.clientTransaction(at(shown), 0, (short) (transaction + 1), true);
+        out.clientTransaction(at(shown), 0, transaction--, true);
+        action = 1;
+        fill();
+        x = 4;
+        y = cfg.chestSlots / 18;
+        double now = shown + 300 + r.nextInt(300);
+        now = cfg.style == Style.SPAM || cfg.style == Style.DRAG ? sweep(now) : pick(now);
+        ticksUntil(now + 200);
+        out.clientCloseWindow(at(now + 200), window);
+        return now + 200;
+    }
+
+    private void fill() {
+        java.util.Arrays.fill(stacks, -1);
+        int n = Math.min(cfg.chestSlots, cfg.minItems + r.nextInt(cfg.maxItems - cfg.minItems + 1));
+        while (n > 0) {
+            int slot = r.nextInt(cfg.chestSlots);
+            if (stacks[slot] < 0) {
+                stacks[slot] = ITEMS[r.nextInt(ITEMS.length)];
+                n--;
+            }
+        }
+    }
+
+    /** One slot after another. */
+    private double pick(double now) {
+        int slot = next();
+        while (slot >= 0) {
+            if (r.nextDouble() < cfg.hangs) {
+                hangsFrom = now + r.nextInt(200);
+                hangsUntil = hangsFrom + 100 + r.nextInt(300);
+            }
+            click(now, slot);
+            x = slot % 9;
+            y = slot / 9;
+            slot = next();
+            if (slot >= 0) {
+                now += cfg.style == Style.STEALER ? cfg.minDelayMs + r.nextInt(cfg.maxDelayMs - cfg.minDelayMs + 1)
+                        : way(Math.hypot(slot % 9 - x, slot / 9 - y));
+            }
+        }
+        return now;
+    }
+
+    private double way(double distance) {
+        double bits = Math.log(distance + 1) / Math.log(2);
+        double ms = cfg.baseMs + 1000 * bits / cfg.bitsPerSecond;
+        ms *= Math.max(0.4, 1 + cfg.spread * r.nextGaussian());
+        if (cfg.beatMs > 0) {
+            ms = Math.max(ms, cfg.beatMs * (1 + 0.05 * r.nextGaussian()));
+        }
+        return ms + (cfg.lookMs > 0 && r.nextInt(3) == 0 ? r.nextDouble() * cfg.lookMs : 0);
+    }
+
+    private int next() {
+        int best = -1;
+        double least = Double.MAX_VALUE;
+        for (int s = 0; s < stacks.length; s++) {
+            if (stacks[s] < 0) {
+                continue;
+            }
+            double cost;
+            switch (cfg.order) {
+                case NEAREST: cost = Math.hypot(s % 9 - x, s / 9 - y) + 0.01 * r.nextDouble(); break;
+                case SNAKE: cost = s / 9 % 2 == 0 ? s : s / 9 * 9 + 8 - s % 9; break;
+                case ROWS: cost = s; break;
+                default: cost = r.nextDouble(); break;
+            }
+            if (cost < least) {
+                least = cost;
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    /** Over the rows and back until the chest is empty, 5 times at most. */
+    private double sweep(double now) {
+        double pressed = now;
+        int last = -1;
+        double step = cfg.style == Style.DRAG ? 1000 / cfg.fps : 1;
+        for (int pass = 0; pass < 5 && next() >= 0; pass++) {
+            for (int row = 0; row < cfg.chestSlots / 9; row++) {
+                boolean back = cfg.order == Order.SNAKE && row % 2 == 1;
+                double speed = cfg.sweepSpeed * (1 + 0.2 * r.nextGaussian());
+                // The hand slows down where it turns, and a flight back to the left passes the slots too.
+                double ms = 9000 / Math.max(5, speed);
+                for (double t = 0; t < ms; t += step) {
+                    int column = Math.min(8, (int) ((1 - Math.cos(Math.PI * t / ms)) / 2 * 9));
+                    last = passes(now + t, row * 9 + (back ? 8 - column : column), last, pressed);
+                    pressed = last < -1 ? now + t : pressed;
+                    last = last < -1 ? -last - 2 : last;
+                }
+                now += ms;
+                if (cfg.order != Order.SNAKE) {
+                    double flight = ms / 2;
+                    for (double t = 0; t < flight; t += step) {
+                        int column = Math.min(8, (int) ((1 - Math.cos(Math.PI * t / flight)) / 2 * 9));
+                        last = passes(now + t, row * 9 + 8 - column, last, pressed);
+                        pressed = last < -1 ? now + t : pressed;
+                        last = last < -1 ? -last - 2 : last;
+                    }
+                    now += flight;
+                }
+            }
+        }
+        return now;
+    }
+
+    /** The mouse is on {@code slot}; -2 - slot when that clicked it, else {@code last}. */
+    private int passes(double now, int slot, int last, double pressed) {
+        boolean clicks = cfg.style == Style.DRAG ? slot != last && stacks[slot] >= 0
+                : now - pressed >= press;
+        if (!clicks) {
+            return last;
+        }
+        click(now, slot);
+        press = 1000 / cfg.cps * Math.max(0.4, 1 + 0.15 * r.nextGaussian());
+        return -2 - slot;
+    }
+
+    private void click(double now, int slot) {
+        ticksUntil(now);
+        long nanos = at(runs(tickEnd));
+        out.clientClickAction(nanos, action++);
+        if (cfg.stacks) {
+            out.clientClickedItem(nanos, stacks[slot]);
+        }
+        out.clientWindowClick(nanos, window, slot, 0, 1);
+        stacks[slot] = -1;
+    }
+
+    /** Runs every tick that comes before {@code now}. */
+    private void ticksUntil(double now) {
+        while (runs(tickEnd) < now) {
+            idle = walking ? 0 : idle + 1;
+            if (walking || cfg.idlePackets || idle % 20 == 0) {
+                walked += walking ? 0.1 : 0;
+                out.clientFlying(at(runs(tickEnd)), true, 0.5 + walked, 64, 0.5, true, 0F, 30F, true);
+            }
+            tickEnd += 50;
+        }
+    }
+
+    /** When the tick due at {@code due} runs: after the frame that hangs. */
+    private double runs(double due) {
+        return due >= hangsFrom && due < hangsUntil ? hangsUntil : due;
+    }
+
+    /** When a packet the client sends at {@code ms} arrives; packets stay in order. */
+    private long at(double ms) {
+        arrived = Math.max(arrived + 0.001, ms + cfg.pingMs / 2.0 + Math.abs(cfg.jitterMs * r.nextGaussian()));
+        return (long) (arrived * MS);
+    }
+}

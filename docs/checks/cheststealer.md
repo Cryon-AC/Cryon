@@ -108,13 +108,57 @@ Corpus (238) and simulator: no change. The live test's chest bot clicks 150-450 
 **Tighten or loosen with traces:** a legit trace of the fastest looting (SkyWars, soup refill) decides whether 15
 can go down; a legit flag decides whether it must go up.
 
+## ChestStealerD: far slots as fast as near ones (2026-12-28)
+
+A stealer that starts like a hand and takes one slot every 100-250 ms passes A, B and C. It waits as long for the far
+corner of the chest as for the slot beside. A hand does not: a way takes `log2(distance / width + 1)` bits (Fitts' law),
+and the hands measured so far move at a median of 6-10 bits a second (`docs/research/motor-coupling.md`, F4; aim only,
+without the click).
+
+**Rule.** Code: `ChestPace`. Only shift-clicks from one slot of a chest to another, less than a second apart, in client
+ticks (or by the clock, when a frame that hung brought the ticks late). One pool of evidence (`Evidence`) with two kinds;
+the stronger one counts, less ln 2. A report needs ln 1,000,000, the next one ln 10 more; the second confirms.
+
+- **Speed:** slots more than 4.3 apart, where the mouse turns back at the slot it leaves (a sweep along a row does not
+  stop there). At 12 bits a second and more +0.81, slower -1.79 (0.90 against a hand's 0.40).
+- **Rhythm:** a far way and the near one before or after it, at least one bit apart. The far one at most a tick longer
+  and at 10.5 bits a second or more: +0.75; more than a tick longer: -2.4 (0.95 against 0.45). As even but slower says
+  nothing: a hand with time to spare can keep a beat.
+- **A sweep speaks for a hand:** a click on an empty slot, or two slots in one tick, takes 3.9 off both. Quick clicks
+  while the mouse sweeps over the chest, and mods that take each slot it passes (Mouse Tweaks), go any way at any speed.
+- **Double-click release:** the first way between two stacks of one item is left out.
+
+The size of the chest comes with the `S2D` (`serverChestSlots`, trace record 108): `minecraft:chest` and
+`minecraft:container` with 9 slots a row. Other windows and the player's own slots are not judged. Alerts and
+`violations.log` only.
+
+**Results** (`LootSimulation`; hands: 100 players of 150 chests for each setting, sweeps: 30, stealers: 24). Chests until
+the confirmed flag, median:
+
+| Delay | 5-14 items, in order | 5-14 items, any order | 5-14 items, closest next | 20-27 items, in order | 20-27 items, any order |
+|---|---|---|---|---|---|
+| 50-100 ms | 10 | 15 | 24 | 7 | 5 |
+| 150-200 ms | 11 | 13 | 24 | 7 | 5 |
+| 200-250 ms | 16 | 20 | 31 | 8 | 8 |
+| 250-300 ms | 34 | 51 | 78 | 9 | 18 |
+
+- Hands at 6, 8 and 10 bits a second, that look for the next item, or whose frames hang: 0 flags. So for sweeps with 7-25
+  clicks a second and drags, 12-70 slots a second.
+- A hand at 10 bits a second that keeps a beat of 200, 250, 300 or 400 ms: 2 flags in 3,200 players (one confirmed).
+- A hand at 12 bits a second in every way, the click included: 5 flags in 800 players. At 14: a quarter of them. No hand
+  measured is that fast.
+
+Tests: `ChestPaceTest`; simulator `sim-legit-loot*`, `sim-cheststealer-slow*`. Requires more testing.
+
 ## 1.9+ clients (2026-12-22)
 
-All three judge 1.9+ clients. 1.13+ clicks come between ticks and belong to the span between two flying packets. For a
+A to C judge 1.9+ clients. 1.13+ clicks come between ticks and belong to the span between two flying packets. For a
 client that skips idle ticks (1.9-1.21.1; it sends no flying packet while it stands at the chest): A judges the first
 click by the `S2D`'s send time only (at most 50 ms after the send less the fastest round trip), B only spans proven
 one tick, and C moves its second on by the most ticks each span may hold, so the window never covers more than a
 second.
+D counts the ticks of a client that skips idle ones by its clock (`TickGrid`). Clients from 1.17 on do not
+say which stack they clicked on; D does not judge them.
 Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks".
 
 ## False positives and traces

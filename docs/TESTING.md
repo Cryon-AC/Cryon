@@ -19,6 +19,7 @@ and the red team three times a week ([AGENTS.md](../AGENTS.md), "Daily checks").
 | Physics oracle | `:live-test:oracleTest`, `oracle17Test` | `PlayerPhysics` equals vanilla 1.8.8 and 1.7.10 tick for tick (1E-9). New finding: a scenario in `Scenario.java` | [PHYSICS-ORACLE.md](PHYSICS-ORACLE.md) |
 | `VanillaRecordingsTest` | `:core:test --tests '*VanillaRecordingsTest*'` | Recorded packets of 11 real clients (1.12.2-1.21.11) flag nothing, changed ones are caught | [CLIENT-1.9.md](CLIENT-1.9.md) |
 | `ServerApiGuardTest` | `:platform-spigot18:test --tests '*ServerApiGuardTest*'` | 1.8-only Bukkit API stays in the classes of `server-api/legacy-only.tsv`, which may only shrink. Update: `-Dserverapi.update=true` | [design](design/multi-server-version.md) |
+| `CodeRulesTest` | `:platform-spigot18:test --tests '*CodeRulesTest*'` | At most 500 lines per file and 60 per method, and a check family's classes used by that family alone, but for the exceptions in `code-rules.tsv`, which may only shrink. Update: `-Dcoderules.update=true` | [CONTRIBUTING](../CONTRIBUTING.md) |
 | `RegistrationConsistencyTest`, `CheckFileValuesTest` | `:platform-spigot18:test` | No check values in `config.yml`, every check has a menu tile, old configs migrate | [CONFIG.md](CONFIG.md) |
 
 ## Traces

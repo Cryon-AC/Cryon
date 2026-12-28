@@ -2879,6 +2879,7 @@ final class PacketFuzzer {
             }
             case 10:
                 if (r.nextBoolean()) {
+                    sink.serverChestSlots(t, new Random(t).nextInt(256) - 128);
                     sink.serverOpenWindow(t, r.nextInt(256) - 128);
                 } else {
                     sink.serverCloseWindow(t, r.nextInt(256) - 128);

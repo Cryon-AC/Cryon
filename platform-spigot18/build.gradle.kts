@@ -92,7 +92,16 @@ dependencies {
     serverApiNewest("org.spigotmc:spigot-api:26.4.1-R0.1-SNAPSHOT")
 }
 
+// CodeRulesTest reads the sources with the compiler's own parser, which Java 8's API does not have.
+tasks.compileTestJava {
+    options.release.set(17)
+}
+
 tasks.named<Test>("test") {
+    // The sources CodeRulesTest holds to the code rules.
+    inputs.files(listOf("geometry", "core", "replay", "platform-spigot18").map { rootProject.fileTree("$it/src") {
+        include("main/java/**", "modern/java/**")
+    } }).withPropertyName("ruledSources").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(serverApiOldest, serverApiNewest).withPropertyName("serverApis").withNormalizer(ClasspathNormalizer::class)
     // The modern engine's classes, which the guard reads as files with no exemption.
     inputs.files(modern.output.classesDirs).withPropertyName("modernClasses").withNormalizer(ClasspathNormalizer::class)
@@ -104,6 +113,7 @@ tasks.named<Test>("test") {
         systemProperty("serverapi.newest", newest.singleFile.absolutePath)
         systemProperty("serverapi.modern", modernClasses.files.joinToString(File.pathSeparator))
     }
+    System.getProperty("coderules.update")?.let { systemProperty("coderules.update", it) }
     System.getProperty("serverapi.update")?.let { systemProperty("serverapi.update", it) }
     System.getProperty("bridge.fuzz.seeds")?.let { systemProperty("bridge.fuzz.seeds", it) }
     System.getProperty("pvp.fuzz.seeds")?.let { systemProperty("pvp.fuzz.seeds", it) }

@@ -49,7 +49,7 @@ final class ModernEncoder implements InvocationHandler {
             "serverRemoveEntityEffect", "clientAbilities", "clientSteerVehicle", "clientRidingJump", "clientRawFields",
             "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject", "serverSpawnHanging", "serverEntityRelativeMove",
             "serverEntityTeleport", "serverPlayerPosLook", "serverFishSignal", "serverSlotItem", "socketSample",
-            "serverSlimeSize"));
+            "serverSlimeSize", "serverChestSlots"));
 
     private static final Set<String> WAITS_FOR_THE_NEXT = new HashSet<>(Arrays.asList("traceUsedItem", "traceItemUse",
             "clientBlockPlace", "clientUseRotation", "clientClickPoint", "clientBlockSequence"));

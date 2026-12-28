@@ -13,7 +13,8 @@ import com.rajozost.anticheat.core.version.TickSpans;
 import java.util.function.Supplier;
 
 /**
- * ChestStealerA, B and C: container windows emptied faster than a hand can. See {@code docs/checks/cheststealer.md}.
+ * ChestStealerA to D: container windows emptied faster than a hand can (D: {@link ChestPace}). See
+ * {@code docs/checks/cheststealer.md}.
  */
 public final class ChestStealerChecks extends CheckFamily
         implements PlayerContext.WindowListener, PlayerContext.TransactionListener,
@@ -52,6 +53,8 @@ public final class ChestStealerChecks extends CheckFamily
     private final SubCheck reaction = sub(CheckType.CHESTSTEALER_A);
     private final SubCheck burst = sub(CheckType.CHESTSTEALER_B);
     private final SubCheck rate = sub(CheckType.CHESTSTEALER_C);
+    private final SubCheck paceCheck = sub(CheckType.CHESTSTEALER_D);
+    private final ChestPace pace = new ChestPace();
     private final TickSpans spans = new TickSpans();
 
     // ChestStealerA
@@ -99,7 +102,8 @@ public final class ChestStealerChecks extends CheckFamily
     private long rightFirst;
 
     public ChestStealerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B, CheckType.CHESTSTEALER_C);
+        super(config, sink, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B, CheckType.CHESTSTEALER_C,
+                CheckType.CHESTSTEALER_D);
     }
 
     @Override
@@ -113,6 +117,7 @@ public final class ChestStealerChecks extends CheckFamily
                 && nanos - lastBlockClickNanos <= OPEN_AFTER_CLICK_MS * MS;
         lastBlockClickNanos = Long.MIN_VALUE;
         endRateWindow();
+        pace.open(windowId, player.window().chestSlots());
         if (!fromBlock) {
             // NPC, command or item menu: not a container block, not judged.
             window = -1;
@@ -128,6 +133,7 @@ public final class ChestStealerChecks extends CheckFamily
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        pace.acked(player, sequence, nanos);
         if (openSeq >= 0 && sequence > openSeq) {
             openSeq = -1;
             ticksSinceOpen = 0;
@@ -143,6 +149,7 @@ public final class ChestStealerChecks extends CheckFamily
     @Override
     public void onWindowClose(PlayerContext player, boolean fromServer) {
         endRateWindow();
+        pace.close();
         window = -1;
         openSeq = -1;
         ticksSinceOpen = -1;
@@ -172,6 +179,7 @@ public final class ChestStealerChecks extends CheckFamily
         }
         boolean shift = mode == MODE_SHIFT && slot != OUTSIDE && slot >= 0;
         int item = player.window().clickedItem();
+        judgePace(player, pace.click(player, windowId, slot, mode, item, nanos));
         countRate(player, windowId, slot, mode, shift ? item : OTHER_CLICK);
         if (!shift) {
             return;
@@ -302,6 +310,19 @@ public final class ChestStealerChecks extends CheckFamily
                 rateSum, RATE_TICKS, rateWindow == 0 ? "the inventory" : "window " + rateWindow));
     }
 
+    /** ChestStealerD: {@code result} is the evidence's answer to the last click. */
+    private void judgePace(PlayerContext player, int result) {
+        if (result == 0) {
+            return;
+        }
+        CheckSettings s = settings(CheckType.CHESTSTEALER_D);
+        if (result < 0) {
+            paceCheck.pass(s);
+        } else if (s.enabled) {
+            paceCheck.fail(player, s, sink, 1.0D, pace.detail());
+        }
+    }
+
     private void judgeReaction(PlayerContext player, int ticks, long elapsedNanos) {
         CheckSettings s = settings(CheckType.CHESTSTEALER_A);
         if (!s.enabled) {
@@ -341,6 +362,7 @@ public final class ChestStealerChecks extends CheckFamily
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        pace.tick(player, nanos);
         int count = slotCount;
         int releaseClicks = 0;
         int released = 0;
@@ -422,6 +444,16 @@ public final class ChestStealerChecks extends CheckFamily
      */
     public int maxRateSum() {
         return maxRateSum;
+    }
+
+    /** ChestStealerD: ways from slot to slot that were judged. */
+    public long waysJudged() {
+        return pace.judged();
+    }
+
+    /** ChestStealerD: what speaks against a hand, reported from {@code Evidence.FIRST} on. */
+    public double paceEvidence() {
+        return pace.evidence();
     }
 
     /** ChestStealerC: windows with a failure or with enough counted clicks to pass. */
