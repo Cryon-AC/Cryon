@@ -15,6 +15,13 @@ final class WordStarts {
         this.client = client;
     }
 
+    /** Whether {@code start} begins with a sprint, {@code last} that of the tick before. */
+    static boolean sprints(PlayerPhysics start, boolean last) {
+        boolean other = (start.body & Body.OTHER_SPRINT) != 0;
+        start.body &= ~Body.OTHER_SPRINT;
+        return other != last;
+    }
+
     void begin(ClientTick t) {
         boolean exact = client.settle >= Margins.SETTLED || client.altStartCount > 0 && !client.altLearning;
         int n = client.altStartCount;
