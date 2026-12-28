@@ -25,7 +25,7 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
     /** Digs with at most {@link #PAUSE_NANOS} between them after which the player is mining. */
     static final int STEADY_DIGS = 8;
     private static final long PAUSE_NANOS = 2_000_000_000L;
-    /** MiddleAim: an exact look alone is 1 in 10,000 for a hand, a close one 1 in 250. */
+    /** MiddleAim: an exact look is 1 in 100,000 for a hand, a close one 1 in 250. */
     private static final double EXACT_WEIGHT = 2.0D;
     private static final double CLOSE_WEIGHT = 1.0D;
 
@@ -37,6 +37,8 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
     private final TurnRoute route = new TurnRoute();
 
     private int action = -1;
+    /** The weight of a lone look at the middle, which waits for another. */
+    private double lone;
     private volatile long lastDig;
     private volatile int digsInRow;
     private volatile int lastBlock;
@@ -95,15 +97,7 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         action = -1;
-        int looked = aim.tick(player);
-        if (looked == MiddleAim.EXACT || looked == MiddleAim.CLOSE || looked == MiddleAim.PAIR) {
-            aimCheck.failWeighted(player, looked == MiddleAim.EXACT ? EXACT_WEIGHT
-                    : looked == MiddleAim.PAIR ? 2.0D * CLOSE_WEIGHT : CLOSE_WEIGHT, 0.0D, String.format(
-                    "looked %.3f degrees from the exact middle of the block it dug, %d of %d blocks", aim.off(),
-                    aimCheck.failures() + 1, aim.judged()));
-        } else if (looked == MiddleAim.OFF) {
-            aimCheck.pass();
-        }
+        judgeAim(player, aim.tick(player));
         int turned = route.tick(player);
         if (turned == TurnRoute.REPEATED) {
             routeCheck.fail(player, 0.0D, String.format("turned to exactly yaw %.3f, pitch %.3f again, %d of %d turns",
@@ -111,6 +105,28 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
         } else if (turned == TurnRoute.NEW) {
             routeCheck.pass();
         }
+    }
+
+    /** Over thousands of blocks a hand has a lone one, so that says nothing before another one comes with it. */
+    private void judgeAim(PlayerContext player, int looked) {
+        if (looked == MiddleAim.NONE) {
+            return;
+        }
+        if (looked == MiddleAim.OFF) {
+            // An exact one waits for two more blocks, a close one only for the next.
+            lone = lone > CLOSE_WEIGHT ? lone - aimCheck.settings().decay : 0.0D;
+            aimCheck.pass();
+            return;
+        }
+        double weight = looked == MiddleAim.EXACT ? EXACT_WEIGHT : CLOSE_WEIGHT;
+        if (lone == 0.0D && aimCheck.buffer() == 0.0D) {
+            lone = weight;
+            return;
+        }
+        aimCheck.failWeighted(player, lone + weight, 0.0D, String.format(
+                "looked %.3f degrees from the exact middle of the block it dug, %d of %d blocks", aim.off(),
+                aimCheck.failures() + 1, aim.judged()));
+        lone = 0.0D;
     }
 
     // ---- for the platform's bait ------------------------------------------------------------------------------------
