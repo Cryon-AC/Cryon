@@ -117,6 +117,17 @@ class TeleportIdTest {
         assertEquals(0, ctx.pendingTeleports());
     }
 
+    /** A client that says yes and stays where it is: the packet is a tick like any other, judged as one. */
+    @Test
+    void anAnswerFromElsewhereIsNone() {
+        teleport(1, 5, 0);
+        ctx.clientTeleportConfirm(1, 1);
+        position(2, 9, false);
+        assertEquals(Collections.singletonList(2L), ticks);
+        assertEquals(0, ctx.teleportAnswers());
+        assertEquals(1, ctx.unansweredTeleports());
+    }
+
     @Test
     void aTeleportNeverConfirmedIsGivenUpAfterTheNextPing() {
         teleport(1, 5, 0);

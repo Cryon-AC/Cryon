@@ -1,0 +1,64 @@
+package com.rajozost.anticheat.core.check.prediction;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.movement.OwnTraits;
+import com.rajozost.anticheat.core.self.ModernSelf;
+import org.junit.jupiter.api.Test;
+
+/** The effects and attributes of a modern server, as the engine plays them. */
+class GivenTraitsTest {
+
+    private static final int LEVITATION = 25;
+    private static final int SLOW_FALLING = 28;
+
+    private final GivenTraits given = new GivenTraits();
+    private final ModernSelf self = new ModernSelf();
+    private final OwnTraits out = new OwnTraits();
+
+    @Test
+    void aPlayerNobodyGaveAnythingMovesPlainly() {
+        assertTrue(given.write(self, 1L, out));
+        assertEquals(OwnTraits.PLAIN.stepHeight, out.stepHeight);
+        assertEquals(OwnTraits.PLAIN.gravity, out.gravity);
+        assertEquals(OwnTraits.PLAIN.jumpStrength, out.jumpStrength);
+        assertEquals(0, out.levitation);
+    }
+
+    @Test
+    void anEffectIsPlayedOnceTheClientSurelyHasItAndNotJudgedBefore() {
+        given.effect(LEVITATION, 1, 5L);
+        assertFalse(given.write(self, 5L, out));
+        assertTrue(given.write(self, 6L, out));
+        assertEquals(2, out.levitation);
+        given.effect(LEVITATION, -1, 6L);
+        given.effect(SLOW_FALLING, 0, 6L);
+        assertFalse(given.write(self, 6L, out));
+        assertTrue(given.write(self, 7L, out));
+        assertEquals(0, out.levitation);
+        assertTrue(out.slowFalling);
+    }
+
+    @Test
+    void aNewPlayerHasNoEffects() {
+        given.effect(SLOW_FALLING, 0, 1L);
+        given.newEntity(4L);
+        assertFalse(given.write(self, 4L, out));
+        assertTrue(given.write(self, 5L, out));
+        assertFalse(out.slowFalling);
+    }
+
+    @Test
+    void anAttributeTheEngineDoesNotPlayIsNotJudged() {
+        self.onAttribute(ConnectionEvents.ATTRIBUTE_STEP_HEIGHT, 1.0D, 1L);
+        self.onAcked(2L, 2L);
+        assertTrue(given.write(self, 2L, out));
+        assertEquals(1.0F, out.stepHeight);
+        self.onAttribute(ConnectionEvents.ATTRIBUTE_BOUNCINESS, 0.5D, 2L);
+        self.onAcked(3L, 3L);
+        assertFalse(given.write(self, 3L, out));
+    }
+}

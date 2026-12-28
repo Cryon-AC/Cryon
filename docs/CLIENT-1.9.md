@@ -476,6 +476,14 @@ A teleport clears the motion but keeps the client's on-ground, keys, pose, swim 
 Ticks with a teleport on its way are not judged; what they leave is taken from the packets and the blocks at the
 position sent (`PoseFit.skipped`). A swim that may have begun there is tried as a second start.
 
+A modern server's teleport has an id, so the tick it arrives in is known and judged (`TeleportMotions`, `TeleportStart`):
+
+- The client confirms the id and sends its position, in the air whatever it was. 1.21.2 and 1.21.3 send the position first
+  (`EarlyAnswer`); 26.3+ put it into the confirmation. An answer from anywhere but the teleport's place is a tick, not an answer.
+- Before 1.21.2 an axis the teleport sets loses its motion and a relative one keeps it. From 1.21.2 on the packet says for each
+  axis whether the motion is kept, what it is set to, and whether it turns with the head.
+- It keeps the fall distance and what the last move touched: a player teleported out of powder snow still climbs for a tick.
+
 ### Checked against the real clients (from 2026-12-22)
 
 The movement code of eleven releases (1.12.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.4, 1.21.1, 1.21.4, 1.21.5,
