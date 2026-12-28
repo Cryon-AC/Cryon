@@ -8,7 +8,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  * the client moves no mob by its motion, {@code moveEntityWithHeading} runs only on the server). Each size is the
  * largest the type can have on a 1.8.9 client: adults ({@code EntityAgeable.setScale}, {@code EntityZombie.multiplySize}
  * only shrink children) and the wither skeleton ({@code EntitySkeleton.setSkeletonType}). A larger box is never
- * stricter than the client's, so a hit judged on it is fair whatever the mob's metadata says.
+ * stricter than the client's, so a hit judged on it is fair whatever the mob's metadata says. {@code MobSizeOracleTest}
+ * holds the 1.8 and 1.7.10 numbers to Mojang's own mobs.
  *
  * <p>Left out (size 0, not tracked): slimes and magma cubes (size from metadata), giants, the ender dragon (parts with
  * their own ids), and mobs that move on the client by their own motion or swim/fly with client-side movement (ghast,
@@ -34,6 +35,7 @@ public final class MobSizes {
     private static final float[] HEIGHT_17 = new float[ENDER_CRYSTAL + 1];
     private static final float[] WIDTH_19 = new float[ENDER_CRYSTAL + 1];
     private static final float[] HEIGHT_19 = new float[ENDER_CRYSTAL + 1];
+    private static final int SKELETON = 51;
     private static final int RABBIT = 101;
     private static final int ENDERMITE = 67;
 
@@ -178,6 +180,17 @@ public final class MobSizes {
             return (double) HEIGHT[type];
         }
         return type == RABBIT && protocol >= Protocols.V26_1 ? (double) RABBIT_HEIGHT_26 : (double) HEIGHT_19[type];
+    }
+
+    /**
+     * How far from its position a mob's box can reach sideways until the client moves it for the first time. Before
+     * 1.11 the wither skeleton is spawned as a skeleton (0.6 wide) and grows on its first tick, and {@code
+     * Entity.setSize} keeps the box's lowest corner: from 0.3 on one side to 0.42 on the other, until the next
+     * {@code setPosition} puts the box around the position. Every other tracked type: {@link #halfWidth(int, int)}.
+     */
+    public static double spawnHalfWidth(int type, int protocol) {
+        return type == SKELETON && protocol < Protocols.V1_11
+                ? (double) width(type, protocol) - (double) (0.6F / 2.0F) : halfWidth(type, protocol);
     }
 
     private static float width(int type, int protocol) {

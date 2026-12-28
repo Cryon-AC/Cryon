@@ -94,6 +94,37 @@ class MobCombatTest {
         assertEquals(HitValidator.HITBOX, (int) verdicts.get(0));
     }
 
+    /** A skeleton 3.4375 away, hit after {@code update} (if any) and one more tick; the box's side in the way. */
+    private double skeletonRay(int protocol, Runnable update) {
+        ctx.clientVersion(0, protocol);
+        ctx.serverSpawnMob(10, 7, 51, 110, 64 * 32, 0);
+        sync(11);
+        ctx.clientFlying(12, true, 0, 64, 0, true, -90F, 0F, true);
+        update.run();
+        sync(13);
+        ctx.clientFlying(14, true, 0, 64, 0, true, -90F, 0F, true);
+        ctx.clientSwing(15);
+        ctx.clientAttack(15, 7);
+        ctx.clientFlying(16, false, 0, 0, 0, true, -90F, 0F, true);
+        return 110 / 32.0 - 0.1 - rays.get(0);
+    }
+
+    /** A wither skeleton grows on the client's first tick from the box's corner, not around its position. */
+    @Test
+    void skeletonReachesFurtherUntilItsFirstUpdate() {
+        assertEquals(0.42, skeletonRay(47, () -> { }), 1e-5);
+    }
+
+    @Test
+    void skeletonsBoxIsAroundItAfterAMove() {
+        assertEquals(0.36, skeletonRay(47, () -> ctx.serverEntityRelativeMove(12, 7, 0, 0, 0, true)), 1e-5);
+    }
+
+    @Test
+    void skeletonsBoxIsAroundItAfterATurn() {
+        assertEquals(0.36, skeletonRay(47, () -> ctx.serverEntityRotation(12, 7, true)), 1e-5);
+    }
+
     @Test
     void untrackedTypeIsUnknown() {
         attack(55, 5.0, 0F); // Slime: size from metadata, not tracked.

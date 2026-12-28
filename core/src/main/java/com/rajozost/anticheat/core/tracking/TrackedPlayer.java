@@ -469,6 +469,7 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     private void enqueue(byte kind, double x, double y, double z, long seq) {
+        size.onUpdate(seq);
         if (queue.full()) {
             // The client is far behind; we can no longer reconstruct its view exactly.
             markDegraded();

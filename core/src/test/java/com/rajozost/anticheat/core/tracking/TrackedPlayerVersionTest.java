@@ -269,6 +269,8 @@ class TrackedPlayerVersionTest {
         for (int[] c : cases) {
             TrackedPlayer m = new TrackedPlayer(1, c[0], 0, 0, 0, 0);
             m.setVersion(c[1]);
+            m.onRelativeMove(0, 0, 0, 0); // the first update puts a wither skeleton's box around it
+            m.tick(1);
             String at = MobSizes.name(c[0]) + " on " + Protocols.name(c[1]);
             assertEquals(c[2] / 200.0, m.halfWidth(), 1e-6, at);
             assertEquals(c[3] / 100.0, m.height(), 1e-6, at);

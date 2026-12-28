@@ -36,6 +36,12 @@ final class EntitySize {
     private float scale = 1.0F;
     /** While {@link #sizeSeq} is not negative: a pose or scale sent after that transaction may not be processed yet. */
     private long sizeSeq = -1L;
+    /** The viewer's half width of this mob once its box is around its position ({@link #onUpdate}). */
+    private double movedHalfWidth;
+    /** The transaction before the mob's first update, or one of these. */
+    private long movedSeq = UNMOVED;
+    private static final long UNMOVED = -2L;
+    private static final long MOVED = -1L;
     /** The lowest height the client may show with those, 0 before any. */
     private double lowHeight;
 
@@ -44,12 +50,24 @@ final class EntitySize {
         this.halfWidth = mobType < 0 ? Aabb.PLAYER_HALF_WIDTH : MobSizes.halfWidth(mobType);
         this.standingHeight = mobType < 0 ? Aabb.PLAYER_HEIGHT : MobSizes.height(mobType);
         this.height = standingHeight;
+        this.movedHalfWidth = halfWidth;
+    }
+
+    /**
+     * An update of the entity written after transaction {@code seqBefore}. Every one makes a client before 1.11 set
+     * the position again, which puts a box that grew after the spawn around it ({@link MobSizes#spawnHalfWidth}).
+     */
+    void onUpdate(long seqBefore) {
+        if (movedSeq == UNMOVED && mobType >= 0) {
+            movedSeq = Math.max(seqBefore, 0L);
+        }
     }
 
     /** A mob's box is its type's in the viewer's release ({@link MobSizes}); a mob does not crouch. */
     void setVersion(int protocol) {
         if (mobType >= 0) {
-            halfWidth = MobSizes.halfWidth(mobType, protocol);
+            movedHalfWidth = MobSizes.halfWidth(mobType, protocol);
+            halfWidth = movedSeq == MOVED ? movedHalfWidth : MobSizes.spawnHalfWidth(mobType, protocol);
             standingHeight = MobSizes.height(mobType, protocol);
             height = standingHeight;
         }
@@ -57,6 +75,10 @@ final class EntitySize {
 
     /** A client tick: the client has processed everything written before transaction {@code ackedLo}. */
     void tick(long ackedLo) {
+        if (movedSeq >= 0L && movedSeq < ackedLo) {
+            movedSeq = MOVED;
+            halfWidth = movedHalfWidth;
+        }
         if (sizeSeq >= 0L && sizeSeq < ackedLo) {
             settle();
         }
@@ -90,6 +112,8 @@ final class EntitySize {
         scale = from.scale;
         sizeSeq = from.sizeSeq;
         lowHeight = from.lowHeight;
+        movedHalfWidth = from.movedHalfWidth;
+        movedSeq = from.movedSeq;
     }
 
     /**
