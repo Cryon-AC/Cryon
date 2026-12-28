@@ -1143,6 +1143,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         return lastChunkSeq;
     }
 
+    /** A chunk or a new world, which a client may work on for long, was written after the own transaction {@code sequence}. */
+    public boolean hadToLoad(long sequence) {
+        return lastChunkSeq >= sequence || life.lastRespawnSeq() >= sequence;
+    }
+
     /** Respawns and join games written so far; a change means the client gets a new player (fresh food, 20). */
     public int respawns() {
         return life.respawns();

@@ -175,7 +175,7 @@ public final class TimerChecks extends CheckFamily implements PlayerContext.Tick
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         if (Protocols.newerThan18(player.protocol())) {
             longestFrame = Math.max(longestFrame, fast.frames.onAnswer(nanos, rttNanos, lowestRtt,
-                    Protocols.handlesPacketsAsTheyCome(player.protocol())));
+                    Protocols.handlesPacketsAsTheyCome(player.protocol()) && player.hadToLoad(sequence - 1)));
         }
     }
 

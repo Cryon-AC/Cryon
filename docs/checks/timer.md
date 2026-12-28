@@ -581,8 +581,10 @@ A client handles packets and runs ticks on one thread, and what its answers prov
 
 **TimerA.** The catch-up of a frame counted from the clock its answers prove, which is too late for 1.14+ and 1.7
 (`Protocols.handlesPacketsAsTheyCome`). For these the frame's ticks may also catch up what the frame before worked on
-its packets, at most ten ticks and only after a pause of over 75 ms (`FrameLengths.BUSY_NANOS`); on 1.7 the ticks after
-such a pause are one frame for as long as they come faster than the timer lets them. Nothing changes on 1.8-1.13.
+its packets, at most ten ticks. On 1.14+ only if a chunk or a new world was written since the last tick's answer
+(`PlayerContext.hadToLoad`): nothing else a frame handles there takes long. On 1.7 all that a tick does can take that
+time, and the ticks after a pause of over 75 ms (`FrameLengths.BUSY_NANOS`) are one frame for as long as they come faster
+than the timer lets them. Nothing changes on 1.8-1.13.
 
 **TimerB.** Ticks that take over 50 ms make a frame of ten ticks last over 0.5 s, and vanilla loses what else was due
 (up to 1.12.1 everything after a frame of over 1 s, and the timer dips). The first tick of the next frame showed the

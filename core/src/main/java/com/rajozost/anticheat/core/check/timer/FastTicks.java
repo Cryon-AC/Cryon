@@ -100,7 +100,7 @@ final class FastTicks {
             next -= Math.min(catchUp, Math.max(0L, next - frameClock - cost));
             catchUp = 0L;
             // Ten ticks of a burst: the client may have counted this one's frame any time since the first of them.
-            long work = burst && sameFrame ? ticking + gap : work(player.protocol(), gap, pause);
+            long work = burst && sameFrame ? ticking + gap : work(player, gap, pause);
             burst = Protocols.legacy(player.protocol()) && (gap > length.scaled(FrameLengths.BUSY_NANOS)
                     || burst && sameFrame);
             frameBegins(clock, answer, work);
@@ -139,11 +139,14 @@ final class FastTicks {
     }
 
     /**
-     * The longest the frame can have worked on its packets before this tick, its first: the tick came that much later than
-     * due. If the last one was late as well (a frame with much to do), this one was due up to a tick sooner.
+     * The longest the frame can have worked on its packets before this tick, its first: the tick came that much later
+     * than due. If the last one was late as well (a frame with much to do), this one was due up to a tick sooner. On 1.7
+     * all that a tick does can take that time; a 1.14+ frame only handles packets there, and only a chunk or a new world
+     * is much work.
      */
-    private long work(int protocol, long gap, long pause) {
-        if (!Protocols.handlesPacketsAsTheyCome(protocol)) {
+    private long work(PlayerContext player, long gap, long pause) {
+        int protocol = player.protocol();
+        if (!Protocols.handlesPacketsAsTheyCome(protocol) || !Protocols.legacy(protocol) && !player.hadToLoad(frame)) {
             return 0L;
         }
         long late = Math.min(gap, pause) > length.scaled(FrameLengths.BUSY_NANOS)

@@ -121,15 +121,16 @@ final class FrameLengths {
     /**
      * How far apart the client's frames were, from the arrival gap before each answer: a frame answers everything that
      * waited, and the answer before the gap may have come late by as much as its round trip was above the lowest.
-     * Returns that bound for this answer. {@code asTheyCome}: {@link Protocols#handlesPacketsAsTheyCome}.
+     * Returns that bound for this answer. {@code loading}: the client may have worked on a chunk or a new world since the
+     * last answer, and handles what comes meanwhile ({@link Protocols#handlesPacketsAsTheyCome}).
      */
-    long onAnswer(long nanos, long rtt, long lowestRtt, boolean asTheyCome) {
+    long onAnswer(long nanos, long rtt, long lowestRtt, boolean loading) {
         long gap = nanos - answerNanos;
         long bound = answers == 0 ? length.scaled(FastTicks.CATCH_UP_NANOS)
                 : gap + Math.max(0L, answerRtt - lowestRtt);
         if (gap > SAME_ANSWERS_NANOS) {
             bound += busy;
-            busy = asTheyCome && answers > 0 && gap > length.scaled(BUSY_NANOS) ? busy + gap : 0L;
+            busy = loading && answers > 0 && gap > length.scaled(BUSY_NANOS) ? busy + gap : 0L;
         }
         if (answers == 0 || nanos - placeNanos > SAME_ANSWERS_NANOS) {
             placeNanos = nanos;
