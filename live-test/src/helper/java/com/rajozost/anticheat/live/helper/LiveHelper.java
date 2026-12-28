@@ -63,6 +63,7 @@ public final class LiveHelper extends JavaPlugin implements Listener {
     private int kbPushes;
     private LiveBlocks blocks;
     private LiveApi api;
+    private LiveTicks ticks;
 
     /** The knockback one player took. */
     static final class Took {
@@ -181,6 +182,10 @@ public final class LiveHelper extends JavaPlugin implements Listener {
             api.command(args);
             return true;
         }
+        if (command.getName().equalsIgnoreCase("liveticks")) {
+            ticks(args);
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("livereconfigure")) {
             reconfigure();
             return true;
@@ -235,6 +240,21 @@ public final class LiveHelper extends JavaPlugin implements Listener {
         }
         getLogger().info("LIVEPOS end");
         return true;
+    }
+
+    /** {@code liveticks reset}, {@code liveticks}. */
+    private void ticks(String[] args) {
+        try {
+            if (ticks == null) {
+                ticks = new LiveTicks(this);
+            }
+            if (args.length > 0) {
+                ticks.reset();
+            }
+            getLogger().info(ticks.line());
+        } catch (ReflectiveOperationException e) {
+            getLogger().severe("LIVETICKS " + e);
+        }
     }
 
     /** {@code livestates <file>}, {@code liveblocks start <arguments of LiveBlocks>}, {@code liveblocks stop}. */

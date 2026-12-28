@@ -116,10 +116,12 @@ final class InboundBridge implements PacketListener {
     /** Creates the session of a player who joined, with the entity id and game mode the server gave it. */
     static void open(SessionRegistry sessions, UserLoginEvent event) {
         Object joined = event.getPlayer();
+        int entityId = -1;
         if (joined instanceof org.bukkit.entity.Player) {
             // PacketEvents fills the profile when LOGIN_SUCCESS is encoded or from its own join listener; either can
             // come after this event (#206). The session's context takes its identity once, now: the same values.
             org.bukkit.entity.Player p = (org.bukkit.entity.Player) joined;
+            entityId = p.getEntityId();
             com.github.retrooper.packetevents.protocol.player.UserProfile profile = event.getUser().getProfile();
             if (profile.getUUID() == null) {
                 profile.setUUID(p.getUniqueId());
@@ -128,7 +130,7 @@ final class InboundBridge implements PacketListener {
                 profile.setName(p.getName());
             }
         }
-        Session session = sessions.create(event.getUser());
+        Session session = sessions.create(event.getUser(), entityId);
         Object player = event.getPlayer();
         if (player instanceof org.bukkit.entity.Player) {
             UnseenJoin.tell(sessions, session, (org.bukkit.entity.Player) player);
@@ -304,10 +306,10 @@ final class InboundBridge implements PacketListener {
             }
         }
         ConnectionEvents sink = session.sink();
-        if (session.context().selfEntityId() == -1 && event.getPlayer() instanceof org.bukkit.entity.Player) {
+        if (session.context().selfEntityId() == -1 && session.entityId != -1) {
             // JOIN_GAME went out before the session existed, and onUserLogin's task can run after packets already read
             // (the answer to a spawn plugin's S08 from PlayerJoinEvent): the join comes first.
-            sink.serverJoinGame(now, ((org.bukkit.entity.Player) event.getPlayer()).getEntityId());
+            sink.serverJoinGame(now, session.entityId);
         }
         CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null && crasher.onPacket(session.context(), now)) {
