@@ -318,9 +318,9 @@ least three now; the other four (AimB, FastBowA, StepA, StepB) are gone (`docs/c
 | `hitselect-first-hit`, `-150ms` | no click until the opponent's hit, 10 minutes | HitSelectB 9 / 9 |
 | `blink-block` | holds its packets while it blocks | BlockHitA 22, BlinkD/F |
 | `aura-three-targets-200ms` | switch aura over three players, a hit every 4 ticks | KillAuraM 280 |
-| `nuker-face-down`, `-up` | Nuker that names the bottom or the top of every block | InteractE 449 / 506, AutoMineB 420 |
+| `nuker-face-down`, `-up` | Nuker that names the bottom or the top of every block | InteractE 449 / 506, AutoMineB 419 |
 | `packetmine-rebreak` | a FINISH at the hole every 10 ticks | NukerB 521, BadPacketsX 597 |
-| `automine-scanner`, `-rounded` | mining bot with vanilla's timing and faces that turns to the nearest block's exact middle, or to it in whole mouse steps; with AutoMineA's baits | AutoMineA 3 / 5, AutoMineB 419 / 173 |
+| `automine-scanner`, `-rounded` | mining bot with vanilla's timing and faces that turns to the nearest block's exact middle, or to it in whole mouse steps; with AutoMineA's baits | AutoMineA 3 / 5, AutoMineB 418 / 168 |
 | `automine-route` | macro: the button held down, a quarter turn every 2-3 s | AutoMineC 116 |
 
 What a pattern cannot carry is a unit test: `MovementRulesTest` (the families that follow PredictionA's engine:
