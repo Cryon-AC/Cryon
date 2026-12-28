@@ -221,4 +221,63 @@ class MissingChunkTest {
         assertTrue(fall(20.5, true, false)[1] > 0);
         assertTrue(fall(20.5, false, true)[1] > 0);
     }
+
+    /** Ground up to y 4. The chunks at block z 480 and on come in tick {@code first}, the ones before it in {@code second}. */
+    private static final class Arriving implements BlockStates {
+        private final int first;
+        private final int second;
+        private int tick;
+
+        Arriving(int first, int second) {
+            this.first = first;
+            this.second = second;
+        }
+
+        @Override
+        public boolean columnLoaded(int x, int z) {
+            return tick >= (z >= 480 ? first : second);
+        }
+
+        @Override
+        public int state(int x, int y, int z) {
+            return y < 4 && columnLoaded(x, z) ? 1 << 4 : 0;
+        }
+    }
+
+    /**
+     * #709: the client sinks into the ground at the edge of two chunks. The one it is in comes, and it is pushed out of
+     * the ground towards the other, still empty, by 0.1F a tick: from the middle of a block to a hair inside it. Then
+     * that one comes, and the client's own collision does not stop a box that is already in.
+     */
+    @Test
+    void aClientPushedAHairIntoAMissingChunkWalksOnWhenItComes() {
+        Arriving world = new Arriving(12, 14);
+        PlayerPhysics p = new PlayerPhysics();
+        p.x = 0.5D;
+        p.y = 4.0D;
+        p.z = 480.5D;
+        MovementPredictor predictor = new MovementPredictor();
+        ClientTick t = new ClientTick();
+        t.exact = true;
+        double[] in = new double[20];
+        int judged = 0;
+        for (int i = 0; i < in.length; i++) {
+            world.tick = i;
+            p.tick(world, 0, 0, false, false);
+            in[i] = 480.0D - (p.z - PlayerPhysics.HALF_WIDTH);
+            t.x = p.x;
+            t.y = p.y;
+            t.z = p.z;
+            t.onGround = p.onGround;
+            predictor.tick(world, t);
+            if (predictor.judged()) {
+                judged++;
+                assertTrue(predictor.offset() <= predictor.tolerance(), "tick " + i + " off " + predictor.offset());
+            }
+        }
+        assertTrue(judged > 15, "judged " + judged);
+        assertEquals(1.5E-8D, in[13], 1.0E-9D);
+        assertEquals(0.0910D, in[14], 1.0E-4D);
+        assertEquals(0.1738D, in[15], 1.0E-4D);
+    }
 }

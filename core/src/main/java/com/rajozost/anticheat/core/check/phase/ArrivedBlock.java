@@ -7,8 +7,11 @@ import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 
 /**
- * Main thread: blocks that came to the client while it left its positions out. It may have been inside one already when
- * it came, up to {@code omitted} from the last position it sent, and a client inside a block walks on.
+ * Main thread: blocks that came to the client after the last position it sent. It may have been inside one already when
+ * it came, and a client inside a block walks on: up to {@code omitted} from that position if it left positions out
+ * since, else only where that position itself reaches into the block. That may be by less than {@link Sweep#EPSILON},
+ * which {@link Reference#touches} takes for a claim: {@code pushOutOfBlocks} moves by 0.1F, so a client that sank into
+ * the ground at the edge of a chunk it lacks stops 1.5E-8 inside that chunk.
  */
 final class ArrivedBlock {
     private final PlayerBox box;
@@ -68,9 +71,13 @@ final class ArrivedBlock {
     }
 
     private boolean mayHaveEntered(double x0, double y0, double z0, double x1, double y1, double z1) {
-        return move.has(SentMove.AFTER_OMITTED) && !from.held
-                && Sweep.span(from.x - box.half, from.x + box.half, x0, x1) > -omitted
-                && Sweep.span(from.y, from.y + box.standing, y0, y1) > -omitted
-                && Sweep.span(from.z - box.half, from.z + box.half, z0, z1) > -omitted;
+        boolean hidden = move.has(SentMove.AFTER_OMITTED);
+        if (from.held || !hidden && !box.walksIn) {
+            return false;
+        }
+        double least = hidden ? -omitted : 0.0D;
+        return Sweep.span(from.x - box.half, from.x + box.half, x0, x1) > least
+                && Sweep.span(from.y, from.y + box.standing, y0, y1) > least
+                && Sweep.span(from.z - box.half, from.z + box.half, z0, z1) > least;
     }
 }
