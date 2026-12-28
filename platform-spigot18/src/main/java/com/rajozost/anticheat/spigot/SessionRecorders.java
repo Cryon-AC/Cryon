@@ -6,12 +6,13 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.replay.ConnectionEventsTee;
+import com.rajozost.anticheat.replay.ContinuousRecorder;
 import com.rajozost.anticheat.replay.ReplayRecorder;
 
 
 /**
- * Where one connection's packets go: its context, behind the recordings that run ({@code /ac trace}, the auto-replay
- * and the {@code /cryon report} buffer).
+ * Where one connection's packets go: its context, behind the recordings that run ({@code /ac trace}, the auto-replay,
+ * the {@code /cryon report} buffer and the constant recording).
  */
 final class SessionRecorders {
 
@@ -24,6 +25,8 @@ final class SessionRecorders {
     private volatile ReplayRecorder replay;
     /** {@code /cryon report} buffer (players with {@code cryon.report}), or null (network thread). */
     private volatile ReplayRecorder report;
+    /** The constant recording ({@link RecordingService}), or null (network thread). */
+    private volatile ContinuousRecorder recording;
     /** When any check last reported this player (any thread); auto-replay samples blocks while recent. */
     private volatile long lastFlagNanos = Long.MIN_VALUE;
 
@@ -63,12 +66,26 @@ final class SessionRecorders {
         return report;
     }
 
+    /** Network thread (or before the first packet): attaches or removes the constant recording. */
+    void setRecording(ContinuousRecorder recorder) {
+        this.recording = recorder;
+        rebuildSink();
+    }
+
+    ContinuousRecorder recording() {
+        return recording;
+    }
+
     private void rebuildSink() {
         ReplayRecorder r = replay;
         ConnectionEvents base = r == null ? context : new ConnectionEventsTee(r, context);
         ReplayRecorder rep = report;
         if (rep != null) {
             base = new ConnectionEventsTee(rep, base);
+        }
+        ContinuousRecorder all = recording;
+        if (all != null) {
+            base = new ConnectionEventsTee(all, base);
         }
         ConnectionEvents t = traceSink;
         sink = t == null ? base : new ConnectionEventsTee(t, base);
@@ -83,13 +100,14 @@ final class SessionRecorders {
      * where both are written), so the staff viewer shows it. Nothing happens when neither records.
      */
     void recordFlag(Violation v, long nanos) {
-        if (replay == null && traceSink == null && report == null) {
+        if (replay == null && traceSink == null && report == null && recording == null) {
             return;
         }
         ChannelHelper.runInEventLoop(user.getChannel(), () -> {
             // Read again here: a trace closed in between must not be written to.
             ReplayRecorder r = replay;
             ReplayRecorder rep = report;
+            ContinuousRecorder all = recording;
             ConnectionEvents t = traceSink;
             int ping = v.pingNanos < 0 ? -1 : (int) Math.min(Integer.MAX_VALUE, v.pingNanos / 1_000_000L);
             if (r != null) {
@@ -97,6 +115,9 @@ final class SessionRecorders {
             }
             if (rep != null) {
                 rep.traceFlag(nanos, v.check.id(), v.confirmed, v.count, (float) v.magnitude, ping, v.detail);
+            }
+            if (all != null) {
+                all.traceFlag(nanos, v.check.id(), v.confirmed, v.count, (float) v.magnitude, ping, v.detail);
             }
             if (t != null) {
                 t.traceFlag(nanos, v.check.id(), v.confirmed, v.count, (float) v.magnitude, ping, v.detail);

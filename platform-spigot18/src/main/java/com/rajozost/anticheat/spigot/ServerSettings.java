@@ -59,6 +59,7 @@ public final class ServerSettings {
     private volatile double velocityProbeVertical = 0.15D;
     private volatile ClientRules clientRules = ClientRules.DEFAULTS;
     private volatile ReplaySettings replaySettings = ReplaySettings.DEFAULTS;
+    private volatile RecordingSettings recordingSettings = RecordingSettings.DEFAULTS;
     private volatile boolean blinkSetback = true;
     private volatile boolean swordBlockFix = true;
     private volatile boolean itemUseFix = true;
@@ -117,6 +118,7 @@ public final class ServerSettings {
                         : ClientRules.DEFAULT_BRAND_CHANNELS,
                 values.getInt("client.score-threshold", ClientRules.DEFAULT_SCORE_THRESHOLD));
         replaySettings = ReplaySettings.read(values);
+        recordingSettings = RecordingSettings.read(values);
         blinkSetback = values.getBoolean("mitigation.blink-setback", true);
         cpsCap = values.getBoolean("mitigation.cps-cap", false);
         cpsCapLimit = clampCps(values.getInt("mitigation.cps-cap-limit", DEFAULT_CPS_CAP));
@@ -290,6 +292,16 @@ public final class ServerSettings {
     public void setReplayEnabled(boolean value, String actor) {
         file.change("replay.enabled", value, actor, "set replay " + onOff(value));
         replaySettings = replaySettings.withEnabled(value);
+        replayChanged.run();
+    }
+
+    RecordingSettings recordingSettings() {
+        return recordingSettings;
+    }
+
+    void setRecording(boolean value, String actor) {
+        file.change("recording.enabled", value, actor, "set recording " + onOff(value));
+        recordingSettings = recordingSettings.withEnabled(value);
         replayChanged.run();
     }
 

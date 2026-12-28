@@ -54,6 +54,7 @@ public final class CheckService implements ViolationSink {
     private final byte[] pseudonymKey;
     /** Auto-replay, set by the plugin; null until then (and in tests). */
     private volatile ReplayService replays;
+    private volatile RecordingService recordings;
     private volatile ReportService reports;
     private volatile TelemetryService telemetry;
     // Since server start, per CheckType ordinal; read by the menu.
@@ -187,6 +188,10 @@ public final class CheckService implements ViolationSink {
         if (r != null) {
             r.settingsChanged();
         }
+        RecordingService all = recordings;
+        if (all != null) {
+            all.settingsChanged();
+        }
     }
 
     // ---- services ----------------------------------------------------------------------------------------------------
@@ -227,6 +232,10 @@ public final class CheckService implements ViolationSink {
 
     void setReplays(ReplayService replays) {
         this.replays = replays;
+    }
+
+    void setRecordings(RecordingService recordings) {
+        this.recordings = recordings;
     }
 
     /** Live telemetry ({@code telemetry.*}); every failure is counted there. */
