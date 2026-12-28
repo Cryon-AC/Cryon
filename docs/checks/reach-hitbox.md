@@ -361,12 +361,10 @@ when `isServerWorld()`, which is false on the client. Spawn sets the position di
 collision border is 0.1 for every entity.
 
 Boxes (`MobSizes`, held to Mojang's own 1.8.8 and 1.7.10 mobs by `MobSizeOracleTest`, `docs/PHYSICS-ORACLE.md`): the
-largest a type can have on a 1.8.9 client. Children are smaller (`EntityAgeable.setScale`), except baby zombies, which
-the client gives the grown box. The skeleton uses the wither skeleton's 0.72 x 2.535, and 0.42 to every side until its
+largest a type can have on a 1.8.9 client, and babies' own (below). The skeleton uses the wither skeleton's 0.72 x 2.535, and 0.42 to every side until its
 first update (`MobSizes.spawnHalfWidth`): the client grows it from the corner of a skeleton's box, so a wither skeleton
 that has not moved since it spawned reaches 0.06 further to one side (found by the oracle 2026-12-28; before, hits on
-that edge were refused). The same happens for up to 3 seconds to an animal that grows up while it stands still (0.225
-for a cow); that is not modelled. Tracked: creeper, skeleton, spider, zombie, pig zombie,
+that edge were refused). Tracked: creeper, skeleton, spider, zombie, pig zombie,
 enderman, cave spider, silverfish, blaze, witch, endermite, pig, sheep, cow, chicken, wolf, mooshroom, snow golem,
 ocelot, iron golem, horse, rabbit, villager. Not tracked: giant, ender
 dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian, wither). Armor stands are objects
@@ -374,13 +372,27 @@ dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian,
 as the box of their server positions (ReachB only, up to 1,024; see the third review above).
 **Slimes and magma cubes (2026-12-28).** Their size comes from the metadata (`serverSlimeSize`, trace
 record 107): 0.51 a step wide and high. A new size keeps the box's lowest corner until the next update, so until then
-the box is the largest the client can show (`EntitySize.onSlimeSize`); a slime that splits is removed and the small ones
+the box is the largest the client can show (`EntitySize.onMobSize`); a slime that splits is removed and the small ones
 spawn with their own size. Hops are the server's moves, as for every mob: a 1.8 client does not move a slime itself.
 `MobSizeOracleTest` compares every pair of sizes 1-10 with Mojang's own slimes. 1.9+ clients (since 2026-12-28)
 have the same size up to 1.13, 0.5202 a step from 1.14 and 0.52 from 1.20.5, and from 1.15 the box is around the
 slime at once (`MobSizes.slimeReach`). A 1.7 client's are 0.6 a step, and it moves a slime that gets its size: the box
 keeps its lowest corner, at the spawn that of a random size 1, 2 or 4, and the next tick puts the position in the middle
 of it, until an update's steps take that away (`OwnMotion.onShift`). Traces from before have no size.
+
+**Babies (2026-12-28).** Before, a baby was judged on its grown box, so a calf could be hit 0.225 beside it. Its age comes
+from the metadata (`serverMobBaby`, trace record 109; `MobMetadata`). Half the grown box for pig, sheep, cow, chicken,
+wolf, mooshroom, ocelot, rabbit and villager; zombies and pig zombies too on 1.9+, but a 1.8 or 1.7 client gives baby
+zombies the grown box. From 26.1 zombies and villagers have 0.49 x 0.99 (0.98 from 26.2), chickens 0.3 x 0.4 and rabbits
+0.24 x 0.4. When a baby grows up:
+- 1.8: the client changes the size each tick and keeps the box's lowest corner until the next update. A cow that grew up
+  standing still reached 0.225 further to one side than its box here, and hits there were refused; fixed with this.
+- 1.7: the same corner, but the cow is moved to the middle of the box (`OwnMotion.onShift`), as a slime.
+- 1.9+: at once with the metadata; the corner is kept up to 1.16.5, and from 1.17 the box is around the animal.
+
+While a change may or may not have arrived, the box is the largest of both. Foals keep the grown horse's box: theirs
+differs by age and release. A 1.7 client's rabbit is shown as a chicken and keeps that box. No box became larger than a
+client's own: `docs/PHYSICS-ORACLE.md`, "Mob boxes". Requires more testing on a live server.
 
 A 1.7 client also moves every mob by its own motion between the updates (its spawn packet's, `S12`, falling), which 1.8
 does only on the server. `OwnMotion` keeps where that may put it, as an offset and a radius on every candidate, from the

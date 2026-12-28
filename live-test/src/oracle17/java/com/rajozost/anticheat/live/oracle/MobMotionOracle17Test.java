@@ -61,6 +61,12 @@ class MobMotionOracle17Test {
         check(55);
     }
 
+    /** As above with a cow that grows up and is made young again: it moves as it gets its size, as a slime. */
+    @Test
+    void clientsCowIsWhereTheCoreHoldsItPossibleAsItGrows() throws ReflectiveOperationException {
+        check(92);
+    }
+
     private void check(int type) throws ReflectiveOperationException {
         for (int seed = 0; seed < SEEDS; seed++) {
             run(seed, type);
@@ -98,6 +104,11 @@ class MobMotionOracle17Test {
             spawnSlimes(server, client, size, random);
             both.accept(c -> c.serverSlimeSize(0L, ID, size));
         }
+        if (type == 92 && random.nextBoolean()) {
+            both.accept(c -> c.serverMobBaby(0L, ID, true));
+            server.getDataWatcher().updateObject(12, -1);
+            client.getDataWatcher().updateObject(12, -1);
+        }
         double[] motion = new double[3];
         ArrayDeque<Runnable> line = new ArrayDeque<>();
         ArrayDeque<Integer> due = new ArrayDeque<>();
@@ -116,6 +127,12 @@ class MobMotionOracle17Test {
                 server.setPosition(0.5D, 63.0D, 0.5D);
             }
             server.onUpdate();
+            if (type == 92 && random.nextInt(100) == 0) {
+                boolean baby = random.nextBoolean();
+                server.getDataWatcher().updateObject(12, baby ? -1 : 0);
+                both.accept(c -> c.serverMobBaby(now, ID, baby));
+                line.add(() -> client.getDataWatcher().updateObject(12, baby ? -1 : 0));
+            }
             if (type == 55 && random.nextInt(200) == 0) {
                 byte size = (byte) (1 + random.nextInt(8));
                 resize(server, 0.51000005F * size);

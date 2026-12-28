@@ -465,6 +465,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverMobBaby(long nanos, int entityId, boolean baby) {
+        record(TraceFormat.SERVER_MOB_BABY, nanos).i32(entityId).i8(baby ? 1 : 0).end();
+    }
+
+    @Override
     public void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
         record(TraceFormat.SERVER_DECOY, nanos).i8(action).i32(decoyId).i32(realId).i32(value).end();
     }

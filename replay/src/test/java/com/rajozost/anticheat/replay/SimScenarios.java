@@ -764,6 +764,18 @@ final class SimScenarios {
                     c.reach = 3.4;
                     c.minHitDistance = 3.05;
                 }));
+        s.add(combat("sim-legit-baby-cow-150ms", "legit", "-", "vanilla reach 3.0 on a calf, 150 ms, jitter 80", 96, 150,
+                80, c -> {
+                    c.mobType = 92;
+                    c.baby = true;
+                }));
+        s.add(combat("sim-reach-3.4-baby-cow", "cheat", "ReachA", "reach 3.4 on a calf, only hits beyond 3.05, 40 ms",
+                97, 40, 15, c -> {
+                    c.mobType = 92;
+                    c.baby = true;
+                    c.reach = 3.4;
+                    c.minHitDistance = 3.05;
+                }));
         s.add(combat("sim-bypass-reach-3.1", "cheat", "ReachA", "closet reach 3.1, only hits beyond 3.0, 40 ms", 53, 3.1,
                 40, 15, 0.6, 3.0));
         // Right clicks (block-hit, aura AutoBlock "interact"): ReachC.

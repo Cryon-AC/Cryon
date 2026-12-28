@@ -217,14 +217,14 @@ public final class TrackedPlayer implements PickTarget {
         }
     }
 
-    /** A later size of a slime or magma cube ({@link EntitySize#onSlimeSize}). */
-    public void onSlimeSize(int slimeSize, long seqBefore) {
-        double by = size.onSlimeSize(slimeSize, seqBefore);
+    /** A later size of a slime or magma cube, or a mob's age ({@link EntitySize#onMobSize}). */
+    public void onMobSize(int mobSize, long seqBefore) {
+        double by = size.onMobSize(mobSize, seqBefore);
         if (own != null && !sharesOwn) {
             own.onShift(by, by, seqBefore);
         }
         if (freshActive) {
-            fresh.onSlimeSize(slimeSize, seqBefore);
+            fresh.onMobSize(mobSize, seqBefore);
         }
     }
 
@@ -239,9 +239,7 @@ public final class TrackedPlayer implements PickTarget {
             out.serverSpawnPlayer(nanos, entityId, serverFixedX(), serverFixedY(), serverFixedZ());
         } else {
             out.serverSpawnMob(nanos, entityId, mobType, serverFixedX(), serverFixedY(), serverFixedZ());
-            if (MobSizes.slime(mobType)) {
-                out.serverSlimeSize(nanos, entityId, size.slimeSize());
-            }
+            size.writeMobSize(out, nanos, entityId);
         }
     }
 
@@ -274,7 +272,7 @@ public final class TrackedPlayer implements PickTarget {
             own = null;
         } else if (own == null) {
             own = new OwnMotion();
-            own.onSpawnSlime(size.slimeSize(), spawnSeq);
+            own.onSpawnSlime(size.mobSize(), spawnSeq);
         }
     }
 
@@ -1052,7 +1050,7 @@ public final class TrackedPlayer implements PickTarget {
         return size.sized();
     }
 
-    /** Whether the client may still show an earlier pose or scale: the box is the larger of them. */
+    /** Whether the client may still show an earlier pose, scale or size of a mob: the box is the larger. */
     public boolean sizeChanging() {
         return size.changing();
     }

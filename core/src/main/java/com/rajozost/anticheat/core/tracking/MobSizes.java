@@ -5,11 +5,12 @@ import com.rajozost.anticheat.core.version.Protocols;
 /**
  * Hitbox sizes of the 1.8.9 mobs ({@code S0F SpawnMob} type ids, {@code EntityList}) whose client-side position comes
  * only from the server's updates, interpolated like a player's ({@code EntityLivingBase.onLivingUpdate}: 3 increments;
- * the client moves no mob by its motion, {@code moveEntityWithHeading} runs only on the server). Each size is the
- * largest the type can have on a 1.8.9 client: adults ({@code EntityAgeable.setScale}, {@code EntityZombie.multiplySize}
- * only shrink children) and the wither skeleton ({@code EntitySkeleton.setSkeletonType}). A larger box is never
- * stricter than the client's, so a hit judged on it is fair whatever the mob's metadata says. {@code MobSizeOracleTest}
- * holds the 1.8 and 1.7.10 numbers to Mojang's own mobs, {@code MobSizeModernOracleTest} those of 1.9+.
+ * the client moves no mob by its motion, {@code moveEntityWithHeading} runs only on the server). Each size in
+ * the tables is the largest the type can have on a 1.8.9 client: grown ones and the wither skeleton ({@code
+ * EntitySkeleton.setSkeletonType}). A larger box is never stricter than the client's, so a hit judged on it is fair
+ * whatever else the mob's metadata says. Babies have a box of their own ({@link #grows}), but not foals. {@code
+ * MobSizeOracleTest} holds the 1.8 and 1.7.10 numbers to Mojang's own mobs, {@code MobSizeModernOracleTest} those of
+ * 1.9+.
  *
  * <p>Slimes and magma cubes have their size from the metadata ({@link #slimeWidth}); they are tracked for 1.8 viewers
  * and newer, each with its own release's size.
@@ -44,6 +45,17 @@ public final class MobSizes {
     /** Half the width of {@code Entity}'s own size, which a mob that sets none in its constructor is spawned with. */
     static final double SPAWN_HALF_WIDTH = (double) (0.6F / 2.0F);
     private static final int RABBIT = 101;
+    private static final int ZOMBIE = 54;
+    private static final int PIG_ZOMBIE = 57;
+    private static final int PIG = 90;
+    private static final int CHICKEN = 93;
+    private static final int WOLF = 95;
+    private static final int MOOSHROOM = 96;
+    private static final int OCELOT = 98;
+    private static final int VILLAGER = 120;
+    /** The size of a mob that is no slime ({@link EntitySize#onMobSize}): a grown one, or a baby. */
+    static final int GROWN = 0;
+    static final int BABY = -1;
     private static final int ENDERMITE = 67;
 
     static {
@@ -243,6 +255,79 @@ public final class MobSizes {
         double width = slimeWidth(size, protocol);
         if (Protocols.legacy(protocol) || protocol >= Protocols.V1_15 || protocol >= Protocols.V1_13 && width < 2.0D * corner) {
             return slimeHalfWidth(size, protocol);
+        }
+        return Math.max(corner, width - corner);
+    }
+
+    /**
+     * Types whose babies have a box of their own for a viewer on {@code protocol}, by their age in the metadata. Not a
+     * 1.8 or older client's zombies, which stay as wide and high as grown ones, a 1.7 client's rabbit (shown as a
+     * chicken) and foals, whose box differs by release and keeps the grown horse's here.
+     */
+    public static boolean grows(int type, int protocol) {
+        return animal(type) ? !(type == RABBIT && Protocols.legacy(protocol))
+                : (type == ZOMBIE || type == PIG_ZOMBIE) && Protocols.newerThan18(protocol);
+    }
+
+    /** {@code EntityAgeable}s but the horse: watcher index 12 is negative for a baby. */
+    public static boolean animal(int type) {
+        return type >= PIG && type <= CHICKEN || type == WOLF || type == MOOSHROOM || type == OCELOT || type == RABBIT
+                || type == VILLAGER;
+    }
+
+    /** {@code EntityZombie}s: watcher index 12 is not 0 for a baby. */
+    public static boolean zombie(int type) {
+        return type == ZOMBIE || type == PIG_ZOMBIE;
+    }
+
+    /** The width of a mob of {@code size}: a slime's, {@link #BABY} or {@link #GROWN}. */
+    static float width(int type, int size, int protocol) {
+        if (slime(type)) {
+            return slime(size, protocol);
+        }
+        if (size != BABY) {
+            return width(type, protocol);
+        }
+        if (protocol >= Protocols.V26_1) {
+            float own = zombie(type) || type == VILLAGER ? 0.49F : type == CHICKEN ? 0.3F : type == RABBIT ? 0.24F : 0.0F;
+            if (own > 0.0F) {
+                return own;
+            }
+        }
+        return width(type, protocol) * 0.5F;
+    }
+
+    /** As {@link #width(int, int, int)}. */
+    static float height(int type, int size, int protocol) {
+        if (slime(type)) {
+            return slime(size, protocol);
+        }
+        if (size != BABY) {
+            return (float) height(type, protocol);
+        }
+        if (protocol >= Protocols.V26_1) {
+            float own = zombie(type) || type == VILLAGER ? (protocol == Protocols.V26_1 ? 0.99F : 0.98F)
+                    : type == CHICKEN || type == RABBIT ? 0.4F : 0.0F;
+            if (own > 0.0F) {
+                return own;
+            }
+        }
+        return (float) height(type, protocol) * 0.5F;
+    }
+
+    /**
+     * How far from its position the box of a mob reaches sideways when it gets another size, until its next update: up
+     * to 1.16.5 it keeps the lowest corner, {@code corner} from the position, from 1.11 only when it grows. Newer
+     * clients put the box around the position again. On 1.7 the mob moves instead ({@link OwnMotion#onShift}).
+     */
+    static double resizedReach(int type, int size, double corner, int protocol) {
+        if (slime(type)) {
+            return slimeReach(size, corner, protocol);
+        }
+        double width = (double) width(type, size, protocol);
+        if (Protocols.legacy(protocol) || protocol >= Protocols.V1_17
+                || protocol >= Protocols.V1_11 && width < 2.0D * corner) {
+            return (double) (width(type, size, protocol) / 2.0F);
         }
         return Math.max(corner, width - corner);
     }

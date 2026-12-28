@@ -93,7 +93,7 @@ class MobSizeOracleTest {
                             step(client, core, ++seq, true);
                         }
                         size(client, second);
-                        core.onSlimeSize(second, seq);
+                        core.onMobSize(second, seq);
                         holds(client, core);
                         step(client, core, ++seq, false);
                         move(client, core, seq);
