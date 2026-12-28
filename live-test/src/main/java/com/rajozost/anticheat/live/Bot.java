@@ -271,6 +271,8 @@ public class Bot {
     public boolean ignoreVelocity;
     /** Own velocity packets taken. */
     public int knockbacks;
+    /** How hard each of them pushed sideways, in blocks per tick. */
+    public final List<Double> pushes = new CopyOnWriteArrayList<>();
     /** Keep full speed and sprint while using an item (NoSlow). */
     public boolean noSlow;
     /** Never say that the use key is up again (NoItemRelease). */
@@ -1402,6 +1404,7 @@ public class Bot {
                     p.motionY = in.readShort() / 8000.0D;
                     p.motionZ = in.readShort() / 8000.0D;
                     knockbacks++;
+                    pushes.add(Math.hypot(p.motionX, p.motionZ));
                 } else if (eid != entityId) {
                     world.boats.velocity(eid, in.readShort(), in.readShort(), in.readShort());
                 }

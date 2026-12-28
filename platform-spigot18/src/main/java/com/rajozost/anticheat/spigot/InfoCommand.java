@@ -96,6 +96,11 @@ final class InfoCommand {
                 + (vl.length() == 0 ? "none" : vl) + "; hits cancelled after a confirmed combat check "
                 + session.penalties.mitigatedAttacks() + ", by the CPS cap " + session.penalties.cpsCappedAttacks() + ", setbacks "
                 + session.setback.sent() + " (" + session.setback.outcomes() + ")");
+        if (checks.settings().suspects().enabled) {
+            boolean suspect = checks.punisher().suspect(session, checks.settings().suspects(), System.nanoTime());
+            sender.sendMessage(ChatColor.WHITE + " suspect now: " + (suspect ? "yes" : "no") + "; weaker hits "
+                    + session.penalties.weakenedHits() + ", harder knockbacks " + session.penalties.harderKnockbacks());
+        }
         BanRules rules = checks.rules().banRules();
         BanTracker tracker = checks.punisher().banTracker(ctx.uuid());
         StringBuilder ban = new StringBuilder(" auto-ban " + (checks.settings().autoBan() ? "on" : "off") + ", "

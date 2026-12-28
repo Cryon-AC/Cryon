@@ -235,6 +235,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
 
         getServer().getPluginManager().registerEvents(new ItemUseFix(checks, sessions), this);
+        getServer().getPluginManager().registerEvents(new SuspectHits(checks, sessions), this);
         getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
         getServer().getPluginManager().registerEvents(fishBaits, this);

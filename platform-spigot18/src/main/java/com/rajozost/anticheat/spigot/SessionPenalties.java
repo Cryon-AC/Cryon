@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.punish.SuspectWindow;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
@@ -21,6 +22,28 @@ final class SessionPenalties {
     private long cpsMessageNanos;
     private boolean cpsMessageSent;
     private final AtomicInteger droppedTicks = new AtomicInteger();
+    /** Which independent checks confirmed the player lately ({@link SuspectHits}). */
+    final SuspectWindow suspicion = new SuspectWindow();
+    private final AtomicInteger weakenedHits = new AtomicInteger();
+    private final AtomicInteger harderKnockbacks = new AtomicInteger();
+
+    void countWeakenedHit() {
+        weakenedHits.incrementAndGet();
+    }
+
+    /** Hits on players that did less damage because the player was a suspect. */
+    int weakenedHits() {
+        return weakenedHits.get();
+    }
+
+    void countHarderKnockback() {
+        harderKnockbacks.incrementAndGet();
+    }
+
+    /** Knockbacks that were made harder because the player was a suspect. */
+    int harderKnockbacks() {
+        return harderKnockbacks.get();
+    }
 
     void countCancelledAttack() {
         cancelledAttacks.incrementAndGet();

@@ -13,7 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** What a violation costs the player: a setback, cancelled hits, a ban. */
+/** What a violation costs the player: a setback, cancelled hits, weaker hits, a ban. */
 public final class Punisher {
 
     private final RuleSettings rules;
@@ -71,6 +71,7 @@ public final class Punisher {
                 session.penalties.cancelHitsUntil(now + settings.cancelHitsNanos());
             }
             session.penalties.addConfirmed(v.check);
+            session.penalties.suspicion.confirmed(v.check, now);
         }
         if (!settings.autoBan() || !mayBan(session.protocol(), v.check) || session.missed.holdsBans(now)) {
             return;
@@ -101,6 +102,15 @@ public final class Punisher {
     boolean stops(Session session) {
         return session.engine().fullPlatform() && !session.versionPending()
                 && stops(session.protocol(), settings.stopNewer());
+    }
+
+    /**
+     * Any thread: whether independent checks confirmed this player lately, so its fights cost it a little
+     * ({@link SuspectHits}). Not while Cryon may be wrong about the client for a packet it failed to read.
+     */
+    boolean suspect(Session session, SuspectRules rules, long now) {
+        return rules.enabled && stops(session) && !session.missed.holdsBans(now)
+                && session.penalties.suspicion.suspect(now, rules.windowNanos, rules.checks);
     }
 
     static boolean stops(int protocol, boolean stopNewer) {

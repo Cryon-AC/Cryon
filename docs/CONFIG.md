@@ -115,6 +115,11 @@ must follow the project migration policy.
 | `mitigation.item-use-fix` | `true` | End a meal, drink or bow draw the server goes on with when the player attacks in it; boolean. | `ServerSettings` |
 | `mitigation.cancel-hits` | `true` | Allow configured combat-check hit cancellation; boolean. | `ServerSettings` |
 | `mitigation.cancel-hits-ms` | `2000` | Cancellation duration; nonnegative milliseconds. | `ServerSettings` |
+| `mitigation.suspects.enabled` | `false` | Weaker hits and harder knockback for a player several independent checks confirmed lately; boolean. Experimental. | `SuspectRules` |
+| `mitigation.suspects.checks` | `2` | Independent checks needed; 1–5, clamped. | `SuspectRules` |
+| `mitigation.suspects.seconds` | `180` | How long a confirmed violation counts; 1–3600 seconds, clamped. | `SuspectRules` |
+| `mitigation.suspects.less-damage` | `20` | Percent taken off a suspect's damage to players; 0–90, clamped. | `SuspectRules` |
+| `mitigation.suspects.more-knockback` | `15` | Percent added to the horizontal knockback a suspect takes from players' hits; 0–100, clamped. | `SuspectRules` |
 | `mitigation.cps-cap` | `false` | Enable separate CPS rate cap; boolean. | `ServerSettings` |
 | `mitigation.cps-cap-limit` | `17` | Attack rate limit; 5–40 clicks/s, clamped. | `ServerSettings` |
 | `mitigation.setback` | `true` | Allow configured movement setbacks; boolean. | `ServerSettings` |

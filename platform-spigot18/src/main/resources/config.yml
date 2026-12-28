@@ -172,6 +172,20 @@ mitigation:
   # Legit traces never confirm a check, so this never costs a legit player a hit.
   cancel-hits: true
   cancel-hits-ms: 2000
+  # Suspects (off by default, experimental): a milder answer than cancelled hits, for a player whom this many independent
+  # checks confirmed in the last `seconds`. Its hits on players do less-damage percent less, and players' hits push it
+  # more-knockback percent further sideways. One check alone never does it, however often it flags, and checks that one
+  # mistake can fail together (the target's position, the connection, movement) count as one. The player is told nothing;
+  # /cryon info shows staff whether it is on for a player. Checks that only alert count too.
+  suspects:
+    enabled: false
+    # 1-5 independent checks.
+    checks: 2
+    seconds: 180
+    # Percent: 0-90, 0 = full damage.
+    less-damage: 20
+    # Percent: 0-100, 0 = normal knockback.
+    more-knockback: 15
   # CPS cap (off by default): drop every attack that is a click beyond cps-cap-limit in the last second of client
   # time (20 client ticks, so lag and packet bursts never raise the count) and tell the player in chat (at most every
   # 3 s). Not a check: nothing is flagged. cps-cap-limit: 5-40, also set in /cryon menu.

@@ -53,6 +53,7 @@ public final class ServerSettings {
     private volatile boolean setbackFirstFail = true;
     private volatile SetbackRules setbackRules = SetbackRules.DEFAULT;
     private volatile boolean timerDrop = true;
+    private volatile SuspectRules suspects = SuspectRules.DEFAULT;
     private volatile boolean stopNewer = true;
     private volatile boolean velocityProbe;
     private volatile long velocityProbeIntervalSeconds = 60L;
@@ -99,6 +100,7 @@ public final class ServerSettings {
         setback = values.getBoolean("mitigation.setback", true);
         setbackFirstFail = values.getBoolean("mitigation.setback-first-fail", true);
         setbackRules = SetbackRules.read(values);
+        suspects = SuspectRules.read(values);
         timerDrop = values.getBoolean("mitigation.timer-drop", true);
         stopNewer = values.getBoolean("mitigation.newer-clients", true);
         velocityProbe = values.getBoolean("velocity-probe.enabled", false);
@@ -326,6 +328,11 @@ public final class ServerSettings {
     /** {@code mitigation.setback-loop.*} and {@code mitigation.setback-resync-blocks}; any thread. */
     SetbackRules setbackRules() {
         return setbackRules;
+    }
+
+    /** {@code mitigation.suspects.*}; any thread. */
+    SuspectRules suspects() {
+        return suspects;
     }
 
     /** Set a player back to where a blink began on every failed Blink check (BlinkB, D-F; BlinkG holds no movement). */

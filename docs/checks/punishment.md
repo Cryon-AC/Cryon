@@ -1,4 +1,4 @@
-# Punishment: cancel hits, setback and auto-ban
+# Punishment: cancel hits, setback, suspects and auto-ban
 
 Only **confirmed** violations (buffer ≥ threshold) are punished. The code is in `Punisher.punish` (network thread,
 O(1), no allocation before a ban), `Setbacks.guard` (setback on the main thread) and `Punishments` (settings per
@@ -51,6 +51,31 @@ config.yml that still holds the old defaults for them is updated once at start. 
 | `punishment.ban-minutes` | `15` | An auto-ban lasts this many minutes (Bukkit's ban list with expiry). 0 = permanent via `ban-command`. Used when `escalation` is empty. |
 | `punishment.escalation` | `[]` | Minutes for the 1st, 2nd, 3rd ... auto-ban of the same player; the last value applies to all later ones, 0 = permanent. Earlier bans are counted from the history (otherwise this uptime). E.g. `[60, 1440, 10080, 0]`. |
 | `punishment.ban-command` | `ban {player} [Cryon] Unfair advantage ({check})` | Permanent ban. `{player}`, `{check}`, `{vl}` (count or score), `{detail}` (latest evidence, e.g. `ray 3.412 > 3.0`), `{reason}` (e.g. `score 104: Reach (A) 60, Aim (P) 44`). |
+
+## Suspects: weaker hits, harder knockback (`mitigation.suspects`, off by default)
+
+Experimental. A milder answer than cancelled hits: a suspect's hits on players do 20 % less damage (arrows too), and
+players' hits push it 15 % further sideways. Code: `SuspectWindow` (core, who is a suspect), `SuspectRules` (settings),
+`SuspectHits` (the two events, main thread).
+
+- **Who:** a player confirmed by two independent checks in the last 3 minutes (`checks`, `seconds`), also by checks that
+  only alert. It ends by itself when fewer are left in the window, and with the session. The cheat rating is not used.
+- **Honest players:** one check that is wrong never makes a suspect, however often it confirms. Checks one mistake can fail
+  together count as one: Reach/Hitbox/Misplace (the target's position), Timer/Backtrack/Blink/PingSpoof/KnockbackDelay and
+  every lag-sensitive rule (the connection), Movement/Phase/Velocity/InventoryWalk (the movement engine). Client and
+  Crasher count for nothing. Paused while Cryon may be wrong about a client after a packet it failed to read. If two
+  checks are wrong all the same, the player can still fight and win.
+- **Knockback and the checks:** the push is changed in `PlayerVelocityEvent`, before the server writes the `S12`. The client
+  and Cryon get the same packet, so PredictionA and Velocity judge the knockback the client really got. The vertical part is
+  left alone: no longer falls, and the rules that know a hit by its rise see what they always saw. Only the knockback of
+  a player's hit, never another plugin's push.
+- 1.8.8 fires a hit's `PlayerVelocityEvent` with the motion from before the hit, so scaling the event's own vector would
+  replace the knockback with next to nothing. `SuspectHits` scales the player's motion at that moment, or the event's when
+  another plugin set it.
+- `/cryon info` shows staff whether a player is a suspect now and what it cost; the player is told nothing.
+- Live test (`-Dlive.scenario=suspects`, [LIVE-TEST.md](../LIVE-TEST.md)): a KillAura becomes a suspect and then fights by
+  hand for 40 s with the push at its top, 100 %: every push arrived doubled (0.80 and 1.80 blocks a tick against 0.40
+  and 0.90), and no check flagged either player. Requires more testing.
 
 ## Auto-ban: simple and advanced (`BanTracker`, core)
 
