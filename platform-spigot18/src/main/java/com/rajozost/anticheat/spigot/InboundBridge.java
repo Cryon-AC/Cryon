@@ -430,7 +430,8 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
             LastHitCopy copy = session.lastHitCopy();
-            if (copy != null && (copy.takes(interact, event, now) || onDummy(session, interact, event, now))) {
+            if (copy != null && (copy.takes(interact, event, now) || onDummy(session, interact, event, now))
+                    || WatchStage.takes(session, interact, event)) {
                 return;
             }
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {

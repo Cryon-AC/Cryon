@@ -45,6 +45,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private TraceCommand traces;
     private CheckMenu menu;
     private ReplayService replays;
+    private WatchService watching;
     private RecordingService recordings;
     private TcpQueueProbe tcpProbe;
     private StatusPingProbe statusProbe;
@@ -250,7 +251,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getDataFolder().mkdirs();
         margins = new MarginService(this, sessions, checks, new File(getDataFolder(), "margins.properties"));
         margins.start();
-        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, recordings, margins);
+        watching = new WatchService(this, sessions, replays);
+        watching.start(mainTick);
+        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, watching, recordings,
+                margins);
         diagnostics.net().setTcpProbe(tcpProbe);
         diagnostics.probes().setDecoys(fishBaits, velocityProbe, lastHits);
         diagnostics.lastHit().setService(lastHits);
@@ -497,6 +501,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (mainTick != null) {
             mainTick.stop();
+        }
+        if (watching != null) {
+            // First of what players see: it puts staff back where they were.
+            watching.stop();
         }
         if (lastHits != null) {
             lastHits.stop();

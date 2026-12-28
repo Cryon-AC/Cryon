@@ -533,6 +533,18 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityLook(long nanos, int entityId, int yaw, int pitch) {
+        first.serverEntityLook(nanos, entityId, yaw, pitch);
+        second.serverEntityLook(nanos, entityId, yaw, pitch);
+    }
+
+    @Override
+    public void serverEntityCue(long nanos, int entityId, int cue) {
+        first.serverEntityCue(nanos, entityId, cue);
+        second.serverEntityCue(nanos, entityId, cue);
+    }
+
+    @Override
     public void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
         first.serverDecoy(nanos, action, decoyId, realId, value);
         second.serverDecoy(nanos, action, decoyId, realId, value);

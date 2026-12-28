@@ -10,6 +10,7 @@ When a player flags **confirmed** (red `!`) and the player's internal [cheat rat
 - Staff with `cryon.alerts` get a chat message when a replay is saved.
 - `/ac replays [player]`: the 10 newest. `/ac replays keep <nr>`: moves it to `replays/kept/`, which is never cleaned.
   (Before the English release the folder was `replays/gemt/`; it is renamed on startup.)
+- `/cryon watch <nr>`: the fight again in the game, for you alone ([WATCH.md](WATCH.md)).
 - `/ac view <nr>`: a web page that replays it in 3D ([VIEWER.md](VIEWER.md)).
 - On/off: `/ac` → Settings → *Auto-replay on flag*, or `replay.enabled` in `config.yml`.
 

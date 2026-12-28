@@ -15,7 +15,7 @@ Læs kun dette kort og filen om det, du arbejder på. Find resten med `rg`, og l
 | 1.9+-klienter | `docs/CLIENT-1.9.md` (også hvor det står i koden) |
 | moderne servere | `docs/design/multi-server-version.md` |
 | tests, simulator, red team, fuzzer, orakler, JMH, live-test | `docs/TESTING.md` |
-| traces | `docs/TRACING.md`, `docs/TRACE-SUMMARY.md`; alle spillere hele tiden: `docs/RECORDING.md` |
+| traces | `docs/TRACING.md`, `docs/TRACE-SUMMARY.md`; alle spillere hele tiden: `docs/RECORDING.md`; replays set igen i spillet: `docs/WATCH.md` |
 | config, kommandoer | `docs/CONFIG.md`, `docs/COMMANDS.md` |
 | API til andre plugins | `docs/API.md` |
 | ydelse | `docs/PERFORMANCE.md` |

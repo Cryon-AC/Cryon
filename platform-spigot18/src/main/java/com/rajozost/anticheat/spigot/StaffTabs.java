@@ -47,13 +47,16 @@ final class StaffTabs {
             }
             return StaffCommands.matching(args[2], queued);
         }
-        if ((entry == StaffCommands.Entry.VIEW && args.length == 2)
+        if (((entry == StaffCommands.Entry.VIEW || entry == StaffCommands.Entry.WATCH) && args.length == 2)
                 || (entry == StaffCommands.Entry.REPLAYS && args.length == 3
                 && (args[1].equalsIgnoreCase("keep") || args[1].equalsIgnoreCase("gem")))) {
             String prefix = args[args.length - 1];
             List<String> numbers = new ArrayList<>();
             if (entry == StaffCommands.Entry.VIEW && "trace".startsWith(prefix.toLowerCase(Locale.ROOT))) {
                 numbers.add("trace");
+            }
+            if (entry == StaffCommands.Entry.WATCH) {
+                numbers.addAll(StaffCommands.matching(prefix, WatchCommand.CONTROLS));
             }
             for (File f : replays.list(null)) {
                 if (numbers.size() >= 20) {

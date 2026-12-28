@@ -54,6 +54,8 @@ public final class ReplayRecorder extends KeyframeRecords {
 
     public static final int SEGMENTS = 3;
     private static final int MAX_LABEL = 64;
+    /** Stands before the world's name at the end of the header comment. */
+    public static final String WORLD = " @";
 
     private final class Segment {
         final ChunkBytes bytes;
@@ -96,6 +98,8 @@ public final class ReplayRecorder extends KeyframeRecords {
     private boolean cooldownSet;
     private final StringBuilder label = new StringBuilder();
     private volatile String lastTrigger;
+    /** The world of the running capture's trigger; null while not known. */
+    private volatile String world;
     private volatile boolean blocksReset;
     /** Takes the events once the recorder is closed; null until then. */
     private TraceRecord closed;
@@ -150,6 +154,13 @@ public final class ReplayRecorder extends KeyframeRecords {
         return capturing;
     }
 
+    /** Main thread, each tick of a capture: the world the player is in; the first one after the trigger counts. */
+    public void world(String name) {
+        if (capturing && world == null) {
+            world = name;
+        }
+    }
+
     /** Any thread: what the last {@link #trigger} named (lets callers skip posting the same check again). */
     public String lastTrigger() {
         return lastTrigger;
@@ -188,6 +199,7 @@ public final class ReplayRecorder extends KeyframeRecords {
         if (cooldownSet && nanos - cooldownUntil < 0) {
             return false;
         }
+        world = null;
         capturing = true;
         captureStart = nanos;
         captureUntil = nanos + afterNanos;
@@ -206,6 +218,7 @@ public final class ReplayRecorder extends KeyframeRecords {
             return false;
         }
         lastTrigger = what;
+        world = null;
         capturing = true;
         captureStart = nanos;
         captureUntil = nanos;
@@ -356,7 +369,9 @@ public final class ReplayRecorder extends KeyframeRecords {
         try {
             ByteArrayOutputStream b = new ByteArrayOutputStream(128);
             DataOutputStream out = new DataOutputStream(b);
-            TraceWriter.writeHeader(out, context.name(), context.uuid(), kind + " " + label);
+            String in = world;
+            TraceWriter.writeHeader(out, context.name(), context.uuid(),
+                    kind + " " + label + (in == null ? "" : WORLD + in));
             out.flush();
             return b.toByteArray();
         } catch (IOException e) {
