@@ -109,6 +109,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         overtaken.onKeepAlive(player, nanos);
         game.onKeepAlive(player);
         heldOrder.onKeepAlive(nanos, rttNanos);
+        inbound.onKeepAlive(player, nanos, rttNanos);
     }
 
     @Override
@@ -129,7 +130,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
             unreadRate.addTime(FightHolds.keep(gap), player.socket().seesHolds() ? FightHolds.seconds(gap) : 0.0D,
                     line.attackedSince(nanos - FightHolds.COMBAT_LEAD_NANOS));
         }
-        inbound.onTick(nanos);
+        inbound.onTick(player.self(), nanos);
         line.onTick(nanos);
         CheckConfig cfg = config.get();
         for (SubCheck check : checks) {

@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.lag;
 
+import com.rajozost.anticheat.core.util.Stamps;
+
 /**
  * What a client's answers show about the length of its frames, for the checks that read a late answer as a held one.
  *
@@ -22,11 +24,31 @@ public final class AnswerFrames {
     static final int MIN_BETWEEN = 2;
     private static final long MS = 1_000_000L;
     private static final long TICK_MS = 50L;
+    /** The most ticks vanilla runs in a frame. */
+    private static final int MOST_IN_FRAME = 10;
+    /** Ticks that ran behind another one while an answer was held: how many are remembered, and the fewest that tell. */
+    static final int GAPS = 16;
+    static final int MIN_GAPS = 3;
+    /** Only those this long after the tick before it: a frozen computer runs them sooner, an idle tick sends nothing. */
+    private static final long MIN_GAP_NANOS = 20L * MS;
+    private static final long MAX_GAP_NANOS = 80L * MS;
+    /**
+     * On average they come 50 ms after it on a client that runs each tick when it is due.
+     */
+    private static final long DUE_NANOS = 47L * MS;
 
     /** Per answered tick: whole ms from the last answer to the flying packet after it, one byte each, newest lowest. */
     private long delays;
     private long lastAnswer;
     private boolean answered;
+    private long lastTick = Stamps.NEVER;
+    /** The ticks since the last answer that may share a frame with the one before: how long after it each came. */
+    private final long[] waiting = new long[MOST_IN_FRAME];
+    private int waitingTicks;
+    /** The last {@link #GAPS} of them that ran while an answer was held, and the sum. */
+    private final long[] gaps = new long[GAPS];
+    private int gapCount;
+    private long gapSum;
 
     public void onAnswer(long nanos) {
         lastAnswer = nanos;
@@ -34,10 +56,48 @@ public final class AnswerFrames {
     }
 
     public void onTick(long nanos) {
+        onTick(nanos, false);
+    }
+
+    /** {@code turned}: the view turned since the last tick. The client reads its mouse once a frame, so this is a new one. */
+    void onTick(long nanos, boolean turned) {
         if (answered) {
             answered = false;
             delays = delays << 8 | Math.max(0L, Math.min(0xFFL, (nanos - lastAnswer) / MS));
+            waitingTicks = 0;
+        } else if (turned) {
+            waitingTicks = 0;
+        } else if (lastTick != Stamps.NEVER && waitingTicks < waiting.length) {
+            waiting[waitingTicks++] = nanos - lastTick;
         }
+        lastTick = nanos;
+    }
+
+    /**
+     * The answer that just arrived was held. True if the frame before it ran several ticks: on a slow computer
+     * ({@link #slowTicks}) the answer waited for them.
+     */
+    boolean onHeld() {
+        boolean several = waitingTicks > 0;
+        for (int i = 0; i < waitingTicks; i++) {
+            long gap = waiting[i];
+            if (gap >= MIN_GAP_NANOS && gap <= MAX_GAP_NANOS) {
+                int slot = gapCount++ & GAPS - 1;
+                gapSum += gap - gaps[slot];
+                gaps[slot] = gap;
+            }
+        }
+        waitingTicks = 0;
+        return several;
+    }
+
+    /**
+     * True if the client's ticks take most of the time they have, so its frames run several of them. An answer comes
+     * between two frames only, and it waits for all the ticks of one. Those come right behind each other, as far apart as
+     * one takes to run. On a quick computer whose answers are held each one runs when it is due, 50 ms after the last.
+     */
+    boolean slowTicks() {
+        return gapCount >= MIN_GAPS && gapSum < DUE_NANOS * Math.min(gapCount, GAPS);
     }
 
     /**

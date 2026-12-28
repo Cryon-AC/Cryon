@@ -7,6 +7,8 @@ import static com.rajozost.anticheat.core.check.lag.LagLine.TICK_NANOS;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.util.Stamps;
 
 /**
  * BacktrackA: the server's packets held back while fighting, on a client that ticks smoothly. A hold is a run of answers
@@ -60,6 +62,13 @@ final class InboundHolds {
     /** How long after one of the held answers was due a frame still began before it, at most. */
     private long overdue;
     private long lineJitter;
+    /** The frame before one of the held answers ran several ticks. */
+    private boolean severalTicks;
+    /** The view at the last tick. */
+    private float yaw;
+    private float pitch;
+    /** When the last keep-alive was sent whose answer was held as well. */
+    private long keepAliveHeld = Stamps.NEVER;
     /** The last flying packet that came as close behind another as the ticks of one frame do. */
     private long lastCatchUp = -1;
     private final AnswerFrames frames = new AnswerFrames();
@@ -78,10 +87,20 @@ final class InboundHolds {
         frames.onAnswer(nanos);
     }
 
-    void onTick(long nanos) {
-        frames.onTick(nanos);
+    void onTick(SelfState self, long nanos) {
+        frames.onTick(nanos, self.yaw() != yaw || self.pitch() != pitch);
+        yaw = self.yaw();
+        pitch = self.pitch();
         if (line.lastFlying >= 0 && nanos - line.lastFlying <= SAME_FRAME_MS * MS) {
             lastCatchUp = nanos;
+        }
+    }
+
+    /** A keep-alive was answered: on the network thread, so nothing in the game kept it waiting. */
+    void onKeepAlive(PlayerContext player, long nanos, long rttNanos) {
+        long floor = player.latency().floorNanos(nanos);
+        if (floor >= 0 && rttNanos - floor > INBOUND_EXCESS_MS * MS) {
+            keepAliveHeld = nanos - rttNanos;
         }
     }
 
@@ -106,9 +125,12 @@ final class InboundHolds {
         boolean skips = player.skipsTicks();
         long gap = line.maxGapSince(start, nanos, skips);
         if (gap >= 0 && gap <= SMOOTH_GAP_MS * MS && maxExcess > gap - TICK_NANOS + INBOUND_EXCESS_MS * MS) {
-            share.onHold(player, start, maxExcess, floor);
+            // A keep-alive waits for no tick.
+            boolean ticks = severalTicks && frames.slowTicks()
+                    && (keepAliveHeld == Stamps.NEVER || keepAliveHeld - start < 0);
+            share.onHold(player, start, maxExcess, floor, !ticks);
             if (maxExcess - excessBefore > ABOVE_RECENT_MS * MS) {
-                ended(player, nanos, floor, heldBeyondFrame(nanos, gap, skips));
+                ended(player, nanos, floor, !ticks && heldBeyondFrame(nanos, gap, skips));
             }
         }
     }
@@ -122,12 +144,14 @@ final class InboundHolds {
             answers = 0;
             first = nanos;
             overdue = Long.MIN_VALUE;
+            severalTicks = false;
             long calm = player.calmAllowanceNanos(nanos, floor);
             lineJitter = calm < 0 ? LINE_MAX_MS * MS : Math.max(LINE_MIN_MS * MS, Math.min(LINE_MAX_MS * MS, calm));
         }
         long excess = rttNanos - floor;
         maxExcess = Math.max(maxExcess, excess);
         answers++;
+        severalTicks |= frames.onHeld();
         span = nanos - first;
         if (line.lastFlying >= 0) {
             overdue = Math.max(overdue, excess - (nanos - frameStart(nanos, player.skipsTicks())));

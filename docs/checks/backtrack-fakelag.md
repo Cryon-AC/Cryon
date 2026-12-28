@@ -235,8 +235,8 @@ while the mean excess of the last 512 answers that were not held (9 s at three p
 | The live test's four lines (0.5-3 % loss, a lost packet comes again only after three later ones), the same fight | 11 of 216 | 0 |
 
 Ticks of 25 ms are tolerated too as long as the flying packet leaves in the first third of the tick (the player is the
-first entity the client updates). At 30 ms a tick BacktrackA fails again. Not modelled: a sender that only resends after
-three later packets and gets one per tick from such a proxy, which holds for up to two ticks more. Linux is no such
+first entity the client updates). For slower ones see "Ticks that fill the frames" below. Not modelled: a sender that only
+resends after three later packets and gets one per tick from such a proxy, which holds for up to two ticks more. Linux is no such
 sender (measured on 6.18, `docs/LIVE-TEST.md`); the live test's line was one until 2026-12-23. 576 more runs at 200 to
 350 ms round trip, where Linux waits a quarter round trip instead of a tick: 0 failures.
 
@@ -259,6 +259,34 @@ Tests: `LagNetworkSimulationTest.backtrackATellsLostPacketsFromHeldPackets` (13 
 `.backtrackATellsSlowFramesFromHeldPackets` (9 of 18), `LagChecksTest.holdsOfOneRoundTripAreNotSteady` and
 `.holdsOfOneRoundTripAreJudgedByTheirRate`, simulator `sim-legit-net-fights-heavy-ticks`, `sim-legit-net-tcp-loss` and
 `-proxy`, red team `slowframes-heavy-ticks`, `lossy-line` and `lossy-line-proxy`.
+
+**Ticks that fill the frames (BacktrackA and B, 2026-12-28).** A computer that needs 25 ms or more for each tick in a fight
+runs several ticks in a frame, and an answer waits for all of them. BacktrackA and B took that for held packets. Two things
+tell them apart (`AnswerFrames`):
+
+- **The view.** A client reads its mouse once a frame, after its ticks. If the view turned between two ticks, a frame began
+  between them, and a frame that begins without an answer holds it back. A player in a fight turns in nearly every frame.
+- **The time.** The ticks of one frame come right after each other, as far apart as one takes to run. A quick computer runs
+  each tick when it is due, 50 ms after the last. So the last 16 such ticks before a held answer have to be closer than
+  47 ms on average.
+
+A hold with several ticks in its last frame that are that close does not fail, unless a keep-alive was held as well: the
+client answers those on its network thread, whatever its game is doing. It still counts for what is usual.
+
+Human fights, 20-46 ms a tick, 7-50 ms to draw, 20-150 ms ping, 270 sessions a row, confirmed:
+
+| | BacktrackA before | Now | BacktrackB before | Now |
+|---|---|---|---|---|
+| 1.8.9 | 60 | 3 | 36 | 0 |
+| 1.8.9, 20 ms jitter each way | 36 | 3 | 35 | 0 |
+| 1.7.10 | 2 | 2 | 8 | 1 |
+| 1.12.2 and 1.20.4 | 0 | 0 | 0 | 0 |
+
+What is left needs 46 ms a tick, or 34-40 ms on the line with jitter. Every Drip and Vape trace fails and confirms as often
+as before, and so do the simulated Backtracks at 60 fps.
+
+Tests: `InboundHoldsTest.ticksThatFillTheFramesAreNoBacktrack`, `AnswerFramesTest`,
+`LagNetworkSimulationTest.backtrackACatchesShortHoldsAndSlowClients`.
 
 ## FakeLagA and frame hitches (2026-12-23, #456)
 
