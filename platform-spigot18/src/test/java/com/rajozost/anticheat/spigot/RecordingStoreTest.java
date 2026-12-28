@@ -144,4 +144,56 @@ class RecordingStoreTest {
         assertTrue(store.bytes() <= limit, "ended, the file makes room itself: " + store.bytes());
         assertEquals(0, Arrays.stream(data.listFiles()).filter(f -> f.length() > limit).count());
     }
+
+    /** The chunks that wait for the disk count too: with a slow one, up to 8 MB used to be written past the limit. */
+    @Test
+    void chunksThatWaitNeverPassTheLimit() throws Exception {
+        RecordingStore store = store(data);
+        long limit = 10L * RecordingStore.CHUNK;
+        store.limits(limit, 0L);
+        ContinuousRecorder.Trace t = store.open("a");
+        List<byte[]> chunks = new ArrayList<>();
+        Random random = new Random(4L);
+        for (int i = 0; i < 100; i++) {
+            byte[] c = new byte[RecordingStore.CHUNK];
+            random.nextBytes(c);
+            chunks.add(c);
+        }
+        for (byte[] c : chunks) {
+            t.write(c, c.length);
+        }
+        long most = 0L;
+        for (long until = System.nanoTime() + 20_000_000_000L; !store.full() && System.nanoTime() < until; ) {
+            most = Math.max(most, store.bytes());
+        }
+        Thread.sleep(200L);
+        assertTrue(Math.max(most, store.bytes()) <= limit, "bytes " + most + ", " + store.bytes());
+        store.close(10);
+    }
+
+    /** A long session on a disk that something else fills: nobody has to join or leave for it to be seen. */
+    @Test
+    void aDiskThatFillsPausesTheOpenFiles() throws Exception {
+        long[] free = {2L << 30};
+        RecordingStore store = new RecordingStore(data, warnings::add, () -> free[0]);
+        store.limits(1L << 30, 0L);
+        ContinuousRecorder.Trace t = store.open("a");
+        free[0] = 1L << 29;
+        Random random = new Random(5L);
+        int written = 0;
+        for (byte[] c; (c = t.chunk()) != null && written < 2 * RecordingStore.LOOK_BYTES / RecordingStore.CHUNK; written++) {
+            random.nextBytes(c);
+            t.write(c, c.length);
+            while (store.bytes() < written * (long) RecordingStore.CHUNK && !store.full()) {
+                Thread.sleep(1L);
+            }
+        }
+        assertTrue(store.full(), "after " + written + " chunks");
+        t.end();
+        free[0] = 2L << 30;
+        store.open("b");
+        store.close(10);
+        assertFalse(store.full(), "goes on when there is room");
+        assertEquals(1, warnings.size(), warnings.toString());
+    }
 }

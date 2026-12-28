@@ -47,7 +47,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | BowAimbot (silent), ProjectileAimbot, Quiver, Trueshot | LB LBn FDP MT WU | `sim-bowaimbot-silent` | FastBowB | ✅ |
 | FastBow, BowSpam | LB FDP MT | `sim-fastbow` | FastBowA, TimerA, BadPacketsD/E/I | ✅ |
 | AutoBow (release at full draw), AutoRod | LB LBn FDP | none | nothing to see beyond a hand's timing | — |
-| AutoWeapon (spoof), MultiActions | LB LBn FDP MT | unit | PacketOrderC, KillAuraE | ⏳ #243 |
+| AutoWeapon (spoof), MultiActions | LB LBn FDP MT | unit; `sim19-*mace*`, `sim19-attribute-swap`, `sim19-stun-slam*` | PacketOrderC, KillAuraE; AutoToolC on a modern server | ⏳ #243 |
 | Ignite, AutoTrap, AutoWeb, BlockTrap | LBn MT | unit | Interact, FastPlace | ⏳ #225 |
 | TpAura, InfiniteAura | LBn WU | none | PredictionA, ReachA | ⏳ #224, #231 |
 | AntiFireball (ProjectilePuncher) | LBn FDP | `sim-antifireball`, `-no-rotate`, `-small` | AntiFireballA/B | 🔒 |

@@ -122,6 +122,15 @@ public final class ModernClient implements Connection.Listener {
         /** Where it looks after the tick, {@code now} being where the mouse of a fight left it. */
         float yaw(int tick, float now);
 
+        /** Asked right after {@link #yaw}. */
+        default float pitch(int tick, float now) {
+            return now;
+        }
+
+        /** What a module sends after the tick's movement and before its end, where the game itself sends nothing. */
+        default void afterMovement() throws IOException {
+        }
+
         /** The player's move of the tick, after the clicks: null if it stands still. */
         default Move move(int tick) {
             return null;
@@ -766,6 +775,7 @@ public final class ModernClient implements Connection.Listener {
             sneak(script.sneaks());
             position = c;
             yaw = script.yaw(t, yaw);
+            pitch = script.pitch(t, pitch);
             if (move != null) {
                 position = move.feet;
                 sendPosition((move.onGround ? 1 : 0) | (move.wall ? 2 : 0));
@@ -784,6 +794,9 @@ public final class ModernClient implements Connection.Listener {
         }
         aimed = false;
         sendPosition(1);
+        if (script != null) {
+            script.afterMovement();
+        }
         connection.send(C_TICK_END, new Buf());
         sentTicks++;
     }

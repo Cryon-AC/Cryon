@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
@@ -23,6 +24,7 @@ import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
+import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.rating.CheatRating;
@@ -168,9 +170,11 @@ final class CheckRegistry {
     }
 
     /** What {@link #attachModern} registers, for the server log. */
-    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D, KillAuraA, E, F, G, I,"
-            + " J and M, Aim, AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA, B and M, CrystalAuraA, AnchorAuraA,"
-            + " AutoTotemA, InteractF, RefillA/B and InventoryWalkC";
+    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D,"
+            + " KillAuraA, E, F, G, I, J and M, Aim, AutoClicker,"
+            + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
+            + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolC,"
+            + " InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -180,7 +184,14 @@ final class CheckRegistry {
         // Every tick of a 1.21.2+ client is seen (CLIENT_TICK_END), and as long as the server's /tick makes it.
         session.register(new TimerChecks(cfg, sink));
         // A, B and M: pings and teleports answered as every vanilla client answers them.
-        session.keep(new BadPacketsChecks(cfg, sink)).addAnswerListeners(session.context());
+        BadPacketsChecks packets = session.keep(new BadPacketsChecks(cfg, sink));
+        packets.addAnswerListeners(session.context());
+        // K: clicks, slot and swap keys after the movement packet of their tick, as modules that turn first send them.
+        packets.addPostListener(session.context());
+        if (ModernOutboundBridge.tracksEntities(session.engine().protocol()) && !session.startedLate()) {
+            // C and U: clicks on an entity not sent to the client yet, or gone from its world. Any age of client.
+            packets.addTargetListeners(session.context());
+        }
         // BlockService reads the blocks as the client saw them.
         boolean blocks = session.blocks() != null && !session.startedLate();
         if (blocks) {
@@ -208,9 +219,16 @@ final class CheckRegistry {
         session.register(new AutoClickerChecks(cfg, sink));
         // One crosshair pick per tick, the swing of every dig, the slot changes of a tick (D and E are 1.8's).
         session.register(new PacketOrderChecks(cfg, sink));
-        // End crystals, respawn anchors and totems by a module's timing: never on 1.8.8, which has none of them.
+        attachModernItems(session, cfg, sink);
+    }
+
+    /** On a modern server: the player's items, its clicks on blocks and its own inventory. */
+    private static void attachModernItems(Session session, Supplier<CheckConfig> cfg, ViolationSink sink) {
+        // End crystals, respawn anchors and totems by timing, aim and slots: never on 1.8.8, which has none of them.
         if (Protocols.newerThan18(session.protocol())) {
             session.register(new CrystalAuraChecks(cfg, sink));
+            // Mace and attribute swap macros; 1.8 has neither the attack charge nor a mace.
+            session.register(new WeaponSwapChecks(cfg, sink));
         }
         if (Math.min(session.engine().protocol(), session.protocol()) >= Protocols.V1_11) {
             session.register(new AutoTotemChecks(cfg, sink));
@@ -222,6 +240,8 @@ final class CheckRegistry {
         if (session.protocol() >= Protocols.V1_11) {
             session.register(new ClickPointChecks(cfg, sink, session.blocks() == null ? null : session.blocks().client()));
         }
+        // Turned to the clicked block for the click only: anchors, the blocks under crystals and every other.
+        session.register(new SilentClickChecks(cfg, sink));
         // The own inventory clicked without its screen (AutoTotem, AutoArmor, Refill), however long the module waits: by
         // the keys only a 1.21.2+ client on a server of its age sends, and by its last world action.
         if (Protocols.sendsTickEnd(Math.min(session.engine().protocol(), session.protocol()))) {

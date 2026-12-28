@@ -75,8 +75,9 @@ pending ring, nothing allocated unless a failure is reported.
 ## Modern servers (from 2026-12-22)
 
 A, B and M also judge clients on a modern server (only flags): pings (`ClientboundPingPacket`, 1.17+) are answered on
-the main thread in the order they came, and each teleport is confirmed by its id, so the rules are the same. The other
-letters are 1.8.9 rules and not registered there yet. `LiveModernServerTest` on Paper 1.21.11: 0 flags for legit
+the main thread in the order they came, and each teleport is confirmed by its id, so the rules are the same. From
+2026-12-28 C (clicks on an entity not sent yet), U (clicks on one that is gone) and K (post) too; their facts hold on every
+release. The other letters are 1.8.9 rules and not registered there yet. `LiveModernServerTest` on Paper 1.21.11: 0 flags for legit
 clients through teleports, a second configuration phase and `/tick`; a client that leaves every 20th ping out gives
 BadPacketsA, one that ignores a teleport BadPacketsM, and neither gives anything else.
 
@@ -231,6 +232,12 @@ their actions in the pre event). Wanted: a post-event cheat trace (Scaffold/Auto
 Raven/Rise-style clients) to confirm it on real traffic. Several ticks in one frame (low FPS catching up) pass: no
 answer falls between them.
 
+**Modern servers (2026-12-28).** `Minecraft.tick` runs `handleKeybinds` before the level's tick sends the movement packet,
+and pings are answered between ticks, so the rule is the same. Modules there often turn first, send their movement and
+click after it; within a few clicks a ping's answer falls in between. Not judged while riding. 2,800 simulated anchor
+fights of 5 minutes and 42 crystal fights: 0 failures; a crystal aura that clicks after its movement is confirmed on every
+release from 1.12 to 1.21.11, and so is an anchor aura on a real server (`LiveModernPvpTest`). Requires more testing.
+
 **Memory (2026-12-22).** K passed on every tick with `decay` 0.05, so a failure was forgotten in two seconds. A client
 that answers transactions itself on its network thread leaves an answer inside a tick only now and then (the gap between a
 click and its flying packet is about a millisecond of every 50). `decay` is now 0.0005: two within about 150 s confirm.
@@ -302,6 +309,12 @@ the terrain downloads (a new player in an unloaded chunk falls 0.098 per tick), 
 ignored at the next transaction. Now a `C06` that is exactly the pending head's answer (position and rotation) answers
 the head first; a late answer is only taken when it is not also that. No grace: an ignored teleport still fails at the
 first transaction after it.
+
+The other way round (2026-12-28, soak test): the spawn plugin's `S08` left just before the session began, and its answer and
+the client's first tick, which repeats the position, were already on their way through PacketEvents, which had not named
+their player yet. Without the join they counted as two ordinary ticks: `BadPacketsD` and `L` once each, in about one of 500
+logins after a `/reload`. The session now knows the player's entity id from its start, so the join always comes first
+(`JoinWorldTest`).
 
 ### Answers of a dead 1.9+ player (2026-12-24)
 
@@ -540,6 +553,12 @@ player the client no longer has.
 spawn (`S0C`) has come, no click can hit the player. Only players the plugin has seen spawn are counted. Up to 64
 removed players are remembered at a time. Exact. A 1.7.10 client runs `getMouseOver` before it handles the tick's
 packets, so for 1.7 the answer must have come before the previous tick-ending flying packet (`docs/CLIENT-1.7.md`).
+
+**Modern servers (2026-12-28).** End crystals count too (`RemovedEntities`), attacks and right clicks: an aura that hits the
+crystal it stored after it is gone. A respawn into a new world clears the list.
+
+**Fixed 2026-12-28.** Only a new player spawn took an id off the list. Disguise plugins remove the player and show a mob or
+an object under the same id, and every hit on it failed. Now any spawn does.
 
 **Buffer.** Like P. Alerts only, ban-vl 0.
 

@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.sim.CrystalSimulation;
 import com.rajozost.anticheat.core.sim.CrystalSimulation.Aura;
 import com.rajozost.anticheat.core.sim.CrystalSimulation.Hand;
+import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -163,7 +164,18 @@ class CrystalAuraChecksTest {
             c.placeDelayMin = 4;
             c.placeDelayMax = 12;
             c.mouseStep = c.seed % 2 * 0.15D;
+            c.late = c.seed % 4 > 1;
         })));
+    }
+
+    /** Real hands on the mouse, that flick from block to block. */
+    @Test
+    void aimingHandsNeverFlag() {
+        legit(42, c -> {
+            c.human = HumanHand.CORPUS[(int) (c.seed % HumanHand.CORPUS.length)];
+            c.flicks = c.seed % 3 * 0.02D;
+            c.aimSpread = 0.05D + c.seed % 4 * 0.05D;
+        });
     }
 
     /** The hand places and aims, the module hits what is under the crosshair. */
