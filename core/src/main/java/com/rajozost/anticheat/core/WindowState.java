@@ -33,6 +33,9 @@ public final class WindowState {
     private int worldAction;
     /** Window proofs (C16, clicks) that arrived this tick. */
     private int proofsThisTick;
+    /** Window proofs so far, and through which of them the client closed the screen again without a packet. */
+    private long proofs;
+    private volatile long closedProof;
 
     /**
      * A {@code C0E} for {@code windowId}: proves that window open. {@code hand}: the click may have moved the stack in
@@ -48,8 +51,13 @@ public final class WindowState {
             openWindow = windowId;
         }
         proven = true;
+        proved(acked);
+    }
+
+    private void proved(long acked) {
         proofAcked = acked;
         proofsThisTick++;
+        proofs++;
     }
 
     /** After the click's listeners ran: the next click carries its own item and action records. */
@@ -74,8 +82,7 @@ public final class WindowState {
     void openInventory(long acked) {
         openWindow = 0;
         proven = true;
-        proofAcked = acked;
-        proofsThisTick++;
+        proved(acked);
     }
 
     /** {@code C0D}. */
@@ -103,9 +110,30 @@ public final class WindowState {
         serverCloseSeq = seq;
     }
 
-    /** The window is proven open on the client by a proof sent after it processed the last server close. */
+    /**
+     * The window is proven open on the client by a proof sent after it processed the last server close, and no portal is
+     * known to have closed it since.
+     */
     public boolean certainlyOpen() {
-        return openWindow >= 0 && proven && proofAcked > serverCloseSeq;
+        return openWindow >= 0 && proven && proofAcked > serverCloseSeq && proofs > closedProof;
+    }
+
+    /** Window proofs (C16, clicks) so far. */
+    public long proofs() {
+        return proofs;
+    }
+
+    /** The client closed the screen it last proved without a packet ({@link #closedByPortal}). */
+    public boolean closedSilently() {
+        return openWindow >= 0 && proven && proofs <= closedProof;
+    }
+
+    /**
+     * Main thread: the client stood in a nether portal behind the screen it proved with {@code proof} ({@link
+     * #proofs()}), which closes it without a packet ({@code EntityPlayerSP.onLivingUpdate}).
+     */
+    public void closedByPortal(long proof) {
+        closedProof = proof;
     }
 
     /** A world action ({@code PlayerEvents.WORLD_*}) arrived. */

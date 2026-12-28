@@ -49,6 +49,14 @@ public final class ClientFlight {
     private boolean seen;
 
     private final long[] pSeq = new long[CAPACITY];
+    /**
+     * More changes on their way than are kept (a plugin that sends one every tick, behind a frozen line): the oldest is
+     * folded into the next ({@link #fold}), which then holds from its {@code pFrom} on, with what each may leave.
+     */
+    private final long[] pFrom = new long[CAPACITY];
+    private final int[] pMask = new int[CAPACITY];
+    private final boolean[] pMayAllow = new boolean[CAPACITY];
+    private final boolean[] pSpeeds = new boolean[CAPACITY];
     private final boolean[] pFly = new boolean[CAPACITY];
     private final float[] pSpeed = new float[CAPACITY];
     private final boolean[] pAllow = new boolean[CAPACITY];
@@ -71,12 +79,7 @@ public final class ClientFlight {
     /** {@code S39} written after transaction {@code seq}: flag 2 is {@code isFlying}, flag 4 {@code allowFlying}. */
     public void server(long seq, int flags, float flySpeed) {
         if (size == CAPACITY) {
-            // Never in practice (one per abilities change): the oldest counts as processed.
-            base = pFly[head] ? FLYING : WALKING;
-            speed = pSpeed[head];
-            allow = pAllow[head];
-            head = (head + 1) % CAPACITY;
-            size--;
+            fold();
         }
         seen = true;
         int i = (head + size) % CAPACITY;
@@ -85,7 +88,27 @@ public final class ClientFlight {
         pAllow[i] = (flags & 4) != 0;
         pSpeed[i] = flySpeed;
         pTouched[i] = false;
+        pFrom[i] = seq;
+        pMask[i] = pFly[i] ? FLYING : WALKING;
+        pMayAllow[i] = pAllow[i];
+        pSpeeds[i] = false;
         size++;
+    }
+
+    private void fold() {
+        int next = (head + 1) % CAPACITY;
+        pFrom[next] = pFrom[head];
+        pMask[next] |= pMask[head];
+        pMayAllow[next] |= pMayAllow[head];
+        pSpeeds[next] |= pSpeeds[head] || pSpeed[head] != pSpeed[next];
+        pTouched[next] |= pTouched[head];
+        head = next;
+        size--;
+    }
+
+    /** The client may be processing the change at {@code i}, which it has not certainly processed. */
+    private boolean maybe(int i, long acked) {
+        return acked >= pFrom[i] && acked <= pSeq[i];
     }
 
     /** A new player entity after transaction {@code seq} (respawn, world change): walking, default fly speed. */
@@ -110,9 +133,9 @@ public final class ClientFlight {
             if (acked > pSeq[i]) {
                 flying = pTouched[i] ? flying | (pFly[i] ? FLYING : WALKING) : pFly[i] ? FLYING : WALKING;
                 allowed = pAllow[i];
-            } else if (acked == pSeq[i]) {
-                maybeFlying |= pFly[i] ? FLYING : WALKING;
-                maybeAllowed |= pAllow[i];
+            } else if (maybe(i, acked)) {
+                maybeFlying |= pMask[i];
+                maybeAllowed |= pMayAllow[i];
             }
         }
         if (lastC13 >= 0) {
@@ -126,7 +149,7 @@ public final class ClientFlight {
         }
         for (int k = 0; k < size; k++) {
             int i = (head + k) % CAPACITY;
-            if (pSeq[i] == acked) {
+            if (maybe(i, acked)) {
                 pTouched[i] = true;
             }
         }
@@ -151,10 +174,10 @@ public final class ClientFlight {
         mayAllow = allow;
         for (int k = 0; k < size; k++) {
             int i = (head + k) % CAPACITY;
-            if (pSeq[i] == acked) {
-                m |= pFly[i] ? FLYING : WALKING;
-                mayAllow |= pAllow[i];
-                if (pSpeed[i] != speed) {
+            if (maybe(i, acked)) {
+                m |= pMask[i];
+                mayAllow |= pMayAllow[i];
+                if (pSpeeds[i] || pSpeed[i] != speed) {
                     speedUnsure = true;
                 }
             }
