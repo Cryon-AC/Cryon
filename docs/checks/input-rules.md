@@ -19,10 +19,12 @@ the rule's name. Until 2026-12-23 these were checks of their own (table), each w
 | WallSprint | A move that hit a wall (`isCollidedHorizontally`) stops the sprint before the next one | SprintB |
 | HungrySprint | The sprint stops at 6 food or less, unless the client may fly | SprintA |
 | BlindSprint | No sprint starts with Blindness | SprintB |
+| WrongKeys | A 1.21.2+ client moves by the keys it reports (`LocalPlayer.tick` sends `PLAYER_INPUT` right before the movement packet) | new |
+| AutoSprint | A 1.21.2+ client starts a sprint only by the sprint key or a double tap of the forward key (`LocalPlayer.aiStep`) | new |
 | NoJumpDelay | A held jump key jumps again 10 ticks after the last jump | JumpA |
 
-The first six are decided by where the tick ends, the others by the packets or a run of ticks. A failure weighs 1, for the
-first six up to 2 by how far the closest allowed input ends from the position (2 at 0.1 blocks). NoSlow and InventoryWalk
+The first six and WrongKeys are decided by where the tick ends, the others by the packets or a run of ticks. A failure
+weighs 1, for the first group up to 2 by how far the closest allowed input ends from the position (2 at 0.1 blocks). NoSlow and InventoryWalk
 set the player back like any other PredictionA failure; the rest only flag, since the position itself is one vanilla
 reaches. JumpA and InventoryWalkC live on for 1.21.2+ clients whose keys are reported (`jump.md`,
 `inventory.md`): there the keys are judged, not guessed.
@@ -63,6 +65,16 @@ way, a position left out or a respawn make a tick unstrict, so none of them need
 - **BlindSprint**: a start while Blindness is processed and no change of it is on its way. A sprint from before goes on. A
   start is only judged once the client answered a transaction written after its last stop, since the server's echo may
   hand back the old sprint.
+- **WrongKeys** (from 2026-12-28): the client's keys and its tick ends are read (`ViaInputTap`, 1.21.2+ servers), so the
+  last `PLAYER_INPUT` holds for this tick, and it does not ride. Only if no input with the reported forward and strafe
+  keys ends there, whatever the item, jump, hit or knockback. Not while it may fly. Where the reported keys break
+  OmniSprint or NoStop themselves, those fail instead: the client was honest about its keys. The search tries the
+  reported keys first.
+- **AutoSprint** (from 2026-12-28): a sprint start (`C0B`) in a tick whose keys are known, as the tick before's
+  (`SprintKeys`), with the sprint key up and no second press of the forward key within 6 ticks of the last one (9 from
+  1.21.9, the most its option allows). Up to 1.21.4 the client looks at the scaled impulse, so a sneak or an item that
+  ends counts as a press. Never while the server's own sprint flag may be on its way back (as BlindSprint), nor in the
+  first tick after a ride or a respawn.
 - **NoJumpDelay**: the jump key is not sent, and one tick with the key up clears the delay, so an early jump proves a
   re-press and no cheat. Under a 2-block ceiling the next jump can come 3 ticks after the last: the key must go up and
   down again within 2 ticks, which a hand mashing space misses now and then (`legit-jumpspam-ceiling-01`: 57 of 76, 16 in
@@ -80,6 +92,8 @@ The rules follow the release (`docs/CLIENT-1.9.md`).
 - 1.18+ keep the sprint at a wall within 8 degrees of the keys (`isHorizontalCollisionMinor`), so a wall counts only if no
   input that ends there left a minor one.
 - 1.9 dropped the 600-tick timer. 1.21.4 stops for the crouching pose and an item too, 1.21.9+ for Blindness.
+- WrongKeys and AutoSprint need the keys, which only 1.21.2+ clients send, read on a 1.8.8 server with ViaVersion on it
+  and on 1.21.2+ servers; not behind a proxy's ViaVersion, nor yet on 1.20.5-1.21.1 servers.
 - After idle ticks a client may have run without a packet neither walls nor stops are judged, and each of them counts as a
   tick of the jump delay.
 
@@ -94,12 +108,18 @@ The rules follow the release (`docs/CLIENT-1.9.md`).
 - **Knockback items** (2026-12-26): 0 failures for Mojang's movement code hitting with swords and bows that gain and lose
   Knockback on their way (`VanillaClientTest`, 6,500 connections of 600 ticks with slot switches, drops and lag), and for
   45 honest bots on a 1.8.8 server, 10 of them with Knockback II swords. The same 10 bots keeping their speed: all confirmed.
+- **WrongKeys and AutoSprint** (2026-12-28): 0 failures for 1,440 simulated clients of 1.21.2-26.4 (12 releases, 6,000 ticks
+  each: every surface, items, screens, a line that loses packets, 19 fps; 5.75 million ticks held to the reported keys,
+  7,767 sprints started by a double tap) and for 1,500 fuzzed connections with respawns, teleports and modern servers. A
+  target strafe that reports the held keys and a sprint without the key fail on every release (`ReportedKeysTest`). No
+  trace of a real client with keys and tick ends yet: requires more testing.
 - `nojumpdelay-ceiling-01` (Vape): 87 failures, 84 of them flags, the first after 3.4 s.
 
 ## Open
 
 - A delay between jumps that waits a tick on the ground, or a random one, looks like a hand re-pressing the key
   (`nojumpdelay-random`). The jump key of 1.21.2+ settles it, for 1.8.9 nothing does.
+- AutoSprint: a client mod that sets the sprint itself instead of holding the sprint key looks the same as the cheat.
 - NoStop in the hit's own tick has the hit as its reason, and one in the single tick an echo may land in has the echo.
 - Jump bound to the scroll wheel can re-press in every short airtime, like the cheat.
 - A server that removes Blindness or sets the food without a packet would fail a legit sprint.

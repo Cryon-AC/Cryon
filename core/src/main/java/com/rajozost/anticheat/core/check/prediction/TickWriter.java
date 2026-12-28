@@ -250,6 +250,7 @@ final class TickWriter {
             ring.proofs[i] = player.window().proofs();
             ring.nanos[i] = nanos;
             ring.item[i] = item;
+            ring.keys[i] = sprints.reportedKeys();
             ring.attacks[i] = player.clicks().movementAttacksThisTick();
             given.write(ring, i, acked);
             ring.ghosts[i] = ghosts;

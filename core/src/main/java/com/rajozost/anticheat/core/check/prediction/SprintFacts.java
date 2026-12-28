@@ -9,8 +9,8 @@ import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * Network thread: what the packets tell of the client's sprint: whether a hit slowed it, and whether a start or a stop
- * can be its own ({@link TickQueue#HIT_SURE}, {@link TickQueue#BLIND_START}, {@link TickQueue#STOP_FREE}, {@link
- * TickQueue#HUNGRY}).
+ * can be its own ({@link TickQueue#HIT_SURE}, {@link TickQueue#BLIND_START}, {@link TickQueue#KEYLESS_START}, {@link
+ * TickQueue#STOP_FREE}, {@link TickQueue#HUNGRY}).
  */
 final class SprintFacts {
 
@@ -23,6 +23,7 @@ final class SprintFacts {
 
     private final GivenState given;
     private final SprintEchoes echoes = new SprintEchoes();
+    private final SprintKeys keys = new SprintKeys();
     /**
      * After the client stopped sprinting, the server may still echo its earlier sprint state back in the player's own
      * metadata ({@code S1C}), which sets the client's flag again without the start rules. Where the trace has no such
@@ -47,6 +48,11 @@ final class SprintFacts {
 
     SprintFacts(GivenState given) {
         this.given = given;
+    }
+
+    /** {@link com.rajozost.anticheat.core.movement.ClientTick#keys} of the last {@link #tick}. */
+    int reportedKeys() {
+        return keys.reported();
     }
 
     void selfFlags(PlayerContext player, int flags) {
@@ -123,9 +129,10 @@ final class SprintFacts {
             stopSeq = player.latency().sentSequence();
         }
         given.settleBlind(acked);
-        if (sprint && !lastSprint && given.surelyBlind() && !startEcho
+        boolean keyless = keys.tick(player, protocol, itemPossible || self.sneaking() || lastSneak);
+        if (sprint && !lastSprint && !startEcho
                 && (player.selfFlagsReported() || stopSeq < 0 || acked > stopSeq)) {
-            flags |= TickQueue.BLIND_START;
+            flags |= (given.surelyBlind() ? TickQueue.BLIND_START : 0) | (keyless ? TickQueue.KEYLESS_START : 0);
         }
         given.settleFood(acked);
         if (lastSprint && !sprint && stopUnexplained(player, protocol, acked, ghosts != 0, itemPossible)) {
