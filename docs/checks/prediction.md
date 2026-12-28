@@ -305,8 +305,8 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 ## Modern servers (1.20.5+, 2026-12-28)
 
-Experimental: the rules judge these ticks, but are not registered on a modern server yet. The engine is the same one
-(`docs/ENGINE.md`), told by the server itself what it used to know of a 1.8 server:
+Experimental. Registered from 1.21 on, for clients of the server's own version (`CheckRegistry.attachModern`), and only
+flags. The engine is the same one (`docs/ENGINE.md`), told by the server itself what it used to know of a 1.8 server:
 
 | What | From |
 |---|---|
@@ -315,11 +315,20 @@ Experimental: the rules judge these ticks, but are not registered on a modern se
 | Keys | a 1.21.2+ client's own packet; an older one's are searched, as on 1.8 |
 | Teleports | by their id. `TeleportMotions` has what each release keeps of the motion: up to 1.21.1 a relative axis keeps it and an absolute one clears it, from 1.21.2 the packet says it per axis and may turn it with the head |
 | Ticks without a movement packet | a 1.21.2+ client ends each tick itself; an older one may have left some out, as with ViaVersion |
+| Who pushes or stops the player | `Bodies`: every living entity and boat that the client may show beside it, by the size the server's own registry gives; `Meetings` asks at each tick, and a move that may have met one is not judged |
+| Its own hits | a hit on a player slows it only at a charge above 0.9, by the attack speed the server told (`AttackCharge`): 11 ticks with a sword |
 
 A teleport's answer in another order (1.21.2/3) or in one packet (26.x) reaches the checks in the usual one (`EarlyAnswer`).
 Gliding and riptide are followed and not judged, in one place (`OtherMoves`).
 
+The rules read three ticks behind the newest, so `ClientBlocks` keeps what the client saw for as long as they need it
+(`PredictionChecks.answeredBefore`).
+
+A hit in the water ends the swim in the same tick, since it stops the sprint (`PlayerPhysics.struck`): 1.13+ on a 1.8
+server too, where such ticks failed by 0.01 to 0.07 before.
+
 Measured with Mojang's own clients: "The same clients through PredictionA" in [PHYSICS-ORACLE.md](../PHYSICS-ORACLE.md).
+On a real Paper 1.21.11: `LiveModernMoveTest` in [LIVE-TEST.md](../LIVE-TEST.md).
 
 ## Not judged (followed, not compared)
 

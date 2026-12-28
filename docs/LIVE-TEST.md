@@ -532,6 +532,16 @@ legit and may not be flagged at all; one walks through walls and one falls throu
 must be caught by Phase. What Cryon said of the changing half is compared with what the four saw, as above.
 `-Dlive.phase.seconds` (60) and `-Dlive.phase.seed` (1). Report: `live-modern-phase-report.md`.
 
+### Movement (`LiveModernMoveTest`)
+
+Nine 1.21.11 clients with 50 and 180 ms ping run, jump, sneak, sprint, swim, climb and raise a shield over some 80 shapes,
+through a pool with bubble columns, flowing water and lava, cobwebs, berry bushes, ladders and vines, on soul sand, honey,
+slime and ice (`ModernRunner`: `PhysicsPlayer`, the keys and sprint rules of `LocalPlayer.aiStep` on the engine that equals
+the real client in `clientOracleTest`). They run into each other and build, while the server teleports and throws them, sets
+off wind charges and changes their effects, speed and sneaking speed. Four are legit and may not be flagged; five change
+their own move (8 % faster, hovering, a jump a tenth higher, no knockback, up a wall) and must be. Half of the ticks have to
+be judged. `-Dlive.move.seconds` (60) and `-Dlive.move.seed` (1). Report: `live-modern-move-report.md`.
+
 ### Wall (`LiveModernWallTest`)
 
 Two fights between 1.21.11 clients with 50 and 180 ms ping in the same arena, among blocks that they and the server dig
