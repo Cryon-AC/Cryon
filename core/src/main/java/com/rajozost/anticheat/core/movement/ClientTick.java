@@ -86,6 +86,11 @@ public final class ClientTick {
     public boolean onGround;
     public boolean sprinting;
     public boolean sneaking;
+    /**
+     * The movement keys the client reported for this tick ({@link #reportedKeys}): {@link InputRule#KEYS}; -1 not
+     * known. The search still tries every key.
+     */
+    public int keys = -1;
     /** 0 no item in use, 1 in use, 2 either (started or stopped around this tick). */
     public int itemUse;
     /**
@@ -178,6 +183,25 @@ public final class ClientTick {
      */
     public boolean ghostSneakEither;
     public boolean ghostSprintEither;
+
+    /** {@link #keys} for a forward and a strafe input of -1, 0 or 1. */
+    public static int reportedKeys(int forward, int strafe) {
+        for (int keys = 0; keys < InputRun.FORWARD.length; keys++) {
+            if (InputRun.FORWARD[keys] == forward && InputRun.STRAFE[keys] == strafe) {
+                return keys;
+            }
+        }
+        return -1;
+    }
+
+    /** The forward and the strafe input of {@link #keys}. */
+    public static int forward(int keys) {
+        return InputRun.FORWARD[keys];
+    }
+
+    public static int strafe(int keys) {
+        return InputRun.STRAFE[keys];
+    }
 
     /** The client may have flown in it, or land out of a flight. */
     boolean mayFly() {

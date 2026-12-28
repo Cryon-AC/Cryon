@@ -21,12 +21,16 @@ public enum InputRule {
     HIT("KeepSprint", false, "slowed by its hit"),
     /** The sprint stops only for a reason: here none was left but the forward key, and that was down. */
     STOP("NoStop", false, "without the forward key"),
+    /** A 1.21.2+ client moves by the keys it reports. */
+    KEYS("WrongKeys", false, "with the reported keys"),
     /** A move that hit a wall stops the sprint. */
     WALL("WallSprint", false, null),
     /** The sprint stops at 6 food or less. */
     HUNGER("HungrySprint", false, null),
     /** No sprint starts while blind. */
     BLIND("BlindSprint", false, null),
+    /** A sprint starts by the sprint key or a second press of the forward key, which 1.21.2+ clients report. */
+    START("AutoSprint", false, null),
     /** A held jump key jumps again only 10 ticks after the last jump. */
     JUMP("NoJumpDelay", false, null);
 

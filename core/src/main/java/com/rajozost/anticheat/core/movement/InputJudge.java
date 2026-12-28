@@ -26,6 +26,8 @@ final class InputJudge {
     double brokenBy;
     /** With {@link #broken}: the closest tick that keeps every rule. */
     final PlayerPhysics allowed = new PlayerPhysics();
+    /** The tick's {@link ClientTick#keys}, with {@link InputRule#KEYS}. */
+    private int reported;
     /** 1.13+ in water, or the tick that leaves it: the sprint follows a swim's rules, not the walk's. */
     private boolean swimRules;
     // InputRule.WALL: the last judged tick certainly ended against a wall (no input that did not hit one lands there).
@@ -144,9 +146,28 @@ final class InputJudge {
             rules |= InputRule.STOP.bit();
             first = first == null && forward ? InputRule.STOP : first;
         }
-        if (first == null) {
-            return;
+        if (t.keys >= 0 && !mayFly) {
+            first = reportedKeys(t.keys, first);
         }
+        if (first != null) {
+            judgeAllowed(w, t, first);
+        }
+    }
+
+    /** {@link InputRule#KEYS}: LocalPlayer.tick sends the keys its move read. Returns the first broken rule. */
+    private InputRule reportedKeys(int keys, InputRule first) {
+        boolean others = first == null && chosen.keys != keys;
+        if (others && !keysAllowed(keys)) {
+            // Keys that break the sprint's rules as well: the report alone decides.
+            rules &= ~(InputRule.FORWARD.bit() | InputRule.STOP.bit());
+        }
+        reported = keys;
+        rules |= keysAllowed(keys) ? InputRule.KEYS.bit() : 0;
+        return others ? InputRule.KEYS : first;
+    }
+
+    /** The chosen input breaks {@code first}: whether another that keeps every rule of the tick ends there as well. */
+    private void judgeAllowed(BlockStates w, ClientTick t, InputRule first) {
         double closest = allowedFromAny(w, t);
         if (closest > verdict.tolerance && dig.touched > 0) {
             // An allowed input may land with the blocks as their other state. In a mix of them: not played, no proof.
@@ -306,6 +327,7 @@ final class InputJudge {
     private boolean keysAllowed(int keys) {
         boolean forward = InputRun.FORWARD[keys] == 1;
         return !((rules & InputRule.WINDOW.bit()) != 0 && keys != 0
+                || (rules & InputRule.KEYS.bit()) != 0 && keys != reported
                 || (rules & InputRule.FORWARD.bit()) != 0 && !forward
                 || (rules & InputRule.STOP.bit()) != 0 && forward);
     }
