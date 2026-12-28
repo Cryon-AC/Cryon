@@ -67,7 +67,11 @@ rounding error inside and walk in, in three cases, which are allowed exactly:
 
 **Blocks that change beside the player** (from 2026-12-27; `ArrivedBlockTest`, `GlitchGuardTest`). A block that came while the
 client left its positions out may have come onto it: within 0.03 of the last position sent it is no reason to fail, if
-the client certainly did not have it when it sent that one (`ArrivedBlock`). The shape of a fence, wall, pane or stair
+the client certainly did not have it when it sent that one (`ArrivedBlock`). Without a position left out it must have come
+onto that position itself, which may reach into it by a hair only (from 2026-12-28, #709; up to 1.12.2). A client that
+sank into the ground without its chunk is pushed out by 0.1F a tick towards a chunk still missing, from the middle of a
+block to 1.5E-8 inside that chunk. When the chunk comes, nothing stops the client there, and PhaseA failed its next four
+ticks (`MissingChunkTest`). A hair claimed in a block the client already had still fails. The shape of a fence, wall, pane or stair
 is not certain while a block beside it may be one of two (`CertainShapes`): PhaseC and D leave it out until the client
 has answered.
 

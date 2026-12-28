@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** A block that comes while the client leaves its positions out: it may be in it by then, which one that walks in is not. */
+/** A block that comes after the client's last position: it may be in it by then, which one that walks in is not. */
 class ArrivedBlockTest {
 
     private static final long TICK = 50_000_000L;
@@ -102,6 +102,40 @@ class ArrivedBlockTest {
             assertEquals(false, flags(state, 1.69D, true), "came meanwhile: " + state + " " + flags);
             assertEquals(true, flags(state, 1.69D, false), "was there: " + state);
             assertEquals(true, flags(state, 1.66D, true), "too far away: " + state);
+        }
+    }
+
+    /** Whether going on from {@code x} into the block in the next tick flags; it comes between the two, or was there. */
+    private boolean flagsNextTick(int state, double x, boolean comesBetween) {
+        flags.clear();
+        block = state;
+        comesAt = Long.MAX_VALUE;
+        at(x - 0.2D);
+        at(x - 0.1D);
+        comesAt = comesBetween ? now + 2L * TICK : now;
+        at(x);
+        at(x + 0.091D);
+        at(x + 0.1738D);
+        return !flags.isEmpty();
+    }
+
+    /**
+     * Issue 709: a client without its chunk sinks into the ground. When the chunk comes and the one beside it is still
+     * missing, {@code pushOutOfBlocks} moves it there by 0.1F a tick, from the middle of a block to 1.5E-8 inside the
+     * missing chunk. That one comes, and the client walks on into it.
+     */
+    @Test
+    void aClientAHairInsideABlockThatComesWalksOnIntoIt() {
+        PhaseChecks checks = new PhaseChecks(CheckConfig::defaults, flags::add);
+        ctx.addTickListener(checks);
+        Cubes cubes = new Cubes();
+        ctx.addTickListener((p, n) -> checks.drain(cubes, world, false));
+        ctx.serverJoinGame(0L, SELF);
+        double pushed = 1.5D + (double) 0.1F + (double) 0.1F;
+        for (int state : new int[] {STONE, SLAB}) {
+            assertEquals(false, flagsNextTick(state, pushed, true), "came meanwhile: " + state + " " + flags);
+            assertEquals(true, flagsNextTick(state, pushed, false), "was there, the hair is claimed: " + state);
+            assertEquals(true, flagsNextTick(state, 1.6999D, true), "not in it when it came: " + state);
         }
     }
 }
