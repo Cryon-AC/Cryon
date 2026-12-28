@@ -39,7 +39,7 @@ import java.util.regex.Pattern;
 import java.util.zip.GZIPOutputStream;
 
 /**
- * Upload (A2): finished traces, auto-replays, test-mode replays and finished telemetry days go to a private GitHub
+ * Upload (A2): finished traces, auto-replays, test-mode replays, finished telemetry days and (if asked for) recordings go to a private GitHub
  * repository ({@code upload.*} in config.yml) through the contents API, so no one has to rename, zip and send them.
  * Files are found by scanning their folders every {@code interval-minutes} on one daemon thread; a file is uploaded
  * once (remembered in {@code upload-index.txt}), traces and replays gzipped. The request body is streamed from disk
@@ -66,11 +66,12 @@ final class UploadService {
         final boolean replays;
         final boolean testReplays;
         final boolean telemetry;
+        final boolean recordings;
         final long maxBytes;
         final long intervalMinutes;
 
         Settings(boolean enabled, String repository, String token, String branch, String server, boolean traces,
-                 boolean replays, boolean testReplays, boolean telemetry, long maxMb, long intervalMinutes) {
+                 boolean replays, boolean testReplays, boolean telemetry, boolean recordings, long maxMb, long intervalMinutes) {
             this.enabled = enabled;
             this.repository = repository == null ? "" : repository.trim();
             this.token = token == null ? "" : token.trim();
@@ -80,6 +81,7 @@ final class UploadService {
             this.replays = replays;
             this.testReplays = testReplays;
             this.telemetry = telemetry;
+            this.recordings = recordings;
             this.maxBytes = Math.max(1L, maxMb) << 20;
             this.intervalMinutes = Math.max(1L, intervalMinutes);
         }
@@ -93,6 +95,7 @@ final class UploadService {
                     f.getString("upload.branch", ""), f.getString("upload.server-name", "server"),
                     f.getBoolean("upload.traces", true), f.getBoolean("upload.replays", true),
                     f.getBoolean("upload.test-replays", true), f.getBoolean("upload.telemetry", true),
+                    f.getBoolean("upload.recordings", false),
                     f.getLong("upload.max-file-mb", 40L), f.getLong("upload.interval-minutes", 5L));
         }
 
@@ -133,6 +136,7 @@ final class UploadService {
     private final String apiBase;
     private final TraceCommand traces;
     private final ReplayService replays;
+    private final File recordings;
     private final TelemetryService telemetry;
     private final File indexFile;
     /** Uploader thread only. */
@@ -140,7 +144,8 @@ final class UploadService {
     private boolean indexLoaded;
     private final ScheduledThreadPoolExecutor thread;
     private BukkitTask settingsTask;
-    private volatile Settings settings = new Settings(false, "", "", "", "server", true, true, true, true, 40L, 5L);
+    private volatile Settings settings = new Settings(false, "", "", "", "server", true, true, true, true, false,
+            40L, 5L);
     private volatile String rejectedKey;
     private volatile long lastUploadMillis;
     private volatile String lastError = "";
@@ -148,20 +153,22 @@ final class UploadService {
     private volatile int pending;
     private volatile long nextScanMillis;
 
-    UploadService(Plugin plugin, File dataDir, TraceCommand traces, ReplayService replays,
+    UploadService(Plugin plugin, File dataDir, TraceCommand traces, ReplayService replays, File recordings,
                   TelemetryService telemetry) {
-        this(plugin, plugin.getLogger(), dataDir, "https://api.github.com", traces, replays, telemetry);
+        this(plugin, plugin.getLogger(), dataDir, "https://api.github.com", traces, replays, recordings,
+                telemetry);
     }
 
     /** {@code apiBase}: the API root (a local server in tests). */
     UploadService(Plugin plugin, Logger log, File dataDir, String apiBase, TraceCommand traces, ReplayService replays,
-                  TelemetryService telemetry) {
+                  File recordings, TelemetryService telemetry) {
         this.plugin = plugin;
         this.log = log;
         this.dataDir = dataDir;
         this.apiBase = apiBase;
         this.traces = traces;
         this.replays = replays;
+        this.recordings = recordings;
         this.telemetry = telemetry;
         this.indexFile = new File(dataDir, INDEX);
         this.thread = new ScheduledThreadPoolExecutor(1, Background.daemon("Cryon-upload"));
@@ -325,6 +332,10 @@ final class UploadService {
             if (s.testReplays) {
                 out.add(new Source("replays/test", "replays", replays.testDir(), actrace, true, written));
             }
+        }
+        if (s.recordings && recordings != null) {
+            out.add(new Source("recordings", "recordings", recordings, (d, n) -> n.endsWith(RecordingStore.SUFFIX),
+                    false, f -> true));
         }
         if (s.telemetry && telemetry != null) {
             out.add(new Source("telemetry", "telemetry", telemetry.dir(), (d, n) -> n.endsWith(TelemetryService.SUFFIX), false,

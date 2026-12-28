@@ -69,12 +69,13 @@ class UploadServiceTest {
 
     private UploadService service(File traces) {
         return new UploadService(null, Logger.getLogger("test"), data,
-                "http://127.0.0.1:" + server.getAddress().getPort(), new TraceCommand(null, null, traces), null, null);
+                "http://127.0.0.1:" + server.getAddress().getPort(), new TraceCommand(null, null, traces), null,
+                new File(data, "recordings"), null);
     }
 
     private static UploadService.Settings settings() {
         return new UploadService.Settings(true, "owner/data", "secret-token", "", "Main Server", true, true, true,
-                true, 40L, 5L);
+                true, true, 40L, 5L);
     }
 
     @Test

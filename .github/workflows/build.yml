@@ -46,8 +46,15 @@ jobs:
           path: |
             platform-spigot18/build/libs/*.jar
 
+  # In two halves (core/build.gradle.kts): the slowest core packages, and every other test.
   unit:
-    name: Unit-tests
+    name: Unit-tests (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { half: first, name: 'prediction, lag, velocity', tasks: ':core:test' }
+          - { half: second, name: resten, tasks: 'test -x :replay:test' }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -56,7 +63,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew test -x :replay:test --no-daemon
+      - run: ./gradlew ${{ matrix.tasks }} -Dtests.half=${{ matrix.half }} --no-daemon
       - name: JaCoCo-data til dækningsjobbet
         if: always()
         run: |
@@ -65,7 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: jacoco-unit
+          name: jacoco-unit-${{ matrix.half }}
           path: cov/
           retention-days: 1
           if-no-files-found: ignore
@@ -141,10 +148,10 @@ jobs:
         with:
           pattern: jacoco-*
           path: cov
-          merge-multiple: true
       - name: Saml JaCoCo-rapporten
         run: |
-          for f in cov/*.exec; do m=$(basename "$f" .exec); mkdir -p "$m/build/jacoco"; cp "$f" "$m/build/jacoco/test.exec"; done
+          # One module's data can come from several jobs; JaCoCo reads appended files as one.
+          for f in cov/*/*.exec; do m=$(basename "$f" .exec); mkdir -p "$m/build/jacoco"; cat "$f" >> "$m/build/jacoco/test.exec"; done
           ./gradlew jacocoReport --no-daemon
           cat build/reports/jacoco/coverage-summary.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
@@ -221,9 +228,14 @@ jobs:
           if-no-files-found: ignore
 
   # A real PaperSpigot 1.8.8 (Java 8) with the plugin (PacketEvents shaded in), scripted 1.8.9 bots: legit bots must stay at
-  # 0 flags, every cheat bot must be caught. Then the platform layer's CPU against plain Paper (docs/LIVE-TEST.md).
+  # 0 flags, every cheat bot must be caught; also the platform layer's CPU against plain Paper (docs/LIVE-TEST.md).
+  # Three parts of about the same length side by side. A new scenario goes in the shortest one.
   live:
-    name: Live-test (rigtig server)
+    name: Live-test (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [snyd, legit, orakler]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -242,67 +254,71 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/anticheat-live
-          key: live-paper-1.8.8-445-pe-2.14.0-oracle-4
-          restore-keys: live-paper-1.8.8-445-pe-2.14.0
+          # Per part: only "orakler" downloads the vanilla jars, and a saved key is never written again.
+          key: live-paper-1.8.8-445-pe-2.14.0-oracle-4-${{ matrix.part }}
+          restore-keys: |
+            live-paper-1.8.8-445-pe-2.14.0-oracle-4
+            live-paper-1.8.8-445-pe-2.14.0
       - name: Live-test (21 bots, 60 s)
+        if: matrix.part == 'snyd'
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-ydelse (B4, 40 bots, med og uden plugin)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'legit' }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=perf -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test under lag (setbacks, 33 bots, 100-300 ms, jitter, 2 % tab)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'snyd' }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=lag -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test af Blink In (hvad botternes maskine har kvitteret for)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'snyd' }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=blinkin -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Menneskelige bots (syntetisk legit-corpus, 20 bots, 120 s, direkte og 60-300 ms)
-        if: always()
+        if: ${{ !cancelled() && matrix.part == 'legit' }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=humans -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Legit PvP med 1.8.9-bots (combo, knockback, blockhit, bro-kamp; 0-300 ms, jitter, 12-144 fps; 46 bots, 100 s)
-        if: always()
+        if: ${{ !cancelled() && matrix.part == 'legit' }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=pvp -Dlive.humans.seconds=100 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Blokke sat af kommandoer over 40 legit bots (uden Bukkit-events, op til 10.000 ad gangen)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'legit' }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=arena -Dlive.humans.seconds=40 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test af indbygget PacketEvents (alene, med standalone PacketEvents, 3x /reload)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'orakler' }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=packetevents -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test af API'et til andre plugins
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'snyd' }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=api -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test af Anti-ESP (hvad en anden klient får at vide)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'snyd' }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=shield -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test af lasthit-fælden (KillAuraL)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'snyd' }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=lasthit -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Fysik-orakel (vanilla 1.8.8 mod PlayerPhysics)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'orakler' }}
         run: ./gradlew :live-test:oracleTest --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
       - name: Fysik-orakel 1.7 (vanilla 1.7.10 mod PlayerPhysics' 1.7-gren)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'orakler' }}
         run: ./gradlew :live-test:oracle17Test --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
       - name: Live-rapport
         if: always()
@@ -320,7 +336,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: live-test-build${{ github.run_number }}
+          name: live-test-build${{ github.run_number }}-${{ matrix.part }}
           path: |
             live-test/build/oracle/*.md
             live-test/build/live/*.md

@@ -9,7 +9,7 @@ own 1.8.8 movement code. Before, every test of it was circular: the simulator's 
 ```
 
 Reports: `live-test/build/oracle/physics-oracle-report.md` and `vanilla-client-report.md` (also in the CI summary and
-the `live-test-build<run>` artifact). CI runs both in the live-test job (`Fysik-orakel`). `-Doracle.debug=true` adds
+the `live-test-build<run>-orakler` artifact). CI runs both in the job `Live-test (orakler)`. `-Doracle.debug=true` adds
 the last ticks before each flag of the vanilla client (keys, vanilla's state, what was sent).
 
 ## How
