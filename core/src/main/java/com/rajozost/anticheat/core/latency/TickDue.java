@@ -54,6 +54,8 @@ final class TickDue {
     static final long MAX_LATE_NANOS = TICK_NANOS;
     /** A 1.7 client's socket keeps them waiting itself ({@link SocketAcks}). */
     static final long MAX_GATHERED_LATE_NANOS = 75L * MS;
+    static final long STEADY_MS = 400;
+    private static final long STEADY_NANOS = STEADY_MS * MS;
     private static final double LATE_SHARE = 1.5D;
     private static final double LATE_WEIGHT = 1.0D / 64.0D;
 
@@ -80,6 +82,9 @@ final class TickDue {
     private double usuallyLate;
     private boolean legacy;
     private long due = Stamps.NEVER;
+    /** How late each tick came, of the last {@link #STEADY_NANOS}. */
+    private final MinWindow steady = new MinWindow(STEADY_NANOS);
+    private long last;
     private long late;
 
     void onAnswer(long nanos, long roundTrip) {
@@ -115,6 +120,8 @@ final class TickDue {
         fastBefore = answered && fast;
         answered = false;
         late = shown == 0 ? 0L : Math.max(0L, offset - offsets.min(age));
+        steady.add(nanos, late);
+        last = nanos;
         usuallyLate += (Math.min(late, MAX_BEHIND_NANOS) - usuallyLate) * LATE_WEIGHT;
         due = alone < MIN_TICKS || shown < MIN_FAST_TICKS || late > MAX_BEHIND_NANOS
                 || usuallyLate > (legacy ? MAX_GATHERED_LATE_NANOS : MAX_LATE_NANOS) ? Stamps.NEVER
@@ -140,9 +147,13 @@ final class TickDue {
         return due;
     }
 
-    /** How late the last tick came by that clock, 0 if nothing shows it. */
-    long lateNanos() {
-        return late;
+    /**
+     * How late the last tick came by that clock, 0 if nothing shows it or if one of the last {@value #STEADY_MS} ms came
+     * less than half as late. A full upload keeps each waiting about as long as the one before; a client that sends them in
+     * bursts has one in time in between.
+     */
+    long steadyLateNanos() {
+        return ticks > 0 && 2L * steady.min(last) >= late ? late : 0L;
     }
 
     /**

@@ -50,9 +50,7 @@ final class HeldViewRule {
             }
             return;
         }
-        if (a.heldNanos + TICK_NANOS <= a.windowNanos + player.socket().tickLateNanos()) {
-            // The client's own ticks come as late: a full upload. The hit is refused all the same, or a client could buy
-            // itself a held view by leaving out a few ticks.
+        if (uploadFull(player, a)) {
             return;
         }
         double share = share(a);
@@ -76,6 +74,16 @@ final class HeldViewRule {
         } else {
             rule.failWeighted(player, weight, held, detail(a) + CombatReports.onMob(player, a));
         }
+    }
+
+    /**
+     * The client's ticks come as late as its answers, one after the other: its upload is full. The hit is refused all the
+     * same ({@link HitValidator}), or a client could buy itself a held view by leaving out a few ticks.
+     */
+    private static boolean uploadFull(PlayerContext player, AttackResult a) {
+        long behind = a.heldNanos + TICK_NANOS;
+        long late = player.socket().ticksLateNanos();
+        return late >= behind - a.windowNanos && late <= behind + TICK_NANOS;
     }
 
     /**

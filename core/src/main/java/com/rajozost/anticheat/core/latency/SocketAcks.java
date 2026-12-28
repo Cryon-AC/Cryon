@@ -179,11 +179,12 @@ public final class SocketAcks {
     }
 
     /**
-     * How late the client's last tick came by its own clock ({@link TickDue#lateNanos}), 0 if not known: a full upload keeps
-     * the ticks waiting as long as the answers. Known without samples, but a client may leave out ticks to look late.
+     * How late the client's ticks come by its own clock, one after the other ({@link TickDue#steadyLateNanos}), 0 if not
+     * known: a full upload keeps them waiting as long as the answers. Known without samples, but a client may leave out
+     * ticks to look late.
      */
-    public long tickLateNanos() {
-        return ticks.lateNanos();
+    public long ticksLateNanos() {
+        return ticks.steadyLateNanos();
     }
 
     /**
