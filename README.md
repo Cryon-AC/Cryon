@@ -137,6 +137,7 @@ alias; if another plugin already owns `/ac` on your server, use `/cryon`.
 | `/cryon info <player>` | Live numbers of every check for one player. |
 | `/cryon debug <player>` | Live attack geometry (reach, hitbox, look rays) in chat. |
 | `/cryon trace <player>` | Starts/stops a replayable trace in `plugins/Cryon/traces/` ([`docs/TRACING.md`](docs/TRACING.md)). Arms it for the next join if the player is offline. |
+| `/cryon play <nr>` | Plays a saved replay of a flagged fight again in the world, visible only to the staff member who asked ([`docs/PLAYBACK.md`](docs/PLAYBACK.md)). Requires more testing. |
 | `/cryon view <nr>` / `/cryon view trace <nr>` | Writes a web page that replays that auto-replay or trace in 3D with flags and reach lines, for staff and appeals ([`docs/VIEWER.md`](docs/VIEWER.md)). Works from the console. |
 | `/cryon lookup <player> [page]` | The player's flags with date and time, newest first, also for offline players. Totals and evidence show with the mouse over a line. |
 | `/cryon profile <player>` | Long-term combat profile over all stored sessions. |
