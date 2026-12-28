@@ -14,8 +14,13 @@ import com.rajozost.anticheat.core.util.Stamps;
  *
  * <p>A frozen client brings at most 10 ticks per frame and answers what waited before the frame's first one; a lost
  * segment holds the answers behind it with the ticks. So a burst of the whole stall with answers on time between its
- * ticks was held back by the client (BlinkB, once an answer in the silence proves the line; BlinkE, when it lasts longer
- * than any loss leaves the downlink running).
+ * ticks was held back by the client, when it lasts longer than any loss leaves the downlink running (BlinkE).
+ *
+ * <p>BlinkB goes by the order of the packets. An answer in the silence proves that the client had all that was sent before.
+ * Vanilla reads everything it has at the start of a frame, before the frame's ticks, also after a freeze in the middle of
+ * a tick (that tick comes first, then the answers, then the other ticks). So once a burst has brought an answer, a tick
+ * that comes while something the client had since the silence is still owed one was held back with it. A client that holds
+ * only its ticks owes nothing: there {@link RunningGame} proves that the game went on.
  *
  * <p>BlinkH is BlinkB for a client that holds every answer too. Its machine still acknowledges what arrives
  * ({@link com.rajozost.anticheat.core.latency.SocketAcks}), on the same line and in the same order as its packets. A lost
@@ -37,22 +42,16 @@ final class BlinkStalls {
      */
     static final int PROOF_LEAD_MS = 100;
     static final int PROVEN_MIN_STALL_MS = 150;
+    /** A client whose ticks are not written at all (an unloaded chunk) has no such burst. */
     static final double PROVEN_BURST_SHARE = 0.8D;
-    /** How far into the stall the proof must be sent. */
-    static final int MIN_PROOF_MS = 150;
-    /** Answers on time to transactions sent before the proof: they reached the client before it did. */
-    static final int MIN_PROVEN_ANSWERS = 2;
     /**
-     * The most ticks a client can write after the proof: two frames of 10 in progress and two rounding ticks, and 25 per
+     * A client that holds every answer longer than its ticks is told by their number. The most a client can write after a
+     * proof sent {@link #MIN_PROOF_MS} into the stall: two frames of 10 in progress and two rounding ticks, and 25 per
      * second (vanilla: 20) from then on.
      */
+    static final int MIN_PROOF_MS = 150;
     static final int FRAME_ALLOWANCE = 22;
     static final long PROOF_TICK_NANOS = 40_000_000L;
-    /**
-     * BlinkH: how long the silence must go on after a sample. An acknowledgement may overtake a packet by the line's
-     * jitter, and what has reached the kernel may not have been read yet.
-     */
-    static final int SETTLED_MS = 30;
     static final int LONG_SILENCE_MS = 2000;
     static final int LONG_SILENCE_ANSWERS = 8;
     /**
@@ -77,21 +76,14 @@ final class BlinkStalls {
     private final BlinkSeries series;
 
     private final BlinkStall stall = new BlinkStall();
+    private final RunningGame game = new RunningGame();
     /** The burst of {@link #stall} is being read. */
     private boolean reading;
-    /** When the newest packet that proves the current silence was sent, or -1. */
+    /** When the newest packet that proves the current silence was sent, and when the first of them was answered, or -1. */
     private long proofSent = -1;
-    /**
-     * When the newest transaction was sent that the client's machine acknowledged in the current silence, or -1: by the
-     * samples read long enough ago ({@link #SETTLED_MS}), and by the last one with news.
-     */
-    private long machineSent = -1;
-    private long newestSent = -1;
-    private long newestRead;
+    private long provenAt = -1;
     /** BlinkH waits for a sample from after the burst of {@link #stall}. */
     private boolean unordered;
-    /** The game itself answered a transaction in the current silence. */
-    private boolean gameAnswered;
     /** When the first answer came that proves the game runs in the current silence ({@link #HELD_HIT_LEAD_MS}), or -1. */
     private long runsSince = -1;
     /** The ticks arriving now are the burst after such a silence. */
@@ -109,30 +101,13 @@ final class BlinkStalls {
     }
 
     /**
-     * An answer to a packet sent at {@code sent}. It proves the line, not the game: keep-alives are answered on the
-     * client's network thread, and some clients (not vanilla) answer transactions there too.
+     * An answer that arrived at {@code nanos} to a packet sent at {@code sent}. It proves the line, not the game:
+     * keep-alives are answered on the client's network thread.
      */
-    void onProof(long sent) {
+    void onProof(long nanos, long sent) {
         if (line.lastFlying >= 0 && sent - line.lastFlying >= PROOF_LEAD_MS * MS) {
+            provenAt = provenAt < 0 ? nanos : provenAt;
             proofSent = Math.max(proofSent, sent);
-        }
-    }
-
-    /** A new sample of what the client's machine has acknowledged. */
-    void onSample(PlayerContext player) {
-        long sent = player.socket().newestReceived();
-        if (sent != Stamps.NEVER && line.lastFlying >= 0 && sent - line.lastFlying >= PROOF_LEAD_MS * MS
-                && sent != newestSent) {
-            settle(player.socket().readNanos());
-            newestSent = sent;
-            newestRead = player.socket().readNanos();
-        }
-        judgeMachine(player);
-    }
-
-    private void settle(long nanos) {
-        if (nanos - newestRead >= SETTLED_MS * MS) {
-            machineSent = newestSent;
         }
     }
 
@@ -140,7 +115,7 @@ final class BlinkStalls {
     void onTick(PlayerContext player, long nanos, long floor) {
         long gap = nanos - line.lastFlying;
         if (reading && gap <= BURST_NANOS) {
-            stall.ticks++;
+            stall.tick(player, nanos);
         } else if (reading) {
             reading = false;
             stall.paused = player.latency().serverPausedNanos(stall.start, stall.end);
@@ -152,13 +127,11 @@ final class BlinkStalls {
                 || gap >= PROVEN_MIN_STALL_MS * MS && proofSent >= 0)) {
             reading = true;
             unordered = false;
-            settle(nanos);
-            stall.begin(line, nanos, floor, proofSent, machineSent, gameAnswered);
+            stall.begin(line, player.latency(), nanos, floor, proofSent, provenAt);
+            game.onBurst(line);
         }
         proofSent = -1;
-        machineSent = -1;
-        newestSent = -1;
-        gameAnswered = false;
+        provenAt = -1;
     }
 
     /**
@@ -171,8 +144,6 @@ final class BlinkStalls {
         if (runsSince < 0 && silent(player, sent)) {
             runsSince = nanos;
         }
-        // A hold starts before the next tick is due, so it lets no answer to a transaction sent after that pass.
-        gameAnswered |= line.lastFlying >= 0 && sent - line.lastFlying >= TICK_NANOS;
         if (!reading || nanos - line.lastFlying > BURST_NANOS || sent - stall.start < 0 || sent - stall.end > 0) {
             return;
         }
@@ -180,9 +151,11 @@ final class BlinkStalls {
         long lag = stall.start + stall.ticks * TICK_NANOS - sent;
         if (lag >= -SLACK_NANOS && lag <= stall.floor + SLACK_NANOS) {
             stall.onTime++;
-            stall.proven += stall.proofSent >= 0 && sent - stall.proofSent <= 0 ? 1 : 0;
-            stall.provenByMachine += stall.machineSent >= 0 && sent - stall.machineSent <= 0 ? 1 : 0;
         }
+    }
+
+    void onKeepAlive(PlayerContext player) {
+        game.onKeepAlive(player);
     }
 
     /** See {@link LagChecks#heldHit}. */
@@ -209,20 +182,14 @@ final class BlinkStalls {
         // then came in at once. Only the rest of the silence can be the client's (BlinkE, F); D skips it.
         boolean equalStall = stall.paused < TICK_NANOS && equal.judge(player, stall);
         if (!equalStall && !provenHold(player) && !longSilence(player) && !series.judge(player, stall)) {
-            unordered = !player.legacyClient() && heldByMachine();
+            unordered = !player.legacyClient() && !stall.answered && stall.paused < TICK_NANOS
+                    && stall.owedByMachine(line);
             judgeMachine(player);
         }
     }
 
-    /** BlinkH, but for the order of the client's packets. */
-    private boolean heldByMachine() {
-        return stall.paused < TICK_NANOS && stall.brought(PROVEN_BURST_SHARE) && stall.machineSent >= 0
-                && stall.machineSent - stall.start >= MIN_PROOF_MS * MS && !stall.gameAnswered
-                && stall.handledOnTime() && stall.provenByMachine >= MIN_PROVEN_ANSWERS;
-    }
-
     /** BlinkH, once a sample says whether anything waited behind a lost packet from the stall's start to its burst. */
-    private void judgeMachine(PlayerContext player) {
+    void judgeMachine(PlayerContext player) {
         if (!unordered || player.socket().readNanos() - stall.end < 0) {
             return;
         }
@@ -231,35 +198,35 @@ final class BlinkStalls {
         if (player.socket().direct() && player.socket().inOrder(stall.start, stall.end)) {
             long stalled = stall.length();
             series.fail(player, machine, stalled, String.format("%.0fms without ticks while the player's machine still"
-                            + " received packets (%.0fms into it), then %d ticks at once with %d of %d transactions"
-                            + " handled on time", stalled / 1e6, (stall.machineSent - stall.start) / 1e6, stall.ticks,
-                    stall.onTime, stall.answers));
+                            + " received packets (%.0fms into it), then %d ticks at once, with the answers to them"
+                            + " still missing", stalled / 1e6, (stall.owedReceived - stall.start) / 1e6, stall.ticks));
         }
     }
 
-    /** BlinkB: the line was proven to work, and the burst has the answers on time or more ticks than any catch-up. */
+    /** BlinkB: the line was proven to work, and the burst's ticks were held back with its answers, or are too many. */
     private boolean provenHold(PlayerContext player) {
+        if (stall.paused >= TICK_NANOS) {
+            return false;
+        }
         long stalled = stall.length();
-        if (stalled < PROVEN_MIN_STALL_MS * MS || !stall.brought(PROVEN_BURST_SHARE) || stall.proofSent < 0
-                || stall.proofSent - stall.start < MIN_PROOF_MS * MS) {
+        long into = stall.proofSent - stall.start;
+        if (stall.proofSent >= 0 && stall.owed()) {
+            return series.fail(player, proven, stalled, String.format("%.0fms without ticks while answers still came"
+                    + " through (%.0fms into it), then %d ticks at once, with answers it owed since then still missing",
+                    stalled / 1e6, into / 1e6, stall.ticks));
+        }
+        if (!stall.brought(PROVEN_BURST_SHARE)) {
             return false;
         }
-        long sinceProof = Math.max(0L, line.lastFlying - stall.proofSent);
-        long possibleTicks = FRAME_ALLOWANCE + sinceProof / PROOF_TICK_NANOS;
-        if (stall.paused < TICK_NANOS && stall.ticks > possibleTicks) {
-            return series.fail(player, proven, stalled, String.format(
-                    "%.0fms without ticks with an answer in the silence; %d burst ticks exceed conservative"
-                            + " catch-up bound %d",
-                    stalled / 1e6, stall.ticks, possibleTicks));
+        if (game.ran(player, stall)) {
+            return series.fail(player, proven, stalled, String.format("%.0fms without ticks while the game went on"
+                    + " answering, then %d ticks at once", stalled / 1e6, stall.ticks));
         }
-        // A frozen frame answers what waited, then writes its ticks. What reaches the client in between is answered in the
-        // next frame, among the burst's ticks and on time, like a held answer. A hold keeps the first ones back too.
-        if (stall.gameAnswered || !stall.handledOnTime() || stall.proven < MIN_PROVEN_ANSWERS) {
-            return false;
-        }
-        return series.fail(player, proven, stalled, String.format("%.0fms without ticks while answers still came through"
-                        + " (%.0fms into it), then %d ticks at once with %d of %d transactions handled on time",
-                stalled / 1e6, (stall.proofSent - stall.start) / 1e6, stall.ticks, stall.onTime, stall.answers));
+        long possibleTicks = FRAME_ALLOWANCE + Math.max(0L, line.lastFlying - stall.proofSent) / PROOF_TICK_NANOS;
+        return stall.proofSent >= 0 && into >= MIN_PROOF_MS * MS && stall.ticks > possibleTicks
+                && series.fail(player, proven, stalled, String.format("%.0fms without ticks with an answer in the"
+                        + " silence; %d burst ticks exceed conservative catch-up bound %d", stalled / 1e6, stall.ticks,
+                possibleTicks));
     }
 
     /** BlinkE. */

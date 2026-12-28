@@ -1,9 +1,19 @@
 package com.rajozost.anticheat.core.check.lag;
 
+import static com.rajozost.anticheat.core.check.lag.LagLine.BURST_NANOS;
 import static com.rajozost.anticheat.core.check.lag.LagLine.TICK_NANOS;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.util.Stamps;
 
 /** The last long stall of a client's flying packets and the burst that ended it. One per player, reused. */
 final class BlinkStall {
+
+    /** The most ticks a frame runs. */
+    private static final int FRAME_TICKS = 10;
+    /** The line just before a silence. */
+    private static final long BEFORE_NANOS = 500_000_000L;
 
     /** The last flying packet before the stall, and the first after it. */
     long start;
@@ -12,11 +22,8 @@ final class BlinkStall {
     int ticks;
     /** Answers in the burst to transactions sent during the stall. */
     int answers;
-    /** Of them, those that sit where a client that handled the transaction on time puts them, ... */
+    /** Of them, those that sit where a client that handled the transaction on time puts them. */
     int onTime;
-    /** ... and that were sent before the proof, or before what the client's machine is known to have. */
-    int proven;
-    int provenByMachine;
     long floor;
     boolean floorKnown;
     /** What a lost packet costs ({@link LagLine#resendMost}): the floor, or the player's part of it behind a proxy. */
@@ -25,16 +32,30 @@ final class BlinkStall {
     boolean resendLow;
     /** When the last answered packet that proved the silence was sent (see BlinkB), or -1. */
     long proofSent;
-    /** When the newest transaction was sent that the client's machine acknowledged in the silence (BlinkH), or -1. */
-    long machineSent;
-    /** The game answered a transaction sent a tick or more into the stall before the burst: it was not held back. */
-    boolean gameAnswered;
+    /**
+     * It was answered before the burst (BlinkH): that says more than an acknowledgement, which may pass the client's
+     * packets, and is BlinkB's.
+     */
+    boolean answered;
+    /** The burst's ticks in runs without an answer between them: how many runs, the one being read, and the longest. */
+    private int runs;
+    private int run;
+    private int longestRun;
+    /** The last own transaction answered when the burst began, and at its last tick. */
+    private long answeredBefore;
+    private long answeredAtTick;
+    /**
+     * When the oldest transaction still owed an answer was sent, at the first tick after an answer in the burst; MAX_VALUE
+     * if there was none.
+     */
+    private long owedSent;
+    /** Since when the client's machine is known to have it, or {@link Stamps#NEVER}. */
+    long owedReceived;
     /** How long the server itself stood still in the stall: the client's ticks waited unread on the server. */
     long paused;
 
-    /** {@code line}: {@link LagLine#onFloor} has read {@code floor}. */
-    void begin(LagLine line, long end, long floor, long proofSent, long machineSent,
-            boolean gameAnswered) {
+    /** {@code provenAt}: when the first answer came that proved the silence, or -1. {@code line} has read {@code floor}. */
+    void begin(LagLine line, LatencyTracker latency, long end, long floor, long proofSent, long provenAt) {
         this.start = line.lastFlying;
         this.end = end;
         this.floor = Math.max(0L, floor);
@@ -42,13 +63,61 @@ final class BlinkStall {
         this.resend = Math.max(0L, line.resendMost);
         this.resendLow = line.judged();
         this.proofSent = proofSent;
-        this.machineSent = machineSent;
-        this.gameAnswered = gameAnswered;
+        answered = provenAt >= 0 && end - provenAt > BURST_NANOS;
+        answeredBefore = latency.ackedSequence();
+        answeredAtTick = answeredBefore;
+        runs = 1;
+        run = 1;
+        longestRun = 1;
+        owedSent = Long.MAX_VALUE;
+        owedReceived = Stamps.NEVER;
         ticks = 1;
         answers = 0;
         onTime = 0;
-        proven = 0;
-        provenByMachine = 0;
+    }
+
+    /** Another tick of the burst. */
+    void tick(PlayerContext player, long nanos) {
+        LatencyTracker latency = player.latency();
+        ticks++;
+        long acked = latency.ackedSequence();
+        if (acked > answeredAtTick) {
+            runs++;
+            run = 0;
+        }
+        answeredAtTick = acked;
+        longestRun = Math.max(longestRun, ++run);
+        if (owedSent == Long.MAX_VALUE && acked > answeredBefore) {
+            owedSent = nanos - latency.oldestPendingAgeNanos(nanos);
+            owedReceived = acked < latency.sentSequence()
+                    ? player.socket().receivedNanos(latency.oldestPendingSequence()) : Stamps.NEVER;
+        }
+    }
+
+    /**
+     * True if the client went on ticking in the burst, after its first answers, while it owed one to a transaction that it
+     * had since the silence: a frame answers everything the client has before it ticks. Here by the proof.
+     */
+    boolean owed() {
+        return owedSent < proofSent;
+    }
+
+    /**
+     * The same by what the client's machine acknowledged. An acknowledgement may pass the client's own packets on a full
+     * uplink, so only what was sent a round trip before the burst counts: as the fastest answers just before the silence
+     * and since the burst took, or longer.
+     */
+    boolean owedByMachine(LagLine line) {
+        long roundTrip = Math.max(line.lowestRtt(start - BEFORE_NANOS, start), line.lowestRtt(end, Long.MAX_VALUE));
+        return owedReceived != Stamps.NEVER && owedReceived < end - Math.max(floor, roundTrip);
+    }
+
+    /**
+     * True if a game that stood still in the middle of a tick brings such a burst: the rest of that frame's ticks, the
+     * answers to all that came meanwhile, and the ticks of the next frame.
+     */
+    boolean ofFreeze() {
+        return runs <= 2 && longestRun <= FRAME_TICKS;
     }
 
     long length() {

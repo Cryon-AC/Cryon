@@ -87,7 +87,8 @@ final class BlinkSeries {
             return;
         }
         long own = stall.own();
-        boolean isOver = own >= MIN_STALL_MS * MS + STALL_PER_FLOOR * Math.max(0L, stall.resend - MAX_FLOOR_MS * MS);
+        boolean isOver = !stall.ofFreeze()
+                && own >= MIN_STALL_MS * MS + STALL_PER_FLOOR * Math.max(0L, stall.resend - MAX_FLOOR_MS * MS);
         boolean isSteady = own >= stall.resend + ABOVE_FLOOR_MS * MS && stall.handledOnTime()
                 && stall.answers >= ANSWERS;
         int slot = starts.add(stall.start);

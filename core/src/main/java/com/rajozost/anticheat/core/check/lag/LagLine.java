@@ -140,11 +140,31 @@ final class LagLine {
 
     /** Smallest round trip among the remembered answers that arrived at or after {@code since}, one at least. */
     long lowestRtt(long since) {
+        return lowestRtt(since, Long.MAX_VALUE);
+    }
+
+    /** The same from {@code from} to {@code to}, or MAX_VALUE without any. */
+    long lowestRtt(long from, long to) {
         long min = Long.MAX_VALUE;
-        for (int k = 1; k <= answers.size() && answers.get(k) - since >= 0; k++) {
-            min = Math.min(min, rtts[answers.slot(k)]);
+        for (int k = 1; k <= answers.size() && answers.get(k) - from >= 0; k++) {
+            if (answers.get(k) <= to) {
+                min = Math.min(min, rtts[answers.slot(k)]);
+            }
         }
         return min;
+    }
+
+    /**
+     * When the last transaction was sent that the client answered in an earlier frame than the newest one: its answer had
+     * come before the newest one was sent. -1 without one.
+     */
+    long sentToEarlierFrame() {
+        for (int k = 2; k <= answers.size(); k++) {
+            if (answers.get(k) - answers.get(1) + rtts[answers.slot(1)] <= 0) {
+                return answers.get(k) - rtts[answers.slot(k)];
+            }
+        }
+        return -1L;
     }
 
     /** Largest round trip among the recent answers that arrived at or after {@code since}, or 0. */
