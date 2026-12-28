@@ -349,10 +349,10 @@ final class TeleportQueue {
                 // No answer in the teleport's rotation followed: that C06 was the answer, in the client's own.
                 answerRotation(deferredAnswerNanos, true, deferredAnswerYaw, deferredAnswerPitch);
                 unanswered += repeats[0];
-            } else if (!ridingModern() && relative[0] == 0) {
+            } else if (!ridingModern() && (relative[0] == 0 || ids[0] != NO_ID)) {
                 unanswered += 1 + repeats[0];
             }
-            // A relative one is answered from the client's own position, which a rider does not send.
+            // A relative one without an id is answered from the client's own position, which a rider does not send.
             // A 1.21.2+ client riding answers at its seat, which only ViaVersion 5.13.1+ turns into the target:
             // with an older translator nothing matches, so such a teleport is not counted as ignored.
             lost++;
