@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.self;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
@@ -171,6 +172,22 @@ public final class SelfState {
         tickReported = true;
         tickYaw = yaw;
         tickPitch = pitch;
+    }
+
+    /**
+     * Writes what a trace that starts at {@code now} must know of this. A client sends sneak and sprint only when they
+     * change, so without them a player who sprints as the trace starts moves too fast until the next change.
+     */
+    public void write(ConnectionEvents w, long now) {
+        if (hasPosition && hasLook) {
+            w.traceSelfState(now, x, y, z, yaw, pitch, onGround);
+        }
+        if (sneaking) {
+            w.clientEntityAction(now, ConnectionEvents.ACTION_START_SNEAKING);
+        }
+        if (sprinting) {
+            w.clientEntityAction(now, ConnectionEvents.ACTION_START_SPRINTING);
+        }
     }
 
     /**
