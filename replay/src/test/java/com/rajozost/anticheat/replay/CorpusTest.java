@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
+import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
@@ -476,6 +477,7 @@ class CorpusTest {
                 ctx.addListeners(new CrystalAuraChecks(cfg, rate));
                 ctx.addListeners(new AnchorAuraChecks(cfg, rate));
                 ctx.addListeners(new AutoTotemChecks(cfg, rate));
+                ctx.addListeners(new WeaponSwapChecks(cfg, rate));
                 ctx.addListeners(new ClickPointChecks(cfg, rate));
             }
             ctx.addListeners(killAura);

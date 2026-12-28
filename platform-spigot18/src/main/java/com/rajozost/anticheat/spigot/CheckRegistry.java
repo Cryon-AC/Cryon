@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
@@ -168,9 +169,11 @@ final class CheckRegistry {
     }
 
     /** What {@link #attachModern} registers, for the server log. */
-    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D, KillAuraA, E, F, G, I,"
-            + " J and M, Aim, AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA, B and M, CrystalAuraA, AnchorAuraA,"
-            + " AutoTotemA, InteractF, RefillA/B and InventoryWalkC";
+    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D,"
+            + " KillAuraA, E, F, G, I, J and M, Aim, AutoClicker,"
+            + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA, B and M,"
+            + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolC,"
+            + " InteractF, RefillA/B and InventoryWalkC";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -211,6 +214,8 @@ final class CheckRegistry {
         // End crystals, respawn anchors and totems by a module's timing: never on 1.8.8, which has none of them.
         if (Protocols.newerThan18(session.protocol())) {
             session.register(new CrystalAuraChecks(cfg, sink));
+            // Mace and attribute swap macros; 1.8 has neither the attack charge nor a mace.
+            session.register(new WeaponSwapChecks(cfg, sink));
         }
         if (Math.min(session.engine().protocol(), session.protocol()) >= Protocols.V1_11) {
             session.register(new AutoTotemChecks(cfg, sink));
