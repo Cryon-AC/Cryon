@@ -30,12 +30,17 @@ class TickEndSessionTest {
     private long now = TICK;
 
     private Session session(boolean viaTickEnd, int settings) {
+        Session session = unjoined(viaTickEnd, settings);
+        session.sink().serverJoinGame(now, 1);
+        return session;
+    }
+
+    private Session unjoined(boolean viaTickEnd, int settings) {
         ModernWire.Api.install(ServerVersion.V_1_8_8);
         User user = new User(new EmbeddedChannel(new ChannelInboundHandlerAdapter()), ConnectionState.PLAY,
                 ClientVersion.V_1_21_4, new UserProfile(new UUID(1L, 2L), "joiner"));
         Session session = new Session(user, viaTickEnd, settings, 0.0F, true, new LegacyEngine());
         session.context().addTickListener((p, nanos) -> ticks.add(p.tickStatusOnly()));
-        session.sink().serverJoinGame(now, 1);
         return session;
     }
 
@@ -114,5 +119,17 @@ class TickEndSessionTest {
         assertEquals(1, ticks.size());
         end(session);
         assertEquals(Arrays.asList(false, false).toString(), ticks.toString());
+    }
+
+    /** The first tick can end before the login's own task has told of the join. */
+    @Test
+    void theJoinComesBeforeTheFirstTick() {
+        Session session = unjoined(false, ViaSettings.DEFAULTS);
+        session.entityId = 7;
+        int[] own = {0};
+        session.context().addTickListener((p, nanos) -> own[0] = p.selfEntityId());
+        end(session);
+        assertEquals(1, ticks.size());
+        assertEquals(7, own[0]);
     }
 }

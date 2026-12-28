@@ -30,6 +30,7 @@ final class ClientTicks implements ViaInputTap.Reader {
     @Override
     public void clientTickDone(long nanos) {
         PlayerContext context = session.context();
+        session.joinFirst(nanos);
         session.flushUse();
         if (!context.tickEndReported()) {
             if (!context.idleFillerHidden()) {

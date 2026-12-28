@@ -305,6 +305,12 @@ ignored at the next transaction. Now a `C06` that is exactly the pending head's 
 the head first; a late answer is only taken when it is not also that. No grace: an ignored teleport still fails at the
 first transaction after it.
 
+The other way round (2026-12-28, soak test): the spawn plugin's `S08` left just before the session began, and its answer and
+the client's first tick, which repeats the position, were already on their way through PacketEvents, which had not named
+their player yet. Without the join they counted as two ordinary ticks: `BadPacketsD` and `L` once each, in about one of 500
+logins after a `/reload`. The session now knows the player's entity id from its start, so the join always comes first
+(`JoinWorldTest`).
+
 ### Answers of a dead 1.9+ player (2026-12-24)
 
 Seen in the extended live test: a legit 1.9+ player that died on a slow line and lay dead for some seconds failed

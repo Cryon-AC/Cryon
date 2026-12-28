@@ -94,7 +94,7 @@ final class ModernInboundBridge implements PacketListener {
                 || type == PacketType.Play.Client.PLAYER_POSITION
                 || type == PacketType.Play.Client.PLAYER_ROTATION
                 || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
-            joined(session, event, now);
+            joined(session, now);
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
             Location loc = flying.getLocation();
             boolean hasPos = flying.hasPositionChanged();
@@ -124,7 +124,6 @@ final class ModernInboundBridge implements PacketListener {
             // Minecraft.tick, 1.21.2+: the end of every tick in a world. For an older client ViaBackwards makes them up,
             // on a timer of its own (PlayerPacketsTickTask).
             if (Protocols.sendsTickEnd(session.protocol())) {
-                joined(session, event, now);
                 session.clientTicks.clientTickDone(now);
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
@@ -215,7 +214,7 @@ final class ModernInboundBridge implements PacketListener {
     /** A teleport's answer in one packet ({@link Protocols#confirmsWithPosition}): the two of before. */
     private static void answered(Session session, WrapperPlayClientTeleportConfirm confirm, PacketReceiveEvent event,
                                  long now) {
-        joined(session, event, now);
+        joined(session, now);
         if (CrasherChecks.invalidNumbers(true, confirm.getX(), confirm.getY(), confirm.getZ(), true, confirm.getYaw(),
                 confirm.getPitch())) {
             return; // the server kicks for it
@@ -228,10 +227,8 @@ final class ModernInboundBridge implements PacketListener {
     }
 
     /** Before the client's first tick is judged: who it is, as in InboundBridge (the login's own task can run later). */
-    private static void joined(Session session, PacketReceiveEvent event, long now) {
-        if (session.context().selfEntityId() == -1 && event.getPlayer() instanceof org.bukkit.entity.Player) {
-            session.sink().serverJoinGame(now, ((org.bukkit.entity.Player) event.getPlayer()).getEntityId());
-        }
+    private static void joined(Session session, long now) {
+        session.joinFirst(now);
         session.packets.markInWorld();
         session.packets.markFlying(now);
     }
