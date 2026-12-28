@@ -512,9 +512,9 @@ public interface ConnectionEvents {
     }
 
     /**
-     * The join ping: a keep-alive the server wrote right after login success, before {@code JoinGame}, to its answer.
-     * The 1.8.9 client answers keep-alives on its network thread and has no world yet, so lag modules that act only in a
-     * world do not hold it (PingSpoofF).
+     * The join ping: a keep-alive written right after {@code JoinGame}, to its answer. Clients answer keep-alives on
+     * their network thread and have no world yet, so lag modules that act only in a world do not hold it (PingSpoofF,
+     * {@code SocketAcks.direct}). From 2026-12-28 for every version, and up to four a join: the fastest counts.
      */
     default void joinPing(long nanos, long rttNanos) {
     }

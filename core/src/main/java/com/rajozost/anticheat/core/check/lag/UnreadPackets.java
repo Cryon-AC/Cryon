@@ -53,7 +53,7 @@ final class UnreadPackets {
         SocketAcks socket = player.socket();
         LatencyTracker latency = player.latency();
         long oldest = latency.oldestPendingSequence();
-        if (oldest < 0 || oldest == received || socket.relayed() || socket.receivedNanos(oldest) == Stamps.NEVER) {
+        if (oldest < 0 || oldest == received || !socket.direct() || socket.receivedNanos(oldest) == Stamps.NEVER) {
             return;
         }
         long floor = latency.floorNanos(nanos);

@@ -12,6 +12,9 @@ the client answers outside the game (PingSpoofE, PingSpoofF).
 | BungeeCord/Velocity, with or without TCPShield | no | no | no | no | no |
 | Windows server | no | no | no | yes | yes |
 
+On a direct line behind a machine that ends TCP near the player (a gaming VPN), BlinkG, BlinkH, PingSpoofC and PingSpoofD do
+not judge (`checks/pingspoof.md`, "A machine in between"); PingSpoofE and PingSpoofF do.
+
 Everywhere: BlinkB/D-F, FakeLagA/C, BacktrackA-F/I, FakeLagD/E, PingSpoofA/B/G. Behind classic TCPShield and HAProxy on Linux they judge
 the player's own part of the route (see "The detour" below); elsewhere the whole ping.
 
