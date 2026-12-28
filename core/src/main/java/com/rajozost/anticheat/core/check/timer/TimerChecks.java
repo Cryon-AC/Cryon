@@ -38,7 +38,7 @@ import java.util.function.Supplier;
  */
 public final class TimerChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.TeleportAnswerListener, PlayerContext.TransactionListener, PlayerContext.UseRotationListener,
-        PlayerContext.IdlePacketListener, PlayerContext.ItemUseListener {
+        PlayerContext.IdlePacketListener, PlayerContext.ItemUseListener, PlayerContext.InteractListener {
 
     /**
      * How fast the lowest round trip may rise again per tick (2 ms per second). It starts at 0: right after join the
@@ -169,6 +169,11 @@ public final class TimerChecks extends CheckFamily implements PlayerContext.Tick
             seenUseTicks = uses;
         }
         return !skips || moved || gaps.exactFall() || gaps.adjacentInFreeFall();
+    }
+
+    @Override
+    public void onInteract(PlayerContext player, long nanos, int entityId, boolean at, float x, float y, float z) {
+        fast.clicksEntity();
     }
 
     @Override

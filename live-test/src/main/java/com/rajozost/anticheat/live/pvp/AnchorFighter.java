@@ -81,7 +81,8 @@ public final class AnchorFighter extends PvpPlayer {
             camera += 0.02D + 0.05D * random.nextDouble();
             follow(x + 5.0D * Math.cos(camera), y + 1.0D, z + 5.0D * Math.sin(camera));
         } else {
-            follow(Math.floor(x) + AT[0] + 0.45D, y + 0.2D, Math.floor(z) + AT[1] + 0.55D);
+            // The middle of the floor's block: through the side of the anchor on it, and far from the next block.
+            follow(Math.floor(x) + AT[0] + 0.5D, y, Math.floor(z) + AT[1] + 0.55D);
         }
     }
 

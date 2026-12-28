@@ -98,6 +98,7 @@ final class TickReader {
         rules.hungry = (flags & TickQueue.HUNGRY) != 0;
         state.fight = (flags & TickQueue.FIGHT) != 0;
         rules.blindStart = (flags & TickQueue.BLIND_START) != 0;
+        rules.keylessStart = (flags & TickQueue.KEYLESS_START) != 0;
         t.reset = (flags & TickQueue.RESET) != 0;
         t.resetKeeps = ring.keeps[i];
         t.resetDoubt = flags >> TickQueue.RESET_DOUBT & 3;
@@ -124,6 +125,7 @@ final class TickReader {
         t.sprinting = (flags & TickQueue.SPRINT) != 0;
         t.sneaking = (flags & TickQueue.SNEAK) != 0;
         t.itemUse = ring.item[i];
+        t.keys = ring.keys[i];
         t.itemSure = (flags & TickQueue.ITEM_SURE) != 0;
         // 1.9+: no window proofs yet.
         t.windowSure = (flags & TickQueue.WINDOW_SURE) != 0 && !portals.closed(world, state.window, ring.proofs[i],
