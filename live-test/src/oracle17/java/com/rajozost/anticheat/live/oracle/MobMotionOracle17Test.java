@@ -6,6 +6,8 @@ import com.rajozost.anticheat.geometry.Aabb;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.EntityList;
+import net.minecraft.entity.SharedMonsterAttributes;
+import net.minecraft.entity.monster.EntitySlime;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.util.AxisAlignedBB;
 import org.junit.jupiter.api.BeforeAll;
@@ -28,7 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A 1.7.10 client moves mobs by their own motion too ({@code OwnMotion}). Mojang's own mob on the client, told what
  * a tracker sends of another one that walks, hops, is knocked back and falls off blocks, 0-6 ticks late: the box is
  * one the core holds possible, but for a mob within a rounding of an edge that falls off it on the client alone, or
- * that steps up a block there (400 seeds, 28 of 476,000 ticks for slimes, 32 for zombies): the core does not know the client's blocks.
+ * that steps up a block there (400 seeds, 11 of 476,000 ticks for slimes, 32 for zombies): the core does not know the
+ * client's blocks.
  */
 class MobMotionOracle17Test {
 
@@ -92,14 +95,8 @@ class MobMotionOracle17Test {
         client.setPosition(sent[0] / 32.0D, sent[1] / 32.0D, sent[2] / 32.0D);
         if (type == 55) {
             byte size = (byte) (1 << random.nextInt(4));
-            Field rand = Entity.class.getDeclaredField("rand");
-            rand.setAccessible(true);
-            rand.set(server, new Random(seed)); // its hops
-            resize(server, 0.51000005F * size);
-            resize(client, 0.6F * (1 << random.nextInt(3))); // its constructor's, but the same each run
-            client.setPosition(client.posX, client.posY, client.posZ);
+            spawnSlimes(server, client, size, random);
             both.accept(c -> c.serverSlimeSize(0L, ID, size));
-            client.getDataWatcher().updateObject(16, size);
         }
         double[] motion = new double[3];
         ArrayDeque<Runnable> line = new ArrayDeque<>();
@@ -184,6 +181,26 @@ class MobMotionOracle17Test {
                 radii.add(radius);
             }
         }
+    }
+
+    /** Sizes a server's slime and a client's, and seeds all that their constructors draw at random. */
+    private static void spawnSlimes(EntityLivingBase server, EntityLivingBase client, byte size, Random random)
+            throws ReflectiveOperationException {
+        Field rand = Entity.class.getDeclaredField("rand");
+        rand.setAccessible(true);
+        rand.set(server, random); // its hops
+        Field hop = EntitySlime.class.getDeclaredField("slimeJumpDelay");
+        hop.setAccessible(true);
+        hop.setInt(server, 10);
+        server.rotationYaw = 360.0F * random.nextFloat();
+        resize(server, 0.51000005F * size);
+        server.setPosition(server.posX, server.posY, server.posZ);
+        resize(client, 0.6F * (1 << random.nextInt(3))); // its constructor's, but the same each run
+        client.setPosition(client.posX, client.posY, client.posZ);
+        client.getDataWatcher().updateObject(16, size);
+        server.getDataWatcher().updateObject(16, size);
+        server.getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(1000.0D); // its falls hurt
+        server.setHealth(1000.0F);
     }
 
     /** A slime's box: 0.51 a step on a 1.8.8 server, 0.6 on a 1.7 client. */
