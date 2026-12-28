@@ -75,6 +75,8 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     private final MoveFixCheck moveFix;
     /** Most one-tick simulations one predicted tick took. */
     private long maxSimulations;
+    /** What the client had answered in the tick read last. */
+    private long lastAcked;
 
     public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this(config, sink, 0);
@@ -248,6 +250,16 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         }
     }
 
+    /**
+     * Main thread: what the client had answered in the tick before the first that {@link #drain} has still to read, as far
+     * back as it asks the world for a block; {@code Long.MAX_VALUE} before the first tick.
+     */
+    public long answeredBefore() {
+        synchronized (ring.lock) {
+            return ring.read > 0L ? lastAcked : ring.written > 0L ? ring.acked[0] : Long.MAX_VALUE;
+        }
+    }
+
     /** As {@link #drain(PredictionWorld, long)} at the newest queued tick. */
     public void drain(PredictionWorld serverWorld) {
         long newest;
@@ -313,6 +325,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
                 return false;
             }
             reader.load(world);
+            lastAcked = ring.acked[i];
             ring.read++;
             return true;
         }

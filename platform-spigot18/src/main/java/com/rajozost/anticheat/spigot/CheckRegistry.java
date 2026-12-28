@@ -174,8 +174,9 @@ final class CheckRegistry {
             + " KillAuraA, E, F, G, I, J and M, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
             + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolC,"
-            + " InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC, and from 1.21 on"
-            + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
+            + " InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC, and from 1.21 on, for"
+            + " clients of the server's own version, PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys"
+            + " (docs/checks/input-rules.md)";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -217,9 +218,10 @@ final class CheckRegistry {
         if (blocks) {
             PhaseChecks phase = new PhaseChecks(cfg, sink);
             session.register(phase);
-            if (entities && session.engine().protocol() >= Protocols.V1_21) {
+            if (entities && session.protocol() >= Protocols.V1_21 && session.protocol() == session.engine().protocol()) {
                 // Every move by the release's own movement code, from what the server told the client: its blocks, motion,
-                // effects and attributes, and who may push it. A server before 1.21 tells no attribute of the boots.
+                // effects and attributes, and who may push it. A server before 1.21 tells no attribute of the boots, and
+                // what ViaVersion makes of the packets for a newer client is not followed yet.
                 PredictionChecks prediction = new PredictionChecks(cfg, sink);
                 prediction.setMoveOwner(phase); // which judges first, as on 1.8.8
                 session.register(prediction);

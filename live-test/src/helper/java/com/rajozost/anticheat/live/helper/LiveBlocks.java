@@ -271,10 +271,35 @@ final class LiveBlocks implements Listener {
                 }
             }
         }
+        table(cryon, file + ".table");
+    }
+
+    /** Cryon's block table, a line per state: what {@code BlockTable.Builder.add} takes. */
+    private static void table(Class<?> cryon, String file) throws ReflectiveOperationException, IOException {
+        Object table = field(cryon, null, "TABLE");
+        int first = (Integer) field(table.getClass(), table, "FIRST");
+        int size = (Integer) call(table, "size");
+        try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(Paths.get(file)))) {
+            for (int state = first; state < first + size; state++) {
+                for (String kind : new String[] {"boxes", "outline"}) {
+                    for (double side : (double[]) method(table, kind, 1).invoke(table, state)) {
+                        out.print(side + " ");
+                    }
+                    out.print("\t");
+                }
+                for (String kind : new String[] {"friction", "speed", "jump", "fluid", "traits"}) {
+                    out.print(method(table, kind, 1).invoke(table, state) + (kind.equals("traits") ? "\n" : "\t"));
+                }
+            }
+        }
     }
 
     private static Object field(Object of, String name) throws ReflectiveOperationException {
-        for (Class<?> c = of.getClass(); c != null; c = c.getSuperclass()) {
+        return field(of.getClass(), of, name);
+    }
+
+    private static Object field(Class<?> type, Object of, String name) throws ReflectiveOperationException {
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
                 if (f.getName().equals(name)) {
                     f.setAccessible(true);
@@ -282,7 +307,7 @@ final class LiveBlocks implements Listener {
                 }
             }
         }
-        throw new NoSuchFieldException(of.getClass() + "." + name);
+        throw new NoSuchFieldException(type + "." + name);
     }
 
     private static Object call(Object of, String name) throws ReflectiveOperationException {

@@ -1,9 +1,12 @@
 package com.rajozost.anticheat.live;
 
+import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.Vec3;
 import com.rajozost.anticheat.live.net.Buf;
+import com.rajozost.anticheat.live.net.Connection;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -54,6 +57,7 @@ public final class ModernWorld {
         private final double[][] boxes;
         private final double[][] outlines;
         private final Map<String, Integer> ids = new HashMap<>();
+        private final BlockTable cryon;
 
         /** Lines of id, the state in Cryon's table, the name, the collision boxes and the outline, in the ids' order. */
         public States(Path file) throws IOException {
@@ -70,6 +74,27 @@ public final class ModernWorld {
                 boxes[i] = numbers(parts[3]);
                 outlines[i] = numbers(parts[4]);
             }
+            cryon = cryon(file.resolveSibling(file.getFileName() + ".table"));
+        }
+
+        private static BlockTable cryon(Path file) throws IOException {
+            BlockTable.Builder table = new BlockTable.Builder();
+            int state = BlockTable.FIRST;
+            for (String line : new String(Files.readAllBytes(file), StandardCharsets.UTF_8).split("\n")) {
+                String[] parts = line.split("\t", -1);
+                int added = table.add(numbers(parts[0]), numbers(parts[1]), Float.parseFloat(parts[2]),
+                        Float.parseFloat(parts[3]), Float.parseFloat(parts[4]), Integer.parseInt(parts[5]),
+                        Integer.parseInt(parts[6]));
+                if (added != state++) {
+                    throw new IOException("state " + (state - 1) + " of the table became " + added);
+                }
+            }
+            return table.build();
+        }
+
+        /** The table on the server. */
+        BlockTable table() {
+            return cryon;
         }
 
         private static double[] numbers(String line) {
@@ -168,6 +193,28 @@ public final class ModernWorld {
     double[] boxes(int x, int y, int z) {
         return states.boxes(state(x, y, z));
     }
+
+    /** As Cryon's movement engine reads it. */
+    BlockStates seen() {
+        return seen;
+    }
+
+    private final BlockStates seen = new BlockStates() {
+        @Override
+        public int state(int x, int y, int z) {
+            return loaded(x, z) ? states.table(ModernWorld.this.state(x, y, z)) : UNKNOWN;
+        }
+
+        @Override
+        public BlockTable table() {
+            return states.table();
+        }
+
+        @Override
+        public int protocol() {
+            return Connection.PROTOCOL_1_21_11;
+        }
+    };
 
     double[] boxes(int state) {
         return states.boxes(state);

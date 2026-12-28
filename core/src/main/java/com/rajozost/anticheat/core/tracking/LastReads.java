@@ -30,6 +30,16 @@ final class LastReads {
         this.answered[slot] = answered;
     }
 
+    /**
+     * As {@link #put} for a reader that found {@code state} in a cell nothing was sent of since its chunk's data: one
+     * farther behind than the last finds the same.
+     */
+    void found(int x, int y, int z, long key, int state, long answered, long chunkSince) {
+        int slot = slot(x, y, z);
+        boolean same = this.key[slot] == key && this.state[slot] == state && this.answered[slot] > chunkSince;
+        put(x, y, z, key, state, same ? Math.min(this.answered[slot], answered) : answered);
+    }
+
     /** Where the cell is kept, or -1. */
     int find(int x, int y, int z, long key) {
         int slot = slot(x, y, z);

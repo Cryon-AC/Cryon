@@ -115,7 +115,7 @@ public final class ClientBlocks {
     /**
      * What the client had answered at the last call of {@link #settle}, at the one before and at the one before that. The
      * ticks to be read had answered as much as at the one before, and the tick before each what is {@link #kept}: cells
-     * are dropped as of then.
+     * are dropped as of then. Less where a reader is farther behind.
      */
     private long oldest = Long.MIN_VALUE;
     private long older = Long.MIN_VALUE;
@@ -464,7 +464,7 @@ public final class ClientBlocks {
                 addBefore(before, true);
             } else {
                 if (remember) {
-                    reads.put(x, y, z, key, now, answered);
+                    reads.found(x, y, z, key, now, answered, columnSince);
                 }
                 guess = true;
                 add(now);
@@ -806,8 +806,10 @@ public final class ClientBlocks {
      *                than at the last call
      * @param whole   all that the server has sent was told here. If not, no tick may be read, and one that waits may
      *                have answered as little as at the last call for which it was
+     * @param behind  what the client had answered in the tick before the first that a slower reader has still to read,
+     *                {@code Long.MAX_VALUE} if there is none
      */
-    public synchronized void settle(World world, long last, boolean whole) {
+    public synchronized void settle(World world, long last, boolean whole, long behind) {
         dropActions();
         int handled = world.handled();
         boolean later = false;
@@ -861,11 +863,11 @@ public final class ClientBlocks {
         if (!whole) {
             return;
         }
-        kept = older;
+        kept = Math.max(kept, Math.min(older, behind));
         older = oldest;
         oldest = last;
         long answered = kept;
-        tickedBefore = tickedThen;
+        tickedBefore = Math.max(tickedBefore, Math.min(tickedThen, behind));
         tickedThen = ticked;
         for (int left = queued; left > 0 && queue[head + 1] < answered; left--) {
             long key = queue[head];
