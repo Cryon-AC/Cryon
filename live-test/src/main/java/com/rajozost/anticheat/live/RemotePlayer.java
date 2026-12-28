@@ -8,12 +8,12 @@ import java.util.Map;
 /**
  * Another player as the client shows it. 1.8.9 ({@code EntityOtherPlayerMP}): the server position in 1/32 blocks, and a
  * shown position that moves a third, a half, then all of the way to the newest target, one step per client tick
- * ({@code docs/reference/client-1.8.9.md} P3-P6). Newer releases differ in what a rotation-only packet and a teleport do.
+ * ({@code docs/reference/client-1.8.9.md} P3-P6). Other releases differ in what a rotation-only packet and a teleport do.
  */
-public final class RemotePlayer {
+public class RemotePlayer {
 
     public final int entityId;
-    private final int protocol;
+    protected final int protocol;
     public String name;
     public int serverX;
     public int serverY;
@@ -30,7 +30,7 @@ public final class RemotePlayer {
     private double targetX;
     private double targetY;
     private double targetZ;
-    private int increments;
+    protected int increments;
     private boolean crouching;
     /** Client ticks since it appeared. */
     public int age;
@@ -83,7 +83,8 @@ public final class RemotePlayer {
         serverY = sy;
         serverZ = sz;
         double d0 = sx / 32.0D;
-        double d1 = sy / 32.0D;
+        // 1.7.10's handleEntityTeleport adds 1/64 and does not look at the distance.
+        double d1 = sy / 32.0D + (Protocols.legacy(protocol) ? 0.015625D : 0.0D);
         double d2 = sz / 32.0D;
         if (protocol >= Protocols.V1_21_2
                 && (x - d0) * (x - d0) + (y - d1) * (y - d1) + (z - d2) * (z - d2) > 4096.0D) {
@@ -91,7 +92,8 @@ public final class RemotePlayer {
             y = d1;
             z = d2;
             increments = 0;
-        } else if (protocol < Protocols.V1_16_2 && Math.abs(x - d0) < 0.03125D && Math.abs(y - d1) < 0.015625D && Math.abs(z - d2) < 0.03125D) {
+        } else if (!Protocols.legacy(protocol) && protocol < Protocols.V1_16_2 && Math.abs(x - d0) < 0.03125D
+                && Math.abs(y - d1) < 0.015625D && Math.abs(z - d2) < 0.03125D) {
             target(x, y, z);
             if (protocol > Protocols.V1_8 && protocol < Protocols.V1_15) {
                 increments = 0;
@@ -123,8 +125,26 @@ public final class RemotePlayer {
         return age >= 40 && entityId >= 0 && entityId < 1_000_000_000 && name != null && ping > 0 && armored && walked;
     }
 
-    double height() {
+    public double height() {
         return crouching ? (double) 1.5F : Aabb.PLAYER_HEIGHT;
+    }
+
+    /** The box the client has around it. */
+    void box(Aabb out) {
+        out.setPlayer(x, y, z);
+        out.maxY = y + height();
+    }
+
+    /** S12: other players do not move by it on the client. */
+    void velocity(double mx, double my, double mz) {
+    }
+
+    /**
+     * What the client's own attack does: {@code EntityOtherPlayerMP.attackEntityFrom} says it hit, so a sprint hit slows
+     * the attacker; every other living entity's says no on a client.
+     */
+    boolean slowsAttacker() {
+        return true;
     }
 
     private void target(double tx, double ty, double tz) {
@@ -135,8 +155,13 @@ public final class RemotePlayer {
     }
 
     /** {@code EntityOtherPlayerMP.onLivingUpdate} (P3). */
-    void tick() {
+    void tick(ClientWorld world) {
         age++;
+        step();
+    }
+
+    /** One step towards the last update; false if none was left. */
+    protected final boolean step() {
         if (increments == 3 && protocol >= Protocols.V1_20_2) {
             // Mth.lerp(1.0 / 3, x, target): only this step rounds differently.
             double third = 1.0D / 3.0D;
@@ -144,11 +169,14 @@ public final class RemotePlayer {
             y = y + third * (targetY - y);
             z = z + third * (targetZ - z);
             increments--;
+            return true;
         } else if (increments > 0) {
             x = x + (targetX - x) / increments;
             y = y + (targetY - y) / increments;
             z = z + (targetZ - z) / increments;
             increments--;
+            return true;
         }
+        return false;
     }
 }
