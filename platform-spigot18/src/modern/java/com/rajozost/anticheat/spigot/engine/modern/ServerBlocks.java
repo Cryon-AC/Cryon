@@ -13,6 +13,8 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Queue;
 
+import static com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader.type;
+
 /**
  * Reads blocks out of a modern server's own chunks as states of {@link #TABLE}, without the {@code BlockData} that the
  * Bukkit API allocates for each. The vanilla classes are reached through method handles that are looked up once: Paper
@@ -236,24 +238,6 @@ final class ServerBlocks {
                     .asType(MethodType.methodType(Object.class, int.class, int.class, int.class));
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("this server has no BlockPos(int, int, int)", e);
-        }
-    }
-
-    static Class<?> type(String name) {
-        switch (name) {
-            case "int":
-                return int.class;
-            case "float":
-                return float.class;
-            case "boolean":
-                return boolean.class;
-            default:
-                break;
-        }
-        try {
-            return Class.forName(name);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalStateException("this server has no " + name, e);
         }
     }
 

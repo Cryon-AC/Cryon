@@ -1,0 +1,357 @@
+package com.rajozost.anticheat.live.client;
+
+import java.io.IOException;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/**
+ * Mojang's own {@code LocalPlayer}, as it ships, on {@link SharedBlocks} and with the keys a test holds down. What it
+ * asks of the game around it (its options, its level, its connection) is answered here; what it sends goes to
+ * {@link #packets}. One per JVM.
+ */
+final class RealClient {
+
+    /** Its key bindings, as {@code Options.key<name>}. */
+    static final String[] KEYS = {"Up", "Down", "Left", "Right", "Jump", "Shift", "Sprint"};
+
+    private static final String[] HOLLOW = {"client/Minecraft", "client/gui/Gui", "client/Options",
+        "client/OptionInstance", "client/tutorial/Tutorial", "client/sounds/SoundManager",
+        "client/multiplayer/ClientPacketListener", "client/multiplayer/ClientCommonPacketListenerImpl",
+        "client/multiplayer/ClientLevel", "client/multiplayer/MultiPlayerGameMode", "client/multiplayer/PlayerInfo",
+        "client/player/FirstPersonHandsAndItems", "client/player/ItemActivation", "client/KeyMapping",
+        "client/resources/sounds/UnderwaterAmbientSoundHandler",
+        "client/resources/sounds/BubbleColumnAmbientSoundHandler",
+        "client/resources/sounds/BiomeAmbientSoundsHandler", "client/ClientRecipeBook", "stats/StatsCounter",
+        "world/level/Level", "world/damagesource/DamageSources", "world/attribute/EnvironmentAttributeSystem",
+        // 26.x reads a block's sounds from data packs.
+        "world/entity/player/Player.playStepSound", "world/entity/Entity.playMuffledStepSound",
+        "world/entity/LivingEntity.playBlockFallSound", "world/level/block/HoneyBlock.fallOn",
+        // 26.x first asks the chunks if there is any water or lava near.
+        "world/level/block/PowderSnowBlock.canEntityWalkOnPowderSnow",
+        "world/entity/EntityFluidInteraction.hasFluidAndLoaded", "world/level/blockscan/BlockScanUtils.sectionBasedScan"};
+
+    final Reach reach;
+    final SharedBlocks blocks;
+    Consumer<Object> packets = packet -> { };
+
+    private final Object game;
+    private final Object level;
+    private final Object connection;
+    private final Object options;
+    private final Map<Object, String> keys = new IdentityHashMap<>();
+    private final Set<String> down = new HashSet<>();
+    private final Map<String, Object> answers = new HashMap<>();
+    /** What was asked that has no answer here (so null, 0 or false), once each. */
+    final Set<String> unanswered = new HashSet<>();
+    private final Object off;
+    private final Object window;
+    private final Object survival;
+    /** {@code FluidTags.WATER}. */
+    final Object water;
+    private Object player;
+
+    RealClient(ClientRelease release, Path dir) throws IOException, ReflectiveOperationException {
+        List<Path> jars = ClientRelease.jars(dir);
+        Path names = release.names(dir);
+        Set<String> hollow = new HashSet<>();
+        for (String name : HOLLOW) {
+            hollow.add("net/minecraft/" + name);
+        }
+        ClientLoader loader = new ClientLoader(jars, names == null ? null : new MojangNames(names, jars.get(0)), hollow,
+                Set.of(SharedBlocks.LOADED_WITH_THE_CLIENT));
+        Thread.currentThread().setContextClassLoader(loader);
+        reach = new Reach(loader);
+        reach.callStatic(reach.type("SharedConstants"), "tryDetectVersion");
+        reach.callStatic(reach.type("server.Bootstrap"), "bootStrap");
+        ClientTags tags = new ClientTags(reach, jars.get(0));
+        tags.bind("BLOCK", "block");
+        tags.bind("FLUID", "fluid");
+        tags.bind("ENTITY_TYPE", "entity_type");
+        tags.bind("ITEM", "item");
+        blocks = new SharedBlocks(reach, loader, protocol());
+        game = hollow("client.Minecraft");
+        level = hollow("client.multiplayer.ClientLevel");
+        connection = hollow("client.multiplayer.ClientPacketListener");
+        options = hollow("client.Options");
+        off = hollow("client.OptionInstance");
+        window = hollow("client.OptionInstance");
+        water = reach.constant("tags.FluidTags", "WATER");
+        survival = reach.constant("world.level.GameType", "SURVIVAL");
+        world(loader);
+        Answers.from(this::answer);
+    }
+
+    private Object hollow(String type) throws ReflectiveOperationException {
+        return reach.hollow(reach.type(type));
+    }
+
+    int protocol() throws ReflectiveOperationException {
+        return (Integer) reach.callStatic(reach.type("SharedConstants"), "getProtocolVersion");
+    }
+
+    /** The game around the player, as far as anything asks. */
+    private void world(ClassLoader loader) throws ReflectiveOperationException {
+        for (String key : KEYS) {
+            Object mapping = hollow("client.KeyMapping");
+            keys.put(mapping, key);
+            Reach.set(options, "key" + key, mapping);
+        }
+        Object random = reach.callStatic(reach.type("util.RandomSource"), "create", 1L);
+        Reach.set(game, "options", options);
+        Reach.set(game, "gui", hollow("client.gui.Gui"));
+        Reach.set(game, "gameMode", hollow("client.multiplayer.MultiPlayerGameMode"));
+        Reach.set(level, "random", random);
+        if (Reach.field(level.getClass(), "isClientSide") != null) {
+            Reach.flag(level, "isClientSide", true);
+        }
+        answers.put("Minecraft.getInstance", game);
+        answers.put("Minecraft.getSoundManager", hollow("client.sounds.SoundManager"));
+        answers.put("Minecraft.getTutorial", hollow("client.tutorial.Tutorial"));
+        answers.put("ClientPacketListener.getLocalGameProfile", Class.forName("com.mojang.authlib.GameProfile", true,
+                loader).getConstructor(UUID.class, String.class).newInstance(new UUID(1L, 2L), "oracle"));
+        answers.put("ClientPacketListener.hasClientLoaded", true);
+        answers.put("ClientLevel.toString", "level");
+        answers.put("EntityFluidInteraction.hasFluidAndLoaded", true);
+        answers.put("ClientLevel.hasChunk", true);
+        answers.put("ClientLevel.getScoreboard", reach.type("world.scores.Scoreboard").getConstructor().newInstance());
+        Object levelData = hollow("client.multiplayer.ClientLevel$ClientLevelData");
+        Reach.set(levelData, "difficulty", reach.constant("world.Difficulty", "NORMAL"));
+        answers.put("ClientLevel.getLevelData", levelData);
+        answers.put("Level.getLevelData", levelData);
+        Object border = reach.type("world.level.border.WorldBorder").getConstructor().newInstance();
+        answers.put("ClientLevel.getWorldBorder", border);
+        answers.put("Level.getWorldBorder", border);
+        answers.put("Level.isClientSide", true);
+        answers.put("Level.getRandom", random);
+        answers.put("Level.damageSources", hollow("world.damagesource.DamageSources"));
+        answers.put("Level.getSharedSpawnPos", reach.constant("core.BlockPos", "ZERO"));
+        answers.put("Level.dimensionType", Reach.record(reach.type("world.level.dimension.DimensionType"),
+                "minY", -64, "height", 384, "logicalHeight", 384));
+        if (reach.has("world.attribute.EnvironmentAttributeSystem")) {
+            answers.put("ClientLevel.environmentAttributes", hollow("world.attribute.EnvironmentAttributeSystem"));
+        }
+        if (reach.has("util.profiling.InactiveProfiler")) {
+            answers.put("Level.getProfiler", reach.constant("util.profiling.InactiveProfiler", "INSTANCE"));
+        }
+    }
+
+    private Object answer(String question, Object[] arguments) throws ReflectiveOperationException {
+        switch (question) {
+            case "Level.getBlockState":
+                return blocks.state(arguments[1]);
+            case "Level.getFluidState":
+                return blocks.fluid(arguments[1]);
+            case "BlockScanUtils.sectionBasedScan":
+                return blocks.scan(arguments);
+            case "Level.getChunkForCollisions":
+                return level;
+            case "ClientCommonPacketListenerImpl.send":
+            case "ClientPacketListener.send":
+                packets.accept(arguments[1]);
+                return null;
+            case "KeyMapping.isDown":
+                return down.contains(keys.get(arguments[0]));
+            case "Options.sprintWindow":
+                return window;
+            case "Options.autoJump":
+            case "Options.toggleCrouch":
+            case "Options.toggleSprint":
+                return off;
+            case "OptionInstance.get":
+                return arguments[0] == window ? (Object) 7 : (Object) false;
+            case "PlayerInfo.getGameMode":
+                return survival;
+            case "Minecraft.getCameraEntity":
+                return player;
+            default:
+                break;
+        }
+        if (question.endsWith("Entities") || question.endsWith("getEntityCollisions")) {
+            return new ArrayList<>();
+        }
+        if (question.startsWith("EnvironmentAttributeSystem.get")) {
+            return reach.call(arguments[1], "defaultValue");
+        }
+        if (!answers.containsKey(question)) {
+            unanswered.add(question);
+        }
+        return answers.get(question);
+    }
+
+    /** A new player entity, standing still at this place, its keys up. */
+    void spawn(double x, double y, double z) throws ReflectiveOperationException {
+        down.clear();
+        Constructor<?> constructor = reach.type("client.player.LocalPlayer").getDeclaredConstructors()[0];
+        constructor.setAccessible(true);
+        Object[] arguments = new Object[constructor.getParameterCount()];
+        for (int i = 0; i < arguments.length; i++) {
+            Class<?> type = constructor.getParameterTypes()[i];
+            arguments[i] = switch (type.getSimpleName()) {
+                case "Minecraft" -> game;
+                case "ClientLevel" -> level;
+                case "ClientPacketListener" -> connection;
+                case "Input" -> reach.constant("world.entity.player.Input", "EMPTY");
+                case "boolean" -> false;
+                default -> reach.hollow(type);
+            };
+        }
+        try {
+            player = constructor.newInstance(arguments);
+        } catch (InvocationTargetException e) {
+            throw new IllegalStateException("the player's constructor", e.getCause());
+        }
+        Reach.set(player, "playerInfo", hollow("client.multiplayer.PlayerInfo"));
+        Reach.set(player, "input", reach.type("client.player.KeyboardInput").getConstructor(options.getClass())
+                .newInstance(options));
+        if (Reach.field(player.getClass(), "clientLoaded") != null) {
+            Reach.flag(player, "clientLoaded", true);
+        }
+        call("setId", 1);
+        call("setPos", x, y, z);
+        call("setOldPosAndRot");
+    }
+
+    Object call(String method, Object... arguments) throws ReflectiveOperationException {
+        return reach.call(player, method, arguments);
+    }
+
+    Object field(String name) throws ReflectiveOperationException {
+        return Reach.get(player, name);
+    }
+
+    void key(String key, boolean held) {
+        if (held) {
+            down.add(key);
+        } else {
+            down.remove(key);
+        }
+    }
+
+    void look(float yaw, float pitch) throws ReflectiveOperationException {
+        call("setYRot", yaw);
+        call("setXRot", pitch);
+    }
+
+    /** {@code ClientPacketListener.handleSetEntityMotion}. */
+    void push(double x, double y, double z) throws ReflectiveOperationException {
+        call("setDeltaMovement", x, y, z);
+    }
+
+    /** One tick of the client's level: {@code ClientLevel.tickNonPassenger}. */
+    void tick() throws ReflectiveOperationException {
+        call("setOldPosAndRot");
+        Reach.field(player.getClass(), "tickCount").set(player, (Integer) field("tickCount") + 1);
+        call("tick");
+        if (reach.method(player.getClass(), "sendChanges", 0) != null) {
+            call("sendChanges");
+        }
+    }
+
+    /** Whether this release has {@code Attributes.<name>}. */
+    boolean knows(String attribute) throws ReflectiveOperationException {
+        return Reach.field(reach.type("world.entity.ai.attributes.Attributes"), attribute) != null;
+    }
+
+    /** This release has every attribute of the scene. */
+    boolean canWear(Scene scene) throws ReflectiveOperationException {
+        for (String attribute : scene.attributes.keySet()) {
+            if (!knows(attribute)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The base value of {@code Attributes.<name>}. */
+    void attribute(String name, double value) throws ReflectiveOperationException {
+        reach.call(call("getAttribute", reach.constant("world.entity.ai.attributes.Attributes", name)), "setBaseValue",
+                value);
+    }
+
+    /** What the scene says it wears: attributes and effects, as the server's packets give them. */
+    void dress(Scene scene) throws ReflectiveOperationException {
+        answers.put("PowderSnowBlock.canEntityWalkOnPowderSnow", scene.boots);
+        for (Map.Entry<String, Double> a : scene.attributes.entrySet()) {
+            attribute(a.getKey(), a.getValue());
+        }
+        Class<?> effects = reach.type("world.effect.MobEffects");
+        for (Map.Entry<String, Integer> e : scene.effects.entrySet()) {
+            // Renamed in 1.21.5: SPEED was MOVEMENT_SPEED, SLOWNESS MOVEMENT_SLOWDOWN, JUMP_BOOST JUMP.
+            String old = switch (e.getKey()) {
+                case "SPEED" -> "MOVEMENT_SPEED";
+                case "SLOWNESS" -> "MOVEMENT_SLOWDOWN";
+                case "JUMP_BOOST" -> "JUMP";
+                default -> e.getKey();
+            };
+            Object effect = Reach.field(effects, Reach.field(effects, e.getKey()) != null ? e.getKey() : old).get(null);
+            Object instance = reach.type("world.effect.MobEffectInstance").getConstructor(
+                    reach.type("core.Holder"), int.class, int.class).newInstance(effect, 1_000_000, e.getValue());
+            reach.method(player.getClass(), "forceAddEffect", 2).invoke(player, instance, null);
+            // A client's effects change no attribute: the server sends those.
+            if (e.getKey().equals("SPEED")) {
+                attribute("MOVEMENT_SPEED", 0.1F * (1.0D + 0.2F * (e.getValue() + 1)));
+            } else if (e.getKey().equals("SLOWNESS")) {
+                attribute("MOVEMENT_SPEED", 0.1F * (1.0D - 0.15F * (e.getValue() + 1)));
+            }
+        }
+    }
+
+    /** Holds the use key on the bow in its hand, or lets go. */
+    void use(boolean held) throws ReflectiveOperationException {
+        if (held == is("isUsingItem")) {
+            return;
+        }
+        if (held) {
+            Object hand = reach.constant("world.InteractionHand", "MAIN_HAND");
+            Object bow = reach.constant("world.item.Items", "BOW");
+            Object holder = reach.call(bow, "builtInRegistryHolder");
+            if (reach.method(holder.getClass(), "bindComponents", 1) != null) {
+                // 26.x: an item's components come with the data packs; a bow is drawn without any.
+                reach.call(holder, "bindComponents", reach.constant("core.component.DataComponentMap", "EMPTY"));
+            }
+            call("setItemInHand", hand, reach.call(bow, "getDefaultInstance"));
+            call("startUsingItem", hand);
+        } else {
+            call("stopUsingItem");
+        }
+    }
+
+    double attribute(String name) throws ReflectiveOperationException {
+        return (Double) call("getAttributeValue", reach.constant("world.entity.ai.attributes.Attributes", name));
+    }
+
+    double number(String getter) throws ReflectiveOperationException {
+        return ((Number) call(getter)).doubleValue();
+    }
+
+    boolean is(String getter) throws ReflectiveOperationException {
+        return (Boolean) call(getter);
+    }
+
+    /** {@code getDeltaMovement} and other vectors. */
+    double[] vector(String getter) throws ReflectiveOperationException {
+        return numbers(call(getter));
+    }
+
+    static double[] numbers(Object vector) throws ReflectiveOperationException {
+        return new double[] {(Double) Reach.get(vector, "x"), (Double) Reach.get(vector, "y"),
+            (Double) Reach.get(vector, "z")};
+    }
+
+    List<String> held() {
+        List<String> held = new ArrayList<>(down);
+        Collections.sort(held);
+        return held;
+    }
+}

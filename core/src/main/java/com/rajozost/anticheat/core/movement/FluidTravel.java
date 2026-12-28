@@ -5,6 +5,9 @@ import com.rajozost.anticheat.core.version.Protocols;
 /** 1.14+: the liquids a tick starts in, and the travel in them. */
 final class FluidTravel {
 
+    /** {@code 0.0045000000000000005}: the least a liquid pushes who is almost still. */
+    private static final double LEAST = 0.0045000000000000005D;
+
     private final PlayerPhysics p;
     private final PlayerBox box;
     private final PoseFit poses;
@@ -13,6 +16,11 @@ final class FluidTravel {
 
     private ModernStart ownStart;
     private ModernFluid fluid;
+    /** 26.1 and 26.3: the liquids where the move ended, made when first needed, and the depth of the lava then. */
+    private ModernStart after;
+    private double lavaAfter;
+    /** Only a modern server's players have one. */
+    private PushOut out;
 
     FluidTravel(PlayerPhysics p, PlayerBox box, PoseFit poses, StartScan around, WallProbe walls) {
         this.p = p;
@@ -37,44 +45,13 @@ final class FluidTravel {
         p.protocol = w.protocol();
         boolean wasUncertain = p.uncertain;
         p.uncertain = (p.body & Body.UNSURE) != 0;
-        s.inWater = false;
-        s.inLava = false;
-        s.water = s.waterX = s.waterY = s.waterZ = 0.0D;
-        s.lava = s.lavaX = s.lavaY = s.lavaZ = 0.0D;
+        s.clear();
         s.dry = p.dry;
         int b = p.body & ~Body.UNSURE;
         boolean flewBefore = p.flyToggle == 0 ? p.flying : p.flyToggle == PlayerPhysics.TOGGLE_STOP;
-        boolean eyes = false;
-        if (!p.dry) {
-            if (fluid == null) {
-                fluid = new ModernFluid();
-            }
-            ModernFluid f = fluid;
-            box.build();
-            f.scan(w, p.protocol, false, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, true);
-            p.uncertain |= f.uncertain;
-            s.inWater = f.found;
-            s.water = f.height;
-            s.waterX = f.flowX * 0.014D;
-            s.waterY = f.flowY * 0.014D;
-            s.waterZ = f.flowZ * 0.014D;
-            if (p.protocol >= Protocols.V1_16) {
-                f.scan(w, p.protocol, true, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, true);
-                p.uncertain |= f.uncertain;
-                double strength = w.ultraWarm() ? 0.007D : 0.0023333333333333335D;
-                s.inLava = f.height > 0.0D;
-                s.lava = f.height;
-                s.lavaX = f.flowX * strength;
-                s.lavaY = f.flowY * strength;
-                s.lavaZ = f.flowZ * strength;
-            } else {
-                s.inLava = (b & Body.TOUCHED_LAVA) != 0;
-            }
-            eyes = eyesInWater(w, f);
-            p.uncertain |= f.uncertain;
-        }
-        // Entity.updateSwimming (Player: never while flying). 1.16+ LocalPlayer.isUnderWater is the last tick's.
-        boolean under = p.protocol >= Protocols.V1_16 ? (b & Body.EYES_WET) != 0 : eyes;
+        boolean eyes = !p.dry && read(w, s);
+        // Entity.updateSwimming (Player: never while flying). 1.16-26.3 LocalPlayer.isUnderWater is the last tick's.
+        boolean under = p.protocol >= Protocols.V1_16 && p.protocol < Protocols.V26_4 ? (b & Body.EYES_WET) != 0 : eyes;
         boolean swims = p.airSprinting && !flewBefore && ((b & Body.SWIMS) != 0 ? s.inWater
                 : under && (p.protocol < Protocols.V1_17_1 || waterAtFeet(w)));
         b = b & ~(Body.SWIMS | Body.EYES_WET) | (swims ? Body.SWIMS : 0) | (eyes ? Body.EYES_WET : 0);
@@ -83,23 +60,78 @@ final class FluidTravel {
         }
         double room = poses.headroom(w);
         int pose = b & Body.POSE;
-        if (!poses.fits(room, box.height())) {
-            // Inside a block (one placed or pushed onto the player).
-            p.uncertain = true;
-        }
+        // Inside a block (one placed or pushed onto the player).
+        p.uncertain |= !poses.fits(room, box.height()) && (w.table() == null || poses.insideParts(w));
         boolean crawls = pose == Body.SWIMMING && !s.inWater;
         s.slow = crawls || !p.flying && !swims && poses.fits(room, (double) 1.5F)
                 && (p.crouched || !poses.fits(room, PlayerPhysics.HEIGHT));
-        around.pushOutModern(w);
+        s.outX = Double.NaN;
+        s.outZ = Double.NaN;
+        if (w.table() == null) {
+            around.pushOutModern(w);
+        } else {
+            pushOut(w, s);
+        }
         s.body = b;
         s.uncertain = p.uncertain;
         p.uncertain = wasUncertain;
         p.start = s;
     }
 
+    /** The liquids at the box and their pushes; whether the eyes are in water. */
+    private boolean read(BlockStates w, ModernStart s) {
+        if (fluid == null) {
+            fluid = new ModernFluid();
+        }
+        ModernFluid f = fluid;
+        box.build();
+        f.scan(w, p.protocol, false, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, true);
+        p.uncertain |= f.uncertain;
+        s.inWater = f.found;
+        s.water = f.height;
+        s.waterX = f.flowX * 0.014D;
+        s.waterY = f.flowY * 0.014D;
+        s.waterZ = f.flowZ * 0.014D;
+        if (p.protocol >= Protocols.V1_16) {
+            f.scan(w, p.protocol, true, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, true);
+            p.uncertain |= f.uncertain;
+            double strength = w.ultraWarm() ? 0.007D : 0.0023333333333333335D;
+            s.inLava = f.height > 0.0D;
+            s.lava = f.height;
+            s.lavaX = f.flowX * strength;
+            s.lavaY = f.flowY * strength;
+            s.lavaZ = f.flowZ * strength;
+        } else {
+            s.inLava = (p.body & Body.TOUCHED_LAVA) != 0;
+        }
+        boolean eyes = eyesInWater(w, f);
+        p.uncertain |= f.uncertain;
+        return eyes;
+    }
+
+    private void pushOut(BlockStates w, ModernStart s) {
+        if (out == null) {
+            out = new PushOut(p, box);
+        }
+        out.scan(w);
+        p.uncertain |= out.uncertain;
+        s.outX = out.x;
+        s.outZ = out.z;
+    }
+
     private boolean waterAtFeet(BlockStates w) {
         int s = w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y), PlayerPhysics.floor(p.z));
-        return s != BlockStates.UNKNOWN && Materials.water(BlockStates.first(s) >>> 4);
+        return s != BlockStates.UNKNOWN && BlockEffects.water(w, BlockStates.first(s));
+    }
+
+    /** The surface of the water in the block, NaN without any. */
+    double waterTop(BlockStates w, int x, int y, int z) {
+        if (fluid == null) {
+            fluid = new ModernFluid();
+        }
+        double top = fluid.surface(w, x, y, z, false);
+        p.uncertain |= fluid.uncertain;
+        return top;
     }
 
     /** The eyes of the pose under the water's surface ({@code Entity.isEyeInFluid}, 1.14 {@code isUnderLiquid}). */
@@ -109,26 +141,50 @@ final class FluidTravel {
         if (p.protocol >= Protocols.V1_16 && p.protocol < Protocols.V1_20_5) {
             eye -= (double) 0.11111111F;
         }
-        double surface = f.surface(w, PlayerPhysics.floor(p.x), PlayerPhysics.floor(eye), PlayerPhysics.floor(p.z));
+        double surface = f.surface(w, PlayerPhysics.floor(p.x), PlayerPhysics.floor(eye), PlayerPhysics.floor(p.z),
+                true);
         if (p.protocol < Protocols.V1_16) {
             surface = (double) ((float) surface + 0.11111111F);
         }
-        return eye < surface;
+        return eye < surface || eye == surface && p.protocol >= Protocols.V26_1;
     }
 
-    /** A liquid's push. 1.16+: a player almost still is pushed at least 0.0045. */
-    void flowPush(double px, double py, double pz) {
+    /** {@code Entity.isPushedByFluid}: the pushes of the tick's start, from 26.4 on as one. */
+    void push(ModernStart s) {
+        if (p.protocol < Protocols.V26_4) {
+            flowPush(s.waterX, s.waterY, s.waterZ);
+            flowPush(s.lavaX, s.lavaY, s.lavaZ);
+            return;
+        }
+        double px = s.waterX + s.lavaX;
+        double py = s.waterY + s.lavaY;
+        double pz = s.waterZ + s.lavaZ;
+        double x = p.motionX + px;
+        double z = p.motionZ + pz;
+        double len = Math.sqrt(px * px + py * py + pz * pz);
+        if (x * x + z * z < 9.0E-6D && len > (double) 1.0E-5F && len < LEAST) {
+            px = px / len * LEAST;
+            py = py / len * LEAST;
+            pz = pz / len * LEAST;
+        }
+        p.motionX += px;
+        p.motionY += py;
+        p.motionZ += pz;
+    }
+
+    /** A liquid's push. 1.16+: a player almost still is pushed at least {@link #LEAST}. */
+    private void flowPush(double px, double py, double pz) {
         if (px == 0.0D && py == 0.0D && pz == 0.0D) {
             return;
         }
         if (p.protocol >= Protocols.V1_16 && Math.abs(p.motionX) < 0.003D && Math.abs(p.motionZ) < 0.003D) {
             double lsq = px * px + py * py + pz * pz;
             double len = p.protocol >= Protocols.V1_17 ? Math.sqrt(lsq) : (double) (float) Math.sqrt(lsq);
-            if (len < 0.0045000000000000005D) {
+            if (len < LEAST) {
                 double k = len < (p.protocol >= Protocols.V1_21_2 ? (double) 1.0E-5F : 1.0E-4D) ? 0.0D : 1.0D / len;
-                px = px * k * 0.0045000000000000005D;
-                py = py * k * 0.0045000000000000005D;
-                pz = pz * k * 0.0045000000000000005D;
+                px = px * k * LEAST;
+                py = py * k * LEAST;
+                pz = pz * k * LEAST;
             }
         }
         p.motionX += px;
@@ -136,8 +192,17 @@ final class FluidTravel {
         p.motionZ += pz;
     }
 
-    /** The water test and push of {@code LivingEntity.checkFallDamage} where the move ended. */
+    /**
+     * The water test and push of {@code LivingEntity.checkFallDamage} where the move ended; 26.1 and 26.3 test and push
+     * as at the tick's start, by lava too, and later releases not at all.
+     */
     void enterWater(BlockStates w) {
+        if (p.protocol >= Protocols.V26_1) {
+            if (p.protocol < Protocols.V26_4) {
+                enterFluids(w);
+            }
+            return;
+        }
         if (fluid == null) {
             fluid = new ModernFluid();
         }
@@ -146,11 +211,28 @@ final class FluidTravel {
         p.uncertain |= fluid.uncertain;
         if (fluid.found) {
             p.inWater = true;
-            p.fallDistance = 0.0D;
-            p.fallSlack = 0.0D;
+            p.falls.reset();
             if (!p.flying) {
                 flowPush(fluid.flowX * 0.014D, fluid.flowY * 0.014D, fluid.flowZ * 0.014D);
             }
+        }
+    }
+
+    private void enterFluids(BlockStates w) {
+        if (after == null) {
+            after = new ModernStart();
+        }
+        after.clear();
+        boolean eyes = read(w, after);
+        lavaAfter = after.lava;
+        p.inWater = after.inWater;
+        p.inLava = after.inLava;
+        p.body = p.body & ~Body.EYES_WET | (eyes ? Body.EYES_WET : 0);
+        if (p.inWater) {
+            p.falls.reset();
+        }
+        if (!p.flying) {
+            push(after);
         }
     }
 
@@ -158,12 +240,18 @@ final class FluidTravel {
      * 1.14+ {@code LivingEntity.aiStep} with the jump key: up in a liquid deeper than 0.4 (or off the ground), else a
      * jump.
      */
-    void jump(ModernStart s) {
+    void jump(BlockStates w, ModernStart s) {
         if (p.flying) {
             return;
         }
         boolean shallow;
-        if (p.protocol >= Protocols.V1_16) {
+        if (p.protocol >= Protocols.V26_4) {
+            if (Math.max(s.water, s.lava) > (p.onGround ? 0.4D : 0.0D)) {
+                p.motionY += 0.03999999910593033D;
+                return;
+            }
+            shallow = false;
+        } else if (p.protocol >= Protocols.V1_16) {
             double depth = s.inLava ? s.lava : s.water;
             boolean wet = s.inWater && depth > 0.0D;
             if ((wet || s.inLava) && (!p.onGround || depth > 0.4D)) {
@@ -179,7 +267,7 @@ final class FluidTravel {
             shallow = s.water > 0.0D;
         }
         if ((p.onGround || shallow) && p.jumpTicks == 0) {
-            p.jump();
+            p.jump(w);
             p.jumpTicks = 10;
         }
     }
@@ -198,8 +286,7 @@ final class FluidTravel {
                 if (head == BlockStates.UNKNOWN || BlockStates.twoStates(head)) {
                     p.uncertain = true;
                 }
-                int id = BlockStates.first(head) >>> 4;
-                if (head != BlockStates.UNKNOWN && (Materials.water(id) || Materials.lava(id))) {
+                if (head != BlockStates.UNKNOWN && BlockEffects.liquid(w, BlockStates.first(head))) {
                     p.motionY += (look - p.motionY) * 0.06D;
                 }
             } else {
@@ -210,20 +297,24 @@ final class FluidTravel {
             return false;
         }
         double y0 = p.y;
+        lavaAfter = s.lava;
         boolean falling = p.motionY <= 0.0D;
+        double gravity = p.own.gravity(p.motionY);
         if (s.inWater) {
             float friction = p.sprinting ? 0.9F : 0.8F;
             float speed = 0.02F;
             // 1.21+: an attribute, a third for each level.
             boolean attribute = p.protocol >= Protocols.V1_21;
-            float strider = attribute ? (float) (Math.min(3, p.depthStrider) / 3.0D)
-                    : (float) Math.min(3, p.depthStrider);
+            float strider = p.own.strider(p.protocol, p.depthStrider);
             if (!p.onGround) {
                 strider *= 0.5F;
             }
             if (strider > 0.0F) {
                 friction += attribute ? (0.54600006F - friction) * strider : (0.54600006F - friction) * strider / 3.0F;
                 speed += attribute ? (p.moveSpeed - speed) * strider : (p.moveSpeed - speed) * strider / 3.0F;
+            }
+            if (p.own.dolphinsGrace) {
+                friction = 0.96F;
             }
             p.keys.push(strafe, forward, speed);
             p.correct();
@@ -234,23 +325,25 @@ final class FluidTravel {
             p.motionX *= (double) friction;
             p.motionY *= (double) 0.8F;
             p.motionZ *= (double) friction;
-            sink(falling);
+            sink(falling, gravity);
         } else {
             p.keys.push(strafe, forward, 0.02F);
             p.correct();
             p.moveAny(w, p.motionX, p.motionY, p.motionZ);
             p.motionX *= 0.5D;
             p.motionZ *= 0.5D;
-            if (p.protocol >= Protocols.V1_16 && s.lava <= 0.4D) {
+            if (p.protocol >= Protocols.V1_16 && lavaAfter <= 0.4D) {
                 p.motionY *= (double) 0.8F;
-                sink(falling);
+                sink(falling, gravity);
             } else {
                 p.motionY *= 0.5D;
             }
-            p.motionY += -0.08D / 4.0D;
+            p.motionY += -gravity / 4.0D;
         }
         p.otherMotionY = PlayerPhysics.LIFT;
-        if (p.collidedHorizontally && walls.offsetFree(w, p.motionX, p.motionY + (double) 0.6F - p.y + y0, p.motionZ)) {
+        boolean mayLift = p.protocol < Protocols.V26_4 || p.jumpKey || (p.body & Body.SWIMS) != 0;
+        if (mayLift && p.collidedHorizontally && walls.offsetFree(w, p.motionX, p.motionY + (double) 0.6F
+                - p.y + y0, p.motionZ)) {
             p.otherMotionY = p.motionY;
             p.motionY = PlayerPhysics.LIFT;
         }
@@ -258,14 +351,14 @@ final class FluidTravel {
     }
 
     /** {@code LivingEntity.getFluidFallingAdjustedMovement}: gravity in a liquid, none while sprinting. */
-    private void sink(boolean falling) {
-        if (p.sprinting) {
+    private void sink(boolean falling, double gravity) {
+        if (p.sprinting || gravity == 0.0D) {
             return;
         }
-        if (falling && Math.abs(p.motionY - 0.005D) >= 0.003D && Math.abs(p.motionY - 0.08D / 16.0D) < 0.003D) {
+        if (falling && Math.abs(p.motionY - 0.005D) >= 0.003D && Math.abs(p.motionY - gravity / 16.0D) < 0.003D) {
             p.motionY = -0.003D;
         } else {
-            p.motionY -= 0.08D / 16.0D;
+            p.motionY -= gravity / 16.0D;
         }
     }
 }

@@ -83,6 +83,27 @@ tasks.named<JavaCompile>("compileOracleJava") {
     options.compilerArgs.removeAll(listOf("-Xlint:all"))
 }
 
+// The client oracle (docs/PHYSICS-ORACLE.md): Mojang's own 1.20.6 to 26.x clients, loaded without a window, against the
+// engine on the blocks the modern server's reader makes of their registry. One JVM per release (Java 21, or 25).
+val client = sourceSets.create("client")
+val modernEngine = project(":platform-spigot18").extensions.getByType<SourceSetContainer>()["modern"].output
+
+dependencies {
+    "clientImplementation"(project(":core"))
+    "clientImplementation"(sourceSets["main"].output)
+    "clientImplementation"("org.ow2.asm:asm-commons:9.8")
+    "clientImplementation"(platform("org.junit:junit-bom:5.10.3"))
+    "clientImplementation"("org.junit.jupiter:junit-jupiter")
+    "clientRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+    "clientRuntimeOnly"(modernEngine)
+}
+
+tasks.named<JavaCompile>("compileClientJava") {
+    options.release.set(17)
+    // sun.misc.Unsafe, to make a client's objects without its window.
+    options.compilerArgs.removeAll(listOf("-Xlint:all"))
+}
+
 // The 1.7.10 physics oracle (docs/PHYSICS-ORACLE.md): Mojang's vanilla 1.7.10 server with the MCP 1.7.10 names,
 // against PlayerPhysics with the 1.7 branch on, on the same scenarios (Scenario.java is shared).
 val oracle17 = sourceSets.create("oracle17")
@@ -139,6 +160,21 @@ tasks.register<Test>("oracle17Test") {
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-1.7-report.md").get().asFile.absolutePath)
     systemProperty("oracle.pistonReport", layout.buildDirectory.file("oracle/piston-oracle-1.7-report.md").get().asFile.absolutePath)
     listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug", "oracle.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+}
+
+tasks.register<Test>("clientOracleTest") {
+    description = "Client oracle: Mojang's 1.20.6 to 26.x clients against PlayerPhysics on a modern server's blocks."
+    group = "verification"
+    testClassesDirs = client.output.classesDirs
+    classpath = client.runtimeClasspath
+    systemProperty("oracle.report", layout.buildDirectory.file("oracle/client-oracle-report.md").get().asFile.absolutePath)
+    systemProperty("oracle.work", layout.buildDirectory.dir("oracle/client").get().asFile.absolutePath)
+    systemProperty("oracle.jars", "$liveCache/oracle")
+    listOf("oracle.java21", "oracle.java25", "oracle.releases", "oracle.only", "oracle.seeds", "oracle.ticks", "oracle.seed")
+        .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
     extensions.configure<JacocoTaskExtension> { isEnabled = false }

@@ -155,7 +155,7 @@ public final class BlockShapes {
         int id = state >>> 4;
         int meta = state & 15;
         if (id >= 256) {
-            table(w.table(), state, x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
+            table(w, state, x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
             return;
         }
         if (id == 36) {
@@ -186,17 +186,25 @@ public final class BlockShapes {
     }
 
     /** A modern server's block: its boxes are asked of the server itself, joined and turned as the state says. */
-    private static void table(BlockTable table, int state, int x, int y, int z, double qMinX, double qMinY,
+    private static void table(BlockStates w, int state, int x, int y, int z, double qMinX, double qMinY,
                               double qMinZ, double qMaxX, double qMaxY, double qMaxZ, BoxList out) {
-        if (table == null || !BlockTable.holds(state) || table.is(state, BlockTable.UNSURE)) {
+        BlockTable table = w.table();
+        if (table == null || !BlockTable.holds(state)) {
             out.markUncertain();
             return;
         }
         Adder a = out.adder;
         a.set(x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
+        if (table.is(state, BlockTable.UNSURE)) {
+            PlayerShapes.add(table, state, y, out, a);
+            return;
+        }
         double[] b = table.boxes(state);
         for (int i = 0; i < b.length; i += 6) {
             a.box(b[i], b[i + 1], b[i + 2], b[i + 3], b[i + 4], b[i + 5]);
+        }
+        if (table.kind(state) == BlockTable.PISTON) {
+            PlayerShapes.arm(w, table, table.facing(state), x, y, z, a);
         }
     }
 

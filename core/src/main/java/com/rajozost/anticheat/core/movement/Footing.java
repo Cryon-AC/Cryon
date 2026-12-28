@@ -8,9 +8,6 @@ final class Footing {
     private final PlayerPhysics p;
     private final BoxClip clip;
 
-    private static final int SOUL_SAND = 88;
-    private static final int SLIME = 165;
-
     /** The horizontal part of the last move ({@link #supportCells}). */
     double lastMoveX;
     double lastMoveZ;
@@ -65,61 +62,97 @@ final class Footing {
     }
 
     /**
-     * 1.15+ {@code Entity.getBlockSpeedFactor} (soul sand 0.4F, every other block here 1): the block at the feet, or if
-     * that is not soul sand the block at {@link Protocols#frictionY} (1.20+: under the supporting block when on the
-     * ground; a box over cells that differ is uncertain).
+     * 1.15+ {@code Entity.getBlockSpeedFactor} (soul sand and honey 0.4F, every other block 1): the block at the feet,
+     * or if that does not slow the one at {@link Protocols#frictionY}.
      */
     double speedFactor(BlockStates w) {
         int feet = w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y), PlayerPhysics.floor(p.z));
-        if (feet != BlockStates.UNKNOWN && !BlockStates.twoStates(feet) && Materials.water(feet >>> 4)) {
-            // Water at the feet: the block below does not count.
+        float f = property(w, feet, BlockEffects.SPEED);
+        // Water at the feet: the block below does not count (a waterlogged block is not water here).
+        if (f == 1.0F && !isWater(w, feet)) {
+            f = under(w, Protocols.frictionY(p.protocol, p.y), BlockEffects.SPEED);
+        }
+        if (f == 1.0F) {
             return 1.0D;
         }
-        int at = Materials.is(feet, SOUL_SAND);
-        if (at < 0) {
-            p.uncertain = true;
-            return 1.0D;
-        }
-        if (at == 1) {
-            return (double) 0.4F;
-        }
-        int by = Protocols.frictionY(p.protocol, p.y);
-        int below = p.protocol >= Protocols.V1_20 && p.onGround ? isSupport(w, by, SOUL_SAND)
-                : Materials.is(w.state(PlayerPhysics.floor(p.x), by, PlayerPhysics.floor(p.z)), SOUL_SAND);
-        if (below < 0) {
-            p.uncertain = true;
-            return 1.0D;
-        }
-        return below == 1 ? (double) 0.4F : 1.0D;
+        return p.own.soulSpeed && onSoulSand(w) ? 1.0D : (double) (f + p.own.movementEfficiency * (1.0F - f));
     }
 
-    /** {@link Materials#is} of the block at height {@code by} in the column of the supporting block (1.20+). */
-    private int isSupport(BlockStates w, int by, int id) {
+    /** 1.20.5: Soul Speed counts for the block under the feet, which honey slows with it as without. */
+    private boolean onSoulSand(BlockStates w) {
+        int by = Protocols.frictionY(p.protocol, p.y);
+        return under(w, by, BlockEffects.SPEED) != 1.0F && under(w, by, BlockEffects.JUMP) == 1.0F;
+    }
+
+    private static boolean isWater(BlockStates w, int feet) {
+        if (feet <= 0 || BlockStates.twoStates(feet) || !BlockEffects.water(w, feet)) {
+            return false;
+        }
+        return !BlockEffects.tabled(w, feet) || w.table().is(feet, BlockTable.LIQUID);
+    }
+
+    /** {@code Entity.getBlockJumpFactor}: honey's half, at the feet or under them. */
+    float jumpFactor(BlockStates w) {
+        if (w.table() == null) {
+            return 1.0F;
+        }
+        int feet = w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y), PlayerPhysics.floor(p.z));
+        float f = property(w, feet, BlockEffects.JUMP);
+        return f == 1.0F ? under(w, Protocols.frictionY(p.protocol, p.y), BlockEffects.JUMP) : f;
+    }
+
+    /**
+     * 1.14+: what throws a player back 0.2 under its feet ({@code Entity.getOnPosLegacy}), {@link BlockTable#SLIME} or
+     * {@link BlockTable#BED}; not known: 0, and the tick is uncertain.
+     */
+    int bounce(BlockStates w) {
+        return (int) under(w, PlayerPhysics.floor(p.y - (double) 0.2F), BlockEffects.BOUNCE);
+    }
+
+    /**
+     * {@link BlockEffects#property} of the block at height {@code by} the player stands on or floats over: from 1.20 on
+     * the ground in the column of the block that supports its box ({@code mainSupportingBlockPos}), which may be another
+     * than its centre's.
+     */
+    private float under(BlockStates w, int by, int property) {
+        if (p.protocol < Protocols.V1_20 || !p.onGround) {
+            return property(w, w.state(PlayerPhysics.floor(p.x), by, PlayerPhysics.floor(p.z)), property);
+        }
         supportCells(w);
-        int first = Materials.is(w.state(supportX0, by, supportZ0), id);
+        float f = property(w, w.state(supportX0, by, supportZ0), property);
         for (int i = supportX0; i <= supportX1; i++) {
             for (int k = supportZ0; k <= supportZ1; k++) {
-                if (Materials.is(w.state(i, by, k), id) != first) {
-                    return supportCell(w) ? Materials.is(w.state(heldX, by, heldZ), id) : -1;
+                if (property(w, w.state(i, by, k), property) != f) {
+                    return supported(w, by, property);
                 }
             }
         }
-        return first;
+        return f;
     }
 
-    /** 1.14+: slime 0.2 under the feet ({@code Entity.getOnPosLegacy}); not known: no, and the tick is uncertain. */
-    boolean onSlime(BlockStates w) {
-        int by = PlayerPhysics.floor(p.y - (double) 0.2F);
-        int s = p.protocol >= Protocols.V1_20 && p.onGround ? isSupport(w, by, SLIME)
-                : Materials.is(w.state(PlayerPhysics.floor(p.x), by, PlayerPhysics.floor(p.z)), SLIME);
-        p.uncertain |= s < 0;
-        return s == 1;
+    /** {@link #under} over blocks of more than one: that of the block that held the client up. */
+    private float supported(BlockStates w, int by, int property) {
+        if (!supportCell(w.there())) {
+            p.uncertain = true;
+            return property(w, 0, property);
+        }
+        float there = property(w, w.state(heldX, by, heldZ), property);
+        if (!supportCell(w)) {
+            // Nothing else held it up.
+            return there;
+        }
+        float gone = property(w, w.state(heldX, by, heldZ), property);
+        if (property == BlockEffects.FRICTION) {
+            return pickFriction(there, gone);
+        }
+        p.uncertain |= there != gone;
+        return gone;
     }
 
     /** 1.14+ {@code SlimeBlock.stepOn}: walking on it slows, unless sneaking. */
     void stepOnSlime(BlockStates w) {
         double up = Math.abs(p.motionY);
-        if (p.onGround && !p.sneaking && up < 0.1D && onSlime(w)) {
+        if (p.onGround && !p.sneaking && up < 0.1D && bounce(w) == BlockTable.SLIME) {
             double d = 0.4D + up * 0.2D;
             p.motionX *= d;
             p.motionZ *= d;
@@ -171,28 +204,14 @@ final class Footing {
         return Materials.slipperiness(s >>> 4);
     }
 
-    /**
-     * 1.9+: the block at {@link Protocols#frictionY}. From 1.20 friction comes from the block that supports the box
-     * ({@code mainSupportingBlockPos}), which may be another column than the centre's ({@link #supportFriction}).
-     */
+    /** 1.9+: the block at {@link Protocols#frictionY}. */
     private float slipperinessModern(BlockStates w) {
         int by = Protocols.frictionY(p.protocol, p.y);
         if (supportSplit) {
-            return pickFriction(friction(w.state(thereX, by, thereZ)), friction(w.state(goneX, by, goneZ)));
+            return pickFriction(property(w, w.state(thereX, by, thereZ), BlockEffects.FRICTION),
+                    property(w, w.state(goneX, by, goneZ), BlockEffects.FRICTION));
         }
-        float f = friction(w.state(PlayerPhysics.floor(p.x), by, PlayerPhysics.floor(p.z)));
-        if (p.protocol >= Protocols.V1_20) {
-            supportCells(w);
-            f = friction(w.state(supportX0, by, supportZ0));
-            for (int i = supportX0; i <= supportX1; i++) {
-                for (int k = supportZ0; k <= supportZ1; k++) {
-                    if (friction(w.state(i, by, k)) != f) {
-                        return supportFriction(w, by);
-                    }
-                }
-            }
-        }
-        return f;
+        return under(w, by, BlockEffects.FRICTION);
     }
 
     /**
@@ -209,7 +228,8 @@ final class Footing {
         for (int i = PlayerPhysics.floor(p.x - side); i <= PlayerPhysics.floor(p.x + side); i++) {
             for (int k = PlayerPhysics.floor(p.z - side); k <= PlayerPhysics.floor(p.z + side); k++) {
                 int s = w.state(i, by, k);
-                float f = s == BlockStates.UNKNOWN ? 0.6F : Materials.slipperiness(BlockStates.first(s) >>> 4);
+                float f = s == BlockStates.UNKNOWN ? 0.6F
+                        : BlockEffects.property(w, BlockStates.first(s), BlockEffects.FRICTION);
                 least = Math.min(least, f);
                 most = Math.max(most, f);
             }
@@ -233,20 +253,6 @@ final class Footing {
         dig.air = air;
         supportSplit = !p.uncertain && (thereX != goneX || thereZ != goneZ);
         p.uncertain = unsure;
-    }
-
-    /** The friction of the block that held the client up, over blocks of more than one. */
-    private float supportFriction(BlockStates w, int by) {
-        if (!supportCell(w.there())) {
-            p.uncertain = true;
-            return 0.6F;
-        }
-        float there = friction(w.state(heldX, by, heldZ));
-        if (!supportCell(w)) {
-            // Nothing else held it up.
-            return there;
-        }
-        return pickFriction(there, friction(w.state(heldX, by, heldZ)));
     }
 
     private float pickFriction(float there, float gone) {
@@ -296,14 +302,14 @@ final class Footing {
         return best < Double.MAX_VALUE;
     }
 
-    /** Slipperiness of a state (not known: the first one's and the tick is uncertain). */
-    private float friction(int s) {
+    /** {@link BlockEffects#property} of any state (not known: air's or the first one's, and the tick is uncertain). */
+    private float property(BlockStates w, int s, int property) {
         if (s == BlockStates.UNKNOWN) {
             p.uncertain = true;
-            return 0.6F;
+            return BlockEffects.property(w, 0, property);
         }
-        float f = Materials.slipperiness(BlockStates.first(s) >>> 4);
-        if (BlockStates.twoStates(s) && Materials.slipperiness(BlockStates.second(s) >>> 4) != f) {
+        float f = BlockEffects.property(w, BlockStates.first(s), property);
+        if (BlockStates.twoStates(s) && BlockEffects.property(w, BlockStates.second(s), property) != f) {
             p.uncertain = true;
         }
         return f;

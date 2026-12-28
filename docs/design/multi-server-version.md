@@ -330,6 +330,7 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-28): WallA, C and D on them; Reach and Hitbox ask them for the player's pose, water and place | 733,000 simulated hits among changing blocks without a failure; live test on Paper 1.21.11: 0 Wall flags on legit fighters, hits through blocks caught |
 | | Built (2026-12-28): what the server tells the player about itself (§3.3), read by one class (`P/ModernOwnPlayer`); PredictionA comes on top of it | Every packet of 2,000 fuzzed connections per release range reaches the core as it was sent |
 | 4 | Modern movement and blocks: every collision shape (Grim's `CollisionData` as the base, proven by the oracle), water/lava flow, swimming, crawling, elytra, riptide, powder snow, honey, bubble columns, scaffolding | PredictionA judges every block of 26.x |
+| | Built (2026-12-28): the engine plays every one of these on the table's blocks but elytra and riptide, with the player's attributes, effects and boots; no check asks it on a modern server yet | Mojang's own clients of 13 releases, 1.20.6 to 26.4.1, tick for tick: 0 differences (`clientOracleTest`) |
 | 5 | Modern combat: attack cooldown, sweep, crits, shields, crystals, totems, mace, spears; interaction-range attributes | Red team holes for each mechanic tracked |
 | 6 | Older and newer clients on modern servers (ViaBackwards, ViaRewind, 1.8.9 included), with Via's mapping chain | 1.8.9 bots through ViaRewind: 0 flags legit |
 | 7 | Paper 1.17-1.20.4, Spigot, 1.9-1.12.2 servers | Live test per version |

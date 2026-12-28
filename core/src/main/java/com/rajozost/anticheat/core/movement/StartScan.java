@@ -250,12 +250,32 @@ final class StartScan {
 
     /** {@code EntityLivingBase.isOnLadder}: a ladder or vine in the cell of the feet. */
     boolean onLadder(BlockStates w) {
-        int s = w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y), PlayerPhysics.floor(p.z));
+        int x = PlayerPhysics.floor(p.x);
+        int y = PlayerPhysics.floor(p.y);
+        int z = PlayerPhysics.floor(p.z);
+        int s = w.state(x, y, z);
         if (s == BlockStates.UNKNOWN) {
             p.uncertain = true;
             return false;
         }
-        return Materials.ladder(s >>> 4);
+        if (w.table() == null) {
+            return Materials.ladder(s >>> 4);
+        }
+        s = BlockStates.first(s);
+        p.uncertain |= BlockEffects.climbsUnsure(w, s, x, y, z);
+        return BlockEffects.climbs(w, s, x, y, z);
+    }
+
+    /** As {@link #onLadder}, or powder snow in leather boots, which a wall or the jump key lifts a player out of. */
+    boolean lifts(BlockStates w) {
+        return onLadder(w) || w.table() != null && p.own.leatherBoots
+                && (p.protocol >= Protocols.V1_21_5 ? (p.body & Body.IN_SNOW) != 0 : inKind(w, BlockTable.POWDER_SNOW));
+    }
+
+    /** The feet are in a block of this {@link BlockTable#kind}. */
+    boolean inKind(BlockStates w, int kind) {
+        int s = w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y), PlayerPhysics.floor(p.z));
+        return s > 0 && BlockEffects.kind(w, BlockStates.first(s)) == kind;
     }
 
     /**
@@ -263,7 +283,11 @@ final class StartScan {
      * move, also when the move started off the ladder. A block not known is none (as at the start).
      */
     boolean endsOnLadder(BlockStates w) {
-        return Materials.ladder(w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y),
-                PlayerPhysics.floor(p.z)) >> 4);
+        int x = PlayerPhysics.floor(p.x);
+        int y = PlayerPhysics.floor(p.y);
+        int z = PlayerPhysics.floor(p.z);
+        int s = w.state(x, y, z);
+        return w.table() == null ? Materials.ladder(s >> 4)
+                : s > 0 && BlockEffects.climbs(w, BlockStates.first(s), x, y, z);
     }
 }

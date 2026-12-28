@@ -26,10 +26,10 @@ final class ServerPacketBlocks implements PacketBlocks {
         placed = new short[all.length];
         poured = new short[all.length];
         Method item = Class.forName("org.bukkit.craftbukkit.util.CraftMagicNumbers").getMethod("getItem", Material.class);
-        Class<?> blockItem = ServerBlocks.type("net.minecraft.world.item.BlockItem");
-        Class<?> wallItem = ServerBlocks.type("net.minecraft.world.item.StandingAndWallBlockItem");
-        Class<?> waterItem = ServerBlocks.type("net.minecraft.world.item.PlaceOnWaterBlockItem");
-        Class<?> bucket = ServerBlocks.type("net.minecraft.world.item.BucketItem");
+        Class<?> blockItem = ServerBlockReader.type("net.minecraft.world.item.BlockItem");
+        Class<?> wallItem = ServerBlockReader.type("net.minecraft.world.item.StandingAndWallBlockItem");
+        Class<?> waterItem = ServerBlockReader.type("net.minecraft.world.item.PlaceOnWaterBlockItem");
+        Class<?> bucket = ServerBlockReader.type("net.minecraft.world.item.BucketItem");
         Method block = blockItem.getMethod("getBlock");
         int water = ServerBlockReader.onlyState("water");
         for (Material m : all) {

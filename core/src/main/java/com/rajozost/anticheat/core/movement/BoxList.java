@@ -12,6 +12,8 @@ public final class BoxList {
     private boolean uncertain;
     /** Some of them move: where one ends up is only known but for rounding. */
     private boolean moving;
+    /** Whose move asks for them: scaffolding and powder snow stop a player by where and how it is. Null: not known. */
+    PlayerPhysics asker;
     /** {@link BlockShapes}' scratch for the boxes it adds here. */
     final BlockShapes.Adder adder = new BlockShapes.Adder();
 

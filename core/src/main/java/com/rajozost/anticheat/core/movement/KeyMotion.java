@@ -33,7 +33,10 @@ final class KeyMotion {
         }
         this.strafe = strafe;
         this.forward = forward;
-        if (slow) {
+        if (slow && p.protocol >= Protocols.V1_20_5) {
+            this.strafe *= p.own.sneakSpeed;
+            this.forward *= p.own.sneakSpeed;
+        } else if (slow) {
             this.strafe = (float) ((double) this.strafe * 0.3D);
             this.forward = (float) ((double) this.forward * 0.3D);
         }
@@ -148,8 +151,8 @@ final class KeyMotion {
             sz *= 0.2F;
         }
         if (slow) {
-            sx *= 0.3F;
-            sz *= 0.3F;
+            sx *= p.own.sneakSpeed;
+            sz *= p.own.sneakSpeed;
         }
         float length = (float) Math.sqrt((double) (sx * sx + sz * sz));
         if (length <= 0.0F) {

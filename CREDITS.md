@@ -176,7 +176,7 @@ and many exact packet rules model the behaviour of the Minecraft 1.8.9 client (M
 reproduced to rounding. Method and class names in comments (MCP names such as `onUpdateWalkingPlayer`) refer to that
 client for readers. Minecraft is a trademark of Mojang/Microsoft; this project is not affiliated with them.
 
-The behaviour of newer clients (1.9-26.1, `docs/CLIENT-1.9.md`) was read from Mojang's own client jars, decompiled
+The behaviour of newer clients (1.9-26.4, `docs/CLIENT-1.9.md`) was read from Mojang's own client jars, decompiled
 for reading only (Vineflower); no Minecraft code is in this project.
 
 ## Dependencies
@@ -195,5 +195,6 @@ for reading only (Vineflower); no Minecraft code is in this project.
 | [SpecialSource](https://github.com/md-5/SpecialSource) 1.11.4 | BSD-3-Clause | Physics oracle only (`docs/PHYSICS-ORACLE.md`): renames the downloaded vanilla 1.8.8 server for the test JVM. |
 | Spigot BuildData mappings (1.8.8) | Spigot | Physics oracle only: the names SpecialSource applies; cloned at test time, not committed. |
 | Minecraft 1.8.8 and 1.7.10 servers (Mojang) | Mojang EULA | Physics oracles only: downloaded at test time (SHA-256 checked), run in the test JVM as the reference for `PlayerPhysics`; never committed or shipped. |
+| Minecraft 1.20.6 to 26.4.1 clients, their libraries and Mojang's published names (Mojang) | Mojang EULA | Client oracle only (`ClientOracleTest`): downloaded at test time (SHA-256 checked), run in a JVM of their own as the reference for `PlayerPhysics`; never committed or shipped. |
 | FML 1.7.10 `conf/` (`joined.srg`) with MCP `methods.csv`/`fields.csv` | FML: LGPL-2.1; MCP data: not redistributable | 1.7 physics oracle only (`PrepareVanilla17`): the names applied to the 1.7.10 server, downloaded from FML's repository at test time (SHA-256 checked); never committed or shipped, so nothing of MCP is redistributed. |
 | Gradle wrapper | Apache-2.0 | Build only. |

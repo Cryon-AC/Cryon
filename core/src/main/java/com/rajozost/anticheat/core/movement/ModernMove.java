@@ -13,8 +13,6 @@ final class ModernMove {
     private final MoveLimit limit;
     private final PlayerBox box;
 
-    private static final float STEP_F = 0.6F;
-
     /** Candidate step heights (1.21+), sorted, {@link #stepCount} of them. */
     private float[] stepHeights = new float[16];
     private int stepCount;
@@ -40,7 +38,7 @@ final class ModernMove {
         if (!Protocols.sneakEdgeInAir(p.protocol)) {
             return false;
         }
-        double step = (double) STEP_F;
+        double step = (double) p.own.stepHeight;
         if (!Protocols.countsFall(p.protocol)) {
             return !canFall(w, 0.0D, 0.0D, step);
         }
@@ -60,8 +58,8 @@ final class ModernMove {
     }
 
     private boolean groundAfterFall(BlockStates w, double fall) {
-        double step = (double) STEP_F;
-        double left = p.protocol >= Protocols.V1_21_5 ? step - fall : (double) (STEP_F - (float) fall);
+        double step = (double) p.own.stepHeight;
+        double left = p.protocol >= Protocols.V1_21_5 ? step - fall : (double) (p.own.stepHeight - (float) fall);
         return fall < step && !canFall(w, 0.0D, 0.0D, left);
     }
 
@@ -109,9 +107,10 @@ final class ModernMove {
         if (p.inWeb) {
             // Entity.stuckSpeedMultiplier, set by the cobweb the last move ended in.
             p.inWeb = false;
-            dx *= 0.25D;
-            dy *= (double) 0.05F;
-            dz *= 0.25D;
+            double side = stuckSide(p.stuckIn);
+            dx *= side;
+            dy *= stuckUp(p.stuckIn);
+            dz *= side;
             p.motionX = 0.0D;
             p.motionY = 0.0D;
             p.motionZ = 0.0D;
@@ -126,7 +125,7 @@ final class ModernMove {
         double dz0 = dz;
         if (!p.flying && p.sneaking && (dy <= 0.0D || !Protocols.sneakEdgeOnlyDown(p.protocol)) && aboveGround(w)) {
             // Player.maybeBackOffFromEdge.
-            double drop = (double) STEP_F;
+            double drop = (double) p.own.stepHeight;
             double d6 = 0.05D;
             while (dx != 0.0D && canFall(w, dx, 0.0D, drop)) {
                 if (dx < d6 && dx >= -d6) {
@@ -181,11 +180,13 @@ final class ModernMove {
         double rx = clip.dx;
         double ry = clip.dy;
         double rz = clip.dz;
+        // Shapes.collide leaves out a move this small, but only where there is any block to test.
+        boolean atRest = Math.abs(oy) < 1.0E-7D && clip.boxes.size() > 0;
         boolean vClip = oy != ry;
         boolean stepTried = (p.onGround || vClip && oy < 0.0D) && (ox != rx || oz != rz);
         boolean stepped = false;
         if (stepTried) {
-            double step = (double) STEP_F;
+            double step = (double) p.own.stepHeight;
             if (Protocols.candidateStep(p.protocol)) {
                 // 1.21+: from the box as the fall left it, each height of the boxes met, lowest first.
                 boolean fell = vClip && oy < 0.0D;
@@ -238,6 +239,7 @@ final class ModernMove {
         }
         double lsq = rx * rx + ry * ry + rz * rz;
         if (lsq > 1.0E-7D || p.protocol >= Protocols.V1_21_2 && ox * ox + oy * oy + oz * oz - lsq < 1.0E-7D) {
+            p.falls.along(w, rx, ry, rz);
             p.x += rx;
             p.y += ry;
             p.z += rz;
@@ -268,7 +270,7 @@ final class ModernMove {
             collidedVertically = p.toldGround > 0;
         }
         p.onGround = collidedVertically && oy < 0.0D;
-        if (Math.abs(oy) < 1.0E-7D && (p.inWater || p.inLava)) {
+        if (atRest && (p.inWater || p.inLava)) {
             // The jump key against the sinking of a liquid leaves a rest (or none) whose sign decides the on-ground.
             p.uncertain = true;
         }
@@ -277,13 +279,8 @@ final class ModernMove {
             // LivingEntity.checkFallDamage: a player not in water is tested, and pushed, again where the move ended.
             fluids.enterWater(w);
         }
-        if (p.onGround) {
-            p.fallDistance = 0.0D;
-            p.fallSlack = 0.0D;
-        } else if (ry < 0.0D && !(p.inWater && p.protocol >= Protocols.V1_21_5)) {
-            p.fallDistance = p.protocol >= Protocols.V1_21_5 ? p.fallDistance - (double) (float) ry
-                    : p.protocol >= Protocols.V1_18_2 ? (double) ((float) p.fallDistance - (float) ry)
-                    : (double) (float) (p.fallDistance - ry);
+        if (p.protocol < Protocols.V26_4) {
+            p.falls.moved(ry);
         }
         if (xClip && zClip && Protocols.cornerKeepsX(p.protocol)) {
             // The kept x motion follows the keys of a tick that moved nowhere, so nothing tells which they were.
@@ -294,26 +291,75 @@ final class ModernMove {
         if (zClip) {
             p.motionZ = 0.0D;
         }
-        if (collidedVertically) {
-            // Block.updateEntityAfterFallOn: slime bounces, unless sneaking.
-            p.bounced = !p.sneaking && footing.onSlime(w);
-            p.motionY = p.bounced ? Math.abs(p.motionY) : 0.0D;
+        if (collidedVertically && p.protocol >= Protocols.V26_2) {
+            p.bounced = false;
+            p.motionY = p.onGround ? restitution(w, ry) : 0.0D;
+        } else if (collidedVertically) {
+            // Block.updateEntityAfterFallOn: slime bounces, a bed by two thirds, unless sneaking.
+            int bounce = p.sneaking ? 0 : footing.bounce(w);
+            p.bounced = bounce != 0;
+            p.motionY = !p.bounced ? 0.0D : bounce == BlockTable.BED && p.motionY < 0.0D
+                    ? -p.motionY * (double) 0.66F : Math.abs(p.motionY);
             if (p.bounced && oy > 0.0D) {
                 // A jump and a bounce stopped by a ceiling or a step alike go on with different motions.
                 p.bumped = true;
                 p.floorOnly = false;
             }
         }
+        box.build();
         if (p.protocol < Protocols.V1_21_2) {
             footing.stepOnSlime(w);
+            inside.enter(w, x0, y0, z0);
         }
-        box.build();
-        inside.enter(w, x0, y0, z0);
         if (p.protocol >= Protocols.V1_15 && !p.flying) {
             // Entity.move: setDeltaMovement(getDeltaMovement().multiply(f, 1.0D, f)), f = getBlockSpeedFactor().
             double f = footing.speedFactor(w);
             p.motionX *= f;
             p.motionZ *= f;
+        }
+    }
+
+    /**
+     * 26.2+ {@code Entity.restituteMovementAfterCollisions}: a fall faster than one tick's gravity (26.2: as fast) comes
+     * back as it would be had the tick ended at the ground, whole from slime, three quarters from a bed.
+     */
+    private double restitution(BlockStates w, double moved) {
+        double gravity = p.own.gravity(p.motionY);
+        boolean slow = p.protocol >= Protocols.V26_3 ? -p.motionY <= gravity : -p.motionY < gravity;
+        int bounce = slow || p.sneaking ? 0 : footing.bounce(w);
+        if (bounce == 0) {
+            return 0.0D;
+        }
+        p.bounced = true;
+        double part = moved / p.motionY;
+        double drag = 1.0D + part * ((double) 0.98F - 1.0D);
+        return (part * gravity - p.motionY) * drag * (bounce == BlockTable.BED ? 0.75D : 1.0D);
+    }
+
+    /** What {@code makeStuckInBlock} multiplies a move along the ground by ({@link PlayerPhysics#stuckIn}). */
+    private static double stuckSide(int stuckIn) {
+        switch (stuckIn) {
+            case BlockTable.BERRY_BUSH:
+                return (double) 0.8F;
+            case BlockTable.POWDER_SNOW:
+                return (double) 0.9F;
+            case InsideWalk.WEAVING_WEB:
+                return 0.5D;
+            default:
+                return 0.25D;
+        }
+    }
+
+    private static double stuckUp(int stuckIn) {
+        switch (stuckIn) {
+            case BlockTable.BERRY_BUSH:
+                return 0.75D;
+            case BlockTable.POWDER_SNOW:
+                return 1.5D;
+            case InsideWalk.WEAVING_WEB:
+                return 0.25D;
+            default:
+                return (double) 0.05F;
         }
     }
 
@@ -330,7 +376,7 @@ final class ModernMove {
     }
 
     private void addStepHeight(float f, float skip) {
-        if (f < 0.0F || f == skip || f > STEP_F) {
+        if (f < 0.0F || f == skip || f > p.own.stepHeight) {
             return;
         }
         int at = 0;

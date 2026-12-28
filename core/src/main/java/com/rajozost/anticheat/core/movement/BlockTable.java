@@ -23,38 +23,67 @@ public final class BlockTable {
     public static final int OUTLINE_CUBE = 1 << 1;
     /** A ladder, vine or scaffolding ({@code BlockTags.CLIMBABLE}). */
     public static final int CLIMBABLE = 1 << 2;
-    /** An open trapdoor: a ladder below it that faces the same way ({@link #facing}) makes it one. */
-    public static final int TRAPDOOR_OPEN = 1 << 3;
-    /** A ladder ({@code LadderBlock}), with a {@link #facing}. */
-    public static final int LADDER = 1 << 4;
-    /** {@code makeStuckInBlock}: the move inside is multiplied and the motion ends. */
-    public static final int COBWEB = 1 << 5;
-    public static final int BERRY_BUSH = 1 << 6;
-    /** A fall onto it bounces. */
-    public static final int SLIME = 1 << 7;
-    public static final int BED = 1 << 8;
-    /** Its sides slow a fall ({@code HoneyBlock.maybeDoSlideMovement}). */
-    public static final int HONEY = 1 << 9;
-    /** A bubble column that lifts, or that drags down. */
-    public static final int BUBBLES_UP = 1 << 10;
-    public static final int BUBBLES_DOWN = 1 << 11;
     /** A fence, wall or fence gate: the block a player stands on is it, not the one above ({@code getOnPos}). */
-    public static final int TALL = 1 << 12;
+    public static final int TALL = 1 << 3;
     /** {@code isSuffocating}: a player inside is pushed out ({@code moveTowardsClosestSpace}). */
-    public static final int SUFFOCATES = 1 << 13;
+    public static final int SUFFOCATES = 1 << 4;
     /** The client changes its shape itself when it is clicked (doors, gates, trapdoors, cake, TNT). */
-    public static final int USABLE = 1 << 14;
+    public static final int USABLE = 1 << 5;
     /** A block may be placed into it (tall grass, snow, water): the click's own cell then changes. */
-    public static final int REPLACEABLE = 1 << 15;
+    public static final int REPLACEABLE = 1 << 6;
     /** The outline lies up to a quarter of a block off, by the position ({@code getOffset}: flowers, tall grass). */
-    public static final int OFFSET = 1 << 16;
+    public static final int OFFSET = 1 << 7;
     /**
      * Its shape follows the blocks beside it, on the client too (fences, panes, walls, stairs, doors, chests, vines). A
      * block that only falls when the one that holds it is gone (a ladder, a carpet) does not count: the client leaves
      * it there until the server says so ({@code Block.updateOrDestroy}).
      */
-    public static final int JOINS = 1 << 17;
+    public static final int JOINS = 1 << 8;
+    /** {@code blocksMotion}: a flow does not run over it and down. */
+    public static final int MOTION = 1 << 9;
+    /**
+     * {@code isFaceSturdy} of its side to the north, and one bit on each for the east, south and west: a falling liquid
+     * beside it pulls down ({@code FlowingFluid.isSolidFace}: never ice).
+     */
+    public static final int STURDY = 1 << 10;
+    /** A liquid's own block (or a bubble column), not a block that holds one: found by {@link Builder#add}. */
+    public static final int LIQUID = 1 << 14;
+    /** A whole cube that does nothing to a player but hold it: found by {@link Builder#add}. */
+    public static final int PLAIN = 1 << 15;
+    /** Nothing to a player at all (grass, a torch): found by {@link Builder#add}. */
+    public static final int OPEN = 1 << 16;
+    /** {@link #SCAFFOLDING} that hangs over nothing: a player beside it still finds its lowest part. */
+    public static final int HANGS = 1 << 17;
+
     private static final int FACING = 18;
+    private static final int KIND = 21;
+
+    // ---- what it does to a player, one of these ({@link #kind}) ------------------------------------------------------
+    /** {@code makeStuckInBlock}: the move inside is multiplied and the motion ends. */
+    public static final int COBWEB = 1;
+    public static final int BERRY_BUSH = 2;
+    /** As a cobweb, and what stops a player depends on its fall and its boots. */
+    public static final int POWDER_SNOW = 3;
+    /** A fall onto it bounces. */
+    public static final int SLIME = 4;
+    public static final int BED = 5;
+    /** Its sides slow a fall ({@code HoneyBlock.maybeDoSlideMovement}). */
+    public static final int HONEY = 6;
+    /** A bubble column that lifts, or that drags down. */
+    public static final int BUBBLES_UP = 7;
+    public static final int BUBBLES_DOWN = 8;
+    /** A ladder ({@code LadderBlock}), with a {@link #facing}. */
+    public static final int LADDER = 9;
+    /** An open trapdoor: a ladder below it that faces the same way ({@link #facing}) makes it one. */
+    public static final int TRAPDOOR_OPEN = 10;
+    /** It stops only a player above it, who does not sneak. */
+    public static final int SCAFFOLDING = 11;
+    /**
+     * An extended piston. The arm of its {@link #PISTON_HEAD}, if that is there, reaches a quarter into its cell: the
+     * only shape that leaves its own cell sideways, so it is not in the head's boxes ({@code BlockShapes.table}).
+     */
+    public static final int PISTON = 12;
+    public static final int PISTON_HEAD = 13;
 
     /** {@link #fluid}: none; otherwise the amount 1-8 with {@link #FALLING} and {@link #LAVA}. */
     public static final int DRY = 0;
@@ -132,9 +161,14 @@ public final class BlockTable {
         return (traits[state - FIRST] & trait) != 0;
     }
 
-    /** The way a {@link #LADDER} or {@link #TRAPDOOR_OPEN} faces: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east. */
+    /** The way a {@link #LADDER}, {@link #TRAPDOOR_OPEN} or piston faces: down, up, north, south, west, east. */
     public int facing(int state) {
         return traits[state - FIRST] >>> FACING & 7;
+    }
+
+    /** {@link #COBWEB}, {@link #SLIME} and the like, 0 for a block that is none of them. */
+    public int kind(int state) {
+        return traits[state - FIRST] >>> KIND;
     }
 
     /** True if the collision box is the whole cell. */
@@ -155,6 +189,11 @@ public final class BlockTable {
         private final byte[] fluid = new byte[MAX];
         private final int[] traits = new int[MAX];
 
+        /** The flags for a {@link BlockTable#kind}. */
+        public static int kind(int kind) {
+            return kind << KIND;
+        }
+
         /** The flags for the way it faces ({@link BlockTable#facing}). */
         public static int facing(int direction) {
             return direction << FACING;
@@ -163,16 +202,23 @@ public final class BlockTable {
         /**
          * The table's state for a block with these properties: that of an equal one, else a new one, or
          * {@link BlockStates#UNKNOWN} if the table is full; 0 for air and whatever else a player passes through and
-         * looks through. The shape of an {@link #UNSURE} block is left out.
+         * looks through. The shape of an {@link #UNSURE} block is left out, but for one of a known {@link #kind}.
          */
         public int add(double[] boxes, double[] outline, float friction, float speed, float jump, int fluid,
                        int traits) {
             boolean unsure = (traits & UNSURE) != 0;
-            double[] b = unsure ? new double[0] : Arrays.equals(boxes, CUBE) ? CUBE : boxes.clone();
+            double[] b = unsure && traits >>> KIND == 0 ? new double[0] : Arrays.equals(boxes, CUBE) ? CUBE
+                    : boxes.clone();
             double[] o = unsure ? b : Arrays.equals(outline, CUBE) ? CUBE : Arrays.equals(outline, b) ? b
                     : outline.clone();
             int t = o == CUBE && !unsure ? traits | OUTLINE_CUBE : traits;
-            if (b.length == 0 && o.length == 0 && fluid == DRY && (t & ~REPLACEABLE) == 0) {
+            if (fluid != DRY) {
+                t |= o.length == 0 && !unsure ? LIQUID : 0;
+            } else if ((t & (CLIMBABLE | UNSURE)) == 0 && t >>> KIND == 0 && friction == 0.6F && speed == 1.0F
+                    && jump == 1.0F) {
+                t |= b == CUBE ? PLAIN : b.length == 0 ? OPEN : 0;
+            }
+            if (b.length == 0 && o.length == 0 && fluid == DRY && (t & ~(REPLACEABLE | OPEN)) == 0) {
                 return 0;
             }
             Key key = new Key(b, o, friction, speed, jump, fluid, t);
