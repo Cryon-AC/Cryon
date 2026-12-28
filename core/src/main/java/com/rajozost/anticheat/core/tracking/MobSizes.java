@@ -11,7 +11,10 @@ import com.rajozost.anticheat.core.version.Protocols;
  * stricter than the client's, so a hit judged on it is fair whatever the mob's metadata says. {@code MobSizeOracleTest}
  * holds the 1.8 and 1.7.10 numbers to Mojang's own mobs.
  *
- * <p>Left out (size 0, not tracked): slimes and magma cubes (size from metadata), giants, the ender dragon (parts with
+ * <p>Slimes and magma cubes have their size from the metadata ({@link #slimeWidth}); they are tracked for 1.8 viewers
+ * only: a 1.7 client moves mobs by their own motion as well, which a hop shows, and 1.9+ is still to be written down.
+ *
+ * <p>Left out (size 0, not tracked): giants, the ender dragon (parts with
  * their own ids), and mobs that move on the client by their own motion or swim/fly with client-side movement (ghast,
  * bat, squid, guardian, wither). Armor stands, boats and minecarts are objects ({@code S0E}), not mobs; the end crystal
  * is one too, but stands still, so its box is known (1.9+ clients only, {@code PlayerContext.serverSpawnObject}).
@@ -36,6 +39,10 @@ public final class MobSizes {
     private static final float[] WIDTH_19 = new float[ENDER_CRYSTAL + 1];
     private static final float[] HEIGHT_19 = new float[ENDER_CRYSTAL + 1];
     private static final int SKELETON = 51;
+    private static final int SLIME = 55;
+    private static final int MAGMA_CUBE = 62;
+    /** Half the width of {@code Entity}'s own size, which a mob that sets none in its constructor is spawned with. */
+    static final double SPAWN_HALF_WIDTH = (double) (0.6F / 2.0F);
     private static final int RABBIT = 101;
     private static final int ENDERMITE = 67;
 
@@ -64,6 +71,9 @@ public final class MobSizes {
         size(101, 0.6F, 0.7F, "Rabbit");
         size(120, 0.6F, 1.8F, "Villager");
         size(ENDER_CRYSTAL, 2.0F, 2.0F, "EnderCrystal");
+
+        NAME[SLIME] = "Slime";
+        NAME[MAGMA_CUBE] = "LavaSlime";
 
         // 1.7.10 (bao/sg EntityList, each class's setSize; Entity's own 0.6 by 1.8 where a class sets none).
         legacy(50, 0.6F, 1.8F);
@@ -190,7 +200,27 @@ public final class MobSizes {
      */
     public static double spawnHalfWidth(int type, int protocol) {
         return type == SKELETON && protocol < Protocols.V1_11
-                ? (double) width(type, protocol) - (double) (0.6F / 2.0F) : halfWidth(type, protocol);
+                ? (double) width(type, protocol) - SPAWN_HALF_WIDTH : halfWidth(type, protocol);
+    }
+
+    /** A type whose size is in its metadata ({@code EntitySlime}, {@code EntityMagmaCube}). */
+    public static boolean slime(int type) {
+        return type == SLIME || type == MAGMA_CUBE;
+    }
+
+    /** Whether slimes are tracked for a viewer on {@code protocol}. */
+    public static boolean slimesTracked(int protocol) {
+        return !Protocols.legacy(protocol) && !Protocols.newerThan18(protocol);
+    }
+
+    /** The width and height of a slime of {@code size} on a 1.8 client ({@code EntitySlime.onDataWatcherUpdate}). */
+    public static double slimeWidth(int size) {
+        return (double) (0.51000005F * (float) size);
+    }
+
+    /** Half of it as {@code Entity.setPosition} computes it. */
+    public static double slimeHalfWidth(int size) {
+        return (double) (0.51000005F * (float) size / 2.0F);
     }
 
     private static float width(int type, int protocol) {

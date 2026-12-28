@@ -749,6 +749,20 @@ final class SimScenarios {
                 73, 3.4, 40, 15, 0.6, 3.05, 54));
         s.add(combat("sim-reach-3.4-mob-spider", "cheat", "ReachA", "reach 3.4 on a spider, only hits beyond 3.05, 40 ms",
                 74, 3.4, 40, 15, 0.6, 3.05, 52));
+        for (int size : new int[]{1, 2, 4}) {
+            s.add(combat("sim-legit-slime-" + size + "-150ms", "legit", "-", "vanilla reach 3.0 on a slime of size " + size
+                    + ", 150 ms, jitter 80", 90 + size, 150, 80, c -> {
+                        c.mobType = 55;
+                        c.slimeSize = size;
+                    }));
+        }
+        s.add(combat("sim-reach-3.4-slime", "cheat", "ReachA", "reach 3.4 on a slime of size 2, only hits beyond 3.05, 40 ms",
+                95, 40, 15, c -> {
+                    c.mobType = 55;
+                    c.slimeSize = 2;
+                    c.reach = 3.4;
+                    c.minHitDistance = 3.05;
+                }));
         s.add(combat("sim-bypass-reach-3.1", "cheat", "ReachA", "closet reach 3.1, only hits beyond 3.0, 40 ms", 53, 3.1,
                 40, 15, 0.6, 3.0));
         // Right clicks (block-hit, aura AutoBlock "interact"): ReachC.

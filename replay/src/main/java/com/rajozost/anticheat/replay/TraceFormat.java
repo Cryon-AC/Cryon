@@ -317,6 +317,9 @@ public final class TraceFormat {
      */
     public static final byte SERVER_DECOY = 106;
 
+    /** {@code int id, byte size} (from 2026-12-28). See {@code ConnectionEvents.serverSlimeSize}. */
+    public static final byte SERVER_SLIME_SIZE = 107;
+
     private TraceFormat() {
     }
 }

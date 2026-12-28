@@ -515,6 +515,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSlimeSize(long nanos, int entityId, int size) {
+        first.serverSlimeSize(nanos, entityId, size);
+        second.serverSlimeSize(nanos, entityId, size);
+    }
+
+    @Override
     public void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
         first.serverDecoy(nanos, action, decoyId, realId, value);
         second.serverDecoy(nanos, action, decoyId, realId, value);

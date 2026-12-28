@@ -206,6 +206,19 @@ public final class TrackedPlayer implements PickTarget {
         }
     }
 
+    /** The size of a slime or magma cube in its spawn packet ({@link EntitySize#spawnSlime}). */
+    public void spawnSlime(int slimeSize) {
+        size.spawnSlime(slimeSize);
+    }
+
+    /** A later size of a slime or magma cube ({@link EntitySize#onSlimeSize}). */
+    public void onSlimeSize(int slimeSize, long seqBefore) {
+        size.onSlimeSize(slimeSize, seqBefore);
+        if (freshActive) {
+            fresh.onSlimeSize(slimeSize, seqBefore);
+        }
+    }
+
     /**
      * Writes the start of this entity in a trace or replay segment: its spawn at the server position. {@code blocks}: the
      * server sends positions in blocks ({@link ConnectionEvents#serverEntitySpawn}).
@@ -217,6 +230,9 @@ public final class TrackedPlayer implements PickTarget {
             out.serverSpawnPlayer(nanos, entityId, serverFixedX(), serverFixedY(), serverFixedZ());
         } else {
             out.serverSpawnMob(nanos, entityId, mobType, serverFixedX(), serverFixedY(), serverFixedZ());
+            if (MobSizes.slime(mobType)) {
+                out.serverSlimeSize(nanos, entityId, size.slimeSize());
+            }
         }
     }
 
