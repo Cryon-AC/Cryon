@@ -242,7 +242,8 @@ final class LiveBlocks implements Listener {
 
     /**
      * Every block state of the server: its id, the state in Cryon's table, its name and the server's own collision
-     * boxes at the origin with nothing around ({@code getCollisionShape}): six numbers each, with spaces between.
+     * boxes and outline at the origin with nothing around ({@code getCollisionShape}, {@code getShape}): six numbers a
+     * box, with spaces between.
      */
     static void states(String file) throws ReflectiveOperationException, IOException {
         Class<?> block = Class.forName("net.minecraft.world.level.block.Block");
@@ -259,13 +260,15 @@ final class LiveBlocks implements Listener {
             for (int i = 0; i < size; i++) {
                 Object state = byId.invoke(registry, i);
                 out.print(i + "\t" + table.invoke(null, i) + "\t" + state + "\t");
-                Object shape = method(state, "getCollisionShape", 2).invoke(state, nothing, origin);
-                for (Object box : (List<?>) call(shape, "toAabbs")) {
-                    for (String side : new String[] {"minX", "minY", "minZ", "maxX", "maxY", "maxZ"}) {
-                        out.print(field(box, side) + " ");
+                for (String kind : new String[] {"getCollisionShape", "getShape"}) {
+                    Object shape = method(state, kind, 2).invoke(state, nothing, origin);
+                    for (Object box : (List<?>) call(shape, "toAabbs")) {
+                        for (String side : new String[] {"minX", "minY", "minZ", "maxX", "maxY", "maxZ"}) {
+                            out.print(field(box, side) + " ");
+                        }
                     }
+                    out.print(kind.equals("getShape") ? "\n" : "\t");
                 }
-                out.print("\n");
             }
         }
     }

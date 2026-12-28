@@ -9,9 +9,32 @@ and connections without anyone running `/cryon trace`. Off by default.
   once, also for players who are online. `/cryon record` shows the state, the number of files and the space used.
 - Files: `plugins/Cryon/recordings/<time>_player-xxxxxxxx.actrace.gz`, one per session and at most
   `recording.file-minutes` (60) long. A name that ends in `.part` is still being written.
-- Unpacked (`gunzip`), a file is a trace like any other ([TRACING.md](TRACING.md), [TRACE-SUMMARY.md](TRACE-SUMMARY.md)).
+- A file is a gzipped trace like any other ([TRACING.md](TRACING.md)). Run a whole folder through the checks with
+  [the report](#report); look closer at one file with [the summary](TRACE-SUMMARY.md).
 - To send them: copy the folder, or set `upload.recordings: true` ([TELEMETRY.md](TELEMETRY.md)). The upload is off by
   default because this is far more data than the rest. Keep the files private.
+
+## Report
+
+One short list for a whole folder of recordings: which checks flag, on whom, where, and over how much fighting.
+```
+./gradlew :replay:recordings -Drecordings=<folder or file> [-Drecordings.legit=<names>|*] [-Drecordings.cheat=<names>|*] \
+    [-Drecordings.out=<file>]
+```
+- Takes `recordings/`, `/cryon trace` files and both mixed, packed or not, subfolders too. Use absolute paths. Without
+  `recordings.out` the report is `replay/build/recordings-report.md`.
+- `recordings.legit` and `recordings.cheat`: who played honestly and who cheated, as the player names in the files
+  (`player-xxxxxxxx`), separated by commas; `*` is everybody. Otherwise the file name decides (`legit...`, `...cheat...`), and the rest
+  is listed as unknown. Only the honest group's minutes say how often a check flags wrongly.
+- Real names become `tester1`, `tester2`, ... Keep the report private like the files.
+- Every rule runs as the plugin runs it, with the default settings. The report also has the server's own flags from the
+  recording, with the build and settings it had.
+- Rules that need something the file lacks are not judged, and the report lists them. `/cryon record` keeps no blocks, so
+  there the movement, phase and wall rules are left to the server's own flags. The same goes for files from modern servers.
+- `*` after a rule: replayed on blocks rebuilt from the trace, which can be a tick off. A flag the server does not have
+  proves nothing there.
+- The same file twice counts once. A `/cryon trace` made while `/cryon record` was on is another file of the same play, so
+  give the two folders in separate runs, or the minutes count double.
 
 ## Size
 

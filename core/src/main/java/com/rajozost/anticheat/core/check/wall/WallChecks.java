@@ -144,7 +144,7 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
         }
         double[] eye = AttackBoxes.eyeBox(a, a.eyeSlack, new double[6]);
         double lowEye = Double.NaN;
-        if (a.eyeLowest < a.eyeLow || a.maySwim) {
+        if (!a.lying && (a.eyeLowest < a.eyeLow || a.maySwim)) {
             eye[1] = a.eyeY + a.eyeLowUpright - a.eyeSlack - AttackBoxes.EYE_SLACK;
             lowEye = a.eyeY + a.eyeLowest - a.eyeSlack - AttackBoxes.EYE_SLACK;
         }
@@ -194,6 +194,41 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
             }
             judge(q, blocks);
         }
+    }
+
+    /**
+     * {@link #drain} on a modern server, through a view that has every block as the client saw it when it attacked: each
+     * attack is judged at once and for good. The walls must hide the target also from wherever the client may have put its
+     * player back to ({@link AttackResult#returns}).
+     */
+    public void drainExact(BlockView blocks) {
+        WallQuery q;
+        while ((q = queue.poll()) != null) {
+            queued.decrementAndGet();
+            judge(q, blocks);
+            WallHold p = proven.poll();
+            if (p == null) {
+                continue;
+            }
+            if (hiddenFromReturns(p, blocks)) {
+                confirm(p, blocks);
+            } else {
+                pass(p.type);
+            }
+        }
+    }
+
+    private boolean hiddenFromReturns(WallHold p, BlockView blocks) {
+        WallQuery q = p.query;
+        boolean hidden = true;
+        BlockView view = cache.reset(blocks, q.nanos).shapes(p.type == CheckType.WALL_D);
+        for (int i = 0; i < q.returns() && hidden; i++) {
+            WallQuery from = q.returned(i);
+            hidden = p.dirs == null && proofs.prove(from, view, false) == WallProofs.PROVEN
+                    || proofs.prove(from, view, true) != WallProofs.OPEN;
+        }
+        proofs.drop();
+        return hidden;
     }
 
     /**
@@ -302,7 +337,7 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
         int n = p.proofs.length;
         WallGeometry.Proof last = p.proofs[n - 1];
         String through = shaped ? "blocks" : "a solid wall";
-        String at = (shaped ? "blocks the 1.8.9 ray stops on" : "full blocks") + " at "
+        String at = (shaped ? "blocks the crosshair stops on" : "full blocks") + " at "
                 + BlockWalls.describe(last.firstPlane());
         sub(p.type).fail(q.player, q.name, q.pingNanos, settings(p.type), sink, 1.0D, p.dirs != null
                 ? "attack #" + q.targetId + " through " + through + " along the look: every ray of " + n

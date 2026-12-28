@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.phase;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.SelfState;
@@ -28,6 +29,8 @@ final class MoveJudge {
     private final ArrivedBlock arrived;
     /** The shapes a 1.9+ client's release has, over the platform's world. */
     private final ModernBlocks modernWorld = new ModernBlocks();
+    /** The blocks a 1.7 client was sent, with its own shapes (a carpet has none). */
+    private final LegacyBlocks legacyWorld = new LegacyBlocks();
     /** The last references of a client that may be put back. */
     private final RecentPlaces stood = new RecentPlaces(STOOD);
     /** Scratch: the places of {@link PredictionWorld#returns}. */
@@ -44,6 +47,10 @@ final class MoveJudge {
     private boolean tabled;
     /** How far a position the client left out may be from the last one. */
     private double omitted;
+    /** What the client had answered by the position before the one that is judged, and by that one. */
+    private long answeredBefore = Long.MIN_VALUE;
+    private long answeredNow = Long.MIN_VALUE;
+    private long now = Long.MIN_VALUE;
 
     MoveJudge(PlayerBox box, Reference reference, BlockHit hit, CubeSweep cubes, ShapeSweep shapes,
               ArrivedBlock arrived) {
@@ -66,12 +73,31 @@ final class MoveJudge {
         tabled = blockWorld != null && blockWorld.table() != null;
         boolean modern = Protocols.newerThan18(version);
         omitted = modern ? Protocols.movementThreshold(version) : SelfState.OMITTED_POSITION_RADIUS;
-        shapeWorld = modern && blockWorld != null && !tabled ? modernWorld.of(blockWorld, version) : blockWorld;
-        judgesShapes = blockWorld != null && !blockWorld.legacy()
+        shapeWorld = clientWorld(blockWorld, version);
+        judgesShapes = blockWorld != null
                 && (settings[INTO_SHAPE].enabled || settings[THROUGH_SHAPE].enabled);
         arrived.beginDrain(blocks, blockWorld, shapeWorld, omitted);
         remembers = Protocols.putsBack(version);
         box.version(version);
+    }
+
+    /** The move is looked at now, in the order they came. */
+    void next(SentMove move) {
+        if (move.nanos != now) {
+            // Not a teleport's position and the move from it, which came with one tick.
+            answeredBefore = answeredNow;
+            now = move.nanos;
+        }
+        answeredNow = move.acked;
+    }
+
+    /** {@code blockWorld} with the blocks and shapes the client's release has. */
+    PredictionWorld clientWorld(PredictionWorld blockWorld, int version) {
+        if (Protocols.legacy(version)) {
+            return blockWorld == null ? null : legacyWorld.of(blockWorld);
+        }
+        return Protocols.newerThan18(version) && blockWorld != null && blockWorld.table() == null
+                ? modernWorld.of(blockWorld, version) : blockWorld;
     }
 
     CheckSettings settings(int rule) {
@@ -181,7 +207,7 @@ final class MoveJudge {
         view.readAt(move.nanos);
         cubes.in(view, move.acked);
         shapes.in(view, world, move.acked);
-        for (int i = world.returns(returns) - 1; i >= 0; i--) {
+        for (int i = world.returns(answeredBefore, returns) - 1; i >= 0; i--) {
             reference.place(returns[3 * i], returns[3 * i + 1], returns[3 * i + 2]);
             if (!cubes.into(move.x, move.y, move.z, settings[INTO_CUBE].margin)
                     && !cubes.through(move.x, move.y, move.z, slack, step)

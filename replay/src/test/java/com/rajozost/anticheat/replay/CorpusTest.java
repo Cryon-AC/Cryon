@@ -23,6 +23,7 @@ import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
+import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
@@ -411,6 +412,7 @@ class CorpusTest {
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
         AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
         RefillChecks refill = new RefillChecks(cfg, rate);
+        RefillPaceChecks refillPace = new RefillPaceChecks(cfg, rate);
         FastBowChecks fastBow = new FastBowChecks(cfg, rate);
         TickBaseChecks tickBase = new TickBaseChecks(cfg, rate);
         BacktrackWaitChecks backtrackWait = new BacktrackWaitChecks(cfg, rate);
@@ -572,6 +574,7 @@ class CorpusTest {
             ctx.addListeners(stealer);
             ctx.addListeners(autoPot);
             ctx.addListeners(refill);
+            ctx.addListeners(refillPace);
             ctx.addListeners(fastBow);
             ctx.addListeners(tickBase);
             ctx.addListeners(backtrackWait);
@@ -659,7 +662,7 @@ class CorpusTest {
                 checks, timer, killAura, lag, velocity, clicker, criticals, knockbackDelay,
                 knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, interact, pingSpoof,
                 knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, packetOrder,
-                autoBlock, stealer, autoPot, refill, fastBow, tickBase, backtrackWait,
+                autoBlock, stealer, autoPot, refill, refillPace, fastBow, tickBase, backtrackWait,
                 fightLift, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,
                 modernRefill, inventory, blockHit, entityWalls, walls}) {
             check.rules(rule -> {

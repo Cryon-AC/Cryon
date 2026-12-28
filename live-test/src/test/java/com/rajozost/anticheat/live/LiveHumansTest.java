@@ -73,11 +73,13 @@ class LiveHumansTest {
         final Bot.Script script;
         /** A control cheat (not in the corpus): one of these must flag it. Empty: legit. */
         final List<String> expected = new ArrayList<>();
-        /** Client protocol: 47 (1.8.9, {@link Bot}) or a {@link ModernBot} release. */
+        /** Client protocol: 47 (1.8.9, {@link Bot}), {@link LegacyBot#V1_7_10} or a {@link ModernBot} release. */
         int protocol = 47;
         final List<String> setup = new ArrayList<>();
         /** Commands sent while the bots play, one a second, over and over. */
         final List<String> everySecond = new ArrayList<>();
+        /** Commands sent once, when every bot is ready. */
+        final List<String> atStart = new ArrayList<>();
         /** Where the bot stands while its course is built: 1.8 builds only in loaded chunks (view distance 4). */
         double setupX = Double.NaN;
         /** Fixed frame rate, 0 = one of {@link #FPS}; frame hitches per second. */
@@ -100,7 +102,8 @@ class LiveHumansTest {
             this.name = name;
             this.behaviour = behaviour;
             this.link = link;
-            this.seed = seed;
+            // Another number plays the same scenario with other hands and choices.
+            this.seed = seed + 100_000L * Long.getLong("live.humans.seed", 0L);
             this.x = x;
             this.y = y;
             this.z = z;
@@ -137,7 +140,23 @@ class LiveHumansTest {
 
         String clientName() {
             return protocol == ModernBot.V1_12_2 ? "1.12.2" : protocol == ModernBot.V1_16_5 ? "1.16.5"
-                    : protocol == ModernBot.V1_20_1 ? "1.20.1" : protocol == ModernBot.V1_21_4 ? "1.21.4" : "1.8.9";
+                    : protocol == ModernBot.V1_20_1 ? "1.20.1" : protocol == ModernBot.V1_21_4 ? "1.21.4"
+                    : protocol == LegacyBot.V1_7_10 ? "1.7.10" : "1.8.9";
+        }
+
+        /** The client; it holds the dirt it was given from the start if it reads no items. */
+        Bot client() {
+            if (protocol == 47) {
+                return new Bot(name, seed, script);
+            }
+            if (protocol == LegacyBot.V1_7_10) {
+                return new LegacyBot(name, seed, script);
+            }
+            Bot b = new ModernBot(name, seed, script, protocol);
+            for (int k = 0; k < dirtStacks; k++) {
+                b.inventory[36 + k] = new int[] {3, 64, 0};
+            }
+            return b;
         }
 
         /** Killed every {@link #KILL_SECONDS} s while playing, and respawned where it started. */
@@ -453,7 +472,10 @@ class LiveHumansTest {
                             com.rajozost.anticheat.live.script.Cheats.jumpReset(on, k == 0)).client(ModernBot.V1_21_4);
                     c.expected.add(k == 0 ? "VelocityI" : "JumpB");
                     c.activity("knockbacks", 30, () -> c.bot.knockbacks);
-                    Human o = new Human(on, "pvp", l, seed++, 4.5, GROUND, z + 0.5, 90.0F, new Fighter(cn));
+                    // A hand: Fighter's own aim has a top speed, which AimH finds in a long fight.
+                    Fighter foe = new Fighter(cn);
+                    foe.skill = nextHand();
+                    Human o = new Human(on, "pvp", l, seed++, 4.5, GROUND, z + 0.5, 90.0F, foe);
                     o.activity("attacks", 15, () -> o.bot.attacksSent);
                     h.add(c);
                     h.add(o);
@@ -505,6 +527,10 @@ class LiveHumansTest {
         } else if ("viapvp".equals(scenario)) {
             run(pvp(MODERN), true, "viapvp", "live-viapvp-report.md",
                     "PvP på 1.12.2-1.21.4 gennem ViaVersion 5.13.1 (syntetisk legit-corpus, Paper 1.8.8, ");
+        } else if ("versions".equals(scenario)) {
+            run(VersionRoster.humans(), true, "versions", "live-versions-report.md",
+                    "1.7.10 through ViaRewind, 1.12.2-1.21.4 through ViaVersion: mobs, digging, chests, teleports ("
+                            + "Paper 1.8.8, ");
         } else if ("via".equals(scenario)) {
             run(viaHumans(), true, "via", "live-via-report.md",
                     "1.12.2- og 1.21.4-bots gennem ViaVersion 5.13.1 (syntetisk legit-corpus, Paper 1.8.8, ");
@@ -538,20 +564,26 @@ class LiveHumansTest {
             if (via) {
                 server.via(cache);
             }
+            boolean versions = "versions".equals(outName);
+            if (versions) {
+                server.rewind(cache);
+                server.mobs();
+            }
             server.start(null);
+            if (versions) {
+                // Peaceful has no slimes and zombies; by day the zombies burn.
+                server.command("difficulty 1");
+                server.command("gamerule doMobSpawning false");
+                server.command("gamerule doDaylightCycle false");
+                server.command("time set 14000");
+            }
             for (Human x : humans) {
                 server.command("ac trace " + x.name);
             }
             for (Human x : humans) {
-                x.bot = x.protocol == 47 ? new Bot(x.name, x.seed, x.script)
-                        : new ModernBot(x.name, x.seed, x.script, x.protocol);
+                x.bot = x.client();
                 for (Human other : humans) {
                     x.bot.knowPlayer(other.name);
-                }
-                if (x.protocol != 47) {
-                    for (int k = 0; k < x.dirtStacks; k++) {
-                        x.bot.inventory[36 + k] = new int[] {3, 64, 0};
-                    }
                 }
                 for (int k = 0; k < x.dirtStacks; k++) {
                     x.setup.add("give " + x.name + " dirt 64");
@@ -574,6 +606,11 @@ class LiveHumansTest {
             }
             waitUntil(() -> humans.stream().allMatch(x -> x.bot.spawned || !x.bot.connected()), 60);
             problems.addAll(new Starts(server, humans, starts).place());
+            for (Human x : humans) {
+                for (String command : x.atStart) {
+                    server.command(command);
+                }
+            }
             for (Human x : humans) {
                 x.bot.go = true;
             }

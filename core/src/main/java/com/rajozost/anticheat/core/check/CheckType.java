@@ -827,15 +827,19 @@ public enum CheckType {
             "The aim jumped away for an item use and exactly back, twice.",
             Rule.of(2.5D, 0.5D, 2.0D).noMitigation()),
     /**
-     * Over all sessions, most heals (healing potion, soup) came within 2 ticks of the damage before them (AutoPot).
+     * Over all sessions, most heals (healing potion, soup, golden apple, head) came within 2 ticks of the damage before them (AutoPot).
      *
      * <p>AutoPotC: margin = largest legit share of reflex heals (all sessions); a judged share at or under it removes
      * 0.5.
      */
     AUTOPOT_C("AutoPot", "C", "healed faster than a human reacts to damage, over many sessions",
-            "Over all sessions, most heals (potion, soup) came within 2 ticks of the hit before them (no "
-                    + "human reaction).",
+            "Over all sessions, most heals (potion, soup, golden apple) came within 2 ticks of the hit "
+                    + "before them (no human reaction).",
             Rule.of(2.5D, 0.5D, 0.6D).noMitigation()),
+    /** The look turned away for a throw and was handed back as no mouse does it (silent rotation over any ticks). */
+    AUTOPOT_D("AutoPot", "D", "looked away for a throw and back as no hand can",
+            "Turned down for its throws and back in one tick each, or back to the exact same look, again and again.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Click in the own inventory that was never opened (no C16).
      *
@@ -852,6 +856,10 @@ public enum CheckType {
     REFILL_B("Refill", "B", "clicked in the inventory faster than a human reacts to it opening",
             "Clicked in the inventory at most one tick after it opened, three times in a row.",
             Rule.of(2.5D, 1.0D, 0.0D).noMitigation()),
+    /** Shift-clicked far slots of the own inventory as soon as near ones, or sooner than a mouse gets there (Refill). */
+    REFILL_C("Refill", "C", "moved between inventory slots as no hand can",
+            "Reached far slots of its inventory as fast as the ones beside, or faster than a mouse gets there.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim).
      *

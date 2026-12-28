@@ -154,22 +154,26 @@ final class OutboundBridge implements PacketListener {
             WrapperPlayServerEntityRelativeMoveAndRotation move = new WrapperPlayServerEntityRelativeMoveAndRotation(event);
             sink.serverEntityRelativeMove(now, move.getEntityId(), fixed(move.getDeltaX()), fixed(move.getDeltaY()),
                     fixed(move.getDeltaZ()), move.isOnGround());
+            NearLooks.look(session, now, move.getEntityId(), move.getYaw(), move.getPitch());
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.ENTITY_ROTATION) {
             // Look-only packets touch the client's interpolation differently per version (UpdateRules.rotationOnly).
             WrapperPlayServerEntityRotation rotation = new WrapperPlayServerEntityRotation(event);
             sink.serverEntityRotation(now, rotation.getEntityId(), rotation.isOnGround());
+            NearLooks.look(session, now, rotation.getEntityId(), rotation.getYaw(), rotation.getPitch());
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.ENTITY_TELEPORT) {
             WrapperPlayServerEntityTeleport teleport = new WrapperPlayServerEntityTeleport(event);
             Vector3d pos = teleport.getPosition();
             sink.serverEntityTeleport(now, teleport.getEntityId(), fixed(pos.getX()), fixed(pos.getY()),
                     fixed(pos.getZ()), teleport.isOnGround());
+            NearLooks.look(session, now, teleport.getEntityId(), teleport.getYaw(), teleport.getPitch());
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.SPAWN_PLAYER) {
             WrapperPlayServerSpawnPlayer spawn = new WrapperPlayServerSpawnPlayer(event);
             Vector3d pos = spawn.getPosition();
             sink.serverSpawnPlayer(now, spawn.getEntityId(), fixed(pos.getX()), fixed(pos.getY()), fixed(pos.getZ()));
+            NearLooks.look(session, now, spawn.getEntityId(), spawn.getYaw(), spawn.getPitch());
             int flags = spawnFlags(spawn);
             if (flags > 0) {
                 sink.serverEntityFlags(now, spawn.getEntityId(), flags);
@@ -365,10 +369,14 @@ final class OutboundBridge implements PacketListener {
             sink.serverRespawn(now);
             sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
             sink.traceChunk(now, followed, 0, 0);
+        } else if (type == PacketType.Play.Server.ENTITY_ANIMATION) {
+            NearLooks.animation(event, session, now);
         } else if (type == PacketType.Play.Server.ENTITY_STATUS) {
             // Status 3 for the own entity: EntityLivingBase.handleStatusUpdate runs onDeath on the client.
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
-            if (status.getStatus() == 3 && status.getEntityId() == session.context().selfEntityId()) {
+            if (status.getStatus() == 2) {
+                NearLooks.cue(session, now, status.getEntityId(), ConnectionEvents.CUE_HURT);
+            } else if (status.getStatus() == 3 && status.getEntityId() == session.context().selfEntityId()) {
                 sink.serverSelfDeath(now);
                 schedulePostTransaction(event, session);
             }

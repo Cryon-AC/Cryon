@@ -89,6 +89,16 @@ public final class SyncedValue {
         return high;
     }
 
+    /** Whether {@code value} is one that is not applied, though a client that answered {@code ackedSeq} may have it. */
+    public boolean came(double value, long ackedSeq) {
+        for (int i = 0; i < count && seqs[i] <= ackedSeq; i++) {
+            if (pending[i] == value) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Every value the client may be using, in {@code out} ({@link #MAX_VALUES} long); returns how many. */
     public int values(double[] out) {
         int n = 0;

@@ -31,7 +31,7 @@ tasks.named<Test>("test") {
     systemProperty("live.plugin", pluginJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.helper", helperJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
-    listOf("live.java", "live.modernJava", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.perf.clients", "live.perf.via", "live.lag.seconds", "live.soak.bots", "live.soak.seconds", "live.soak.phases", "live.soak.dump", "live.soak.reloads", "live.soak.everyAddress", "live.lateSwords", "live.lasthit.client", "live.humans.seconds", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.blocks.seconds", "live.blocks.seed", "live.phase.seconds", "live.phase.seed", "live.fps", "live.serverArgs")
+    listOf("live.java", "live.modernJava", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.perf.clients", "live.perf.via", "live.lag.seconds", "live.soak.bots", "live.soak.seconds", "live.soak.phases", "live.soak.dump", "live.soak.reloads", "live.soak.everyAddress", "live.lateSwords", "live.lasthit.client", "live.humans.seconds", "live.humans.seed", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.blocks.seconds", "live.blocks.seed", "live.phase.seconds", "live.phase.seed", "live.wall.seconds", "live.wall.seed", "live.fps", "live.serverArgs")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     System.getenv("LIVE_JAVA")?.let { systemProperty("live.java", it) }
     System.getenv("LIVE_MODERN_JAVA")?.let { systemProperty("live.modernJava", it) }
@@ -124,7 +124,7 @@ tasks.register<Test>("oracleTest") {
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-report.md").get().asFile.absolutePath)
     systemProperty("oracle.pistonReport", layout.buildDirectory.file("oracle/piston-oracle-report.md").get().asFile.absolutePath)
     systemProperty("oracle.jars", "$liveCache/oracle")
-    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug", "oracle.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    listOf("oracle.modernJava", "oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug", "oracle.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
     extensions.configure<JacocoTaskExtension> { isEnabled = false }

@@ -321,6 +321,23 @@ class AttackGeometryVersionTest {
                 ItemPick.hitDistance(0.45D, 1.0D, 0.0D, 0.0D, 0.0D, 1.0D, real, scratch));
     }
 
+    /** A scale on its way: the eye may be that of each scale, of the low pose at each as well. */
+    @Test
+    void eyeFactsAtTwoScales() {
+        AttackGeometry geometry = new AttackGeometry();
+        geometry.setVersion(V1_21_11, true);
+        SyncedValue scale = new SyncedValue(1.0D);
+        scale.set(1.5D, 4L);
+        geometry.eyes().setScale(scale);
+        geometry.eyes().setPose(true, false);
+        AttackResult r = new AttackResult();
+        assertEquals(4, geometry.eyeFacts(new PickView().at(0.0D, 0.0D, 0.0D, true), r));
+        assertEquals(0.4D, r.eyeLow, 1.0e-6D);
+        assertEquals(1.62D, r.eyeLowUpright, 1.0e-6D);
+        assertEquals(1.5D * 1.62D, r.eyeHigh, 1.0e-6D);
+        assertEquals(1.5D, r.scale);
+    }
+
     @Test
     void hitPointOutsideTheReleasesBox() {
         assertEquals(0.0D, HitPoints.outside(0.35F, 1.0F, 0.0F, (double) 0.1F,
