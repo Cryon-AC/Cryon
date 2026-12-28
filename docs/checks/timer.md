@@ -587,13 +587,15 @@ such a pause are one frame for as long as they come faster than the timer lets t
 **TimerB.** Ticks that take over 50 ms make a frame of ten ticks last over 0.5 s, and vanilla loses what else was due
 (up to 1.12.1 everything after a frame of over 1 s, and the timer dips). The first tick of the next frame showed the
 whole frame's time and the ticks that make up for it came slowly, so the balance stayed up for longer than the 150 ms
-window. `BusyFrames` waits for the end of a frame that may be one: ten ticks at most without a new answer. An eleventh
-proves that it was none, and what was waited for is judged then. Only 5 s of such frames are waited for, and a tenth of
-the time after that, so answers that come in batches do not hide a slow timer.
+window. `BusyFrames` waits for the end of a frame that may be one: ten ticks at most without a new answer (on 1.7
+without a turn). An eleventh tick proves that it was none, and so does a view that turns inside it, since a client reads
+its mouse once a frame, after its ticks (M5); what was waited for is judged then. A client that answers late on purpose
+looks the same only as long as its view turns between its answers and never in between. Where no turn showed the frames
+in the last 10 s, 5 s of frames in which the player moves are waited for, and a tenth of the time after that.
 
 Simulated (`TimerSimulation`, 1,440 sessions of 150 s per version at 5-100 ms: up to 20 chunks of 10 ms once a second,
-ticks of 0-40 ms, freezes; "long ticks": 1,728 sessions, of which 864 with stretches of up to 3 s with ticks of 60-120
-ms), failures / confirmed sessions:
+ticks of 0-40 ms, freezes; "long ticks": 1,728 sessions, of which 864 with stretches of up to 3 s with ticks of 60-120 ms),
+failures / confirmed sessions:
 
 | Legit | Before | Now |
 |---|---|---|
@@ -602,11 +604,15 @@ ms), failures / confirmed sessions:
 | TimerA, 1.21.11 | 25,243 / 697 | 15 / 0 |
 | TimerA, 1.14-1.21.1 (skips idle ticks, 504 sessions) | 2,497 / 180 | 15 / 0 |
 | TimerB with long ticks, 1.8.9 | 28,617 / 656 | 7 / 1 |
-| TimerB with long ticks, 1.21.11 | 13,195 / 669 | 227 / 38 |
+| TimerB with long ticks, 1.21.11 | 13,195 / 669 | 163 / 29 |
+| TimerB, 60 ms a tick all the time, 1.8.9 / 1.21.11 (16 sessions of 2 min each) | 3,853 / 16, 4,265 / 16 | 0 / 0, 0 / 0 |
+| The same, 1.9 / 1.12.2 / 1.21.1 | 1,021 / 16, 1,470 / 16, 1,393 / 16 | 0 / 0, 5 / 1, 1 / 0 |
+| The same, 1.7 | 5,681 / 16 | 43 / 4 |
 
 Eleven timers (0.5x-2x) and nine pulse timers on three lines are confirmed as fast as before on 1.8.9 and 1.21.11
-(1.7: within 0.6 s but for short pulses at 100 ± 20 ms and a 1.1x/0.9x pulse at 20 fps, later). A slow timer of 0.8x or
-more whose answers come in batches of 0.2-1 s: at most 6 s later than before (0.5x: 15 s). `TimerBusyClientTest` keeps a cut of all
+(1.7: within 0.6 s but for short pulses at 100 ± 20 ms and a 1.1x/0.9x pulse at 20 fps, later). A slow timer whose
+answers come in batches of 0.2-1 s is caught as fast as before when the player turns; for one who never does, 0.8x or
+more is at most 6 s later (0.5x: 15 s). `TimerBusyClientTest` keeps a cut of all
 of it. Requires more testing: no real trace of such a client yet.
 
 ## Modern servers (from 2026-12-22)
@@ -650,7 +656,8 @@ joining at rate 10; 1.1x gives TimerA, 0.8x TimerB.
 - Freezes together with extreme uplink jitter: a client freezing for 1.0-1.4 s every 20 s behind uniform uplink jitter
   of 300-400 ms (150 ms ping) fails TimerB 3
   times in 15 x 10 min at 400 ms. No real trace shows it.
-- A 1.7 client whose ticks take over 50 ms for seconds fails TimerB: it answers inside its ticks, so it looks like a
-  slow timer. The game does run slow there.
+- A client whose ticks always take over 50 ms and that walks for over 15 s without turning fails TimerB, and a 1.7 client
+  whenever it does not turn for a frame: it answers inside its ticks, so only its view shows its frames. The game does run
+  slow there.
 - Movement gained by the extra ticks is not undone by the drop alone: the next accepted packet carries the whole
   position, so the server applies it. A confirmed TimerA sets back (`mitigation.setback`).

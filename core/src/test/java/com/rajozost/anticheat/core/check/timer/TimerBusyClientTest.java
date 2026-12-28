@@ -120,33 +120,65 @@ class TimerBusyClientTest {
         }
     }
 
+    /** The same all the time, whether the player looks around, walks or stands still. */
+    @Test
+    void aComputerThatIsAlwaysTooSlowHasNoSlowTimer() {
+        // {chance that a frame turns the view, walks}
+        double[][] players = {{0.9D, 1}, {0.4D, 1}, {0, 0}};
+        for (int protocol : new int[]{Protocols.V1_8, NEWEST}) {
+            for (double ms : new double[]{50, 60, 70, 110}) {
+                for (double[] player : players) {
+                    long failed = LongStream.range(0, 6).parallel().map(seed -> {
+                        TimerSimulation.Profile p = new TimerSimulation.Profile();
+                        p.pingMs = 20 + 30 * (seed % 3);
+                        p.jitterMs = 5;
+                        p.packetLoss = seed % 2 * 0.01D;
+                        p.tickMs = ms;
+                        p.turning = player[0];
+                        p.walks = player[1] > 0;
+                        return run(protocol, p, seed, 1.0D, 120).slow;
+                    }).sum();
+                    assertEquals(0, failed, protocol + ", ticks of " + ms + " ms, turns " + player[0]);
+                }
+            }
+        }
+    }
+
     /**
-     * A slow timer that answers only every ten ticks looks like such a client. Its frames are waited for a few seconds in
-     * all, not for good.
+     * A slow timer that answers only every ten ticks looks like such a client. A player that turns in between shows that
+     * it is none; one that does not is waited for a few seconds in all, not for good.
      */
     @Test
     void answersInBatchesDoNotHideASlowTimer() {
-        // {speed, confirmed within s}
-        double[][] cheats = {{0.95D, 20}, {0.9D, 11}, {0.8D, 10}, {0.5D, 18}};
+        // {speed, confirmed within s, the same for a player who turns}
+        double[][] cheats = {{0.95D, 20, 14}, {0.9D, 11, 7}, {0.8D, 10, 4}, {0.5D, 18, 3}};
         for (int protocol : new int[]{Protocols.V1_8, NEWEST}) {
             for (double batch : new double[]{400, 600, 1000}) {
                 for (double[] cheat : cheats) {
-                    for (long seed = 1; seed <= 3; seed++) {
+                    for (long seed = 0; seed < 6; seed++) {
                         TimerSimulation.Profile p = new TimerSimulation.Profile();
                         p.pingMs = 40;
                         p.jitterMs = 3;
                         p.fps = 100;
-                        List<double[]> held = new ArrayList<>();
-                        for (double at = 40_000; at < 70_000; at += 50) {
-                            held.add(new double[]{at, at + 50, batch - 50 - (at - 40_000) % batch});
-                        }
-                        p.downlinkExtra = held.toArray(new double[0][]);
+                        p.walks = true;
+                        p.turning = seed % 2 * 0.8D;
+                        p.downlinkExtra = batches(batch);
                         double after = run(protocol, p, seed, cheat[0], 70).caughtAfter;
-                        assertTrue(after >= 0 && after <= cheat[1], protocol + ", answers every " + batch + " ms, speed "
-                                + cheat[0] + ": confirmed after " + after + " s");
+                        assertTrue(after >= 0 && after <= cheat[seed % 2 == 0 ? 1 : 2], protocol + ", answers every "
+                                + batch + " ms, speed " + cheat[0] + ", turns " + p.turning + ": confirmed after " + after
+                                + " s");
                     }
                 }
             }
         }
+    }
+
+    /** From 40 s on, everything the server sends arrives once every {@code ms}. */
+    private static double[][] batches(double ms) {
+        List<double[]> held = new ArrayList<>();
+        for (double at = 40_000; at < 70_000; at += 50) {
+            held.add(new double[]{at, at + 50, ms - 50 - (at - 40_000) % ms});
+        }
+        return held.toArray(new double[0][]);
     }
 }

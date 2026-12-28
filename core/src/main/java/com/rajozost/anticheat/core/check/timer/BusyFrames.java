@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.timer;
 
 import com.rajozost.anticheat.core.latency.FreezeDip;
+import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
@@ -10,21 +11,41 @@ import com.rajozost.anticheat.core.version.Protocols;
  * was due is lost.
  *
  * <p>TimerB waits for the end of a frame that may be one. An eleventh tick without a new answer proves that it was none,
- * and then the wait is made up for. A cheat that keeps its answers back looks the same for ten ticks, so only
- * {@link #MOST_NANOS} of such frames are waited for, and a {@link #SHARE}th of the time after that.
+ * and so does a view that turns in it: a client reads its mouse once a frame, after its ticks. What TimerB waited for is
+ * judged then. A cheat that keeps its answers back and does not turn looks the same, so without a turn between two frames
+ * in the last {@link #SHOWN_NANOS} only {@link #MOST_NANOS} of frames in which the player moves are waited for, and a
+ * {@link #SHARE}th of the time after that.
+ *
+ * <p>1.7 answers in every tick, so there a turn begins the frame.
  */
 final class BusyFrames {
 
     private static final long MOST_NANOS = 5_000_000_000L;
     private static final long SHARE = 10L;
+    /** Ten ticks' time, less what the line may take off it. */
+    private static final long FULL_NANOS = 450_000_000L;
     private static final long NOTHING = Long.MIN_VALUE / 2;
+    /** So long a turn between two frames shows that the client's frames are the ones its answers begin. */
+    private static final long SHOWN_NANOS = 10_000_000_000L;
 
     /** The ticks since the last new answer, the last tick before them, and TimerB's balance after that one. */
     private int ticks;
+    /** Ticks that may have come without a packet of their own. */
+    private int unseen;
     private long since;
     private long before;
     /** The longest any of them took. */
     private long longest;
+    /** The view and the place at the last tick, and whether the player moved in this frame. */
+    private float yaw;
+    private float pitch;
+    private double x;
+    private double y;
+    private double z;
+    private boolean moves;
+    /** The view turned between two frames, never in one, until this time: a client reads its mouse once a frame. */
+    private long shownUntil;
+    private boolean shown;
     /** This frame is waited for, and that it was needed. */
     private boolean waits;
     private boolean needed;
@@ -40,28 +61,50 @@ final class BusyFrames {
     void start(int protocol, long nanos) {
         steady = Protocols.steadyTimer(protocol);
         ticks = 0;
+        shown = false;
         waits = false;
         needed = false;
         endless = false;
         refilled = nanos;
     }
 
+    /** Every tick: what it shows of the player. Returns whether the view turned since the last one. */
+    boolean sees(SelfState self) {
+        boolean turned = self.yaw() != yaw || self.pitch() != pitch;
+        moves |= self.x() != x || self.y() != y || self.z() != z;
+        yaw = self.yaw();
+        pitch = self.pitch();
+        x = self.x();
+        y = self.y();
+        z = self.z();
+        return turned;
+    }
+
     /**
-     * A tick {@code gap} after the last one has a new answer, so it is a new frame's first. Returns what is left of
-     * TimerB's {@code balance} without the time that the frame before it lost.
+     * A new frame's first tick, {@code gap} after the last one. Returns what is left of TimerB's {@code balance} without
+     * the time that the frame before it lost.
      */
-    long begins(long nanos, long gap, long balance) {
+    long begins(long nanos, long gap, long balance, boolean turns, boolean skips) {
         long length = nanos - gap - since;
-        boolean lost = waits && ticks == FastTicks.CATCH_UP_TICKS && balance > before;
+        // A client that skips idle ticks may have run ten where fewer came, if there was time for them.
+        boolean full = ticks + unseen >= FastTicks.CATCH_UP_TICKS || skips && length >= FULL_NANOS;
+        boolean lost = waits && full && balance > before;
         endless = waits && !steady && nanos - since > FreezeDip.GAP_NANOS && longest <= length / 2;
         left = Math.min(MOST_NANOS, left + (nanos - refilled) / SHARE);
         refilled = nanos;
-        if (needed || lost || endless) {
+        if (turns) {
+            shown = true;
+            shownUntil = nanos + SHOWN_NANOS;
+        }
+        shown &= nanos - shownUntil < 0L;
+        if ((needed || lost || endless) && moves && !shown) {
             left -= length;
         }
-        waits = left > 0L;
+        moves = false;
+        waits = left > 0L || shown;
         needed = false;
         ticks = 1;
+        unseen = 0;
         longest = gap;
         since = nanos - gap;
         before = lost ? before : balance;
@@ -69,10 +112,16 @@ final class BusyFrames {
         return before;
     }
 
-    /** One more tick without a new answer. */
-    void goesOn(long gap) {
+    /** A tick of this frame may have sent no packet of its own. */
+    void unseen() {
+        unseen++;
+    }
+
+    /** One more tick of the frame. */
+    void goesOn(long gap, boolean turns) {
         longest = Math.max(longest, gap);
-        if (++ticks > FastTicks.CATCH_UP_TICKS) {
+        shown &= !turns;
+        if (++ticks > FastTicks.CATCH_UP_TICKS || turns) {
             waits = false;
         }
     }

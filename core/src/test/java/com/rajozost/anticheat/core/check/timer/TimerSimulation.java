@@ -125,6 +125,10 @@ public final class TimerSimulation {
         double busyPerSecond = 0;
         double busyMaxMs = 3000;
         double busyTickMs = 0;
+        /** Chance that a frame turns the view: the mouse is read once a frame, after its ticks. */
+        public double turning = 0;
+        /** Every tick moves the player. */
+        boolean walks;
         /** Modern server: {atMs, rate, frozen (1), steps}: {@code /tick rate}, {@code freeze} and {@code step}. */
         double[][] tickRates = new double[0][];
         /** The timer runs only until this time (ms); after it the client keeps real time again. */
@@ -200,6 +204,9 @@ public final class TimerSimulation {
     private final List<double[]> downlink = new ArrayList<>();
     private int next;
     private boolean silent;
+    /** The view, and the one that was last sent. */
+    private short view = 1;
+    private short sentView = 1;
     private double tickMs = 50;
     private boolean frozen;
     private int steps;
@@ -348,13 +355,17 @@ public final class TimerSimulation {
                     double cost = t < busyUntil ? p.busyTickMs : p.tickMs;
                     now += cost > 0 ? cost * 2 * rnd.nextDouble() : 0;
                     if (!silent) {
-                        uplink(now, CLIENT_FLYING, (short) 0);
+                        uplink(now, CLIENT_FLYING, view == sentView ? 0 : view);
+                        sentView = view;
                     }
                     ticks++;
                     // TickRateManager.tick
                     runs = !frozen || steps > 0;
                     steps = Math.max(0, steps - 1);
                 }
+            }
+            if (p.turning > 0 && rnd.nextDouble() < p.turning) {
+                view = (short) (view % 1000 + 1);
             }
             double fps = p.fps;
             for (double[] w : tabOuts) {
@@ -384,8 +395,10 @@ public final class TimerSimulation {
         }
 
         events.sort((a, b) -> a.t != b.t ? Double.compare(a.t, b.t) : Long.compare(a.order, b.order));
+        double walked = 0;
         for (Ev e : events) {
             long nanos = Math.round(e.t * 1e6);
+            walked += e.type == CLIENT_FLYING && p.walks ? 0.2D : 0.0D;
             switch (e.type) {
                 case SERVER_TX:
                     sink.serverTransaction(nanos, 0, e.id, false);
@@ -410,7 +423,7 @@ public final class TimerSimulation {
                     sink.clientTransaction(nanos, 0, e.id, true);
                     break;
                 default:
-                    sink.clientFlying(nanos, false, 0, 0, 0, false, 0, 0, true);
+                    sink.clientFlying(nanos, p.walks, walked, 0, 0, e.id != 0, e.id * 0.3F, 0, true);
                     break;
             }
         }

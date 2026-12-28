@@ -97,6 +97,7 @@ final class SlowTicks {
     /** A tick that sent no packet of its own. */
     void giveBack(long nanos) {
         balance = Math.max(floor(), balance - nanos);
+        busy.unseen();
     }
 
     /** What waits on the line comes back into the balance, so it is no slack: a floor that cut it off would lose it. */
@@ -122,10 +123,12 @@ final class SlowTicks {
         seenClock = clock;
         long answered = seenAnswer;
         seenAnswer = player.latency().ackedSequence();
-        if (seenAnswer != answered) {
-            balance = busy.begins(nanos, gap, balance);
+        boolean turns = busy.sees(player.self());
+        // 1.7 answers in every tick: only its view shows its frames.
+        if (Protocols.legacy(player.protocol()) ? turns : seenAnswer != answered) {
+            balance = busy.begins(nanos, gap, balance, turns, player.skipsTicks());
         } else {
-            busy.goesOn(gap);
+            busy.goesOn(gap, turns);
         }
         long before = balance;
         boolean endless = busy.afterEndless();

@@ -65,7 +65,7 @@ final class ModernTimerSimulation {
         double loadPerSecond;
         int loadPackets = 20;
         double loadMs = 5;
-        /** What a tick takes, mean. */
+        /** What a tick takes, mean. Above 0 the view turns between frames only, as a client's does. */
         double tickMs;
         /** Right clicks per second while not eating (each a use of its own rotation). */
         double usesPerSecond;
@@ -382,6 +382,7 @@ final class ModernTimerSimulation {
             for (int i = 0; i < n; i++) {
                 uses += c.usesPerSecond * 0.05D;
                 now += c.tickMs > 0 ? c.tickMs * 2 * rnd.nextDouble() : 0;
+                readsMouse = i == 0 || c.tickMs == 0;
                 tick(now, uses >= 1.0D && rnd.nextInt(3) == 0);
                 if (uses >= 1.0D && usedThisTick) {
                     uses -= 1.0D;
@@ -409,10 +410,12 @@ final class ModernTimerSimulation {
     }
 
     private boolean usedThisTick;
+    /** Once a frame; only where a frame's ticks take their time do they all look the same way. */
+    private boolean readsMouse;
 
     private void tick(double t, boolean use) {
         usedThisTick = false;
-        if (mode == Mode.TURN || mode != Mode.IDLE && rnd.nextInt(3) == 0) {
+        if (readsMouse && (mode == Mode.TURN || mode != Mode.IDLE && rnd.nextInt(3) == 0)) {
             yaw += (float) (rnd.nextGaussian() * 6.0D);
         }
         if (use) {
