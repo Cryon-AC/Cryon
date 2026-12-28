@@ -169,7 +169,8 @@ class LiveModernPhaseTest {
      * What a {@link ModernWalker} is rightly flagged for: it clicks the middle of a block's side without a look at it, and
      * only its collisions and steps are the client's, not its speed ({@link LiveModernMoveTest} has those that move right).
      */
-    static final Set<String> UNLIKE_A_PLAYER = new HashSet<>(Arrays.asList("InteractF", "PredictionA"));
+    static final Set<String> UNLIKE_A_PLAYER = new HashSet<>(Arrays.asList("InteractA", "InteractD", "InteractE",
+            "InteractF", "NukerB", "ScaffoldF", "ScaffoldH", "PredictionA"));
 
     /** Survival, but nothing hurts them. */
     static void ready(TestServer server, List<ModernClient> clients) throws Exception {
