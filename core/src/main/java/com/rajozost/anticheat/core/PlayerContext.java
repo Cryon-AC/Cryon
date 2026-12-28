@@ -1281,6 +1281,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         if (selfEntityId == -1 || entityId != selfEntityId) {
             fireballs().onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
             boats().onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
+            mobs().onMotion(entityId, velX, velY, velZ, latency.sentSequence());
             return;
         }
         serverMotionSeq = latency.sentSequence();

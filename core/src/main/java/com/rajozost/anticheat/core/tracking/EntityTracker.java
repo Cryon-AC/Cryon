@@ -97,6 +97,14 @@ public final class EntityTracker {
         track(TrackedPlayer.spawnedAt(entityId, -1, x, y, z, seqBefore));
     }
 
+    /** A mob's own motion ({@link TrackedPlayer#onMotion}). */
+    public void onMotion(int entityId, int x, int y, int z, long seqBefore) {
+        TrackedPlayer p = players.get(entityId);
+        if (p != null) {
+            p.onMotion(x, y, z, seqBefore);
+        }
+    }
+
     /** Forgets an entity at once (its id was taken by another spawn). */
     public void forget(int entityId) {
         players.remove(entityId);
