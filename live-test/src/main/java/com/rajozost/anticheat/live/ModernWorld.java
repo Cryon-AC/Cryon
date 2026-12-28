@@ -56,16 +56,18 @@ public final class ModernWorld {
         private final int[] table;
         private final double[][] boxes;
         private final double[][] outlines;
+        private final double[][] inner;
         private final Map<String, Integer> ids = new HashMap<>();
         private final BlockTable cryon;
 
-        /** Lines of id, the state in Cryon's table, the name, the collision boxes and the outline, in the ids' order. */
+        /** Lines of id, the state in Cryon's table, the name, the collision boxes, the outline and the inside, by id. */
         public States(Path file) throws IOException {
             String[] lines = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).split("\n");
             names = new String[lines.length];
             table = new int[lines.length];
             boxes = new double[lines.length][];
             outlines = new double[lines.length][];
+            inner = new double[lines.length][];
             for (int i = 0; i < lines.length; i++) {
                 String[] parts = lines[i].split("\t", -1);
                 table[i] = Integer.parseInt(parts[1]);
@@ -73,6 +75,7 @@ public final class ModernWorld {
                 ids.put(names[i], i);
                 boxes[i] = numbers(parts[3]);
                 outlines[i] = numbers(parts[4]);
+                inner[i] = numbers(parts[5]);
             }
             cryon = cryon(file.resolveSibling(file.getFileName() + ".table"));
         }
@@ -114,11 +117,6 @@ public final class ModernWorld {
         /** The server's collision boxes of it in the cell, six numbers each. */
         double[] boxes(int id) {
             return boxes[id];
-        }
-
-        /** What the crosshair stops at, as {@link #boxes}. */
-        double[] outline(int id) {
-            return outlines[id];
         }
 
         int id(String name) {
@@ -167,6 +165,7 @@ public final class ModernWorld {
         void restored(int x, int y, int z, double[] feet);
     }
 
+    /** Each chunk's sections: a state for each block, or one for all of them. */
     private final Map<Long, int[][]> columns = new HashMap<>();
     /** What the server last sent of the cells the client has changed itself: {x, y, z, state, sequence}. */
     private final Map<String, int[]> kept = new HashMap<>();
@@ -220,6 +219,16 @@ public final class ModernWorld {
         return states.boxes(state);
     }
 
+    /** What the crosshair stops at, as {@link #boxes}. */
+    double[] outline(int state) {
+        return states.outlines[state];
+    }
+
+    /** The part in there that has sides of its own ({@code getInteractionShape}). */
+    double[] inner(int state) {
+        return states.inner[state];
+    }
+
     String name(int state) {
         return states.name(state);
     }
@@ -244,7 +253,8 @@ public final class ModernWorld {
     int state(int x, int y, int z) {
         int[][] c = columns.get(column(x >> 4, z >> 4));
         int s = (y >> 4) - MIN_SECTION;
-        return c == null || s < 0 || s >= SECTIONS ? 0 : c[s][(y & 15) << 8 | (z & 15) << 4 | x & 15];
+        return c == null || s < 0 || s >= SECTIONS ? 0
+                : c[s].length == 1 ? c[s][0] : c[s][(y & 15) << 8 | (z & 15) << 4 | x & 15];
     }
 
     /** {@code startPredicting}: the number for the packet; what is {@link #set} until {@link #predicted} is a prediction. */
@@ -269,7 +279,13 @@ public final class ModernWorld {
         if (c == null || old == state) {
             return;
         }
-        c[(y >> 4) - MIN_SECTION][(y & 15) << 8 | (z & 15) << 4 | x & 15] = state;
+        int s = (y >> 4) - MIN_SECTION;
+        if (c[s].length == 1) {
+            int[] whole = new int[4096];
+            Arrays.fill(whole, c[s][0]);
+            c[s] = whole;
+        }
+        c[s][(y & 15) << 8 | (z & 15) << 4 | x & 15] = state;
         log(x, z, "shows " + x + " " + y + " " + z + " " + (states == null ? "" : states.name(state))
                 + (predicting ? " by its own " + sequence : ""));
         for (int i = 0; joins && i < SIDES.length; i++) {
@@ -319,7 +335,7 @@ public final class ModernWorld {
         for (int by = floor(Math.min(y, y + look.y * far)); by <= floor(Math.max(y, y + look.y * far)); by++) {
             for (int bx = floor(Math.min(x, x + look.x * far)); bx <= floor(Math.max(x, x + look.x * far)); bx++) {
                 for (int bz = floor(Math.min(z, z + look.z * far)); bz <= floor(Math.max(z, z + look.z * far)); bz++) {
-                    double[] b = states.outline(state(bx, by, bz));
+                    double[] b = outline(state(bx, by, bz));
                     if (cubes && !Arrays.equals(b, CUBE)) {
                         continue;
                     }
@@ -430,14 +446,13 @@ public final class ModernWorld {
         columns.put(column(chunkX, chunkZ), sections);
     }
 
-    /** {@code PalettedContainer.read}: the data's length is not sent, it follows from the bits. */
+    /** {@code PalettedContainer.read}: the data's length is not sent, it follows from the bits. One if all are alike. */
     private static int[] container(Buf in, int size, int paletteBits) {
         int bits = in.readUnsignedByte();
-        int[] out = new int[size];
         if (bits == 0) {
-            Arrays.fill(out, in.readVarInt());
-            return out;
+            return new int[] {in.readVarInt()};
         }
+        int[] out = new int[size];
         int[] palette = null;
         if (bits <= paletteBits) {
             palette = new int[in.readVarInt()];

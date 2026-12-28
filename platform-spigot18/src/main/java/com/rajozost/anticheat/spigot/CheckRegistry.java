@@ -16,6 +16,7 @@ import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
+import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
@@ -174,9 +175,9 @@ final class CheckRegistry {
             + " KillAuraA, E, F, G, I, J and M, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
             + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolC,"
-            + " InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC, and from 1.21 on, for"
-            + " clients of the server's own version, PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys"
-            + " (docs/checks/input-rules.md)";
+            + " InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC, and for clients of"
+            + " the server's own version InteractA, D and E, ScaffoldF and H, NukerB, and from 1.21 on PredictionA,"
+            + " GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -218,10 +219,15 @@ final class CheckRegistry {
         if (blocks) {
             PhaseChecks phase = new PhaseChecks(cfg, sink);
             session.register(phase);
-            if (entities && session.protocol() >= Protocols.V1_21 && session.protocol() == session.engine().protocol()) {
+            // What ViaVersion makes of the blocks and packets for a client of another release is not followed yet.
+            boolean same = session.protocol() == session.engine().protocol();
+            if (same && session.protocol() >= Protocols.V1_20_5) {
+                // Every click and dig picked again among the blocks the client had, with the release's own pick.
+                session.register(new BlockClickChecks(cfg, sink));
+            }
+            if (same && entities && session.protocol() >= Protocols.V1_21) {
                 // Every move by the release's own movement code, from what the server told the client: its blocks, motion,
-                // effects and attributes, and who may push it. A server before 1.21 tells no attribute of the boots, and
-                // what ViaVersion makes of the packets for a newer client is not followed yet.
+                // effects and attributes, and who may push it. A server before 1.21 tells no attribute of the boots.
                 PredictionChecks prediction = new PredictionChecks(cfg, sink);
                 prediction.setMoveOwner(phase); // which judges first, as on 1.8.8
                 session.register(prediction);

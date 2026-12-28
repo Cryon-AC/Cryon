@@ -92,6 +92,10 @@ public final class BlockClickChecks extends CheckFamily implements PlayerContext
 
     // ---- main thread -----------------------------------------------------------------------------------------------
 
+    public boolean hasQueued() {
+        return clicks.next() != null;
+    }
+
     /** Judges the clicks that arrived since the last call, among the blocks {@code world} says the client had. */
     public void drain(ClientWorld world) {
         for (BlockClick c = clicks.next(); c != null; c = clicks.next()) {

@@ -17,14 +17,16 @@ import java.util.Random;
 /**
  * What a {@link ModernClient} does that runs, jumps, sneaks, swims, climbs and raises a shield at random, moved as a
  * 1.21.11 client's player is ({@link PhysicsPlayer}) by its keys, the blocks it was sent and what the server's packets do
- * to it: teleports, motion, explosions, effects, attributes, its own flags and pose. It also builds and digs as
- * {@link ModernBuilder}. Client thread.
+ * to it: teleports, motion, explosions, effects, attributes, its own flags and pose. It also builds and digs what it
+ * looks at. Client thread.
  */
-public final class ModernRunner extends ModernBuilder implements ModernWorld.Body {
+public final class ModernRunner extends ModernLooker implements ModernWorld.Body {
 
-    /** What it does to its own move, now and then ({@link #cheated}). */
+    /** What it does to its own move or with its hand, now and then ({@link #cheated}). */
     public enum Cheat {
         NONE,
+        DIG_THROUGH,
+        CLICK_AIR,
         /** 8 % faster on the ground. */
         SPEED,
         /** Hangs in the air for half a second on the way down. */
@@ -47,9 +49,7 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
     private static final int S_UPDATE_ATTRIBUTES = 0x81;
     private static final int S_UPDATE_MOB_EFFECT = 0x82;
     private static final int C_PLAYER_ACTION = 0x28;
-    private static final int C_USE_ITEM = 0x40;
     private static final int RELEASE_USE_ITEM = 5;
-    private static final int OFF_HAND = 1;
     private static final int JUMP_BOOST = 7;
     private static final int MOVEMENT_EFFICIENCY = 21;
     private static final int MOVEMENT_SPEED = 22;
@@ -65,7 +65,7 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
     private static final int LIVING_FLAGS = 8;
     /** {@code Minecraft.rightClickDelay}. */
     private static final int USE_DELAY = 4;
-    /** {@code BLOCK_INTERACTION_RANGE}, to the middle of the block. */
+    /** To the middle of a block that it turns to. */
     private static final double REACH = 4.0D;
     private static final int HOVER_TICKS = 10;
     private static final int KEPT = 400;
@@ -78,8 +78,8 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
     private double teleportY;
     private double teleportZ;
     private int keys;
-    private float yaw;
-    private float pitch;
+    /** Of the tick before. */
+    private int sentKeys;
     private int stands;
     private boolean useKey;
     private int useDelay;
@@ -95,7 +95,7 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
     private final ArrayDeque<String> ticks = new ArrayDeque<>();
 
     public ModernRunner(float speed, long seed, Cheat cheat) {
-        super(false, speed, seed);
+        super(speed, seed, cheat == Cheat.DIG_THROUGH ? Hand.THROUGH : cheat == Cheat.CLICK_AIR ? Hand.AIR : Hand.HONEST);
         random = new Random(seed + 2000L);
         this.cheat = cheat;
         world.body(this);
@@ -111,12 +111,17 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
     }
 
     public int cheated() {
-        return cheated;
+        return cheated + misclicks();
     }
 
     /** Motions and explosions the server sent it. */
     public int knocked() {
         return knocked;
+    }
+
+    /** Clicks on a block when it raised the shield. */
+    public int clickedOn() {
+        return uses();
     }
 
     /** How often it raised the shield. */
@@ -282,6 +287,7 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
 
     @Override
     public void tick(int tick, Connection out) throws IOException {
+        sentKeys = keys;
         hands();
         super.tick(tick, out);
         if (useDelay > 0) {
@@ -293,10 +299,7 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
                         .writeVarInt(0));
                 player.stopUse();
             }
-        } else if (useKey && useDelay == 0) {
-            int number = world.predict();
-            world.predicted();
-            out.send(C_USE_ITEM, new Buf().writeVarInt(OFF_HAND).writeVarInt(number).writeFloat(yaw).writeFloat(pitch));
+        } else if (useKey && useDelay == 0 && raisesShield(out)) {
             player.startUse();
             useDelay = USE_DELAY;
             used++;
@@ -312,6 +315,7 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
         }
         if (stands > 0) {
             stands--;
+            turns();
             return;
         }
         if (random.nextInt(8) == 0) {
@@ -332,7 +336,7 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
         if (random.nextInt(useKey ? 20 : 150) == 0) {
             useKey = !useKey;
         }
-        if (random.nextInt(3) > 0) {
+        if (!turns() && random.nextInt(3) > 0) {
             yaw += (float) (random.nextGaussian() * 9.0D);
             pitch = Math.max(-60.0F, Math.min(60.0F, pitch + (float) random.nextGaussian() * 4.0F));
         }
@@ -404,21 +408,27 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
         return player.sprinting();
     }
 
-    @Override
-    public float yaw(int tick, float now) {
-        return yaw;
-    }
-
-    @Override
-    public float pitch(int tick, float now) {
-        return pitch;
-    }
-
     // ---- Where it builds -------------------------------------------------------------------------------------------
 
     @Override
     boolean busy() {
         return player.using() || useKey;
+    }
+
+    @Override
+    double[] at() {
+        return feet();
+    }
+
+    /** By the pose of the last tick. */
+    @Override
+    public double eye() {
+        return player.height() > 1.7D ? 1.62F : player.height() > 1.0D ? 1.27F : 0.4F;
+    }
+
+    @Override
+    public boolean sneaks() {
+        return (sentKeys & PhysicsPlayer.SHIFT) != 0;
     }
 
     @Override

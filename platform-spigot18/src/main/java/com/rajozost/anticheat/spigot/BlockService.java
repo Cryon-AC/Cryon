@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -227,6 +228,10 @@ final class BlockService implements Listener {
         }
         if (prediction != null && prediction.hasQueued()) {
             prediction.drain(lane.client, now);
+        }
+        BlockClickChecks clicks = session.drained.clicks;
+        if (clicks != null && clicks.hasQueued()) {
+            clicks.drain(lane.client);
         }
         WallChecks walls = session.drained.walls;
         if (walls != null && walls.hasQueued()) {

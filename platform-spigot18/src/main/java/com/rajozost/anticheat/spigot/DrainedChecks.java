@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
@@ -22,6 +23,7 @@ final class DrainedChecks {
     volatile ScaffoldChecks scaffold;
     volatile NukerChecks nuker;
     volatile LagChecks lag;
+    volatile BlockClickChecks clicks;
 
     /** {@code check} was registered. */
     void keep(Object check) {
@@ -42,6 +44,8 @@ final class DrainedChecks {
             nuker = (NukerChecks) check;
         } else if (type == LagChecks.class) {
             lag = (LagChecks) check;
+        } else if (type == BlockClickChecks.class) {
+            clicks = (BlockClickChecks) check;
         }
     }
 }
