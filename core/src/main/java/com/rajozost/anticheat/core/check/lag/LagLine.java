@@ -51,6 +51,10 @@ final class LagLine {
     /** Arrival of the last own attack or knockback, or {@link Stamps#NEVER}. */
     long lastCombat = Stamps.NEVER;
 
+    /** Moves of other entities the server sent, and with its own transactions what it had sent at the last tick. */
+    private long moves;
+    private long sent;
+
     /** How far above the floor this player's answers usually come (frames, jitter), without the held ones. */
     double usualExcess;
     /** The same over the last {@link #MEAN_ANSWERS} answers. */
@@ -85,6 +89,17 @@ final class LagLine {
         if (lastFlying >= 0) {
             lastCombat = Math.max(lastCombat, lastFlying);
         }
+    }
+
+    void onEntityMove() {
+        moves++;
+    }
+
+    /** At a client tick: how many packets the server sent since the last one, as far as moves and transactions tell. */
+    long sentSinceTick(PlayerContext player) {
+        long before = sent;
+        sent = moves + player.latency().sentSequence();
+        return sent - before;
     }
 
     void onAnswer(long nanos, long rttNanos) {

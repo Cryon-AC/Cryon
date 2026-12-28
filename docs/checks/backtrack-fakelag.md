@@ -377,6 +377,14 @@ holds seen. Until 2026-12-23 it was a fixed limit, 1250 ms and 3 times the calm 
 calm holds is often a third of the truth, so lines with jitter and loss failed (a 1.21.4 bot of the live test with 80 ms
 ping, unsteady, 2 % loss: 1526 ms in 8 holds, #469).
 
+**Packets, not seconds (2026-12-28, #751).** A line loses packets, so it holds the more often the more the server sends,
+and in a fight that is more: other players' moves and our own transactions. An honest bot with 35 ms of jitter and 2 %
+loss was confirmed in the live test (`rough`, 70 bots on such lines): 0.33 holds a second in fights and 0.19 out of
+them, but 0.64 and 0.61 for every 100 packets sent. So a calm second now counts for as much of a fight as the packets
+sent in it (moves of other entities and transactions; at most 4 times fewer). On 530 recordings of honest bots on bad
+lines 3 failed before, one of them confirmed, now none. All 192 real traces give the same failures as before, and so do
+the simulated Backtracks. `HoldChanceTest.aLineThatLosesPacketsHoldsMoreInAFight` (88 of 500 fights before).
+
 | Simulated, 5 minutes | Fixed limit | Chance |
 |---|---|---|
 | Legit fights on 8 lines with jitter and 2-6 % loss: sessions with a failure | 242 of 1,680 | 4 |

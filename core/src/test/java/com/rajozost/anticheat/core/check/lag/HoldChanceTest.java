@@ -17,7 +17,7 @@ class HoldChanceTest {
     /** {@code seconds} out of combat on a line that holds {@code perSecond} times a second for 150 ms and a tail. */
     private static void calm(HoldChance line, Random random, int seconds, double perSecond) {
         for (int i = 0; i < seconds; i++) {
-            line.calmTime(1.0D);
+            line.addTime(1.0D, 20.0D, true);
             if (random.nextDouble() < perSecond) {
                 line.calmHold(length(random));
             }
@@ -59,6 +59,37 @@ class HoldChanceTest {
         assertTrue(failed <= 5, failed + " of 500 fights failed");
     }
 
+    /**
+     * A line that loses every 250th packet, on a server that sends twice as many in fights (moves, swings and own
+     * transactions; 50 and 94 a second in the live test). A second of calm is not a second of fight there.
+     */
+    @Test
+    void aLineThatLosesPacketsHoldsMoreInAFight() {
+        int failed = 0;
+        int heavy = 0;
+        for (int seed = 0; seed < 500; seed++) {
+            Random random = new Random(seed);
+            HoldChance line = new HoldChance();
+            for (int second = 0; second < 60; second++) {
+                line.addTime(1.0D, 50.0D, true);
+                if (random.nextDouble() < 0.2D) {
+                    line.calmHold(length(random));
+                }
+            }
+            boolean fails = false;
+            for (int second = 60; second < 120; second++) {
+                line.addTime(1.0D, 100.0D, false);
+                if (random.nextDouble() < 0.4D) {
+                    fails |= line.fightHold(second * 1000L * MS, length(random), 0.0D);
+                    heavy += line.heldMs() >= 1250.0D ? 1 : 0;
+                }
+            }
+            failed += fails ? 1 : 0;
+        }
+        assertTrue(heavy > 500, heavy + " holds ended 10 s with 1250 ms or more held");
+        assertTrue(failed <= 5, failed + " of 500 fights failed");
+    }
+
     @Test
     void holdsOnceASecondInAFightFailWithinTenSeconds() {
         for (double perSecond : new double[]{0.0D, 0.05D}) {
@@ -79,7 +110,7 @@ class HoldChanceTest {
         for (int hold = 1; hold <= 10; hold++) {
             assertFalse(line.fightHold(hold * 1000L * MS, 500 * MS, 0.0D));
         }
-        line.calmTime(1.0D);
+        line.addTime(1.0D, 20.0D, true);
         assertTrue(line.fightHold(11_000L * MS, 500 * MS, 0.0D));
     }
 }
