@@ -209,7 +209,8 @@ false flag and lose no detection; a red team searches each cheat's settings for 
 | TickBaseB | #304 | Merged | Requires more testing | TickBaseA's pause with a shorter proof (the server wrote the last answered transaction under 100 ms after the pause's first answer arrived): 2 ticks, or longer pauses at a high ping (from 2026-12-22 every pause of 2+ ticks at 10-250 ms, before nothing under 4 ticks at 150 ms). On a steady line two prompt answers prove it without any allowance (`lead + floor` 75 ms+, transactions written at least every 55 ms). 0 legit failures on corpus, archive and simulator. Alerts, ban-vl 0. Decay 0.0005 per tick (0.002 before). |
 
 **1.7 clients (ViaRewind, protocol 4/5):** from 2026-12-13 every check, with the 1.7.10 movement and packet rules
-(`docs/CLIENT-1.7.md`). 11 synthetic 1.7 patterns in the simulator (0 false flags in scope). Requires more testing.
+(`docs/CLIENT-1.7.md`). 11 synthetic 1.7 patterns in the simulator and 1.7.10 bots in the live test (0 false flags).
+Requires more testing.
 
 **1.9+ clients (ViaVersion):** get every check as version branches (KillAuraH and CriticalsC from 2026-12-26), and require more testing with real players. From
 2026-12-26 a flag stops them as it stops a 1.8.9 client: setbacks, cancelled hits, dropped timer ticks, hits through walls

@@ -2,7 +2,7 @@
 
 A real PaperSpigot 1.8.8 server (build 445, Java 8) with the plugin (PacketEvents 2.14.0 shaded in), played by scripted 1.8.9
 bots over protocol 47. Module `live-test/`. The 1.8.9 scenarios and the 1.8.8 and 1.7.10
-oracles run on every push and PR (`build.yml`, the three `Live-test` jobs); `via`, `vialag`, `viapvp` and `modern`
+oracles run on every push and PR (`build.yml`, the three `Live-test` jobs); `via`, `vialag`, `viapvp`, `versions` and `modern`
 run once a day on `main` (`daily.yml`), and by hand on a branch that touches 1.9+ clients or modern
 servers.
 
@@ -21,6 +21,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...   
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...      # the same on every newer release
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=versions -Dlive.java17=...    # 1.7.10-1.21.4: mobs, digging, chests, teleports
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arena -Dlive.humans.seconds=40 -Dlive.java=...  # blocks set by commands
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modern -Dlive.modernJava=...  # Paper 1.21.11 (Java 21)
@@ -45,8 +46,9 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.lasthit.client` | 47 | lasthit scenario: the players' protocol; 340, 754, 763, 769 join through ViaVersion on `live.java17` |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
-| `live.humans.seconds` | 120 | play time of the `humans`, `via`, `pvp` and `viapvp` scenarios (CI: 100 for the last two) |
-| `live.java17` | the test JVM | Java 17+ for the `via` and `viapvp` scenarios' server (ViaVersion 5) |
+| `live.humans.seconds` | 120 | play time of the `humans`, `via`, `pvp`, `viapvp` and `versions` scenarios (CI: 100 for the last three) |
+| `live.humans.seed` | 0 | the same scenarios with other hands and choices |
+| `live.java17` | the test JVM | Java 17+ for the `via`, `viapvp` and `versions` scenarios' server (ViaVersion 5) |
 
 Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problems, violations.log), `live-perf-report.md`,
 `live-lag-report.md` (table, problems, known gaps, the legit bots' own violation lines with how many confirmed, where
@@ -297,6 +299,29 @@ One walker per release (`VDie...`) is killed every 15 s and clicks Respawn after
 packets per death): a new player entity with its first packets, and on 1.21.2+ the teleport ViaVersion adds after each
 respawn (position 0 0 0 relative, yaw -180), whose confirmation it drops while the position answer goes on to the server.
 First run (120 s, 7 deaths each): 0 flags.
+
+### 1.7.10 to 1.21.4 in everything but plain fights (`-Dlive.scenario=versions`)
+
+58 bots on 1.7.10, 1.12.2, 1.16.5, 1.20.1 and 1.21.4, on a server with ViaVersion, ViaBackwards and ViaRewind
+(`VersionRoster`). All are legit but two 1.7.10 controls, `Speed7` (PredictionA must confirm) and `Reach7` (ReachA/B or
+HitboxA/B). The test fails on a confirmed flag, on a refused hit of a legit bot, and on a bot that did too little.
+
+- **Mobs**: a pen per release with slimes of three sizes, young and grown zombies and cows, and young chickens, which
+  the bot fights at close range (`MobHunter`). `RemoteMob` has each release's own boxes; on 1.7.10 mobs also move by
+  their own motion (`MobMotion`).
+- **Digging** with the hand along a wall of dirt and gravel (`Miner`), emptying a **chest**, and **terrain**: slabs,
+  stairs, carpet, ice, soul sand and slime.
+- **Teleports** every second or two: absolute, relative, with yaw beyond a turn, on the spot and into a fall, alone and in the
+  middle of a fight.
+- **Fights** between releases, and bridging, parkour, swimming, deaths and 150 ms on 1.7.10.
+
+**The 1.7.10 client** (`LegacyBot`, protocol 5) follows `docs/CLIENT-1.7.md`: it picks before it handles the server's
+packets, sends a changed slot before them, answers a teleport with the rotation and ground flag as sent, and moves by
+`PlayerPhysics`' 1.7 branch, which the 1.7.10 oracle holds to Mojang's code. `LegacyPackets` turns its packets into the
+1.8 ones the bots read.
+
+Report `live-versions-report.md`, traces in `versions/corpus/`. Found by it and fixed: PhaseC on a carpet (1.7.10),
+BadPacketsK on a slot change (1.7.10), PredictionA after crouching on the spot (1.14+).
 
 ### Blocks set by commands (`-Dlive.scenario=arena`)
 
