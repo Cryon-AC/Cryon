@@ -98,7 +98,7 @@ final class OrderCheck {
 
     private static String reasons(int wrong) {
         return (((wrong & NO_SWING) != 0 ? ", without arm swing" : "")
-                + ((wrong & AFTER_ACTION) != 0 ? ", after sprint/sneak/key change in same tick" : "")
+                + ((wrong & AFTER_ACTION) != 0 ? ", after sprint/sneak change in same tick" : "")
                 + ((wrong & (POST | SURELY_POST)) != 0 ? ", sent after its tick's movement packet" : "")).substring(1);
     }
 

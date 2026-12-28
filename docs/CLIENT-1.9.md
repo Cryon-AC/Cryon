@@ -12,8 +12,8 @@ Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the op
 - Which checks judge a 1.9+ client: `CheckSet.via`. What a flag does: `Punisher.stops`, `Punisher.mayBan`.
 - Version: PacketEvents, or the proxy (`ClientVersions`, `vv:proxy_details`; violations wait until it is known:
   `LateViaCombat`, `LateVersion`). Protocol numbers and facts: `Protocols`.
-- Ticks without a flying packet: `SkippedTicks`, `IdleSkips`. Held keys on 1.21.2+: `ViaInputTap`, in front of
-  ViaVersion's decoder → `Session.clientInput`.
+- Ticks without a flying packet: `SkippedTicks`, `IdleSkips`. Held keys and tick ends on 1.21.2+: `ViaInputTap`, in front
+  of ViaVersion's decoder → `ClientTicks`, `KeyInput`, `TickEnds`.
 - Sword blocking: `SwordBlocking`; attack charge: `AttackCharge`; block picking: `BlockPick`; block shapes for rays:
   `RayShapes`; blocks PredictionA and PhaseC/D judge on: `ModernBlocks`.
 
