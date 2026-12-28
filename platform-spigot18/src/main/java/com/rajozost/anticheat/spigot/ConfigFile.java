@@ -9,9 +9,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.regex.Pattern;
 
 /** config.yml on disk (main thread): read, checked and saved without ever losing what the owner wrote. */
 final class ConfigFile {
+
+    /** {@code watch-only} in a file that does not parse, unless it is off. */
+    private static final Pattern WATCHES = Pattern.compile("(?m)^watch-only\\s*:(?!\\s*(false|off|no)\\b)");
 
     private final JavaPlugin plugin;
     /** True while config.yml does not parse: nothing is saved, so the owner's file is never overwritten. */
@@ -52,6 +56,11 @@ final class ConfigFile {
             if (loaded) {
                 return false;
             }
+            if (asksToWatch(target)) {
+                // An owner who only wanted to try Cryon must not get its defaults because of a typo.
+                values().set("watch-only", true);
+                plugin.getLogger().warning("The broken config.yml asks for watch-only: Cryon stops nobody.");
+            }
         } else {
             broken = false;
             plugin.reloadConfig();
@@ -76,6 +85,19 @@ final class ConfigFile {
         values().set(path, value);
         save();
         plugin.getLogger().info(actor + " " + change);
+    }
+
+    /** Whether a file that does not parse has {@code watch-only} on. */
+    private static boolean asksToWatch(File file) {
+        try {
+            return watches(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    static boolean watches(String text) {
+        return WATCHES.matcher(text).find();
     }
 
     /** The YAML error in config.yml, or null if it parses. */

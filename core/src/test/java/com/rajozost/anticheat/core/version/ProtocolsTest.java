@@ -64,6 +64,8 @@ class ProtocolsTest {
         assertEquals(1, Protocols.lookFormula(393));
         assertEquals(1, Protocols.lookFormula(773));
         assertEquals(2, Protocols.lookFormula(774));
+        assertEquals(2, Protocols.lookFormula(777));
+        assertEquals(3, Protocols.lookFormula(778));
         assertEquals(0.03D, Protocols.movementThreshold(47));
         assertEquals(0.03D, Protocols.movementThreshold(757));
         assertEquals(2.0E-4D, Protocols.movementThreshold(758));

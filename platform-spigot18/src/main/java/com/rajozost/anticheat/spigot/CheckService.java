@@ -40,6 +40,8 @@ public final class CheckService implements ViolationSink {
     private final ServerSettings settings;
     private final CheckRegistry registry;
     private final HitMitigation hits;
+    private final WatchOnly watch;
+    private final WatchFile watchFile;
     private final Punisher punisher;
     private final Alerts alerts;
     /** Flags to the owner's Discord webhook. */
@@ -72,7 +74,9 @@ public final class CheckService implements ViolationSink {
         this.file = new ConfigFile(plugin);
         this.rules = new RuleSettings(plugin, file, this::clearBanCounts);
         this.settings = new ServerSettings(plugin, file, this::replaySettingsChanged);
+        this.watch = new WatchOnly(settings::watchOnly);
         this.log = new ViolationLog(plugin);
+        this.watchFile = new WatchFile(plugin, log, watch.report());
         FlagTexts texts = FlagTexts.load();
         this.discord = new DiscordFlags(plugin, texts, plugin.getLogger()::warning);
         this.alerts = new Alerts(plugin, rules, settings, texts, discord);
@@ -80,7 +84,7 @@ public final class CheckService implements ViolationSink {
         this.alts = new AltService(plugin, this);
         this.bans = new BanService(plugin, this);
         this.punisher = new Punisher(rules, settings, bans);
-        this.hits = new HitMitigation(plugin, rules, settings, punisher);
+        this.hits = new HitMitigation(plugin, rules, settings, punisher, watch);
         this.registry = new CheckRegistry(plugin, this);
         this.pseudonymKey = PseudonymKey.load(plugin);
     }
@@ -101,6 +105,11 @@ public final class CheckService implements ViolationSink {
 
     HitMitigation hits() {
         return hits;
+    }
+
+    /** Whether Cryon only watches, and what it would have done; everything that acts on a player asks it first. */
+    public WatchOnly watch() {
+        return watch;
     }
 
     Punisher punisher() {
@@ -130,8 +139,10 @@ public final class CheckService implements ViolationSink {
             return false;
         }
         FileConfiguration values = file.values();
+        boolean watched = watch.on();
         rules.read(values);
         settings.read(values);
+        watchChanged(watched);
         replaySettingsChanged();
         setReports(reports);
         discord.configure(values.getString("alerts.discord-webhook", ""),
@@ -149,6 +160,25 @@ public final class CheckService implements ViolationSink {
                 values.getInt("alts.banned-retention-days", AltService.DEFAULT_BANNED_RETENTION_DAYS));
         warnUnknownChecks(values);
         return file.applied();
+    }
+
+    /** Turns {@code watch-only} on or off, saves it and tells staff. */
+    public void setWatchOnly(boolean value, String actor) {
+        boolean watched = watch.on();
+        settings.setWatchOnly(value, actor);
+        watchChanged(watched);
+        WatchCommand.announce(this, actor);
+    }
+
+    /**
+     * After the settings were read or changed. Turned on on a running server a new trial begins; one that was on when
+     * the server stopped goes on. Turned off, no count from the trial leads to a ban.
+     */
+    private void watchChanged(boolean before) {
+        watchFile.changed(watch.on());
+        if (before != watch.on()) {
+            clearBanCounts();
+        }
     }
 
     /** Warns about check IDs and per-check keys under {@code checks:} that do nothing (a typo such as reacha:). */
@@ -360,6 +390,7 @@ public final class CheckService implements ViolationSink {
     /** Loads the saved ban-wave queue and starts the wave clock. */
     void startServices() {
         bans.start();
+        watchFile.start();
     }
 
     /** See {@link BanService#queueBan}. */
@@ -406,9 +437,11 @@ public final class CheckService implements ViolationSink {
         alts.close();
         discord.close();
         bans.stopClock();
+        watchFile.stop();
         boolean stopped = log.stop();
         // The ban queue is written once more here (also when a save was pending or not queued).
         bans.write();
+        watchFile.write();
         if (stopped) {
             log.close();
         } else {

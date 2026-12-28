@@ -46,7 +46,10 @@ public final class ActionOrder {
         this.window = window;
     }
 
-    /** An action packet ({@code ORDER_*}). */
+    /**
+     * An action packet ({@code ORDER_*}). 1.7.10's {@code updateController} sends a changed slot before it handles the
+     * server's packets, so an answer after that {@code C09} says nothing.
+     */
     void action(int kind) {
         actionsThisTick++;
         if (afterMovement < 0 && player.ends().moved()) {
@@ -56,7 +59,7 @@ public final class ActionOrder {
                 && player.keys().sentInTick() && !player.ends().moved()) {
             afterKeys = kind;
         }
-        if (orderKind < 0) {
+        if (orderKind < 0 && (kind != ORDER_HELD_ITEM || !player.legacyClient())) {
             orderKind = kind;
             orderAcked = latency.ackedSequence();
             orderAnswers = player.packetAnswers();

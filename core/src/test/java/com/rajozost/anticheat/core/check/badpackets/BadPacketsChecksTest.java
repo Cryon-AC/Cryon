@@ -1008,6 +1008,38 @@ class BadPacketsChecksTest {
         assertTrue(checks.violations(CheckType.BADPACKETS_K) > 0);
     }
 
+    /** 1.7.10 sends a slot scrolled to in the last tick before it answers this tick's packets, 1.8.9 after. */
+    @Test
+    void aSlotChangeBeforeTheAnswerPassesOn17() {
+        player.clientVersion(0L, 5);
+        slotChanges();
+        assertEquals(0, postFailures());
+        send(-21, -30);
+        for (int i = 21; i <= 30; i++) {
+            player.clientHeldItemChange(i * 50 * MS + 5 * MS, i % 9);
+            player.clientSwing(i * 50 * MS + 6 * MS);
+            answer(-i);
+            tickAt(i * 50 + 40);
+        }
+        assertEquals(10, postFailures(), "what follows the slot is judged");
+    }
+
+    @Test
+    void aSlotChangeBeforeTheAnswerFailsOn18() {
+        slotChanges();
+        assertEquals(20, postFailures());
+    }
+
+    private void slotChanges() {
+        send(-1, -20);
+        for (int i = 1; i <= 20; i++) {
+            player.clientHeldItemChange(i * 50 * MS + 5 * MS, i % 9);
+            answer(-i);
+            player.clientSwing(i * 50 * MS + 32 * MS);
+            tickAt(i * 50 + 40);
+        }
+    }
+
     /** The client's own answers, written on its network thread, land inside a tick only now and then. */
     @Test
     void oneAnswerInsideATickEveryFiveSecondsConfirmsK() {

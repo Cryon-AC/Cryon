@@ -223,6 +223,9 @@ flying packet; the next frame's answer then lands between the action and the nex
   abilities are not judged (sent from places that are not tick-bound, or no event in our model).
 - Exact, margin 0, each failure adds 2 (threshold 2.5). Alerts only, ban-vl 0.
 
+1.7.10 sends a changed slot at the start of its tick before it handles the server's packets (`updateController`), so on
+1.7 a `C09` does not count as the first action (2026-12-28; before, two scrolled slots within 150 s confirmed).
+
 Same idea as GrimAC's `Post` check (see `CREDITS.md`), restricted to the 1.8.9 client.
 
 Measured: 0 failures on all corpus traces and all 146 project traces (every cheat trace too: Vape, Drip and Slinky send

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BoxList;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.live.net.Buf;
 
 import java.util.HashMap;
@@ -20,6 +21,12 @@ public final class ClientWorld implements BlockStates {
     @Override
     public int protocol() {
         return protocol;
+    }
+
+    /** A 1.7 client's own boxes; the blocks are already the ones ViaRewind sent it. */
+    @Override
+    public boolean legacy() {
+        return Protocols.legacy(protocol);
     }
 
     final ClientBoats boats = new ClientBoats();
@@ -106,6 +113,12 @@ public final class ClientWorld implements BlockStates {
         lastKey = Long.MIN_VALUE;
     }
 
+    /** The server unloaded a column. */
+    void removeColumn(int cx, int cz) {
+        chunks.remove(key(cx, cz));
+        lastKey = Long.MIN_VALUE;
+    }
+
     public void clear() {
         chunks.clear();
         boats.clear();
@@ -121,8 +134,7 @@ public final class ClientWorld implements BlockStates {
         int mask = in.readUnsignedShort();
         int size = in.readVarInt();
         if (groundUp && mask == 0) {
-            chunks.remove(key(cx, cz));
-            lastKey = Long.MIN_VALUE;
+            removeColumn(cx, cz);
             return;
         }
         int sections = Integer.bitCount(mask);

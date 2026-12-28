@@ -25,7 +25,10 @@ final class VersionGate implements Listener {
     private final Plugin plugin;
     private final SessionRegistry sessions;
 
-    VersionGate(Plugin plugin, SessionRegistry sessions) {
+    private final WatchOnly watch;
+
+    VersionGate(Plugin plugin, SessionRegistry sessions, WatchOnly watch) {
+        this.watch = watch;
         this.plugin = plugin;
         this.sessions = sessions;
     }
@@ -108,8 +111,13 @@ final class VersionGate implements Listener {
     private void kick(Player player, Session session, String where) {
         String version = version(session);
         String message = message(plugin.getConfig().getString("client-version.kick-message", DEFAULT_MESSAGE), version);
-        plugin.getLogger().info(player.getName() + " kicked: joined as " + version + where + " ("
+        boolean allowed = watch.allows(WatchOnly.Act.KICK, session);
+        plugin.getLogger().info(player.getName() + (allowed ? "" : " would have been")
+                + " kicked: joined as " + version + where + " ("
                 + (session.protocol() < 0 ? "client-version.kick-unknown" : "client-version.kick") + ")");
+        if (!allowed) {
+            return;
+        }
         // A tick later: kicking inside the join event leaves other plugins' join handlers with an offline player.
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (player.isOnline()) {

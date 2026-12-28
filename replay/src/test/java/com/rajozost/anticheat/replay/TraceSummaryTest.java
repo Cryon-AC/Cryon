@@ -5,16 +5,14 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
-import java.io.BufferedInputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,14 +39,10 @@ class TraceSummaryTest {
         int maxWindows = Integer.getInteger("summary.windows", 6);
         String out = System.getProperty("summary.out");
         File in = new File(path);
-        File[] files = in.isDirectory() ? in.listFiles((d, n) -> n.endsWith(".actrace")) : new File[]{in};
-        if (files == null || files.length == 0) {
-            throw new IOException("no .actrace at " + path);
-        }
-        Arrays.sort(files);
+        List<File> files = TraceFile.list(in);
         for (File f : files) {
             File target = out == null ? new File(f.getPath() + ".summary.txt")
-                    : files.length > 1 || new File(out).isDirectory() ? new File(out, f.getName() + ".summary.txt")
+                    : files.size() > 1 || new File(out).isDirectory() ? new File(out, f.getName() + ".summary.txt")
                     : new File(out);
             if (target.getParentFile() != null) {
                 target.getParentFile().mkdirs();
@@ -78,21 +72,25 @@ class TraceSummaryTest {
 
     static void summarize(File file, String[] filter, int window, int maxWindows, PrintWriter w) throws IOException {
         Timeline line = new Timeline();
-        String[] header = new String[2];
-        try (InputStream in = new BufferedInputStream(new FileInputStream(file))) {
-            TraceReader reader = new TraceReader(in);
-            header[0] = reader.playerName();
-            header[1] = reader.comment();
+        TraceFile trace = TraceFile.read(file);
+        String comment;
+        try (InputStream in = TraceFile.open(file)) {
+            comment = new TraceReader(in).comment();
         }
         CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
         String[] corpusLine = new String[1];
         TraceWorld world = new TraceWorld();
         PredictionChecks prediction = new PredictionChecks(() -> cfg, line::flag);
-        CorpusTest.run("", file.getName(), () -> new FileInputStream(file), "pending", "", () -> cfg,
+        CorpusTest.run("", file.getName(), () -> TraceFile.open(file), "pending", "", () -> cfg,
                 new CorpusTest.Probe() {
                     @Override
                     public void onViolation(Violation v) {
                         line.flag(v);
+                    }
+
+                    @Override
+                    public int protocol() {
+                        return trace.protocol;
                     }
 
                     @Override
@@ -119,7 +117,8 @@ class TraceSummaryTest {
                 });
 
         double seconds = (line.lastNanos - line.firstNanos) / 1e9;
-        w.printf(Locale.ROOT, "# %s%nplayer %s, comment \"%s\"%n", file.getName(), header[0], header[1]);
+        w.printf(Locale.ROOT, "# %s%nplayer %s, client %s, comment \"%s\"%n", file.getName(), trace.player,
+                Protocols.name(trace.protocol), comment);
         w.printf(Locale.ROOT, "%.1f s, %d ticks (%.2f/s), %d attacks, %d swings, tx %d/%d, blocks %s, RTT median %.0f ms%n",
                 seconds, line.ticks.size(), seconds > 0 ? line.ticks.size() / seconds : 0, line.attacks, line.swings,
                 line.txOut, line.txIn, world.recorded() ? "yes" : "no",

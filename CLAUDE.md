@@ -71,6 +71,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   `RuleSettings` (`checks:` og ban-regler), `ServerSettings` (resten af config.yml), `ConfigFile` (læs/gem),
   `ConfigMigrations` (engangsskift, `RETIRED_DEFAULTS`),
   `HitMitigation` (droppede slag), `Punisher` (setback, slag, auto-ban; `stops`: om en klient også stoppes, `mayBan`), `Alerts` (teksten: `AlertText`), `ViolationLog`.
+- `watch-only`: Cryon kigger kun. Alt, der gør noget ved en spiller, spørger `P/WatchOnly.allows` lige før (tæller i `WatchReport`,
+  gemt af `WatchFile`, vist af `WatchCommand`); nyt indgreb: spørg der, og skriv det i `WatchOnlyGuardTest`.
 - `com.rajozost.anticheat.api`: det eneste, andre plugins må bruge; navne og betydning ændres aldrig. `P/ApiService` svarer,
   `P/ApiEvents` kalder events (main-tråd), `C/check/Exemptions` slår en spillers checks fra for en stund.
 - `P/WallService` kører drains; `Setbacks` sætter tilbage, `BlockChangeListener` (blok-events → `RecentChanges`,

@@ -170,6 +170,19 @@ And for a cow that grows up and is made young again on the way.
 they move or stand, packets 0-4 ticks late, 540 runs of 400 ticks. The client's box is always inside the core's, and
 exactly it once an update has followed the last change.
 
+## Elytra, rockets and riptide (`SpecialMotionOracleTest`)
+
+In `oracleTest`: `SpecialMotion` against Mojang's own methods of 1.20.6, 1.21.1, 1.21.4, 1.21.11 and 26.4.1, bit by bit, on
+20,000 random motions and looks each for a glide (`travel`, with the gravity attribute and Slow Falling), a rocket's boost
+(`FireworkRocketEntity.tick`) and a riptide throw (`TridentItem.releaseUsing`; from 1.21 its strength is read from the
+enchantment's data by hand). `RehostedCode` runs those methods alone: their instructions with Mojang's real `Vec3` and
+`Mth`, everything else answered by the test, so no server starts. Blocks are not part of it. `ModernJars` fetches the
+jars; those before 26.1 need `-Doracle.modernJava=<a Java 21>` and are skipped without it.
+
+Found by it (2026-12-28): from 26.4 `Mth.sin` takes the nearest table entry instead of the one below, mirrors negative
+angles, and the sine of a half turn is 0. Every look of a 26.4+ client was up to 1e-4 off
+(`LookVector.FORMULA_NEAREST_INDEX`).
+
 ## Pistons
 
 `PistonOracleTest` (same task, report `build/oracle/piston-oracle-report.md`): pistons fire at random next to a walking

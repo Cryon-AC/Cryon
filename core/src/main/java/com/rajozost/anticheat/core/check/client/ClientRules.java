@@ -69,6 +69,20 @@ public final class ClientRules {
         this.scoreThreshold = scoreThreshold;
     }
 
+    private ClientRules(ClientRules from, boolean forgeModList) {
+        this.brands = from.brands;
+        this.mods = from.mods;
+        this.channels = from.channels;
+        this.forgeModList = forgeModList;
+        this.brandChannels = from.brandChannels;
+        this.scoreThreshold = from.scoreThreshold;
+    }
+
+    /** The same rules, without asking Forge clients for their mod list. */
+    public ClientRules withoutModList() {
+        return new ClientRules(this, false);
+    }
+
     /**
      * ClientH: the channel part the client named by this brand always registers, or null when the brand names no
      * such client. {@code [0]} is the brand pattern, {@code [1]} the channel part.
