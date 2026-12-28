@@ -1,12 +1,10 @@
 package com.rajozost.anticheat.core.movement;
 
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.geometry.DoubleIndexMath;
 import com.rajozost.anticheat.geometry.FastMath;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.ModernFastMath;
 import com.rajozost.anticheat.geometry.Vec3;
-import com.rajozost.anticheat.geometry.VanillaMath;
 
 /**
  * Motion of the 1.9+ mechanics a 1.8.9 client does not have, each by the code of the release that runs it (read in the
@@ -16,7 +14,7 @@ import com.rajozost.anticheat.geometry.VanillaMath;
  *
  * <p>One instance per predictor: it holds the motion it works on and a scratch look vector, so no call allocates.
  * {@code trig} is a {@link LookVector} trig variant (0 vanilla table, 1 OptiFine fast math, 2 exact, 3 modern fast
- * math); the vanilla table is indexed in double from 1.21.11 ({@link DoubleIndexMath}).
+ * math); the vanilla table is read as the release reads it ({@link LookVector#tableSin}).
  */
 public final class SpecialMotion {
 
@@ -255,7 +253,7 @@ public final class SpecialMotion {
     static float sin(int protocol, int trig, float value) {
         switch (trig) {
             case 0:
-                return protocol >= Protocols.V1_21_11 ? DoubleIndexMath.sin(value) : VanillaMath.sin(value);
+                return LookVector.tableSin(Protocols.lookFormula(protocol), value);
             case 1:
                 return FastMath.sin(value);
             case 2:
@@ -268,7 +266,7 @@ public final class SpecialMotion {
     static float cos(int protocol, int trig, float value) {
         switch (trig) {
             case 0:
-                return protocol >= Protocols.V1_21_11 ? DoubleIndexMath.cos(value) : VanillaMath.cos(value);
+                return LookVector.tableCos(Protocols.lookFormula(protocol), value);
             case 1:
                 return FastMath.cos(value);
             case 2:

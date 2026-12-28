@@ -52,8 +52,10 @@ public final class LookVector {
     public static final int FORMULA_LEGACY = 0;
     /** {@code Entity.calculateViewVector} of 1.13-1.21.10: no half turn, pitch not negated, float table index. */
     public static final int FORMULA_MODERN = 1;
-    /** 1.21.11+: {@link #FORMULA_MODERN} with the vanilla table indexed in double ({@link DoubleIndexMath}). */
+    /** 1.21.11-26.3: {@link #FORMULA_MODERN} with the vanilla table indexed in double ({@link DoubleIndexMath}). */
     public static final int FORMULA_DOUBLE_INDEX = 2;
+    /** 26.4+: the same with the nearest entry of the table ({@link DoubleIndexMath#nearestSin}). */
+    public static final int FORMULA_NEAREST_INDEX = 3;
 
     /** {@link #variant(int, float, float, Vec3)} for the release's formula. */
     public static Vec3 variant(int formula, int trig, float yaw, float pitch, Vec3 out) {
@@ -74,10 +76,26 @@ public final class LookVector {
         return out.set((double) (sin * cos1), (double) (-sin1), (double) (cos * cos1));
     }
 
+    /** The vanilla sine table, read as the release of {@code formula} reads it. */
+    public static float tableSin(int formula, float value) {
+        if (formula < FORMULA_DOUBLE_INDEX) {
+            return VanillaMath.sin(value);
+        }
+        return formula == FORMULA_DOUBLE_INDEX ? DoubleIndexMath.sin(value) : DoubleIndexMath.nearestSin(value);
+    }
+
+    /** {@link #tableSin} for the cosine. */
+    public static float tableCos(int formula, float value) {
+        if (formula < FORMULA_DOUBLE_INDEX) {
+            return VanillaMath.cos(value);
+        }
+        return formula == FORMULA_DOUBLE_INDEX ? DoubleIndexMath.cos(value) : DoubleIndexMath.nearestCos(value);
+    }
+
     private static float sin(int formula, int trig, float value) {
         switch (trig) {
             case 0:
-                return formula == FORMULA_DOUBLE_INDEX ? DoubleIndexMath.sin(value) : VanillaMath.sin(value);
+                return tableSin(formula, value);
             case 1:
                 return FastMath.sin(value);
             case 2:
@@ -90,7 +108,7 @@ public final class LookVector {
     private static float cos(int formula, int trig, float value) {
         switch (trig) {
             case 0:
-                return formula == FORMULA_DOUBLE_INDEX ? DoubleIndexMath.cos(value) : VanillaMath.cos(value);
+                return tableCos(formula, value);
             case 1:
                 return FastMath.cos(value);
             case 2:
