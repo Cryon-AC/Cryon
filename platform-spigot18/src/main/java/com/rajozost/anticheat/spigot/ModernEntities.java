@@ -81,33 +81,6 @@ final class ModernEntities {
             case SPAWN_ENTITY:
                 spawn(event, session, sink, now);
                 break;
-            case ENTITY_RELATIVE_MOVE:
-            case ENTITY_RELATIVE_MOVE_AND_ROTATION: {
-                boolean rotates = type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION;
-                if (steps) {
-                    steppedMove(event, session, now, rotates);
-                } else {
-                    move(event, session, now, rotates);
-                }
-                break;
-            }
-            case ENTITY_ROTATION:
-                if (follows(event, session)) {
-                    WrapperPlayServerEntityRotation rotation = new WrapperPlayServerEntityRotation(event);
-                    sink.serverEntityRotation(now, rotation.getEntityId(), rotation.isOnGround());
-                    OutboundBridge.schedulePostTransaction(event, session);
-                }
-                break;
-            case ENTITY_POSITION_SYNC:
-                if (moves(event, session)) {
-                    sync(event, session, now);
-                }
-                break;
-            case ENTITY_TELEPORT:
-                if (moves(event, session)) {
-                    teleport(event, session, now);
-                }
-                break;
             case DESTROY_ENTITIES: {
                 int[] ids = new WrapperPlayServerDestroyEntities(event).getEntityIds();
                 session.riders().removed(sink, now, ids);
@@ -133,6 +106,42 @@ final class ModernEntities {
             case UPDATE_ATTRIBUTES:
                 if (moves(event, session)) {
                     attributes(event, session, now);
+                }
+                break;
+            default:
+                moved(event, type, session, sink, now);
+                break;
+        }
+    }
+
+    private void moved(PacketSendEvent event, PacketType.Play.Server type, Session session, ConnectionEvents sink,
+                       long now) {
+        switch (type) {
+            case ENTITY_RELATIVE_MOVE:
+            case ENTITY_RELATIVE_MOVE_AND_ROTATION: {
+                boolean rotates = type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION;
+                if (steps) {
+                    steppedMove(event, session, now, rotates);
+                } else {
+                    move(event, session, now, rotates);
+                }
+                break;
+            }
+            case ENTITY_ROTATION:
+                if (follows(event, session)) {
+                    WrapperPlayServerEntityRotation rotation = new WrapperPlayServerEntityRotation(event);
+                    sink.serverEntityRotation(now, rotation.getEntityId(), rotation.isOnGround());
+                    OutboundBridge.schedulePostTransaction(event, session);
+                }
+                break;
+            case ENTITY_POSITION_SYNC:
+                if (moves(event, session)) {
+                    sync(event, session, now);
+                }
+                break;
+            case ENTITY_TELEPORT:
+                if (moves(event, session)) {
+                    teleport(event, session, now);
                 }
                 break;
             default:
