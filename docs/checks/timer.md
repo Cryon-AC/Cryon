@@ -589,10 +589,20 @@ than the timer lets them. Nothing changes on 1.8-1.13.
 **TimerB.** Ticks that take over 50 ms make a frame of ten ticks last over 0.5 s, and vanilla loses what else was due
 (up to 1.12.1 everything after a frame of over 1 s, and the timer dips). The first tick of the next frame showed the
 whole frame's time and the ticks that make up for it came slowly, so the balance stayed up for longer than the 150 ms
-window. `BusyFrames` waits for the end of a frame that may be one: ten ticks at most without a new answer (on 1.7
-without a turn). An eleventh tick proves that it was none, and so does a view that turns inside it, since a client reads
-its mouse once a frame, after its ticks (M5); what was waited for is judged then. Where no turn showed the frames in the
-last 10 s, 5 s of frames in which the player moves are waited for, and a tenth of the time after that.
+window. `BusyFrames` waits for the end of a frame that may be one: ten ticks at most without a new answer. An eleventh tick
+proves that it was none, and so does a view that turns inside it, since a client reads its mouse once a frame, after its
+ticks (M5); what was waited for is judged then. Three more rules from later the same day:
+
+- **There is no limit to it.** At first only 5 s of such frames were waited for while the player walked without a turn,
+  so a slow computer failed after 15 s straight ahead. The limit was not needed: a slow timer answers in the frame of
+  almost every tick, so it never has ten ticks between two answers and is caught as fast without a turn as with one.
+- **Ten ticks that come at once** (within 100 ms, but for one wait on the line) are a frame that catches up, and the
+  eleventh is the next frame's, which on a fast computer comes before the next answer. It ended the wait too early.
+- **1.7** answers in every tick, so only a turn shows a frame. Its clock stands still until the view turns, and then shows
+  all the time at once, as a 1.8 client's does. Where more than ten ticks came without a turn, they were several
+  frames, and any of them may have lost time: what they are behind is not judged. A slow timer on 1.7 is therefore not
+  seen while its player does not move the mouse, and later if they seldom do (3 % slower: after 13 s with a turn every
+  0.05 s, 17 s with one every 0.17 s, in half of the sessions of a minute with one every 0.3 s).
 
 Simulated (`TimerSimulation`, 1,440 sessions of 150 s per version at 5-100 ms: up to 20 chunks of 10 ms once a second,
 ticks of 0-40 ms, freezes; "long ticks": 1,728 sessions, of which 864 with stretches of up to 3 s with ticks of 60-120 ms),
@@ -604,15 +614,21 @@ failures / confirmed sessions:
 | TimerA, 1.8.9 | 0 / 0 | 0 / 0 |
 | TimerA, 1.21.11 | 25,243 / 697 | 15 / 0 |
 | TimerA, 1.14-1.21.1 (skips idle ticks, 504 sessions) | 2,497 / 180 | 15 / 0 |
-| TimerB with long ticks, 1.8.9 | 28,617 / 656 | 7 / 1 |
-| TimerB with long ticks, 1.21.11 | 13,195 / 669 | 163 / 29 |
-| TimerB, 60 ms a tick all the time, 1.8.9 / 1.21.11 (16 sessions of 2 min each) | 3,853 / 16, 4,265 / 16 | 0 / 0, 0 / 0 |
-| The same, 1.9 / 1.12.2 / 1.21.1 | 1,021 / 16, 1,470 / 16, 1,393 / 16 | 0 / 0, 5 / 1, 1 / 0 |
-| The same, 1.7 | 5,681 / 16 | 43 / 4 |
 
-Eleven timers (0.5x-2x) and nine pulse timers on three lines are confirmed as fast as before on 1.8.9 and 1.21.11, and
-nearly so on 1.7. `TimerBusyClientTest` keeps a cut of all of it, also slow timers whose answers come in batches.
-Requires more testing: no real trace of such a client yet.
+TimerB after the three rules above, sessions of 2 min with a confirmed flag (`TimerBusyClientTest` keeps a cut):
+
+| Legit, the view turns in 0-100 % of the frames | Before | Now |
+|---|---|---|
+| Ticks of 30-150 ms all the time, 1.7 / 1.8.9 / 1.21.11 | 649 / 143 / 195 of 960 | 0 / 0 / 0 |
+| Stretches of up to 3 s with ticks of 60-120 ms, 1.7 / 1.8.9 / 1.21.11 | 1,431 / 0 / 108 of 1,536 | 0 / 0 / 0 |
+| The same with 10-50 ms of jitter and 1 % loss, 20-144 fps | 1,498 / 2 / 290 of 1,536 | 7 / 0 / 5 |
+| 1.12.2, all three | 0 | 0 |
+
+Slow timers of 0.97x to 0.5x are confirmed after 13, 6.7, 3.1, 1.6 and 0.8 s on 1.8.9 and 1.21.11, as before, whether the
+player turns or not.
+
+`TimerBusyClientTest` also has slow timers whose answers come in batches. Requires more testing: no real trace of such a
+client yet. Wanted: two minutes of walking and fighting on a computer that cannot keep 20 ticks a second (1.8.9, and 1.7).
 
 ## Modern servers (from 2026-12-22)
 
@@ -655,8 +671,7 @@ joining at rate 10; 1.1x gives TimerA, 0.8x TimerB.
 - Freezes together with extreme uplink jitter: a client freezing for 1.0-1.4 s every 20 s behind uniform uplink jitter
   of 300-400 ms (150 ms ping) fails TimerB 3
   times in 15 x 10 min at 400 ms. No real trace shows it.
-- A client whose ticks always take over 50 ms and that walks for over 15 s without turning fails TimerB, and a 1.7 client
-  whenever it does not turn for a frame: it answers inside its ticks, so only its view shows its frames. The game does run
-  slow there.
+- TimerB does not see a slow timer on 1.7 while its player does not move the mouse, and TimerA still fails some 1.7 clients
+  whose ticks take 40-60 ms.
 - Movement gained by the extra ticks is not undone by the drop alone: the next accepted packet carries the whole
   position, so the server applies it. A confirmed TimerA sets back (`mitigation.setback`).
