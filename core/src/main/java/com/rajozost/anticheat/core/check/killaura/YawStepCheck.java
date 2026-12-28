@@ -84,7 +84,9 @@ final class YawStepCheck {
 
     private void judge(AimTick t, boolean pitchWhole) {
         double step = mouse.step();
-        double yaw = Math.abs(t.yawTurn);
+        // As the client counted it: wrapped into half a circle, a wider flick would be no whole number of steps.
+        double turn = (double) t.yaw - (double) t.before().yaw;
+        double yaw = Math.abs(turn);
         double rounding = Math.max(MouseStep.PITCH_TOLERANCE, MouseStep.YAW_TOLERANCE_ULPS
                 * Math.ulp(Math.max(Math.abs(t.before().yaw), Math.abs(t.yaw))));
         boolean usable = yaw >= step && rounding < step / 8.0D;
@@ -106,7 +108,7 @@ final class YawStepCheck {
             if (!ownStep()) {
                 check.fail(t.player, mouse.residual(yaw, 1) / step, String.format(
                         "yaw not whole mouse steps in %d of %d ticks while the pitch was (last: yaw %+.4f, pitch %+.4f;"
-                                + " step %.5f)", yawOff, size, t.yawTurn, t.pitchTurn, step));
+                                + " step %.5f)", yawOff, size, turn, t.pitchTurn, step));
             }
             clear();
         }

@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -113,6 +114,35 @@ class KillAuraPacketTest {
         dig(ConnectionEvents.DIG_START);
         tick();
         dig(ConnectionEvents.DIG_ABORT);
+        tick();
+        assertEquals(0, of(CheckType.KILLAURA_A).size(), raised.toString());
+    }
+
+    /**
+     * 1.14+ keeps the block it was digging while it breaks another at once: back on the first with the button held, it
+     * goes on without a START ({@code sameDestroyTarget}), and that FINISH says nothing about the attack before it.
+     */
+    @Test
+    void attackAfterABlockBrokenAtOnceBeforeTheHeldDigGoesOnPasses() {
+        ctx.clientVersion(t++, Protocols.V1_14);
+        ctx.clientDigging(t++, ConnectionEvents.DIG_START);
+        ctx.digTarget(t++, 2, 63, 0, 1, 0, 0);
+        ctx.clientSwing(t++);
+        tick();
+        ctx.clientDigging(t++, ConnectionEvents.DIG_ABORT);
+        tick();
+        ctx.clientDigging(t++, ConnectionEvents.DIG_START);
+        ctx.digTarget(t++, 2, 64, 1, 3, 0, 0);
+        ctx.clientSwing(t++);
+        tick();
+        ctx.clientAttack(t++, FRONT);
+        ctx.clientSwing(t++);
+        tick();
+        ctx.clientSwing(t++);
+        tick();
+        ctx.clientDigging(t++, ConnectionEvents.DIG_FINISH);
+        ctx.digTarget(t++, 2, 63, 0, 1, 0, 0);
+        ctx.clientSwing(t++);
         tick();
         assertEquals(0, of(CheckType.KILLAURA_A).size(), raised.toString());
     }

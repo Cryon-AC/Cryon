@@ -62,6 +62,8 @@ final class GhostMeals {
             return false;
         }
         if (!ghostCounted) {
+            // A server that ends the meal soon after: it is one of the meals all the same.
+            countMeal();
             ghostCounted = true;
             ghosts++;
         }
@@ -76,12 +78,19 @@ final class GhostMeals {
         if (!player.hand().serverUsesItem()) {
             mealCounted = false;
             ghostCounted = false;
-        } else if (!mealCounted && mealSeq >= 0 && player.latency().sentSequence() - mealSeq >= MEAL_TRANSACTIONS) {
-            mealCounted = true;
-            if (++meals > MEALS_KEPT) {
-                meals /= 2;
-                ghosts /= 2;
-            }
+        } else if (mealSeq >= 0 && player.latency().sentSequence() - mealSeq >= MEAL_TRANSACTIONS) {
+            countMeal();
+        }
+    }
+
+    private void countMeal() {
+        if (mealCounted) {
+            return;
+        }
+        mealCounted = true;
+        if (++meals > MEALS_KEPT) {
+            meals /= 2;
+            ghosts /= 2;
         }
     }
 

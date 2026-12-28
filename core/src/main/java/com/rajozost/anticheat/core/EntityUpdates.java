@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.tracking.Generation;
 import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.tracking.OtherTargets;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -43,6 +44,8 @@ final class EntityUpdates {
     private final EntityTracker mobs = new EntityTracker(branchScratch);
     /** Mobs of a tracked type beyond {@link #MAX_MOBS}: the box of their server positions only (ReachB). */
     private final MobHulls mobHulls = new MobHulls(MAX_MOB_HULLS);
+    /** What else the client can hit; ids only. */
+    private final OtherTargets others = new OtherTargets();
     /** A slime whose spawn was the last mob's and whose size comes next, or null. */
     private TrackedPlayer sizelessSlime;
     /** Fireballs as the client moves them (AntiFireball); empty storage until one is spawned. */
@@ -83,6 +86,10 @@ final class EntityUpdates {
 
     /** {@link ConnectionEvents#serverEntitySpawn}, on a modern server. */
     void spawnModern(long nanos, int entityId, int type, double x, double y, double z) {
+        if (type == ConnectionEvents.SPAWN_OTHER) {
+            others.onSpawn(entityId);
+            return;
+        }
         entitySpawned(entityId, nanos);
         if (type == ConnectionEvents.SPAWN_END_CRYSTAL) {
             int fixedX = (int) Math.floor(x * 32.0D);
@@ -117,10 +124,12 @@ final class EntityUpdates {
             return;
         }
         if (!MobSizes.tracked(type, player.protocol())) {
+            others.onSpawnMob(entityId, type);
             return;
         }
         if (mobs.size() >= MAX_MOBS) {
             if (Protocols.legacy(player.protocol())) {
+                others.onSpawnMob(entityId, type);
                 return; // A hull holds the server's positions; a 1.7 client moves mobs beyond them.
             }
             mobHulls.onSpawn(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence(), latency.ackedSequence());
@@ -162,6 +171,9 @@ final class EntityUpdates {
             return;
         }
         entitySpawned(entityId, nanos);
+        if (OtherTargets.isObject(type)) {
+            others.onSpawn(entityId);
+        }
         if (type == Boats.TYPE && followsBoats) {
             boats.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         }
@@ -174,6 +186,7 @@ final class EntityUpdates {
     /** {@link ConnectionEvents#serverSpawnHanging}. */
     void spawnHanging(long nanos, int entityId, int width, int height, int x, int y, int z, int facing) {
         entitySpawned(entityId, nanos);
+        others.onSpawn(entityId);
         hangings.onSpawn(entityId, width, height, x, y, z, facing, latency.sentSequence(), latency.ackedSequence());
     }
 
@@ -325,6 +338,7 @@ final class EntityUpdates {
         fireballs.onDestroy(entityId, seq);
         boats.onDestroy(entityId, seq);
         hangings.onDestroy(entityId, seq);
+        others.onDestroy(entityId, seq);
         unspawned.destroyed(entityId);
     }
 
@@ -344,6 +358,7 @@ final class EntityUpdates {
         fireballs.clear();
         boats.clear();
         hangings.clear();
+        others.clear();
         entities.destroyAll(latency.sentSequence());
         mobs.destroyAll(latency.sentSequence());
         decoys.destroyAll(latency.sentSequence());
@@ -495,6 +510,10 @@ final class EntityUpdates {
 
     MobHulls mobHulls() {
         return mobHulls;
+    }
+
+    OtherTargets others() {
+        return others;
     }
 
     Fireballs fireballs() {

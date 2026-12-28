@@ -19,6 +19,7 @@ import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobHulls;
+import com.rajozost.anticheat.core.tracking.OtherTargets;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
@@ -1584,6 +1585,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** Mobs beyond the full model's cap ({@link MobHulls}). */
     public MobHulls mobHulls() {
         return world.mobHulls();
+    }
+
+    /** Whatever else the client can hit, without a box ({@link OtherTargets}). */
+    public OtherTargets otherTargets() {
+        return world.others();
     }
 
     /** The boats a 1.8 client shows ({@link Boats}). */

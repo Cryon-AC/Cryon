@@ -3,7 +3,9 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.Clicks;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.ItemPick;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -65,6 +67,14 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         /** Clicks next to a player that hit nothing, and those made while the crosshair was off every player. */
         long misses;
         long offClicks;
+
+        void set(Totals o) {
+            tick = o.tick;
+            exits = o.exits;
+            offTicks = o.offTicks;
+            misses = o.misses;
+            offClicks = o.offClicks;
+        }
     }
 
     private final SubCheck check;
@@ -75,6 +85,8 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private long clicks;
     private long nextFail;
     private long lastClick = Long.MIN_VALUE / 2;
+    /** The totals at the last failure: what it judged is no evidence again. */
+    private final Totals judged = new Totals();
 
     // Crosshair state at the end of the previous tick.
     private boolean prevKnown;
@@ -111,7 +123,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private double sneakEye;
     private boolean swimEye;
     private boolean itemPick;
-    /** How far the client may hit a player: {@link #NEAR}, or what a modern server tells it. */
+    /** How far the client may hit a player: {@link #NEAR}, more in creative, or what a modern server tells it. */
     private double near = NEAR;
     /** A modern server's scale of the player, times its eye heights; NaN while it is on its way. */
     private double eyeScale = 1.0D;
@@ -214,12 +226,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     }
 
     private void click(PlayerContext player, boolean miss, boolean off) {
-        Totals now = before[(int) (clicks % LONG_WINDOW)];
-        now.tick = total.tick;
-        now.exits = total.exits;
-        now.offTicks = total.offTicks;
-        now.misses = total.misses;
-        now.offClicks = total.offClicks;
+        before[(int) (clicks % LONG_WINDOW)].set(total);
         total.misses += miss ? 1L : 0L;
         total.offClicks += off ? 1L : 0L;
         clicks++;
@@ -239,20 +246,21 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             check.pass();
         } else if (clicks >= nextFail) {
             nextFail = clicks + FAIL_EVERY;
+            judged.set(total);
             check.fail(player, 1.0D, detail);
         }
     }
 
     /** First rule, on the clicks since {@code s}: the alert, or null. */
     private String allHit(Totals s) {
-        long offHits = total.offClicks - s.offClicks;
+        long offHits = total.offClicks - Math.max(s.offClicks, judged.offClicks);
         if (total.misses != s.misses || !leftOften(s)
                 || offHits == 0L && expected(s, WINDOW) < MIN_EXPECTED_OFF_CLICKS) {
             return null;
         }
         return String.format("%d clicks next to a player in %.1f s all hit, while the crosshair left it %d times"
-                + " (%d ticks off, %s)", WINDOW, ticksSince(s) / 20.0D, total.exits - s.exits,
-                total.offTicks - s.offTicks, offHits > 0 ? offHits + " hit" + (offHits == 1 ? "" : "s") + " while off"
+                + " (%d ticks off, %s)", WINDOW, ticksSince(s) / 20.0D, exits(s), offTicks(s),
+                offHits > 0 ? offHits + " hit" + (offHits == 1 ? "" : "s") + " while off"
                 : String.format("%.1f clicks expected there, none came", expected(s, WINDOW)));
     }
 
@@ -264,12 +272,21 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         }
         return String.format("%d clicks next to a player in %.1f s, none while the crosshair was off it,"
                 + " though it left %d times (%d ticks off, %.1f clicks expected there; %d misses on target)",
-                LONG_WINDOW, ticksSince(s) / 20.0D, total.exits - s.exits, total.offTicks - s.offTicks,
+                LONG_WINDOW, ticksSince(s) / 20.0D, exits(s), offTicks(s),
                 expected(s, LONG_WINDOW), total.misses - s.misses);
     }
 
     private boolean leftOften(Totals s) {
-        return total.exits - s.exits >= check.settings().margin && total.offTicks - s.offTicks >= MIN_OFF_TICKS;
+        return exits(s) >= check.settings().margin && offTicks(s) >= MIN_OFF_TICKS;
+    }
+
+    /** Since {@code s}, but not counting what a failure since then was made of. */
+    private long exits(Totals s) {
+        return total.exits - Math.max(s.exits, judged.exits);
+    }
+
+    private long offTicks(Totals s) {
+        return total.offTicks - Math.max(s.offTicks, judged.offTicks);
     }
 
     private long ticksSince(Totals s) {
@@ -278,7 +295,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
 
     /** Clicks the window's own rate would have put into its ticks off. */
     private double expected(Totals s, int window) {
-        return (double) (total.offTicks - s.offTicks) * window / ticksSince(s);
+        return (double) offTicks(s) * window / ticksSince(s);
     }
 
     /**
@@ -292,6 +309,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         formula = Protocols.lookFormula(protocol);
         sneakEye = Protocols.sneakEyeHeight(protocol);
         swimEye = Protocols.swims(protocol);
+        near = player.gameMode().possibly(GameModeTracker.CREATIVE) ? AttackResult.CREATIVE_REACH : NEAR;
         skipped = player.skipsTicks() ? Protocols.movementThreshold(protocol) : 0.0D;
         itemPick = Protocols.picksWithItemRange(protocol);
         ModernSelf self = player.modernSelf();

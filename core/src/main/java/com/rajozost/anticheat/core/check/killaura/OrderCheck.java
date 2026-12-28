@@ -42,6 +42,11 @@ final class OrderCheck {
     /** 1.17-1.20.6: attacks of the last span, held until the next one shows whether its ABORT belongs to them. */
     private int digHeld;
     private int digTarget;
+    /** The block of the last START, and that a FINISH waits for its own to be judged. */
+    private int digX;
+    private int digY;
+    private int digZ;
+    private boolean finishPending;
 
     OrderCheck(SubCheck check) {
         this.check = check;
@@ -112,10 +117,13 @@ final class OrderCheck {
             digOpen = true;
         } else if (action == ConnectionEvents.DIG_ABORT || action == ConnectionEvents.DIG_FINISH) {
             digOpen = false;
-            if (digAttacks > 0) {
-                check.fail(player, 1.0D, String.format("attack #%d while breaking a block (%d attack ticks"
-                        + " between C07 START and %s; vanilla aborts the dig in the tick of the attack)", digTarget,
-                        digAttacks, action == ConnectionEvents.DIG_ABORT ? "ABORT" : "FINISH"));
+            if (digAttacks > 0 && action == ConnectionEvents.DIG_ABORT) {
+                failDig(player, "ABORT");
+            } else if (digAttacks > 0) {
+                finishPending = true; // its block is not known yet
+                digThisTick = true;
+                digHeld = 0;
+                return;
             }
         } else {
             return;
@@ -126,11 +134,41 @@ final class OrderCheck {
     }
 
     /**
+     * The block of the START or FINISH just seen. A 1.14+ client that broke the block of its START at once still has the
+     * one it dug before ({@link Protocols#keepsBrokenBlock}) and goes on with that without a START: a FINISH elsewhere
+     * says that no dig was open.
+     */
+    void onDigTarget(PlayerContext player, int x, int y, int z) {
+        if (!finishPending) {
+            digX = x;
+            digY = y;
+            digZ = z;
+            return;
+        }
+        if (x == digX && y == digY && z == digZ || !Protocols.keepsBrokenBlock(player.protocol())) {
+            failDig(player, "FINISH");
+        }
+        finishPending = false;
+        digAttacks = 0;
+    }
+
+    private void failDig(PlayerContext player, String end) {
+        check.fail(player, 1.0D, String.format("attack #%d while breaking a block (%d attack ticks between C07 START"
+                + " and %s; vanilla aborts the dig in the tick of the attack)", digTarget, digAttacks, end));
+    }
+
+    /**
      * The attacks of the tick that ended came in the middle of a dig: judged once its ABORT or FINISH shows that it was
      * open. A 1.9+ client sends its ABORT in the attack's own tick too ({@code continueAttack},
      * {@code stopDestroyBlock}), however many ticks the span holds. {@code used}: the tick had an item use.
      */
     void openDig(PlayerContext player, int[] targets, int attacks, boolean unknown, boolean used) {
+        if (finishPending) {
+            // A trace without the blocks of its digs.
+            failDig(player, "FINISH");
+            finishPending = false;
+            digAttacks = 0;
+        }
         if (!used) {
             digAttacks += digHeld;
         }

@@ -1,6 +1,8 @@
 package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
@@ -51,13 +53,32 @@ class SpawnObjectTest {
     }
 
     @Test
-    void otherObjectsAreSkipped() {
+    void otherObjectsAreOnlyKnownByTheirId() {
         PlayerContext ctx = context();
-        // A dropped item (2), an armor stand (78), and a crystal before a 1.8 client.
+        // A dropped item (2), which no player can hit, and an armor stand (78) and a crystal before a 1.8 client.
         assertFalse(OutboundBridge.spawnObject(packet(2, 0x05), true, ctx, 1L));
+        assertFalse(ctx.otherTargets().mayHave(5, 0L));
         assertFalse(OutboundBridge.spawnObject(packet(78, 0xFF, 0xFF, 0xFF, 0xFF, 0x07), true, ctx, 1L));
-        assertFalse(OutboundBridge.spawnObject(packet(ConnectionEvents.OBJECT_ENDER_CRYSTAL, 0x05), false, ctx, 1L));
-        assertEquals(0, ctx.mobs().size());
+        assertTrue(ctx.otherTargets().mayHave(Integer.MAX_VALUE, 0L));
+        PlayerContext old = new PlayerContext(UUID.randomUUID(), "t");
+        assertFalse(OutboundBridge.spawnObject(packet(ConnectionEvents.OBJECT_ENDER_CRYSTAL, 0x05), false, old, 1L));
+        assertTrue(old.otherTargets().mayHave(5, 0L));
+        assertEquals(0, ctx.mobs().size() + old.mobs().size());
+    }
+
+    /** On a modern server every type a player can hit is known, the rest is left out. */
+    @Test
+    void modernServersReportWhatAPlayerCanHit() {
+        PacketEventsForTests.install();
+        for (EntityType type : new EntityType[] {EntityTypes.ZOMBIE, EntityTypes.SQUID, EntityTypes.ENDER_DRAGON,
+                EntityTypes.ARMOR_STAND, EntityTypes.OAK_BOAT, EntityTypes.OAK_CHEST_BOAT, EntityTypes.CHEST_MINECART,
+                EntityTypes.GLOW_ITEM_FRAME, EntityTypes.PAINTING, EntityTypes.INTERACTION}) {
+            assertEquals(ConnectionEvents.SPAWN_OTHER, ModernOutboundBridge.kind(type), type.getName().toString());
+        }
+        for (EntityType type : new EntityType[] {EntityTypes.ITEM, EntityTypes.ARROW, EntityTypes.EXPERIENCE_ORB}) {
+            assertEquals(0, ModernOutboundBridge.kind(type), type.getName().toString());
+        }
+        assertEquals(-1, ModernOutboundBridge.kind(EntityTypes.PLAYER));
     }
 
     /** What reaches the core as {@code serverSpawnHanging}. */

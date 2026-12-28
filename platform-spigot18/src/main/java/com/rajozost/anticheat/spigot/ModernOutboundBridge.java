@@ -7,6 +7,7 @@ import com.github.retrooper.packetevents.protocol.attribute.Attribute;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
@@ -238,12 +239,13 @@ final class ModernOutboundBridge implements PacketListener {
                 break;
             case SPAWN_ENTITY: {
                 WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(event);
-                int kind = spawn.getEntityType() == EntityTypes.PLAYER ? -1
-                        : spawn.getEntityType() == EntityTypes.END_CRYSTAL ? ConnectionEvents.SPAWN_END_CRYSTAL : 0;
+                int kind = kind(spawn.getEntityType());
                 if (kind != 0) {
                     Vector3d at = spawn.getPosition();
                     sink.serverEntitySpawn(now, spawn.getEntityId(), kind, at.getX(), at.getY(), at.getZ());
-                    OutboundBridge.schedulePostTransaction(event, session);
+                    if (kind != ConnectionEvents.SPAWN_OTHER) {
+                        OutboundBridge.schedulePostTransaction(event, session);
+                    }
                 }
                 break;
             }
@@ -364,6 +366,20 @@ final class ModernOutboundBridge implements PacketListener {
             default:
                 return blocks && BlockFeed.reads(type);
         }
+    }
+
+    /** The type {@link ConnectionEvents#serverEntitySpawn} gets, or 0 for what no player can hit (items, arrows). */
+    static int kind(EntityType type) {
+        if (type == EntityTypes.PLAYER) {
+            return -1;
+        }
+        if (type == EntityTypes.END_CRYSTAL) {
+            return ConnectionEvents.SPAWN_END_CRYSTAL;
+        }
+        return type.isInstanceOf(EntityTypes.LIVINGENTITY) || type.isInstanceOf(EntityTypes.BOAT)
+                || type.isInstanceOf(EntityTypes.MINECART_ABSTRACT) || type.isInstanceOf(EntityTypes.ITEM_FRAME)
+                || type == EntityTypes.PAINTING || type == EntityTypes.INTERACTION || type == EntityTypes.FIREBALL
+                ? ConnectionEvents.SPAWN_OTHER : 0;
     }
 
     /** Whether the packet, which starts with an entity id, is about a player the client shows or about itself. */

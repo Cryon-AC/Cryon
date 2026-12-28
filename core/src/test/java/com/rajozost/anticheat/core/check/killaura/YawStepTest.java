@@ -96,6 +96,22 @@ class YawStepTest {
         assertTrue(checks.violations(CheckType.KILLAURA_D) > 0);
     }
 
+    /** A flick of more than half a circle in one tick (few frames, a fast mouse) is whole steps as it was turned. */
+    @Test
+    void flicksOfMoreThanHalfACirclePass() {
+        for (float s : SENSITIVITIES) {
+            for (int i = 0; i < 3000; i++) {
+                hand(step(s), step(s));
+                if (i % 8 == 0) {
+                    int counts = (int) ((190.0F + random.nextFloat() * 120.0F) / (0.15F * step(s)));
+                    yaw = (float) (yaw + 0.15D * (float) (i % 16 == 0 ? counts : -counts) * step(s));
+                }
+                send();
+            }
+        }
+        assertEquals(0, failures());
+    }
+
     @Test
     void anotherSensitivityForTheYawPasses() {
         for (int i = 0; i < 6000; i++) {
