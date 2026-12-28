@@ -1,7 +1,9 @@
 package com.rajozost.anticheat.spigot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.InetAddress;
 
@@ -12,6 +14,14 @@ class StatusPingSamplesTest {
     private static final long MS = 1_000_000L;
     private final InetAddress address = InetAddress.getLoopbackAddress();
     private final StatusPingSamples samples = new StatusPingSamples();
+
+    /** A launcher that writes its request and its ping together: a reference of 0.1 ms would call every ping held. */
+    @Test
+    void aPingThatDidNotWaitForTheResponseIsNoRoundTrip() {
+        assertFalse(StatusPingProbe.roundTrip(MS / 10, false));
+        assertTrue(StatusPingProbe.roundTrip(MS / 10, true), "a test server's own network");
+        assertTrue(StatusPingProbe.roundTrip(3 * MS, false));
+    }
 
     @Test
     void slowerPingDoesNotRefreshTheMinimum() {
