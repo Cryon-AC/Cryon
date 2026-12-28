@@ -24,12 +24,16 @@ transaction) fails on every keep-alive. A module that holds the whole stream (Fa
 not fail here; that is the lag checks' job.
 
 A keep-alive that is never answered fails too (2026-12-22): once 40 transactions written after it are answered, it is not
-coming. The 1.8 server does not kick for it. Each keep-alive counts once, with full weight. Exempt: one that was still
+coming. The 1.8 server does not kick for it. Each keep-alive counts once, with full weight, also when its answer comes
+after all. Exempt: one that was still
 unanswered when the next was written, because an old BungeeCord remembers only the last id and drops the first answer.
 Simulator: `sim-disabler-keepalive-drop`; legit patterns and traces 0.
 
 PingSpoofB only judges once one keep-alive was matched (earlier ones may have been written before tracking began, e.g.
-a trace started mid-session) and while no pending keep-alive was ever dropped (64 unanswered).
+a trace started mid-session). If more than 64 are waiting the oldest is forgotten, and B judges again once every one that
+waited then is answered or forgotten. An answer does not forget the older ones still waiting: a 1.19.4+ client keeps the
+keep-alives of a frozen window for the first tick after it, and answers one that comes just before that tick at once, so
+the older answers come behind a newer one (until 2026-12-28 they counted as made up).
 
 Several big anticheats list ping-spoof checks built on keep-alives versus transactions; this is our own implementation
 of the order rule, no code copied.
@@ -130,8 +134,10 @@ that keeps the ticks waiting for 50 ms on average (much loss at a high ping) sho
 
 **Rule.** A transaction counts as held if the tick was due more than the margin after the proof (50 ms, or what the
 client's own ticks are usually late if that is more). A second with at least 2 judged transactions counts as held when at
-least half of them are held. 6 held seconds among the latest 10 judged give a failure, and every held second after that
-gives one more. Every failure adds 1, and every clean second subtracts 0.1. It is confirmed at 2.5. Alerts only.
+least half of them are held. 6 held seconds among the latest 10 judged, all within two minutes, give a failure, and every
+held second after that gives one more. (On a calm line most seconds have nothing to judge, so without that limit, from
+2026-12-28, ten judged seconds could reach many minutes back.) Every failure adds 1, and every clean second subtracts
+0.1. It is confirmed at 2.5. Alerts only.
 
 **1.7.10** writes its small packets together until the ones before are acknowledged (`TCP_NODELAY` is false in its
 `NetworkManager`; 1.8.9 sets it true), so its ticks and answers wait up to a round trip in its own socket. That and the
@@ -284,7 +290,8 @@ server can read the kernel's TCP data, and it cannot behind TCPShield or a host 
 happens before the player is in a world, and lag modules only hold the game connection's packets. The round trip goes
 all the way to the player's PC, also through TCPShield or a host proxy, because a proxy cannot answer `C01` for the
 client. The server measures it from `S00` written to `C01` read. A huge favicon, TCP slow start and queues can only make
-it bigger, and that only hides a cheat.
+it bigger, and that only hides a cheat. Under 1 ms the ping did not wait for the answer (a launcher or a server-list tool
+that writes both at once), and nothing is stored.
 
 **Link to the player.** The measurement is stored per address as the server sees it. That is the `NetworkManager`'s
 address, which the TCPShield plugin sets. The smallest measurement within 2 minutes is kept (from 2026-12-06; before,
@@ -392,35 +399,41 @@ frame and waits the same, up to a whole frame; the clocks drift too slowly for 3
 
 What a vanilla client can never do: wait longer than one server tick. A transaction still waiting when the next one
 arrives is answered in the same frame as that one. So the gap may now reach `margin` plus one tick (50 ms, or the
-window's mean transaction spacing on a slower server), *unless* a frame was proven skipped. The proof: a keep-alive is
-answered while a transaction written before it waits (it overtook it), and before that transaction's answer a tick
-arrives that is more than 20 ms after the keep-alive's answer and more than 30 ms after the flying packet before it.
-That tick ran in a frame that started after the transaction had arrived, and a vanilla frame answers what has arrived
-before it runs its ticks (the tail of the frame that was running when the keep-alive came is back to back with the
-tick before it). With such ticks in at least 3 overtakes, and 10 % of them, in the window, `margin` alone applies, as
-before. O(1) per packet, two more counters per second in the ring, no allocation.
+window's mean transaction spacing on a slower server), *unless* answers were proven held.
 
-| Simulated (`NetworkSimulation`, 2 min, 20 ms line) | Gap | Skipped frames | PingSpoofG |
-|---|---|---|---|
-| Legit, steady 20 / 10 / 5 fps (tabbed out) | 40-41 ms | 0 | 0 (before: fails) |
-| Legit, steady 40 / 30 / 25 fps; random 60 / 144 fps | 0-15 ms | 0 | 0 |
-| Legit, steady 20 fps on a 60 ms line, jitter 25, 2 % loss, uplink bursts | | | 0 |
-| `C0F` held 60 / 100 ms (timer or in the cheat's tick, 60 and 144 fps) | 60-140 ms | all overtakes | fails every window |
-| `C0F` held 40 ms | 40 ms | 5-25 % of overtakes | fails (3-6 of 6 seeds confirmed) |
-| `C0F` held 20-30 ms | 20-40 ms | 0 | 0 (new limit) |
+**The proof is the order of packets (2026-12-28).** A keep-alive is answered while a transaction written before it waits
+(it overtook it). Then an *older* transaction is answered, then a tick comes, and only then the first one's answer. The
+older one was answered with the first there already, and a vanilla frame answers everything that has arrived before it runs
+a tick. The older answer must come 2 ms after the keep-alive's: if both packets came in while the game read its queue, the
+network thread waits, answers the keep-alive itself and only then writes what the game had answered. With such a proof in
+at least 3 overtakes, and 10 % of them, in the window, `margin` alone applies. O(1) per packet, two counters per second in
+the ring, no allocation.
+
+Before, a tick more than 20 ms after the keep-alive's answer and 30 ms after the flying packet before it was the proof.
+A computer whose ticks take most of 50 ms each runs several in one frame, that far apart.
+
+**A keep-alive answered while the game stands still counts for nothing (2026-12-28).** If no tick or transaction answer
+came in the last 100 ms, the line may have been fast only then, with no transaction answered to show it: a download that
+pauses with the game, or uploads that share the line.
+
+| Simulated, G failed / confirmed | Before | Now |
+|---|---|---|
+| Legit, 3,000 random players of 10 min (line, computer, frame rate, version) | 171 / 71 | 24 / 0 |
+| Legit, a fight on a computer with ticks of 30-40 ms, 400 players of 5 min | 8 / 3 | 0 / 0 |
+| ... 40-45 ms | 11 / 6 | 0 / 0 |
+| ... 45-49 ms | 38 / 12 | 0 / 0 |
+| ... 49-60 ms | 88 / 36 | 0 / 0 |
+| `C0F` held 50 ms, 240 players of 3 min: confirmed | 223 | 240 |
+| `C0F` held 60 ms and more | 238-240 | 240 |
 
 `LagNetworkSimulationTest` (6 seeds, every lag check): steady 5-40 fps tabbed out, steady 20 fps fighting (also on bad
 Wi-Fi) give no confirmed violation; `C0F` held 60 and 100 ms confirmed 6/6. `CorpusTest` now replays every trace
 through PingSpoofC-G too (before, only the keep-alive listener was registered, so its PingSpoofE/F/G asserts never
 judged anything): G judges every trace long enough, largest gap 8.7 ms, 0 failures; E and F 0.
 
-**What it costs.** A `C0F`-only delay under one tick is now caught only when it outlasts the client's next tick: a
-held transaction whose next tick comes later than the hold looks exactly like a frame-locked client that waits that
-long. The phase between the server's ticks and the client's is random per player, so a fixed 30-40 ms delay is still
-caught for many players; at most 50 ms (+ `margin`) can pass. PingSpoofC/D see it with kernel data. Known false
-positive risk: a frame-locked client (tabbed out) on a line whose uplink delays one tick by more than 15 ms behind the
-packet before it in 10 % of overtakes, at a phase where keep-alives arrive while the frame runs its tick (the gap is
-then close to a whole frame); not seen.
+**What it costs.** A `C0F`-only delay under one tick is caught only when the wait for a frame comes on top, since a held
+transaction then looks like a frame-locked client's. PingSpoofC and D see it with kernel data, and PingSpoofH sees one
+from ~20 ms at the first knockback.
 
 **One fast keep-alive counts once (2026-12-23).** The live test confirmed G on a legit 1.12.2 client at 12 fps on a
 300 ms line with 40 ms jitter each way: the fastest of 877 transaction answers took 314 ms, one keep-alive 242 ms. On
@@ -499,8 +512,8 @@ only, ban-vl 0.
   the network's own minimum can rise later in a session. Their reference is the smallest server-list ping in 2 minutes;
   a sample can only be too large, which can hide a cheat but never flags.
 - **PingSpoofG** allows the longest a vanilla transaction can wait: one server tick, or the mean spacing on a slower
-  server. A low percentile would flag frame-locked clients. A respawn does not forge its skipped-frame proof: the client
-  stops ticks until its chunk loads, but every frame still answers its transactions first.
+  server. A low percentile would flag frame-locked clients. A respawn does not forge its proof: the client stops ticks
+  until its chunk loads, but every frame still answers its transactions first.
 - `LatencyTracker`'s overflow latch sets after about 50 s of unanswered transactions and clears once they are answered.
 
 ## 1.9+ clients (2026-12-22)
@@ -509,6 +522,6 @@ All of PingSpoof (A-H) judges 1.9+ clients as a version branch. Transactions (1.
 the start of a frame as on 1.8.9; keep-alives on the network thread up to 1.19.3. 1.19.4+ hold a keep-alive answer
 while the window has been frozen for 200 ms and send it in the first tick after, behind that frame's transaction
 answers, so PingSpoofA judges a 1.19.4+ client's overtaking keep-alive only when a flying packet came between the first
-overtaking answer and its own. PingSpoofG counts an overtake without the skipped-frame proof for a client that skips
+overtaking answer and its own. PingSpoofG counts an overtake without the proof of a held answer for a client that skips
 idle ticks only when it was ticking (a tick within 100 ms). ViaVersion's idle packet is no tick. `docs/CLIENT-1.9.md`,
 "Lag families".
