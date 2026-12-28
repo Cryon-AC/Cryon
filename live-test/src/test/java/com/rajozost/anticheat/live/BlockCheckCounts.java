@@ -43,13 +43,13 @@ final class BlockCheckCounts {
         return server.output(from);
     }
 
-    /** Legit 1.9+ bots that move. */
+    /** Legit bots of other clients than 1.8.9 that move. */
     private static boolean counted(LiveHumansTest.Human x) {
-        return x.protocol > 47 && x.expected.isEmpty() && !x.behaviour.equals("dummy");
+        return x.protocol != 47 && x.expected.isEmpty() && !x.behaviour.equals("dummy");
     }
 
     /**
-     * Problems: every version of the 1.9+ legit bots needs at least one judgement a second from each movement check,
+     * Problems: every version of the legit bots that are not 1.8.9 needs at least one judgement a second from each movement check,
      * and one from InteractA where a bot of that version builds. Adds the table to the report.
      */
     static List<String> unjudged(List<LiveHumansTest.Human> humans, List<String> output, long seconds,
@@ -75,7 +75,7 @@ final class BlockCheckCounts {
                 builders.add(x.protocol);
             }
         }
-        report.append("Domme fra de checks, der læser klientens blokke (1.9+):\n\n| Protokol |");
+        report.append("Domme fra de checks, der læser klientens blokke:\n\n| Protokol |");
         for (String check : COUNTS.keySet()) {
             report.append(' ').append(check).append(" |");
         }

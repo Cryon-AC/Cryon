@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.phase;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.SelfState;
@@ -28,6 +29,8 @@ final class MoveJudge {
     private final ArrivedBlock arrived;
     /** The shapes a 1.9+ client's release has, over the platform's world. */
     private final ModernBlocks modernWorld = new ModernBlocks();
+    /** The blocks a 1.7 client was sent, with its own shapes (a carpet has none). */
+    private final LegacyBlocks legacyWorld = new LegacyBlocks();
     /** The last references of a client that may be put back. */
     private final RecentPlaces stood = new RecentPlaces(STOOD);
     /** Scratch: the places of {@link PredictionWorld#returns}. */
@@ -66,12 +69,21 @@ final class MoveJudge {
         tabled = blockWorld != null && blockWorld.table() != null;
         boolean modern = Protocols.newerThan18(version);
         omitted = modern ? Protocols.movementThreshold(version) : SelfState.OMITTED_POSITION_RADIUS;
-        shapeWorld = modern && blockWorld != null && !tabled ? modernWorld.of(blockWorld, version) : blockWorld;
-        judgesShapes = blockWorld != null && !blockWorld.legacy()
+        shapeWorld = clientWorld(blockWorld, version);
+        judgesShapes = blockWorld != null
                 && (settings[INTO_SHAPE].enabled || settings[THROUGH_SHAPE].enabled);
         arrived.beginDrain(blocks, blockWorld, shapeWorld, omitted);
         remembers = Protocols.putsBack(version);
         box.version(version);
+    }
+
+    /** {@code blockWorld} with the blocks and shapes the client's release has. */
+    PredictionWorld clientWorld(PredictionWorld blockWorld, int version) {
+        if (Protocols.legacy(version)) {
+            return blockWorld == null ? null : legacyWorld.of(blockWorld);
+        }
+        return Protocols.newerThan18(version) && blockWorld != null && blockWorld.table() == null
+                ? modernWorld.of(blockWorld, version) : blockWorld;
     }
 
     CheckSettings settings(int rule) {

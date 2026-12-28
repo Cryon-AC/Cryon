@@ -53,16 +53,21 @@ public final class ModernBot extends Bot {
     private static final int MULTI_BLOCK = 19;
     private static final int BATCH_FINISHED = 20;
     private static final int RESPAWN = 21;
+    private static final int ADD_MOB = 22; // 1.19+: add entity
+    private static final int WINDOW_OPEN = 23;
+    private static final int WINDOW_CLOSE = 24;
+    private static final int WINDOW_CONTENT = 25;
+    private static final int WINDOW_SLOT = 26;
     private static final int[][] IN = {
         // 1.12.2
         {0x1F, 0x1A, 0x23, 0x2F, 0x11, 0x05, 0x26, 0x27, 0x28, 0x4C, -1, 0x32, 0x3E, 0x41, 0x3A, 0x4E, 0x3C, 0x20,
-            0x0B, 0x10, -1, 0x35},
+            0x0B, 0x10, -1, 0x35, 0x03, 0x13, 0x12, 0x14, 0x16},
         // 1.16.5
-        {31, 25, 36, 52, 17, 4, 39, 40, 41, 86, -1, 54, 70, 73, 63, 88, 68, 32, 11, 59, -1, 57},
+        {31, 25, 36, 52, 17, 4, 39, 40, 41, 86, -1, 54, 70, 73, 63, 88, 68, 32, 11, 59, -1, 57, 2, 45, 18, 19, 21},
         // 1.20.1
-        {35, 26, 40, 60, 50, 3, 43, 44, 45, 104, -1, 62, 84, 87, 77, 106, 82, 36, 10, 67, -1, 65},
+        {35, 26, 40, 60, 50, 3, 43, 44, 45, 104, -1, 62, 84, 87, 77, 106, 82, 36, 10, 67, -1, 65, 1, 48, 17, 18, 20},
         // 1.21.4
-        {39, 29, 44, 66, 55, 1, 47, 48, 50, 119, 32, 71, 95, 98, 99, 124, 93, 40, 9, 78, 12, 76},
+        {39, 29, 44, 66, 55, 1, 47, 48, 50, 119, 32, 71, 95, 98, 99, 124, 93, 40, 9, 78, 12, 76, -1, 53, 18, 19, 21},
     };
 
     // Serverbound, by meaning (ServerboundPackets1_12_1, 1_16_2, 1_19_4, 1_21_4).
@@ -88,12 +93,13 @@ public final class ModernBot extends Bot {
     private static final int S_INPUT = 19;
     private static final int S_LOADED = 20;
     private static final int S_BATCH = 21;
+    private static final int S_CLICK = 22;
     private static final int[][] OUT = {
         {0x00, 0x03, 0x04, 0x05, 0x08, 0x09, 0x0A, 0x0B, 0x0D, 0x0E, 0x0F, 0x0C, 0x14, 0x15, 0x1A, 0x1D, 0x1F, 0x20,
-            -1, -1, -1, -1},
-        {0, 4, 5, 7, 10, 11, 14, 16, 18, 19, 20, 21, 27, 28, 37, 44, 46, 47, -1, -1, -1, -1},
-        {0, 7, 8, 32, 12, 13, 16, 18, 20, 21, 22, 23, 29, 30, 40, 47, 49, 50, -1, -1, -1, -1},
-        {0, 10, 12, 43, 17, 20, 24, 26, 28, 29, 30, 31, 39, 40, 51, 58, 60, 61, 11, 41, 42, 9},
+            -1, -1, -1, -1, 0x07},
+        {0, 4, 5, 7, 10, 11, 14, 16, 18, 19, 20, 21, 27, 28, 37, 44, 46, 47, -1, -1, -1, -1, 9},
+        {0, 7, 8, 32, 12, 13, 16, 18, 20, 21, 22, 23, 29, 30, 40, 47, 49, 50, -1, -1, -1, -1, 11},
+        {0, 10, 12, 43, 17, 20, 24, 26, 28, 29, 30, 31, 39, 40, 51, 58, 60, 61, 11, 41, 42, 9, 16},
     };
 
     public final int protocol;
@@ -108,6 +114,11 @@ public final class ModernBot extends Bot {
     private final boolean sequences;
     private int sequence;
     final ModernChunks chunks;
+    private final ModernWindows windows;
+    /** The mobs it was told of, by entity id: the 1.8 type. Network thread. */
+    private final Map<Integer, Integer> mobs = new java.util.HashMap<>();
+    /** Types of entities it does not know, for whoever adds one to the arenas. */
+    public final java.util.Set<Integer> unknownTypes = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** Ping ids (1.17+) by the transaction action the bot was handed for them. */
     private final Map<Short, Integer> pings = new ConcurrentHashMap<>();
     private short nextPing;
@@ -146,6 +157,7 @@ public final class ModernBot extends Bot {
         pos14 = protocol >= Protocols.V1_14;
         sequences = protocol >= 759;
         chunks = new ModernChunks(protocol);
+        windows = new ModernWindows(protocol);
         tickBeforeSpawn = false;
         skipUnloaded = protocol < Protocols.V1_16_4 || Protocols.worldLoadTicks(protocol) > 0;
         sinksUnloaded = protocol < Protocols.V1_16_4;
@@ -240,9 +252,33 @@ public final class ModernBot extends Bot {
                 double z = b.readDouble();
                 if (!v21 || type == playerType) {
                     spawn(eid, uuid, x, y, z);
+                } else {
+                    spawnMob(eid, type, x, y, z);
                 }
                 break;
             }
+            case ADD_MOB: {
+                int eid = b.readVarInt();
+                b.readUuid();
+                int type = spawnMob(eid, b.readVarInt(), b.readDouble(), b.readDouble(), b.readDouble());
+                if (protocol == V1_12_2 && type >= 0) {
+                    b.skip(3 + 6); // rotation, motion
+                    deliver(0x1C, ModernMobs.metadata(protocol, type, b, new Buf().writeVarInt(eid)));
+                }
+                break;
+            }
+            case WINDOW_OPEN:
+                deliver(0x2D, windows.open(b));
+                break;
+            case WINDOW_CLOSE:
+                deliver(0x2E, windows.close(b));
+                break;
+            case WINDOW_CONTENT:
+                deliverIfAny(0x30, windows.content(b));
+                break;
+            case WINDOW_SLOT:
+                deliverIfAny(0x2F, windows.slot(b));
+                break;
             case MOVE_POS:
                 relMove(0x15, b);
                 break;
@@ -357,6 +393,25 @@ public final class ModernBot extends Bot {
                 .writeInt(fixed(z)));
     }
 
+    /** A mob the bots know, as 1.8 spawns it (it does not move by its motion); its 1.8 type or -1. */
+    private int spawnMob(int eid, int type, double x, double y, double z) {
+        int type18 = ModernMobs.type18(protocol, type);
+        if (type18 < 0) {
+            unknownTypes.add(type);
+            return -1;
+        }
+        mobs.put(eid, type18);
+        deliver(0x0F, new Buf().writeVarInt(eid).writeByte(type18).writeInt(fixed(x)).writeInt(fixed(y)).writeInt(fixed(z))
+                .writeByte(0).writeByte(0).writeByte(0).writeShort(0).writeShort(0).writeShort(0).writeByte(0x7F));
+        return type18;
+    }
+
+    private void deliverIfAny(int id, Buf b) {
+        if (b != null) {
+            deliver(id, b);
+        }
+    }
+
     private void teleportEntity(int eid, double x, double y, double z) {
         deliver(0x18, new Buf().writeVarInt(eid).writeInt(fixed(x)).writeInt(fixed(y)).writeInt(fixed(z)));
     }
@@ -458,6 +513,11 @@ public final class ModernBot extends Bot {
      */
     private void metadata(Buf in) {
         int eid = in.readVarInt();
+        Integer mob = mobs.get(eid);
+        if (mob != null) {
+            deliver(0x1C, ModernMobs.metadata(protocol, mob, in, new Buf().writeVarInt(eid)));
+            return;
+        }
         int index = in.readUnsignedByte();
         if (index == (protocol == V1_12_2 ? 7 : pongs ? 9 : 8) && in.readVarInt() == (protocol >= 761 ? 3 : 2)) {
             deliver(0x1C, new Buf().writeVarInt(eid).writeByte(3 << 5 | 6).writeFloat(in.readFloat()).writeByte(0x7F));
@@ -549,8 +609,10 @@ public final class ModernBot extends Bot {
         switch (id) {
             case C_KEEP_ALIVE:
             case C_CHAT:
+                return; // keep-alives are answered above; no chat in the modern scenarios
             case C_CLICK_WINDOW:
-                return; // keep-alives are answered above; no chat or window clicks in the modern scenarios
+                sendRaw(out[S_CLICK], windows.click(in));
+                return;
             case C_CLOSE_WINDOW: {
                 int window = in.readByte();
                 sendRaw(out[S_CLOSE], v21 ? new Buf().writeVarInt(window) : new Buf().writeByte(window));
