@@ -142,6 +142,15 @@ the rest is rounding), one it does not know is inside the box it gives. Predicti
 What only the client's packet handlers do to a boat is not in the server jar and written out in `ClientVehicle`.
 2026-12-26, seeds 12-99, nine layouts, boats moving all the time and mostly at rest: 950,000 ticks, 0 failures.
 
+## Mob boxes (Reach, Hitbox)
+
+`MobSizeOracleTest` and `MobSizeOracle17Test` (same tasks and setup) make every living type of 1.8.8 and 1.7.10 as a
+server does: grown, young, wither skeleton, zombie villager, horse, cat and rabbit kinds, slimes of five sizes. Each is
+then spawned in a client's world as `handleSpawnMob` does (type, position, metadata) and ticked. No box may be larger
+than `MobSizes` says, and the largest kind of every type must be exactly as large. A type without a size must be one of
+those left out on purpose. 2026-12-28: every size was right; the wither skeleton's box before its first update was not
+(`docs/checks/reach-hitbox.md`, "Mobs"). The 1.9+ sizes are not covered: they have no oracle.
+
 ## Pistons
 
 `PistonOracleTest` (same task, report `build/oracle/piston-oracle-report.md`): pistons fire at random next to a walking

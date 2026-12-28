@@ -163,7 +163,7 @@ final class Attacker {
         hull.positionBox(hullBox);
         geometry.eyes().range(self.sneaking(), self.eyeHeightUncertain(), eyeHeights);
         int protocol = owner.protocol();
-        double w = MobSizes.halfWidth(hull.type, protocol);
+        double w = MobSizes.spawnHalfWidth(hull.type, protocol);
         eyeBox[0] = self.baseX();
         eyeBox[1] = self.baseY() + eyeHeights[0];
         eyeBox[2] = self.baseZ();

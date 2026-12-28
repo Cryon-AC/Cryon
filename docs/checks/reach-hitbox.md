@@ -360,9 +360,13 @@ a player (`EntityLivingBase.setPositionAndRotation2` / `onLivingUpdate`); `moveE
 when `isServerWorld()`, which is false on the client. Spawn sets the position directly (`handleSpawnMob`). The
 collision border is 0.1 for every entity.
 
-Boxes (`MobSizes`, checked against the MCP 1.8.9 sources): the largest a type can have on a 1.8.9 client, so a judged
-box is never smaller than the client's. Children only shrink (`EntityAgeable.setScale`, `EntityZombie.multiplySize`),
-the skeleton uses the wither skeleton's 0.72 x 2.535. Tracked: creeper, skeleton, spider, zombie, pig zombie,
+Boxes (`MobSizes`, held to Mojang's own 1.8.8 and 1.7.10 mobs by `MobSizeOracleTest`, `docs/PHYSICS-ORACLE.md`): the
+largest a type can have on a 1.8.9 client. Children are smaller (`EntityAgeable.setScale`), except baby zombies, which
+the client gives the grown box. The skeleton uses the wither skeleton's 0.72 x 2.535, and 0.42 to every side until its
+first update (`MobSizes.spawnHalfWidth`): the client grows it from the corner of a skeleton's box, so a wither skeleton
+that has not moved since it spawned reaches 0.06 further to one side (found by the oracle 2026-12-28; before, hits on
+that edge were refused). The same happens for up to 3 seconds to an animal that grows up while it stands still (0.225
+for a cow); that is not modelled. Tracked: creeper, skeleton, spider, zombie, pig zombie,
 enderman, cave spider, silverfish, blaze, witch, endermite, pig, sheep, cow, chicken, wolf, mooshroom, snow golem,
 ocelot, iron golem, horse, rabbit, villager. Not tracked: slime and magma cube (size from metadata), giant, ender
 dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian, wither). Armor stands are objects
