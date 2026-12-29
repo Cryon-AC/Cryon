@@ -414,7 +414,7 @@ final class TickFollower {
             client.motionSlack = Margins.MAX_SLACK;
         }
         if (!verdict.strict && !pinned
-                && (chosen.end.movedInLiquid() || chosen.end.onLadder || blocks.endsOnLadder(chosen.end))
+                && (chosen.end.movedInLiquid() || chosen.end.onLadder || blocks.liftedAt(chosen.end, t))
                 && (from.posSlack > 0.0D && verdict.offset > Margins.LANDED
                         || chosen.end.walls.touchedWall(w, search.start)
                         || !chosen.end.movedInLiquid() && t.protocol >= Protocols.V1_14)) {

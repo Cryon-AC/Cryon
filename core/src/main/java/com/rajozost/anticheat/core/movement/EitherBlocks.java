@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 /**
  * Questions whose answer hangs on blocks the client may have as either of two states ({@link DigView}): asked with
  * both, by {@link MovementPredictor} and {@link StartSearch}.
@@ -47,6 +49,24 @@ final class EitherBlocks {
             dig.air = !dig.air;
         }
         return ladder;
+    }
+
+    /** {@link #endsOnLadder}, or it would where the client ended: a 1.14+ one climbs there by the jump key alone. */
+    boolean liftedAt(PlayerPhysics end, ClientTick t) {
+        if (endsOnLadder(end) || t.protocol < Protocols.V1_14) {
+            return endsOnLadder(end);
+        }
+        double x = end.x;
+        double y = end.y;
+        double z = end.z;
+        end.x = t.x;
+        end.y = t.y;
+        end.z = t.z;
+        boolean there = endsOnLadder(end);
+        end.x = x;
+        end.y = y;
+        end.z = z;
+        return there;
     }
 
     /** Whether {@code p} may have ended in a cobweb: with either state of the blocks there, or one is not known. */
