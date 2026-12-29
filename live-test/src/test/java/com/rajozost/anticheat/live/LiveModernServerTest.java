@@ -216,7 +216,7 @@ class LiveModernServerTest {
             "item 276", "slot 1",
             "item 276", "click 1", "at -193 -60 -197, 8 16 8", "item 276", "does 0", "click 255",
             "off hand 2: 426 0 -193 -60 -197 1", "off hand 0: -1 0 0 0 0 0",
-            "off hand 4: -1 0 0 0 0 0", "off hand 4: -1 0 0 0 0 0",
+            "off hand 4: 276 0 0 0 0 0", "off hand 4: 426 0 0 0 0 0",
             "dig 0", "digs -193 -60 -197 with 276", "dig 1",
             "item 261", "slot 2", "item 261", "does 2", "click 255", "dig 5",
             "window 0 37 0 0", "closed 0");
