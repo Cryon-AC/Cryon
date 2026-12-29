@@ -158,7 +158,7 @@ const REC = {
   SERVER_DECOY: 106, SERVER_SLIME_SIZE: 107, SERVER_CHEST_SLOTS: 108, SERVER_MOB_BABY: 109,
   SERVER_ENTITY_LOOK: 110, SERVER_ENTITY_CUE: 111, CLIENT_TICK_DONE: 112,
   SERVER_BLOCK_BAIT: 113, SERVER_SELF_USE: 114,
-  SERVER_ENTITY_BODY: 115, SERVER_ROCKET: 116
+  SERVER_ENTITY_BODY: 115, SERVER_ROCKET: 116, DIG_SPEED: 117
 };
 const MAGIC = 0x41435452;
 
@@ -373,6 +373,7 @@ function parseTrace(buf, fileName) {
         case REC.SERVER_ENTITY_STEP: r.i32(); r.u8(); r.bool(); break;
         case REC.SERVER_ENTITY_BODY: r.i32(); r.f64(); r.f64(); r.f64(); r.f32(); r.f32(); break;
         case REC.SERVER_ROCKET: r.i32(); break;
+        case REC.DIG_SPEED: r.i32(); r.f32(); r.f32(); r.u8(); break;
         case REC.SERVER_ENTITY_DELTA: {
           const id = r.i32(), dx = r.i16(), dy = r.i16(), dz = r.i16(); r.bool();
           const e = m.entities.get(id);

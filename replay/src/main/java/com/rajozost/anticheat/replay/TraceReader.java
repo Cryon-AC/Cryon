@@ -104,35 +104,6 @@ public final class TraceReader {
         return true;
     }
 
-    /** What the server tells the client about its own player and what moves it. */
-    private void ownPlayer(byte type, long nanos, ConnectionEvents sink) throws IOException {
-        switch (type) {
-            case TraceFormat.SERVER_OWN_MOTION:
-                sink.serverOwnMotion(nanos, in.readBoolean(), in.readDouble(), in.readDouble(), in.readDouble());
-                break;
-            case TraceFormat.SERVER_ROCKET:
-                sink.serverRocket(nanos, in.readInt());
-                break;
-            case TraceFormat.SERVER_SELF_USE:
-                sink.serverSelfUse(nanos, in.readUnsignedByte());
-                break;
-            case TraceFormat.SERVER_ENTITY_VELOCITY:
-                sink.serverEntityVelocity(nanos, in.readInt(), in.readShort(), in.readShort(), in.readShort());
-                break;
-            case TraceFormat.SERVER_EXPLOSION:
-                sink.serverExplosion(nanos, in.readFloat(), in.readFloat(), in.readFloat());
-                break;
-            case TraceFormat.SERVER_ENTITY_EFFECT:
-                sink.serverEntityEffect(nanos, in.readInt(), in.readUnsignedByte(), in.readByte());
-                break;
-            case TraceFormat.SERVER_REMOVE_ENTITY_EFFECT:
-                sink.serverRemoveEntityEffect(nanos, in.readInt(), in.readUnsignedByte());
-                break;
-            default:
-                throw new IOException("unknown record type " + type);
-        }
-    }
-
     private void dispatch(byte type, long nanos, ConnectionEvents sink) throws IOException {
         switch (type) {
             case TraceFormat.CLIENT_FLYING: {
@@ -480,24 +451,8 @@ public final class TraceReader {
                 sink.traceEntityView(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),
                         in.readDouble(), in.readDouble(), in.readDouble());
                 break;
-            case TraceFormat.SERVER_MOVEMENT_SPEED: {
-                double base = in.readDouble();
-                int n = in.readUnsignedShort();
-                long[] most = new long[n];
-                long[] least = new long[n];
-                double[] amounts = new double[n];
-                int[] ops = new int[n];
-                for (int i = 0; i < n; i++) {
-                    most[i] = in.readLong();
-                    least[i] = in.readLong();
-                    amounts[i] = in.readDouble();
-                    ops[i] = in.readUnsignedByte();
-                }
-                sink.serverMovementSpeed(nanos, base, most, least, amounts, ops);
-                break;
-            }
             default:
-                ownPlayer(type, nanos, sink);
+                OwnPlayerRecords.replay(in, type, nanos, sink);
         }
     }
 }

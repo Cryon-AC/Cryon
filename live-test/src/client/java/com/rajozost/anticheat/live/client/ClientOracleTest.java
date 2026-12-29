@@ -36,8 +36,11 @@ class ClientOracleTest {
      */
     private static final double JUDGED = 0.75D;
     private static final double JUDGED_WITHOUT_ENDS = 0.5D;
-    /** Of its clicks and digs. */
-    private static final double CLICKS_JUDGED = 0.75D;
+    /**
+     * Of its clicks and digs. The server's turns take the look off the block it digs, so many digs end and begin in just
+     * those ticks, whose look is not known.
+     */
+    private static final double CLICKS_JUDGED = 0.6D;
     /** Of the blocks it broke; the last of a run may still be on the line. */
     private static final double BREAKS_JUDGED = 0.95D;
 

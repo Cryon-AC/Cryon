@@ -274,10 +274,8 @@ public final class FastBreakChecks extends CheckFamily
      */
     private void span(PlayerContext player, int gap, int spare) {
         if (damagePending) {
-            if (damage.broken()) {
+            if (damage.broken() || !damageWithin(player, spare, false)) {
                 spareTicks++;
-            } else {
-                damageWithin(player, spare, false);
             }
         }
         if (gap == 0) {
