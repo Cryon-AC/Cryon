@@ -25,8 +25,17 @@ class SprintKeysTest {
     private static final int[] RELEASES = {Protocols.V1_21_2, Protocols.V1_21_4, Protocols.V1_21_5, Protocols.V1_21_9,
         Protocols.V26_4};
 
+    private static final int UPPER_SLAB = 44 << 4 | 8;
+
     private static final class Client {
-        final ClientHasteTest.World world = new ClientHasteTest.World();
+        final ClientHasteTest.World world = new ClientHasteTest.World() {
+            @Override
+            public int state(int x, int y, int z) {
+                return low && y == 1 ? UPPER_SLAB : super.state(x, y, z);
+            }
+        };
+        /** A ceiling at one and a half blocks. */
+        boolean low;
         final PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> {
             if (v.check == CheckType.PREDICTION_A && v.detail.startsWith(InputRule.START.cheat)) {
                 this.flags++;
@@ -115,6 +124,26 @@ class SprintKeysTest {
             Client c = new Client(protocol).ticks(10, W | SHIFT, false).ticks(4, W, false).ticks(3, 0, false)
                     .ticks(5, W, true);
             assertEquals(protocol < Protocols.V1_21_5 ? 0 : 1, c.flags, "" + protocol);
+        }
+    }
+
+    /** Up to 1.21.4 as well the end of a ceiling that makes the client crouch, which no packet tells. */
+    @Test
+    void lowCeilingsCountAsPressesUpTo1214() {
+        for (int protocol : RELEASES) {
+            Client c = new Client(protocol).ticks(20, W, false);
+            for (int i = 0; i < 2; i++) {
+                c.low = true;
+                c.ticks(2, W, false);
+                c.low = false;
+                c.ticks(1, W, i == 1);
+            }
+            assertEquals(protocol < Protocols.V1_21_5 ? 0 : 1, c.ticks(4, W, true).flags, "" + protocol);
+            c = new Client(protocol);
+            c.low = true;
+            c.ticks(2, W, false);
+            c.low = false;
+            assertEquals(1, c.ticks(20, W, false).ticks(5, W, true).flags, "long after one, " + protocol);
         }
     }
 
