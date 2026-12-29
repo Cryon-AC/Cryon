@@ -143,7 +143,7 @@ final class ClickRay {
         }
         for (int i = 0; i < boxes.length && found && !inside; i += 6) {
             // Behind another part of the block?
-            found = !enters(boxes, i, -slack) || entry >= length - slack - CHORD;
+            found = !enters(boxes, i, -slack) || entry >= length - slack - CHORD || exit <= LEAVES;
         }
         return found;
     }

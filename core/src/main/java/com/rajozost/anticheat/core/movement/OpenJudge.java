@@ -51,8 +51,8 @@ final class OpenJudge {
         dig.either = true;
         height(t, pistons, inside);
         boolean calm = !t.unknown && !t.pending && !t.reset && !t.back && !t.maybeAnswer && t.setbackGround == 0
-                && t.fly == ClientFlight.WALKING && !t.noJudge && !t.besideVehicle && t.ghosts == 0 && !pistons
-                && !flew;
+                && t.fly == ClientFlight.WALKING && !t.noJudge && !t.besideVehicle && t.pushSlack == 0.0D
+                && t.ghosts == 0 && !pistons && !flew;
         missed(way.miss(dig, t, client, calm));
         // The move out of a cobweb leaves no motion, whatever its height was, and one of two blocks (water that comes as the
         // client falls past) may slow what comes after it.
@@ -75,7 +75,8 @@ final class OpenJudge {
         if (miss == 0.0D) {
             miss = height.cut(dig, t, Margins.EPSILON, inside);
         }
-        double stayed = hang.miss(dig, t, !height.waits() && !t.noJudge && !t.besideVehicle,
+        double stayed = hang.miss(dig, t, !height.waits() && !t.noJudge && !t.besideVehicle
+                        && t.pushSlack == 0.0D,
                 client.known && client.state.onGround, client.omit, Margins.EPSILON, inside);
         miss = miss == 0.0D ? stayed : miss;
         if (missed(Math.abs(miss))) {

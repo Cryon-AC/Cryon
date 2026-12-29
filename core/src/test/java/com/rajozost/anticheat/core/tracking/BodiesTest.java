@@ -20,7 +20,8 @@ class BodiesTest {
     }
 
     private boolean free(double x, double y, double z) {
-        return bodies.free(x - 0.3D, y, z - 0.3D, x + 0.3D, y + 1.8D, z + 0.3D, sent);
+        return bodies.free(x - 0.3D, y, z - 0.3D, x + 0.3D, y + 1.8D, z + 0.3D, sent)
+                && bodies.walkers(x - 0.3D, y, z - 0.3D, x + 0.3D, y + 1.8D, z + 0.3D, sent, new int[8]) == 0;
     }
 
     @Test
@@ -57,6 +58,24 @@ class BodiesTest {
         ticks(20, sent);
         assertTrue(free(15.0D, 64.0D, 5.0D));
         assertFalse(free(25.0D, 64.0D, 5.0D));
+    }
+
+    @Test
+    void playersOnTheirFeetOnlyPush() {
+        int[] ids = new int[2];
+        bodies.put(1, true, 5.0D, 64.0D, 5.0D, 0.3D, 1.8D, sent);
+        bodies.put(2, true, 9.0D, 64.0D, 5.0D, 0.3D, 1.8D, sent);
+        assertTrue(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, sent));
+        assertEquals(1, bodies.walkers(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, sent, ids));
+        assertEquals(1, ids[0]);
+        assertEquals(2, bodies.walkers(4.0D, 64.0D, 4.0D, 10.0D, 65.0D, 6.0D, sent, ids));
+        assertEquals(-1, bodies.walkers(4.0D, 64.0D, 4.0D, 10.0D, 65.0D, 6.0D, sent, new int[1]));
+        bodies.put(3, false, 5.0D, 64.0D, 5.0D, 0.7D, 1.6D, sent);
+        assertFalse(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, sent));
+        assertEquals(1, bodies.walkers(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, sent, ids));
+        // Another may stand on or against whom a boat or a horse carries.
+        bodies.rides(1, 3);
+        assertEquals(0, bodies.walkers(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, sent, ids));
     }
 
     @Test
@@ -155,7 +174,9 @@ class BodiesTest {
                 x += (random.nextDouble() - 0.5D) * 0.6D;
                 z += (random.nextDouble() - 0.5D) * 0.6D;
                 boolean isFree = told.free(Math.min(x, ox) - 0.3D, 64.0D, Math.min(z, oz) - 0.3D,
-                        Math.max(x, ox) + 0.3D, 65.8D, Math.max(z, oz) + 0.3D, t);
+                        Math.max(x, ox) + 0.3D, 65.8D, Math.max(z, oz) + 0.3D, t)
+                        && told.walkers(Math.min(x, ox) - 0.3D, 64.0D, Math.min(z, oz) - 0.3D,
+                        Math.max(x, ox) + 0.3D, 65.8D, Math.max(z, oz) + 0.3D, t, new int[6]) == 0;
                 boolean pushed = false;
                 for (int i = 0; i < 6; i++) {
                     if (sentAt[read][i] != null) {

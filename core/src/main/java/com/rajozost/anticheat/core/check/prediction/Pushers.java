@@ -1,0 +1,144 @@
+package com.rajozost.anticheat.core.check.prediction;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+
+/**
+ * On a modern server: how far other players may have pushed the client's own since its last move ({@code Entity.push}).
+ * Each does so once a tick, when the client's player has moved ({@code LivingEntity.pushEntities}), from where it is
+ * shown then: in that tick if the client ticks it first, else in the one before. The push is given as a range, which
+ * always holds none at all: teams may turn it off. Network thread.
+ */
+final class Pushers {
+
+    /** More than that at once are not told apart. */
+    private static final int MOST = 12;
+    private static final double PUSH = (double) 0.05F;
+    /** Who is this near may push in the next tick. */
+    private static final double NEAR = 3.0D;
+    /** Further than that around its feet the client's player touches nobody's feet. */
+    private static final double BESIDE = 2.0D;
+
+    /** Who was shown near the client's player after a tick, and where. */
+    private static final class Near {
+        final int[] ids = new int[MOST];
+        /** Min x, y, z, max x, y, z of the places each may be shown at. */
+        final double[] box = new double[6 * MOST];
+        final double[] halfWidth = new double[MOST];
+        final double[] height = new double[MOST];
+        private final double[] place = new double[6];
+        /** Whoever was near in it is among them. */
+        private final double[] around = new double[6];
+        /** -1 if somebody's place was not known. */
+        int count;
+
+        void read(PlayerContext player, double[] way) {
+            for (int i = 0; i < 6; i++) {
+                around[i] = way[i] + (i < 3 ? -NEAR : NEAR);
+            }
+            count = player.bodies().walkers(around[0], around[1], around[2], around[3], around[4], around[5],
+                    player.latency().sentSequence(), ids);
+            for (int k = 0; k < count; k++) {
+                TrackedPlayer other = player.entities().get(ids[k]);
+                if (other == null || other.sizeChanging() || player.riding().unplaced(ids[k])) {
+                    count = -1;
+                    return;
+                }
+                other.positionBox(false, place);
+                System.arraycopy(place, 0, box, 6 * k, 6);
+                halfWidth[k] = other.halfWidth();
+                height[k] = other.height();
+            }
+        }
+
+        /**
+         * {@code out} also holds where {@code id} was shown. False if that is not known, and it may have been beside
+         * {@code at}, {@code height} being its own.
+         */
+        boolean add(int id, double[] at, double height, double[] out) {
+            for (int k = 0; k < count; k++) {
+                if (ids[k] == id) {
+                    for (int i = 0; i < 3; i++) {
+                        out[i] = Math.min(out[i], box[6 * k + i]);
+                        out[i + 3] = Math.max(out[i + 3], box[6 * k + i + 3]);
+                    }
+                    return true;
+                }
+            }
+            boolean far = false;
+            for (int i = 0; i < 3; i++) {
+                if (count < 0 || at[i] - BESIDE < around[i] || at[i] + BESIDE > around[i + 3]) {
+                    return false;
+                }
+                far |= out[i] > at[i] + BESIDE || out[i + 3] < at[i] - height - 1.0D;
+            }
+            return far; // else it was put there at once
+        }
+    }
+
+    private Near now;
+    private Near last;
+    private Near older;
+    private final double[] box = new double[6];
+
+    double minX;
+    double maxX;
+    double minZ;
+    double maxZ;
+
+    /** Whether anyone may have pushed. */
+    boolean any() {
+        return minX != maxX || minZ != maxZ;
+    }
+
+    /**
+     * After the client's tick, whose way lies in the given box: what others may have pushed it by before that tick,
+     * when it stood within {@code v} of {@code at}. {@code every}: no tick of the client is hidden. False if it is not
+     * known.
+     */
+    boolean tick(PlayerContext player, double[] at, double v, double[] way, boolean every) {
+        if (now == null) {
+            now = new Near();
+            last = new Near();
+            older = new Near();
+        }
+        Near n = older;
+        older = last;
+        last = now;
+        now = n;
+        now.read(player, way);
+        minX = 0.0D;
+        maxX = 0.0D;
+        minZ = 0.0D;
+        maxZ = 0.0D;
+        boolean known = last.count >= 0;
+        for (int k = 0; k < last.count; k++) {
+            System.arraycopy(last.box, 6 * k, box, 0, 6);
+            known &= older.add(last.ids[k], at, last.height[k], box)
+                    && (every || now.add(last.ids[k], at, last.height[k], box));
+            push(last.halfWidth[k], last.height[k], at[0], at[1], at[2], v);
+        }
+        return known;
+    }
+
+    private void push(double halfWidth, double height, double x, double y, double z, double v) {
+        double reach = halfWidth + PlayerPhysics.HALF_WIDTH + v;
+        double x0 = Math.max(-reach, box[0] - x - v);
+        double x1 = Math.min(reach, box[3] - x + v);
+        double z0 = Math.max(-reach, box[2] - z - v);
+        double z1 = Math.min(reach, box[5] - z + v);
+        if (x0 > x1 || z0 > z1 || box[1] > y + PlayerPhysics.HEIGHT + v || box[4] + height < y - v) {
+            return;
+        }
+        minX -= most(x1);
+        maxX += most(-x0);
+        minZ -= most(z1);
+        maxZ += most(-z0);
+    }
+
+    /** The longest push along an axis on which the other is {@code d} away: d / sqrt(the longer axis), at most 1. */
+    private static double most(double d) {
+        return d <= 0.0D ? 0.0D : PUSH * Math.min(1.0D, Math.sqrt(d));
+    }
+}

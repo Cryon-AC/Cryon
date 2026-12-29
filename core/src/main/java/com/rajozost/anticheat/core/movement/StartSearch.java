@@ -360,9 +360,9 @@ final class StartSearch {
             return;
         }
         // From a start only known to within the slack, an idle run that ends a little nearer proves nothing, unless it
-        // passed the wall this one met.
-        double enough = from.fuzzy && !chosen.end.collidedHorizontally ? Math.min(search.looseSlack, client.omit)
-                : Margins.LANDED;
+        // passed the wall this one met. Behind a push it always ends elsewhere, and nearer only by chance.
+        double enough = from.fuzzy && !chosen.end.collidedHorizontally
+                ? Math.min(search.looseSlack, t.pushSlack > 0.0D ? Margins.MAX_SLACK : client.omit) : Margins.LANDED;
         boolean air = dig.air;
         if (search.bestScore > enough) {
             // The tick from each idle run that stays as the client would have to (ghostSearch), from each start (after

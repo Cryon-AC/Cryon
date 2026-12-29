@@ -76,6 +76,8 @@ final class JudgeRun {
     private static final boolean ALL_LATE = Boolean.getBoolean("oracle.lateSneaks");
     /** Its hits neither slow it nor stop its sprint. */
     boolean keepsSprint;
+    /** {@link Company#farther}. */
+    double farther;
     /** Of a block's damage, what the client waits for before it says that the block is broken. */
     float digsUntil = 1.0F;
     boolean digsAsOnLand;
@@ -164,6 +166,9 @@ final class JudgeRun {
         JudgedWorld world = new JudgedWorld(client.blocks, scene, flights.rain);
         client.packets = packet -> up.add(new Sent(at, packet));
         Company company = seed % 4 >= 2 ? new Company(client, new Random(seed)) : null;
+        if (company != null) {
+            company.farther = farther;
+        }
         boolean using = false;
         for (int t = 0; t < length; t++) {
             long begin = (t + 1) * TICK;
@@ -214,6 +219,7 @@ final class JudgeRun {
             }
             client.tick();
             if (company != null) {
+                company.push();
                 company.tick(false);
             }
             up.add(new Sent(at, echoes.keep()));

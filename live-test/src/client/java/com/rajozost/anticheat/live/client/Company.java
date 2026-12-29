@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live.client;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.version.Protocols;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -48,10 +49,16 @@ final class Company {
         final double[] to = new double[3];
         int left;
         boolean here;
+        /** Places on their way to the client. */
+        int coming;
 
         Other(Kind kind, RealClient client) throws ReflectiveOperationException {
+            this(kind, client, 100 + kind.ordinal());
+        }
+
+        Other(Kind kind, RealClient client, int id) throws ReflectiveOperationException {
             this.kind = kind;
-            this.id = 100 + kind.ordinal();
+            this.id = id;
             this.body = client.stranger();
             this.rival = kind == Kind.PLAYER ? client.rival() : null;
         }
@@ -70,14 +77,29 @@ final class Company {
     private final List<Other> others = new ArrayList<>();
     private final boolean ticksFirst;
     private final int lerp;
+    /**
+     * A 26.3+ client queues what such a server tells it ({@code SteppedInterpolationHandler}), not played here:
+     * each place is only told once it shows the last one.
+     */
+    private final boolean oneByOne;
+    /** A cheat: how much farther the client goes in a tick in which another player pushes it. */
+    double farther;
 
     Company(RealClient client, Random r) throws ReflectiveOperationException {
         this.client = client;
+        oneByOne = Protocols.statesSteps(client.protocol);
         ticksFirst = r.nextBoolean();
         lerp = r.nextBoolean() ? 3 : 10;
         Kind kind = Kind.values()[r.nextInt(Kind.values().length)];
         others.add(new Other(kind, client));
         others.add(new Other(Kind.values()[(kind.ordinal() + 1) % Kind.values().length], client));
+        if (r.nextInt(3) > 0) {
+            // A fight: with another player, or with two.
+            others.removeIf(o -> o.kind != Kind.PLAYER);
+            while (others.isEmpty() || others.size() < 2 && r.nextInt(3) == 0) {
+                others.add(new Other(Kind.PLAYER, client, 100 + Kind.values().length + others.size()));
+            }
+        }
         client.solids = this::solids;
     }
 
@@ -86,6 +108,9 @@ final class Company {
         List<Place> sent = new ArrayList<>();
         double[] target = {client.number("getX"), client.number("getY"), client.number("getZ")};
         for (Other o : others) {
+            if (oneByOne && (o.coming > 0 || o.left > 0)) {
+                continue;
+            }
             if (r.nextInt(80) == 0 || !o.here) {
                 o.at[0] = target[0] + r.nextInt(7) - 3;
                 o.at[1] = target[1] - (o.kind.solid && r.nextBoolean() ? o.kind.height : 0.0D);
@@ -93,6 +118,7 @@ final class Company {
                 spawn(player, now, o);
                 sent.add(new Place(o.id, o.at[0], o.at[1], o.at[2], !o.here));
                 o.here = true;
+                o.coming++;
             } else if (r.nextInt(100) >= 60) {
                 int[] d = new int[3];
                 for (int i = 0; i < 3; i++) {
@@ -102,6 +128,7 @@ final class Company {
                 }
                 player.serverEntityDelta(now, o.id, d[0], d[1], d[2], true);
                 sent.add(new Place(o.id, o.at[0], o.at[1], o.at[2], false));
+                o.coming++;
             }
         }
         return sent;
@@ -122,6 +149,7 @@ final class Company {
     void told(Place place) {
         for (Other o : others) {
             if (o.id == place.id) {
+                o.coming--;
                 o.to[0] = place.x;
                 o.to[1] = place.y;
                 o.to[2] = place.z;
@@ -144,24 +172,45 @@ final class Company {
         return -1;
     }
 
-    /** They tick in the client's level, before its player or after it. */
+    /** They tick in the client's level, before its player or after it. Mobs and boats push it as they do. */
     void tick(boolean before) throws ReflectiveOperationException {
         if (before != ticksFirst) {
             return;
         }
         for (Other o : others) {
+            // 26.3 shows a player faster the further it is behind: 1 tick of the 3, then 1.25.
+            double part = client.protocol == Protocols.V26_3 && o.left == 2 && o.kind == Kind.PLAYER ? 0.625D
+                    : 1.0D / Math.max(1, o.left);
             for (int i = 0; i < 3 && o.left > 0; i++) {
-                o.shown[i] += (o.to[i] - o.shown[i]) / o.left;
+                o.shown[i] += (o.to[i] - o.shown[i]) * part;
             }
             o.left = Math.max(0, o.left - 1);
-            double[] b = o.box();
-            double[] p = client.box();
-            double r = o.kind.reach;
-            if (o.here && p[3] > b[0] - r && p[0] < b[3] + r && p[5] > b[2] - r && p[2] < b[5] + r && p[4] > b[1]
-                    && p[1] < b[4] && (o.kind != Kind.BOAT || p[1] <= b[1])) {
+            if (o.kind != Kind.PLAYER && meets(o)) {
                 client.pushedBy(o.body, o.shown);
             }
         }
+    }
+
+    /** The client's player has moved, and pushes who stands in it ({@code LivingEntity.pushEntities}), and itself. */
+    void push() throws ReflectiveOperationException {
+        for (Other o : others) {
+            if (o.kind != Kind.PLAYER || !meets(o)) {
+                continue;
+            }
+            client.pushedBy(o.body, o.shown);
+            if (farther > 0.0D) {
+                double[] motion = client.vector("getDeltaMovement");
+                client.push(motion[0] + Math.copySign(farther, motion[0]), motion[1], motion[2]);
+            }
+        }
+    }
+
+    private boolean meets(Other o) throws ReflectiveOperationException {
+        double[] b = o.box();
+        double[] p = client.box();
+        double r = o.kind.reach;
+        return o.here && p[3] > b[0] - r && p[0] < b[3] + r && p[5] > b[2] - r && p[2] < b[5] + r && p[4] > b[1]
+                && p[1] < b[4] && (o.kind != Kind.BOAT || p[1] <= b[1]);
     }
 
     /** {@code EntityGetter.getEntityCollisions}. */
