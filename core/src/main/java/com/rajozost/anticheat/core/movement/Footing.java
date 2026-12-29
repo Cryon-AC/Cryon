@@ -163,7 +163,8 @@ final class Footing {
 
     /**
      * 1.20+, on the ground: the columns the supporting block ({@code Entity.checkSupportingBlock}) may be in. Under the
-     * box, or when nothing is there (the fall ended on a block the same move then left) under the box moved back.
+     * box, or when nothing is there (the fall ended on a block the same move then left) under the box moved back. With
+     * nothing there either (a step up, and off the block it was onto) its centre's ({@code Entity.getOnPos}).
      */
     private void supportCells(BlockStates w) {
         double px = heldSupport ? supportX : p.x;
@@ -180,14 +181,21 @@ final class Footing {
         if (x0 == supportX0 && x1 == supportX1 && z0 == supportZ0 && z1 == supportZ1) {
             return;
         }
-        clip.collide(w, px - PlayerPhysics.HALF_WIDTH, py - 1.0E-6D, pz - PlayerPhysics.HALF_WIDTH, px
-                + PlayerPhysics.HALF_WIDTH, py, pz + PlayerPhysics.HALF_WIDTH);
-        if (clip.boxes.size() == 0) {
-            supportX0 = x0;
-            supportX1 = x1;
-            supportZ0 = z0;
-            supportZ1 = z1;
+        if (holds(w, px, py, pz)) {
+            return;
         }
+        boolean back = holds(w, px - lastMoveX, py, pz - lastMoveZ);
+        supportX0 = back ? x0 : PlayerPhysics.floor(p.x);
+        supportX1 = back ? x1 : supportX0;
+        supportZ0 = back ? z0 : PlayerPhysics.floor(p.z);
+        supportZ1 = back ? z1 : supportZ0;
+    }
+
+    /** A block is right under a box there. */
+    private boolean holds(BlockStates w, double x, double y, double z) {
+        clip.collide(w, x - PlayerPhysics.HALF_WIDTH, y - 1.0E-6D, z - PlayerPhysics.HALF_WIDTH, x
+                + PlayerPhysics.HALF_WIDTH, y, z + PlayerPhysics.HALF_WIDTH);
+        return clip.boxes.size() != 0;
     }
 
     // ---- surroundings -----------------------------------------------------------------------------------------------

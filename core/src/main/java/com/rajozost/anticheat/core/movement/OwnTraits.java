@@ -46,6 +46,18 @@ public final class OwnTraits {
         return slowFalling && motionY <= 0.0D ? Math.min(gravity, SpecialMotion.SLOW_FALL_GRAVITY) : gravity;
     }
 
+    /** The vertical motion after a tick in the air that moved with {@code motionY}; 0: a floor or a ceiling stopped it. */
+    double fallsOn(double motionY) {
+        return (levitation != 0 ? SpecialMotion.levitation(motionY, levitation - 1) : motionY - gravity(motionY))
+                * TickFollower.DRAG;
+    }
+
+    /** After a move up by {@code rise} that left {@code motionY}: what it had left had a ceiling stopped it, or not. */
+    double otherLift(double motionY, double rise) {
+        double stopped = fallsOn(0.0D);
+        return motionY > (levitation != 0 ? stopped : 0.0D) ? stopped : fallsOn(rise);
+    }
+
     /** How much of Depth Strider's part it swims with, 0 to 1; up to 1.20.6 a third for each level, in the formula. */
     float strider(int protocol, int depthStrider) {
         return waterEfficiency == waterEfficiency ? waterEfficiency
