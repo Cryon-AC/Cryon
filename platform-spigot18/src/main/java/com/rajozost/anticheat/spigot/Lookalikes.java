@@ -19,9 +19,9 @@ final class Lookalikes {
     private Lookalikes() {
     }
 
-    /** Items carry their picture's name from 1.21.2 on; the newest server whose clients were asked what they see is 26.3. */
+    /** Items carry their picture's name from 1.21.2 on; the newest server whose clients were asked what they see is 26.4. */
     static boolean fit(int client, int server) {
-        return Math.min(client, server) >= Protocols.V1_21_2 && server <= Protocols.V26_3;
+        return Math.min(client, server) >= Protocols.V1_21_2 && server <= Protocols.V26_4;
     }
 
     static ItemStack totem(boolean lookalike, int look) {

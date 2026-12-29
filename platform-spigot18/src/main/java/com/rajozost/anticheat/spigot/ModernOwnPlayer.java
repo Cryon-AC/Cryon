@@ -7,6 +7,7 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.potion.PotionType;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAddEntityMotion;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerExplosion;
@@ -52,6 +53,7 @@ final class ModernOwnPlayer {
         switch (type) {
             case ENTITY_VELOCITY:
             case EXPLOSION:
+            case ADD_ENTITY_MOTION:
             case ENTITY_EFFECT:
             case REMOVE_ENTITY_EFFECT:
             case UPDATE_HEALTH:
@@ -72,7 +74,11 @@ final class ModernOwnPlayer {
                 velocity(event, session, now);
                 break;
             case EXPLOSION:
-                explosion(event, session, now);
+                // The server writes one to everyone near; whom the blast did not reach gets no push in it.
+                push(event, session, new WrapperPlayServerExplosion(event).getKnockback(), now);
+                break;
+            case ADD_ENTITY_MOTION:
+                added(event, session, now);
                 break;
             case ENTITY_EFFECT:
             case REMOVE_ENTITY_EFFECT:
@@ -118,9 +124,18 @@ final class ModernOwnPlayer {
         }
     }
 
-    /** The server writes one to everyone near; whom the blast did not reach gets no push in it. */
-    private static void explosion(PacketSendEvent event, Session session, long now) {
-        Vector3d push = new WrapperPlayServerExplosion(event).getKnockback();
+    /** 26.4+: an explosion's push is a packet of its own. */
+    private static void added(PacketSendEvent event, Session session, long now) {
+        if (!mayBeOwn(event, session)) {
+            return;
+        }
+        WrapperPlayServerAddEntityMotion motion = new WrapperPlayServerAddEntityMotion(event);
+        if (motion.getEntityId() == session.context().selfEntityId()) {
+            push(event, session, motion.getImpulse(), now);
+        }
+    }
+
+    private static void push(PacketSendEvent event, Session session, Vector3d push, long now) {
         if (push != null && (push.getX() != 0.0D || push.getY() != 0.0D || push.getZ() != 0.0D)) {
             motion(event, session, true, push, now);
         }

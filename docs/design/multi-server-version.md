@@ -189,7 +189,7 @@ it (signatures are decided there):
 |---|---|
 | `serverVersion(protocol)` | Before every other record, like `clientVersion`; absent means 1.8.8, so every existing trace replays as before |
 | Exact entity positions (`serverEntitySpawn`, `serverEntityDelta` in 1/4096, `serverEntityPosition` in doubles; done for players) | 1/32 loses the precision modern clients see; the tracker keeps blocks in doubles (1/32 is exact in them, so 1.8.8 is unchanged) |
-| The steps of a move (`serverEntityStep`, before the move or position it belongs to; done for players) | A 26.3+ server says how the entity got there and in how many ticks, and 26.3+ clients walk that queue; other clients go to the last step |
+| The steps of a move (`serverEntityStep`, before the move or position it belongs to, and `serverEntityStartsAtOnce` before the first of them; done for players) | A 26.3+ server says how the entity got there and in how many ticks, and 26.3+ clients walk that queue; other clients go to the last step |
 | Pose and attributes (`serverEntityPose`, `serverEntityAttribute`: reach and scale; done for players) | They decide the box, the eye and the reach of a hit; the server states them, the client applies them at known points |
 | The player's own state (done): six more attributes for the own player (sneaking speed, water and movement efficiency, gravity, jump strength), its speed by modifier id, effects from id 1, abilities both ways, `serverOwnMotion` (a velocity or a push as doubles), `serverSelfUse` (the use byte: item in use, off hand, spin), `serverRocket` (a rocket that carries the player's glide), the shared flags' swim and glide bits | What the movement engine starts from. A 1.21.9+ server rounds a motion before it is sent, so it is taken as it came; from an older one it is rounded as ViaVersion rounds it. KillAuraE knows from the use byte when the server ends or starts a use |
 | Teleport id and confirm (`serverTeleport`, `clientTeleportConfirm`; done) | `TeleportQueue` matches by id, exact. 1.21.11's `handleMovePlayer` sends `ACCEPT_TELEPORTATION` and its position (on ground false) right after it, wherever it stands; the server numbers each join's teleports from 1. From 26.3 both are one packet, handed on as the two |
@@ -333,9 +333,9 @@ later).
 - **Two engines drifting.** Every check must behave the same on both for the same client; the simulator and the
   fuzzer run each pattern on both engines once phase 2 exists.
 - **Server forks.** Paper is the target; Purpur and others are tested in the live test as they come up.
-- **PacketEvents' range.** The shaded PacketEvents 2.14.0 knows servers up to 26.3; 26.4 needs 2.15.x. Each upgrade
+- **PacketEvents' range.** The shaded PacketEvents 2.15.1 knows servers up to 26.4. Each upgrade
   is its own PR, proven on 1.8.8 by the live test before the modern engine relies on it. `ServerEngines` refuses a
-  server PacketEvents cannot name.
+  server PacketEvents cannot name, also a newer one, which it takes for 1.8.8.
 
 ## 5. Phases
 

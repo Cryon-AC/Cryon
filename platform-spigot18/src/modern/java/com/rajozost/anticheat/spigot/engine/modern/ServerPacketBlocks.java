@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot.engine.modern;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.tracking.ClientBlocks;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.WorldBlocks;
 import org.bukkit.Material;
@@ -48,7 +49,8 @@ final class ServerPacketBlocks implements PacketBlocks {
         Method item = Class.forName("org.bukkit.craftbukkit.util.CraftMagicNumbers").getMethod("getItem", Material.class);
         Class<?> blockItem = ServerBlockReader.type("net.minecraft.world.item.BlockItem");
         Class<?> wallItem = ServerBlockReader.type("net.minecraft.world.item.StandingAndWallBlockItem");
-        Class<?> waterItem = ServerBlockReader.type("net.minecraft.world.item.PlaceOnWaterBlockItem");
+        Class<?> waterItem = ServerBlockReader.type("net.minecraft.world.item."
+                + (server >= Protocols.V26_4 ? "PlaceOnFluidBlockItem" : "PlaceOnWaterBlockItem"));
         Class<?> bucket = ServerBlockReader.type("net.minecraft.world.item.BucketItem");
         Method block = blockItem.getMethod("getBlock");
         int water = ServerBlockReader.onlyState("water", view);

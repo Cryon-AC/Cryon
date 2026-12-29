@@ -94,8 +94,19 @@ abstract class QueueRows {
     /** Adds a step to work row {@code depth}. */
     abstract void append(Scratch s, int depth, double x, double y, double z, float ticks);
 
-    /** Adds a step at the last end: one of the update interval, whatever the update says ({@code ticks}). */
-    abstract void appendRestated(Scratch s, int depth, double x, double y, double z, float ticks);
+    /**
+     * The next step starts at once ({@link UpdateQueue#startsAtOnce}; only for a release that knows it): what is left
+     * to walk is dropped.
+     */
+    void startOver(Scratch s, int depth) {
+        throw new IllegalStateException();
+    }
+
+    /**
+     * Adds a step at the last end: one of the update interval, whatever the update says ({@code ticks}).
+     * {@code atOnce}: after {@link #startOver}.
+     */
+    abstract void appendRestated(Scratch s, int depth, double x, double y, double z, float ticks, boolean atOnce);
 
     /** As {@link #appendRestated}, but the step may not be there. */
     abstract void appendLoose(Scratch s, int depth, double x, double y, double z, float ticks);
@@ -106,7 +117,10 @@ abstract class QueueRows {
      */
     abstract boolean strays(double[] w, int o);
 
-    /** The steps {@code u} to {@code last} of such a packet, for all of them. */
+    /**
+     * The steps {@code u} to {@code last} of such a packet, for all of them; also those of one that restates the end
+     * and starts at once, which a client may ignore.
+     */
     abstract void appendRound(TrackedPlayer p, Scratch s, int depth, long u, long last);
 
     /** The entity only turns: a step of the update interval at the last end, or where it is ({@link #OFF_PATH}). */
@@ -118,9 +132,9 @@ abstract class QueueRows {
     /**
      * The first position after a vehicle no model follows ({@link TrackedPlayer#onPutOff}): the step starts wherever
      * the entity was put down in view, or it is still on its way through the steps before the ride. All of it is fog
-     * until the new end is reached.
+     * until the new end is reached. {@code atOnce}: as in {@link #appendRestated}.
      */
-    abstract void fromAnywhere(Scratch s, int depth, double x, double y, double z, float ticks);
+    abstract void fromAnywhere(Scratch s, int depth, double x, double y, double z, float ticks, boolean atOnce);
 
     /** One {@code interpolate()} of work row {@code depth}, whose successors go into {@code next}. */
     abstract void step(TrackedPlayer p, Generation next, Scratch s, boolean coarse, int depth, long count,
@@ -208,20 +222,14 @@ abstract class QueueRows {
             double x = p.queue.updateX(last);
             double y = p.queue.updateY(last);
             double z = p.queue.updateZ(last);
-            boolean placed = p.queue.placedAgain(u);
-            if (placed || x != target(w, o, 0) || y != target(w, o, 1) || z != target(w, o, 2)
+            if (p.queue.placedAgain(u) || x != target(w, o, 0) || y != target(w, o, 1) || z != target(w, o, 2)
                     || ((int) w[o + FLAGS] & FRESH) != 0) {
-                if (placed) {
-                    fromAnywhere(s, depth, p.queue.updateX(u), p.queue.updateY(u), p.queue.updateZ(u), ticks(p, u));
-                    u++;
-                }
-                for (; u <= last; u++) {
-                    append(s, depth, p.queue.updateX(u), p.queue.updateY(u), p.queue.updateZ(u), ticks(p, u));
-                }
+                appendAll(p, s, depth, u, last);
                 u = last;
                 continue;
             }
             boolean follow = depth + 1 < DEPTH && next.count < FEW;
+            boolean atOnce = p.queue.startsAtOnce(u);
             if (last > u && strays(w, o)) {
                 if (!follow) {
                     appendRound(p, s, depth, u, last);
@@ -229,26 +237,40 @@ abstract class QueueRows {
                     continue;
                 }
                 split(s, depth);
-                for (long v = u; v <= last; v++) {
-                    append(s, depth + 1, p.queue.updateX(v), p.queue.updateY(v), p.queue.updateZ(v), ticks(p, v));
-                }
+                appendAll(p, s, depth + 1, u, last);
                 emit(p, next, s, coarse, depth + 1, last + 1, count, clock, optional);
                 follow = next.count < FEW;
             }
             float ticks = last > u ? n : ticks(p, u);
-            u = last;
             if (idle(w, o)) {
                 // No interpolation runs: the step is added whatever the rotation.
-                appendRestated(s, depth, x, y, z, ticks);
+                appendRestated(s, depth, x, y, z, ticks, atOnce);
             } else if (follow) {
                 split(s, depth);
-                emit(p, next, s, coarse, depth + 1, u + 1, count, clock, optional);
-                appendRestated(s, depth, x, y, z, ticks);
+                emit(p, next, s, coarse, depth + 1, last + 1, count, clock, optional);
+                appendRestated(s, depth, x, y, z, ticks, atOnce);
+            } else if (atOnce) {
+                appendRound(p, s, depth, u, last);
             } else {
                 appendLoose(s, depth, x, y, z, ticks);
             }
+            u = last;
         }
         step(p, next, s, coarse, depth, count, clock, optional);
+    }
+
+    /** The steps {@code u} to {@code last} of a packet, for clients to which its end is a new one. */
+    private void appendAll(TrackedPlayer p, Scratch s, int depth, long u, long last) {
+        boolean atOnce = p.queue.startsAtOnce(u);
+        if (p.queue.placedAgain(u)) {
+            fromAnywhere(s, depth, p.queue.updateX(u), p.queue.updateY(u), p.queue.updateZ(u), ticks(p, u), atOnce);
+            u++;
+        } else if (atOnce) {
+            startOver(s, depth);
+        }
+        for (; u <= last; u++) {
+            append(s, depth, p.queue.updateX(u), p.queue.updateY(u), p.queue.updateZ(u), ticks(p, u));
+        }
     }
 
     /** Work row {@code depth + 1} becomes one with row {@code depth}. */

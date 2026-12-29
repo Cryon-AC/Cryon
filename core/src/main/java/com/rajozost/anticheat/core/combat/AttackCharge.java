@@ -278,6 +278,7 @@ public final class AttackCharge {
                 }
                 break;
             case ConnectionEvents.DIG_RELEASE_USE_ITEM:
+            case ConnectionEvents.DIG_CANCEL_USE_ITEM:
                 useOpen = false;
                 break;
             default:

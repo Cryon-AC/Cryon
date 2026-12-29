@@ -23,7 +23,7 @@ public final class ServerEngines {
      */
     public static ServerEngine select(int protocol, String release, boolean modernAllowed) {
         if (protocol == Protocols.V1_8) {
-            return new LegacyEngine();
+            return named18(release) ? new LegacyEngine() : null;
         }
         if (modernAllowed && modern(protocol)) {
             try {
@@ -34,6 +34,25 @@ public final class ServerEngines {
             }
         }
         return null;
+    }
+
+    /** PacketEvents takes a server newer than it knows for 1.8.8. */
+    private static boolean named18(String release) {
+        return release.startsWith("1.8");
+    }
+
+    /**
+     * Why {@link #select} has no engine for the server of the Bukkit version {@code server}: the checks would judge
+     * every player against the wrong server's rules. {@code modernChecks}: what the modern engine runs.
+     */
+    public static String refusal(int protocol, String release, String server, String modernChecks) {
+        if (protocol == Protocols.V1_8 && !named18(release)) {
+            return "This build of Cryon does not know Minecraft " + release + " yet. A newer build may. Disabled.";
+        }
+        return "This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
+                + server + ". Modern servers are being built (docs/design/multi-server-version.md)"
+                + (modern(protocol) ? "; -D" + MODERN_FLAG + "=true starts the experimental engine, which only flags"
+                + " and runs " + modernChecks : "") + ". Disabled.";
     }
 
     /** True for a server the modern engine is built for: 1.20.5 and newer. */

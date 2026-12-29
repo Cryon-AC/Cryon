@@ -208,7 +208,8 @@ final class ClientVersions {
             keep(session.user(), data);
         }
         String name = ViaDetails.name(data);
-        apply(session, protocol, name == null ? Protocols.name(protocol) : name, "ViaVersion on the proxy");
+        apply(session, Protocols.rules(protocol), name == null ? Protocols.name(protocol) : name,
+                "ViaVersion on the proxy");
     }
 
     private void apply(Session session, int protocol, String name, String source) {

@@ -585,6 +585,7 @@ clients are judged by the same model, fed by the server's own packets instead of
   own scale and pose, and an elytra start at once. While two own scales are possible, each pose is measured at both.
 - **The way in steps**: a 26.3+ server says in every move how the entity got there, in steps with their ticks, and
   26.3 and 26.4 clients walk that queue, each in its own way (`StepRows`, `WeightRows`). The model walks it with them.
+  After a hit or a push a 26.4 server tells a 26.4 client to drop the queue and go on from what it shows (`Restarts`).
 - **No item pick**: ViaVersion's 1.8 `attack_range` component (0.1 more box) does not exist here, so nothing is added.
   Except in the tick a spear leaves the hand (below).
 - **Riders** sit where a vehicle that is not followed puts them: not judged until their first position sync after it.

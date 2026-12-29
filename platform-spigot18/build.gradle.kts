@@ -14,8 +14,8 @@ dependencies {
     // Non-transitive: its bungeecord-chat 1.8-SNAPSHOT dependency is no longer published, and nothing here uses it.
     "compileOnly"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
     // Shaded and relocated into the plugin jar (like Grim), so servers need no separate PacketEvents plugin and another
-    // plugin's PacketEvents never meets ours. PacketEvents 2.14.0 supports 1.8.8 and Java 8; it brings Adventure.
-    "implementation"("com.github.retrooper:packetevents-spigot:2.14.0")
+    // plugin's PacketEvents never meets ours. PacketEvents 2.15.1 supports 1.8.8 and Java 8; it brings Adventure.
+    "implementation"("com.github.retrooper:packetevents-spigot:2.15.1")
 }
 
 // The modern engine (docs/design/multi-server-version.md): Java 17, compiled against the oldest modern Bukkit API it

@@ -570,6 +570,10 @@ public final class VanillaCombatSimulation {
         final int ticks = 3 - steps;
         List<Runnable> reads = new ArrayList<>();
         List<WireEvent> writes = new ArrayList<>();
+        if (Protocols.statesStart(cfg.serverProtocol) && random.nextInt(4) == 0) { // needsSync: a hit, a push
+            writes.add((s, n) -> s.serverEntityStartsAtOnce(n, TARGET_ID));
+            reads.add(view::startsAtOnce);
+        }
         for (int i = 0; i < steps; i++) {
             final boolean more = i < steps - 1;
             final double x = more ? (sentX + targetX) / 2 + (random.nextDouble() - 0.5) * 0.3 : targetX;

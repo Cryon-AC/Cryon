@@ -39,7 +39,7 @@ final class ModernGates {
         this.server = session.engine().protocol();
         this.blocks = session.blocks() != null && !session.startedLate();
         // A session that began after its player joined (/reload) never saw the reach and scale the server had told it.
-        this.entities = ModernOutboundBridge.tracksEntities(server) && !session.startedLate();
+        this.entities = !session.startedLate();
         this.proxied = proxied;
     }
 

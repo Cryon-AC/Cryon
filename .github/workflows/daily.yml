@@ -197,14 +197,14 @@ jobs:
             8
             17
       - uses: gradle/actions/setup-gradle@v4
-      # Their servers are not cached: 26.3 needs Java 25.
-      - name: 1.20.4-, 1.20.6-, 1.21.1- og 1.21.11-spillere på moderne servere af en anden version, gennem ViaVersion (Paper 1.20.6-26.3)
+      # Their servers are not cached: 26.x needs Java 25.
+      - name: 1.20.4-, 1.20.6-, 1.21.1- og 1.21.11-spillere på moderne servere af en anden version, gennem ViaVersion (Paper 1.20.6-26.4.1)
         if: ${{ !cancelled() }}
         env:
           LIVE_TEST: '1'
         run: |
           failed=0
-          for server in "1.21.1 $JAVA_HOME_21_X64" "26.3 $JAVA_HOME_25_X64"; do
+          for server in "1.21.1 $JAVA_HOME_21_X64" "26.4.1 $JAVA_HOME_25_X64"; do
             set -- $server
             ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.server=$1 -Dlive.modernJava=$2/bin/java -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.blocks.seconds=30 -Dlive.phase.seconds=40 -Dlive.wall.seconds=40 --tests '*LiveModernBlocksTest' --tests '*LiveModernPhaseTest' --tests '*LiveModernWallTest' --tests '*LiveModernMoveTest' || failed=1
           done

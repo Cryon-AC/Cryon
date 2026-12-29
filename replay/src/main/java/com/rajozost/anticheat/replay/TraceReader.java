@@ -174,6 +174,9 @@ public final class TraceReader {
             case TraceFormat.SERVER_ENTITY_STEP:
                 sink.serverEntityStep(nanos, in.readInt(), in.readByte(), in.readBoolean());
                 break;
+            case TraceFormat.SERVER_ENTITY_STARTS_AT_ONCE:
+                sink.serverEntityStartsAtOnce(nanos, in.readInt());
+                break;
             case TraceFormat.SERVER_ENTITY_DELTA:
                 sink.serverEntityDelta(nanos, in.readInt(), in.readShort(), in.readShort(), in.readShort(),
                         in.readBoolean());

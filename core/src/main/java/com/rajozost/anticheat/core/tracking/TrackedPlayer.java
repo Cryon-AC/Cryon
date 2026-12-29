@@ -253,10 +253,7 @@ public final class TrackedPlayer implements PickTarget {
         return size.certainHeight();
     }
 
-    /**
-     * The viewer's release ({@code Protocols}): how its client applies this entity's updates from now on (teleport
-     * lift and near rule, rotation-only packets, interpolation rounding, far snaps, restated targets).
-     */
+    /** The viewer's release: how its client applies this entity's updates from now on ({@link UpdateRules}). */
     public void setVersion(int protocol) {
         setVersion(protocol, Protocols.V1_8);
     }
@@ -367,6 +364,11 @@ public final class TrackedPlayer implements PickTarget {
     /** The next move or position is a step of a 26.3+ server ({@link UpdateQueue#onStep}). */
     public void onStep(int ticks, boolean more) {
         queue.onStep(ticks, more);
+    }
+
+    /** The packet whose first {@link #onStep} follows starts at once ({@link UpdateQueue#startsAtOnce}). */
+    public void onStartsAtOnce() {
+        queue.onStartsAtOnce();
     }
 
     /** Whether the update at hand is a step the client goes past: it walks no queue, and more of the packet follows. */

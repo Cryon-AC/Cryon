@@ -16,6 +16,8 @@ final class Lookalikes {
     /** The off hand in {@code Inventory}. */
     private static final int OFF_HAND = 40;
     private static final String SAVES = "minecraft:death_protection";
+    /** 26.4+: what a dispenser does with it. Only the server's dispensers ask, and the server has the real crystals. */
+    private static final String DISPENSED = "minecraft:dispense_behavior";
 
     /** Name, stack size and picture tell the bare item from the real one: a comparison that misses them proves nothing. */
     private static final int BARE = 3;
@@ -138,7 +140,8 @@ final class Lookalikes {
                 reach.call(other, "getTooltipLines", nothing, null, plain), i, wrong);
         for (Object type : components) {
             String component = type.toString();
-            if (!(totem && i >= 2 && component.equals(SAVES)) && !(i % 2 == 1 && component.equals("minecraft:repair_cost"))) {
+            if (!(totem && i >= 2 && component.equals(SAVES)) && !(i % 2 == 1 && component.equals("minecraft:repair_cost"))
+                    && !component.equals(DISPENSED)) {
                 same(component, reach.call(real, "get", type), reach.call(other, "get", type), i, wrong);
             }
         }

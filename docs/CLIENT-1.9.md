@@ -552,8 +552,8 @@ The fall distance decides whether a sneaking player still holds an edge and whet
 | 1.21.5-26.3 | a double, not while in water |
 | 26.4+ | behind the whole travel; water met on the way ends the fall, lava halves it, a climbable block ends it where the middle of the feet goes through it |
 
-A wind charge has no motion of its own on the client: the server works out the push and sends it in the explosion packet,
-which the client adds to its motion.
+A wind charge has no motion of its own on the client: the server works out the push and sends it in the explosion packet
+(26.4+ servers: in `ClientboundAddEntityMotionPacket` right before it), which the client adds to its motion.
 
 ## GroundSpoof, FastLadder and the input rules (from 2026-12-22)
 
@@ -877,11 +877,15 @@ swimming eye fails without it.
 
 Decompiled 26.2, 26.3 and 26.4.1 against 26.1, with ViaVersion `29e220a` (`Protocol26_2To26_3`, `26_3To26_4`):
 
+26.4.1 has a protocol number of its own (779) for the game rule and mod list packets; no other packet, movement or fight
+class differs from 26.4's, so it plays by 26.4's rules (`Protocols.rules`).
+
 | Fact | Releases | What reaches a 1.8 server | Where |
 |---|---|---|---|
 | Swing packet | 26.3+ | `PUNCH` replaces `SWING`, sent explicitly after an attack, a miss and each dig tick (`LocalPlayer` no longer sends one in `swing`); ViaVersion maps it to a main-hand swing, so `C02` then `C0A` as before. Spectators still attack without one. | `Minecraft.startAttack`, `continueAttack`; `EntityPacketRewriter26_3` |
 | Swing after use, place or interact | 26.3+ | none: `swing(hand, animation, false)` animates locally only, ViaVersion adds no packet. A `C08` comes without its `C0A` (26.2 and older: one right after a successful use). | `Minecraft.startUseItem` |
 | Dig packets | 26.3+ | on a 26.3+ server `CHANGE_DESTROY_DIRECTION` (the same block through another face) is new between `START_` and `ABORT_DESTROY_BLOCK`, so every later action has another number; it says nothing a check reads | `ServerboundPlayerActionPacket.Action`, `MultiPlayerGameMode.continueDestroyBlock` |
+| Item in use | 26.4+ | `CANCEL_USE_ITEM`, between `RELEASE_USE_ITEM` and `SWAP_ITEM_WITH_OFFHAND`: the pause menu ends the use without a shot or a throw, between two ticks (`DIG_CANCEL_USE_ITEM`) | `Minecraft.pauseGame`, `LocalPlayer.cancelUsingItem` |
 | Teleport answer | 26.3+ | `ACCEPT_TELEPORTATION` carries the position and rotation; ViaVersion writes them as the position-and-look packet older clients send right after it (not on the ground): the same `C06` answer. A 26.3+ server gets the one packet, which `ModernInboundBridge` hands on as the two. | `ClientPacketListener.handleMovePlayer`; `EntityPacketRewriter26_3` |
 | Entity interpolation | 26.2 | as 26.1: 3 linear steps from the current position (`InterpolationHandler`) | `LivingEntity` |
 | Entity interpolation | 26.3 | `SteppedInterpolationHandler`: every move is queued as a step (ViaVersion: 3 ticks each), the entity walks the whole path of queued positions and only speeds up when it falls behind (`max(remaining / 2, 1)`, eased by half each tick; a player's update interval is 2). With a move every tick it trails about 2 moves, after a burst of moves several more. | `SteppedInterpolationHandler`, `LivingEntity.createInterpolationHandler`; `EntityPacketRewriter26_3` |
@@ -1111,8 +1115,9 @@ multiplies 1.8's deltas, so the same positions), reached in 3 steps. The rest di
 | Stepped interpolation | 26.4+ | a move or position sync is one step of 3 ticks that starts at once (ViaVersion, `startImmediately`: the server is older than 26.3): fractions `1F / 3F`, a half, then exactly the target | `SteppedInterpolationHandler.advance`, `advanceToNextStep`; ViaVersion `EntityPacketRewriter26_3`/`26_4` |
 | | 26.4+ | a rotation-only packet adds a step at the target weighted with the type's update interval (players 2, mobs 3) and sets 3 ticks again: the entity gets there sooner (players 5/9, 7/9 or 2/3 of the way, then the target; mobs 2/3 or 5/6) | `AbstractInterpolationHandler.interpolateTo` with the running target, `startInterpolating` |
 | Queued steps | 26.3 | an update does not restart anything: a move or position sync adds a step of 3 ticks (ViaVersion), a rotation-only packet one of the type's update interval n (players 2, mobs 3) at the last end; each step is walked in a line from the one before it. A running interpolation ignores an update with the last step's end and rotation (the rotation is not known: both kept). Per tick `speed += 1F / n * (max(work / n, 1F) - speed)`, then `min(speed, work)` ticks of steps are walked (`work`: the ticks left) | `SteppedInterpolationHandler.getNewPositionAndRotation`, `advance`, `setStartingPoint`; `AbstractInterpolationHandler.interpolateTo` |
-| Stated steps | 26.3+ servers, 26.3+ clients | a move and a position sync carry their way as up to several steps with the ticks each took (none: one step of the type's update interval), queued one after the other; a packet of several whose last end is the running one is one step of the interval; nothing starts at once | `VecDelta.Stepped`, `PositionPath.Stepped`; `SteppedInterpolationTracker`; `AbstractInterpolationHandler.interpolateTo` |
+| Stated steps | 26.3+ servers, 26.3+ clients | a move and a position sync carry their way as up to several steps with the ticks each took (none: one step of the type's update interval), queued one after the other; a packet of several whose last end is the running one is one step of the interval; nothing starts at once but what a 26.4 server marks so (next but one) | `VecDelta.Stepped`, `PositionPath.Stepped`; `SteppedInterpolationTracker`; `AbstractInterpolationHandler.interpolateTo` |
 | Weighted queue | 26.4 on a 26.3+ server | the steps' ticks are weights: every update makes 3 ticks left, each tick walks `total / left` of the weights still queued (floats, so a last bit may stay queued until the next tick or update) | `SteppedInterpolationHandler.advance` |
+| Steps that start at once | 26.4 on a 26.4+ server | the server marks a packet's steps `startImmediately` when the entity was hit or pushed since the last one (`needsSync`): the client drops what it has not walked and goes on from where it shows the entity, 3 ticks as after any update. One that restates the running end and rotation is ignored all the same. ViaBackwards does not tell a 26.3 client | `ServerEntity.sendChanges`, `SteppedInterpolationTracker.getPositionPath`; `SteppedInterpolationHandler.startInterpolating`; `EntityPacketRewriter26_4` |
 | Mob boxes | 1.7 / 1.8 / 1.9+ / 26.1+ | 1.7.10: zombie and villager 1.8 high, skeleton (wither) 0.72 by 2.34, silverfish 0.3 by 0.7, snow golem 0.4 wide, cow 1.3; rabbit shown as a chicken, endermite as a squid (not tracked). 1.9+: creeper 1.7, skeleton (wither) 0.7 by 2.4, cow and mooshroom 1.4, wolf 0.85, villager 1.95, iron golem 2.7, horse 1.3964844 wide, rabbit 0.4 by 0.5 (26.1+: 0.49 by 0.6) | 1.7.10, 1.9.4, 1.12.2 `setSize`; 1.14.4-26.4 `EntityType` `sized`; ViaRewind `EntityPacketRewriter1_8` |
 
 `S16` is its own event since 2026-12-22 (`ConnectionEvents.serverEntityRotation`, trace record 75); older traces carry
@@ -1137,7 +1142,9 @@ reach of 3.3 is measured as often as on 1.8.9 (87 % of the hits beyond 3.0 over 
 On a server that states the steps (26.3+, modern engine only) both 26.3 and 26.4 queue them. 26.3 stays `StepRows`,
 with the server's ticks instead of ViaVersion's three. 26.4 is `WeightRows`: a row is its rearmost client's point and the
 weights before it, how much less may be left to its first one, and the least and the most ticks left; without any doubt
-about the timing it is that client's own floats. Both share the rules around the queue (`QueueRows`: what restates an
+about the timing it is that client's own floats. Steps that start at once (`Restarts`, `serverEntityStartsAtOnce`) give
+all clients of a row one timing again; where each of them starts is a ball that closes on the end of the first step
+(random paths: 0 clients outside in 4,800 of 400 ticks each, 26.3 and 26.4 clients). Both share the rules around the queue (`QueueRows`: what restates an
 end, what a packet of several steps does, merging). `StatedStepsTest` holds them against the client's code
 (`ClientEntityView`) with random paths, `PacketFuzzTest.trackedViewHoldsWhatAModernClientShows` in 3,000 connections.
 

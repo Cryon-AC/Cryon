@@ -34,6 +34,11 @@ public interface ConnectionEvents {
     int DIG_DROP_STACK = 3;
     int DIG_DROP_ITEM = 4;
     int DIG_RELEASE_USE_ITEM = 5;
+    /**
+     * 26.4+ {@code CANCEL_USE_ITEM}: the pause menu opened over an item in use, which ends the use as a release does
+     * but shoots or throws nothing. Sent between two ticks, and without the slot first.
+     */
+    int DIG_CANCEL_USE_ITEM = 6;
 
     /** {@code C16 ClientStatus} action sent by the death screen's respawn button. */
     int STATUS_PERFORM_RESPAWN = 0;
@@ -199,6 +204,13 @@ public interface ConnectionEvents {
      * {@code more}: the step after it is of the same packet. Without this event the packet states no ticks.
      */
     default void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
+    }
+
+    /**
+     * Before the first {@link #serverEntityStep} of a packet: its steps start at once, as a 26.4+ server says of an
+     * entity that was hit or pushed ({@code startImmediately}; from 2026-12-29).
+     */
+    default void serverEntityStartsAtOnce(long nanos, int entityId) {
     }
 
     /** {@link #serverEntityPose}: the {@code net.minecraft.world.entity.Pose} ids that change a player's box. */

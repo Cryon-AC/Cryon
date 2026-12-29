@@ -118,6 +118,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityStartsAtOnce(long nanos, int entityId) {
+        first.serverEntityStartsAtOnce(nanos, entityId);
+        second.serverEntityStartsAtOnce(nanos, entityId);
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         first.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
         second.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);

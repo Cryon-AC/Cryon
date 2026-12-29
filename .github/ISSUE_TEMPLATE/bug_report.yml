@@ -13,7 +13,7 @@ body:
     id: server
     attributes:
       label: Server and PacketEvents version
-      description: e.g. PaperSpigot 1.8.8 build 445, PacketEvents 2.14.0, Java 8.
+      description: e.g. PaperSpigot 1.8.8 build 445, PacketEvents 2.15.1, Java 8.
     validations:
       required: true
   - type: textarea

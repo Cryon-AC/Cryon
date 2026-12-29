@@ -138,6 +138,7 @@ class LiveModernMoveTest {
             change(server, c, random);
             Thread.sleep(250L);
         }
+        untilAllCheated(server, runners, clients, random);
         server.command("livekb stop");
         for (ModernRunner r : runners.values()) {
             r.on(false);
@@ -156,6 +157,23 @@ class LiveModernMoveTest {
             if (m.find()) {
                 judged.put(m.group(1), Integer.parseInt(m.group(2)));
             }
+        }
+    }
+
+    /** Who found next to nothing to cheat with by chance is sent back until it has, for as long again at the most. */
+    private static void untilAllCheated(TestServer server, Map<String, ModernRunner> runners, List<ModernClient> clients,
+                                        Random random) throws Exception {
+        boolean all = false;
+        for (int s = 0; s < SECONDS && !all; s += 2) {
+            all = true;
+            for (ModernClient c : clients) {
+                ModernRunner r = runners.get(c.name);
+                if (!c.name.startsWith("Legit") && r.cheated() < 2 * MIN_CHEATED) {
+                    inside(server, c, random);
+                    all = false;
+                }
+            }
+            Thread.sleep(all ? 0L : 2000L);
         }
     }
 

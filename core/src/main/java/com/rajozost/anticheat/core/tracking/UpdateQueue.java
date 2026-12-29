@@ -26,7 +26,10 @@ final class UpdateQueue {
     static final float VIA_TICKS = 3.0F;
     /** In {@link #ticks}: the update after it is of the same packet, so the client handles both at once. */
     static final int MORE = 0x80;
-    static final int TICKS = 0x7F;
+    /** In {@link #ticks}: the first step of a packet that starts at once ({@link #onStartsAtOnce}). */
+    static final int AT_ONCE = 0x40;
+    /** A server states no more than the ticks between two updates. */
+    static final int TICKS = 0x3F;
     private static final int CAPACITY = 256;
     /** Most entities have a few updates queued: the arrays double up to {@link #CAPACITY} only when one needs it. */
     private static final int INITIAL_CAPACITY = 16;
@@ -38,7 +41,10 @@ final class UpdateQueue {
     double[] y = new double[INITIAL_CAPACITY];
     double[] z = new double[INITIAL_CAPACITY];
     long[] seqBefore = new long[INITIAL_CAPACITY];
-    /** The ticks a 26.3+ server gave each update ({@link #onStep}), or'd with {@link #MORE}; null before any did. */
+    /**
+     * The ticks a 26.3+ server gave each update ({@link #onStep}), or'd with {@link #MORE} and {@link #AT_ONCE}; null
+     * before any did.
+     */
     byte[] ticks;
     private int mask = INITIAL_CAPACITY - 1;
     /** Lowest retained absolute index. */
@@ -47,6 +53,7 @@ final class UpdateQueue {
     long tail;
     /** {@link #onStep}: what the next update of this entity says of itself. */
     private byte nextTicks;
+    private boolean nextAtOnce;
 
     /** No room for another update: the client is far behind. */
     boolean full() {
@@ -120,7 +127,13 @@ final class UpdateQueue {
      * other goes to the last one, as ViaBackwards tells it.
      */
     void onStep(int ticks, boolean more) {
-        nextTicks = (byte) (Math.max(1, Math.min(TICKS, ticks)) | (more ? MORE : 0));
+        nextTicks = (byte) (Math.max(1, Math.min(TICKS, ticks)) | (more ? MORE : 0) | (nextAtOnce ? AT_ONCE : 0));
+        nextAtOnce = false;
+    }
+
+    /** The next {@link #onStep} is the first of a packet that starts at once ({@link #startsAtOnce}). */
+    void onStartsAtOnce() {
+        nextAtOnce = true;
     }
 
     /** For a viewer without a queue of steps: whether the update at hand is a step it goes past, as more follow. */
@@ -161,6 +174,14 @@ final class UpdateQueue {
     float updateTicks(long u) {
         int stated = ticks == null ? 0 : ticks[slot(u)] & TICKS;
         return stated != 0 || rules.statedSteps ? stated : VIA_TICKS;
+    }
+
+    /**
+     * Whether a client drops what it has not walked yet for the packet that starts with update {@code u}, and goes on
+     * from where it shows the entity. A 26.3 client is not told ({@code EntityPacketRewriter26_4} of ViaBackwards).
+     */
+    boolean startsAtOnce(long u) {
+        return rules.weighted && ticks != null && (ticks[slot(u)] & AT_ONCE) != 0;
     }
 
     /** The last step of the packet that starts with update {@code u}: {@code u} itself if it is the only one. */

@@ -103,7 +103,7 @@ public final class ModernEngine implements ServerEngine {
 
     @Override
     public void send(User user, PacketWrapper<?> packet) {
-        // PacketEvents switches the encoder's state as it writes CONFIGURATION_START, on this same thread. 2.14.0 also
+        // PacketEvents switches the encoder's state as it writes CONFIGURATION_START, on this same thread. It also
         // drops a play packet sent after that; nothing here relies on it.
         if (user.getEncoderState() == ConnectionState.PLAY) {
             user.sendPacket(packet);
