@@ -41,7 +41,7 @@ final class JudgeRun {
     private record Sent(long at, Object what) {
     }
 
-    private record Push(double x, double y, double z) {
+    private record Push(boolean adds, double x, double y, double z) {
     }
 
     private record Teleport(int id, double[] to, double[] motion, float yaw, float pitch, int relative) {
@@ -85,6 +85,7 @@ final class JudgeRun {
     private Flights flights;
     /** Pings the server sent beside the one of each tick. */
     private int extra;
+    private int ticksOf;
     private String now = "";
     private int teleports;
     /** Teleports and turns the client handled. */
@@ -110,6 +111,7 @@ final class JudgeRun {
         wire.alwaysGround = alwaysGround;
         wire.alwaysSneaks = alwaysSneaks;
         extra = 0;
+        ticksOf = length;
         down.clear();
         up.clear();
         answered = 0L;
@@ -127,7 +129,7 @@ final class JudgeRun {
             Consumer<Object> tells = what -> down.add(new Sent(arrives, what));
             flights.serve(server, begin, echoes.glides(), what -> {
                 tells.accept(what);
-                ping(begin, arrives, 2 * length + extra++);
+                ping(begin, arrives, 2 * ticksOf + extra++);
             });
             boolean again = echoes.glides(wire.startedGlide, server.nextInt(6) == 0);
             wire.startedGlide = false;
@@ -228,12 +230,22 @@ final class JudgeRun {
     private void serve(Random r, int t, long begin, long arrives) {
         ping(begin, arrives, 2 * t);
         if (scene.thrown > 0.0D && r.nextInt(25) == 0) {
-            Push push = new Push((r.nextDouble() - 0.5D) * scene.thrown, (r.nextDouble() - 0.4D) * 2.0D * scene.thrown,
-                    (r.nextDouble() - 0.5D) * scene.thrown);
-            player.serverOwnMotion(begin, false, push.x, push.y, push.z);
-            down.add(new Sent(arrives, push));
+            push(new Push(false, (r.nextDouble() - 0.5D) * scene.thrown,
+                    (r.nextDouble() - 0.4D) * 2.0D * scene.thrown, (r.nextDouble() - 0.5D) * scene.thrown), begin, arrives);
             ping(begin, arrives, 2 * t + 1);
         }
+        if (scene.blown > 0.0D && r.nextInt(12) == 0) {
+            for (int n = r.nextInt(3) == 0 ? 2 : 1; n > 0; n--) {
+                push(new Push(true, (r.nextDouble() - 0.5D) * scene.blown, r.nextDouble() * scene.blown,
+                        (r.nextDouble() - 0.5D) * scene.blown), begin, arrives);
+                ping(begin, arrives, 2 * ticksOf + extra++);
+            }
+        }
+    }
+
+    private void push(Push push, long begin, long arrives) {
+        player.serverOwnMotion(begin, push.adds, push.x, push.y, push.z);
+        down.add(new Sent(arrives, push));
     }
 
     /** A server that now and then teleports the client, and turns it. */
@@ -299,7 +311,8 @@ final class JudgeRun {
             Object what = down.poll().what;
             if (what instanceof Push push) {
                 if (!takesNoPush) {
-                    client.push(push.x, push.y, push.z);
+                    double[] motion = push.adds ? client.vector("getDeltaMovement") : new double[3];
+                    client.push(motion[0] + push.x, motion[1] + push.y, motion[2] + push.z);
                 }
             } else if (what instanceof Teleport to) {
                 client.teleport(to.id, to.to, to.motion, to.yaw, to.pitch, to.relative);

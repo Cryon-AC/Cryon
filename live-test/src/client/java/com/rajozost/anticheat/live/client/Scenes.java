@@ -275,6 +275,11 @@ final class Scenes {
                 .pitch(80.0F));
         s.add(new Scene("riptide-glide", 0.5D, 80.0D, 0.5D, blocks).riptide(3).glider().rockets()
                 .keys(0.4D, 0.2D, 0.5D, 0.0D).radius(15.0D).pitch(80.0F));
+        s.add(new Scene("blown", 0.5D, 67.0D, 0.5D, blocks).blown(2.0D));
+        s.add(new Scene("glide-blown", 0.5D, 95.0D, 0.5D, blocks).glider().rockets().blown(2.0D)
+                .keys(0.4D, 0.2D, 0.5D, 0.0D).radius(15.0D).pitch(60.0F));
+        s.add(new Scene("riptide-blown", 0.5D, 66.0D, 0.5D, blocks).riptide(2).blown(2.0D)
+                .keys(0.3D, 0.2D, 0.5D, 0.0D).radius(15.0D).pitch(80.0F));
     }
 
     /** What the player has of attributes, effects and boots, over blocks that make it matter. */

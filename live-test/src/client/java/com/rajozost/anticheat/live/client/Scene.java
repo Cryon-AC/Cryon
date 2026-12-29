@@ -48,6 +48,8 @@ final class Scene {
     int riptide;
     /** The server throws the player now and then, up to this fast. */
     double thrown;
+    /** Wind charges burst beside the player, each adding this much to its motion at the most. */
+    double blown;
 
     Scene(String name, double startX, double startY, double startZ, Layout layout) {
         this.name = name;
@@ -102,6 +104,11 @@ final class Scene {
 
     Scene placed(String... palette) {
         placed = palette;
+        return this;
+    }
+
+    Scene blown(double blocks) {
+        blown = blocks;
         return this;
     }
 
