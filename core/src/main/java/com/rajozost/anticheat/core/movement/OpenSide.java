@@ -6,7 +6,7 @@ package com.rajozost.anticheat.core.movement;
  */
 final class OpenSide {
 
-    /** How near a block's face a box that it stopped ends. */
+    /** How near a block's face a box that it stopped ends, or one held at an edge where it began. */
     private static final double FLUSH = 1.0E-6D;
     private static final int WAYS = 3;
 
@@ -36,8 +36,9 @@ final class OpenSide {
         stopped(faceLow, p0, p1, w0, e0, e1, false);
         stopped(faceHigh, p0, p1, w1, e0, e1, true);
         if (edge && count < WAYS) {
-            double from = Math.min(p0, p0 + w0);
-            double to = Math.max(p1, p1 + w1);
+            // The middle of a box that did not move is an ulp off where it was.
+            double from = Math.min(p0, p0 + w0) - FLUSH;
+            double to = Math.max(p1, p1 + w1) + FLUSH;
             gap[count] = Math.max(0.0D, Math.max(e0 - to, from - e1));
             add(Math.max(e0, from), Math.min(e1, to), w0, w1);
         }

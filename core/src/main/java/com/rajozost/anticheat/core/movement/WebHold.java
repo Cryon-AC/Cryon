@@ -53,8 +53,14 @@ final class WebHold {
     /** Whether the tick from {@code start} to {@code end} left no motion but gravity's. */
     boolean clears(BlockStates w, PlayerPhysics start, PlayerPhysics end, double slack) {
         return held && start.inWeb && !end.uncertain && !end.flying && !end.bounced && !start.inWater && !start.inLava
-                && !end.inWater && !end.inLava && !blocks.endsOnLadder(end)
+                && !end.inWater && !end.inLava && !blocks.endsOnLadder(end) && !climbs(w, end, slack)
                 && !Surroundings.liquidWithin(w, start, slack) && gravity(w, end);
+    }
+
+    /** Whether the client may be on a ladder: {@code slack} from {@code p}, which is a left-out move from it. */
+    private static boolean climbs(BlockStates w, PlayerPhysics p, double slack) {
+        double m = slack + Protocols.movementThreshold(p.protocol) + Margins.LANDED;
+        return Surroundings.climbWithin(w, p.x, p.y, p.z, m, m);
     }
 
     /** Whether gravity made the motion wherever within the threshold the tick ended: not in a chunk it may not have. */
@@ -71,11 +77,12 @@ final class WebHold {
 
     /**
      * After a tick whose position was left out: the client sinks the same whatever its keys are, unless it left the floor
-     * (over an edge or by a jump) or was knocked up.
+     * (over an edge or by a jump), was knocked up or held on to a ladder.
      */
-    void sink(ClientState client, ClientTick t, PlayerPhysics start, PlayerPhysics end, double startSlack) {
+    void sink(BlockStates w, ClientState client, ClientTick t, PlayerPhysics start, PlayerPhysics end,
+            double startSlack) {
         height = (startSlack == 0.0D ? level : heightBefore) && t.velocity == 0 && end.onGround == t.onGround
-                && (end.onGround || !start.onGround);
+                && (end.onGround || !start.onGround) && !climbs(w, start, startSlack);
         if (height) {
             client.state.y = end.y;
         }

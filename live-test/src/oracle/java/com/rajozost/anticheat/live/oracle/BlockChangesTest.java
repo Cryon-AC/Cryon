@@ -134,6 +134,7 @@ class BlockChangesTest {
         "water place+refuse | 26 7312",
         "ice dig+place+click+refuse+others+late+jitter | 39",
         "shapes place+refuse | 101",
+        "shapes others | 12",
         "web dig+late | 111",
         "doors-trapdoors dig+place+click+refuse+others+late+jitter | 102",
         "web dig+place | 301",

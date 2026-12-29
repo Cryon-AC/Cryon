@@ -119,7 +119,7 @@ final class LeftOutFollower {
         if (webs.clears(w, search.start, chosen.end, startSlack)) {
             client.motionSlack = 0.0D;
             client.leftOutMove = -1.0D;
-            webs.sink(client, t, search.start, chosen.end, startSlack);
+            webs.sink(w, client, t, search.start, chosen.end, startSlack);
         }
     }
 
