@@ -131,8 +131,9 @@ public final class ClientWorld implements PredictionWorld, BlockView {
         return false;
     }
 
+    /** Not powder snow or scaffolding: those only hold a player by what it does, and look the same to every one. */
     private boolean unsure(int state) {
-        return state != 0 && table.is(state, BlockTable.UNSURE);
+        return state != 0 && table.is(state, BlockTable.UNSURE) && table.kind(state) == 0;
     }
 
     @Override
