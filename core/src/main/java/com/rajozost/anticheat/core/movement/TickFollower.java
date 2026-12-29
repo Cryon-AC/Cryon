@@ -106,7 +106,7 @@ final class TickFollower {
         ties.keep(t, plainLanded, exactStart);
         webs.settle(w, client, t, search.start, chosen.end);
         ties.boots(w, t, plainLanded, exactStart);
-        if (client.settle < Margins.SETTLED && toldOther(t)) {
+        if (client.settle < Margins.SETTLED && toldOther(w, t)) {
             client.motionSlack = Margins.MAX_SLACK;
         }
         if (chosen.end.uncertain || search.otherUncertain || search.tieUncertain
@@ -131,9 +131,9 @@ final class TickFollower {
      * the closest one does: its last word may have given it another box, in water where the closest one is out of it
      * ({@link WordStarts}); or it kept a motion through a teleport that nobody knows, and a cobweb hid most of it.
      */
-    private boolean toldOther(ClientTick t) {
-        return from.fuzzy && (t.word != 0L && from.others > 0
-                || client.resetUnsure && t.resetKeeps != 0 && Protocols.newerThan18(t.protocol));
+    private boolean toldOther(BlockStates w, ClientTick t) {
+        return w.table() != null && from.fuzzy
+                && (t.word != 0L && from.others > 0 || client.resetUnsure && t.resetKeeps != 0);
     }
 
     /** The corrected tick ends where the client did. {@code maybeEdged}: it may have been held at an edge. */
