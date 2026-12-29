@@ -86,7 +86,7 @@ final class TiedStarts {
      * other place the same keys leave another one, which is a start of the next tick too.
      */
     void eitherPlace(BlockStates w, ClientTick t, boolean landed) {
-        if (!landed || !t.back || t.reset || !from.fuzzy || from.others == 0 || client.altStartCount > 0) {
+        if (!landed || !t.back || t.reset || !from.fuzzy && !t.noJudge || from.others == 0 || client.altStartCount > 0) {
             return;
         }
         PlayerPhysics start = search.start;
@@ -97,7 +97,7 @@ final class TiedStarts {
         start.x = back ? client.sentX : t.backX;
         start.y = back ? client.sentY : t.backY;
         start.z = back ? client.sentZ : t.backZ;
-        boolean fits = correct(w, t) <= search.looseSlack;
+        boolean fits = correct(w, t) <= (t.noJudge ? Margins.MAX_SLACK : search.looseSlack);
         start.x = x;
         start.y = y;
         start.z = z;
@@ -105,11 +105,14 @@ final class TiedStarts {
         if (d == 0.0D) {
             return;
         }
-        client.setStart(client.altStartCount++, search.phase, t);
-        client.altLearning = client.settle < Margins.SETTLED;
-        if (!client.altLearning) {
+        boolean learned = client.motionSlack <= Margins.LANDED;
+        if (learned || client.settle > 0) {
+            client.setStart(client.altStartCount++, search.phase, t);
+            client.altLearning = !learned;
+        }
+        if (learned || client.settle == 0) {
             client.settle = 0;
-            client.motionSlack = Math.min(d, Margins.MAX_SLACK);
+            client.motionSlack = Math.max(client.motionSlack, Math.min(d, Margins.MAX_SLACK));
         }
     }
 
