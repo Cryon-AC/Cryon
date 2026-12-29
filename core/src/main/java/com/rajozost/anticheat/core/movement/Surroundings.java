@@ -41,12 +41,17 @@ final class Surroundings {
     }
 
     static boolean climbNear(BlockStates w, double x, double y, double z) {
-        int x0 = PlayerPhysics.floor(x - 1.0D);
-        int x1 = PlayerPhysics.floor(x + 1.0D);
-        int y0 = PlayerPhysics.floor(y - 1.0D);
-        int y1 = PlayerPhysics.floor(y + 2.0D);
-        int z0 = PlayerPhysics.floor(z - 1.0D);
-        int z1 = PlayerPhysics.floor(z + 1.0D);
+        return climbWithin(w, x, y, z, 1.0D, 2.0D);
+    }
+
+    /** A ladder or vine (or a block not known) where the feet are, or no further than {@code m}, {@code up} above. */
+    static boolean climbWithin(BlockStates w, double x, double y, double z, double m, double up) {
+        int x0 = PlayerPhysics.floor(x - m);
+        int x1 = PlayerPhysics.floor(x + m);
+        int y0 = PlayerPhysics.floor(y - m);
+        int y1 = PlayerPhysics.floor(y + up);
+        int z0 = PlayerPhysics.floor(z - m);
+        int z1 = PlayerPhysics.floor(z + m);
         for (int bx = x0; bx <= x1; bx++) {
             for (int by = y0; by <= y1; by++) {
                 for (int bz = z0; bz <= z1; bz++) {

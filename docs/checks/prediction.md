@@ -1549,6 +1549,14 @@ PredictionA flags, also with knockbacks, teleports, explosions, block changes an
   each moved by every input; blocks stop a move only where that explains it. A tick no range reaches is a miss. Not used
   after a teleport, knockback, piston, liquid, ladder or unknown block until a tick is exact again. 2 to 3 µs per tick in
   the oracle's hardest scenarios, 18 to 36 µs when a client changes everything it can in every tick (`OpenWayTest`).
+- **Held at an edge, an ulp away** (`steps` 63, a false flag): a sneak that an edge stopped on one axis ended an ulp from
+  where it began, since the position is the middle of the box. `OpenWay` took that for a move and lost the motion the edge
+  leaves; the next tick was a miss.
+- **A cobweb beside a ladder** (`shapes-sneak setback+blind` 115, a false flag): the engine took the height in a web as known,
+  since the client sinks the same whatever its keys do. One that may stand in the ladder's block, within the threshold of
+  its last sent position, holds on to it with a sneak and does not sink.
+- **A cobweb that may be there, after a search cut short** (`shapes others` 12, a false flag): with up to 27 starts and a block
+  that may be one of two, the search can reach its limit. Nothing is judged then, but the next tick took the web as certain.
 - **A full tick queue** (the server hung for 13 s). The network thread let go of the oldest tick, also while the main
   thread judged the one before it, whose knockback and setback were then booked on another tick. Now the newest is lost,
   and the prediction starts over at the next with room (`QueueOverflowTest`). `/ac info` counts them.

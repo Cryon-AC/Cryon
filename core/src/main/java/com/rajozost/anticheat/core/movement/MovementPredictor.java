@@ -90,7 +90,7 @@ public final class MovementPredictor extends PredictedTick {
             giveUp(t);
             client.motionSlack = slack;
         }
-        if (client.known && (client.state.uncertain || blocks.learning())) {
+        if (client.known && (client.state.uncertain || blocks.learning() || search.runs.capped && dig.touched > 0)) {
             client.webUnsure |= blocks.mayEndInWeb(client.state);
         }
         dig.enter(world);
