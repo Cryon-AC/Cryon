@@ -60,15 +60,21 @@ class ClientOracleTest {
             Future<List<String>> output = pool.submit(() -> play(release));
             tests.add(DynamicTest.dynamicTest(release.id(), () -> judge(release, output.get())));
         }
-        for (int i = 1; i < releases.size(); i++) {
-            Path older = WORK.resolve(releases.get(i - 1).id()).resolve(ReleaseBlocks.FILE);
-            Path newer = WORK.resolve(releases.get(i).id()).resolve(ReleaseBlocks.FILE);
-            // They come last: both have played by then.
-            tests.add(DynamicTest.dynamicTest("blocks of " + releases.get(i - 1).id() + " and " + releases.get(i).id(),
-                    () -> Assertions.assertEquals(Map.of(), ReleaseBlocks.different(older, newer))));
+        // Every client before the first server Cryon runs on is compared with that one. They come last: both have played.
+        int server = (int) releases.stream().filter(r -> r.compareTo(ClientRelease.V1_20_6) < 0).count();
+        for (int i = Math.max(1, server); i < releases.size(); i++) {
+            for (int older = i == server ? 0 : i - 1; older < i; older++) {
+                tests.add(blocks(releases.get(older).id(), releases.get(i).id()));
+            }
         }
         pool.shutdown();
         return tests.stream();
+    }
+
+    private static DynamicTest blocks(String older, String newer) {
+        return DynamicTest.dynamicTest("blocks of " + older + " and " + newer, () -> Assertions.assertEquals(Map.of(),
+                ReleaseBlocks.different(WORK.resolve(older).resolve(ReleaseBlocks.FILE),
+                        WORK.resolve(newer).resolve(ReleaseBlocks.FILE))));
     }
 
     private static List<String> play(ClientRelease release) throws IOException, InterruptedException {

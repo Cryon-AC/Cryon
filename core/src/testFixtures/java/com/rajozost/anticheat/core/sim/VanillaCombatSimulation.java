@@ -617,6 +617,9 @@ public final class VanillaCombatSimulation {
         final int id = which == 2 ? TARGET_ID : SELF_ID;
         final int attribute = which == 0 ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE : ConnectionEvents.ATTRIBUTE_SCALE;
         toClient(now, (s, n) -> s.serverEntityAttribute(n, id, attribute, value), () -> {
+            if (!Protocols.hasAttribute(cfg.protocol, attribute)) {
+                return;
+            }
             if (which == 0) {
                 cRange = value;
             } else if (which == 1) {

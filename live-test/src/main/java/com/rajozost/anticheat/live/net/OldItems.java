@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live.net;
 
 import java.io.IOException;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * What a client of 1.20.6 has in its items that later ones have elsewhere: the enchantments of its armor, which it reads
@@ -29,7 +30,6 @@ public final class OldItems {
     private static final int SOUL_SPEED = 11;
     private static final int SWIFT_SNEAK = 12;
 
-    private static final int MOVE_LOOK = 0x1B;
     private static final UUID SPRINTING = UUID.fromString("662a6b8d-da3e-4c1c-8813-96ea6097278d");
     /** 1.21.1's number of each attribute of 1.20.6. */
     private static final int[] ATTRIBUTES = {0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 23, 24, 26, 27};
@@ -41,7 +41,7 @@ public final class OldItems {
      * The leggings and boots of its own window: how many of the two follow, then for each the slot and the levels of Soul
      * Speed, Depth Strider and Swift Sneak.
      */
-    static Buf armor(boolean content, Buf in) {
+    static Buf armor(boolean content, Buf in, Function<Buf, int[]> item) {
         int window = in.readUnsignedByte();
         in.readVarInt();
         int from = content ? 0 : in.readUnsignedShort();
@@ -49,7 +49,7 @@ public final class OldItems {
         Buf found = new Buf();
         int count = 0;
         for (int slot = from; slot < from + slots && slot <= BOOTS && window == 0; slot++) {
-            int[] levels = enchantments(in);
+            int[] levels = item.apply(in);
             if (slot >= LEGGINGS) {
                 count++;
                 found.writeVarInt(slot);
@@ -61,7 +61,7 @@ public final class OldItems {
         return new Buf().writeVarInt(count).writeBytes(found.array(), 0, found.readable());
     }
 
-    private static int[] enchantments(Buf in) {
+    static int[] enchantments(Buf in) {
         int[] levels = new int[3];
         if (in.readVarInt() == 0) {
             return levels;
@@ -109,26 +109,31 @@ public final class OldItems {
         out.writeVarInt(count);
         for (int i = 0; i < count; i++) {
             out.writeVarInt(ATTRIBUTES[in.readVarInt()]).writeDouble(in.readDouble());
-            int modifiers = in.readVarInt();
-            out.writeVarInt(modifiers);
-            for (int m = 0; m < modifiers; m++) {
-                UUID id = in.readUuid();
-                out.writeString(SPRINTING.equals(id) ? "minecraft:sprinting" : id.toString()).writeDouble(in.readDouble())
-                        .writeVarInt(in.readVarInt());
-            }
+            modifiers(in, out);
         }
         return out;
+    }
+
+    /** Those of one attribute. */
+    static void modifiers(Buf in, Buf out) {
+        int count = in.readVarInt();
+        out.writeVarInt(count);
+        for (int i = 0; i < count; i++) {
+            UUID id = in.readUuid();
+            out.writeString(SPRINTING.equals(id) ? "minecraft:sprinting" : id.toString()).writeDouble(in.readDouble())
+                    .writeVarInt(in.readVarInt());
+        }
     }
 
     /**
      * {@code MultiPlayerGameMode.useItem}: where it stands and looks goes first, not with the item. The bots write their
      * place after the packet.
      */
-    static Buf use(Buf in, Dialect.Wire to) throws IOException {
+    static Buf use(Buf in, int moveLook, Dialect.Wire to) throws IOException {
         Buf out = new Buf().writeVarInt(in.readVarInt()).writeVarInt(in.readVarInt());
         float yaw = in.readFloat();
         float pitch = in.readFloat();
-        to.write(MOVE_LOOK, new Buf().writeDouble(in.readDouble()).writeDouble(in.readDouble()).writeDouble(in.readDouble())
+        to.write(moveLook, new Buf().writeDouble(in.readDouble()).writeDouble(in.readDouble()).writeDouble(in.readDouble())
                 .writeFloat(yaw).writeFloat(pitch).writeBoolean(in.readBoolean()));
         return out;
     }

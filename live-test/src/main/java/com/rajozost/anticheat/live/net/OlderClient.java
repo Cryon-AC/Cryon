@@ -6,13 +6,13 @@ import java.io.IOException;
  * 1.21.1's and 1.20.6's: no keys and no end of a tick, a packet for the ground alone only when it changed, the motion of
  * the axes in a teleport as its bits.
  */
-final class OlderClient extends Dialect {
+class OlderClient extends Dialect {
 
     /** The protocol of 1.21 and 1.21.1. */
     static final int PROTOCOL = 767;
     /** The protocol of 1.20.5 and 1.20.6, whose play packets are 1.21.1's but for {@link OldItems}. */
     static final int PROTOCOL_1_20_6 = 766;
-    private static final boolean OLDEST = Connection.BOTS == PROTOCOL_1_20_6;
+    private static final boolean OLDEST = Connection.BOTS <= PROTOCOL_1_20_6;
 
     /** What the server sends: the id there and here. */
     private static final int[][] READS = {{0x00, 0x00}, {0x01, ADD_ENTITY}, {0x05, 0x04}, {0x09, 0x08}, {0x0C, 0x0B},
@@ -34,7 +34,11 @@ final class OlderClient extends Dialect {
     private boolean answers;
 
     OlderClient() {
-        super(READS, WRITES, PLAYER);
+        this(READS, WRITES, PLAYER);
+    }
+
+    OlderClient(int[][] reads, int[][] writes, int playerType) {
+        super(reads, writes, playerType);
     }
 
     @Override
@@ -48,13 +52,23 @@ final class OlderClient extends Dialect {
             case POSITION:
                 return position(in);
             case UPDATE_ATTRIBUTES:
-                return attributes(OLDEST ? OldItems.attributes(in) : in);
+                return attributes(before(in));
             case OldItems.CONTENT:
             case OldItems.SLOT:
-                return OLDEST ? OldItems.armor(id == OldItems.CONTENT, in) : in;
+                return OLDEST ? OldItems.armor(id == OldItems.CONTENT, in, this::enchantments) : in;
             default:
                 return super.read(id, in);
         }
+    }
+
+    /** The packet of a client's attributes as 1.21.1 has it. */
+    Buf before(Buf in) {
+        return OLDEST ? OldItems.attributes(in) : in;
+    }
+
+    /** The levels of Soul Speed, Depth Strider and Swift Sneak on an item. */
+    int[] enchantments(Buf in) {
+        return OldItems.enchantments(in);
     }
 
     private static Buf explosion(Buf in) {
@@ -123,7 +137,7 @@ final class OlderClient extends Dialect {
             in.readBoolean();
             in = out.writeVarInt(in.readVarInt());
         } else if (id == USE_ITEM && OLDEST) {
-            in = OldItems.use(in, to);
+            in = OldItems.use(in, there(MOVE_LOOK), to);
         }
         if (in != null) {
             to.write(there, in);

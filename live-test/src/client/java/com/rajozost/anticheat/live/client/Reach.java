@@ -21,6 +21,7 @@ final class Reach {
 
     private final ClassLoader loader;
     private final Map<Class<?>, Map<String, Method>> methods = new HashMap<>();
+    private final Map<Method, Map<Class<?>, Method>> overloads = new HashMap<>();
 
     Reach(ClassLoader loader) {
         this.loader = loader;
@@ -85,6 +86,11 @@ final class Reach {
         return field(type(type), name).get(null);
     }
 
+    /** The first of the two that this release has. */
+    Object constant(String type, String name, String older) throws ReflectiveOperationException {
+        return constant(type, field(type(type), name) != null ? name : older);
+    }
+
     static Object get(Object o, String name) throws ReflectiveOperationException {
         return field(o.getClass(), name).get(o);
     }
@@ -116,7 +122,34 @@ final class Reach {
     }
 
     Object call(Object o, String name, Object... arguments) throws ReflectiveOperationException {
-        return invoke(method(o.getClass(), name, arguments.length), o, name, arguments);
+        Method m = method(o.getClass(), name, arguments.length);
+        return invoke(m == null || takes(m, arguments) ? m : overload(o.getClass(), m, arguments), o, name, arguments);
+    }
+
+    private static boolean takes(Method m, Object... arguments) {
+        Class<?>[] types = m.getParameterTypes();
+        for (int i = 0; i < types.length; i++) {
+            if (arguments[i] != null && !types[i].isPrimitive() && !types[i].isInstance(arguments[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The one of that name which takes the arguments, where {@link #method} found another. */
+    private Method overload(Class<?> type, Method not, Object... arguments) {
+        return overloads.computeIfAbsent(not, n -> new HashMap<>()).computeIfAbsent(arguments[0].getClass(), k -> {
+            for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+                for (Method m : c.getDeclaredMethods()) {
+                    if (m.getName().equals(not.getName()) && m.getParameterCount() == arguments.length
+                            && takes(m, arguments)) {
+                        m.setAccessible(true);
+                        return m;
+                    }
+                }
+            }
+            return not;
+        });
     }
 
     Object callStatic(Class<?> type, String name, Object... arguments) throws ReflectiveOperationException {

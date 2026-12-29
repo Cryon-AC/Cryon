@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.movement.ClientJumpBoost;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * Network thread: what the server gave the client that its movement depends on (food, effects, the speed attribute,
@@ -77,7 +78,8 @@ final class GivenState {
             jump.server(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
         } else if (effectId == WEAKNESS) {
             weakness.server(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
-        } else if (player.modernSelf() != null) {
+        } else if (player.modernSelf() != null
+                && (effectId != GivenTraits.WEAVING || player.protocol() >= Protocols.V1_20_5)) {
             traits.effect(effectId, amplifier, player.latency().sentSequence());
         }
     }

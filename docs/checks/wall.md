@@ -535,7 +535,7 @@ random neighbours): 415,975 cases each, 0 deviations. 1.13.2 is read from the de
 
 # On a modern server (from 2026-12-28, #307)
 
-WallA, WallC and WallD judge 1.20.5+ clients on a 1.20.5+ server too, only flags, with the same proofs. Requires more
+WallA, WallC and WallD judge 1.20+ clients on a 1.20.5+ server too, only flags, with the same proofs. Requires more
 testing. What differs:
 
 - **Blocks.** What the client itself saw when it picked (`ClientBlocks`, `docs/design/multi-server-version.md`): its own
@@ -547,7 +547,8 @@ testing. What differs:
 - **Eye and place.** As for Reach and Hitbox (`docs/checks/reach-hitbox.md`, "Modern servers"): lower poses by the blocks
   around it, the server's word for its pose, its scale, and where it may have been put back to.
 - **Look.** A client whose tick is known aims with the rotation that ends it, and no other (`AttackResult.oneLook`).
-- **Reach of the block trace.** A 1.20.5+ client traces blocks as far as entities, also in creative.
+- **Reach of the block trace.** A 1.20.5+ client traces blocks as far as entities, also in creative; an older one
+  5.0 there, and entities 6.0.
 
 | Measured | Result |
 |---|---|

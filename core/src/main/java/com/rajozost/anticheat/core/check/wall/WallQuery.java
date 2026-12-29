@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.sight.BlockView;
 import com.rajozost.anticheat.core.sight.LowPose;
 import com.rajozost.anticheat.core.sight.Stance;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwimPose;
 
 import java.util.Arrays;
@@ -53,7 +54,8 @@ final class WallQuery {
         this.reach = a.lookLimit();
         this.ackedSequence = a.ackedSequenceAtArrival;
         // From 1.20.5 on blocks are traced as far as entities at least (Player.pick).
-        this.creative = player.modernSelf() == null && a.reachLimit != AttackResult.SURVIVAL_REACH;
+        this.creative = (player.modernSelf() == null || player.protocol() < Protocols.V1_20_5)
+                && a.reachLimit != AttackResult.SURVIVAL_REACH;
         this.player = player.uuid();
         this.name = player.name();
         this.pingNanos = player.latency().medianRttNanos();

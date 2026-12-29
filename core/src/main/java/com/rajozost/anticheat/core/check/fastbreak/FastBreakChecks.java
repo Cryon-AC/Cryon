@@ -60,13 +60,16 @@ public final class FastBreakChecks extends CheckFamily
     private boolean again;
     /** {@link PlayerContext#clientPackets} of the last ABORT of a timed dig. */
     private long abortPacket = -1L;
-    /** The START broke in on a dig ({@link #again} before it), which goes on if its block breaks at once. */
+    /** The START broke in on a dig ({@link #again} before it) that the client may go on with if its block breaks at once. */
     private boolean brokeIn;
     private boolean againBefore;
     /** A 1.9+ client's dig: damage ticks bounded by its swings since START. */
     private boolean modern;
     private long swingsAtStart;
     private int damageTicks;
+    /** At the last {@link #pause}: {@link #damageTicks}, and the skipped ticks its damage took. */
+    private int pausedTicks;
+    private int pausedSkips;
     private int ticks;
     private int delayTicks;
     /** The held slot when the START's tick ended ({@link #SLOT_OPEN}: that tick is not over). */
@@ -98,10 +101,10 @@ public final class FastBreakChecks extends CheckFamily
         awaitingFinish = false;
         if (action == ConnectionEvents.DIG_START) {
             boolean timed = !player.gameMode().possibly(GameModeTracker.CREATIVE);
-            if (again) {
-                damage.pause(); // a client that dug on without a START sends no ABORT either
+            brokeIn = digging && !awaitingStart;
+            if (brokeIn && abortPacket != player.clientPackets() - 1L) {
+                pause(player, nanos); // it dug on without a START, or the ABORT was not this click's
             }
-            brokeIn = again || abortPacket == player.clientPackets() - 1L;
             againBefore = again;
             again = false;
             diggingBefore = timed && digging;
@@ -124,7 +127,7 @@ public final class FastBreakChecks extends CheckFamily
             digging &= !awaitingStart;
             awaitingStart = false;
             if (digging) {
-                damage.pause();
+                pause(player, nanos);
                 abortPacket = player.clientPackets();
             }
             restart(player);
@@ -133,6 +136,28 @@ public final class FastBreakChecks extends CheckFamily
         } else if (action == ConnectionEvents.DIG_FINISH) {
             stop(player, nanos);
         }
+    }
+
+    /** The client leaves the block it digs, with what it had done by now: it may go on with it ({@link #resume}). */
+    private void pause(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && Protocols.keepsBrokenBlock(player.protocol())) {
+            // The ticks it may have run since the last flying packet; this one does not dig.
+            damagePending = false;
+            span(player, skips.mostAt(player, nanos), 1);
+        }
+        damage.pause();
+        pausedTicks = damageTicks;
+        pausedSkips = Math.max(0, delaySkips + digSkips - spareTicks) - Math.max(0, delaySkips - spareTicks);
+    }
+
+    /** From the START of a block that broke at once: its swing comes after it, and its tick does not dig. */
+    private void resume(PlayerContext player) {
+        damage.resume();
+        damageTicks = pausedTicks;
+        swingsAtStart = player.clicks().swings() - pausedTicks;
+        digSkips = pausedSkips;
+        skips.take(pausedSkips);
+        damagePending = false;
     }
 
     /** The FINISH: the ticks up to it are in, and its target decides. */
@@ -211,12 +236,11 @@ public final class FastBreakChecks extends CheckFamily
             if (Double.isInfinite(damage.base())) {
                 // Broken at once: nothing to time. The server keeps the block it was digging before, so a FINISH for
                 // that one still breaks it; the client dropped it (currentBlock's y is -1): no damage from here on. A
-                // 1.14+ client did not: back on that block, it goes on from what it had done before the ABORT.
+                // 1.14+ client did not: back on that block, it goes on from what it had done before this click.
                 digging = diggingBefore;
                 if (brokeIn && Protocols.keepsBrokenBlock(player.protocol())) {
-                    damage.resume();
+                    resume(player);
                     again = againBefore;
-                    damagePending = false;
                 }
                 return;
             }

@@ -306,7 +306,7 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 ## Modern servers (1.20.5+, 2026-12-28)
 
-Experimental. Registered on servers from 1.20.5 on for clients from 1.20.5 on (`Translation.follows`), and only flags.
+Experimental. Registered on servers from 1.20.5 on for clients from 1.20 on (`Translation.follows`), and only flags.
 The engine is the same one (`docs/ENGINE.md`), told by the server itself what it used to know of a 1.8 server:
 
 | What | From |
@@ -332,6 +332,7 @@ change what it is told, and `Translation` does the same to the server's packets:
 |---|---|
 | 1.21.8 and 1.21.9 | knockback: shorts before, a rounded vector from then on, whichever of the two is less exact |
 | 26.3 and 26.4 | an explosion's push reaches a 26.4 client in a rounded vector of its own (also from a 1.8.8 server) |
+| 1.20.4 and 1.20.5, older client | it has no attribute for its step, falls, jumps, size, reach and digging speed, nor Weaving: they are its own numbers whatever the server says (`Protocols.hasAttribute`). Before 1.20.3 it is not told the server's tick rate either |
 | 1.20.6 and 1.21, newer client | Efficiency, Soul Speed, Swift Sneak and Depth Strider are attributes to it, which the server does not have: ViaVersion makes them of what the player wears and holds, in packets of its own; the one for the boots also takes the other modifiers off the speed. `ViaAttributeTap` reads them behind ViaVersion's encoder, as the client gets them |
 | 1.21.1 and 1.21.2, older client | an explosion's push as floats. A teleport's motion comes in a packet of its own after it: a push if every axis keeps its motion, a knockback if none does, nothing if some do. Told to turn its head by a place to look at, it does not answer; ViaBackwards does, and that is no tick |
 | 1.21.1 and 1.21.2, newer client | the server has no packet for the keys and the end of a tick: `ViaInputTap` reads them in front of ViaVersion, as on 1.8.8 |
@@ -342,8 +343,8 @@ change what it is told, and `Translation` does the same to the server's packets:
 An explosion that breaks no block (a wind charge's, or without `mobGriefing`) still names them up to 1.21.1: they stay.
 
 `LiveModernMoveTest` runs with 1.21.11 clients on Paper 1.20.6, 1.21.1, 1.21.4, 1.21.8, 26.2 and 26.3, with 1.21.1
-clients on newer servers, with 1.21.3 clients on 26.3, and with 1.20.6 clients on Paper 1.20.6 and newer ones, in boots
-and leggings of all three enchantments. Requires more testing.
+clients on newer servers, with 1.21.3 clients on 26.3, and with 1.20.6 and 1.20.4 clients on Paper 1.20.6 and newer ones,
+in boots and leggings of all three enchantments. Requires more testing.
 
 ### Elytra, rockets, Riptide and wind charges (2026-12-29)
 
@@ -890,6 +891,8 @@ within a slack. No margin changed; the state after a left-out tick is now what t
 - **An idle tick before a teleport or a landing** (1.9-1.21.1): the teleport takes its move back but not its sprint and
   pose, so the next tick starts with this tick's as well as with the last sent ones; and two ticks may land where one does
   not, so a tick without a position that ends on the ground too early is no failure when one may have run before it.
+  On slime or a bed a player at rest bounces a little every tick, so a teleport that keeps its motion starts with up to
+  0.08 (`TeleportOnBedTest`).
 - **A tick from a loose start that a skipped one may precede** is followed with its motion open: a longer move without idle
   ticks and a shorter one after some end alike. A wall counts also when the box only passed it on the way.
 - **A ceiling's edge within the slack**: the head met it, which ends the rise, or passed beside it, and a knockback of

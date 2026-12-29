@@ -1,7 +1,5 @@
 package com.rajozost.anticheat.core.movement;
 
-import com.rajozost.anticheat.core.version.Protocols;
-
 /** What a tick tries both ways from one start: the jump key, the on-ground it starts with, the Depth Strider level. */
 final class StartOptions {
 
@@ -39,22 +37,14 @@ final class StartOptions {
         boolean airSetback = t.setbackGround == ClientTick.SETBACK_AIR;
         mayJump = start.onGround || liquid || groundOpen && client.lastReportedGround && !airSetback
                 || groundSetback || t.mayFly() || Surroundings.climbJump(w, start, t);
-        jumpHeld = heldClimbs(start, client, w);
+        // 1.14+ on the ground beside or on a ladder or vine: the jump key held within 10 ticks of the last jump (a low
+        // ceiling) does not jump, but climbs. In the air the jump key never jumps, so there it is the same as JUMP.
+        jumpHeld = (start.onGround || client.lastReportedGround) && Surroundings.climbJump(w, start, t);
         // While not settled the start's on-ground may be wrong: the client's report is tried as well.
         ground = start.onGround;
         eitherGround = (groundOpen || airSetback) && client.lastReportedGround != start.onGround || groundSetback;
         boolean anyStrider = t.depthStrider < 0 && liquid;
         striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
         striderTo = anyStrider ? 3 : striderFrom;
-    }
-
-    /**
-     * 1.14+ on the ground beside or on a ladder or vine: the jump key held within 10 ticks of the last jump (a low
-     * ceiling) does not jump, but climbs. In the air the jump key never jumps, so there it is the same as {@link
-     * InputRun#JUMP}.
-     */
-    private static boolean heldClimbs(PlayerPhysics start, ClientState client, BlockStates w) {
-        return w.protocol() >= Protocols.V1_14 && (start.onGround || client.lastReportedGround)
-                && Surroundings.climbNear(w, start.x, start.y, start.z);
     }
 }

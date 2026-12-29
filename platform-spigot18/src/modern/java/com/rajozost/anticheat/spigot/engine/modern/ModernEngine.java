@@ -57,7 +57,7 @@ public final class ModernEngine implements ServerEngine {
         try {
             blocks = new ServerPacketBlocks(protocol);
             for (ClientVersion client : ClientVersion.values()) {
-                if (client.isRelease() && client.getProtocolVersion() >= Protocols.V1_20_5) {
+                if (client.isRelease() && client.getProtocolVersion() >= Protocols.V1_20) {
                     blocks.seenBy(client.getProtocolVersion()); // now, not as the first of them joins
                 }
             }

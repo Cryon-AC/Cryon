@@ -140,10 +140,10 @@ class ModernServerCombatTest {
     @Test
     void aClientOfAnotherReleaseIsJudgedByItsOwnRules() {
         int[] judged = {0};
-        for (int server : new int[]{766, 767, 768, 774, 776, 777}) {
-            for (int protocol : new int[]{766, 767, 768, 770, 774, 776, 777, 778}) {
-                if (protocol == server || Protocols.statesSteps(server) && protocol < server) {
-                    continue; // (an older client gets a 26.3+ server's steps through ViaBackwards)
+        for (int server : new int[]{766, 767, 768, 774, 776, 777, 778}) {
+            for (int protocol : new int[]{763, 764, 765, 766, 767, 768, 770, 774, 776, 777, 778}) {
+                if (protocol == server) {
+                    continue;
                 }
                 for (double[] net : new double[][]{{20, 5}, {150, 40}, {80, 200}}) {
                     VanillaCombatSimulation.Config cfg = config(protocol, net, server);

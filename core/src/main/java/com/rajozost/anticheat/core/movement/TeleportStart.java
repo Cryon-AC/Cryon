@@ -17,6 +17,8 @@ final class TeleportStart {
     private final PlayerPhysics[] passing = {new PlayerPhysics(), new PlayerPhysics()};
     int passingCount;
     private final PlayerPhysics passer = new PlayerPhysics();
+    /** The upward motion of a player at rest on slime or a bed: from a tick's fall to none. */
+    private static final double BOUNCE_AT_REST = 0.08D;
 
     TeleportStart(Choice chosen, ClientState client, InputSearch search, Verdict verdict) {
         this.chosen = chosen;
@@ -55,6 +57,11 @@ final class TeleportStart {
             client.webUnsure |= client.state.inside.webNear(w, client.posSlack + Margins.LANDED);
         }
         client.posSlack = 0.0D;
+        if (client.known && (t.resetKeeps & 2) != 0 && t.ghosts > 0 && client.state.footing.bounce(w) != 0) {
+            // At rest on slime or a bed every tick bounces a little, and how many went by unseen is not known.
+            client.settle = 0;
+            client.motionSlack = Math.max(client.motionSlack, BOUNCE_AT_REST);
+        }
         if (!client.known) {
             client.altStartCount = 0;
             client.state.motionX = 0.0D;

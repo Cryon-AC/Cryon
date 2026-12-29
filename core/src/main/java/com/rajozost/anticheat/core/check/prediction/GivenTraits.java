@@ -15,7 +15,8 @@ final class GivenTraits {
     private static final int LEVITATION = 25;
     private static final int SLOW_FALLING = 28;
     private static final int DOLPHINS_GRACE = 30;
-    private static final int WEAVING = 37;
+    /** From 1.20.5 on. */
+    static final int WEAVING = 37;
 
     /** Levels, 0 without the effect. */
     private final SyncedValue levitation = new SyncedValue(0.0D);

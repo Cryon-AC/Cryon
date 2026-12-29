@@ -24,6 +24,8 @@ final class ServerBlockReader {
     private static final String DRAGON_HEAD = "block.minecraft.dragon_head";
     private static final String HONEY = "block.minecraft.honey_block";
     private static final String GRATE = "copper_grate";
+    private static final String CHORUS = "block.minecraft.chorus_flower";
+    private static final String PETALS = "block.minecraft.pink_petals";
     private static final String[] DIRECTIONS = {"down", "up", "north", "south", "west", "east"};
 
     private final Object nowhere = constant("net.minecraft.world.level.EmptyBlockGetter", "INSTANCE");
@@ -137,10 +139,10 @@ final class ServerBlockReader {
 
     /**
      * The release that changed the block for who stands in, on or before it, 0 for all the others: every release's blocks
-     * from 1.20.6 to 26.4.1 were compared with the next one's (docs/PHYSICS-ORACLE.md).
+     * from 1.20.1 to 26.4.1 were compared with the next one's (docs/PHYSICS-ORACLE.md).
      */
     private static int release(String block) {
-        return block.equals(DRAGON_HEAD) ? Protocols.V26_3
+        return block.equals(PETALS) || block.equals(CHORUS) ? Protocols.V1_20_2 : block.equals(DRAGON_HEAD) ? Protocols.V26_3
                 : block.equals(HONEY) || block.endsWith(GRATE) ? Protocols.V26_4 : 0;
     }
 
@@ -265,6 +267,10 @@ final class ServerBlockReader {
             traits ^= BlockTable.STURDY * 0xF; // from 26.4 on a flow stops at it
         } else if (changed.endsWith(GRATE) && fluid != BlockTable.DRY) {
             fluid ^= BlockTable.FALLING; // until 26.4 the water in it counts as falling
+        } else if (changed.equals(PETALS)) {
+            outline = new double[] {0.0D, 0.0D, 0.0D, 1.0D, 0.1875D, 1.0D}; // up to 1.20.1 as wide with one as with four
+        } else if (changed.equals(CHORUS)) {
+            traits |= BlockTable.STURDY * 0xF; // up to 1.20.1 a flow stops at it
         }
         return table.add(boxes, outline, (Float) friction.invoke(block), (Float) speed.invoke(block),
                 (Float) jump.invoke(block), fluid, traits | stateKind(block, state, boxes));

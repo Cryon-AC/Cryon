@@ -8,10 +8,12 @@ import java.util.regex.Pattern;
 
 /**
  * The modern servers of the live tests, one release a run ({@code -Dlive.server=1.21.1}; without it 1.21.11, that of
- * the bots, which {@code -Dlive.client=1.21.3}, 1.21.1 or 1.20.6 makes that). On another release ViaVersion and ViaBackwards stand
- * between the server and the bots, as they do for players of another release.
+ * the bots, which {@code -Dlive.client=1.21.3}, 1.21.1, 1.20.6 or 1.20.4 makes that). On another release ViaVersion and
+ * ViaBackwards stand between the server and the bots, as they do for players of another release.
  */
 public enum ModernServer {
+    /** Of bots only: Cryon runs on servers from 1.20.5 on. */
+    V1_20_4("1.20.4", 0, null),
     V1_20_6("1.20.6", 151, "4b011f5adb5f6c72007686a223174fce82f31aeb4b34faf4652abc840b47e640"),
     V1_21_1("1.21.1", 133, "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9"),
     V1_21_3("1.21.3", 83, "87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e"),
@@ -116,11 +118,13 @@ public enum ModernServer {
     public ModernStates states(TestServer server, String name) throws IOException, InterruptedException {
         Path file = Paths.get(System.getProperty("live.dir")).resolve(name + suffix() + ".tsv").toAbsolutePath();
         write(server, file);
-        if (ofTheBots()) {
+        // 1.20.5 put its new states behind those of 1.20.4, but for the trial spawner's before the last few.
+        ModernServer first = bots() == V1_20_4 ? V1_20_6 : bots();
+        if (this == first) {
             return new ModernStates(file, file);
         }
-        Path own = file.resolveSibling(name + bots().suffix() + ".tsv");
-        try (TestServer bots = bots().in("server-" + name)) {
+        Path own = file.resolveSibling(name + "-" + first.release + ".tsv");
+        try (TestServer bots = first.in("server-" + name)) {
             bots.start(null);
             write(bots, own);
         }

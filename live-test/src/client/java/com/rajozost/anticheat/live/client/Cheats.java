@@ -87,9 +87,12 @@ enum Cheats {
 
     /**
      * Whether the release shows it: before 1.21.2 a client does not tell of each tick, so the hit may have been in one
-     * the server never heard of.
+     * the server never heard of. Before 1.20.5 there is no such attribute to cheat with.
      */
     boolean shows(RealClient client) {
+        if (this == GRAVITY || this == JUMP || this == STEP) {
+            return client.protocol >= Protocols.V1_20_5;
+        }
         return this != KEEP_SPRINT || Protocols.sendsTickEnd(client.protocol);
     }
 

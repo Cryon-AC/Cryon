@@ -33,11 +33,11 @@ public final class Translation {
     }
 
     /**
-     * Whether everything that moves a client's player is followed for it on a modern server: from 1.20.5 on. ViaVersion
+     * Whether everything that moves a client's player is followed for it on a modern server: from 1.20 on. ViaVersion
      * makes the attributes of a 1.21+ client on an older server itself: only in a packet whose id is known.
      */
     public static boolean follows(int client, int server) {
-        return client >= Protocols.V1_20_5 && server >= Protocols.V1_20_5
+        return client >= Protocols.V1_20 && server >= Protocols.V1_20_5
                 && (client < Protocols.V1_21 || server >= Protocols.V1_21 || Protocols.attributesPacketId(client) >= 0);
     }
 

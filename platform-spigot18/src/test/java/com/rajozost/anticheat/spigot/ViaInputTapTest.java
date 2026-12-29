@@ -225,6 +225,8 @@ class ViaInputTapTest {
         assertTrue(ViaInputTap.wanted(Protocols.V1_21_2, 47));
         assertTrue(ViaInputTap.wanted(Protocols.V1_21_11, Protocols.V1_21));
         assertTrue(ViaInputTap.wanted(Protocols.V1_21, Protocols.V1_21_6));
+        assertTrue(ViaInputTap.wanted(Protocols.V1_20, Protocols.V1_21_6));
+        assertFalse(ViaInputTap.wanted(Protocols.V1_20_3, Protocols.V1_21_5));
         assertFalse(ViaInputTap.wanted(Protocols.V1_21, 47));
         assertFalse(ViaInputTap.wanted(Protocols.V1_21, Protocols.V1_21_5));
         assertFalse(ViaInputTap.wanted(Protocols.V1_21_5, Protocols.V1_21_6));

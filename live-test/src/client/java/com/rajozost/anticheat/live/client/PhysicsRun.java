@@ -167,9 +167,11 @@ final class PhysicsRun {
 
     private OwnTraits traits() throws ReflectiveOperationException {
         OwnTraits own = new OwnTraits();
-        own.stepHeight = (float) client.attribute("STEP_HEIGHT");
-        own.gravity = client.attribute("GRAVITY");
-        own.jumpStrength = (float) client.attribute("JUMP_STRENGTH");
+        if (client.knows("STEP_HEIGHT")) {
+            own.stepHeight = (float) client.attribute("STEP_HEIGHT");
+            own.gravity = client.attribute("GRAVITY");
+            own.jumpStrength = (float) client.attribute("JUMP_STRENGTH");
+        }
         if (client.knows("SNEAKING_SPEED")) {
             own.sneakSpeed = (float) client.attribute("SNEAKING_SPEED");
             own.movementEfficiency = (float) client.attribute("MOVEMENT_EFFICIENCY");
