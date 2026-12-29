@@ -151,11 +151,29 @@ final class InsideBlocks {
     void travelled(BlockStates w, double x0, double y0, double z0) {
         if (p.protocol >= Protocols.V1_21_2) {
             p.footing.stepOnSlime(w);
+            if (p.lift != 0.0D) {
+                lifted(w, x0, y0, z0);
+            }
             enter(w, x0, y0, z0);
         }
         if (p.protocol >= Protocols.V26_4) {
-            p.falls.travelled(y0);
+            p.falls.travelled(y0 - p.lift);
         }
+        p.lift = 0.0D;
+    }
+
+    /** What the {@link PlayerPhysics#lift} before the tick, up to {@code x, y, z}, went through. */
+    private void lifted(BlockStates w, double x, double y, double z) {
+        double x1 = p.x;
+        double y1 = p.y;
+        double z1 = p.z;
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        enter(w, x, y - p.lift, z);
+        p.x = x1;
+        p.y = y1;
+        p.z = z1;
     }
 
     /** What 1.14 and 1.15 did to a player in it beside {@link InsideWalk}: soul sand slows (1.14), lava sets the flag. */

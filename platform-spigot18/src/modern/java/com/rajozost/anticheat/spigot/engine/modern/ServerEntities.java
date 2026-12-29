@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot.engine.modern;
 import org.bukkit.entity.Player;
 
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.util.HashMap;
@@ -24,6 +25,12 @@ final class ServerEntities {
     private static final Object LEATHER_BOOTS = ServerBlockReader.constant("net.minecraft.world.item.Items",
             "LEATHER_BOOTS");
 
+    private static final Object[] SLOTS = ServerBlockReader.type(SLOT).getEnumConstants();
+    private static final Object CHEST = ServerBlockReader.constant(SLOT, "CHEST");
+    private static final Object ELYTRA = ServerBlockReader.constant("net.minecraft.world.item.Items", "ELYTRA");
+    /** {@code LivingEntity.canGlideUsing}; null before 1.21.2. */
+    private static final MethodHandle CAN_GLIDE = canGlide();
+
     private ServerEntities() {
     }
 
@@ -34,6 +41,38 @@ final class ServerEntities {
             return (Object) GET_ITEM.invokeExact(worn) == LEATHER_BOOTS;
         } catch (Throwable e) {
             throw ServerBlocks.failed(e);
+        }
+    }
+
+    /** {@code LivingEntity.canGlide}: an elytra, from 1.21.2 on whatever has the component. As {@link #leatherBoots}. */
+    static boolean glider(Player player) {
+        try {
+            Object p = ServerBlocks.player(player);
+            if (CAN_GLIDE == null) {
+                Object worn = (Object) GET_WORN.invokeExact(p, CHEST);
+                return (Object) GET_ITEM.invokeExact(worn) == ELYTRA;
+            }
+            for (Object slot : SLOTS) {
+                Object worn = (Object) GET_WORN.invokeExact(p, slot);
+                if ((boolean) CAN_GLIDE.invokeExact(worn, slot)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Throwable e) {
+            throw ServerBlocks.failed(e);
+        }
+    }
+
+    private static MethodHandle canGlide() {
+        try {
+            return MethodHandles.lookup().unreflect(ServerBlockReader.type("net.minecraft.world.entity.LivingEntity")
+                    .getMethod("canGlideUsing", ServerBlockReader.type(STACK), ServerBlockReader.type(SLOT)))
+                    .asType(MethodType.methodType(boolean.class, Object.class, Object.class));
+        } catch (NoSuchMethodException e) {
+            return null;
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
         }
     }
 

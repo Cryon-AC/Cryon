@@ -248,7 +248,7 @@ final class StartScan {
         }
     }
 
-    /** {@code EntityLivingBase.isOnLadder}: a ladder or vine in the cell of the feet. */
+    /** {@code EntityLivingBase.isOnLadder}: a ladder or vine in the cell of the feet, but not a vine it glides through. */
     boolean onLadder(BlockStates w) {
         int x = PlayerPhysics.floor(p.x);
         int y = PlayerPhysics.floor(p.y);
@@ -262,6 +262,9 @@ final class StartScan {
             return Materials.ladder(s >>> 4);
         }
         s = BlockStates.first(s);
+        if ((p.body & Body.GLIDES) != 0 && p.protocol >= Protocols.V1_21_11 && BlockEffects.vine(w, s)) {
+            return false;
+        }
         p.uncertain |= BlockEffects.climbsUnsure(w, s, x, y, z);
         return BlockEffects.climbs(w, s, x, y, z);
     }

@@ -57,7 +57,7 @@ class WordStartsTest {
                 said.onPose(ConnectionEvents.POSE_STANDING, i);
                 client.body &= ~(Body.SWIMS | Body.POSE);
             }
-            int before = said.word.tick(i);
+            long before = said.word.tick(i);
             t.word = told ? before : 0;
             client.yaw += (float) (r.nextGaussian() * 10.0D);
             client.pitch = 10.0F * (float) Math.sin(i * 0.1D);

@@ -796,6 +796,13 @@ public interface ConnectionEvents {
     }
 
     /**
+     * A modern server's firework rocket that carries the client's own glide ({@code
+     * FireworkRocketEntity.DATA_ATTACHED_TO_TARGET} is the own entity), until it is destroyed (from 2026-12-29).
+     */
+    default void serverRocket(long nanos, int entityId) {
+    }
+
+    /**
      * Watcher index 0, the flag byte (2 sneaking, 8 sprinting, 16 eating/blocking), of another tracked player: from its
      * {@code S0C} spawn when not 0, and from each {@code S1C} that carries it (from 2026-12-20). A 1.14+ client gives a
      * sneaking player the crouching pose, 1.5 high ({@code Protocols.othersCrouch}).

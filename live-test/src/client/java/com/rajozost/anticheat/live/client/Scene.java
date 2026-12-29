@@ -42,8 +42,14 @@ final class Scene {
     boolean boots;
     /** What the server puts in and around the player now and then, null: nothing. */
     String[] placed;
+    /** It wears something to glide with, uses rockets then, and throws itself with a Riptide trident of this level. */
+    boolean glider;
+    boolean rockets;
+    int riptide;
     /** The server throws the player now and then, up to this fast. */
     double thrown;
+    /** Wind charges burst beside the player, each adding this much to its motion at the most. */
+    double blown;
 
     Scene(String name, double startX, double startY, double startZ, Layout layout) {
         this.name = name;
@@ -81,8 +87,28 @@ final class Scene {
         return this;
     }
 
+    Scene glider() {
+        glider = true;
+        return this;
+    }
+
+    Scene rockets() {
+        rockets = true;
+        return this;
+    }
+
+    Scene riptide(int level) {
+        riptide = level;
+        return this;
+    }
+
     Scene placed(String... palette) {
         placed = palette;
+        return this;
+    }
+
+    Scene blown(double blocks) {
+        blown = blocks;
         return this;
     }
 

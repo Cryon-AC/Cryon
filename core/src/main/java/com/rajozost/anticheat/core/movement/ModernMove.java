@@ -311,7 +311,7 @@ final class ModernMove {
             footing.stepOnSlime(w);
             inside.enter(w, x0, y0, z0);
         }
-        if (p.protocol >= Protocols.V1_15 && !p.flying) {
+        if (p.protocol >= Protocols.V1_15 && !p.flying && (p.body & Body.GLIDES) == 0) {
             // Entity.move: setDeltaMovement(getDeltaMovement().multiply(f, 1.0D, f)), f = getBlockSpeedFactor().
             double f = footing.speedFactor(w);
             p.motionX *= f;

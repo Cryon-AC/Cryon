@@ -19,7 +19,7 @@ final class Echoes {
     }
 
     /** {@code ClientboundSetEntityDataPacket}: -1 or null for what it does not name. */
-    private record Data(int flags, Object pose) {
+    private record Data(int flags, Object pose, int spins) {
     }
 
     /** {@code ClientboundUpdateAttributesPacket} with or without the sprint's modifier. */
@@ -29,6 +29,8 @@ final class Echoes {
     private static final int SNEAKS = 2;
     private static final int SPRINTS = 8;
     private static final int SWIMS = 16;
+    private static final int GLIDES = 128;
+    private static final int SPIN_TICKS = 20;
     private static final double SPRINT_AMOUNT = 0.3F;
     private static final int MULTIPLY_TOTAL = 2;
 
@@ -42,6 +44,9 @@ final class Echoes {
     private Kept kept;
     private int flags;
     private Object pose;
+    private boolean glides;
+    private int spin;
+    private boolean spins;
 
     /** Before the player's first tick. */
     Echoes(RealClient client, PlayerContext player, int self) throws ReflectiveOperationException {
@@ -68,16 +73,40 @@ final class Echoes {
         sprints = false;
     }
 
-    /** The end of the server's tick. */
-    void serve(long begin, Consumer<Object> down) {
+    /** The server's player threw itself with a trident. */
+    void thrown() {
+        spin = SPIN_TICKS;
+    }
+
+    boolean glides() {
+        return glides;
+    }
+
+    /**
+     * {@code Player.tryToStartFallFlying} on the server, which refuses now and then; {@code LivingEntity.updateFallFlying}.
+     * True if the flags go out again whether they changed or not.
+     */
+    boolean glides(boolean started, boolean refuses) {
+        glides = (glides || started && !refuses) && !player.self().onGround();
+        return started && !glides;
+    }
+
+    /** The end of the server's tick; {@code again}: the flags go out as they are. */
+    void serve(long begin, boolean again, Consumer<Object> down) {
         if (player.self().sprintChanges() != changes) {
             changes = player.self().sprintChanges();
             sprints = player.self().sprinting();
         }
         int now = (player.self().sneaking() ? SNEAKS : 0) | (sprints ? SPRINTS : 0)
-                | (sprints && kept.swims ? SWIMS : 0);
-        if (now != flags || kept.pose != pose) {
-            if (now != flags) {
+                | (sprints && kept.swims ? SWIMS : 0) | (glides ? GLIDES : 0);
+        spin = Math.max(0, spin - 1);
+        if (spins != spin > 0) {
+            spins = spin > 0;
+            player.serverSelfUse(begin, spins ? ConnectionEvents.USE_FLAG_SPIN : 0);
+            down.accept(new Data(-1, null, spins ? 1 : 0));
+        }
+        if (now != flags || kept.pose != pose || again) {
+            if (now != flags || again) {
                 player.serverSelfFlags(begin, now);
             }
             if (kept.pose != pose) {
@@ -85,10 +114,12 @@ final class Echoes {
                     case "STANDING" -> ConnectionEvents.POSE_STANDING;
                     case "CROUCHING" -> ConnectionEvents.POSE_CROUCHING;
                     case "SWIMMING" -> ConnectionEvents.POSE_SWIMMING;
+                    case "FALL_FLYING" -> ConnectionEvents.POSE_FALL_FLYING;
+                    case "SPIN_ATTACK" -> ConnectionEvents.POSE_SPIN_ATTACK;
                     default -> throw new IllegalStateException(kept.pose.toString());
                 });
             }
-            down.accept(new Data(now == flags ? -1 : now, kept.pose == pose ? null : kept.pose));
+            down.accept(new Data(now == flags && !again ? -1 : now, kept.pose == pose ? null : kept.pose, -1));
             flags = now;
             pose = kept.pose;
         }
@@ -114,6 +145,9 @@ final class Echoes {
     boolean handled(Object what) throws ReflectiveOperationException {
         if (what instanceof Data data) {
             client.told(data.flags, data.pose);
+            if (data.spins >= 0) {
+                client.gear.spins(data.spins > 0);
+            }
         } else if (what instanceof Speed given) {
             client.sprintSpeed(given.sprints);
         } else {

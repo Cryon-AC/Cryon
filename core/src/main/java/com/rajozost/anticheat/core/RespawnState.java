@@ -60,6 +60,10 @@ final class RespawnState {
         nextRespawnKeeps = kept;
     }
 
+    int nextKeeps() {
+        return nextRespawnKeeps;
+    }
+
     void written() {
         keys.mayBeReplaced();
         keys.respawnWritten(respawnsPending == 0);

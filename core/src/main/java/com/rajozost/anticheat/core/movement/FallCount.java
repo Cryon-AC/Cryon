@@ -35,6 +35,15 @@ final class FallCount {
         p.fallSlack = 0.0D;
     }
 
+    /** {@code checkFallDistanceAccumulation}: a glide that hardly sinks has fallen a block at most. */
+    void glides() {
+        if (p.motionY > -0.5D && !(p.fallDistance + p.fallSlack <= 1.0D)) {
+            double least = Double.isNaN(p.fallDistance) ? 0.0D : p.fallDistance - p.fallSlack;
+            p.fallSlack = Math.max(0.0D, 1.0D - Math.max(0.0D, least));
+            p.fallDistance = 1.0D;
+        }
+    }
+
     /** Water ends a fall, lava halves it. */
     void inLiquid() {
         if (p.inWater || wet) {
@@ -99,8 +108,15 @@ final class FallCount {
             unknown();
             return;
         }
-        double top = holds(w, s) ? (double) (j + 1) : p.fluids.waterTop(w, i, j, k);
-        end(passes(p.x, p.y, p.z, x, y, z, i, j, k, top));
+        double full = (double) (j + 1);
+        int passed = passes(p.x, p.y, p.z, x, y, z, i, j, k, full);
+        if (passed != 0 && !holds(w, s)) {
+            // The client keeps the first surface it met of each water for all of its kind (FlowingFluid.shapes): with
+            // water above that one it is the whole block.
+            double own = p.fluids.waterTop(w, i, j, k, true);
+            passed = passes(p.x, p.y, p.z, x, y, z, i, j, k, own) == passed ? passed : -1;
+        }
+        end(passed);
     }
 
     /** 26.4+: the first part of the move that meets the block, from {@code x, y, z}. */
@@ -114,7 +130,7 @@ final class FallCount {
             end(passes(x, y, z, dx, dy, dz, i, j, k, (double) (j + 1)));
         }
         if (BlockEffects.water(w, s)) {
-            double top = p.fluids.waterTop(w, i, j, k);
+            double top = p.fluids.waterTop(w, i, j, k, false);
             double low = Math.min(y, y + dy);
             if (Math.abs(low - top) < HAIR) {
                 unknown();

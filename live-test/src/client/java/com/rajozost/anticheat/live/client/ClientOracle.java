@@ -39,7 +39,7 @@ public final class ClientOracle {
         RealClient client = new RealClient(release, dir);
         String only = System.getProperty("oracle.only", "");
         int first = Integer.getInteger("oracle.seed", 0);
-        int seeds = Integer.getInteger("oracle.seed") != null ? 1 : Integer.getInteger("oracle.seeds", 6);
+        int seeds = Integer.getInteger("oracle.seeds", Integer.getInteger("oracle.seed") != null ? 1 : 6);
         int ticks = Integer.getInteger("oracle.ticks", 600);
         for (Scene scene : Scenes.all()) {
             if (!only.isEmpty() && !scene.name.matches(only) || !client.canWear(scene)) {

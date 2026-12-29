@@ -37,10 +37,8 @@ final class TickQueue {
     static final int EFFECT_ALT = 1 << 13;
     /** {@link ClientTick#maybeAnswer}. */
     static final int MAYBE_ANSWER = 1 << 21;
-    /** The client says that it glides, which it only can in something to glide with ({@link PredictionWorld#glider}). */
-    static final int GLIDES = 1 << 28;
-    /** It let go of an item in this tick: with a Riptide trident it is thrown ({@link PredictionWorld#riptide}). */
-    static final int LET_GO = 1 << 29;
+    /** {@link ClientTick#startsGlide}, if it wears something to glide with ({@link PredictionWorld#glider}). */
+    static final int STARTS_GLIDE = 1 << 28;
     /** On a modern server: an entity may have pushed the client's player in this tick, or stood in its way. */
     static final int MET = 1 << 30;
     /** {@link ClientTick#resetDoubt}, two bits. */
@@ -135,7 +133,14 @@ final class TickQueue {
     /** {@link ClientTick#resetMotionX}, Y and Z of each queued tick; null as {@link #own}. */
     double[] resetMotion;
     /** {@link ClientTick#word} of each queued tick; null as {@link #own}. */
-    int[] word;
+    long[] word;
+    /** The client began to use an item in the tick, or let go of one it had drawn, which throws it with Riptide; null as {@link #own}. */
+    int[] draws;
+    static final int DRAWN_STARTS = 1;
+    static final int DRAWN_ENDS = 2;
+    /** {@link ClientTick#rockets} and {@link ClientTick#sureRockets} of each queued tick; null as {@link #own}. */
+    int[] rockets;
+    int[] sureRockets;
     /** {@link ClientTick#ghosts} of each queued tick. */
     final int[] ghosts = new int[MAX_QUEUED];
     /** Ticks written so far (the index the next one gets). */
@@ -158,7 +163,10 @@ final class TickQueue {
             traits[i] = new OwnTraits();
         }
         resetMotion = new double[3 * MAX_QUEUED];
-        word = new int[MAX_QUEUED];
+        word = new long[MAX_QUEUED];
+        rockets = new int[MAX_QUEUED];
+        draws = new int[MAX_QUEUED];
+        sureRockets = new int[MAX_QUEUED];
         own = traits;
     }
 

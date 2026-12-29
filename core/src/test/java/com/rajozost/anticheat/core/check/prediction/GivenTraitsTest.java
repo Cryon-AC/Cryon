@@ -54,11 +54,11 @@ class GivenTraitsTest {
     @Test
     void anAttributeTheEngineDoesNotPlayIsNotJudged() {
         self.onAttribute(ConnectionEvents.ATTRIBUTE_STEP_HEIGHT, 1.0D, 1L);
-        self.onAcked(2L, 2L);
+        self.onAcked(2L);
         assertTrue(given.write(self, 2L, out));
         assertEquals(1.0F, out.stepHeight);
         self.onAttribute(ConnectionEvents.ATTRIBUTE_BOUNCINESS, 0.5D, 2L);
-        self.onAcked(3L, 3L);
+        self.onAcked(3L);
         assertFalse(given.write(self, 3L, out));
     }
 }

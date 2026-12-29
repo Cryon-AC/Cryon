@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -108,6 +109,16 @@ final class SprintFacts {
         return slowed;
     }
 
+    /**
+     * Whether it may crouch without the key, crawl, or lie as after a glide ({@code LivingEntity.isVisuallySwimming}),
+     * which scales the keys as the crouch does.
+     */
+    private static boolean maybeLow(PlayerContext player, long acked) {
+        ModernSelf modern = player.modernSelf();
+        return modern != null && (modern.lowPosePossible(player.latency().sentSequence())
+                || modern.otherEyePossible(player.self().sneaking(), acked));
+    }
+
     private boolean maybeStopEcho(PlayerContext player, long acked) {
         return echoes.possible(player.selfFlagsReported(), acked, prevTickAcked);
     }
@@ -129,7 +140,8 @@ final class SprintFacts {
             stopSeq = player.latency().sentSequence();
         }
         given.settleBlind(acked);
-        boolean keyless = keys.tick(player, protocol, itemPossible || self.sneaking() || lastSneak);
+        boolean keyless = keys.tick(player, protocol,
+                itemPossible || self.sneaking() || lastSneak || maybeLow(player, acked));
         if (sprint && !lastSprint && !startEcho
                 && (player.selfFlagsReported() || stopSeq < 0 || acked > stopSeq)) {
             flags |= (given.surelyBlind() ? TickQueue.BLIND_START : 0) | (keyless ? TickQueue.KEYLESS_START : 0);

@@ -4,12 +4,14 @@ import com.rajozost.anticheat.core.self.SelfWord;
 
 /**
  * The tick after a modern server's word on what the player does ({@link ClientTick#word}): it may have replaced the
- * sprint, the swim and the pose the client had, or come later. Each state the client may be in is a start with and
+ * sprint, the swim, the glide and the pose the client had, or come later. Each state the client may be in is a start with and
  * without it, and where both end alike, both are kept ({@link TiedStarts}).
  */
 final class WordStarts {
 
     private final ClientState client;
+    /** The client began a glide in the last tick. */
+    private boolean startedGlide;
 
     WordStarts(ClientState client) {
         this.client = client;
@@ -22,28 +24,80 @@ final class WordStarts {
         return other != last;
     }
 
+    /** Before a tick that is played. */
     void begin(ClientTick t) {
-        boolean exact = client.settle >= Margins.SETTLED || client.altStartCount > 0 && !client.altLearning;
         int n = client.altStartCount;
-        for (int word = t.word; word != 0; word >>>= SelfWord.BITS) {
-            int sprint = SelfWord.flags(word) && SelfWord.sprints(word) != client.lastSprinting
-                    ? Body.OTHER_SPRINT : 0;
-            for (int i = 0; i <= n && client.altStartCount < client.altStarts.length; i++) {
-                PlayerPhysics from = client.start(i);
-                int body = SelfWord.body(word, from.body) | sprint;
-                if (body != from.body) {
-                    PlayerPhysics p = client.altStart(client.altStartCount++);
-                    p.copyFrom(from);
-                    p.body = body;
-                }
+        if (t.word != 0L) {
+            boolean exact = client.exact();
+            for (int i = 0; i <= n; i++) {
+                PlayerPhysics p = client.start(i);
+                p.body = SelfWord.settled(t.word, p.body, startedGlide, p.onLadder);
+            }
+            n = join();
+            if (exact && n == 0) {
+                client.settle = Margins.SETTLED;
+                client.motionSlack = 0.0D;
+            }
+            for (long word = t.word; SelfWord.state(word) != 0; word = SelfWord.rest(word)) {
+                begin(SelfWord.state(word), n);
+            }
+            client.opened(n, exact);
+        }
+        startedGlide = t.startsGlide;
+    }
+
+    /** Leaves out the starts the word made alike; how many others are left. */
+    private int join() {
+        int kept = 0;
+        for (int i = 0; i < client.altStartCount; i++) {
+            PlayerPhysics p = client.altStarts[i];
+            if (!known(p, p.body, kept)) {
+                client.altStarts[i] = client.altStarts[kept];
+                client.altStarts[kept++] = p;
             }
         }
-        if (client.altStartCount > n) {
-            if (exact) {
-                client.settle = 0;
-            } else {
-                client.altLearning = true;
+        client.altStartCount = kept;
+        return kept;
+    }
+
+    /** Whether one of the starts up to the first {@code n} others is {@code p} with {@code body}. */
+    private boolean known(PlayerPhysics p, int body, int n) {
+        for (int i = 0; i <= n; i++) {
+            PlayerPhysics start = client.start(i);
+            if (start.body == body && start.y == p.y && TieEnds.divergence(start, p, body) == 0.0D) {
+                return true;
             }
         }
+        return false;
+    }
+
+    private void begin(int state, int n) {
+        int sprint = SelfWord.flags(state) && SelfWord.sprints(state) != client.lastSprinting ? Body.OTHER_SPRINT : 0;
+        for (int i = 0; i <= n; i++) {
+            PlayerPhysics from = client.start(i);
+            int body = SelfWord.body(state, from.body) | sprint;
+            PlayerPhysics p = known(from, body, client.altStartCount) ? null : client.addStart(from);
+            if (p != null) {
+                p.body = body;
+            }
+        }
+    }
+
+    /**
+     * After a tick from a start not known: nothing of its motion yet, if the word may have given the client another box
+     * than the closest start's, in water where that one is out of it; or if it kept a motion through a teleport that
+     * nobody knows, of which a cobweb may have hidden most.
+     */
+    static void learned(BlockStates w, ClientState client, TickStart from, ClientTick t) {
+        if (w.table() != null && from.fuzzy && client.settle < Margins.SETTLED
+                && (t.word != 0L && from.others > 0 || client.resetUnsure && t.resetKeeps != 0)) {
+            client.motionSlack = Margins.MAX_SLACK;
+        }
+    }
+
+    /** Before a tick that is not: what goes on through it. */
+    void skipped(ClientTick t) {
+        client.state.body = SelfWord.skipped(t.word, client.state.body) | (t.startsGlide ? Body.GLIDES : 0);
+        startedGlide = t.startsGlide;
     }
 }
