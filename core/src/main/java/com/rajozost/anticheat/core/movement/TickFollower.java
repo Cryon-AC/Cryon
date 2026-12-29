@@ -97,8 +97,8 @@ final class TickFollower {
         } else {
             missed(w, t);
         }
-        if (plainLanded && !chosen.end.uncertain && chosen.end.onGround != t.onGround
-                && search.uncertainScore <= Margins.LANDED + slack) {
+        if (plainLanded && (from.fuzzy && client.state.onGround != t.onGround || !chosen.end.uncertain
+                && chosen.end.onGround != t.onGround && search.uncertainScore <= Margins.LANDED + slack)) {
             client.groundUnsure = true;
         }
         ties.besideWalls(w, t, slack, plainLanded);

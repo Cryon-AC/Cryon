@@ -26,9 +26,14 @@ final class ClientState {
     boolean webUnsure;
     /**
      * The last tick ended with another on-ground than the client's, and an input that touched a block not known may
-     * have ended there with its (a jump under a ceiling steps back down, in the air).
+     * have ended there with its (a jump under a ceiling steps back down, in the air). So may another than the one
+     * followed from a start that was not exact.
      */
     boolean groundUnsure;
+    /** Some of the starts of this tick glide and others do not. */
+    boolean eitherGlide;
+    /** Such a tick was followed from a start that was not exact, so whether the client glides since is not known. */
+    boolean glideUnsure;
     /**
      * What else the last tick may have left where the client stands against a wall, from a start only known to within
      * the slack or a wall that is not known: no motion into it along x (bit 0) or z (bit 1), and {@link #OTHER_LIFT}.

@@ -43,7 +43,32 @@ final class WordStarts {
             }
             client.opened(n, exact);
         }
+        glides(t);
         startedGlide = t.startsGlide;
+    }
+
+    /** Whether it glides: which of its starts do, and what a tick followed by nearness alone left open. */
+    private void glides(ClientTick t) {
+        if (client.glideUnsure && client.exact()) {
+            // Where its motion is known again, the next move tells.
+            client.glideUnsure = false;
+            int n = client.altStartCount;
+            for (int i = 0; i <= n; i++) {
+                PlayerPhysics from = client.start(i);
+                int body = from.body & ~Body.POSE ^ Body.GLIDES;
+                body |= (body & Body.GLIDES) != 0 ? Body.LYING : from.sneaking ? Body.CROUCHING : Body.STANDING;
+                PlayerPhysics p = known(from, body, client.altStartCount) ? null : client.addStart(from);
+                if (p != null) {
+                    p.body = body;
+                }
+            }
+            client.opened(n, true);
+        }
+        client.eitherGlide = false;
+        for (int i = 0; i < client.altStartCount; i++) {
+            client.eitherGlide |= ((client.altStart(i).body ^ client.state.body) & Body.GLIDES) != 0;
+        }
+        client.glideUnsure &= client.eitherGlide || !SelfWord.tellsGlide(t.word);
     }
 
     /** Leaves out the starts the word made alike; how many others are left. */
@@ -93,11 +118,18 @@ final class WordStarts {
                 && (t.word != 0L && from.others > 0 || client.resetUnsure && t.resetKeeps != 0)) {
             client.motionSlack = Margins.MAX_SLACK;
         }
+        // Nor if it may have glided: that keeps the whole move, of which any other tick loses some.
+        client.glideUnsure |= from.fuzzy && client.eitherGlide;
+        if (client.glideUnsure) {
+            client.settle = 0;
+            client.motionSlack = Margins.MAX_SLACK;
+        }
     }
 
     /** Before a tick that is not: what goes on through it. */
     void skipped(ClientTick t) {
         client.state.body = SelfWord.skipped(t.word, client.state.body) | (t.startsGlide ? Body.GLIDES : 0);
+        client.glideUnsure &= !SelfWord.tellsGlide(t.word);
         startedGlide = t.startsGlide;
     }
 }

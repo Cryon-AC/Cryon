@@ -13,9 +13,8 @@ final class ModernMove {
     private final MoveLimit limit;
     private final PlayerBox box;
 
-    /** Candidate step heights (1.21+), sorted, {@link #stepCount} of them. */
-    private float[] stepHeights = new float[16];
-    private int stepCount;
+    /** 1.21+. */
+    private final StepHeights heights = new StepHeights();
 
     ModernMove(PlayerPhysics p, BoxClip clip, FluidTravel fluids, Footing footing, InsideBlocks inside, MoveLimit limit,
             PlayerBox box) {
@@ -194,14 +193,12 @@ final class ModernMove {
                 double aMinY = sMinY + lift;
                 double aMaxY = sMaxY + lift;
                 double qMinY = aMinY + (fell ? 0.0D : (double) -1.0E-5F);
-                clip.collide(w, sMinX + Math.min(0, ox), qMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
-                        aMaxY + step, sMaxZ + Math.max(0, oz));
-                clip.dropGrazed(sMinX + Math.min(0, ox), qMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
-                        aMaxY + step, sMaxZ + Math.max(0, oz));
-                collectStepHeights(aMinY, (float) ry);
+                heights.begin(p, aMinY, (float) ry);
+                clip.meet(w, sMinX + Math.min(0, ox), qMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
+                        aMaxY + step, sMaxZ + Math.max(0, oz), heights);
                 double h0 = rx * rx + rz * rz;
-                for (int c = 0; c < stepCount; c++) {
-                    clip.collideBoxes(sMinX, aMinY, sMinZ, sMaxX, aMaxY, sMaxZ, ox, (double) stepHeights[c], oz);
+                for (int c = 0; c < heights.count(); c++) {
+                    clip.collideBoxes(sMinX, aMinY, sMinZ, sMaxX, aMaxY, sMaxZ, ox, heights.get(c), oz);
                     if (clip.dx * clip.dx + clip.dz * clip.dz > h0) {
                         rx = clip.dx;
                         ry = clip.dy + lift;
@@ -361,36 +358,5 @@ final class ModernMove {
             default:
                 return (double) 0.05F;
         }
-    }
-
-    /**
-     * 1.21 {@code collectCandidateStepUpHeights}: each y bound of {@link BoxClip#boxes}, as a float above {@code minY},
-     * from 0 to the step height, not the height the fall stopped at; sorted, without repeats.
-     */
-    private void collectStepHeights(double minY, float skip) {
-        stepCount = 0;
-        for (int i = 0; i < clip.boxes.size(); i++) {
-            addStepHeight((float) (clip.boxes.minY(i) - minY), skip);
-            addStepHeight((float) (clip.boxes.maxY(i) - minY), skip);
-        }
-    }
-
-    private void addStepHeight(float f, float skip) {
-        if (f < 0.0F || f == skip || f > p.own.stepHeight) {
-            return;
-        }
-        int at = 0;
-        while (at < stepCount && stepHeights[at] < f) {
-            at++;
-        }
-        if (at < stepCount && stepHeights[at] == f) {
-            return;
-        }
-        if (stepCount == stepHeights.length) {
-            stepHeights = java.util.Arrays.copyOf(stepHeights, stepCount * 2);
-        }
-        System.arraycopy(stepHeights, at, stepHeights, at + 1, stepCount - at);
-        stepHeights[at] = f;
-        stepCount++;
     }
 }
