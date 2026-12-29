@@ -29,6 +29,7 @@ public final class MovementPredictor extends PredictedTick {
     private final StartSearch starts = new StartSearch(dig, pistons, chosen, client, search, blocks, webs, idle, from);
     private final TeleportStart teleports = new TeleportStart(chosen, client, search, verdict);
     private final WordStarts words = new WordStarts(client);
+    private final FlightStarts flights = new FlightStarts(client);
     private final TickJudge judge = new TickJudge(dig, pistons, chosen, client, search, verdict, from, shifts);
     private final KnockbackStates pushed = new KnockbackStates(chosen, client, search, verdict, from);
     private final LeftOutFollower leftOut =
@@ -130,6 +131,9 @@ public final class MovementPredictor extends PredictedTick {
         dig.solids = t.solids;
         dig.air = false;
         begin(t);
+        if (t.unknown || !client.known && !t.reset) {
+            words.skipped(t);
+        }
         if (t.unknown) {
             lose(world, t);
             return;
@@ -149,8 +153,9 @@ public final class MovementPredictor extends PredictedTick {
         if (t.back && !t.reset) {
             teleports.putBack(t);
         }
-        if (t.word != 0) {
-            words.begin(t);
+        words.begin(t);
+        if (t.riptide > 0 || t.otherRiptide > 0) {
+            flights.thrown(dig, t);
         }
         webs.begin(client, t);
         if (!starts.run(world, dig, t)) {
@@ -328,6 +333,7 @@ public final class MovementPredictor extends PredictedTick {
         for (int i = client.altStartCount; i >= 0; i--) {
             client.endPose(w, client.start(i));
         }
+        flights.end(t);
         if (client.altLearning && client.settle == 0) {
             client.altLearning = false;
             client.altStartCount = 0;

@@ -52,6 +52,7 @@ failing tick, so it costs nothing otherwise):
 | Name | When |
 |---|---|
 | NoWeb | the tick started in cobweb |
+| ElytraFly | the closest input glided with an elytra (modern servers) |
 | Jesus / WaterSpeed / Liquid | in water or lava: higher than possible / faster / other |
 | FastLadder | on a ladder, higher than possible |
 | Spider | against a wall, in the air, higher than possible |
@@ -320,7 +321,25 @@ flags. The engine is the same one (`docs/ENGINE.md`), told by the server itself 
 | Its own hits | a hit on a player slows it only at a charge above 0.9, by the attack speed the server told (`AttackCharge`): 11 ticks with a sword |
 
 A teleport's answer in another order (1.21.2/3) or in one packet (26.x) reaches the checks in the usual one (`EarlyAnswer`).
-Gliding and riptide are followed and not judged, in one place (`OtherMoves`).
+
+### Elytra, rockets, Riptide and wind charges (2026-12-29)
+
+A flight is judged like a walk: to the same 1E-5, by the client's own rules (`Gliding`, `SpecialMotion`). Several facts
+decide it, and one that is still on its way makes two starts, never a wider limit:
+
+| Fact | From |
+|---|---|
+| It began to glide | its own packet, which counts only in a tick in which the client could, with something to glide with on (`FlightGear`: now or within the last 40 ticks) |
+| It still glides | the server's flags (`SelfWord`): only they end a glide, but on a ladder from 1.21.5 on. What came for certain settles it, what may have come is a start of its own |
+| Rockets that carry it | the server's rockets with this player as their target (`Rockets`): as many as it surely has, up to as many as it may have |
+| A Riptide throw | the release of an item used for 10 ticks, with a Riptide trident at hand when it was drawn or now, in water or rain: with the throw and without. The spin's end on somebody it ran into is another start |
+| A wind charge | its push (`serverOwnMotion`) is added to the motion, as any explosion's is |
+
+Caught by it: gliding level or a thousandth too fast, a boost without a rocket, a glide without an elytra or after the server
+ended it, a throw on dry land, from a trident just drawn or farther than its level gives, and a wind charge's push not taken.
+
+A tick after an unknown start (a teleport that turned the motion it kept, or another pose the server may have given it
+under water) teaches nothing yet: `WordStarts.learned`.
 
 The rules read three ticks behind the newest, so `ClientBlocks` keeps what the client saw for as long as they need it
 (`PredictionChecks.answeredBefore`).

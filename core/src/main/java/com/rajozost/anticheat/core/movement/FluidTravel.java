@@ -63,7 +63,8 @@ final class FluidTravel {
         int pose = b & Body.POSE;
         // Inside a block (one placed or pushed onto the player).
         p.uncertain |= !poses.fits(room, box.height()) && (w.table() == null || poses.insideParts(w));
-        boolean crawls = pose == Body.SWIMMING && !s.inWater;
+        // LivingEntity.isVisuallySwimming: also the pose of a glide that just ended.
+        boolean crawls = (pose == Body.SWIMMING || pose == Body.LYING && (b & (Body.GLIDES | Body.SPUN)) == 0) && !s.inWater;
         s.slow = crawls || !p.flying && !swims && poses.fits(room, (double) 1.5F)
                 && (p.crouched || !poses.fits(room, PlayerPhysics.HEIGHT));
         s.outX = Double.NaN;
@@ -125,12 +126,12 @@ final class FluidTravel {
         return s != BlockStates.UNKNOWN && BlockEffects.water(w, BlockStates.first(s));
     }
 
-    /** The surface of the water in the block, NaN without any. */
-    double waterTop(BlockStates w, int x, int y, int z) {
+    /** The surface of the water in the block, NaN without any; {@code own}: whatever water is above. */
+    double waterTop(BlockStates w, int x, int y, int z, boolean own) {
         if (fluid == null) {
             fluid = new ModernFluid();
         }
-        double top = fluid.surface(w, x, y, z, false);
+        double top = own ? fluid.ownSurface(w, x, y, z) : fluid.surface(w, x, y, z, false);
         p.uncertain |= fluid.uncertain;
         return top;
     }

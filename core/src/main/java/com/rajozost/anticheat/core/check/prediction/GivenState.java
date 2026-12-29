@@ -232,6 +232,8 @@ final class GivenState {
                 ring.makeOwn();
             }
             ring.word[i] = own.word.tick(acked);
+            ring.rockets[i] = own.rockets.most(acked);
+            ring.sureRockets[i] = own.rockets.least(acked);
             if (!traits.write(own, acked, ring.own[i])) {
                 ring.flags[i] |= TickQueue.EFFECT_UNSURE;
             }

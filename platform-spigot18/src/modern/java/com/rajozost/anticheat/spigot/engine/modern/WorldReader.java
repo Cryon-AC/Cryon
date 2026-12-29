@@ -113,12 +113,17 @@ final class WorldReader implements WorldBlocks {
 
     @Override
     public boolean glider() {
-        return ModernItems.glides(player.getInventory());
+        return ServerEntities.glider(player);
     }
 
     @Override
-    public boolean riptide() {
+    public int riptide() {
         return ModernItems.riptide(player.getInventory());
+    }
+
+    @Override
+    public boolean rain(double x, double y, double z) {
+        return player.getPlayerWeather() != null || ServerBlocks.rain(level, x, y, z);
     }
 
     @Override

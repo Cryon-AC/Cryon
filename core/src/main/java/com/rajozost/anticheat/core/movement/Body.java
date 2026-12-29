@@ -9,6 +9,8 @@ public final class Body {
     public static final int STANDING = 0;
     public static final int CROUCHING = 1;
     public static final int SWIMMING = 2;
+    /** As low as {@link #SWIMMING}, but not slow: gliding, or with {@link #SPUN} thrown by a Riptide trident. */
+    public static final int LYING = 3;
     public static final int POSE = 3;
     /** {@link PlayerPhysics#body}: {@code Entity.isSwimming}. */
     public static final int SWIMS = 4;
@@ -36,6 +38,12 @@ public final class Body {
     public static final int WAS_IN_SNOW = 512;
     /** {@link PlayerPhysics#body} of a start: with the other sprint than the last tick's ({@link WordStarts}). */
     static final int OTHER_SPRINT = 1024;
+    /** {@link PlayerPhysics#body}: {@code LivingEntity.isFallFlying}. */
+    public static final int GLIDES = 2048;
+    /** {@link PlayerPhysics#body}: {@code LivingEntity.isAutoSpinAttack}, which only the server says. */
+    public static final int SPINS = 4096;
+    /** {@link PlayerPhysics#body}: {@link #LYING} for a spin, not for a glide. */
+    public static final int SPUN = 8192;
 
     private Body() {
     }

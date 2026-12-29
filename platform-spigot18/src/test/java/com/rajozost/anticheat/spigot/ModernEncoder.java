@@ -34,6 +34,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -463,6 +464,13 @@ final class ModernEncoder implements InvocationHandler {
                                 ? EntityTypes.END_CRYSTAL : EntityTypes.ZOMBIE,
                         new Location((double) a[3], (double) a[4], (double) a[5], 0.0F, 0.0F), 0.0F, 0,
                         Vector3d.zero()), t);
+                break;
+            case "serverRocket":
+                wire.send(new WrapperPlayServerSpawnEntity((int) a[1], new UUID(4L, (int) a[1]),
+                        EntityTypes.FIREWORK_ROCKET, new Location(0.0D, 0.0D, 0.0D, 0.0F, 0.0F), 0.0F, 0,
+                        Vector3d.zero()), t);
+                wire.send(new WrapperPlayServerEntityMetadata((int) a[1], Collections.singletonList(
+                        new EntityData<>(9, EntityDataTypes.OPTIONAL_INT, Optional.of(SimSelf.ID)))), t);
                 break;
             case "serverEntityStep":
                 stepTicks = (int) a[2];

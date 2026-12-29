@@ -196,8 +196,18 @@ public final class ClientTick {
      */
     public boolean ghostSneakEither;
     public boolean ghostSprintEither;
-    /** What a modern server may have said right before it of its sprint, swim and pose ({@link SelfWord#tick}). */
-    public int word;
+    /** What a modern server may have said right before it of its sprint, swim, glide, spin and pose ({@link SelfWord}). */
+    public long word;
+    /** The client said in this tick that it began to glide, and wears what it takes. */
+    public boolean startsGlide;
+    /** The Riptide levels of the trident it may have thrown itself with before this tick; 0 none. */
+    public int riptide;
+    public int otherRiptide;
+    /** With {@link #riptide}: rain may have fallen on it. */
+    public boolean rain;
+    /** At the end of this tick it has between {@link #sureRockets} and this many rockets that carry its glide. */
+    public int rockets;
+    public int sureRockets;
 
     /** {@link #keys} for a forward and a strafe input of -1, 0 or 1. */
     public static int reportedKeys(int forward, int strafe) {

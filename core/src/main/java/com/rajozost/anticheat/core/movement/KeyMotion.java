@@ -171,4 +171,37 @@ final class KeyMotion {
         this.strafe = ux * m;
         this.forward = uz * m;
     }
+
+    /** {@code EntityLivingBase.onLivingUpdate}: a motion too small to matter is none. */
+    void cutSmall(boolean modern) {
+        if (!modern) {
+            if (Math.abs(p.motionX) < 0.005D) {
+                p.motionX = 0.0D;
+            }
+            if (Math.abs(p.motionY) < 0.005D) {
+                p.motionY = 0.0D;
+            }
+            if (Math.abs(p.motionZ) < 0.005D) {
+                p.motionZ = 0.0D;
+            }
+        } else {
+            // LivingEntity.aiStep: 0.003 per axis; 1.21.5+ zeroes x and z together by the horizontal length.
+            if (Protocols.horizontalCutoffByLength(p.protocol)) {
+                if (p.motionX * p.motionX + p.motionZ * p.motionZ < 9.0E-6D) {
+                    p.motionX = 0.0D;
+                    p.motionZ = 0.0D;
+                }
+            } else {
+                if (Math.abs(p.motionX) < 0.003D) {
+                    p.motionX = 0.0D;
+                }
+                if (Math.abs(p.motionZ) < 0.003D) {
+                    p.motionZ = 0.0D;
+                }
+            }
+            if (Math.abs(p.motionY) < 0.003D) {
+                p.motionY = 0.0D;
+            }
+        }
+    }
 }

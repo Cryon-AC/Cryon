@@ -987,11 +987,20 @@ final class PacketFuzzer {
         }
     }
 
-    /** Effects, speed, own flags, motion and the world border: any values in chaos, else ones that move nobody here. */
+    /** The rockets that carry it, which does nothing to a player that does not glide. */
+    private static final int FIRST_ROCKET = 5000;
+
+    /** Effects, speed, own flags, rockets, motion and the world border: any values in chaos, else ones that move nobody here. */
     private void ownState(long t) {
         boolean any = mode == Mode.CHAOS;
         count(K_SHAPE);
-        switch (o.nextInt(9)) {
+        switch (o.nextInt(11)) {
+            case 9:
+                sink.serverRocket(t, FIRST_ROCKET + o.nextInt(4));
+                break;
+            case 10:
+                sink.serverDestroyEntities(t, new int[] {FIRST_ROCKET + o.nextInt(4)});
+                break;
             case 0:
                 sink.serverSelfFlags(t, any ? o.nextInt(256) : (p.sneaking ? 2 : 0) | (p.sprinting ? 8 : 0));
                 break;

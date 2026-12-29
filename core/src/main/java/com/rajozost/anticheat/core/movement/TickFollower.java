@@ -39,7 +39,6 @@ final class TickFollower {
     /** Ticks after a jump that a miss is named for the jump (a 1.8.9 sprint jump lands after 11-12). */
     static final int JUMP_ARC_TICKS = 12;
     boolean groundJump;
-
     // The tick being followed.
     /** The client told where it started. */
     private boolean exactStart;
@@ -107,6 +106,7 @@ final class TickFollower {
         webs.settle(w, client, t, search.start, chosen.end);
         ties.boots(w, t, plainLanded, exactStart);
         ties.eitherPlace(w, t, plainLanded && exactStart);
+        WordStarts.learned(w, client, from, t);
         if (chosen.end.uncertain || search.otherUncertain || search.tieUncertain
                 && Protocols.cornerKeepsX(t.protocol)) {
             // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
@@ -210,7 +210,7 @@ final class TickFollower {
         search.trial.corrY = Math.abs(dy) <= Margins.LANDED ? 0.0D : dy * fv;
         search.trial.corrZ = Math.abs(dz) <= Margins.LANDED ? 0.0D : dz * fh;
         // In a web flight the motion behind the move counts, which is the longer one.
-        followed = InputSearch.within((t.x - search.start.x) * fh, (t.y - search.start.y) * fv,
+        followed = MoveReach.within((t.x - search.start.x) * fh, (t.y - search.start.y) * fv,
                 (t.z - search.start.z) * fh, MAX_FOLLOW);
         if (followed) {
             search.runChosen(w, t, search.trial);

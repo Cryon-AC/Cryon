@@ -360,7 +360,9 @@ a model without the wall and one with the wall's stone to every query are caught
 - `PhysicsRun` compares position, motion, on-ground, pose, eyes in water, the block that holds the player and the fall
   distance after every tick (1E-9). The client's own state is given back to the engine after a difference.
 - `Scenes`: every kind of block a player collides with, walks on, sinks into or climbs; pools, flows, bubble columns, lava,
-  crawling, pistons, attributes, effects, leather boots, and a server that throws the player or puts blocks into it.
+  crawling, pistons, attributes, effects, leather boots, and a server that throws the player or puts blocks into it. An elytra
+  with rockets among blocks, water, climbables and under low roofs, a Riptide trident in water and rain, and bursts that add
+  to the motion (`Gear`: what the client flies with).
 - `ClientOracle.wrongModels`: a model a millionth too fast, with another gravity, a lower step or another sprint
   has to be caught.
 
@@ -375,6 +377,7 @@ the player, and on every second seed teleports it and turns its head: absolute a
 handled by the client's own `handleMovePlayer`. As a real one does, it tells the client its own sprint, swim, pose and
 sprinting speed back a round trip later (`Echoes`). No rule may fail once, and 75 % of a scene's ticks have to be judged
 (50 % before 1.21.2, whose clients do not say when a tick ends).
+`Flights` lights the rockets of a glide, takes them away and draws and throws the trident; the server refuses one glide in six.
 Blocks the server changes are left out (they arrive in the middle of a tick, which the live test plays).
 
 On half of the seeds others walk after the player (`Company`: a player, a mob, a boat, a happy ghast) and push it or stand
@@ -386,6 +389,10 @@ judged, and they follow it closely: about a quarter of these ticks are judged, a
 
 `Cheats`: the same client moved from behind its back has to fail on every release: 2 % faster, 2 % less gravity, 5 % higher
 jumps, a step of a block, shift or a drawn bow without the slowdown, no cobwebs, hovering, jumping in the air, climbing walls,
-no knockback, always on the ground.
+no knockback, always on the ground, no push of a wind charge; gliding level, 1 % faster, with a rocket it did not light,
+without an elytra or after the server ended it; throwing itself on dry land, with a trident just drawn or 10 % too far.
+
+2026-12-29, the 11 scenes of flight (50 seeds) and three with wind charges (14) on 1.21.1, 1.21.4, 1.21.11 and 26.4.1: 0 failures, every cheat
+caught.
 
 What differs between the releases is in [CLIENT-1.9.md](CLIENT-1.9.md).

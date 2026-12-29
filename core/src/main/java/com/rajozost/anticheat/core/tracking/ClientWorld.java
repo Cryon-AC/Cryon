@@ -24,8 +24,11 @@ public final class ClientWorld implements PredictionWorld, BlockView {
         /** It wears something it can glide with. */
         boolean glider();
 
-        /** It carries a trident with Riptide. */
-        boolean riptide();
+        /** The highest Riptide of the tridents it may use. */
+        int riptide();
+
+        /** {@link PredictionWorld#rain}. */
+        boolean rain(double x, double y, double z);
 
         /** It wears leather boots. */
         boolean leatherBoots();
@@ -195,8 +198,13 @@ public final class ClientWorld implements PredictionWorld, BlockView {
     }
 
     @Override
-    public boolean riptide() {
-        return owner == null || owner.riptide();
+    public int riptide() {
+        return owner == null ? 0 : owner.riptide();
+    }
+
+    @Override
+    public boolean rain(double x, double y, double z) {
+        return owner == null || owner.rain(x, y, z);
     }
 
     @Override
