@@ -81,6 +81,55 @@ final class TiedStarts {
         }
     }
 
+    /**
+     * The motion learned from a tick whose client may have been put back before it ({@link ClientTick#back}): from the
+     * other place the same keys leave another one, which is a start of the next tick too.
+     */
+    void eitherPlace(BlockStates w, ClientTick t, boolean landed) {
+        if (!landed || !t.back || t.reset || !from.fuzzy || from.others == 0 || client.altStartCount > 0) {
+            return;
+        }
+        PlayerPhysics start = search.start;
+        double x = start.x;
+        double y = start.y;
+        double z = start.z;
+        boolean back = t.putBack(start);
+        start.x = back ? client.sentX : t.backX;
+        start.y = back ? client.sentY : t.backY;
+        start.z = back ? client.sentZ : t.backZ;
+        boolean fits = correct(w, t) <= search.looseSlack;
+        start.x = x;
+        start.y = y;
+        start.z = z;
+        double d = fits ? TieEnds.divergence(client.state, search.phase) : 0.0D;
+        if (d == 0.0D) {
+            return;
+        }
+        client.setStart(client.altStartCount++, search.phase, t);
+        client.altLearning = client.settle < Margins.SETTLED;
+        if (!client.altLearning) {
+            client.settle = 0;
+            client.motionSlack = Math.min(d, Margins.MAX_SLACK);
+        }
+    }
+
+    /** The chosen input from {@link InputSearch#start}, corrected to the client's place: by how much. */
+    private double correct(BlockStates w, ClientTick t) {
+        search.phase.corrX = 0.0D;
+        search.phase.corrY = 0.0D;
+        search.phase.corrZ = 0.0D;
+        search.runChosen(w, t, search.phase);
+        double off = InputSearch.distance(t, search.phase);
+        double dx = t.x - search.phase.x;
+        double dy = t.y - search.phase.y;
+        double dz = t.z - search.phase.z;
+        search.phase.corrX = Math.abs(dx) <= Margins.LANDED ? 0.0D : dx;
+        search.phase.corrY = Math.abs(dy) <= Margins.LANDED ? 0.0D : dy;
+        search.phase.corrZ = Math.abs(dz) <= Margins.LANDED ? 0.0D : dz;
+        search.runChosen(w, t, search.phase);
+        return InputSearch.distance(t, search.phase) <= Margins.LANDED ? off : Double.MAX_VALUE;
+    }
+
     /** Boots the server is not sure of, in water. */
     void boots(BlockStates w, ClientTick t, boolean plainLanded, boolean exactStart) {
         boolean pinned = from.pinned;
@@ -124,18 +173,7 @@ final class TiedStarts {
                 continue;
             }
             search.start.depthStrider = ds;
-            search.phase.corrX = 0.0D;
-            search.phase.corrY = 0.0D;
-            search.phase.corrZ = 0.0D;
-            search.runChosen(w, t, search.phase);
-            double dx = t.x - search.phase.x;
-            double dy = t.y - search.phase.y;
-            double dz = t.z - search.phase.z;
-            search.phase.corrX = Math.abs(dx) <= Margins.LANDED ? 0.0D : dx;
-            search.phase.corrY = Math.abs(dy) <= Margins.LANDED ? 0.0D : dy;
-            search.phase.corrZ = Math.abs(dz) <= Margins.LANDED ? 0.0D : dz;
-            search.runChosen(w, t, search.phase);
-            all = InputSearch.distance(t, search.phase) <= Margins.LANDED;
+            all = correct(w, t) < Double.MAX_VALUE;
             if (all && TieEnds.divergence(client.state, search.phase) > 0.0D) {
                 all = client.altStartCount < search.ties.most;
                 if (all) {

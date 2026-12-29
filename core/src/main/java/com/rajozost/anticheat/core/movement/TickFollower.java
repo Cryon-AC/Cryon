@@ -106,6 +106,7 @@ final class TickFollower {
         ties.keep(t, plainLanded, exactStart);
         webs.settle(w, client, t, search.start, chosen.end);
         ties.boots(w, t, plainLanded, exactStart);
+        ties.eitherPlace(w, t, plainLanded && exactStart);
         if (chosen.end.uncertain || search.otherUncertain || search.tieUncertain
                 && Protocols.cornerKeepsX(t.protocol)) {
             // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
