@@ -60,6 +60,13 @@ class ClientOracleTest {
             Future<List<String>> output = pool.submit(() -> play(release));
             tests.add(DynamicTest.dynamicTest(release.id(), () -> judge(release, output.get())));
         }
+        for (int i = 1; i < releases.size(); i++) {
+            Path older = WORK.resolve(releases.get(i - 1).id()).resolve(ReleaseBlocks.FILE);
+            Path newer = WORK.resolve(releases.get(i).id()).resolve(ReleaseBlocks.FILE);
+            // They come last: both have played by then.
+            tests.add(DynamicTest.dynamicTest("blocks of " + releases.get(i - 1).id() + " and " + releases.get(i).id(),
+                    () -> Assertions.assertEquals(Map.of(), ReleaseBlocks.different(older, newer))));
+        }
         pool.shutdown();
         return tests.stream();
     }

@@ -7,6 +7,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -24,7 +25,9 @@ final class SharedBlocks implements BlockStates {
     private final Reach reach;
     private final BlockTable table;
     /** The table's state per state id of the registry. */
-    private final short[] states;
+    final short[] states;
+    /** {@code ServerBlockReader.Changed}: the blocks whose physics a release changed. */
+    final List<Object> changed = new ArrayList<>();
     private final int protocol;
     private final Map<Long, Block> blocks = new HashMap<>();
     private final Map<String, Block> byText = new HashMap<>();
@@ -43,7 +46,7 @@ final class SharedBlocks implements BlockStates {
         this.reach = reach;
         this.protocol = protocol;
         BlockTable.Builder builder = new BlockTable.Builder();
-        states = (short[]) reach.callStatic(Class.forName(READER, true, loader), "read", builder, new ArrayList<>());
+        states = (short[]) reach.callStatic(Class.forName(READER, true, loader), "read", builder, changed);
         table = builder.build();
         registry = reach.constant("core.registries.BuiltInRegistries", "BLOCK");
         getFluid = reach.method(reach.type("world.level.block.state.BlockBehaviour$BlockStateBase"), "getFluidState", 0);

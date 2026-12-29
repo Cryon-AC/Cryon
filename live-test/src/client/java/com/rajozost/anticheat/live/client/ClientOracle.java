@@ -37,6 +37,7 @@ public final class ClientOracle {
         Path dir = Paths.get(args[1]);
         PrintStream out = System.out;
         RealClient client = new RealClient(release, dir);
+        ReleaseBlocks.write(client, Paths.get(ReleaseBlocks.FILE));
         String only = System.getProperty("oracle.only", "");
         int first = Integer.getInteger("oracle.seed", Integer.getInteger("oracle.first", 0));
         int seeds = Integer.getInteger("oracle.seeds", Integer.getInteger("oracle.seed") != null ? 1 : 6);

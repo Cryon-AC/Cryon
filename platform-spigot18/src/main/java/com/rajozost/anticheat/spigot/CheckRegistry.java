@@ -222,7 +222,7 @@ final class CheckRegistry {
         if (blocks) {
             PhaseChecks phase = new PhaseChecks(cfg, sink);
             session.register(phase);
-            // What ViaVersion makes of the blocks and packets for a client of another release is not followed yet.
+            // What ViaVersion makes of the other packets for a client of another release is not followed yet.
             boolean same = session.protocol() == session.engine().protocol();
             if (same && session.protocol() >= Protocols.V1_20_5) {
                 // Every click and dig picked again among the blocks the client had, with the release's own pick.

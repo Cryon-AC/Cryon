@@ -366,6 +366,10 @@ a model without the wall and one with the wall's stone to every query are caught
 - `ClientOracle.wrongModels`: a model a millionth too fast, with another gravity, a lower step or another sprint
   has to be caught.
 
+- `ReleaseBlocks`: every block state of each release as the plugin's table has it, against the same state of the next
+  release, both ways round. They may differ only where `ServerBlockReader.release` says so: the plugin judges a player of
+  another release on the server's blocks (`docs/design/multi-server-version.md`, 3.5).
+
 It runs once a day (`daily.yml`), every night on four seeds it has not played before; the report is `live-test/build/oracle/client-oracle-report.md`. A tick the engine does not
 vouch for (inside a block made of parts, a motion of 1E-7 in a liquid) counts as not judged, at most 5 % of a scene.
 
