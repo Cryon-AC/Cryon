@@ -201,6 +201,7 @@ final class ModernOutboundBridge implements PacketListener {
                 if (bait != null) {
                     bait.clickDone(event);
                 }
+                toBlocks(event, type, session, now);
                 break;
             }
             case ENTITY_STATUS: {
@@ -219,10 +220,14 @@ final class ModernOutboundBridge implements PacketListener {
                     break;
                 }
                 own.sent(event, type, session, now);
-                if (session.blocks() != null) {
-                    session.blocks().sent(event, type, now); // an explosion is of both
-                }
+                toBlocks(event, type, session, now); // an explosion is of both
                 break;
+        }
+    }
+
+    private static void toBlocks(PacketSendEvent event, PacketType.Play.Server type, Session session, long now) {
+        if (session.blocks() != null) {
+            session.blocks().sent(event, type, now);
         }
     }
 
@@ -255,6 +260,7 @@ final class ModernOutboundBridge implements PacketListener {
         }
     }
 
+    /** The packets {@link #handleSend} reads: most of a server's others need no session. */
     private boolean reads(PacketType.Play.Server type) {
         switch (type) {
             case PING:

@@ -26,6 +26,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import io.github.retrooper.packetevents.impl.netty.NettyManagerImpl;
 import io.netty.buffer.ByteBuf;
@@ -76,10 +77,16 @@ final class ModernWire {
     private final ModernOutboundBridge outbound;
 
     ModernWire(int clientProtocol, int serverProtocol, int self, ViolationSink sink) {
+        this(clientProtocol, serverProtocol, self, sink, null);
+    }
+
+    /** @param blocks the server's blocks, null: the client's are not followed */
+    ModernWire(int clientProtocol, int serverProtocol, int self, ViolationSink sink, PacketBlocks blocks) {
         this.serverProtocol = serverProtocol;
         this.serverVersion = ClientVersion.getById(serverProtocol).toServerVersion();
         Api.install(serverVersion);
         this.engine = new Engine(serverProtocol);
+        engine.blocks = blocks;
         UUID uuid = new UUID(1L, 2L);
         this.user = new User(channel, ConnectionState.PLAY, ClientVersion.getById(clientProtocol),
                 new UserProfile(uuid, "fuzz"));
@@ -231,6 +238,7 @@ final class ModernWire {
         /** A stack of one item with nothing of its own, by slot; null: nothing is plain. */
         int[] plain;
         int resent;
+        PacketBlocks blocks;
 
         Engine(int protocol) {
             this.protocol = protocol;
@@ -278,6 +286,11 @@ final class ModernWire {
         @Override
         public int heldItemId(Object bukkitPlayer, int heldSlot) {
             return heldSlot == SLOT_OFFHAND ? offHand : mainHand;
+        }
+
+        @Override
+        public PacketBlocks blocks() {
+            return blocks;
         }
 
         @Override
