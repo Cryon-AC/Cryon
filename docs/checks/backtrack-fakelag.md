@@ -410,7 +410,15 @@ On a shorter line only the last packet of a tick holds the answers, and the rule
 **The first seconds of a fight on a slow computer.** Its ticks fill its frames, and that is known after five of them that ran
 while an answer was held (see "Ticks that fill the frames" above). Until then such a hold now counts, but does not fail.
 
-@@TABLE@@
+| Simulated sessions of 2-5 minutes, BacktrackA failed / confirmed | Before | Now |
+|---|---|---|
+| Legit, 0.2-2 % loss, 10-100 ms, eight kinds of line and fight | 18 / 6 of 32,000 | 8 / 2 |
+| Legit, a server that sends almost four times as much in fights, 60 ms, 0.5 % loss | 35 / 22 of 4,000 | 0 |
+| Legit, 20-46 ms a tick in fights | 85 / 49 of 2,240 | 19 / 10 |
+| Legit, 46-100 ms a tick in fights | 118 / 116 of 2,240 | 99 / 95 |
+| Backtrack of four kinds, 60-250 ms, 0-2 % loss: confirmed | 1,110 of 2,400 | 1,110 |
+
+Every real cheat trace is confirmed as before, three of them with one failure less.
 
 Tests: `FightHoldsTest`, `InboundHoldsTest.aLineThatLostNothingBeforeTheFightIsNoBacktrack` (confirmed before) and
 `.ticksThatFillTheFramesAreNoBacktrack`.
