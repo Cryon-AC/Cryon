@@ -3,7 +3,8 @@
 Code: `core/.../check/scaffold/`: `ScaffoldChecks` gets the clicks and judges A, B and C, `LookBack` D and I,
 `AnchorRule` E, `ClickedBlocks` F and H. Uses the platform's `placeTarget` record (block position and cursor bytes of
 every `C08` with a face, added with FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing
-cancelled.
+cancelled. On modern servers `BlockClickChecks` judges F and H on every block's own outline
+([interact.md](interact.md#modern-servers-every-click-and-dig-picked-again-2026-12-28-307)), `SilentClickChecks` D and I.
 
 | Check | Fails | Targets |
 |---|---|---|

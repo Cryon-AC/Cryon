@@ -292,7 +292,7 @@ final class InputJudge {
      * isCollidedHorizontally}), after any start, so a tick reported sprinting had no wall clip the tick before. "Hit a
      * wall" only when the last tick was strict, landed exactly, and no input that missed every wall ends there
      * (pressing into a wall and walking along it can end in the same place). 1.9+: not after idle ticks the client may
-     * have run without a packet (the last of them sets the collision the stop reads).
+     * have run without a packet (the last of them sets the collision the stop reads), nor one that fell into water.
      */
     void close(BlockStates w, ClientTick t) {
         if (!verdict.judged || !verdict.strict || !t.exact || !(verdict.offset <= verdict.tolerance)) {
@@ -301,7 +301,7 @@ final class InputJudge {
         PlayerPhysics end = chosen.end;
         boolean alone = verdict.spread == 0.0D && dig.touched == 0;
         keysCertain = alone && !end.bumped && !end.inWater && !end.inLava && !end.onLadder;
-        if (wallBefore && broken == null && t.ghosts == 0 && t.sprinting) {
+        if (wallBefore && broken == null && t.ghosts == 0 && t.sprinting && !swimRules) {
             broken = InputRule.WALL;
             brokenBy = clipBefore;
         }

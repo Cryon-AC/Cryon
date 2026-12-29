@@ -348,7 +348,7 @@ a model without the wall and one with the wall's stone to every query are caught
 
 ```
 ./gradlew :live-test:clientOracleTest -Doracle.java21=<java 21> -Doracle.java25=<java 25> [-Doracle.releases='1\.21\..*']
-    [-Doracle.only='pool|lava'] [-Doracle.seeds=6] [-Doracle.seed=3] [-Doracle.ticks=600]
+    [-Doracle.only='pool|lava'] [-Doracle.seeds=6] [-Doracle.first=40] [-Doracle.seed=3] [-Doracle.ticks=600]
 ```
 
 - `ClientRelease` downloads the jar, the server's libraries and Mojang's names for the release (SHA-256 checked). One JVM
@@ -366,7 +366,7 @@ a model without the wall and one with the wall's stone to every query are caught
 - `ClientOracle.wrongModels`: a model a millionth too fast, with another gravity, a lower step or another sprint
   has to be caught.
 
-It runs once a day (`daily.yml`); the report is `live-test/build/oracle/client-oracle-report.md`. A tick the engine does not
+It runs once a day (`daily.yml`), every night on four seeds it has not played before; the report is `live-test/build/oracle/client-oracle-report.md`. A tick the engine does not
 vouch for (inside a block made of parts, a motion of 1E-7 in a liquid) counts as not judged, at most 5 % of a scene.
 
 ### The same clients through PredictionA (`JudgeRun`)

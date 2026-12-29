@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -215,8 +216,10 @@ final class BlockService implements Listener {
         feed.whole = whole;
         lane.world.enter(player);
         PredictionChecks prediction = session.drained.prediction;
+        BlockClickChecks clicks = session.drained.clicks;
         feed.client().settle(lane.world, session.context().latency().ackedSequence(), whole,
-                prediction == null ? Long.MAX_VALUE : prediction.answeredBefore());
+                Math.min(prediction == null ? Long.MAX_VALUE : prediction.answeredBefore(),
+                        clicks == null ? Long.MAX_VALUE : clicks.answeredBefore()));
         if (!whole) {
             return;
         }
@@ -227,6 +230,9 @@ final class BlockService implements Listener {
         }
         if (prediction != null && prediction.hasQueued()) {
             prediction.drain(lane.client, now);
+        }
+        if (clicks != null && clicks.hasQueued()) {
+            clicks.drain(lane.client);
         }
         WallChecks walls = session.drained.walls;
         if (walls != null && walls.hasQueued()) {

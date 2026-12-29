@@ -27,6 +27,7 @@ final class ServerBlockReader {
     private final Method getBlock = method(STATE, "getBlock");
     private final Method getCollision = method(STATE, "getCollisionShape", type(GETTER), type(POSITION));
     private final Method getOutline = method(STATE, "getShape", type(GETTER), type(POSITION));
+    private final Method getInner = method(STATE, "getInteractionShape", type(GETTER), type(POSITION));
     private final Method getFluid = method(STATE, "getFluidState");
     private final Method suffocates = method(STATE, "isSuffocating", type(GETTER), type(POSITION));
     private final Method replaceable = method(STATE, "canBeReplaced");
@@ -203,6 +204,9 @@ final class ServerBlockReader {
         if ((Boolean) offset.invoke(state)) {
             traits |= BlockTable.OFFSET;
         }
+        if (boxes(getInner.invoke(state, nowhere, origin)).length > 0) {
+            traits |= BlockTable.INNER_SHAPE;
+        }
         if ((Boolean) (motion != null ? motion.invoke(state) : isTagged.invoke(state, blocksFlow))) {
             traits |= BlockTable.MOTION;
         }
@@ -262,7 +266,10 @@ final class ServerBlockReader {
                 traits |= BlockTable.Builder.kind(BlockTable.HONEY);
                 break;
             case "block.minecraft.scaffolding":
-                traits |= BlockTable.Builder.kind(BlockTable.SCAFFOLDING);
+                traits |= BlockTable.Builder.kind(BlockTable.SCAFFOLDING) | BlockTable.HELD_CUBE;
+                break;
+            case "block.minecraft.light":
+                traits |= BlockTable.HELD_CUBE;
                 break;
             default:
                 break;

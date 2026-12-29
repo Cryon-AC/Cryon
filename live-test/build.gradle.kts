@@ -25,6 +25,8 @@ val helperJar = tasks.register<Jar>("helperJar") {
 }
 
 tasks.named<Test>("test") {
+    // A dozen modern clients hold the world around them.
+    maxHeapSize = "1g"
     // The server is started from the plugin jar this build makes.
     dependsOn(pluginJar, helperJar)
     inputs.file(pluginJar.flatMap { it.archiveFile })
@@ -173,7 +175,7 @@ tasks.register<Test>("clientOracleTest") {
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/client-oracle-report.md").get().asFile.absolutePath)
     systemProperty("oracle.work", layout.buildDirectory.dir("oracle/client").get().asFile.absolutePath)
     systemProperty("oracle.jars", "$liveCache/oracle")
-    listOf("oracle.java21", "oracle.java25", "oracle.releases", "oracle.only", "oracle.seeds", "oracle.ticks", "oracle.seed")
+    listOf("oracle.java21", "oracle.java25", "oracle.releases", "oracle.only", "oracle.seeds", "oracle.ticks", "oracle.seed", "oracle.first")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }

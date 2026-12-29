@@ -355,7 +355,7 @@ final class ModernMove {
             case BlockTable.BERRY_BUSH:
                 return 0.75D;
             case BlockTable.POWDER_SNOW:
-                return 1.5D;
+                return WebHold.SNOW_UP;
             case InsideWalk.WEAVING_WEB:
                 return 0.25D;
             default:

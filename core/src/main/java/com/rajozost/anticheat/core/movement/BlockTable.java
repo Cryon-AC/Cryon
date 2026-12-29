@@ -54,9 +54,14 @@ public final class BlockTable {
     public static final int OPEN = 1 << 16;
     /** {@link #SCAFFOLDING} that hangs over nothing: a player beside it still finds its lowest part. */
     public static final int HANGS = 1 << 17;
+    /** The crosshair stops at the whole cell while the player holds the block's own item (light, scaffolding). */
+    public static final int HELD_CUBE = 1 << 25;
+    /** A click may name a side of a shape inside the outline ({@code getInteractionShape}: a hopper, a cauldron). */
+    public static final int INNER_SHAPE = 1 << 26;
 
     private static final int FACING = 18;
     private static final int KIND = 21;
+    private static final int KINDS = 0xF;
 
     // ---- what it does to a player, one of these ({@link #kind}) ------------------------------------------------------
     /** {@code makeStuckInBlock}: the move inside is multiplied and the motion ends. */
@@ -168,7 +173,7 @@ public final class BlockTable {
 
     /** {@link #COBWEB}, {@link #SLIME} and the like, 0 for a block that is none of them. */
     public int kind(int state) {
-        return traits[state - FIRST] >>> KIND;
+        return traits[state - FIRST] >>> KIND & KINDS;
     }
 
     /** True if the collision box is the whole cell. */
@@ -206,15 +211,16 @@ public final class BlockTable {
          */
         public int add(double[] boxes, double[] outline, float friction, float speed, float jump, int fluid,
                        int traits) {
+            boolean ofKind = (traits >>> KIND & KINDS) != 0;
             boolean unsure = (traits & UNSURE) != 0;
-            double[] b = unsure && traits >>> KIND == 0 ? new double[0] : Arrays.equals(boxes, CUBE) ? CUBE
-                    : boxes.clone();
-            double[] o = unsure ? b : Arrays.equals(outline, CUBE) ? CUBE : Arrays.equals(outline, b) ? b
+            boolean unknown = unsure && !ofKind;
+            double[] b = unknown ? new double[0] : Arrays.equals(boxes, CUBE) ? CUBE : boxes.clone();
+            double[] o = unknown ? b : Arrays.equals(outline, CUBE) ? CUBE : Arrays.equals(outline, b) ? b
                     : outline.clone();
-            int t = o == CUBE && !unsure ? traits | OUTLINE_CUBE : traits;
+            int t = o == CUBE ? traits | OUTLINE_CUBE : traits;
             if (fluid != DRY) {
                 t |= o.length == 0 && !unsure ? LIQUID : 0;
-            } else if ((t & (CLIMBABLE | UNSURE)) == 0 && t >>> KIND == 0 && friction == 0.6F && speed == 1.0F
+            } else if ((t & (CLIMBABLE | UNSURE)) == 0 && !ofKind && friction == 0.6F && speed == 1.0F
                     && jump == 1.0F) {
                 t |= b == CUBE ? PLAIN : b.length == 0 ? OPEN : 0;
             }

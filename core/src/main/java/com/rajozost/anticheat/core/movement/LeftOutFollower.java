@@ -86,7 +86,7 @@ final class LeftOutFollower {
         client.state.y = client.sentY;
         client.state.z = client.sentZ;
         client.state.motionX = 0.0D;
-        client.state.motionY = -0.08D * DRAG;
+        client.state.motionY = t.own.fallsOn(0.0D);
         client.state.motionZ = 0.0D;
         client.posSlack = client.omit + unsure;
         boolean pushed = Protocols.newerThan18(t.protocol);

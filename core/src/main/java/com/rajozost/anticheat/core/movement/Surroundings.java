@@ -36,7 +36,7 @@ final class Surroundings {
         if (w.protocol() < Protocols.V1_14) {
             return false;
         }
-        return climbNear(w, p.x, p.y, p.z)
+        return p.own.leatherBoots && (p.body & Body.IN_SNOW) != 0 || climbNear(w, p.x, p.y, p.z)
                 || t.exact && !MoveReach.within(t.x - p.x, t.y - p.y, t.z - p.z, 1.0D) && climbNear(w, t.x, t.y, t.z);
     }
 

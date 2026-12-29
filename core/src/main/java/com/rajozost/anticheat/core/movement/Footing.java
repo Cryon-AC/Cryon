@@ -163,7 +163,9 @@ final class Footing {
 
     /**
      * 1.20+, on the ground: the columns the supporting block ({@code Entity.checkSupportingBlock}) may be in. Under the
-     * box, or when nothing is there (the fall ended on a block the same move then left) under the box moved back.
+     * box, or when nothing is there (the fall ended on a block the same move then left) under the box moved back. With
+     * nothing there either (a step up, and off the block it was onto) its centre's ({@code Entity.getOnPos}).
+     * Where the box was before the move is known but for the rounding: a block it touched may count.
      */
     private void supportCells(BlockStates w) {
         double px = heldSupport ? supportX : p.x;
@@ -173,21 +175,27 @@ final class Footing {
         supportX1 = PlayerPhysics.floor(px + PlayerPhysics.HALF_WIDTH);
         supportZ0 = PlayerPhysics.floor(pz - PlayerPhysics.HALF_WIDTH);
         supportZ1 = PlayerPhysics.floor(pz + PlayerPhysics.HALF_WIDTH);
-        int x0 = PlayerPhysics.floor(px - lastMoveX - PlayerPhysics.HALF_WIDTH);
-        int x1 = PlayerPhysics.floor(px - lastMoveX + PlayerPhysics.HALF_WIDTH);
-        int z0 = PlayerPhysics.floor(pz - lastMoveZ - PlayerPhysics.HALF_WIDTH);
-        int z1 = PlayerPhysics.floor(pz - lastMoveZ + PlayerPhysics.HALF_WIDTH);
+        int x0 = PlayerPhysics.floor(px - lastMoveX - PlayerPhysics.HALF_WIDTH - Margins.LANDED);
+        int x1 = PlayerPhysics.floor(px - lastMoveX + PlayerPhysics.HALF_WIDTH + Margins.LANDED);
+        int z0 = PlayerPhysics.floor(pz - lastMoveZ - PlayerPhysics.HALF_WIDTH - Margins.LANDED);
+        int z1 = PlayerPhysics.floor(pz - lastMoveZ + PlayerPhysics.HALF_WIDTH + Margins.LANDED);
         if (x0 == supportX0 && x1 == supportX1 && z0 == supportZ0 && z1 == supportZ1) {
             return;
         }
-        clip.collide(w, px - PlayerPhysics.HALF_WIDTH, py - 1.0E-6D, pz - PlayerPhysics.HALF_WIDTH, px
-                + PlayerPhysics.HALF_WIDTH, py, pz + PlayerPhysics.HALF_WIDTH);
-        if (clip.boxes.size() == 0) {
-            supportX0 = x0;
-            supportX1 = x1;
-            supportZ0 = z0;
-            supportZ1 = z1;
+        if (holds(w, px, py, pz, PlayerPhysics.HALF_WIDTH)) {
+            return;
         }
+        boolean back = holds(w, px - lastMoveX, py, pz - lastMoveZ, PlayerPhysics.HALF_WIDTH + Margins.LANDED);
+        supportX0 = back ? x0 : PlayerPhysics.floor(p.x);
+        supportX1 = back ? x1 : supportX0;
+        supportZ0 = back ? z0 : PlayerPhysics.floor(p.z);
+        supportZ1 = back ? z1 : supportZ0;
+    }
+
+    /** A block is right under a box there. */
+    private boolean holds(BlockStates w, double x, double y, double z, double half) {
+        clip.collide(w, x - half, y - 1.0E-6D, z - half, x + half, y, z + half);
+        return clip.boxes.size() != 0;
     }
 
     // ---- surroundings -----------------------------------------------------------------------------------------------
@@ -262,20 +270,30 @@ final class Footing {
 
     /**
      * 1.20+ {@code Entity.checkSupportingBlock} after the last move: the block under the box whose centre is nearest,
-     * or with none there, under the box moved back. Its column is {@link #heldX}, {@link #heldZ}; false: none.
+     * or with none there, under the box moved back. Its column is {@link #heldX}, {@link #heldZ}; false: none. Uncertain
+     * if the rounding of the move decides it.
      */
     private boolean supportCell(BlockStates w) {
         double px = heldSupport ? supportX : p.x;
         double py = heldSupport ? supportY : p.y;
         double pz = heldSupport ? supportZ : p.z;
-        return supportCell(w, px, py, pz, 0.0D, 0.0D) || supportCell(w, px, py, pz, lastMoveX, lastMoveZ);
+        if (supportCell(w, px, py, pz, 0.0D, 0.0D, PlayerPhysics.HALF_WIDTH)) {
+            return true;
+        }
+        boolean touched = supportCell(w, px, py, pz, lastMoveX, lastMoveZ, PlayerPhysics.HALF_WIDTH + Margins.LANDED);
+        int x = heldX;
+        int z = heldZ;
+        boolean found = supportCell(w, px, py, pz, lastMoveX, lastMoveZ, PlayerPhysics.HALF_WIDTH - Margins.LANDED);
+        p.uncertain |= touched && !(found && x == heldX && z == heldZ);
+        return found;
     }
 
-    private boolean supportCell(BlockStates w, double px, double py, double pz, double backX, double backZ) {
-        double minX = px - PlayerPhysics.HALF_WIDTH - backX;
-        double maxX = px + PlayerPhysics.HALF_WIDTH - backX;
-        double minZ = pz - PlayerPhysics.HALF_WIDTH - backZ;
-        double maxZ = pz + PlayerPhysics.HALF_WIDTH - backZ;
+    private boolean supportCell(BlockStates w, double px, double py, double pz, double backX, double backZ,
+                                double half) {
+        double minX = px - half - backX;
+        double maxX = px + half - backX;
+        double minZ = pz - half - backZ;
+        double maxZ = pz + half - backZ;
         double best = Double.MAX_VALUE;
         // Of two as near the last one in BlockPos.compareTo: y, z, x.
         for (int j = PlayerPhysics.floor(py - 1.0E-6D) - 1; j <= PlayerPhysics.floor(py); j++) {

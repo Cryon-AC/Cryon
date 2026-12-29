@@ -17,6 +17,8 @@ final class InsideWalk {
     private static final double CLIP = 1.0E-7D;
     /** 1.21.9+: a move looks at no more blocks along its way than this, which only a very long one has. */
     private static final int STEPS = 16;
+    /** No longer move is looked through: what it met is not known. A client may send any, so this bounds the work. */
+    private static final int LONGEST = 16;
 
     private final PlayerPhysics p;
     private final PlayerBox box;
@@ -42,6 +44,8 @@ final class InsideWalk {
     /** 1.21.9+: a part of a block or more counts for every block on it, a shorter one where it ends. */
     private boolean far;
     private boolean directed;
+    /** {@link #held}: the other blocks do nothing. */
+    private boolean onlyHolds;
 
     InsideWalk(PlayerPhysics p, PlayerBox box) {
         this.p = p;
@@ -50,7 +54,14 @@ final class InsideWalk {
 
     /** The move that ended at the player's position came from {@code x0, y0, z0}. */
     void pass(BlockStates w, double x0, double y0, double z0) {
-        if (p.flying || !actsNear(w, x0, y0, z0)) {
+        if (p.flying) {
+            return;
+        }
+        if (!(Math.abs(p.x - x0) + Math.abs(p.y - y0) + Math.abs(p.z - z0) <= LONGEST)) {
+            p.uncertain = true;
+            return;
+        }
+        if (!actsNear(w, x0, y0, z0)) {
             return;
         }
         this.w = w;
@@ -64,6 +75,24 @@ final class InsideWalk {
             axes(x0, y0, z0);
         }
         this.w = null;
+    }
+
+    /**
+     * What holds the player after the move that ended at its position from {@code x0, y0, z0}, and nothing else of it:
+     * as {@link InsideBlocks#webAt}.
+     */
+    int held(BlockStates w, double x0, double y0, double z0) {
+        boolean web = p.inWeb;
+        boolean uncertain = p.uncertain;
+        p.inWeb = false;
+        p.uncertain = false;
+        onlyHolds = true;
+        pass(w, x0, y0, z0);
+        onlyHolds = false;
+        int held = p.inWeb ? 1 : p.uncertain ? -1 : 0;
+        p.inWeb = web;
+        p.uncertain = uncertain;
+        return held;
     }
 
     /** A block that acts, or one not known, in the box around the whole move. */
@@ -253,7 +282,7 @@ final class InsideWalk {
                 bz += sz;
                 tz += stepZ;
             }
-            if (!directed && steps > STEPS) {
+            if (steps > (directed ? 2 * LONGEST : STEPS)) {
                 break;
             }
             double t = enters(bx, by, bz, fromX, fromY, fromZ, x - fromX, y - fromY, z - fromZ);
@@ -325,12 +354,15 @@ final class InsideWalk {
         }
         int kind = BlockEffects.kind(w, BlockStates.first(s));
         p.uncertain |= BlockStates.twoStates(s) && kind != BlockEffects.kind(w, BlockStates.second(s));
-        boolean ends = p.protocol >= Protocols.V26_4 && FallCount.mayEnd(w, s);
+        boolean ends = !onlyHolds && p.protocol >= Protocols.V26_4 && FallCount.mayEnd(w, s);
         if (!ends && !BlockEffects.actsInside(w, BlockStates.first(s)) || seen(x, y, z)) {
             return;
         }
         if (ends) {
             p.falls.meet(w, s, x, y, z, fromX, fromY, fromZ, wayX, wayY, wayZ);
+        }
+        if (onlyHolds && !BlockEffects.mayStick(w, s)) {
+            return;
         }
         if (kind == BlockTable.HONEY) {
             slide(x, y, z);

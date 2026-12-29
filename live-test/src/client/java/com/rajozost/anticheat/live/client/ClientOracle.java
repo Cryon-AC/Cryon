@@ -38,7 +38,7 @@ public final class ClientOracle {
         PrintStream out = System.out;
         RealClient client = new RealClient(release, dir);
         String only = System.getProperty("oracle.only", "");
-        int first = Integer.getInteger("oracle.seed", 0);
+        int first = Integer.getInteger("oracle.seed", Integer.getInteger("oracle.first", 0));
         int seeds = Integer.getInteger("oracle.seeds", Integer.getInteger("oracle.seed") != null ? 1 : 6);
         int ticks = Integer.getInteger("oracle.ticks", 600);
         for (Scene scene : Scenes.all()) {
@@ -82,8 +82,8 @@ public final class ClientOracle {
         for (int seed = first; seed < first + seeds; seed++) {
             run.run(seed, ticks);
         }
-        out.println(String.format(Locale.ROOT, "%s%s ticks %d judged %d flags %s", JUDGED, scene.name, run.ticks,
-                run.judged, run.flags));
+        out.println(String.format(Locale.ROOT, "%s%s ticks %d judged %d clicks %d judged %d flags %s", JUDGED, scene.name,
+                run.ticks, run.judged, run.clicks, run.clicksJudged, run.flags));
         for (String example : run.examples) {
             out.println(EXAMPLE + example.replace(System.lineSeparator(), " // "));
         }

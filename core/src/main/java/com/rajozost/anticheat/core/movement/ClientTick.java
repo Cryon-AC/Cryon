@@ -65,6 +65,12 @@ public final class ClientTick {
     public double backX;
     public double backY;
     public double backZ;
+
+    /** Whether {@code start} is one of a client put back. */
+    boolean putBack(PlayerPhysics start) {
+        return back && !reset && start.x == backX && start.y == backY && start.z == backZ;
+    }
+
     /** This tick's packet may have been the answer to the last teleport instead, and the one before it a tick's. */
     public boolean maybeAnswer;
     /**

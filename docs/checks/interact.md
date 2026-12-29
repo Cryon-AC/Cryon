@@ -4,7 +4,7 @@ Block interactions the 1.8.9 client could not have made from where it stood: ope
 through walls (ChestAura, GhostHand), through other players, digging out of reach or without looking (Nuker), and
 anything done from a freecam position. Code: `core/.../check/interact/InteractChecks` (`PlaceListener`, `DigListener`,
 `TickListener`), InteractA's main-thread half in `platform-spigot18/.../WallService`. Native 1.8.x clients only;
-InteractF (`ClickPointChecks`) is for modern servers. New checks: alert and `violations.log` only, `ban-vl: 0`, nothing
+on modern servers `BlockClickChecks` judges A, D and E and `ClickPointChecks` InteractF (both below). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing
 cancelled.
 
 | Check | Fails | Targets |
@@ -180,6 +180,40 @@ Source: GrimAC's PositionBreakA (idea only, no code copied; Grim compares the fa
 and grows the eye by the movement threshold). Unit tests: `InteractFaceTest` (every visible face passes, a face
 behind the eye fails on every axis, slabs and unloaded blocks are not judged, eye inside the block, ABORT). Weight
 `1 + min(1, distance behind / 0.25)`, threshold 2.5, decay 0.05. Alerts only.
+
+## Modern servers: every click and dig picked again (2026-12-28, #307)
+
+Experimental, 1.20.5+ clients of the server's own version. `BlockClickChecks` casts the ray that the client says it
+clicked along through the blocks this client had (`ClientBlocks`, two states where a change is on its way) and compares
+what it stops at with the packet. InteractF asks whether a click lies on that ray at all; here the ray has to end there.
+
+| Rule | Fails |
+|---|---|
+| InteractA | another block is on the way |
+| ScaffoldF, NukerB | a click, a dig on a cell where the client had nothing that a crosshair stops at |
+| ScaffoldH | the clicked point is not on that side of the block's outline, or behind another part of it |
+| InteractD | the ray passes the dug block, or meets it on another side |
+| InteractE | the named side of the dug block faces away |
+
+- **The outline** is the server's own (`getShape`), read once at startup per block state, so every block of the release is
+  judged, not only cubes. The side comes from the part inside where a block has one (`getInteractionShape`: hopper,
+  cauldron, composter). Scaffolding and light blocks are there only for a player who holds one: both ways count.
+- **A click** names its point to a float: that is the ray's end, whatever the eye did. **A dig** names only the block:
+  any of the tick's rotations, eye heights and sines may be it.
+- **The pick** is of the start of the tick, before the tick's own digs and clicks. A client before 1.21.2 may have ticked
+  between two clicks without telling: any of those moments counts, and `ClientBlocks` keeps what they saw until its next
+  movement packet (`BlockClickChecks.answeredBefore`).
+- **Not judged:** what InteractF leaves out, a click no ray leads to (that is InteractF's), a player beside a moving piston,
+  the randomly shifted outlines of flowers and grass but for a point far off them.
+
+| Measured | Clicks and digs | Failures |
+|---|---|---|
+| Mojang's own clients, 1.20.6 to 26.4.1 (`clientOracleTest`): their `Entity.pick` in every scene | 58,000, 85 % judged | 0 |
+| 300 simulated players building and digging among each other over a delayed line (`ModernClickTest`) | 130,000 | 0 |
+| The same, through a block, into the air, on a wrong point or side | | 80-95 % fail |
+| Paper 1.21.11 (`LiveModernMoveTest`), runners that click what they look at | | 0; both cheats confirmed |
+
+Clicks wait in a ring of 32 per player for the main thread's drain. Nothing is allocated but the text of a failure.
 
 ## InteractF: clicks the game never sends (modern servers, 2026-12-22, #335)
 

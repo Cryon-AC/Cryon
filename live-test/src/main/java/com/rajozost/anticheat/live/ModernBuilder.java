@@ -22,8 +22,7 @@ public class ModernBuilder implements ModernClient.Script {
     static final String[] ITEMS = {"stone", "slime_block", "oak_fence", "white_carpet", "sand"};
     private static final String[] PLACED = {"stone", "slime_block",
             "oak_fence[east=false,north=false,south=false,waterlogged=false,west=false]", "white_carpet", "sand"};
-    /** {@code Direction}: down, up, north, south, west, east. */
-    private static final int[][] FACES = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+    private static final int UP = 1;
     private static final int C_PLAYER_ACTION = 0x28;
     private static final int C_SET_CARRIED_ITEM = 0x34;
     private static final int C_SWING = 0x3C;
@@ -52,7 +51,7 @@ public class ModernBuilder implements ModernClient.Script {
     private volatile int places;
     private volatile int digs;
     private int slot;
-    private int[] digging;
+    private BlockHit digging;
     private float progress;
     private int delay;
 
@@ -118,25 +117,14 @@ public class ModernBuilder implements ModernClient.Script {
         }
         if (busy()) {
             if (digging != null) {
-                action(out, DIG_ABORT, digging[0], digging[1], digging[2], 0);
-                digging = null;
+                stopDigging(out);
             }
         } else if (digging != null) {
             keepDigging(out);
         } else if (delay > 0) {
             delay--;
         } else {
-            int[] cell = aims();
-            int x = cell[0];
-            int y = cell[1];
-            int z = cell[2];
-            if (!stands(x, z) && reaches(x, y, z) && random.nextInt(3) > 0) {
-                if (!world.open(world.state(x, y, z))) {
-                    dig(out, x, y, z);
-                } else {
-                    place(out, x, y, z);
-                }
-            }
+            click(out);
         }
         int[] now = new int[sizeX * sizeY * sizeZ];
         for (int i = 0; i < now.length; i++) {
@@ -144,6 +132,36 @@ public class ModernBuilder implements ModernClient.Script {
         }
         seen.put(tick, now);
         world.log(x0, z0, "tick " + tick);
+    }
+
+    /** Clicks a cell without looking: a block is dug, in the air one is placed against a block beside it. */
+    void click(Connection out) throws IOException {
+        int[] cell = aims();
+        int x = cell[0];
+        int y = cell[1];
+        int z = cell[2];
+        if (stands(x, z) || !reaches(x, y, z) || random.nextInt(3) == 0) {
+            return;
+        }
+        if (!world.open(world.state(x, y, z))) {
+            dig(out, BlockHit.middle(x, y, z, UP));
+            return;
+        }
+        int first = random.nextInt(BlockHit.FACES.length);
+        for (int i = 0; i < BlockHit.FACES.length; i++) {
+            int face = (first + i) % BlockHit.FACES.length;
+            int[] d = BlockHit.FACES[face];
+            // Its own or the other's column is behind the player.
+            if (!world.open(world.state(x - d[0], y - d[1], z - d[2])) && (!stands(x - d[0], z - d[2]) || d[1] != 0)
+                    && place(out, BlockHit.middle(x - d[0], y - d[1], z - d[2], face), x, y, z)) {
+                return;
+            }
+        }
+    }
+
+    /** What it digs, still, or another block, or nothing: null. */
+    BlockHit stillAt(BlockHit digging) {
+        return reaches(digging.x, digging.y, digging.z) ? digging : null;
     }
 
     /** Its hand did something else in this tick. */
@@ -180,28 +198,31 @@ public class ModernBuilder implements ModernClient.Script {
     }
 
     /** {@code startDestroyBlock}. */
-    private void dig(Connection out, int x, int y, int z) throws IOException {
+    final void dig(Connection out, BlockHit at) throws IOException {
+        int x = at.x;
+        int y = at.y;
+        int z = at.z;
         hold(out, 0);
         int number = world.predict();
         if (creative || speed(world.state(x, y, z)) >= 1.0F) {
             destroy(x, y, z);
         } else {
-            digging = new int[] {x, y, z};
+            digging = at;
             progress = 0.0F;
         }
         world.predicted();
-        action(out, DIG_START, x, y, z, number);
+        action(out, DIG_START, at, at.face, number);
         swing(out);
     }
 
     /** {@code continueDestroyBlock}, in the ticks after the first. */
     private void keepDigging(Connection out) throws IOException {
-        if (!reaches(digging[0], digging[1], digging[2])) {
-            action(out, DIG_ABORT, digging[0], digging[1], digging[2], 0);
-            digging = null;
+        BlockHit at = stillAt(digging);
+        if (at == null || !at.sameBlock(digging)) {
+            stopDigging(out);
             return;
         }
-        int state = world.state(digging[0], digging[1], digging[2]);
+        int state = world.state(at.x, at.y, at.z);
         if (world.open(state)) {
             digging = null;
             return;
@@ -209,12 +230,18 @@ public class ModernBuilder implements ModernClient.Script {
         progress += speed(state);
         if (progress >= 1.0F) {
             int number = world.predict();
-            destroy(digging[0], digging[1], digging[2]);
+            destroy(at.x, at.y, at.z);
             world.predicted();
-            action(out, DIG_STOP, digging[0], digging[1], digging[2], number);
+            action(out, DIG_STOP, at, at.face, number);
             digging = null;
         }
         swing(out);
+    }
+
+    /** {@code stopDestroyBlock}: always with the block's underside. */
+    private void stopDigging(Connection out) throws IOException {
+        action(out, DIG_ABORT, digging, 0, 0);
+        digging = null;
     }
 
     private void destroy(int x, int y, int z) {
@@ -243,49 +270,42 @@ public class ModernBuilder implements ModernClient.Script {
         return true;
     }
 
-    /** {@code useItemOn} against a block beside the cell, if there is one: the middle of its face. */
-    private void place(Connection out, int x, int y, int z) throws IOException {
-        int first = random.nextInt(FACES.length);
-        for (int i = 0; i < FACES.length; i++) {
-            int face = (first + i) % FACES.length;
-            int[] d = FACES[face];
-            int against = world.state(x - d[0], y - d[1], z - d[2]);
-            // Its own or the other's column is behind the player.
-            if (world.open(against) || stands(x - d[0], z - d[2]) && d[1] == 0) {
-                continue;
-            }
-            int item = random.nextInt(ITEMS.length);
-            if (inTheWay(x, y, z, world.placed(x, y, z, world.id(PLACED[item])))) {
-                continue;
-            }
-            hold(out, 1 + item);
-            int number = world.predict();
-            if (!ITEMS[item].equals("white_carpet") || world.state(x, y - 1, z) != 0) {
-                world.set(x, y, z, world.placed(x, y, z, world.id(PLACED[item])));
-            }
-            world.predicted();
-            out.send(C_USE_ITEM_ON, new Buf().writeVarInt(0).writePosition14(x - d[0], y - d[1], z - d[2])
-                    .writeVarInt(face).writeFloat(0.5F + 0.5F * d[0]).writeFloat(0.5F + 0.5F * d[1])
-                    .writeFloat(0.5F + 0.5F * d[2]).writeBoolean(false).writeBoolean(false).writeVarInt(number));
-            swing(out);
-            places++;
-            return;
+    /** {@code useItemOn}: one of its blocks into that cell. False if that cannot be. */
+    final boolean place(Connection out, BlockHit at, int x, int y, int z) throws IOException {
+        int item = random.nextInt(ITEMS.length);
+        if (inTheWay(x, y, z, world.placed(x, y, z, world.id(PLACED[item])))) {
+            return false;
         }
+        hold(out, 1 + item);
+        int number = world.predict();
+        if (!ITEMS[item].equals("white_carpet") || world.state(x, y - 1, z) != 0) {
+            world.set(x, y, z, world.placed(x, y, z, world.id(PLACED[item])));
+        }
+        world.predicted();
+        useOn(out, 0, at, number);
+        swing(out);
+        places++;
+        return true;
     }
 
-    private void hold(Connection out, int wanted) throws IOException {
+    /** {@code useItemOn}. */
+    static void useOn(Connection out, int hand, BlockHit at, int number) throws IOException {
+        out.send(C_USE_ITEM_ON, at.write(new Buf().writeVarInt(hand)).writeVarInt(number));
+    }
+
+    final void hold(Connection out, int wanted) throws IOException {
         if (slot != wanted) {
             slot = wanted;
             out.send(C_SET_CARRIED_ITEM, new Buf().writeShort(wanted));
         }
     }
 
-    private static void swing(Connection out) throws IOException {
+    static void swing(Connection out) throws IOException {
         out.send(C_SWING, new Buf().writeVarInt(0));
     }
 
-    private static void action(Connection out, int action, int x, int y, int z, int number) throws IOException {
-        out.send(C_PLAYER_ACTION, new Buf().writeVarInt(action).writePosition14(x, y, z).writeByte(1)
+    private static void action(Connection out, int action, BlockHit at, int face, int number) throws IOException {
+        out.send(C_PLAYER_ACTION, new Buf().writeVarInt(action).writePosition14(at.x, at.y, at.z).writeByte(face)
                 .writeVarInt(number));
     }
 }

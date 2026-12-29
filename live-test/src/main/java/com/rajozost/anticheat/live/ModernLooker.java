@@ -1,0 +1,232 @@
+package com.rajozost.anticheat.live;
+
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.geometry.LookVector;
+import com.rajozost.anticheat.geometry.Vec3;
+import com.rajozost.anticheat.live.net.Buf;
+import com.rajozost.anticheat.live.net.Connection;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * A {@link ModernBuilder} that clicks as a client does ({@code Minecraft.handleKeybinds}): the block its own look stops
+ * at, on the side and the point where it does. It turns to a block of its region now and then, and to nothing in
+ * between. Client thread.
+ */
+abstract class ModernLooker extends ModernBuilder {
+
+    /** What its clicks do that no client's can. */
+    enum Hand {
+        HONEST,
+        /** Digs the block behind the one it looks at. */
+        THROUGH,
+        /** Clicks a block in the air. */
+        AIR
+    }
+
+    private static final int C_USE_ITEM = 0x40;
+    private static final int MAIN_HAND = 0;
+    private static final int OFF_HAND = 1;
+    /** {@code BLOCK_INTERACTION_RANGE}. */
+    private static final double RANGE = 4.5D;
+    /** The most it turns to a block in a tick. */
+    private static final float TURN = 18.0F;
+    /** The blocks {@link Hand#THROUGH} looks for another one behind, of which most lie open. */
+    private static final int THROUGH_TRIES = 12;
+    /** Blocks that do something when they are clicked by a player that does not sneak. */
+    private static final List<String> ANSWERS = Arrays.asList("oak_door", "oak_trapdoor", "oak_fence_gate", "chest",
+            "ender_chest", "anvil", "hopper", "brewing_stand", "lectern", "bell", "stonecutter", "grindstone", "flower_pot",
+            "daylight_detector", "enchanting_table", "cake", "decorated_pot", "white_bed", "repeater", "beehive",
+            "sweet_berry_bush");
+
+    float yaw;
+    float pitch;
+    private final Random random;
+    private final Hand hand;
+    private final Vec3 look = new Vec3();
+    /** The point it turns to, for so many ticks. */
+    private double[] target;
+    private int targetTicks;
+    private volatile int misclicks;
+    private volatile int uses;
+
+    ModernLooker(float speed, long seed, Hand hand) {
+        super(false, speed, seed);
+        random = new Random(seed + 3000L);
+        this.hand = hand;
+    }
+
+    /** Clicks of its {@link Hand}. */
+    final int misclicks() {
+        return misclicks;
+    }
+
+    /** Right clicks on blocks of any kind. */
+    final int uses() {
+        return uses;
+    }
+
+    /** Where it stands. */
+    abstract double[] at();
+
+    private double[] eyes() {
+        double[] at = at();
+        at[1] += eye();
+        return at;
+    }
+
+    @Override
+    public final float yaw(int tick, float now) {
+        return yaw;
+    }
+
+    @Override
+    public final float pitch(int tick, float now) {
+        return pitch;
+    }
+
+    @Override
+    public final void turned(float toYaw, float toPitch) {
+        yaw = toYaw;
+        pitch = toPitch;
+    }
+
+    /** The mouse, before the clicks of the tick. False while it does not turn to a block. */
+    final boolean turns() {
+        if (targetTicks == 0) {
+            if (random.nextInt(4) > 0) {
+                return false;
+            }
+            target = aim();
+            if (target == null) {
+                return false;
+            }
+            targetTicks = 10 + random.nextInt(40);
+        }
+        targetTicks--;
+        double[] eye = eyes();
+        double x = target[0] - eye[0];
+        double y = target[1] - eye[1];
+        double z = target[2] - eye[2];
+        float turn = (float) (Math.toDegrees(Math.atan2(z, x)) - 90.0D - yaw) % 360.0F;
+        turn = turn > 180.0F ? turn - 360.0F : turn < -180.0F ? turn + 360.0F : turn;
+        yaw += limit(turn, TURN) + (float) random.nextGaussian();
+        pitch = limit(pitch + limit((float) -Math.toDegrees(Math.atan2(y, Math.hypot(x, z))) - pitch, TURN)
+                + (float) random.nextGaussian(), 90.0F);
+        return true;
+    }
+
+    /** Where to look: in a cell of the region, or null. {@link Hand#THROUGH} if it can at one behind another block. */
+    private double[] aim() {
+        double[] aim = null;
+        for (int tries = hand == Hand.THROUGH ? THROUGH_TRIES : 1; tries > 0 && !through(aim); tries--) {
+            int[] cell = aims();
+            if (reaches(cell[0], cell[1], cell[2])) {
+                aim = new double[] {cell[0] + random.nextDouble(), cell[1] + random.nextDouble(),
+                        cell[2] + random.nextDouble()};
+            }
+        }
+        return aim;
+    }
+
+    /** Whether who looks there may dig a block of the region through another. */
+    private boolean through(double[] aim) {
+        if (aim == null) {
+            return false;
+        }
+        double[] eye = eyes();
+        double length = Math.sqrt((aim[0] - eye[0]) * (aim[0] - eye[0]) + (aim[1] - eye[1]) * (aim[1] - eye[1])
+                + (aim[2] - eye[2]) * (aim[2] - eye[2]));
+        look.x = (aim[0] - eye[0]) / length;
+        look.y = (aim[1] - eye[1]) / length;
+        look.z = (aim[2] - eye[2]) / length;
+        BlockHit behind = BlockHit.pick(world, eye, look, RANGE, 1);
+        return behind != null && inRegion(behind.x, behind.y, behind.z);
+    }
+
+    private static float limit(float v, float most) {
+        return Math.max(-most, Math.min(most, v));
+    }
+
+    /** {@code Entity.pick} from where the last tick ended, through the first {@code through} blocks. */
+    private BlockHit looksAt(int through) {
+        LookVector.variant(Protocols.lookFormula(Connection.PROTOCOL_1_21_11), 0, yaw, pitch, look);
+        return BlockHit.pick(world, eyes(), look, RANGE, through);
+    }
+
+    @Override
+    BlockHit stillAt(BlockHit digging) {
+        BlockHit at = looksAt(0);
+        if (hand == Hand.THROUGH && (at == null || !at.sameBlock(digging))) {
+            at = looksAt(1);
+        }
+        return at;
+    }
+
+    @Override
+    void click(Connection out) throws IOException {
+        if (random.nextInt(3) == 0) {
+            return;
+        }
+        if (hand != Hand.HONEST && random.nextInt(2) == 0 && misclick(out)) {
+            misclicks++;
+            return;
+        }
+        BlockHit at = looksAt(0);
+        if (at == null) {
+            return;
+        }
+        if (inRegion(at.x, at.y, at.z) && random.nextInt(2) == 0) {
+            dig(out, at);
+        } else if (inRegion(at.besideX(), at.besideY(), at.besideZ()) && !answers(at)
+                && world.open(world.state(at.besideX(), at.besideY(), at.besideZ()))) {
+            place(out, at, at.besideX(), at.besideY(), at.besideZ());
+        }
+    }
+
+    private boolean misclick(Connection out) throws IOException {
+        if (hand == Hand.THROUGH) {
+            BlockHit at = looksAt(1);
+            if (at == null || !inRegion(at.x, at.y, at.z)) {
+                return false;
+            }
+            dig(out, at);
+            return true;
+        }
+        looksAt(0);
+        BlockHit at = BlockHit.cell(eyes(), look, 1.5D + 2.0D * random.nextDouble());
+        return at != null && inRegion(at.x, at.y, at.z) && world.open(world.state(at.x, at.y, at.z))
+                && place(out, at, at.x, at.y, at.z);
+    }
+
+    private boolean answers(BlockHit at) {
+        return ANSWERS.contains(world.name(world.state(at.x, at.y, at.z)).split("\\[")[0]);
+    }
+
+    /**
+     * {@code Minecraft.startUseItem} with the pickaxe and a shield: each hand clicks the block it looks at, then the
+     * item is used. False if the block would answer the first click.
+     */
+    final boolean raisesShield(Connection out) throws IOException {
+        BlockHit at = looksAt(0);
+        if (at != null && answers(at) && !sneaks()) {
+            return false;
+        }
+        hold(out, 0);
+        for (int h = MAIN_HAND; h <= OFF_HAND; h++) {
+            if (at != null) {
+                int number = world.predict();
+                world.predicted();
+                useOn(out, h, at, number);
+                uses++;
+            }
+            int number = world.predict();
+            world.predicted();
+            out.send(C_USE_ITEM, new Buf().writeVarInt(h).writeVarInt(number).writeFloat(yaw).writeFloat(pitch));
+        }
+        return true;
+    }
+}
