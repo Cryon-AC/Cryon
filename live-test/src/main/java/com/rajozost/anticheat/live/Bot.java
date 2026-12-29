@@ -1505,8 +1505,13 @@ public class Bot {
             }
             case 0x0F: { // Spawn Mob
                 int eid = in.readVarInt();
-                RemoteMob m = new RemoteMob(eid, world.protocol(), in.readUnsignedByte(), in.readInt(), in.readInt(),
-                        in.readInt(), random);
+                int type = in.readUnsignedByte();
+                if (!RemoteMob.known(type)) {
+                    // Anti-ESP's name stands: no crosshair meets a marker (EntityArmorStand.canBeCollidedWith).
+                    break;
+                }
+                RemoteMob m = new RemoteMob(eid, world.protocol(), type, in.readInt(), in.readInt(), in.readInt(),
+                        random);
                 in.skip(3);
                 m.velocity(in.readShort() / 8000.0D, in.readShort() / 8000.0D, in.readShort() / 8000.0D);
                 m.metadata(in.readMetadata());
