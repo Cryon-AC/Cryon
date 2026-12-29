@@ -48,6 +48,10 @@ final class FuzzSocket {
 
     void transactionSent(long t, short id, long arrives) {
         latency.onTransactionSent(id, t);
+        // Two written in the same nanosecond, which no server does: the first one's acknowledgement says nothing of the second.
+        if (!arriving.isEmpty() && arriving.peekLast()[1] == t) {
+            arriving.peekLast()[1] = t - 1L;
+        }
         arriving.add(new long[]{arrives, t});
     }
 

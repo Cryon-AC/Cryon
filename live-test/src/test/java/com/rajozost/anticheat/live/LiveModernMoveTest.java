@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +46,7 @@ class LiveModernMoveTest {
     private static final Pattern JUDGED = Pattern.compile("Session of (\\S+) closed: .*, (\\d+) of \\d+ moves judged");
     private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
+    private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR");
     /** The floor's strips, two blocks wide. */
     private static final String[] FLOORS = {"soul_sand", "honey_block", "slime_block", "ice", "blue_ice", "mud", "magma_block"};
 
@@ -157,11 +159,10 @@ class LiveModernMoveTest {
         }
     }
 
-    /** Every third time to where they build; one that cheats with its digs always, as it finds none elsewhere. */
+    /** Every third time to where they build; one that cheats with its clicks always, as it finds none elsewhere. */
     private static void inside(TestServer server, ModernClient c, Random random) throws Exception {
-        boolean digs = c.name.equals(ModernRunner.Cheat.DIG_THROUGH.name())
-                || c.name.equals(ModernRunner.Cheat.FAST_BREAK.name());
-        int row = random.nextInt(3) == 0 || digs ? LENGTH - 1 - random.nextInt(BUILT) : 1 + random.nextInt(LENGTH - 2);
+        boolean clicks = CLICKS.contains(c.name);
+        int row = random.nextInt(3) == 0 || clicks ? LENGTH - 1 - random.nextInt(BUILT) : 1 + random.nextInt(LENGTH - 2);
         server.command("tp " + c.name + " " + (FROM[0] + 1 + random.nextInt(WIDTH - 2) + 0.5D) + " " + (FROM[1] + 4) + " "
                 + (FROM[2] + row + 0.5D));
     }

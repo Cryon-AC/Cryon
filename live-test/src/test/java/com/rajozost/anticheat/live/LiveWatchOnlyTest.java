@@ -161,10 +161,11 @@ class LiveWatchOnlyTest {
     private String report() throws Exception {
         int from = server.lines();
         server.command("cryon watch");
-        server.waitFor(Pattern.compile("Watch-only is"), 20, from);
+        // Right after a reload the server may still have a line of its own to say first ("Timings Reset").
+        int said = server.waitFor(Pattern.compile("Watch-only is"), 20, from);
         Thread.sleep(500);
         StringBuilder report = new StringBuilder();
-        for (String line : server.output(from)) {
+        for (String line : server.output(said)) {
             // Without the log's time in front.
             report.append(line.replaceFirst("^\\[[^]]*]:? ?", "")).append('\n');
         }

@@ -180,6 +180,32 @@ final class TickReader {
             velocities.clear(i, answer);
         }
         velocities.offer(t, acked, ring.later[i]);
+        pushed(t, i);
+    }
+
+    /**
+     * On a modern server: what other players pushed the client by since its last tick. Where more than its next move
+     * hangs on that, the tick is not judged.
+     */
+    private void pushed(ClientTick t, int i) {
+        t.pushSlack = 0.0D;
+        double[] push = ring.push;
+        if (push == null || push[4 * i] == push[4 * i + 1] && push[4 * i + 2] == push[4 * i + 3]) {
+            return;
+        }
+        // Before 1.18.2 a push may be too small to show, and any of the ticks without a position may have had one.
+        boolean hidden = t.ghosts > 0 && t.protocol < Protocols.V1_18_2;
+        if (!t.exact || t.unknown || t.maybeAnswer || hidden || t.velocity != 0 || t.riptide > 0
+                || t.otherRiptide > 0) {
+            t.besideVehicle = true;
+            t.noJudge = true;
+            return;
+        }
+        double wideX = (push[4 * i + 1] - push[4 * i]) * 0.5D;
+        double wideZ = (push[4 * i + 3] - push[4 * i + 2]) * 0.5D;
+        t.pushX = push[4 * i] + wideX;
+        t.pushZ = push[4 * i + 2] + wideZ;
+        t.pushSlack = Math.sqrt(wideX * wideX + wideZ * wideZ);
     }
 
     /** What only a modern server gives its client: a motion with a teleport, attributes, effects, boots, a flight. */

@@ -164,10 +164,11 @@ class LiveModernPhaseTest {
 
     /**
      * What a {@link ModernWalker} is rightly flagged for: it clicks the middle of a block's side without a look at it, and
-     * only its collisions and steps are the client's, not its speed ({@link LiveModernMoveTest} has those that move right).
+     * only its collisions and steps are the client's, not its speed nor how it is thrown up and down, by which the engine
+     * also tells whether it is on the ground ({@link LiveModernMoveTest} has those that move right).
      */
     static final Set<String> UNLIKE_A_PLAYER = new HashSet<>(Arrays.asList("InteractA", "InteractD", "InteractE",
-            "InteractF", "NukerB", "ScaffoldF", "ScaffoldH", "PredictionA"));
+            "InteractF", "NukerB", "ScaffoldF", "ScaffoldH", "PredictionA", "GroundSpoofA", "GroundSpoofB"));
 
     /**
      * A second: water stands at the height of their eyes, and is gone again. The server digs slowly in it, a client that

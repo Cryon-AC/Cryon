@@ -185,6 +185,7 @@ final class InputSearch {
     /** {@link #start} from {@code from} with this tick's look, keys, effects and flight; no correction. */
     void prepareStart(PlayerPhysics from, ClientTick t) {
         start.copyFrom(from);
+        t.before(start, from == idleNow || from == idleRun);
         // 1.14+: the pose comes from the end of the last tick (its shift key, standing while flying).
         start.crouched = from.sneaking;
         start.start = null;

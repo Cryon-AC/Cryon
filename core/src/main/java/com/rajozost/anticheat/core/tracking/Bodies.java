@@ -278,24 +278,47 @@ public final class Bodies {
         list[size] = null;
     }
 
-    /** Whether no entity can have been shown in the box in the ticks since the last call for a tick. */
+    /**
+     * Whether no entity can have been shown in the box in the ticks since the last call for a tick, not counting the
+     * players on their own feet, which only push ({@link #walkers}).
+     */
     public boolean free(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, long sent) {
         if (full) {
             return false;
         }
         for (int i = 0; i < size; i++) {
             Body b = list[i];
-            if (b.vehicle != NONE && carried(b, minX, minY, minZ, maxX, maxY, maxZ)) {
+            if (b.vehicle != NONE && carried(b, minX, minY, minZ, maxX, maxY, maxZ)
+                    || !(b.player && b.vehicle == NONE) && in(b, minX, minY, minZ, maxX, maxY, maxZ, sent)) {
                 return false;
-            }
-            if (b.overlaps(minX, minY, minZ, maxX, maxY, maxZ)) {
-                settle(b, sent);
-                if (b.overlaps(minX, minY, minZ, maxX, maxY, maxZ)) {
-                    return false;
-                }
             }
         }
         return true;
+    }
+
+    /** How many players on their own feet can have been shown there, in {@code ids}; -1 if it cannot hold them. */
+    public int walkers(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, long sent,
+                       int[] ids) {
+        int n = 0;
+        for (int i = 0; i < size; i++) {
+            Body b = list[i];
+            if (b.player && b.vehicle == NONE && in(b, minX, minY, minZ, maxX, maxY, maxZ, sent)) {
+                if (n == ids.length) {
+                    return -1;
+                }
+                ids[n++] = b.id;
+            }
+        }
+        return n;
+    }
+
+    private boolean in(Body b, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                       long sent) {
+        if (!b.overlaps(minX, minY, minZ, maxX, maxY, maxZ)) {
+            return false;
+        }
+        settle(b, sent);
+        return b.overlaps(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     /** Whether a rider may be in the box where its vehicle is shown. */

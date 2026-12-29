@@ -192,6 +192,26 @@ class AutoBlockTest {
         assertEquals(1, failures(), raised.toString());
     }
 
+    /** The server counts a meal in the client's ticks: after a stall they come at once, and it ends sooner (#469). */
+    @Test
+    void attackAfterTheServerFinishedTheMealIsNotJudged() {
+        eat();
+        tick();
+        for (int i = 0; i < 24; i++) {
+            serverTick();
+            tick();
+        }
+        ctx.serverTransaction(t++, 0, nextTransaction, false);
+        ctx.serverUseDone(t++);
+        attack();     // the client has not answered what was written before the S19: it still eats
+        tick();
+        assertEquals(1, failures(), raised.toString());
+        ctx.clientTransaction(t++, 0, nextTransaction--, true);
+        attack();
+        tick();
+        assertEquals(1, failures(), raised.toString());
+    }
+
     @Test
     void attackWhileEatingAfterAServerEndIsNotJudged() {
         eat();

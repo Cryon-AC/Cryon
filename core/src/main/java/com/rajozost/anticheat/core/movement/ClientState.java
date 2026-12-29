@@ -242,6 +242,19 @@ final class ClientState {
         return false;
     }
 
+    /** Others pushed the client since its last tick ({@link InputSearch#prepareStart}): its motion is less known. */
+    void pushed(ClientTick t) {
+        for (int i = 0; i <= altStartCount; i++) {
+            if (start(i).spin > 0) {
+                t.noJudge = true; // it may have thrown itself against them, which turns it around
+                t.besideVehicle = true;
+            }
+        }
+        altLearning = altStartCount > 0;
+        settle = 0;
+        motionSlack = Math.min(Margins.MAX_SLACK, motionSlack + t.pushSlack);
+    }
+
     /** {@code p} at the sent position as {@code altStarts[i]}. */
     void setStart(int i, PlayerPhysics p, ClientTick t) {
         PlayerPhysics a = altStart(i);

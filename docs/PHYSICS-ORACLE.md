@@ -392,9 +392,10 @@ Blocks the server changes are left out (they arrive in the middle of a tick, whi
 Every third seed of a client before 1.21.2 (all with `-Doracle.lateSneaks=true`) is one whose sneaks the server hears late, as with
 ViaVersion on a proxy (`Wire.late`).
 
-On half of the seeds others walk after the player (`Company`: a player, a mob, a boat, a happy ghast) and push it or stand
-in its way, and it hits the player with weapons of four attack speeds. A tick that one of them may have touched is not
-judged, and they follow it closely: about a quarter of these ticks are judged, and the share above leaves them out.
+On half of the seeds others walk after the player (`Company`): on two thirds of these one or two players, as in a fight,
+else two of a player, a mob, a boat and a happy ghast. They push it or stand in its way, and it hits the players with
+weapons of four attack speeds. A tick that a mob, a boat or a ghast may have touched is not judged; one in which players
+push it is. About 70 % of these ticks are judged, and the share above leaves them out.
 
 2026-12-28, 13 releases, 6 seeds of 600 ticks for each of 40 scenes (1.9 million ticks): 0 failures. Judged: 90 % on 1.20.6 and
 1.21.1, 94 % from 1.21.2 on, whose clients say when a tick ends.
@@ -406,7 +407,8 @@ The attack button is held now and then (`Digs`): the client digs what it looks a
 jumps, a step of a block, shift or a drawn bow without the slowdown, no cobwebs, hovering, jumping in the air, climbing walls,
 no knockback, always on the ground, no push of a wind charge; gliding level, 1 % faster, with a rocket it did not light,
 without an elytra or after the server ended it; throwing itself on dry land, with a trident just drawn or 10 % too far; a
-block broken at 70 % of its damage, or in water as fast as on land.
+block broken at 70 % of its damage, or in water as fast as on land; a tenth of a block too far in ticks in which another
+player pushes it.
 
 2026-12-29, the 11 scenes of flight (50 seeds) and three with wind charges (14) on 1.21.1, 1.21.4, 1.21.11 and 26.4.1: 0 failures, every cheat
 caught.

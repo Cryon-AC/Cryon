@@ -151,9 +151,10 @@ final class LeftOutFollower {
             client.otherStart = ClientState.OTHER_LIFT;
             client.liftedY = chosen.end.movedInLiquid() ? chosen.end.otherMotionY : PlayerPhysics.LIFT;
         } else if ((chosen.end.onLadder || blocks.endsOnLadder(chosen.end))
-                && !search.start.walls.sweepFree(w, chosen.end.x, chosen.end.y, chosen.end.z, startSlack
-                        + 2.0D * client.omit)) {
-            // On a ladder too: a wall within reach of the inputs that stay within the 0.03 climbs, or not.
+                && (t.protocol >= Protocols.V1_14 || !search.start.walls.sweepFree(w, chosen.end.x, chosen.end.y,
+                        chosen.end.z, startSlack + 2.0D * client.omit))) {
+            // On a ladder too: a wall within reach of the inputs that stay within the 0.03 climbs, or not. 1.14+ climb
+            // by the jump key alone.
             client.otherStart = ClientState.OTHER_LIFT;
             client.liftedY = chosen.end.otherMotionY;
         }

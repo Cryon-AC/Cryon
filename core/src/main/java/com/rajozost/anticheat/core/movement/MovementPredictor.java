@@ -227,6 +227,9 @@ public final class MovementPredictor extends PredictedTick {
             }
             client.leftOutMove = -1.0D;
         }
+        if (t.pushSlack > 0.0D) {
+            client.pushed(t);
+        }
         from.posSlack = client.posSlack;
         from.motionSlack = client.motionSlack;
         if (client.sinceVelocity <= KNOCKBACK_TICKS) {
