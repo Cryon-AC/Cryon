@@ -222,6 +222,8 @@ of every block it has (`BlockTable`), as the client sees them (`ClientBlocks`, `
 - From 1.19 the client puts its player back by itself: when the server refuses a dig the player had walked into, the
   block that comes back collides with it, and it stands where it stood at the click again (`ClientLevel.syncBlockState`).
   A move that fails from the last position is judged from those places too (`PredictionWorld.returns`).
+- A dig that breaks its block at once on the client is one the server may refuse: it may still have the player in the air or,
+  from 2026-12-29, under water (`WorldReader.breaks`). Until the answer the block may then be gone.
 - Not judged: clients older than the server (ViaBackwards), blocks whose shape depends on more than their state, and
   players that were online when the plugin was enabled.
 

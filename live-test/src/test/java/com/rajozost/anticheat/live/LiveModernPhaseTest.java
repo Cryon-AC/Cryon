@@ -39,6 +39,8 @@ class LiveModernPhaseTest {
     static final int WALL = 5;
     static final int CANCELLED_PERCENT = 25;
     static final float DIG_SPEED = 4.0F;
+    /** Most blocks break at once, but none do in the air and few under water. */
+    private static final float FAST = 20.0F;
     /** Of the times a cheater cheats: the server puts it back, or the block may have changed. */
     private static final double CAUGHT = 0.6D;
     static final String[] SHAPES = {
@@ -77,10 +79,10 @@ class LiveModernPhaseTest {
         StringBuilder report = new StringBuilder("## Phase på en moderne server (Paper 1.21.11)\n\n");
         long seed = Long.getLong("live.phase.seed", 1L);
         Map<String, ModernWalker> walkers = new LinkedHashMap<>();
-        walkers.put("LegitNear", new ModernWalker(DIG_SPEED, seed, ModernWalker.Cheat.NONE));
-        walkers.put("LegitFar", new ModernWalker(DIG_SPEED, seed + 1, ModernWalker.Cheat.NONE));
-        walkers.put("Walls", new ModernWalker(DIG_SPEED, seed + 2, ModernWalker.Cheat.WALLS));
-        walkers.put("Floors", new ModernWalker(DIG_SPEED, seed + 3, ModernWalker.Cheat.FLOORS));
+        walkers.put("LegitNear", new ModernWalker(FAST, seed, ModernWalker.Cheat.NONE));
+        walkers.put("LegitFar", new ModernWalker(FAST, seed + 1, ModernWalker.Cheat.NONE));
+        walkers.put("Walls", new ModernWalker(FAST, seed + 2, ModernWalker.Cheat.WALLS));
+        walkers.put("Floors", new ModernWalker(FAST, seed + 3, ModernWalker.Cheat.FLOORS));
         try (TestServer server = TestServer.modern(dir.resolve("server-modern-phase"), cache, java,
                 Paths.get(System.getProperty("live.plugin")))
                 .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
@@ -131,7 +133,7 @@ class LiveModernPhaseTest {
         server.command("tp @a " + FROM[0] + " " + (FROM[1] + 20) + " " + FROM[2]);
         Thread.sleep(2000L);
         arena(server);
-        ready(server, clients);
+        ready(server, clients, FAST);
         server.command("liveblocks start " + said + " " + FROM[0] + " " + FROM[1] + " " + (FROM[2] + LENGTH - CHANGED)
                 + " " + WIDTH + " " + HEIGHT + " " + CHANGED + " " + CANCELLED_PERCENT + " 7 "
                 + String.join(" ", walkers.keySet()));
@@ -146,7 +148,9 @@ class LiveModernPhaseTest {
             for (ModernWalker w : walkers.values()) {
                 w.on(true);
             }
-            Thread.sleep(10_000L);
+            for (int i = 0; i < 10; i++) {
+                water(server);
+            }
         }
         for (ModernWalker w : walkers.values()) {
             w.on(false);
@@ -171,13 +175,26 @@ class LiveModernPhaseTest {
      */
     static final Set<String> UNLIKE_A_PLAYER = new HashSet<>(Arrays.asList("InteractF", "PredictionA"));
 
+    /**
+     * A second: water stands at the height of their eyes, and is gone again. The server digs slowly in it, a client that
+     * has not got it yet does not.
+     */
+    private static void water(TestServer server) throws Exception {
+        String arena = "fill " + FROM[0] + " " + (FROM[1] + 1) + " " + FROM[2] + " " + (FROM[0] + WIDTH - 1) + " "
+                + (FROM[1] + 2) + " " + (FROM[2] + LENGTH - 1);
+        server.command(arena + " water replace air strict");
+        Thread.sleep(500L);
+        server.command(arena + " air replace water strict");
+        Thread.sleep(500L);
+    }
+
     /** Survival, but nothing hurts them. */
-    static void ready(TestServer server, List<ModernClient> clients) throws Exception {
+    static void ready(TestServer server, List<ModernClient> clients, float digSpeed) throws Exception {
         for (ModernClient c : clients) {
             server.command("gamemode survival " + c.name);
             server.command("effect give " + c.name + " minecraft:resistance infinite 255 true");
             server.command("effect give " + c.name + " minecraft:saturation infinite 255 true");
-            server.command("attribute " + c.name + " minecraft:block_break_speed base set " + DIG_SPEED);
+            server.command("attribute " + c.name + " minecraft:block_break_speed base set " + digSpeed);
         }
     }
 

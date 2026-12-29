@@ -551,7 +551,9 @@ Four 1.21.11 clients with lag run through an arena (`ModernWalker`: the 1.21.11 
 `ModernMover`): one half holds a block of each of some 80 shapes and four doors, the other is dug and built in by the
 clients and by `liveblocks` as above. Their collision boxes are the server's own (`getCollisionShape`), not Cryon's. Two are
 legit and may not be flagged at all; one walks through walls and one falls through floors every five seconds, and both
-must be caught by Phase. What Cryon said of the changing half is compared with what the four saw, as above.
+must be caught by Phase. Twice a second water comes and goes at the height of their eyes: under water a dig is five times
+slower, for the server from the moment it has the water, for a client once it has got it. What Cryon said of the changing
+half is compared with what the four saw, as above.
 `-Dlive.phase.seconds` (60) and `-Dlive.phase.seed` (1). Report: `live-modern-phase-report.md`.
 
 ### Movement (`LiveModernMoveTest`)
