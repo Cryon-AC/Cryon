@@ -158,9 +158,10 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
             double x = in.readDouble();
             double y = in.readDouble();
             double z = in.readDouble();
-            in.skip(2 * 4);
+            boolean turned = in.readFloat() != 0.0F | in.readFloat() != 0.0F;
             int relative = in.readInt();
-            if ((relative & 1 << 8) != 0) {
+            // Trampled farmland lifts who stands on it with every flag set (Entity.teleportRelative): a turn by nothing.
+            if ((relative & 1 << 8) != 0 && (turned || (relative & 24) != 24)) {
                 throw new IllegalStateException("a teleport that turns the motion");
             }
             teleportX = ((relative & 1 << 5) != 0 ? p.motionX : 0.0D) + x;
