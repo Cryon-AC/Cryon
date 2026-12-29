@@ -436,6 +436,9 @@ Setbacks (#370): the checks that set a 1.8 client back do the same to 1.9+ clien
   possible end of a hidden jump and loosened PredictionA by half a block for the next ticks, so one refused knockback
   could hide the next (once for a whole run). A jump that ends where the client stood hit a ceiling, which cleared its
   motion.
+- 1.21.2+ on a modern server: a client that tells of each tick leaves out a position only within 0.0002, so every state
+  such a tick may have left is kept (`LeftOutStates`, as for 1.8.9) and a client that stands against a wall or a ceiling
+  is judged as exactly as one that moves.
 - 1.14-1.18.1: our physics called a sideways move under `1.0E-7` (walking almost exactly along an axis) a wall. The live
   bot, which moves by the same physics, stopped its sprint on flat ground and the NoStop rule (then WTapC) flagged it as soon as the blocks
   were known. The check was right about the stop; no real client makes it. Fixed in the collision flag ("Clip" above).

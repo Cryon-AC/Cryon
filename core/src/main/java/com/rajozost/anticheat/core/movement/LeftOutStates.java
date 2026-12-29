@@ -6,7 +6,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  * Every state a tick without a position may have left, from a start known exactly. The client sends none within 0.03 of
  * the last one it sent, which only the few inputs that hardly move it stay within: each of them is played to its end and
  * kept, so the next tick starts from all of them and is judged as exactly as after a sent position. Where they are too
- * many, or one of them met something not known, nothing is kept and the slack of {@link LeftOutFollower} applies.
+ * many, or one of them met something not known, nothing is kept and the slack of {@link LeftOutFollower} applies. A
+ * 1.21.2+ client on a modern server tells of each tick too, and stays within 0.0002.
  */
 final class LeftOutStates {
 
@@ -43,8 +44,10 @@ final class LeftOutStates {
         sides = 0;
         open = !t.exact && !from.fuzzy && !learning && !from.webUnsure && !from.groundOpen && from.wallMotions == 0
                 && from.pistons == 0 && t.ghosts == 0 && t.velocity == 0 && !t.reset && !t.maybeAnswer && !t.noJudge
-                && !t.besideVehicle && t.setbackGround == 0 && t.depthStrider >= 0 && !t.mayFly() && !client.resetUnsure && !client.sprintUnsure
-                && client.answerGap == 0.0D && client.posSlack == 0.0D && !Protocols.newerThan18(t.protocol);
+                && !t.besideVehicle && t.setbackGround == 0 && t.depthStrider >= 0 && !t.mayFly()
+                && !client.resetUnsure && !client.sprintUnsure && client.answerGap == 0.0D && client.posSlack == 0.0D
+                // 1.9+ others push it after the move: only a modern server's ticks say where nobody may have (noJudge).
+                && (dig.table() != null || !Protocols.newerThan18(t.protocol));
     }
 
     boolean open() {
