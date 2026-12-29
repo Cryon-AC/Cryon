@@ -196,7 +196,7 @@ final class OpenWay {
         n *= t.sprinting || lastSprint || t.speedEither ? ground ? 3 : 2 : 1;
         n *= t.effectAlt && ground ? 2 : 1;
         n *= t.itemUse == lastItem && t.itemUse != 2 ? 1 : 2;
-        return t.sneaking == lastSneak ? n : 2 * n;
+        return t.sneaking == lastSneak && !t.sneakEither ? n : 2 * n;
     }
 
     /** All ranges become one: less exact, but a client that changes everything at once costs no more than another. */
@@ -209,7 +209,7 @@ final class OpenWay {
 
     /** Every speed the client may have had: sprinting, sneaking, using an item, with the other attribute. */
     private void speeds(ClientTick t, boolean web) {
-        boolean sneaks = t.sneaking || lastSneak;
+        boolean sneaks = t.sneaking || lastSneak || t.sneakEither;
         double friction = ground ? (double) (place.slipperiness * 0.91F) : (double) 0.91F;
         double leaves = web ? 0.0D : friction;
         sideX.leavesMost = place.soulLeast == 0 ? leaves : leaves * Math.pow(SOUL, place.soulLeast);
@@ -230,7 +230,7 @@ final class OpenWay {
             boolean leaps = (sprint || t.speedEither && (t.sprinting || lastSprint)) && ground
                     && (!t.onGround || to.y0 != from.y0);
             for (int u = t.itemUse == 1 && lastItem == 1 ? 1 : 0; u <= (t.itemUse == 0 && lastItem == 0 ? 0 : 1); u++) {
-                for (int n = t.sneaking && lastSneak ? 1 : 0; n <= (sneaks ? 1 : 0); n++) {
+                for (int n = t.sneaking && lastSneak && !t.sneakEither ? 1 : 0; n <= (sneaks ? 1 : 0); n++) {
                     double input = (u == 1 ? 0.2D : 1.0D) * (n == 1 ? 0.3D : 1.0D) * 0.98D;
                     keys(speed, input, 0.0D, scale, sneaks && place.edge);
                     if (leaps) {

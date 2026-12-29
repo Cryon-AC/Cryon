@@ -63,7 +63,7 @@ final class ModernGates {
         }
         if (check == PredictionChecks.class) {
             return blocks && entities && Translation.follows(client, server)
-                    && !(proxied && (ViaAttributeTap.wanted(client, server) || ViaInputTap.moves(client, server)));
+                    && !(proxied && (ViaAttributeTap.wanted(client, server) || Protocols.answersApart(client, server)));
         }
         if (check == FastBreakChecks.class) {
             return blocks && entities && client >= Protocols.V1_20

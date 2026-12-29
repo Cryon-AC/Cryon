@@ -40,7 +40,7 @@ final class Meetings {
         // A position the client left out is this far from the one it gave.
         double v = Protocols.movementThreshold(player.protocol());
         double h = PlayerPhysics.HALF_WIDTH + v;
-        double down = self.sneaking() ? SNEAK_DOWN : v;
+        double down = self.sneaking() || self.sneakLate() ? SNEAK_DOWN : v;
         double up = PlayerPhysics.HEIGHT + own.stepHeight().high() + v;
         return !player.bodies().free(Math.min(fromX, x) - h, Math.min(fromY, y) - down, Math.min(fromZ, z) - h,
                 Math.max(fromX, x) + h, Math.max(fromY, y) + up, Math.max(fromZ, z) + h,
