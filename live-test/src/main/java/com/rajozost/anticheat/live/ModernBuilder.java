@@ -55,6 +55,8 @@ public class ModernBuilder implements ModernClient.Script {
     private volatile int brokenEarly;
     /** Of the pickaxe on stone, a diamond one. */
     private volatile float pickaxe = 8.0F;
+    /** Its attribute {@code mining_efficiency}. */
+    float efficiency;
     /** The eyes of the client's own player were in water at the start of its last tick ({@code isEyeInFluid}). */
     boolean underWater;
     private int slot;
@@ -287,7 +289,7 @@ public class ModernBuilder implements ModernClient.Script {
         String name = world.name(state);
         float hardness = hardness(name);
         return hardness == 0.0F ? 1.0F
-                : (name.equals("stone") ? pickaxe : 1.0F) * speed * (underWater ? 0.2F : 1.0F)
+                : (name.equals("stone") ? pickaxe + efficiency : 1.0F) * speed * (underWater ? 0.2F : 1.0F)
                         / (grounded() ? 1.0F : 5.0F)
                         / hardness / 30.0F;
     }
