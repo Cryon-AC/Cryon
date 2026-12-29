@@ -157,9 +157,11 @@ class LiveModernMoveTest {
         }
     }
 
-    /** Every third time to where they build. */
+    /** Every third time to where they build; one that cheats with its digs always, as it finds none elsewhere. */
     private static void inside(TestServer server, ModernClient c, Random random) throws Exception {
-        int row = random.nextInt(3) == 0 ? LENGTH - 1 - random.nextInt(BUILT) : 1 + random.nextInt(LENGTH - 2);
+        boolean digs = c.name.equals(ModernRunner.Cheat.DIG_THROUGH.name())
+                || c.name.equals(ModernRunner.Cheat.FAST_BREAK.name());
+        int row = random.nextInt(3) == 0 || digs ? LENGTH - 1 - random.nextInt(BUILT) : 1 + random.nextInt(LENGTH - 2);
         server.command("tp " + c.name + " " + (FROM[0] + 1 + random.nextInt(WIDTH - 2) + 0.5D) + " " + (FROM[1] + 4) + " "
                 + (FROM[2] + row + 0.5D));
     }
