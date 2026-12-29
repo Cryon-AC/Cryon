@@ -20,7 +20,6 @@ import java.io.DataInputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -122,14 +121,21 @@ class WireBytesTest {
         awaitAcknowledged(400);
     }
 
-    /** The kernel lets 40 segments be on their way for a second, nine of ten count: from the 37th on they wait. */
+    /** So long that nothing is acknowledged while a test runs. */
+    private static final long ROUND_TRIP = 10_000_000_000L;
+
+    private void window(long segments) throws Exception {
+        server.eventLoop().submit(() -> wire.window(segments, ROUND_TRIP)).get();
+    }
+
+    /** The kernel lets 40 segments be on their way, nine of ten count: from the 37th on they wait. */
     @Test
     void aTransactionThatWaitsLongerThanTheOneBeforeIsReported() throws Exception {
         for (int i = 0; i < 20; i++) {
             transaction(System.nanoTime(), 0);
         }
         assertEquals(Collections.emptyList(), waited, "nothing is known of the window yet");
-        server.eventLoop().submit(() -> wire.window(40, 1_000_000_000L)).get();
+        window(40);
         for (int i = 0; i < 16; i++) {
             transaction(System.nanoTime(), 0);
         }
@@ -137,14 +143,19 @@ class WireBytesTest {
         long first = System.nanoTime();
         transaction(first, 0);
         assertEquals(Collections.singletonList(first), waited);
-        transaction(System.nanoTime(), 0);
-        assertEquals(Collections.singletonList(first), waited, "it leaves with the one before");
-        server.eventLoop().submit(() -> wire.window(100, 1_000_000_000L)).get();
-        // A packet of a hundred segments fills any window.
+    }
+
+    @Test
+    void onlyTheFirstTransactionBehindALargePacketIsReported() throws Exception {
+        window(100);
         transaction(System.nanoTime(), 100 * 1_448);
+        assertEquals(Collections.emptyList(), waited, "nothing was on its way before it");
         long behind = System.nanoTime();
         transaction(behind, 0);
-        assertEquals(Arrays.asList(first, behind), waited);
+        // The segments that must be acknowledged first left together, so these leave together too.
+        transaction(System.nanoTime(), 0);
+        transaction(System.nanoTime(), 0);
+        assertEquals(Collections.singletonList(behind), waited);
     }
 
     @Test
