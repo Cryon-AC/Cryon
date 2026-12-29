@@ -101,6 +101,7 @@ class ClientOracleTest {
     /** What one release's lines say, added up. */
     private static final class Played {
         final List<String> wrong = new ArrayList<>();
+        boolean compared;
         int scenes;
         int ticks;
         int uncertain;
@@ -149,6 +150,14 @@ class ClientOracleTest {
             }
         }
 
+        /** {@link ClientOracle#LOOKALIKE}: the plugin's totem that is none. */
+        void lookalike(String line) {
+            compared = true;
+            if (!line.equals(ClientOracle.LOOKALIKE + Lookalikes.SAME)) {
+                wrong.add(line);
+            }
+        }
+
         private void wrong(List<String> lines, int at) {
             wrong.add(lines.get(at));
             for (int k = at + 1; k < lines.size() && lines.get(k).startsWith(ClientOracle.EXAMPLE); k++) {
@@ -163,6 +172,8 @@ class ClientOracleTest {
             String line = lines.get(i);
             if (line.startsWith(ClientOracle.MISSED)) {
                 p.wrong.add("not caught: " + line);
+            } else if (line.startsWith(ClientOracle.LOOKALIKE)) {
+                p.lookalike(line);
             } else if (line.startsWith(ClientOracle.RESULT)) {
                 p.engine(lines, i);
             } else if (line.startsWith(ClientOracle.JUDGED)) {
@@ -177,7 +188,7 @@ class ClientOracleTest {
                 p.scenes, p.ticks, p.uncertain, p.sent == 0 ? 0.0D : 100.0D * p.judged / p.sent,
                 p.clicks == 0 ? 0.0D : 100.0D * p.clicksJudged / p.clicks, p.timed, p.broken,
                 p.wrong.isEmpty() ? "0" : "**see the log**"));
-        Assertions.assertTrue(p.scenes > 0, release.id() + " played no scene");
+        Assertions.assertTrue(p.scenes > 0 || p.compared, release.id() + " played no scene");
         Assertions.assertTrue(p.wrong.isEmpty(), () -> release.id() + ":\n" + String.join("\n", p.wrong));
     }
 

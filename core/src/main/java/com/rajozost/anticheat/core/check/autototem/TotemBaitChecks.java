@@ -13,8 +13,8 @@ import java.util.function.Supplier;
 
 /**
  * AutoTotemB: a module that keeps a totem of undying in the off hand, however long and however unevenly it waits, by keys or
- * by clicks. When a totem comes into the off hand, the client is given a look-alike instead half of the time: another item
- * with the totem's picture, name and size, which does nothing when used, as a totem does. The server holds the real one, so
+ * by clicks. When a totem comes into the off hand, the client is mostly given a look-alike instead: another item with
+ * the totem's picture, name and size, which does nothing when used, as a totem does. The server holds the real one, so
  * it still saves the player. A player sees a totem either way; a module that reads the item finds none and puts in another
  * ({@link ConnectionEvents#serverOffhandTotem}, {@link BlindTest}).
  *

@@ -316,7 +316,8 @@ final class ModernInboundBridge implements PacketListener {
         ConnectionEvents sink = session.sink();
         DiggingAction action = dig.getAction();
         if (action == DiggingAction.SWAP_ITEM_WITH_OFFHAND) {
-            sink.clientOffhand(now, ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
+            sink.clientOffhand(now, ConnectionEvents.OFFHAND_SWAP, session.engine().heldItemId(player, session.heldSlot()),
+                    ConnectionEvents.USE_NONE, 0, 0, 0, 0);
             return;
         }
         if (action == DiggingAction.CHANGE_DESTROY_DIRECTION) {

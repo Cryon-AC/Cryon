@@ -21,15 +21,19 @@ public final class ClientOracle {
     static final String JUDGED = "JUDGED ";
     /** A model made wrong on purpose, or a cheat, passed. */
     static final String MISSED = "MISSED ";
+    /** AutoTotemB's look-alike totem against a real one. */
+    static final String LOOKALIKE = "LOOKALIKE ";
 
     /** Only what has to be caught. */
     private static final String CHEATS = "cheats";
+    /** Only the look-alike totem. */
+    private static final String LOOKALIKES = "lookalikes";
 
     private ClientOracle() {
     }
 
     /**
-     * {@code <release> <directory of its files>}; {@code -Doracle.only} (a regex, or {@link #CHEATS}), {@code .seed},
+     * {@code <release> <directory of its files>}; {@code -Doracle.only} (a regex, {@link #CHEATS} or {@link #LOOKALIKES}), {@code .seed},
      * {@code .seeds}, {@code .ticks}.
      */
     public static void main(String[] args) throws Exception {
@@ -68,6 +72,11 @@ public final class ClientOracle {
                 if (cheat.shows(client)) {
                     out.println((cheat.caught(client, Scenes.all()) ? "caught " : MISSED) + cheat.text);
                 }
+            }
+        }
+        if (only.isEmpty() || only.equals(LOOKALIKES)) {
+            for (String line : Lookalikes.compare(client)) {
+                out.println(LOOKALIKE + line);
             }
         }
         out.println("unanswered " + client.unanswered);

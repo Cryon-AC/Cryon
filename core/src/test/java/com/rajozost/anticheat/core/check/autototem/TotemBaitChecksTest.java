@@ -1,95 +1,117 @@
 package com.rajozost.anticheat.core.check.autototem;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.sim.TotemBaitSimulation;
 import com.rajozost.anticheat.core.sim.TotemBaitSimulation.Who;
 import org.junit.jupiter.api.Test;
 
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-/** AutoTotemB on {@link TotemBaitSimulation}. */
+/** AutoTotemB on ten-minute fights of {@link TotemBaitSimulation}, on four lines with three amounts of jitter. */
 class TotemBaitChecksTest {
 
-    private String run(int runs, Consumer<TotemBaitSimulation.Config> tweak) {
-        int caught = 0;
-        long judged = 0;
-        long pops = 0;
-        long dips = 0;
-        double worst = 0D;
-        double[] popsTo = new double[runs];
-        double[] secs = new double[runs];
-        for (int seed = 0; seed < runs; seed++) {
-            TotemBaitSimulation.Config c = new TotemBaitSimulation.Config();
-            c.seed = seed;
-            c.oneWay = new double[]{5D, 25D, 75D, 150D}[seed % 4];
-            c.jitter = seed % 3 * 3D;
-            tweak.accept(c);
-            PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
-            TotemBaitSimulation[] sim = new TotemBaitSimulation[1];
-            double[] at = {-1D, -1D};
-            double[] most = new double[1];
-            TotemBaitChecks[] check = new TotemBaitChecks[1];
-            long[] last = new long[1];
-            check[0] = new TotemBaitChecks(CheckConfig::defaults, v -> {
-                if (v.confirmed && at[0] < 0) {
-                    at[0] = sim[0].pops;
-                    at[1] = last[0] / 1E9D;
-                }
-            });
-            ctx.addListeners(check[0]);
-            ctx.addTickListener((p, n) -> {
-                last[0] = n;
-                most[0] = Math.max(most[0], check[0].evidence());
-            });
-            sim[0] = new TotemBaitSimulation(c, ctx);
-            check[0].setTable(new TotemBaitChecks.Table() {
-                @Override
-                public boolean deal() {
-                    return sim[0].deal();
-                }
+    private static final double[] ONE_WAY = {5D, 25D, 75D, 150D};
+    private static final int FIGHTS = 40;
 
-                @Override
-                public void putBack() {
-                    sim[0].putBack();
-                }
-            });
-            sim[0].run();
-            judged += check[0].judged();
-            pops += sim[0].pops;
-            dips += sim[0].dips;
-            worst = Math.max(worst, most[0]);
-            popsTo[seed] = at[0] < 0 ? 1E9 : at[0];
-            secs[seed] = at[0] < 0 ? 1E9 : at[1];
-            caught += at[0] >= 0 ? 1 : 0;
+    /** One fight, and what the check said. */
+    private static final class Fight implements TotemBaitChecks.Table {
+        final List<Violation> flags = new ArrayList<>();
+        final TotemBaitChecks check = new TotemBaitChecks(CheckConfig::defaults, flags::add);
+        private final TotemBaitSimulation sim;
+
+        Fight(TotemBaitSimulation.Config config) {
+            PlayerContext player = new PlayerContext(UUID.randomUUID(), "t");
+            player.addListeners(check);
+            sim = new TotemBaitSimulation(config, player);
+            check.setTable(this);
+            sim.run();
         }
-        Arrays.sort(popsTo);
-        Arrays.sort(secs);
-        return caught + "/" + runs + " pops " + popsTo[runs / 2] + " s " + (long) secs[runs / 2] + " judged " + judged + " of " + pops
-                + " pops, dips " + dips + " max " + worst;
+
+        @Override
+        public boolean deal() {
+            return sim.deal();
+        }
+
+        @Override
+        public void putBack() {
+            sim.putBack();
+        }
+
+        boolean caught() {
+            return flags.stream().anyMatch(v -> v.confirmed);
+        }
+    }
+
+    /** The fights with a confirmed report. */
+    private static int caught(Consumer<TotemBaitSimulation.Config> tweak) {
+        int caught = 0;
+        long judged = 0L;
+        for (int seed = 0; seed < FIGHTS; seed++) {
+            TotemBaitSimulation.Config config = new TotemBaitSimulation.Config();
+            config.seed = seed;
+            config.oneWay = ONE_WAY[seed % ONE_WAY.length];
+            config.jitter = seed % 3 * 3D;
+            tweak.accept(config);
+            Fight fight = new Fight(config);
+            caught += fight.caught() ? 1 : 0;
+            judged += fight.check.judged();
+        }
+        assertTrue(judged > FIGHTS, "judged " + judged);
+        return caught;
     }
 
     @Test
-    void probe() {
-        for (Who who : new Who[]{Who.HAND, Who.TWICE, Who.MASH}) {
-            System.out.println("PROBE " + who + " " + run(400, c -> c.who = who));
-        }
-        System.out.println("PROBE twice always " + run(400, c -> { c.who = Who.TWICE; c.twice = 1D; c.totems = 4; }));
-        for (double heeds : new double[]{.5, .7, .8, .9, 1}) for (double reaction : new double[]{250, 400, 500}) {
-            System.out.println("PROBE warned heeds " + heeds + " " + reaction + " " + run(400, c -> { c.who = Who.WARNED; c.heeds = heeds; c.reaction = reaction; c.totems = 3; }));
-        }
-        for (int[] d : new int[][]{{0, 0}, {1, 3}, {3, 6}, {2, 8}, {4, 12}, {6, 20}}) {
-            for (int totems = 1; totems <= 3; totems++) {
-                int t = totems;
-                System.out.println("PROBE module " + d[0] + "-" + d[1] + " totems " + t + " " + run(200, c -> {
-                    c.who = Who.MODULE; c.delayMin = d[0]; c.delayMax = d[1]; c.totems = t; }));
+    void handsPass() {
+        assertEquals(0, caught(c -> c.who = Who.HAND));
+        assertEquals(0, caught(c -> c.who = Who.TWICE));
+        assertEquals(0, caught(c -> c.who = Who.MASH));
+        assertEquals(0, caught(c -> {
+            c.who = Who.TWICE;
+            c.twice = 1D;
+            c.totems = 4;
+        }));
+    }
+
+    /** A mod that warns sees the look-alike too; its player still misses some of the warnings. */
+    @Test
+    void handsThatAModWarnsPass() {
+        for (double heeds : new double[] {0.5D, 0.7D}) {
+            for (double reaction : new double[] {250D, 400D}) {
+                assertEquals(0, caught(c -> {
+                    c.who = Who.WARNED;
+                    c.heeds = heeds;
+                    c.reaction = reaction;
+                    c.totems = 3;
+                }), heeds + " " + reaction);
             }
         }
-        System.out.println("PROBE module misses .2 " + run(200, c -> { c.who = Who.MODULE; c.misses = .2; }));
-        System.out.println("PROBE module low .2 " + run(200, c -> { c.who = Who.MODULE; c.low = .2; }));
-        System.out.println("PROBE module clicks " + run(200, c -> { c.who = Who.MODULE; c.clicks = true; }));
-        System.out.println("PROBE module empty " + run(200, c -> { c.who = Who.MODULE_EMPTY; }));
+    }
+
+    @Test
+    void modulesFailHoweverTheyWait() {
+        for (int[] delay : new int[][] {{0, 0, 2}, {1, 3, 3}, {2, 8, 3}, {4, 12, 2}}) {
+            assertEquals(FIGHTS, caught(c -> {
+                c.who = Who.MODULE;
+                c.delayMin = delay[0];
+                c.delayMax = delay[1];
+                c.totems = delay[2];
+            }), delay[0] + "-" + delay[1] + " " + delay[2]);
+        }
+        assertEquals(FIGHTS, caught(c -> {
+            c.who = Who.MODULE;
+            c.clicks = true;
+        }), "by clicks");
+        assertTrue(caught(c -> {
+            c.who = Who.MODULE;
+            c.misses = 0.1D;
+        }) > FIGHTS * 9 / 10, "leaves out a tenth");
     }
 }

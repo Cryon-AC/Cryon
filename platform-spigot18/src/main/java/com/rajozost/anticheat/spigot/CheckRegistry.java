@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
+import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
@@ -93,7 +94,7 @@ final class CheckRegistry {
             }
         });
         if (!session.engine().fullPlatform()) {
-            attachModern(session, cfg, sink);
+            attachModern(session, cfg, sink, service.watch());
             return;
         }
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
@@ -178,7 +179,7 @@ final class CheckRegistry {
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D,"
             + " KillAuraA, E, F, G, I, J and M, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
-            + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolA and C, FastPlaceA-C,"
+            + " CrystalAuraA, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA/B and InventoryWalkC, and on 1.21+"
             + " servers PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
@@ -186,7 +187,7 @@ final class CheckRegistry {
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
      * far. They only flag ({@link Punisher#stops}).
      */
-    static void attachModern(Session session, Supplier<CheckConfig> cfg, ViolationSink sink) {
+    static void attachModern(Session session, Supplier<CheckConfig> cfg, ViolationSink sink, WatchOnly watch) {
         // Every tick of a 1.21.2+ client is seen (CLIENT_TICK_END), and as long as the server's /tick makes it.
         session.register(new TimerChecks(cfg, sink));
         // A, B and M: pings and teleports answered as every vanilla client answers them.
@@ -244,11 +245,12 @@ final class CheckRegistry {
         session.register(new AutoClickerChecks(cfg, sink));
         // One crosshair pick per tick, the swing of every dig, the slot changes of a tick (D and E are 1.8's).
         session.register(new PacketOrderChecks(cfg, sink));
-        attachModernItems(session, cfg, sink);
+        attachModernItems(session, cfg, sink, watch);
     }
 
     /** On a modern server: the player's items, its clicks on blocks and its own inventory. */
-    private static void attachModernItems(Session session, Supplier<CheckConfig> cfg, ViolationSink sink) {
+    private static void attachModernItems(Session session, Supplier<CheckConfig> cfg, ViolationSink sink,
+                                          WatchOnly watch) {
         // End crystals, respawn anchors and totems by timing, aim and slots: never on 1.8.8, which has none of them.
         if (Protocols.newerThan18(session.protocol())) {
             session.register(new CrystalAuraChecks(cfg, sink));
@@ -257,6 +259,10 @@ final class CheckRegistry {
         }
         if (Math.min(session.engine().protocol(), session.protocol()) >= Protocols.V1_11) {
             session.register(new AutoTotemChecks(cfg, sink));
+        }
+        if (TotemBait.fits(session.protocol(), session.engine().protocol())) {
+            TotemBaitChecks totems = session.register(new TotemBaitChecks(cfg, sink));
+            totems.setTable(session.register(new TotemBait(session, cfg, watch)));
         }
         if (Math.min(session.engine().protocol(), session.protocol()) >= Protocols.V1_16) {
             session.register(new AnchorAuraChecks(cfg, sink));

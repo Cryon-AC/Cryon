@@ -94,6 +94,18 @@ final class ModernItems {
         }
     }
 
+    static boolean plainTotem(Object bukkitPlayer, int slot) {
+        if (!(bukkitPlayer instanceof Player)) {
+            return false;
+        }
+        try {
+            ItemStack item = stack(((Player) bukkitPlayer).getInventory(), slot);
+            return item != null && item.getType() == Material.TOTEM_OF_UNDYING && item.getAmount() == 1 && !item.hasItemMeta();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /** The item's type, null for none or if it is not known. */
     static Material type(Object bukkitPlayer, int slot) {
         if (!(bukkitPlayer instanceof Player)) {

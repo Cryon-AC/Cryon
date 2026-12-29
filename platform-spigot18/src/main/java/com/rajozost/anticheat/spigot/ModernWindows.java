@@ -27,7 +27,8 @@ final class ModernWindows {
         this.varIntIds = serverProtocol >= Protocols.V1_21_2;
     }
 
-    void setSlot(Object buf, ConnectionEvents sink, long now) {
+    /** The slot of the own window that is set, -1 for another window's. */
+    int setSlot(Object buf, ConnectionEvents sink, long now) {
         int start = ByteBufHelper.readerIndex(buf);
         try {
             int window = varIntIds ? ByteBufHelper.readVarInt(buf) : ByteBufHelper.readByte(buf);
@@ -38,26 +39,47 @@ final class ModernWindows {
                 slot = windowSlot(slot);
             }
             replaced(buf, sink, now, window, slot);
+            return window == 0 ? slot : -1;
         } finally {
             ByteBufHelper.readerIndex(buf, start);
         }
     }
 
     /** {@code ClientboundSetPlayerInventoryPacket}, 1.21.2+. */
-    void setPlayerInventory(Object buf, ConnectionEvents sink, long now) {
+    int setPlayerInventory(Object buf, ConnectionEvents sink, long now) {
         int start = ByteBufHelper.readerIndex(buf);
         try {
-            replaced(buf, sink, now, 0, windowSlot(ByteBufHelper.readVarInt(buf)));
+            int slot = windowSlot(ByteBufHelper.readVarInt(buf));
+            replaced(buf, sink, now, 0, slot);
+            return slot;
+        } finally {
+            ByteBufHelper.readerIndex(buf, start);
+        }
+    }
+
+    /** 1.21.2+: whether a slot packet's stack is one item of that id (the server's registry) with nothing of its own. */
+    static boolean plain(Object buf, boolean playerInventory, int item) {
+        int start = ByteBufHelper.readerIndex(buf);
+        try {
+            ByteBufHelper.readVarInt(buf); // the inventory's slot, or the window
+            if (!playerInventory) {
+                ByteBufHelper.readVarInt(buf); // state id
+                ByteBufHelper.readShort(buf);
+            }
+            return ByteBufHelper.readVarInt(buf) == 1 && ByteBufHelper.readVarInt(buf) == item
+                    && ByteBufHelper.readVarInt(buf) == 0 && ByteBufHelper.readVarInt(buf) == 0;
         } finally {
             ByteBufHelper.readerIndex(buf, start);
         }
     }
 
     /** Without the stacks: the hotbar's items count as unknown until the server sets a slot. */
-    void windowItems(Object buf, ConnectionEvents sink, long now) {
+    int windowItems(Object buf, ConnectionEvents sink, long now) {
         int start = ByteBufHelper.readerIndex(buf);
         try {
-            sink.serverWindowItems(now, windowId(buf));
+            int window = windowId(buf);
+            sink.serverWindowItems(now, window);
+            return window;
         } finally {
             ByteBufHelper.readerIndex(buf, start);
         }

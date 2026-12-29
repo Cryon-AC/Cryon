@@ -92,6 +92,7 @@ val modernEngine = project(":platform-spigot18").extensions.getByType<SourceSetC
 
 dependencies {
     "clientImplementation"(project(":core"))
+    "clientImplementation"(testFixtures(project(":core"))) // the packets of AutoTotemB's look-alike totem
     "clientImplementation"(sourceSets["main"].output)
     "clientImplementation"("org.ow2.asm:asm-commons:9.8")
     "clientImplementation"(platform("org.junit:junit-bom:5.10.3"))
