@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.live.client;
 
 import com.rajozost.anticheat.core.movement.BlockTable;
+import com.rajozost.anticheat.core.version.ToolBlocks;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -14,6 +15,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * What every block is to one release's client, in a file, so that two releases can be compared: ViaVersion shows a
@@ -25,13 +28,29 @@ final class ReleaseBlocks {
     static final String FILE = "blocks.tsv";
     /** Which blocks are fences and walls is a tag: a client has the server's. */
     private static final int TAGGED = BlockTable.TALL;
-    /** States that no world has: an upper half before the plant has one, a wall without a post or a side. */
-    private static final List<String> NOWHERE = List.of("{minecraft:pitcher_crop}", "{minecraft:resin_brick_wall}");
+    /**
+     * States that no world has: an upper half before the plant has one, a wall without a post or a side, what 1.21.3
+     * had in an experiment alone.
+     */
+    private static final List<String> NOWHERE = List.of("{minecraft:pitcher_crop}", "{minecraft:resin_brick_wall}",
+            "{minecraft:pale_hanging_moss}");
+
+    /** The tag or the blocks of a tool's rule. */
+    private static final Pattern NAME = Pattern.compile("(?:block / |Block\\{)minecraft:([a-z_/]+)");
+    private static final String TOOL = "Tool ";
+    private static final String NEEDS_TOOL = " with its tool";
+    /** Up to 1.21.4 bamboo itself broke at once for a sword; up to 26.1 the shears named what they cut. */
+    private static final String[][] SAME = {{", Optional[3.4028235E38] Optional.empty sword_instantly_mines", ""},
+            {"shears_extreme_breaking_speed", "leaves"}, {"shears_major_breaking_speed", "wool"},
+            {"shears_minor_breaking_speed", "vine vine glow_lichen glow_lichen"}};
 
     private ReleaseBlocks() {
     }
 
-    /** A line each: the state's name, what it is, and where a release changed that, its protocol and what it is without. */
+    /**
+     * A line each: the state's name, what it is, how it breaks, and where a release changed what it is, its protocol
+     * and what it is without. Then the tools.
+     */
     static void write(RealClient client, Path file) throws ReflectiveOperationException, IOException {
         SharedBlocks blocks = client.blocks;
         String[] otherwise = new String[blocks.states.length];
@@ -44,10 +63,53 @@ final class ReleaseBlocks {
         List<String> lines = new ArrayList<>();
         lines.add(String.valueOf(blocks.protocol()));
         for (int id = 0; id < blocks.states.length; id++) {
-            lines.add(byId.invoke(registry, id) + "\t" + physics(blocks.table(), blocks.states[id])
+            Object state = byId.invoke(registry, id);
+            lines.add(state + "\t" + physics(blocks.table(), blocks.states[id]) + "\t" + digs(client.reach, state)
                     + (otherwise[id] == null ? "" : otherwise[id]));
         }
+        tools(client.reach, lines);
         Files.write(file, lines, StandardCharsets.UTF_8);
+    }
+
+    /** How long it takes to break: {@code ServerDigs} tells the server's. */
+    private static String digs(Reach reach, Object state) throws ReflectiveOperationException {
+        return "hardness " + reach.call(state, "getDestroySpeed", null, null)
+                + ((Boolean) reach.call(state, "requiresCorrectToolForDrops") ? NEEDS_TOOL : "");
+    }
+
+    /** The items that dig faster than a hand, and what: the server tells a client only what a plugin changed of it. */
+    private static void tools(Reach reach, List<String> lines) throws ReflectiveOperationException {
+        Object tool = reach.constant("core.component.DataComponents", "TOOL");
+        if (reach.has("core.component.DataComponentInitializers")) { // 26.1+: made once the data packs are read
+            Class<?> vanilla = reach.type("data.registries.VanillaRegistries");
+            Object packs = reach.callStatic(vanilla, reach.method(vanilla, "createLookup", 0) != null ? "createLookup"
+                    : "createWorldLookup"); // 26.3+
+            Object made = reach.call(reach.constant("core.registries.BuiltInRegistries", "DATA_COMPONENT_INITIALIZERS"),
+                    "build", packs);
+            for (Object of : (Iterable<?>) made) {
+                reach.call(of, "apply");
+            }
+        }
+        for (Object item : (Iterable<?>) reach.constant("core.registries.BuiltInRegistries", "ITEM")) {
+            Object has = reach.call(reach.call(item, "components"), "get", tool);
+            if (has == null) {
+                continue;
+            }
+            StringBuilder rules = new StringBuilder().append(reach.call(has, "defaultMiningSpeed"));
+            for (Object rule : (Iterable<?>) reach.call(has, "rules")) {
+                rules.append(", ").append(reach.call(rule, "speed")).append(' ')
+                        .append(reach.call(rule, "correctForDrops"));
+                Matcher blocks = NAME.matcher(String.valueOf(reach.call(rule, "blocks")));
+                while (blocks.find()) {
+                    rules.append(' ').append(blocks.group(1));
+                }
+            }
+            String said = rules.toString();
+            for (String[] same : SAME) {
+                said = said.replace(same[0], same[1]);
+            }
+            lines.add(TOOL + item + "\t" + said);
+        }
     }
 
     private static Object field(Object of, String name) throws ReflectiveOperationException {
@@ -86,16 +148,24 @@ final class ReleaseBlocks {
         for (String line : client.subList(1, client.size())) {
             String[] own = line.split("\t");
             String[] served = there.get(own[0]);
-            String block = own[0].substring(5, own[0].indexOf('}') + 1);
+            String block = own[0].startsWith(TOOL) ? own[0] : own[0].substring(5, own[0].indexOf('}') + 1);
             if (served == null || NOWHERE.contains(block)) {
                 continue;
             }
-            // As ClientView has it.
-            boolean across = served.length > 2 && clients >= Integer.parseInt(served[2]) != servers >= Integer.parseInt(served[2]);
-            if (!own[1].equals(served[across ? 3 : 1])) {
-                wrong.putIfAbsent(block, "to protocol " + clients + " " + own[0] + " is " + own[1] + ", on a server of "
-                        + servers + " Cryon says " + served[across ? 3 : 1]);
+            // As ClientView has it, and ServerDigs.
+            boolean across = served.length > 3
+                    && clients >= Integer.parseInt(served[3]) != servers >= Integer.parseInt(served[3]);
+            String is = served[across ? 4 : 1] + (own.length < 3 ? "" : " " + digs(served[2], block, clients));
+            String has = own[1] + (own.length < 3 ? "" : " " + own[2]);
+            if (!has.equals(is)) {
+                wrong.putIfAbsent(block, "to protocol " + clients + " " + own[0] + " is " + has + ", on a server of "
+                        + servers + " Cryon says " + is);
             }
         }
+    }
+
+    private static String digs(String served, String block, int client) {
+        int since = ToolBlocks.freeSince(block.substring(block.indexOf(':') + 1, block.length() - 1));
+        return since == 0 ? served : served.replace(NEEDS_TOOL, "") + (client < since ? NEEDS_TOOL : "");
     }
 }

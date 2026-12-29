@@ -57,6 +57,20 @@ public enum ModernServer {
         return this == bots();
     }
 
+    /** What the bots dig with: ViaBackwards shows a client before 1.21.9 an iron pickaxe for a copper one. */
+    public String pickaxe() {
+        return hasCopperTools() ? "copper_pickaxe" : "diamond_pickaxe";
+    }
+
+    /** How fast that is on stone, to the bots. */
+    public float pickaxeSpeed() {
+        return !hasCopperTools() ? 8.0F : bots().hasCopperTools() ? 5.0F : 6.0F;
+    }
+
+    private boolean hasCopperTools() {
+        return compareTo(V1_21_11) >= 0;
+    }
+
     @Override
     public String toString() {
         return "Paper " + release + (ofTheBots() ? "" : " med " + bots().release + "-klienter gennem ViaVersion");

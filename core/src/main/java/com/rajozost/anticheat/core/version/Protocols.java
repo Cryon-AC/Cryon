@@ -195,10 +195,14 @@ public final class Protocols {
     }
 
     /**
-     * Whether the client has the {@code ConnectionEvents.ATTRIBUTE_*}: 26.2 brought those of the air, the ground and
-     * slime. One it does not have is not sent to it.
+     * Whether the client has the {@code ConnectionEvents.ATTRIBUTE_*}: 1.21 brought that of Efficiency, which a client
+     * before reads off its item, and 26.2 those of the air, the ground and slime. One it does not have is not sent to
+     * it.
      */
     public static boolean hasAttribute(int protocol, int attribute) {
+        if (attribute == ConnectionEvents.ATTRIBUTE_MINING_EFFICIENCY) {
+            return protocol >= V1_21;
+        }
         return protocol >= V26_2 || attribute != ConnectionEvents.ATTRIBUTE_AIR_DRAG
                 && attribute != ConnectionEvents.ATTRIBUTE_FRICTION
                 && attribute != ConnectionEvents.ATTRIBUTE_BOUNCINESS;

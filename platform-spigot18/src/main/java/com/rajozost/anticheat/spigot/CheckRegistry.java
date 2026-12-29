@@ -179,9 +179,8 @@ final class CheckRegistry {
             + " KillAuraA, E, F, G, I, J and M, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
             + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolA and C, FastPlaceA-C,"
-            + " InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC, on 1.21+ servers"
-            + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md), and for"
-            + " clients of the server's own version InteractA, D and E, ScaffoldF and H, NukerB and FastBreakA";
+            + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA/B and InventoryWalkC, and on 1.21+"
+            + " servers PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -223,9 +222,7 @@ final class CheckRegistry {
         if (blocks) {
             PhaseChecks phase = new PhaseChecks(cfg, sink);
             session.register(phase);
-            // What ViaVersion makes of clicks and digs for a client of another release is not followed yet.
-            boolean same = session.protocol() == session.engine().protocol();
-            if (same && session.protocol() >= Protocols.V1_20_5) {
+            if (session.protocol() >= Protocols.V1_20_5) {
                 // Every click and dig picked again among the blocks the client had, with the release's own pick.
                 session.register(new BlockClickChecks(cfg, sink));
             }
@@ -236,8 +233,10 @@ final class CheckRegistry {
                 prediction.setMoveOwner(phase); // which judges first, as on 1.8.8
                 session.register(prediction);
             }
-            if (same && entities) {
-                // Every dig timed by the server's own items and blocks, and the attributes and effects the client had.
+            if (entities && (session.engine().protocol() >= Protocols.V1_21
+                    || session.protocol() == session.engine().protocol())) {
+                // Every dig timed by the server's own items and blocks, and the attributes and effects the client had. A
+                // server before 1.21 does not tell a client that has the attribute of Efficiency: ViaVersion does.
                 session.register(new FastBreakChecks(cfg, sink));
             }
         }

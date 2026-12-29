@@ -193,7 +193,11 @@ class LiveModernPhaseTest {
     }
 
     static void items(TestServer server, ModernClient c) throws Exception {
-        server.command("item replace entity " + c.name + " hotbar.0 with diamond_pickaxe");
+        items(server, c, "diamond_pickaxe");
+    }
+
+    static void items(TestServer server, ModernClient c, String pickaxe) throws Exception {
+        server.command("item replace entity " + c.name + " hotbar.0 with " + pickaxe);
         for (int i = 0; i < ModernBuilder.ITEMS.length; i++) {
             server.command("item replace entity " + c.name + " hotbar." + (i + 1) + " with " + ModernBuilder.ITEMS[i]
                     + " 64");

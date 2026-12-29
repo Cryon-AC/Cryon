@@ -123,9 +123,10 @@ public final class ModernEngine implements ServerEngine {
     }
 
     @Override
-    public int digTarget(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
-        if (digs) {
-            ServerDigs.tell(sink, now, player, wireSlot, p.getX(), p.getY(), p.getZ(), protocol);
+    public int digTarget(ConnectionEvents sink, long now, Player player, int client, int wireSlot, Vector3i p) {
+        ServerPacketBlocks seen = digs && blocks != null ? (ServerPacketBlocks) blocks.seenBy(client) : null;
+        if (seen != null) {
+            ServerDigs.tell(sink, now, player, wireSlot, p, seen.view, client, Math.min(client, protocol));
         }
         // The block has no 1.8 id: what reads those judges nothing here.
         sink.digTarget(now, p.getX(), p.getY(), p.getZ(), -1, Math.max(0, ModernItems.id(player, wireSlot)), 0);

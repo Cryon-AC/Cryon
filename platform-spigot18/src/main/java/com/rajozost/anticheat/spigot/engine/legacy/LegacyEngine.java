@@ -67,7 +67,7 @@ public final class LegacyEngine implements ServerEngine {
     }
 
     @Override
-    public int digTarget(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
+    public int digTarget(ConnectionEvents sink, long now, Player player, int client, int wireSlot, Vector3i p) {
         return DigTargets.write(sink, now, player, wireSlot, p);
     }
 

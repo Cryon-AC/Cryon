@@ -183,7 +183,7 @@ behind the eye fails on every axis, slabs and unloaded blocks are not judged, ey
 
 ## Modern servers: every click and dig picked again (2026-12-28, #307)
 
-Experimental, 1.20.5+ clients of the server's own version. `BlockClickChecks` casts the ray that the client says it
+Experimental, 1.20.5+ clients. `BlockClickChecks` casts the ray that the client says it
 clicked along through the blocks this client had (`ClientBlocks`, two states where a change is on its way) and compares
 what it stops at with the packet. InteractF asks whether a click lies on that ray at all; here the ray has to end there.
 
@@ -198,6 +198,8 @@ what it stops at with the packet. InteractF asks whether a click lies on that ra
 - **The outline** is the server's own (`getShape`), read once at startup per block state, so every block of the release is
   judged, not only cubes. The side comes from the part inside where a block has one (`getInteractionShape`: hopper,
   cauldron, composter). Scaffolding and light blocks are there only for a player who holds one: both ways count.
+- **A client of another release** picks among the blocks it is shown (`ClientView`), with the same pick: no translator
+  changes a click or a dig on its way.
 - **A click** names its point to a float: that is the ray's end, whatever the eye did. **A dig** names only the block:
   any of the tick's rotations, eye heights and sines may be it.
 - **The pick** is of the start of the tick, before the tick's own digs and clicks. A client before 1.21.2 may have ticked
@@ -211,7 +213,7 @@ what it stops at with the packet. InteractF asks whether a click lies on that ra
 | Mojang's own clients, 1.20.6 to 26.4.1 (`clientOracleTest`): their `Entity.pick` in every scene | 58,000, 85 % judged | 0 |
 | 300 simulated players building and digging among each other over a delayed line (`ModernClickTest`) | 130,000 | 0 |
 | The same, through a block, into the air, on a wrong point or side | | 80-95 % fail |
-| Paper 1.21.11 (`LiveModernMoveTest`), runners that click what they look at | | 0; both cheats confirmed |
+| Paper 1.21.1, 1.21.11 and 26.3 (`LiveModernMoveTest`), 1.21.1 and 1.21.11 runners that click what they look at | | 0; both cheats confirmed |
 
 Clicks wait in a ring of 32 per player for the main thread's drain. Nothing is allocated but the text of a failure.
 
