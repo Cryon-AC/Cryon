@@ -1,11 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.event.PacketSendEvent;
-import com.github.retrooper.packetevents.protocol.component.ComponentTypes;
-import com.github.retrooper.packetevents.protocol.component.builtin.item.ItemModel;
-import com.github.retrooper.packetevents.protocol.component.builtin.item.ItemRarity;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
-import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPlayerInventory;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot;
@@ -16,9 +12,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
-import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
-import net.kyori.adventure.text.Component;
 
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
@@ -63,11 +57,6 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
         this.clicks = new WindowClicks(session);
     }
 
-    /** Items carry their picture's name from 1.21.2 on; the newest server whose clients were asked what they see is 26.3. */
-    static boolean fits(int client, int server) {
-        return Math.min(client, server) >= Protocols.V1_21_2 && server <= Protocols.V26_3;
-    }
-
     // ---- the server's packets --------------------------------------------------------------------------------------
 
     /** The server writes the off hand's item; {@code totem}: one with nothing of its own. */
@@ -98,7 +87,7 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
     }
 
     private void rewrite(PacketSendEvent event) {
-        ItemStack item = items(true)[look];
+        ItemStack item = Lookalikes.totem(true, look);
         if (event.getPacketType() == PacketType.Play.Server.SET_SLOT) {
             new WrapperPlayServerSetSlot(event).setItem(item);
         } else {
@@ -151,7 +140,7 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
         }
         boolean lookalike = ThreadLocalRandom.current().nextDouble() < BlindTest.FAKES;
         look ^= 1;
-        write(items(lookalike)[look]);
+        write(Lookalikes.totem(lookalike, look));
         shows(lookalike, ConnectionEvents.TOTEM_SHOWN | ConnectionEvents.TOTEM_ASKED, System.nanoTime());
         session.packets.sendTransaction();
         return true;
@@ -162,7 +151,7 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
         owed = !clicks.done();
         if (!owed && fake && covered()) {
             look = 0;
-            write(items(false)[0]);
+            write(Lookalikes.totem(false, 0));
             over(System.nanoTime());
             session.packets.sendTransaction();
         }
@@ -187,7 +176,7 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
 
     /** The server has a plain totem in the off hand. */
     private boolean covered() {
-        return session.engine().plainTotem(player, ServerEngine.SLOT_OFFHAND);
+        return session.engine().plain(player, ServerEngine.SLOT_OFFHAND, ConnectionEvents.ITEM_TOTEM) == 1;
     }
 
     private boolean more() {
@@ -197,33 +186,5 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
             }
         }
         return false;
-    }
-
-    // ---- the items -------------------------------------------------------------------------------------------------
-
-    /** Real totems or look-alikes: a plain one, and one that has been on an anvil, which nothing shows. */
-    static ItemStack[] items(boolean lookalike) {
-        return lookalike ? Items.LOOKALIKES : Items.TOTEMS;
-    }
-
-    /** Made at the first use, when the server's version is known. */
-    private static final class Items {
-        static final ItemStack[] TOTEMS = {totem(0), totem(1)};
-        static final ItemStack[] LOOKALIKES = {lookalike(0), lookalike(1)};
-    }
-
-    private static ItemStack totem(int repairs) {
-        ItemStack.Builder item = ItemStack.builder().type(ItemTypes.TOTEM_OF_UNDYING).amount(1);
-        return (repairs == 0 ? item : item.component(ComponentTypes.REPAIR_COST, repairs)).build();
-    }
-
-    /** What a totem has of its own, but for what saves its holder: the server does that. */
-    private static ItemStack lookalike(int repairs) {
-        ItemStack.Builder item = ItemStack.builder().type(ItemTypes.RECOVERY_COMPASS).amount(1)
-                .component(ComponentTypes.ITEM_MODEL, new ItemModel(ItemTypes.TOTEM_OF_UNDYING.getName()))
-                .component(ComponentTypes.ITEM_NAME, Component.translatable("item.minecraft.totem_of_undying"))
-                .component(ComponentTypes.RARITY, ItemRarity.UNCOMMON)
-                .component(ComponentTypes.MAX_STACK_SIZE, 1);
-        return (repairs == 0 ? item : item.component(ComponentTypes.REPAIR_COST, repairs)).build();
     }
 }

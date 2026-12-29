@@ -187,6 +187,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverHotbarCrystals(long nanos, int flags) {
+        listeners.onHotbarCrystals(flags, nanos);
+    }
+
+    @Override
     public void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
         listeners.onRawFields(kind, a, b, c, d, e, nanos);
     }

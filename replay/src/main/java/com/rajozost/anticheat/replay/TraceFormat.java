@@ -364,6 +364,8 @@ public final class TraceFormat {
     public static final byte SERVER_TRANSACTION_WAITS = 118;
     /** {@code byte flags} (from 2026-12-29). See {@code ConnectionEvents.serverOffhandTotem}. */
     public static final byte SERVER_OFFHAND_TOTEM = 119;
+    /** {@code byte flags} (from 2026-12-29). See {@code ConnectionEvents.serverHotbarCrystals}. */
+    public static final byte SERVER_HOTBAR_CRYSTALS = 120;
 
     private TraceFormat() {
     }

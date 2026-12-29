@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
+import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
@@ -179,7 +180,7 @@ final class CheckRegistry {
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D,"
             + " KillAuraA, E, F, G, I, J, M and O, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
-            + " CrystalAuraA, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
+            + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA/B and InventoryWalkC,"
             + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
@@ -258,9 +259,11 @@ final class CheckRegistry {
         if (Math.min(session.engine().protocol(), session.protocol()) >= Protocols.V1_11) {
             session.register(new AutoTotemChecks(cfg, sink));
         }
-        if (TotemBait.fits(session.protocol(), session.engine().protocol())) {
+        if (Lookalikes.fit(session.protocol(), session.engine().protocol())) {
             TotemBaitChecks totems = session.register(new TotemBaitChecks(cfg, sink));
             totems.setTable(session.register(new TotemBait(session, cfg, watch)));
+            CrystalBaitChecks crystals = session.register(new CrystalBaitChecks(cfg, sink));
+            crystals.setTable(session.register(new CrystalBait(session, cfg, watch)));
         }
         if (Math.min(session.engine().protocol(), session.protocol()) >= Protocols.V1_16) {
             session.register(new AnchorAuraChecks(cfg, sink));

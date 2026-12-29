@@ -12,6 +12,7 @@ import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.netty.NettyManager;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.protocol.ConnectionState;
+import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
@@ -19,6 +20,8 @@ import com.github.retrooper.packetevents.protocol.player.UserProfile;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPlayerInventory;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -156,6 +159,21 @@ final class ModernWire {
         }
     }
 
+    /** The item the client gets instead of the one in the server's packet about a slot; null: the packet is left as it is. */
+    ItemStack rewritten(PacketWrapper<?> set, long nanos) {
+        PacketSendEvent[] event = new PacketSendEvent[1];
+        send(set.getPacketTypeData().getPacketType(), nanos, buf -> {
+            set.buffer = buf;
+            set.write();
+        }, e -> event[0] = e);
+        PacketWrapper<?> written = event[0].getLastUsedWrapper();
+        if (written != null && !event[0].needsReEncode()) {
+            throw new IllegalStateException("changed, and sent as it was");
+        }
+        return written instanceof WrapperPlayServerSetSlot ? ((WrapperPlayServerSetSlot) written).getItem()
+                : written != null ? ((WrapperPlayServerSetPlayerInventory) written).getStack() : null;
+    }
+
     /** As PacketEvents calls the listener: what the bridge throws is the listener's to handle. */
     void receiveListed(PacketTypeCommon type, Body body) {
         ByteBuf buf = Unpooled.buffer();
@@ -210,7 +228,8 @@ final class ModernWire {
         int mainHand;
         int offHand;
         int use;
-        boolean plainTotems;
+        /** A stack of one item with nothing of its own, by slot; null: nothing is plain. */
+        int[] plain;
         int resent;
 
         Engine(int protocol) {
@@ -262,8 +281,8 @@ final class ModernWire {
         }
 
         @Override
-        public boolean plainTotem(Object bukkitPlayer, int slot) {
-            return plainTotems && heldItemId(bukkitPlayer, slot) == ConnectionEvents.ITEM_TOTEM;
+        public int plain(Object bukkitPlayer, int slot, int itemId) {
+            return plain != null && heldItemId(bukkitPlayer, slot) == itemId ? plain[slot] : 0;
         }
 
         @Override

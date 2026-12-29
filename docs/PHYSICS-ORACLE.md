@@ -369,9 +369,10 @@ a model without the wall and one with the wall's stone to every query are caught
 - `ReleaseBlocks`: every block state of each release as the plugin's table has it and how it breaks, and what every tool
   digs, against the same of the next release, both ways round. They may differ only where `ServerBlockReader.release` and
   `ToolBlocks` say so: the plugin judges a player of another release on the server's blocks and tools (`docs/design/multi-server-version.md`, 3.5).
-- `Lookalikes` (`-Doracle.only=lookalikes`, two minutes for all releases): the client reads AutoTotemB's look-alike totem out
-  of the plugin's packets (`lookalike-totems.txt`, which `TotemBaitTest` holds the plugin to) and has to find nothing a
-  player could tell it from a totem by.
+- `Lookalikes` (`-Doracle.only=lookalikes`, two minutes for all releases): the client reads AutoTotemB's look-alike totem and
+  CrystalAuraB's look-alike crystals out of the plugin's packets (`lookalike-items.txt`, which `LookalikesTest` holds the
+  plugin to) and has to find nothing a player could tell them from the real ones by. `CrystalClicks` uses both kinds of
+  crystals on obsidian and bedrock: the same result and the same count.
 
 It runs once a day (`daily.yml`), every night on four seeds it has not played before; the report is `live-test/build/oracle/client-oracle-report.md`. A tick the engine does not
 vouch for (inside a block made of parts, a motion of 1E-7 in a liquid) counts as not judged, at most 5 % of a scene.

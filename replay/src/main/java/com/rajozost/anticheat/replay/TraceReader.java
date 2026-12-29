@@ -262,6 +262,9 @@ public final class TraceReader {
             case TraceFormat.SERVER_OFFHAND_TOTEM:
                 sink.serverOffhandTotem(nanos, in.readUnsignedByte());
                 break;
+            case TraceFormat.SERVER_HOTBAR_CRYSTALS:
+                sink.serverHotbarCrystals(nanos, in.readUnsignedByte());
+                break;
             case TraceFormat.CLIENT_OFFHAND:
                 sink.clientOffhand(nanos, in.readByte(), in.readShort(), in.readByte(), in.readInt(), in.readInt(),
                         in.readInt(), in.readUnsignedByte());
