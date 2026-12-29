@@ -140,40 +140,15 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java
-      # Their servers are not cached either: 26.3 needs Java 25.
-      - name: 1.20.4-, 1.20.6-, 1.21.1- og 1.21.11-spillere på moderne servere af en anden version, gennem ViaVersion (Paper 1.20.6-26.3)
-        if: ${{ !cancelled() }}
-        env:
-          LIVE_TEST: '1'
-        run: |
-          failed=0
-          for server in "1.21.1 $JAVA_HOME_21_X64" "26.3 $JAVA_HOME_25_X64"; do
-            set -- $server
-            ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.server=$1 -Dlive.modernJava=$2/bin/java -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.blocks.seconds=30 -Dlive.phase.seconds=40 -Dlive.wall.seconds=40 --tests '*LiveModernBlocksTest' --tests '*LiveModernPhaseTest' --tests '*LiveModernWallTest' --tests '*LiveModernMoveTest' || failed=1
-          done
-          for pair in "1.21.11 1.20.6 $JAVA_HOME_21_X64" "1.20.6 1.21.11 $JAVA_HOME_21_X64" "1.20.4 1.21.11 $JAVA_HOME_21_X64" "1.21.1 26.3 $JAVA_HOME_25_X64"; do
-            set -- $pair
-            ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.client=$1 -Dlive.server=$2 -Dlive.modernJava=$3/bin/java -Dlive.cache=$HOME/.cache/anticheat-live --tests '*LiveModernMoveTest' || failed=1
-          done
-          exit $failed
       - name: Ærlige 1.8.9-bots på dårlige linjer og langsomme computere (rigtig TCP med tab, Wi-Fi, upload; 70 bots, 120 s)
         if: ${{ !cancelled() }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=rough -Dlive.humans.seconds=120 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
-      # Their jars (1 GB) are not cached: they would push the other caches out.
-      - name: Rigtige 1.20.1-26.4-klienter mod bevægelsesmotoren
-        if: ${{ !cancelled() }}
-        # Every night other seeds than the last; by hand on a branch the first ones.
-        run: ./gradlew :live-test:clientOracleTest --no-daemon -Doracle.seeds=4 -Doracle.first=${{ github.event_name == 'schedule' && '$(( $(date +%s) / 86400 % 5000 * 4 ))' || '0' }} -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Doracle.java25=$JAVA_HOME_25_X64/bin/java
-      - name: Klient-rapport
-        if: always()
-        run: cat live-test/build/oracle/client-oracle-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport
         if: always()
         run: |
           for r in rough via viapvp versions modern modern-pvp modern-blocks modern-phase modern-move modern-wall; do cat "live-test/build/live/live-$r-report.md" || true; done >> "$GITHUB_STEP_SUMMARY"
-          cat live-test/build/live/live-modern-*-report-*.md >> "$GITHUB_STEP_SUMMARY" || true
       # Its own step: a step's summary holds at most 1 MiB.
       - name: Live-rapport under lag
         if: always()
@@ -183,8 +158,6 @@ jobs:
         with:
           name: live-test-daily${{ github.run_number }}
           path: |
-            live-test/build/oracle/*.md
-            live-test/build/oracle/client/*/output.txt
             live-test/build/live/*.md
             live-test/build/live/vialag/console.log
             live-test/build/live/vialag/plugins/Cryon/violations.log
@@ -203,10 +176,69 @@ jobs:
             live-test/build/live/versions/server/plugins/Cryon/violations.log
           if-no-files-found: ignore
 
+  # Clients and modern servers of other versions than 1.21.11, and the real clients' own movement code.
+  versions:
+    name: Live-test (andre versioner og rigtige klienter)
+    needs: pick
+    if: needs.pick.outputs.run == '1' && inputs.jobs != 'jmh'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.pick.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+            8
+            17
+      - uses: gradle/actions/setup-gradle@v4
+      # Their servers are not cached: 26.3 needs Java 25.
+      - name: 1.20.4-, 1.20.6-, 1.21.1- og 1.21.11-spillere på moderne servere af en anden version, gennem ViaVersion (Paper 1.20.6-26.3)
+        if: ${{ !cancelled() }}
+        env:
+          LIVE_TEST: '1'
+        run: |
+          failed=0
+          for server in "1.21.1 $JAVA_HOME_21_X64" "26.3 $JAVA_HOME_25_X64"; do
+            set -- $server
+            ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.server=$1 -Dlive.modernJava=$2/bin/java -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.blocks.seconds=30 -Dlive.phase.seconds=40 -Dlive.wall.seconds=40 --tests '*LiveModernBlocksTest' --tests '*LiveModernPhaseTest' --tests '*LiveModernWallTest' --tests '*LiveModernMoveTest' || failed=1
+          done
+          for pair in "1.21.11 1.20.6 $JAVA_HOME_21_X64" "1.20.6 1.21.11 $JAVA_HOME_21_X64" "1.20.4 1.21.11 $JAVA_HOME_21_X64" "1.21.1 26.3 $JAVA_HOME_25_X64"; do
+            set -- $pair
+            ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.client=$1 -Dlive.server=$2 -Dlive.modernJava=$3/bin/java -Dlive.cache=$HOME/.cache/anticheat-live --tests '*LiveModernMoveTest' || failed=1
+          done
+          exit $failed
+      # Their jars (1 GB) are not cached: they would push the other caches out.
+      - name: Rigtige 1.20.1-26.4-klienter mod bevægelsesmotoren
+        if: ${{ !cancelled() }}
+        # Every night other seeds than the last; by hand on a branch the first ones.
+        run: ./gradlew :live-test:clientOracleTest --no-daemon -Doracle.seeds=4 -Doracle.first=${{ github.event_name == 'schedule' && '$(( $(date +%s) / 86400 % 5000 * 4 ))' || '0' }} -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Doracle.java25=$JAVA_HOME_25_X64/bin/java
+      - name: Klient-rapport
+        if: always()
+        run: cat live-test/build/oracle/client-oracle-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Live-rapport
+        if: always()
+        run: cat live-test/build/live/live-modern-*-report-*.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-test-versions-daily${{ github.run_number }}
+          path: |
+            live-test/build/oracle/*.md
+            live-test/build/oracle/client/*/output.txt
+            live-test/build/live/*.md
+            live-test/build/live/server-modern*/console.log
+          if-no-files-found: ignore
+
   # A full green run on main marks the build as tested (testbuild-pick.sh); a failure on main becomes an issue.
   result:
     name: Result
-    needs: [pick, jmh, live]
+    needs: [pick, jmh, live, versions]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.pick.outputs.run != '0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -214,8 +246,9 @@ jobs:
       issues: write
     env:
       GH_TOKEN: ${{ github.token }}
-      GREEN: ${{ needs.pick.result == 'success' && needs.jmh.result == 'success' && needs.live.result == 'success' && '1' || '' }}
-      FAILED: ${{ contains(needs.*.result, 'failure') && '1' || '' }}
+      GREEN: ${{ needs.pick.result == 'success' && needs.jmh.result == 'success' && needs.live.result == 'success' && needs.versions.result == 'success' && '1' || '' }}
+      # A job that ran into its time limit is cancelled.
+      FAILED: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && '1' || '' }}
       SHA: ${{ needs.pick.outputs.sha }}
       BUILD: ${{ needs.pick.outputs.build }}
     steps:
@@ -225,7 +258,7 @@ jobs:
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           issue=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=team-1&per_page=100" \
             --jq "[.[] | select(.title == \"$title\" and .user.login == \"github-actions[bot]\")][0].number // empty")
-          body="Pick: ${{ needs.pick.result }}, JMH budget: ${{ needs.jmh.result }}, live test (1.9+): ${{ needs.live.result }}. Commit ${SHA:-unknown}, run $run"
+          body="Pick: ${{ needs.pick.result }}, JMH budget: ${{ needs.jmh.result }}, live test (1.9+): ${{ needs.live.result }}, other versions and real clients: ${{ needs.versions.result }}. Commit ${SHA:-unknown}, run $run"
           if [ -n "$FAILED" ] && [ -n "$issue" ]; then
             gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$body" > /dev/null
           elif [ -n "$FAILED" ]; then
