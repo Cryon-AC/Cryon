@@ -57,6 +57,9 @@ rounding error inside and walk in, in three cases, which are allowed exactly:
   (1E-12 at most near the axis, 4 ulps farther out). A longer hair is judged, because a setback goes to a place the
   client claimed. Known rare false failure: a plugin that teleports a player to exactly `x.3` against a wall puts it
   1.2E-8 in (0.3F is a little more than 0.3).
+- **A relative teleport** (`/tp ~ ~ ~-1`, from 2026-12-29) adds to the client's own position. One a hair short of a block's
+  face, as after coming up out of water or being pushed out of a block, may be that hair inside the next one's. Up to 1E-7,
+  and only when the teleport moved the client by more than it may have moved without telling (1.8-1.12.2).
 - **Not quite out of a block** (from 2026-12-27). A client that a teleport put into a block moves out of it by itself
   (`pushOutOfBlocks`, a jump) and may end a hair short of the edge (`/tp ~0.5` at a wall: 2.2E-8; a jump in a cobweb out
   of a repeater: 4.7E-9). It is still inside and walks back in. Allowed only where the last 16 positions since the answer

@@ -20,6 +20,8 @@ final class SentMove {
      * sent as a move, not from the answer, so it had gone back there ({@code backX, backY, backZ}).
      */
     static final int SENT = 128;
+    /** With {@link #ANSWER}: the teleport added to the client's own position, and moved it. */
+    static final int RELATIVE = 256;
     /** No rule failed. */
     static final int NONE = -1;
 

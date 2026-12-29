@@ -52,6 +52,11 @@ public final class MovementPredictor extends PredictedTick {
     /** {@link EitherBlocks#unsure} in this tick. */
     private boolean blocksUnsure;
 
+    /** What tells when the eyes of the client it follows were in water. */
+    public EyesInWater eyes() {
+        return new EyesInWater(client);
+    }
+
     /** Forgets the player (world change, respawn): the next exact position starts a new prediction. */
     public void forget() {
         client.known = false;
@@ -72,6 +77,7 @@ public final class MovementPredictor extends PredictedTick {
         shifts.runs = Math.min(ShiftedStart.SHIFT_RUNS, shifts.runs + ShiftedStart.SHIFT_RUNS_PER_TICK);
         search.runs.capped = false;
         dig.reads = 0;
+        from.blocksChanged = dig.touched > 0 || client.webUnsure;
         search.runs.ranBefore = search.runs.simulations;
         int inside = client.state.box.overlaps();
         run(world, t);
@@ -172,6 +178,7 @@ public final class MovementPredictor extends PredictedTick {
         if (t.exact) {
             pushed.find(dig, t, dig.touched);
             follower.follow(dig, t);
+            blocks.eitherMotion(t, client, verdict, from);
             webs.maybeKept(client, t, search);
             pushed.follow(t);
             if (judge.maybeTaken) {
@@ -331,6 +338,11 @@ public final class MovementPredictor extends PredictedTick {
             // wall or the jump key in each of them, so runs that end alike may leave a climb or a slide.
             client.settle = 0;
             client.motionSlack = Math.max(client.motionSlack, Margins.CLIMB_SLACK);
+        }
+        if (t.sneakEither && t.onGround && client.state.footing.bounce(w) != 0) {
+            // Slime and beds throw back, and slime slows, who does not sneak: the move shows it in the next tick.
+            client.settle = 0;
+            client.motionSlack = Margins.MAX_SLACK;
         }
         // It began in one of several poses and did not show which: known again where one fits (endPose).
         if (from.eitherBody && client.altStartCount == 0 && !(verdict.strict && t.exact

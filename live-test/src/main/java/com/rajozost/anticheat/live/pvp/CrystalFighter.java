@@ -7,21 +7,39 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Places end crystals on the floor beside it and hits them, by hand (right and left in turn, at the rhythm of its own
- * fingers, aiming at one spot for a while) or as a crystal aura that turns to the crystal for each click alone and waits
- * a few ticks drawn anew. End crystals in the first hotbar slot.
- */
+/** Places end crystals on the floor beside it and hits them. End crystals in the first hotbar slot, a sword in the second. */
 public final class CrystalFighter extends PvpPlayer {
 
-    /** The entity type of a player: here every other entity is an end crystal. */
-    private static final int PLAYER = 155;
+    /** How it does it. */
+    public enum Way {
+        /** By hand: right and left in turn, at the rhythm of its own fingers, aiming at one spot for a while. */
+        HAND,
+        /** ... with the sword in its hand in between. */
+        SWITCHES,
+        /** Turns to the crystal for each click alone and waits a few ticks drawn anew. */
+        AURA,
+        /** A hand aims and switches; the module clicks as slowly, while the item in the hand is an end crystal. */
+        MODULE_LOOKS
+    }
+
+    private static final int S_SET_SLOT = 0x14;
+    private static final int S_SET_PLAYER_INVENTORY = 0x6A;
+    private static final int FIRST_HOTBAR = 36;
+    private static final int END_CRYSTAL = 1282;
+    private static final int CRYSTALS = 0;
+    private static final int SWORD = 1;
+
+    /** The entity type: a slime comes by now and then. */
+    private static final int CRYSTAL = 45;
     /** Those of another fighter are further away. */
     private static final double OWN = 8.0D;
     private static final double[][] SPOTS = {{3, 0}, {0, 3}, {-3, 0}};
     private static final double ENTITY_REACH = 3.0D;
 
-    private final boolean module;
+    private final Way way;
+    /** The first slot has end crystals, as this client knows it. */
+    private boolean real = true;
+    private double nextSwitch;
     /** The crystals the client sees: the middle of their bases. */
     private final Map<Integer, double[]> crystals = new LinkedHashMap<>();
     private int spot;
@@ -34,9 +52,9 @@ public final class CrystalFighter extends PvpPlayer {
     public volatile int placed;
     public volatile int hits;
 
-    public CrystalFighter(long seed, boolean module) {
+    public CrystalFighter(long seed, Way way) {
         super(seed);
-        this.module = module;
+        this.way = way;
     }
 
     @Override
@@ -48,19 +66,27 @@ public final class CrystalFighter extends PvpPlayer {
             in.readUuid();
             int type = in.readVarInt();
             double[] at = {in.readDouble(), in.readDouble(), in.readDouble()};
-            if (type != PLAYER && Math.hypot(at[0] - x, at[2] - z) < OWN) {
+            if (type == CRYSTAL && Math.hypot(at[0] - x, at[2] - z) < OWN) {
                 crystals.put(entity, at);
             }
         } else if (id == S_REMOVE_ENTITIES) {
             for (int n = in.readVarInt(); n > 0; n--) {
                 crystals.remove(in.readVarInt());
             }
+        } else if (id == S_SET_SLOT && ownFirst(in) || id == S_SET_PLAYER_INVENTORY && in.readVarInt() == CRYSTALS) {
+            real = in.readVarInt() > 0 && in.readVarInt() == END_CRYSTAL;
         }
+    }
+
+    private static boolean ownFirst(Buf in) {
+        int window = in.readVarInt();
+        in.readVarInt();
+        return window == 0 && in.readShort() == FIRST_HOTBAR;
     }
 
     @Override
     void mouse() {
-        if (module) {
+        if (way == Way.AURA) {
             // Looks about on the far side from its crystals.
             camera += 0.02D + 0.05D * random.nextDouble();
             follow(x + 5.0D * Math.cos(camera), y + 1.0D, z + 5.0D * Math.sin(camera));
@@ -76,15 +102,24 @@ public final class CrystalFighter extends PvpPlayer {
 
     @Override
     void fight() throws IOException {
-        if (module) {
+        if (way == Way.AURA) {
             aura();
             return;
+        }
+        if (way != Way.HAND && now >= nextSwitch) {
+            slot = slot == CRYSTALS ? SWORD : CRYSTALS;
+            nextSwitch = now + (slot == CRYSTALS ? around(1100.0D, 200.0D) : around(450.0D, 80.0D));
+            nextClick = Math.max(nextClick, now + around(120.0D, 30.0D));
         }
         if (digging != null) {
             dig(DIG_ABORT, digging[0], digging[1], digging[2], UP);
             digging = null;
         }
-        if (now < nextClick || !arrived()) {
+        if (now < nextClick || !arrived() || slot != CRYSTALS) {
+            return;
+        }
+        if (way == Way.MODULE_LOOKS) {
+            module();
             return;
         }
         nextClick = Math.max(now - TICK, nextClick) + around(170.0D, 22.0D);
@@ -98,6 +133,7 @@ public final class CrystalFighter extends PvpPlayer {
                 digging = new int[] {blockX, blockY, blockZ};
                 dig(DIG_START, blockX, blockY, blockZ, face);
                 swing();
+                left = random.nextInt(4) != 0; // or there is none
             }
         } else if (crystal < 0 && onBlock) {
             useOn();
@@ -106,6 +142,21 @@ public final class CrystalFighter extends PvpPlayer {
         } else {
             left = crystal >= 0;
         }
+    }
+
+    /** Clicks where the hand aims, the slower the better. */
+    private void module() throws IOException {
+        int crystal = target();
+        if (!real || crystal < 0 && !onBlock) {
+            return;
+        }
+        if (crystal >= 0) {
+            hit(crystal);
+        } else {
+            useOn();
+            placed++;
+        }
+        nextClick = now + TICK * between(3, 6);
     }
 
     private void hit(int crystal) throws IOException {

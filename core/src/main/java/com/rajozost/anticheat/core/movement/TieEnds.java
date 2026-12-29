@@ -12,8 +12,19 @@ final class TieEnds {
     int most;
     /** How far apart two of them, or one and the chosen, leave the motion at most ({@link #divergence}). */
     double spread;
+    /** Sneaking held one of them at an edge; after the search only with {@link ClientTick#sneakEither}. */
+    boolean edged;
+    /** Any of them may have sneaked or not ({@link ClientTick#sneakEither}): its pose is one of two in the next tick. */
+    private boolean eitherPose;
+
+    void begin(ClientTick t) {
+        most = t.depthStrider < 0 ? ClientState.MAX_LEVEL_STARTS : ClientState.MAX_TIE_STARTS;
+        eitherPose = t.sneakEither;
+        clear();
+    }
 
     void clear() {
+        edged = false;
         count = 0;
         overflow = false;
         spread = 0.0D;
@@ -21,8 +32,9 @@ final class TieEnds {
 
     /** Keeps {@code p} among {@link #ends} unless an equal state is kept already (or there is no room). */
     void keep(PlayerPhysics p) {
+        edged |= p.edged;
         for (int i = 0; i < count; i++) {
-            if (divergence(ends[i], p) == 0.0D) {
+            if (apart(ends[i], p) == 0.0D) {
                 return;
             }
         }
@@ -34,6 +46,12 @@ final class TieEnds {
             ends[count] = new PlayerPhysics();
         }
         ends[count++].copyFrom(p);
+    }
+
+    /** {@link #divergence}, but for a pose that the next tick is tried with either way. */
+    double apart(PlayerPhysics a, PlayerPhysics b) {
+        boolean upright = eitherPose && ((a.body | b.body) & Body.POSE) == Body.CROUCHING;
+        return divergence(a, b, upright ? b.body & ~Body.POSE | a.body & Body.POSE : b.body);
     }
 
     /** How different two ticks that ended in the same place leave the player: motion, or everything if on-ground. */

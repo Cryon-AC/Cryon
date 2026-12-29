@@ -349,6 +349,7 @@ a model without the wall and one with the wall's stone to every query are caught
 ```
 ./gradlew :live-test:clientOracleTest -Doracle.java21=<java 21> -Doracle.java25=<java 25> [-Doracle.releases='1\.21\..*']
     [-Doracle.only='pool|lava'] [-Doracle.seeds=6] [-Doracle.first=40] [-Doracle.seed=3] [-Doracle.ticks=600]
+    [-Doracle.lateSneaks=true]
 ```
 
 - `ClientRelease` downloads the jar, the server's libraries and Mojang's names for the release (SHA-256 checked). One JVM
@@ -369,9 +370,10 @@ a model without the wall and one with the wall's stone to every query are caught
 - `ReleaseBlocks`: every block state of each release as the plugin's table has it and how it breaks, and what every tool
   digs, against the same of the next release, both ways round. They may differ only where `ServerBlockReader.release` and
   `ToolBlocks` say so: the plugin judges a player of another release on the server's blocks and tools (`docs/design/multi-server-version.md`, 3.5).
-- `Lookalikes` (`-Doracle.only=lookalikes`, two minutes for all releases): the client reads AutoTotemB's look-alike totem out
-  of the plugin's packets (`lookalike-totems.txt`, which `TotemBaitTest` holds the plugin to) and has to find nothing a
-  player could tell it from a totem by.
+- `Lookalikes` (`-Doracle.only=lookalikes`, two minutes for all releases): the client reads AutoTotemB's look-alike totem and
+  CrystalAuraB's look-alike crystals out of the plugin's packets (`lookalike-items.txt`, which `LookalikesTest` holds the
+  plugin to) and has to find nothing a player could tell them from the real ones by. `CrystalClicks` uses both kinds of
+  crystals on obsidian and bedrock: the same result and the same count.
 
 It runs once a day (`daily.yml`), every night on four seeds it has not played before; the report is `live-test/build/oracle/client-oracle-report.md`. A tick the engine does not
 vouch for (inside a block made of parts, a motion of 1E-7 in a liquid) counts as not judged, at most 5 % of a scene.
@@ -386,6 +388,8 @@ sprinting speed back a round trip later (`Echoes`). No rule may fail once, and 7
 (50 % before 1.21.2, whose clients do not say when a tick ends).
 `Flights` lights the rockets of a glide, takes them away and draws and throws the trident; the server refuses one glide in six.
 Blocks the server changes are left out (they arrive in the middle of a tick, which the live test plays).
+Every third seed of a client before 1.21.2 (all with `-Doracle.lateSneaks=true`) is one whose sneaks the server hears late, as with
+ViaVersion on a proxy (`Wire.late`).
 
 On half of the seeds others walk after the player (`Company`: a player, a mob, a boat, a happy ghast) and push it or stand
 in its way, and it hits the player with weapons of four attack speeds. A tick that one of them may have touched is not
@@ -401,7 +405,7 @@ The attack button is held now and then (`Digs`): the client digs what it looks a
 jumps, a step of a block, shift or a drawn bow without the slowdown, no cobwebs, hovering, jumping in the air, climbing walls,
 no knockback, always on the ground, no push of a wind charge; gliding level, 1 % faster, with a rocket it did not light,
 without an elytra or after the server ended it; throwing itself on dry land, with a trident just drawn or 10 % too far; a
-block broken at 70 % of its damage.
+block broken at 70 % of its damage, or in water as fast as on land.
 
 2026-12-29, the 11 scenes of flight (50 seeds) and three with wind charges (14) on 1.21.1, 1.21.4, 1.21.11 and 26.4.1: 0 failures, every cheat
 caught.

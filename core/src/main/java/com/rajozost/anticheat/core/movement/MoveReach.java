@@ -140,6 +140,15 @@ final class MoveReach {
     }
 
     /**
+     * On a modern server: whether a sneaking tick from a motion not known may have been held at an edge where it ended,
+     * though the closest prediction was not.
+     */
+    boolean edgeHides(BlockStates w, ClientTick t, TickStart from) {
+        return from.fuzzy && w.table() != null && edgeMayHold(w, t)
+                && start.modernMove.mayBeHeld(w, t.x - start.x, t.z - start.z);
+    }
+
+    /**
      * 1.14-1.18.1: whether {@link InputSearch#start} stands against a wall, where a corner may keep the x motion of
      * the keys.
      */

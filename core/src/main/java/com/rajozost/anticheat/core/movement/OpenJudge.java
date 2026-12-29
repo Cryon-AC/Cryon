@@ -54,8 +54,10 @@ final class OpenJudge {
                 && t.fly == ClientFlight.WALKING && !t.noJudge && !t.besideVehicle && t.ghosts == 0 && !pistons
                 && !flew;
         missed(way.miss(dig, t, client, calm));
-        // The move out of a cobweb leaves no motion, whatever its height was.
-        height.next(dig, t, client.state.onGround, client.known && (chosen.startWeb || client.mayBeHeld()), ladder);
+        // The move out of a cobweb leaves no motion, whatever its height was, and one of two blocks (water that comes as the
+        // client falls past) may slow what comes after it.
+        height.next(dig, t, client.state.onGround, client.known && (chosen.startWeb || client.mayBeHeld()
+                || dig.touched > 0 && verdict.spread > 0.0D), ladder);
         dig.either = false;
     }
 

@@ -38,7 +38,8 @@ enum Cheats {
     NO_KNOCKBACK("takes no knockback", "thrown", (c, t) -> { }),
     NO_FALL("says it is on the ground all the time", "stone", (c, t) -> { }),
     KEEP_SPRINT("is not slowed by its own hits", "stone", (c, t) -> { }),
-    FAST_BREAK("says that a block is broken at 70 % of its damage", "slowness", (c, t) -> { }),
+    FAST_BREAK("says that a block is broken at 70 % of its damage", "leather-boots", (c, t) -> { }),
+    DIG_DRY("digs in water as on land", "sunk", (c, t) -> { }),
     NO_BURST("is not pushed by wind charges", "blown", (c, t) -> { }),
     GLIDE_LEVEL("glides without sinking", "glide", (c, t) -> {
         double[] motion = c.vector("getDeltaMovement");
@@ -87,9 +88,13 @@ enum Cheats {
 
     /**
      * Whether the release shows it: before 1.21.2 a client does not tell of each tick, so the hit may have been in one
-     * the server never heard of. Before 1.20.5 there is no such attribute to cheat with.
+     * the server never heard of. Before 1.20.5 there is no such attribute to cheat with. Where the server hears late
+     * that it sneaks, one that walks may have stopped.
      */
     boolean shows(RealClient client) {
+        if (this == SNEAK) {
+            return !JudgeRun.tellsLate(client, 0);
+        }
         if (this == GRAVITY || this == JUMP || this == STEP) {
             return client.protocol >= Protocols.V1_20_5;
         }
@@ -106,6 +111,7 @@ enum Cheats {
                 run.alwaysSneaks = this == SNEAK;
                 run.keepsSprint = this == KEEP_SPRINT;
                 run.digsUntil = this == FAST_BREAK ? 0.7F : 1.0F; // what a server takes
+                run.digsAsOnLand = this == DIG_DRY;
                 run.throwsDry = this == THROW_DRY;
                 run.throwsEarly = this == THROW_EARLY;
                 run.throwsFar = this == THROW_FAR;

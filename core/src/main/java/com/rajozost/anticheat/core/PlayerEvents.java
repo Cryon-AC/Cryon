@@ -389,6 +389,11 @@ public interface PlayerEvents {
         }
     }
 
+    /** Receives {@link ConnectionEvents#serverHotbarCrystals}, after transaction {@code latency().sentSequence()}. */
+    interface HotbarCrystalsListener {
+        void onHotbarCrystals(PlayerContext player, int flags, long nanos);
+    }
+
     /** Receives the exact right clicks on blocks and the numbers of the block predictions, on a modern server. */
     interface BlockClickListener {
         /** {@link ConnectionEvents#clientClickPoint}, before the click reaches any other listener. */

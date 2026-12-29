@@ -11,21 +11,26 @@ final class ShiftedStart {
     private final ClientState client;
     private final InputSearch search;
     private final Verdict verdict;
+    private final TickStart from;
     private final StartOptions options;
 
     /** The tick from the middle of the starts {@link #find} tries. */
     private final PlayerPhysics middle = new PlayerPhysics();
 
+    private final StartsAround around;
+
     private final BoxList edgeBoxes = new BoxList();
 
     ShiftedStart(DigView dig, Choice chosen, ClientState client, InputSearch search, Verdict verdict,
-            StartOptions options) {
+            TickStart from) {
         this.dig = dig;
         this.chosen = chosen;
         this.client = client;
         this.search = search;
         this.verdict = verdict;
-        this.options = options;
+        this.from = from;
+        options = from.options;
+        around = new StartsAround(search.start, client);
     }
 
     /**
@@ -77,36 +82,9 @@ final class ShiftedStart {
     }
 
     /**
-     * Points on the unit sphere: eight around, one above and one below, then the eight halfway up and the eight halfway
-     * down. x at {@code d}, y and z in the same row.
-     */
-    private static final double[] AROUND_X = new double[26];
-    private static final double[] AROUND_Y = new double[26];
-    private static final double[] AROUND_Z = new double[26];
-    private static final int ABOVE = 8;
-    private static final int BELOW = 9;
-    private static final int HALFWAY = 10;
-
-    static {
-        double half = Math.sqrt(0.5D);
-        double[] circle = {1.0D, half, 0.0D, -half, -1.0D, -half, 0.0D, half};
-        for (int a = 0; a < 8; a++) {
-            for (int up = 0; up < 3; up++) {
-                int d = up == 0 ? a : HALFWAY + a + 8 * (up - 1);
-                double flat = up == 0 ? 1.0D : half;
-                AROUND_X[d] = flat * circle[a];
-                AROUND_Y[d] = up == 0 ? 0.0D : up == 1 ? half : -half;
-                AROUND_Z[d] = flat * circle[(a + 6) % 8];
-            }
-        }
-        AROUND_Y[ABOVE] = 1.0D;
-        AROUND_Y[BELOW] = -1.0D;
-    }
-
-    /**
      * True if every start within the slack meets the same blocks on its way to {@link Choice#end} or to the client's
-     * position: each layer of cells there is either open or plain full cubes throughout. The usual place, looked at in
-     * one pass.
+     * position: each layer of cells there is either open or plain full cubes throughout, and the client is in none of the
+     * cubes, which push it out. The usual place, looked at in one pass.
      */
     boolean alike(BlockStates w, ClientTick t) {
         double m = client.posSlack + client.motionSlack + Margins.LANDED;
@@ -134,7 +112,9 @@ final class ShiftedStart {
                         return false;
                     }
                     int kind = BlockEffects.open(w, s) ? 0 : BlockEffects.plainFloor(w, s) ? 1 : 2;
-                    if (kind == 2 || layer >= 0 && kind != layer) {
+                    boolean inside = kind == 1 && y + 1 > search.start.y + Margins.LANDED
+                            && y < search.start.y + PlayerPhysics.HEIGHT - Margins.LANDED;
+                    if (kind == 2 || inside || layer >= 0 && kind != layer) {
                         return false;
                     }
                     layer = kind;
@@ -180,8 +160,13 @@ final class ShiftedStart {
         for (int a = 0; a < (dig.touched > 0 ? 2 : 1) && !found; a++) {
             // A block the client may have broken itself: with it there, and gone.
             dig.air = chosen.air != (a == 1);
-            found = find(w, t, search.start.motionX, search.start.motionY, search.start.motionZ)
-                    || moved && find(w, t, client.state.motionX, client.state.motionY, client.state.motionZ);
+            // The cobwebs there now, and then the other way: they came or went since the last move ended.
+            around.otherWeb = false;
+            found = find(w, t, moved);
+            if (!found && around.websDiffer()) {
+                around.otherWeb = true;
+                found = find(w, t, moved);
+            }
         }
         dig.air = chosen.air;
         if (found) {
@@ -197,48 +182,17 @@ final class ShiftedStart {
         return found;
     }
 
+    /** {@link #find} with the motion of the closest tick's start, and with the last tick's own. */
+    private boolean find(BlockStates w, ClientTick t, boolean moved) {
+        return find(w, t, search.start.motionX, search.start.motionY, search.start.motionZ)
+                || moved && find(w, t, client.state.motionX, client.state.motionY, client.state.motionZ);
+    }
+
     /** {@link #find} around one motion. */
     private boolean find(BlockStates w, ClientTick t, double mx, double my, double mz) {
-        boolean ground = search.start.onGround;
-        int strider = search.start.depthStrider;
         int eff = search.runs.effCombo;
-        double ownX = search.start.motionX;
-        double ownY = search.start.motionY;
-        double ownZ = search.start.motionZ;
-        boolean web = search.start.inWeb;
-        middleX = search.start.x;
-        middleY = search.start.y;
-        middleZ = search.start.z;
-        middleMotionX = mx;
-        middleMotionY = my;
-        middleMotionZ = mz;
         middle.around.recall();
-        inBlock = !boxFree(w);
-        nearWeb = search.start.inside.webNear(w, client.posSlack + Margins.LANDED);
-        sides = 0;
-        walls = 0;
-        for (int a = 0; a < AROUND_X.length; a++) {
-            place(w, client.posSlack * AROUND_X[a], client.posSlack * AROUND_Y[a], client.posSlack * AROUND_Z[a], 0.0D,
-                    0.0D, 0.0D);
-            if (a >= HALFWAY && (sides & 1 << (a - HALFWAY & 7)) != 0
-                    && (sides & 1 << (a < HALFWAY + 8 ? ABOVE : BELOW)) != 0
-                    && search.start.walls.sweepFree(w, search.start.x, search.start.y
-                            + (a < HALFWAY + 8 ? Math.max(0.0D, my + client.motionSlack)
-                            : Math.min(0.0D, my - client.motionSlack)), search.start.z, -Margins.LANDED)) {
-                continue; // no block's edge between the two it lies between, nor a floor or ceiling it moves to
-            }
-            if (inBlock || boxFree(w)) {
-                sides |= 1 << a;
-            } else if (a < ABOVE) {
-                search.start.x = middleX;
-                search.start.z = middleZ;
-                search.start.walls.slide(w, client.posSlack * AROUND_X[a], client.posSlack * AROUND_Z[a]);
-                boolean known = boxFree(w);
-                walls |= 1 << (known ? a : a + ABOVE);
-                wallX[a] = known ? search.start.x - middleX : 0.0D;
-                wallZ[a] = known ? search.start.z - middleZ : 0.0D;
-            }
-        }
+        around.begin(w, from, mx, my, mz);
         for (int ds = options.striderFrom; ds <= options.striderTo; ds++) {
             if (t.otherStrider(ds)) {
                 continue;
@@ -252,59 +206,14 @@ final class ShiftedStart {
                 }
             }
         }
-        nearWeb = false;
-        search.start.x = middleX;
-        search.start.y = middleY;
-        search.start.z = middleZ;
-        search.start.motionX = ownX;
-        search.start.motionY = ownY;
-        search.start.motionZ = ownZ;
-        search.start.inWeb = web;
-        search.start.onGround = ground;
-        search.start.depthStrider = strider;
+        around.end();
         search.runs.effCombo = eff;
         search.runs.velCand = 0;
         return false;
     }
 
-    // The middle of the starts shiftedStart tries, their motion, the sides that are not inside a block (bits), those of
-    // the first eight that are and how far that way its side is (or, eight bits on, those in a block that is not
-    // known), and whether the middle is inside one; a cobweb near them: the one a start stands in caught the client.
-    // Whether a start that reaches the client met a block that is not known.
-    private double middleX;
-    private double middleY;
-    private double middleZ;
-    private double middleMotionX;
-    private double middleMotionY;
-    private double middleMotionZ;
-    private int sides;
-    private int walls;
-    private final double[] wallX = new double[ABOVE];
-    private final double[] wallZ = new double[ABOVE];
-    private boolean inBlock;
+    /** A start that reaches the client met a block that is not known. */
     boolean metUnknown;
-    private boolean nearWeb;
-
-    /**
-     * {@link InputSearch#start} moved from the middle by {@code (dx, dy, dz)}, with {@code (kx, ky, kz)} more motion.
-     */
-    private void place(BlockStates w, double dx, double dy, double dz, double kx, double ky, double kz) {
-        search.start.x = middleX + dx;
-        search.start.y = middleY + dy;
-        search.start.z = middleZ + dz;
-        search.start.motionX = middleMotionX + kx;
-        search.start.motionY = middleMotionY + ky;
-        search.start.motionZ = middleMotionZ + kz;
-        if (nearWeb) {
-            int web = search.start.inside.webAt(w);
-            search.start.inWeb = web < 0 ? search.start.inWeb : web == 1;
-        }
-    }
-
-    /** No block within the box at {@link InputSearch#start} (one it only touches does not count). */
-    private boolean boxFree(BlockStates w) {
-        return search.start.walls.sweepFree(w, search.start.x, search.start.y, search.start.z, -Margins.LANDED);
-    }
 
     /** The start and input that explained the tick ({@link #find}) become the chosen ones. */
     private boolean adopt(ClientTick t, boolean vel, int slowdowns, boolean sprintSpeed, boolean item, int jump,
@@ -397,9 +306,9 @@ final class ShiftedStart {
             return false;
         }
         runs--;
-        place(w, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D);
+        around.place(w, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D);
         // A cobweb or a push out of a block turns the move in the middle, maybe not beside it; so does a ladder.
-        search.aim(middle, t, search.cutsMoves && !nearWeb && !inBlock
+        search.aim(middle, t, search.cutsMoves && !around.nearWeb && !around.inBlock
                 ? 2.0D * (client.posSlack + client.motionSlack) + verdict.tolerance + SHIFT_LONGER : Double.MAX_VALUE);
         search.runs.run(w, t, middle, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
         middle.limit.aimReach = Double.MAX_VALUE;
@@ -409,17 +318,17 @@ final class ShiftedStart {
             }
             search.runs.run(w, t, middle, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
         }
-        place(w, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D);
+        around.place(w, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D);
         gap(t, search.start);
         double wayX = gapX;
         double wayY = gapY;
         double wayZ = gapZ;
         double longest = middle.freeH;
         double highest = Math.abs(middle.wantedY);
-        if (nearWeb || middle.onLadder) {
+        if (around.nearWeb || middle.onLadder) {
             // Caught or held in the middle, maybe not beside it.
-            longest += Math.sqrt(middleMotionX * middleMotionX + middleMotionZ * middleMotionZ);
-            highest += Math.abs(middleMotionY);
+            longest += Math.sqrt(around.motionX * around.motionX + around.motionZ * around.motionZ);
+            highest += Math.abs(around.motionY);
             if (vel) {
                 double vx = search.runs.velCand == 0 ? t.velX : t.altX[search.runs.velCand - 1];
                 double vy = search.runs.velCand == 0 ? t.velY : t.altY[search.runs.velCand - 1];
@@ -432,30 +341,28 @@ final class ShiftedStart {
                 || Math.abs(wayY) > highest + verdict.tolerance + SHIFT_HIGHER) {
             return false;
         }
-        double moveX = middle.x - middleX;
-        double moveY = middle.y - middleY;
-        double moveZ = middle.z - middleZ;
-        for (int d = client.posSlack > 0.0D ? 0 : AROUND_X.length; d < 2 * AROUND_X.length; d++) {
-            int a = d % AROUND_X.length;
-            boolean unknown = a < ABOVE && (walls & 1 << a + ABOVE) != 0;
-            boolean wall = unknown || a < ABOVE && (walls & 1 << a) != 0;
-            if (!wall && (sides & 1 << a) == 0) {
+        double moveX = middle.x - around.x;
+        double moveY = middle.y - around.y;
+        double moveZ = middle.z - around.z;
+        for (int d = client.posSlack > 0.0D ? 0 : StartsAround.AROUND_X.length; d < 2 * StartsAround.AROUND_X.length; d++) {
+            int a = d % StartsAround.AROUND_X.length;
+            if (!around.tries(a)) {
                 continue;
             }
             if (search.runs.spent()) {
                 return false;
             }
             // The second time around with the motion the client can have had that way as well.
-            double hidden = d < AROUND_X.length ? 0.0D : unknown ? client.posSlack + client.motionSlack
+            double hidden = d < StartsAround.AROUND_X.length ? 0.0D : around.unknown(a) ? client.posSlack + client.motionSlack
                     : client.motionSlack;
-            double sx = wall ? wallX[a] : client.posSlack * AROUND_X[a];
-            double sy = client.posSlack * AROUND_Y[a];
-            double sz = wall ? wallZ[a] : client.posSlack * AROUND_Z[a];
-            double ax = hidden * AROUND_X[a];
-            double ay = hidden * AROUND_Y[a];
-            double az = hidden * AROUND_Z[a];
+            double sx = around.shiftX[a];
+            double sy = around.shiftY[a];
+            double sz = around.shiftZ[a];
+            double ax = hidden * StartsAround.AROUND_X[a];
+            double ay = hidden * StartsAround.AROUND_Y[a];
+            double az = hidden * StartsAround.AROUND_Z[a];
             runs--;
-            place(w, sx, sy, sz, ax, ay, az);
+            around.place(w, sx, sy, sz, ax, ay, az);
             search.aim(search.trial, t, search.cutsMoves ? client.posSlack + hidden + verdict.tolerance + Margins.LANDED
                     : Double.MAX_VALUE);
             search.runs.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
@@ -488,7 +395,7 @@ final class ShiftedStart {
             double used = client.posSlack + Math.sqrt(ax * ax + ay * ay + az * az);
             if (used <= verdict.tolerance) {
                 runs--;
-                place(w, sx, sy, sz, ax, ay, az);
+                around.place(w, sx, sy, sz, ax, ay, az);
                 search.runs.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
                 if (used + gap(t, search.trial) <= verdict.tolerance) {
                     return true;
@@ -503,9 +410,9 @@ final class ShiftedStart {
                 double near = used <= client.posSlack ? 1.0D : client.posSlack / used;
                 double rest = 1.0D - near;
                 runs--;
-                place(w, ax * near, ay * near, az * near, ax * rest, ay * rest, az * rest);
+                around.place(w, ax * near, ay * near, az * near, ax * rest, ay * rest, az * rest);
                 search.runs.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
-                if (used + gap(t, search.trial) <= verdict.tolerance && (inBlock || boxFree(w))) {
+                if (used + gap(t, search.trial) <= verdict.tolerance && (around.inBlock || around.free(w))) {
                     return true;
                 }
             }

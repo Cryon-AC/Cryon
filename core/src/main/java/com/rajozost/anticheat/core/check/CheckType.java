@@ -1258,6 +1258,11 @@ public enum CheckType {
     AUTOTOTEM_A("AutoTotem", "A", "had a new totem in hand after a pop as no hand can",
             "Has a new totem in hand within 2 ticks of seeing one pop, or exactly as many ticks after every pop.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** 1.21.2+: the hotbar's end crystals are look-alikes half of the time, at random; only a module notices. */
+    CRYSTALAURA_B("CrystalAura", "B", "used only the end crystals that a program can tell from look-alikes",
+            "Places or hits end crystals only while the ones in its hotbar are real, and stops whenever they are "
+                    + "look-alikes which only a program can tell from real ones (bait).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /** 1.21.2+: the off hand's totem is swapped for a look-alike most of the time, at random; only a module refills it. */
     AUTOTOTEM_B("AutoTotem", "B", "refilled a totem that only looked wrong to a program",
             "Puts a new totem in an off hand that already shows one, whenever that one is a look-alike which only a "

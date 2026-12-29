@@ -7,6 +7,8 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Random;
 import java.util.UUID;
@@ -108,7 +110,8 @@ class ModernServerDigTest {
             f *= 1.0F + haste * 0.2F;
         }
         if (fatigue > 0) {
-            f *= fatigue == 1 ? 0.3F : fatigue == 2 ? 0.09F : fatigue == 3 ? 0.0027F : 8.1E-4F;
+            f *= ctx.protocol() >= Protocols.V26_3 ? (float) Math.pow(0.3D, fatigue)
+                    : fatigue == 1 ? 0.3F : fatigue == 2 ? 0.09F : fatigue == 3 ? 0.0027F : 8.1E-4F;
         }
         f *= breakSpeed;
         if (!ground) {
@@ -180,6 +183,17 @@ class ModernServerDigTest {
     @Test
     void aClientThatSkipsIdleTicks() {
         everyDigPasses(Protocols.V1_21);
+    }
+
+    /** An elder guardian's Mining Fatigue III slows it ten times less from 26.3 on. */
+    @Test
+    void miningFatigueOfALaterRelease() {
+        client(Protocols.V26_3);
+        effect(FATIGUE, 3);
+        fatigue = 3;
+        assertEquals(25, dig(7, 9.0F, 0.2F, BOTH, 0));
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures(), "max x" + checks.maxSpeed());
     }
 
     @Test
@@ -306,6 +320,58 @@ class ModernServerDigTest {
             digging(1);
         }
         assertEquals(20, checks.failures());
+    }
+
+    /** What the client has changes while it digs: also in ticks no packet told of, which had what it had then. */
+    @ParameterizedTest
+    @ValueSource(ints = {Protocols.V1_20_5, Protocols.V1_21, Protocols.V1_21_11})
+    void whatChangesInTheMiddleOfADig(int protocol) {
+        client(protocol);
+        Random random = new Random(protocol);
+        for (int i = 0; i < 1_000; i++) {
+            for (int d = 0; d < 6; d++) {
+                endTick();
+            }
+            ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+            ctx.digSpeed(nanos, 7, 8.0F, 5.0F, ConnectionEvents.DIG_DROPS);
+            ctx.digTarget(nanos, ++x, 64, 0, -1, 0, 0);
+            ctx.clientSwing(nanos);
+            for (float sum = 0.0F; sum < 1.0F;) {
+                change(random);
+                sum += progress(8.0F, 5.0F, true);
+                if (sum >= 1.0F) {
+                    ctx.clientDigging(nanos, ConnectionEvents.DIG_FINISH);
+                    ctx.digSpeed(nanos, 7, 8.0F, 5.0F, ConnectionEvents.DIG_DROPS);
+                    ctx.digTarget(nanos, x, 64, 0, -1, 0, 0);
+                }
+                ctx.clientSwing(nanos);
+                endTick();
+            }
+        }
+        assertEquals(1_000, checks.judged());
+        assertEquals(0, checks.failures(), "max x" + checks.maxSpeed());
+    }
+
+    private void change(Random random) {
+        switch (random.nextInt(20)) {
+            case 0:
+                attribute(ConnectionEvents.ATTRIBUTE_BLOCK_BREAK_SPEED, 0.25D + random.nextInt(4) * 0.25D);
+                break;
+            case 1:
+                if (ctx.protocol() >= Protocols.V1_21) { // before, the item has it
+                    attribute(ConnectionEvents.ATTRIBUTE_MINING_EFFICIENCY, random.nextInt(3) * 13.0D);
+                }
+                break;
+            case 2:
+                haste = random.nextInt(3);
+                effect(HASTE, haste);
+                break;
+            case 3:
+                fatigue = random.nextInt(2);
+                effect(FATIGUE, fatigue);
+                break;
+            default:
+        }
     }
 
     /** The client still has the last item's Efficiency until the server's word on the new one reaches it. */

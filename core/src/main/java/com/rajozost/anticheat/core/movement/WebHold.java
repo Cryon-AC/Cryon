@@ -54,7 +54,18 @@ final class WebHold {
     boolean clears(BlockStates w, PlayerPhysics start, PlayerPhysics end, double slack) {
         return held && start.inWeb && !end.uncertain && !end.flying && !end.bounced && !start.inWater && !start.inLava
                 && !end.inWater && !end.inLava && !blocks.endsOnLadder(end) && !climbs(w, end, slack)
-                && !Surroundings.liquidWithin(w, start, slack) && gravity(w, end);
+                && !mayBeWet(start, slack) && gravity(w, end);
+    }
+
+    /** Whether the client may have been in a liquid within {@code slack} of {@code p}, whichever blocks it had. */
+    private boolean mayBeWet(PlayerPhysics p, double slack) {
+        boolean wet = Surroundings.liquidWithin(dig, p, slack);
+        if (!wet && dig.touched > 0) {
+            dig.air = !dig.air;
+            wet = Surroundings.liquidWithin(dig, p, slack);
+            dig.air = !dig.air;
+        }
+        return wet;
     }
 
     /** Whether the client may be on a ladder: {@code slack} from {@code p}, which is a left-out move from it. */

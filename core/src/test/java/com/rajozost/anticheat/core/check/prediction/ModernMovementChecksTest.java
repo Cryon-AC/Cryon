@@ -89,6 +89,7 @@ class ModernMovementChecksTest {
                 features, via, ctx);
         out.sim = sim;
         tweak.accept(sim);
+        ctx.self().setSneakLate(sim.lateSneaks != null);
         // As WallService: Phase first (full cubes through WallA's view, every shape through the world), then PredictionA.
         // Farmland, whose ray box is lower, is no wall in BukkitBlockView.
         BlockView view = (x, y, z, acked) -> {

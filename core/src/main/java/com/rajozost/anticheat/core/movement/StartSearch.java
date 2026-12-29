@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.core.self.SelfWord;
+
 /**
  * Searches a tick from everything it may start from: every state the last tick may have left, beside a moving piston in
  * each of its places, after idle ticks the client may have skipped, and what else about a start is not certain, tried
@@ -19,8 +21,14 @@ final class StartSearch {
 
     /** Another start's inputs may end farther from its own by the motion under 0.005 a tick begins with zeroing. */
     private static final double OTHER_REACH = 0.01D;
+    /** {@link #turn}: the key of the last tick, the one of this tick, and a pose that is the server's word. */
+    private static final int LAST = 1;
+    private static final int NOW = 2;
+    private static final int KEEPS_POSE = 4;
     /** An input landed, from any start so far. */
     private boolean landed;
+    /** {@link #turn}: what each start had. */
+    private final int[] bodies = new int[KnockbackStates.MAX];
     /** Chests and anvils of two kinds touched and no variant landed: not every mix was tried. */
     private boolean mixedShared;
 
@@ -45,6 +53,9 @@ final class StartSearch {
         begin(world, t);
         search.begin(t, from);
         search.leftOut.begin(t, from, blocks.learning());
+        if (t.sneakEither) {
+            search.leftOut.fail();
+        }
         dig.touched = 0;
         dig.groups = 0;
         dig.shared = 0;
@@ -57,6 +68,40 @@ final class StartSearch {
         chosen.tieMask = 0;
         landed = false;
         mixedShared = false;
+        starts(w, t, shared);
+        if (t.sneakEither) {
+            boolean all = tellsLater(w, t);
+            int ways = SelfWord.poses(t.word) ? LAST | NOW | KEEPS_POSE : LAST | NOW;
+            for (int other = LAST; other <= ways && (all || search.bestScore > search.looseSlack); other++) {
+                if ((other & (LAST | KEEPS_POSE)) != KEEPS_POSE) {
+                    turn(w, t, other, false);
+                    starts(w, t, shared);
+                    turn(w, t, other, true);
+                }
+            }
+        }
+        idleTicks(w, t);
+        search.ties.edged &= t.sneakEither;
+        if (t.sneakEither && search.runs.found) {
+            t.sneaking = chosen.startSneaking;
+        }
+        returnToChosen(w, t);
+        compareFlight(w, t);
+        from.mixedBlocks = dig.touched > 1 || mixedShared;
+        if (!search.runs.found) {
+            return false;
+        }
+        // The runs that follow (the input rules, knockback, the chosen tick) use the chosen blocks and effects, and
+        // search no variant (their scores are not the variants').
+        dig.air = chosen.air;
+        search.runs.effCombo = chosen.effects;
+        search.curVariant = -1;
+        chosen.restoreStart(search.start);
+        return true;
+    }
+
+    /** Every input from each start, beside a moving piston in each of its places. */
+    private void starts(BlockStates w, ClientTick t, int shared) {
         for (int si = 0; si <= from.others; si++) {
             if ((from.fuzzy && search.bestScore <= search.looseSlack || t.noJudge && si > 0 && search.runs.found)
                     && t.putBack(client.start(si))) {
@@ -83,20 +128,49 @@ final class StartSearch {
                 pistons.resolveAliases();
             }
         }
-        idleTicks(w, t);
-        returnToChosen(w, t);
-        compareFlight(w, t);
-        from.mixedBlocks = dig.touched > 1 || mixedShared;
-        if (!search.runs.found) {
-            return false;
+    }
+
+    /**
+     * Whether a client that sneaks and one that does not may end alike and go on apart: held at an edge, with the eyes
+     * in the water or over it, or thrown by its trident under a low roof.
+     */
+    private boolean tellsLater(BlockStates w, ClientTick t) {
+        for (int i = 0; i <= from.others; i++) {
+            if (client.start(i).inWater) {
+                return true;
+            }
         }
-        // The runs that follow (the input rules, knockback, the chosen tick) use the chosen blocks and effects, and
-        // search no variant (their scores are not the variants').
-        dig.air = chosen.air;
-        search.runs.effCombo = chosen.effects;
-        search.curVariant = -1;
-        chosen.restoreStart(search.start);
-        return true;
+        if (t.riptide > 0 || t.otherRiptide > 0) {
+            return true;
+        }
+        search.prepareStart(client.start(0), t);
+        search.start.sneaking = true;
+        return search.reach.edgeMayHold(w, t);
+    }
+
+    /**
+     * Makes the client one that sneaked in the last tick ({@link #LAST}), in this one ({@link #NOW}) or in both where
+     * the server is told that it did not, or the other way round ({@link ClientTick#sneakEither}). {@code back}: undoes
+     * that.
+     */
+    private void turn(BlockStates w, ClientTick t, int other, boolean back) {
+        t.sneaking ^= (other & NOW) != 0;
+        for (int i = 0; i <= from.others && (other & LAST) != 0; i++) {
+            PlayerPhysics p = client.start(i);
+            p.sneaking = !p.sneaking;
+            if (back) {
+                p.body = bodies[i];
+                continue;
+            }
+            bodies[i] = p.body;
+            if ((other & KEEPS_POSE) == 0 && (p.body & Body.POSE) <= Body.CROUCHING) {
+                // The key gave it that pose. What the server says that it does came after, and has no pose yet.
+                int does = p.body & (Body.SWIMS | Body.GLIDES | Body.SPINS);
+                p.body ^= does;
+                p.poses.endPose(w);
+                p.body |= does;
+            }
+        }
     }
 
     /** What the last tick left: the starts, and how well they are known. */
@@ -294,13 +368,11 @@ final class StartSearch {
             // The tick from each idle run that stays as the client would have to (ghostSearch), from each start (after
             // a tie, each state it left). Without one the tick is judged as it is. Also before a tick that sent only a
             // look: within 0.0002 of the last position (1.18.2+) it is judged nearly as exactly.
-            for (int a = 0; a < (dig.touched > 0 ? 2 : 1) && search.bestScore > Margins.LANDED; a++) {
-                // A block the client may have broken itself before them: with it there, and gone.
-                dig.air = air != (a == 1);
-                from.afterIdle |= idle.idleSearch(w, t, from.others, from.keys);
-                if (t.velocity != 0 && search.bestScore > Margins.LANDED) {
-                    from.afterIdle |= idle.idlePush(w, t, from.others);
-                }
+            afterIdle(w, t, air);
+            for (int other = 1; t.sneakEither && other <= 3 && search.bestScore > enough; other++) {
+                turn(w, t, other, false);
+                afterIdle(w, t, air);
+                turn(w, t, other, true);
             }
         } else if (t.exact) {
             // Landed without idle ticks; one may still have run unseen (held at an edge, or at rest with a motion
@@ -322,6 +394,17 @@ final class StartSearch {
         dig.air = chosen.air;
         from.idleTried = true;
         from.idleSeen = idle.ghostSeen;
+    }
+
+    /** With a block the client may have broken itself before them ({@code air}: as the closest input has it), and gone. */
+    private void afterIdle(BlockStates w, ClientTick t, boolean air) {
+        for (int a = 0; a < (dig.touched > 0 ? 2 : 1) && search.bestScore > Margins.LANDED; a++) {
+            dig.air = air != (a == 1);
+            from.afterIdle |= idle.idleSearch(w, t, from.others, from.keys);
+            if (t.velocity != 0 && search.bestScore > Margins.LANDED) {
+                from.afterIdle |= idle.idlePush(w, t, from.others);
+            }
+        }
     }
 
     /** Back to the start and the piston places the chosen tick came from, if others were tried after them. */

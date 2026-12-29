@@ -17,7 +17,7 @@ public abstract class PredictedTick {
     final InputSearch search = new InputSearch(dig, pistons, chosen, client);
     final EitherBlocks blocks = new EitherBlocks(dig, search);
     final WebHold webs = new WebHold(dig, blocks);
-    final ShiftedStart shifts = new ShiftedStart(dig, chosen, client, search, verdict, from.options);
+    final ShiftedStart shifts = new ShiftedStart(dig, chosen, client, search, verdict, from);
     final InputJudge inputs = new InputJudge(dig, blocks, chosen, client, search, verdict, from);
     final KnockbackShare knockback = new KnockbackShare(chosen, client, search, verdict, from.options);
     final TickFollower follower =

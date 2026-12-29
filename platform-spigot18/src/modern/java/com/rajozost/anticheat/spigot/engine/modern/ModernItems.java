@@ -94,15 +94,15 @@ final class ModernItems {
         }
     }
 
-    static boolean plainTotem(Object bukkitPlayer, int slot) {
+    static int plain(Object bukkitPlayer, int slot, int itemId) {
         if (!(bukkitPlayer instanceof Player)) {
-            return false;
+            return 0;
         }
         try {
             ItemStack item = stack(((Player) bukkitPlayer).getInventory(), slot);
-            return item != null && item.getType() == Material.TOTEM_OF_UNDYING && item.getAmount() == 1 && !item.hasItemMeta();
+            return item != null && IDS[item.getType().ordinal()] == itemId && !item.hasItemMeta() ? item.getAmount() : 0;
         } catch (RuntimeException e) {
-            return false;
+            return 0;
         }
     }
 

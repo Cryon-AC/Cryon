@@ -15,10 +15,13 @@ public final class SyncedValue {
     /** What the client certainly processed last; after an overflow, the lowest and highest it may be. */
     private double appliedLow;
     private double appliedHigh;
+    /** The highest since {@link #mark}. */
+    private double marked;
 
     public SyncedValue(double initial) {
         appliedLow = initial;
         appliedHigh = initial;
+        marked = initial;
     }
 
     /** A packet with {@code value} was written after transaction {@code seqBefore}. */
@@ -30,6 +33,7 @@ public final class SyncedValue {
         }
         pending[count] = value;
         seqs[count++] = seqBefore;
+        marked = Math.max(marked, value);
     }
 
     /** Applies every change the client has certainly processed. */
@@ -49,6 +53,7 @@ public final class SyncedValue {
         if (appliedLow == initial && appliedHigh == initial) {
             return;
         }
+        marked = Math.max(marked, initial);
         if (appliedLow != appliedHigh || count == CAPACITY) {
             appliedLow = Math.min(appliedLow, initial);
             appliedHigh = Math.max(appliedHigh, initial);
@@ -87,6 +92,16 @@ public final class SyncedValue {
             high = seqs[i] < processedSeq ? pending[i] : Math.max(high, pending[i]);
         }
         return high;
+    }
+
+    /** From now on {@link #highSinceMark} starts over. */
+    public void mark() {
+        marked = high();
+    }
+
+    /** The highest value the client may have used at any time since {@link #mark}. */
+    public double highSinceMark() {
+        return marked;
     }
 
     /** The lowest value the client may be using. */

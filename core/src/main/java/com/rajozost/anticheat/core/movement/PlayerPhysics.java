@@ -36,7 +36,7 @@ public final class PlayerPhysics {
     final Gliding glides = new Gliding(this, around, falls);
     final FluidTravel fluids = new FluidTravel(this, box, poses, around, walls);
     private final LegacyMove legacyMove = new LegacyMove(this, clip, inside, limit, box, flowing);
-    private final ModernMove modernMove = new ModernMove(this, clip, fluids, footing, inside, limit, box);
+    final ModernMove modernMove = new ModernMove(this, clip, fluids, footing, inside, limit, box);
 
     // ---- state (what the client keeps between ticks) ----------------------------------------------------------------
     public double x;

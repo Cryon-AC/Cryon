@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.fastbreak;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.DugBlock;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
@@ -8,11 +9,13 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.movement.EyesInWater;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.tracking.SkipClock;
 import com.rajozost.anticheat.core.version.Protocols;
 
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -33,6 +36,8 @@ public final class FastBreakChecks extends CheckFamily
     private static final double FULL_WEIGHT_AT = 1.0D;
 
     private final DigDamage damage = new DigDamage();
+    /** Digs with the eyes in water are slower: known a few ticks later, on a modern server. Null elsewhere. */
+    private WetDigs wet;
     private boolean ground = true;
     private boolean groundBefore = true;
     /** The client's blockHitDelay, as low as it can be. */
@@ -92,6 +97,15 @@ public final class FastBreakChecks extends CheckFamily
         super(config, sink, CheckType.FASTBREAK_A);
     }
 
+    /**
+     * On a modern server: PredictionA's {@code eyes}, and how many of the client's ticks it has heard of by now. It has
+     * to hear of each before this check.
+     */
+    public void setEyes(EyesInWater eyes, LongSupplier ticks) {
+        wet = new WetDigs(eyes, ticks);
+        damage.mayBeWet(wet);
+    }
+
     @Override
     public void onDig(PlayerContext player, int action, long nanos) {
         if (awaitingFinish) {
@@ -99,6 +113,9 @@ public final class FastBreakChecks extends CheckFamily
             broken(0);
         }
         awaitingFinish = false;
+        if (wet != null) {
+            wet.inTick();
+        }
         if (action == ConnectionEvents.DIG_START) {
             boolean timed = !player.gameMode().possibly(GameModeTracker.CREATIVE);
             brokeIn = digging && !awaitingStart;
@@ -268,7 +285,7 @@ public final class FastBreakChecks extends CheckFamily
             this.blockId = blockId;
             this.itemId = itemId;
             if (finish > 0.0D && !Double.isInfinite(finish)) {
-                judge(player, damage.withFinish(player, finish), LATE_TOOL_EPSILON);
+                judge(player, damage.withFinish(player, finish), LATE_TOOL_EPSILON, player.digs().dug());
             } else {
                 broken(0);
             }
@@ -277,9 +294,9 @@ public final class FastBreakChecks extends CheckFamily
             // does), or the main thread had not moved the item yet: the faster item counts for every tick. A slot
             // changed later does not: isHittingPosition compares the held item, so the client starts over.
             this.itemId = itemId;
-            judge(player, damage.withFinish(player, finish), LATE_TOOL_EPSILON);
+            judge(player, damage.withFinish(player, finish), LATE_TOOL_EPSILON, player.digs().dug());
         } else {
-            judge(player, damage.progress(), 0.0D);
+            judge(player, damage.progress(), 0.0D, null);
         }
         if (Protocols.keepsBrokenBlock(player.protocol())) {
             restart(player);
@@ -298,7 +315,8 @@ public final class FastBreakChecks extends CheckFamily
      */
     private void span(PlayerContext player, int gap, int spare) {
         if (damagePending) {
-            if (damage.broken() || !damageWithin(player, spare, false)) {
+            boolean broken = damage.broken();
+            if (!damageWithin(player, spare, gap > 0) || broken) {
                 spareTicks++;
             }
         }
@@ -310,25 +328,29 @@ public final class FastBreakChecks extends CheckFamily
         delayTicks += before - delay;
         int damaged = 0;
         // Out of swings, or broken already: more ticks change nothing.
-        while (damaged < gap - (before - delay) && damageWithin(player, spare, true)) {
+        while (damaged < gap - (before - delay)) {
+            boolean broken = damage.broken();
+            if (!damageWithin(player, spare, true)) {
+                break;
+            }
             damaged++;
+            digSkips += broken ? 0 : 1;
         }
         skips.take(damaged);
-        digSkips += damaged;
     }
 
     /** One 1.9+ damage tick if a swing since START is left for it; false once none is, or the block is broken. */
-    private boolean damageWithin(PlayerContext player, int spare, boolean skipped) {
-        if (damage.broken() || damageTicks + delayTicks >= player.clicks().swings() - swingsAtStart - spare) {
+    private boolean damageWithin(PlayerContext player, int spare, boolean anytime) {
+        if (damage.enough() || damageTicks + delayTicks >= player.clicks().swings() - swingsAtStart - spare) {
             return false;
         }
         damageTicks++;
-        damage(player, skipped);
+        damage(player, anytime);
         return true;
     }
 
-    private void damage(PlayerContext player, boolean skipped) {
-        damage.tick(player, ground || groundBefore, skipped);
+    private void damage(PlayerContext player, boolean anytime) {
+        damage.tick(player, ground || groundBefore, anytime);
     }
 
     @Override
@@ -362,6 +384,12 @@ public final class FastBreakChecks extends CheckFamily
         }
         groundBefore = ground;
         ground = player.self().onGround();
+        if (wet != null) {
+            wet.inTick();
+            for (WetDigs.Break dig = wet.next(); dig != null; dig = wet.next()) {
+                judge(player, dig);
+            }
+        }
         // The next tick: the break delay goes first.
         if (delay > 0) {
             delay--;
@@ -386,29 +414,61 @@ public final class FastBreakChecks extends CheckFamily
         damage.effect(player, effectId, amplifier);
     }
 
-    private void judge(PlayerContext player, double damage, double epsilon) {
+    /** {@code finish}: the block with the item at FINISH, if that one counts. */
+    private void judge(PlayerContext player, double damage, double epsilon, DugBlock finish) {
         judged++;
         if (modern) {
             // The damage beyond 1 took ticks the break did not need.
-            int spare = damage > 1.0D ? (int) ((damage - 1.0D) * damageTicks / damage) : 0;
+            int spare = damage > 1.0D ? (int) ((damage - 1.0D) * this.damage.ticks() / damage) : 0;
             broken(Math.max(0, delaySkips + digSkips - spareTicks - spare));
         }
         CheckSettings s = settings(CheckType.FASTBREAK_A);
-        double speed = damage > 0.0D ? 1.0D / damage : Double.POSITIVE_INFINITY;
         if (!s.enabled) {
             return;
         }
-        if (damage >= (1.0D - epsilon) / (1.0D + s.margin)) {
+        if (damage < (1.0D - epsilon) / (1.0D + s.margin)) {
+            fail(player, s, ended(finish), damage, "");
+        } else if (wet != null) {
+            wet.broken(ended(finish));
+        } else {
             a.pass(s);
+        }
+    }
+
+    /** A break in time for dry eyes, now that it is known when they were in water. */
+    private void judge(PlayerContext player, WetDigs.Break dig) {
+        CheckSettings s = settings(CheckType.FASTBREAK_A);
+        if (!s.enabled) {
             return;
         }
+        if (dig.damage < (1.0D - LATE_TOOL_EPSILON) / (1.0D + s.margin)) {
+            fail(player, s, dig, dig.damage, " in water");
+        } else {
+            a.pass(s);
+        }
+    }
+
+    private WetDigs.Break ended(DugBlock finish) {
+        WetDigs.Break dig = damage.end(finish);
+        dig.x = x;
+        dig.y = y;
+        dig.z = z;
+        dig.block = blockId;
+        dig.item = itemId;
+        dig.ticks = ticks;
+        dig.delayTicks = delayTicks;
+        return dig;
+    }
+
+    private void fail(PlayerContext player, CheckSettings s, WetDigs.Break dig, double damage, String where) {
+        double speed = damage > 0.0D ? 1.0D / damage : Double.POSITIVE_INFINITY;
         maxSpeed = Math.max(maxSpeed, Math.min(speed, 100.0D));
         double weight = 1.0D + Math.min(1.0D, (speed - 1.0D) / FULL_WEIGHT_AT);
         String speedText = Double.isInfinite(speed) ? "no damage possible" : String.format("x%.2f", speed);
         a.failWeighted(player, s, sink, weight, Math.min(speed, 100.0D) - 1.0D, String.format(
-                "block %d at %d,%d,%d with item %d broken after %d ticks (%d in the break delay): %.0f%% of "
-                        + "its damage at most, %s vanilla speed",
-                blockId, x, y, z, itemId, ticks, delayTicks, 100.0D * damage, speedText));
+                "block %d at %d,%d,%d with item %d broken after %d ticks%s (%d in the break delay): %.0f%% of "
+                        + "its damage at most, %s vanilla speed", dig.block, dig.x, dig.y, dig.z, dig.item, dig.ticks,
+                where, dig.delayTicks, 100.0D * damage, speedText));
     }
 
     /**

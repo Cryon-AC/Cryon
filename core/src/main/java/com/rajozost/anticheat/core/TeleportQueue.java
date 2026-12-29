@@ -151,6 +151,7 @@ final class TeleportQueue {
             teleportAnswer = true;
             answeredSeq = -1;
             answerKeeps &= answeredRelative;
+            self.tickedAtAnswer(x, y, z);
         } else if (atHead && !(acted && self.hasPosition() && self.x() == x && self.y() == y && self.z() == z)) {
             boolean passes = acted && self.hasPosition() && self.x() == x && self.z() == z;
             if (!seatConfirmed && (passes || !rotations.matches(yaw, pitch))) {

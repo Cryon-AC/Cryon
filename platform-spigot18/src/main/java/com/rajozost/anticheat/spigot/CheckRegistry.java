@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
+import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
@@ -179,7 +180,7 @@ final class CheckRegistry {
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D,"
             + " KillAuraA, E, F, G, I, J, M, O and P, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
-            + " CrystalAuraA, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
+            + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA/B and InventoryWalkC,"
             + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
@@ -227,16 +228,20 @@ final class CheckRegistry {
             // Every click and dig picked again among the blocks the client had, with the release's own pick.
             session.register(new BlockClickChecks(cfg, sink));
         }
+        FastBreakChecks digs = gates.judges(FastBreakChecks.class) ? new FastBreakChecks(cfg, sink) : null;
         if (gates.judges(PredictionChecks.class)) {
             // Every move by the release's own movement code, from what the server told the client: its blocks, motion,
             // effects and attributes, what it wears, and who may push it.
             PredictionChecks prediction = new PredictionChecks(cfg, sink);
             prediction.setMoveOwner(session.check(PhaseChecks.class)); // which judges first, as on 1.8.8
+            if (digs != null) {
+                digs.setEyes(prediction.eyes(), prediction::ticksReceived);
+            }
             session.register(prediction);
         }
-        if (gates.judges(FastBreakChecks.class)) {
+        if (digs != null) {
             // Every dig timed by the server's own items and blocks, and the attributes and effects the client had.
-            session.register(new FastBreakChecks(cfg, sink));
+            session.register(digs);
         }
         // Clicks need no position: right clicks, digs and drops that swing are told apart by their packets.
         session.register(new AutoClickerChecks(cfg, sink));
@@ -262,6 +267,8 @@ final class CheckRegistry {
         if (gates.judges(TotemBaitChecks.class)) {
             TotemBaitChecks totems = session.register(new TotemBaitChecks(cfg, sink));
             totems.setTable(session.register(new TotemBait(session, cfg, watch)));
+            CrystalBaitChecks crystals = session.register(new CrystalBaitChecks(cfg, sink));
+            crystals.setTable(session.register(new CrystalBait(session, cfg, watch)));
         }
         if (gates.judges(AnchorAuraChecks.class)) {
             session.register(new AnchorAuraChecks(cfg, sink));

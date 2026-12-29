@@ -32,6 +32,8 @@ final class Reference {
     private double answerX = Double.NaN;
     private double answerY = Double.NaN;
     private double answerZ = Double.NaN;
+    /** Most a box there reaches into a block and may still walk into it. */
+    private double answerHair;
 
     Reference(PlayerBox box) {
         this.box = box;
@@ -44,6 +46,7 @@ final class Reference {
         answerX = other.answerX;
         answerY = other.answerY;
         answerZ = other.answerZ;
+        answerHair = other.answerHair;
     }
 
     void forget() {
@@ -71,8 +74,13 @@ final class Reference {
         z = pz;
     }
 
-    /** The answer to a teleport. */
-    void answered(double px, double py, double pz) {
+    /**
+     * The answer to a teleport. {@code relative}: it moved the client by some blocks from where it was, so a hair short of
+     * one block's face (up out of water, 0.1F at a time out of a block) may be a hair inside another's. An absolute one is
+     * given the rounding alone: a setback goes to a position the client claimed.
+     */
+    void answered(double px, double py, double pz, boolean relative) {
+        answerHair = relative ? Sweep.EPSILON : ROUNDED;
         answerX = box.walksIn ? px : Double.NaN;
         answerY = box.walksIn ? py : Double.NaN;
         answerZ = box.walksIn ? pz : Double.NaN;
@@ -84,17 +92,17 @@ final class Reference {
      */
     boolean touches(int bx, int by, int bz) {
         return stillIn(bx, by, bz, bx + 1.0D, by + 1.0D, bz + 1.0D)
-                || within(x, answerX, box.half, box.half, bx, bx + 1)
-                && within(y, answerY, 0.0D, box.standing, by, by + 1)
-                && within(z, answerZ, box.half, box.half, bz, bz + 1);
+                || within(x, answerX, answerHair, box.half, box.half, bx, bx + 1)
+                && within(y, answerY, answerHair, 0.0D, box.standing, by, by + 1)
+                && within(z, answerZ, answerHair, box.half, box.half, bz, bz + 1);
     }
 
     /** As {@link #touches(int, int, int)} for box {@code i} of {@code boxes}. */
     boolean touches(BoxList boxes, int i) {
         return stillIn(boxes.minX(i), boxes.minY(i), boxes.minZ(i), boxes.maxX(i), boxes.maxY(i), boxes.maxZ(i))
-                || within(x, answerX, box.half, box.half, boxes.minX(i), boxes.maxX(i))
-                && within(y, answerY, 0.0D, box.standing, boxes.minY(i), boxes.maxY(i))
-                && within(z, answerZ, box.half, box.half, boxes.minZ(i), boxes.maxZ(i));
+                || within(x, answerX, answerHair, box.half, box.half, boxes.minX(i), boxes.maxX(i))
+                && within(y, answerY, answerHair, 0.0D, box.standing, boxes.minY(i), boxes.maxY(i))
+                && within(z, answerZ, answerHair, box.half, box.half, boxes.minZ(i), boxes.maxZ(i));
     }
 
     /**
@@ -129,19 +137,19 @@ final class Reference {
     /** True if a client here may walk into box {@code i} of {@code boxes}: it is inside, but for rounding. */
     boolean opens(BoxList boxes, int i) {
         return box.walksIn
-                && (within(x, answerX, box.half, box.half, boxes.minX(i), boxes.maxX(i))
+                && (within(x, answerX, answerHair, box.half, box.half, boxes.minX(i), boxes.maxX(i))
                 || stoppedInside(x - box.half, x + box.half, boxes.minX(i), boxes.maxX(i)))
-                && within(y, answerY, 0.0D, box.standing, boxes.minY(i), boxes.maxY(i))
-                && (within(z, answerZ, box.half, box.half, boxes.minZ(i), boxes.maxZ(i))
+                && within(y, answerY, answerHair, 0.0D, box.standing, boxes.minY(i), boxes.maxY(i))
+                && (within(z, answerZ, answerHair, box.half, box.half, boxes.minZ(i), boxes.maxZ(i))
                 || stoppedInside(z - box.half, z + box.half, boxes.minZ(i), boxes.maxZ(i)));
     }
 
     /**
      * On one axis: true if the reference box, from {@code below} under {@code at} to {@code above} over it, reaches into
-     * {@code [bMin, bMax]}, by more than a hair that a cheat could claim, or by the rounding of the last teleport. Not by
-     * a longer hair of the teleport's: a setback goes to a position the client claimed.
+     * {@code [bMin, bMax]}, by more than a hair that a cheat could claim, or by the {@code hair} of the last teleport.
      */
-    private static boolean within(double at, double answer, double below, double above, double bMin, double bMax) {
+    private static boolean within(double at, double answer, double hair, double below, double above, double bMin,
+                                  double bMax) {
         if (Sweep.span(at - below, at + above, bMin, bMax) > Sweep.EPSILON) {
             return true;
         }
@@ -150,7 +158,7 @@ final class Reference {
             return false;
         }
         double rounding = Math.max(ROUNDED, 4.0D * Math.ulp(at));
-        return in <= rounding && Math.abs(at - answer) <= rounding;
+        return in <= Math.max(hair, rounding) && Math.abs(at - answer) <= rounding;
     }
 
     /** On one axis: true if the client may have been stopped at {@code [bMin, bMax]} a rounding error inside it. */

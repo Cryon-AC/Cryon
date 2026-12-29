@@ -7,7 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
+import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.Violation;
@@ -131,6 +134,27 @@ class ProxyNamedReleaseTest {
         ModernWire told = join();
         name(told, Protocols.V1_21);
         assertFalse(told.session.context().self().eyeHeightUncertain());
+    }
+
+    /** An older client would show what the look-alike really is. */
+    @Test
+    void noLookAlikesBeforeItIsKnownToShowThemRight() {
+        ModernWire wire = join();
+        wire.engine.plain = new int[41];
+        wire.engine.plain[3] = 64;
+        wire.engine.mainHand = 426;
+        wire.session.setHeldSlot(0);
+        CrystalBait bait = wire.session.check(CrystalBait.class);
+        ItemStack crystals = ItemStack.builder().type(ItemTypes.END_CRYSTAL).amount(64).build();
+        assertNull(wire.rewritten(new WrapperPlayServerSetSlot(0, 7, CrystalBait.HOTBAR_SLOT + 3, crystals), now));
+        assertFalse(bait.deal(false));
+        name(wire, SERVER);
+        assertTrue(bait.deal(false));
+
+        ModernWire older = join();
+        name(older, Protocols.V1_21);
+        assertNull(older.session.check(CrystalBait.class));
+        assertNull(older.session.check(TotemBait.class));
     }
 
     @Test

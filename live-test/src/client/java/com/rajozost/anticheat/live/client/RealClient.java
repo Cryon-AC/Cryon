@@ -65,6 +65,8 @@ final class RealClient {
     Consumer<Object> packets = packet -> { };
     /** The boxes of entities that stop the player's moves within a box. */
     Function<double[], List<double[]>> solids = box -> List.of();
+    /** The entities within a box. */
+    Function<double[], List<Object>> entities = box -> List.of();
 
     private final Object game;
     final Object level;
@@ -215,7 +217,8 @@ final class RealClient {
             return shapes(solids.apply(box(arguments[2])));
         }
         if (question.endsWith("Entities")) {
-            return new ArrayList<>();
+            return arguments.length > 2 && arguments[2].getClass().getSimpleName().equals("AABB")
+                    ? new ArrayList<>(entities.apply(box(arguments[2]))) : new ArrayList<>();
         }
         if (question.startsWith("EnvironmentAttributeSystem.get")) {
             return reach.call(arguments[1], "defaultValue");
@@ -445,7 +448,7 @@ final class RealClient {
         if (protocol < Protocols.V1_20_5 && scene.effects.containsKey("WEAVING")) {
             return false;
         }
-        return scene.enchanted == null || !knows("SNEAKING_SPEED");
+        return scene.enchanted == null && !scene.aquaAffinity || !knows("SNEAKING_SPEED");
     }
 
     /** The base value of {@code Attributes.<name>}. */
@@ -461,6 +464,7 @@ final class RealClient {
         soulSpeed = enchanted[0];
         answers.put("EnchantmentHelper.getDepthStrider", enchanted[1]);
         answers.put("EnchantmentHelper.getSneakingSpeedBonus", (float) enchanted[2] * 0.15F);
+        answers.put("EnchantmentHelper.hasAquaAffinity", scene.aquaAffinity);
         for (Map.Entry<String, Double> a : scene.attributes.entrySet()) {
             attribute(a.getKey(), a.getValue());
         }

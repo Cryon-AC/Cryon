@@ -88,7 +88,8 @@ class ClientOracleTest {
                 // The loader's hollow classes keep their real supertypes, which the verifier would load as well.
                 "-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote",
                 "-cp", System.getProperty("java.class.path")));
-        for (String key : new String[] {"oracle.only", "oracle.seed", "oracle.first", "oracle.seeds", "oracle.ticks"}) {
+        for (String key : new String[] {"oracle.only", "oracle.seed", "oracle.first", "oracle.seeds", "oracle.ticks",
+                "oracle.lateSneaks"}) {
             if (System.getProperty(key) != null) {
                 command.add("-D" + key + "=" + System.getProperty(key));
             }
@@ -156,7 +157,7 @@ class ClientOracleTest {
             }
         }
 
-        /** {@link ClientOracle#LOOKALIKE}: the plugin's totem that is none. */
+        /** {@link ClientOracle#LOOKALIKE}: the plugin's items that are others than they look. */
         void lookalike(String line) {
             compared = true;
             if (!line.equals(ClientOracle.LOOKALIKE + Lookalikes.SAME)) {

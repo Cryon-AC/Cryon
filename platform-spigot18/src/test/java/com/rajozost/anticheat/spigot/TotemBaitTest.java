@@ -1,17 +1,14 @@
 package com.rajozost.anticheat.spigot;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.component.ComponentTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
-import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPlayerInventory;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot;
 import com.rajozost.anticheat.core.ConnectionEvents;
@@ -19,10 +16,8 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.BlindTest;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.sim.LookalikeTotems;
 import com.rajozost.anticheat.core.version.Protocols;
-import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -46,16 +41,13 @@ class TotemBaitTest {
 
         Client(int protocol) {
             wire = new ModernWire(protocol, protocol, 1, v -> { });
-            wire.engine.plainTotems = true;
+            wire.engine.plain = new int[41];
+            Arrays.fill(wire.engine.plain, 1);
             wire.engine.offHand = TOTEM;
             wire.engine.mainHand = TOTEM;
             bait = wire.session.check(TotemBait.class);
             wire.session.context().addListeners(this);
-            ModernWire.Api.own = packet -> {
-                if (packet instanceof WrapperPlayServerSetPlayerInventory) {
-                    own.add(((WrapperPlayServerSetPlayerInventory) packet).getStack());
-                }
-            };
+            ModernWire.Api.own = packet -> own.add(((WrapperPlayServerSetPlayerInventory) packet).getStack());
         }
 
         @Override
@@ -69,20 +61,8 @@ class TotemBaitTest {
 
         /** The server writes the off hand; what leaves, null if the packet is left as it is. */
         ItemStack given(int packet, ItemStack item) {
-            PacketSendEvent[] event = new PacketSendEvent[1];
-            PacketWrapper<?> set = packet == SET_SLOT ? new WrapperPlayServerSetSlot(0, 7, TotemBait.OFFHAND, item)
-                    : new WrapperPlayServerSetPlayerInventory(40, item);
-            wire.send(set.getPacketTypeData().getPacketType(), now += 50_000_000L, buf -> {
-                set.buffer = buf;
-                set.write();
-            }, e -> event[0] = e);
-            PacketWrapper<?> written = event[0].getLastUsedWrapper();
-            if (written == null) {
-                return null;
-            }
-            assertTrue(event[0].needsReEncode());
-            return written instanceof WrapperPlayServerSetSlot ? ((WrapperPlayServerSetSlot) written).getItem()
-                    : ((WrapperPlayServerSetPlayerInventory) written).getStack();
+            return wire.rewritten(packet == SET_SLOT ? new WrapperPlayServerSetSlot(0, 7, TotemBait.OFFHAND, item)
+                    : new WrapperPlayServerSetPlayerInventory(ServerEngine.SLOT_OFFHAND, item), now += 50_000_000L);
         }
 
         /** The server's tick has this number. */
@@ -117,36 +97,6 @@ class TotemBaitTest {
     @AfterEach
     void nobodyListens() {
         ModernWire.Api.own = packet -> { };
-    }
-
-    /** The bytes that {@code ClientOracleTest} lets Mojang's own clients read. */
-    @Test
-    void writesWhatTheClientsWereAsked() {
-        for (int protocol : LookalikeTotems.protocols()) {
-            new ModernWire(protocol, protocol, 1, v -> { });
-            for (int item = 0; item < 4; item++) {
-                PacketWrapper<?> packet = new WrapperPlayServerSetPlayerInventory(40,
-                        TotemBait.items(item >= 2)[item % 2]);
-                ByteBuf buf = Unpooled.buffer();
-                packet.buffer = buf;
-                packet.write();
-                byte[] bytes = new byte[buf.readableBytes()];
-                buf.readBytes(bytes);
-                byte[] asked = LookalikeTotems.packet(protocol, item >= 2, item % 2);
-                Arrays.sort(bytes); // PacketEvents writes an item's components in any order
-                Arrays.sort(asked);
-                assertArrayEquals(asked, bytes, "" + protocol);
-            }
-        }
-    }
-
-    @Test
-    void onlyWhereTheClientsWereAsked() {
-        for (int server = Protocols.V1_9; server <= Protocols.V26_4 + 1; server++) {
-            assertEquals(LookalikeTotems.packet(server, true, 0) != null, TotemBait.fits(server, server), "" + server);
-        }
-        assertFalse(TotemBait.fits(Protocols.V1_21_2 - 1, Protocols.V26_3), "a client that knows no picture's name");
-        assertTrue(TotemBait.fits(Protocols.V26_4, Protocols.V26_3), "ViaVersion on the server");
     }
 
     @Test

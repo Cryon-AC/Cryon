@@ -603,4 +603,33 @@ class TeleportHandlingTest {
         ctx.clientFlying(7, true, 0.5, 66.9216, 0.5, true, 3F, 0F, false);
         assertEquals(2, ticks.size(), "no answer is open any more");
     }
+
+    /**
+     * Two relative teleports, the second one to where the first put the client: its tick between them reported that place
+     * too and is taken for the second answer. Once the real one comes, a position the client leaves out is one near there,
+     * and the next relative teleport is answered from there.
+     */
+    @Test
+    void theTickBesideALateAnswerReportedItsPlace() {
+        int all = PlayerContext.RELATIVE_POSITION | PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH;
+        ctx.clientFlying(0, true, -0.5, 63, 0.5, true, 0F, 0F, true);
+        ctx.serverTransaction(1, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(1, 1, 0, 0, 0F, 0F, all);
+        ctx.serverTransaction(1, 0, (short) -2, false);
+        ctx.serverPlayerPosLook(1, 0, 0, 0, 0F, 0F, all);
+        ctx.clientTransaction(2, 0, (short) -1, true);
+        ctx.clientFlying(2, true, 0.5, 63, 0.5, true, 0F, 0F, false);
+        ctx.clientTransaction(2, 0, (short) -2, true);
+        ctx.clientFlying(3, true, 0.5, 63, 0.5, true, 3F, 0F, false);
+        assertEquals(2, ctx.teleportAnswers(), "the tick, which looks like the answer");
+        ctx.clientFlying(4, true, 0.5, 63, 0.5, true, 3F, 0F, false);
+        assertEquals(3, ctx.teleportAnswers());
+        ctx.clientFlying(5, false, 0, 0, 0, true, 4F, 0F, true);
+        assertEquals(0.5, ctx.self().baseX());
+        ctx.serverTransaction(6, 0, (short) -3, false);
+        ctx.serverPlayerPosLook(6, 1, 0, 1, 0F, 0F, all);
+        ctx.clientTransaction(7, 0, (short) -3, true);
+        ctx.clientFlying(7, true, 1.5, 63, 1.5, true, 4F, 0F, false);
+        assertEquals(4, ctx.teleportAnswers());
+    }
 }

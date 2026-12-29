@@ -16,10 +16,10 @@ import com.rajozost.anticheat.core.util.Stamps;
 final class HeldAnswers {
 
     private static final long TICK_NANOS = 50_000_000L;
-    /** Frames and jitter alone make a tick come later than the soonest one by up to about half of this. */
-    private static final long FULL_UPLOAD_NANOS = 100_000_000L;
     /** An upload that keeps no answer beyond the window for this long is over. */
     private static final long SAME_UPLOAD_NANOS = 1_000_000_000L;
+    /** A client moves an entity to where it was told in three ticks. */
+    private static final long SHOWN_NANOS = 3L * TICK_NANOS;
 
     private final LatencyTracker latency;
     private final ProxyLeg leg;
@@ -35,8 +35,12 @@ final class HeldAnswers {
     /** Whether pauses come more often in fights than while calm ({@code AttackResult.heldOften}). */
     private final HoldRate holdRate = new HoldRate();
     private boolean pausedTick;
-    /** The last tick on which a full upload, by the kernel's word too, kept an answer waiting beyond the window. */
+    /** The last tick on which a full upload, by the kernel's word too if it has one, kept an answer waiting that long. */
     private long uploadNanos = Stamps.NEVER;
+    /** The kernel's word showed it. Else a client may hold all it sends, one pause after the other. */
+    private boolean uploadShown;
+    /** The last tick that came as late as an answer it kept waiting beyond the window. */
+    private long asLateNanos = Stamps.NEVER;
 
     HeldAnswers(LatencyTracker latency, ProxyLeg leg, SocketAcks socket) {
         this.latency = latency;
@@ -122,10 +126,17 @@ final class HeldAnswers {
             // count from there on, not only those beyond the window it had then.
             paused = due > acked || calm && window > FreshWindow.unknownWindowNanos
                     && latency.sequenceSentBy(dated - floor - FreshWindow.unknownWindowNanos) > acked;
-            sameUpload = uploadNanos != Stamps.NEVER && nanos - uploadNanos < SAME_UPLOAD_NANOS;
-            if (paused && ticksAsLate(latency.oldestPendingAgeNanos(dated) - floor, window)
-                    && acknowledged(due, dated, window) <= acked) {
-                uploadNanos = nanos;
+            sameUpload = Stamps.within(uploadNanos, nanos, SAME_UPLOAD_NANOS)
+                    && (uploadShown || !Stamps.within(socket.emptiedNanos(), nanos, nanos - uploadNanos));
+            if (paused && ticksAsLate(nanos, latency.oldestPendingAgeNanos(dated) - floor, window)) {
+                asLateNanos = nanos;
+                // Bare acknowledgements that came in time tell of a hold, unless another machine sent them.
+                long had = socket.acknowledgedBy(dated - FreshWindow.sinceAcknowledged(window));
+                boolean shown = Math.min(due, had) <= acked;
+                if (shown || had == Long.MAX_VALUE || socket.relayed()) {
+                    uploadNanos = nanos;
+                    uploadShown = shown;
+                }
             }
         }
         onHold(nanos, calm, fresh > acked, paused, sameUpload);
@@ -185,13 +196,14 @@ final class HeldAnswers {
      * The client's ticks come as late as its answers, which are {@code behind}: its upload is full, or it leaves out ticks
      * to look like it.
      */
-    private boolean uploadFull(long behind, long window) {
-        return ticksAsLate(behind, window) && !holdRate.doubtful();
+    private boolean uploadFull(long nanos, long behind, long window) {
+        return ticksAsLate(nanos, behind, window) && !holdRate.doubtful();
     }
 
-    private boolean ticksAsLate(long behind, long window) {
-        long late = socket.ticksLateNanos();
-        return late >= FULL_UPLOAD_NANOS && late >= behind - window && late <= behind + TICK_NANOS;
+    private boolean ticksAsLate(long nanos, long behind, long window) {
+        long late = socket.ticksLateNanos(nanos);
+        // The last one was answered up to a tick ago, and a tick waits for its frame (14 a second: 70 ms) as well.
+        return late > 0L && late >= behind - window && late <= behind + 3L * TICK_NANOS;
     }
 
     /**
@@ -225,14 +237,17 @@ final class HeldAnswers {
         long dated = dated(Math.min(a.nanos, arrivalDated), a.nanos, floor, window);
         long behind = latency.oldestPendingAgeNanos(dated) - floor;
         a.held = Math.max(0L, behind - TICK_NANOS);
-        a.uploadFull = uploadFull(behind, window);
+        a.uploadFull = uploadFull(a.nanos, behind, window);
         long cutoff = dated - floor - window;
         a.freshSeq = reached(latency.sequenceSentBy(cutoff), dated, window);
         if (target == null || target.degraded()) {
             return dated;
         }
         a.window = window;
-        if (a.freshSeq > a.acked) {
+        if (a.freshSeq <= a.acked) {
+            // Answered just before it: the view it shows is the one of the ticks before, and so is the line.
+            a.uploadFull |= asLateNanos != Stamps.NEVER && a.nanos - asLateNanos <= SHOWN_NANOS && !holdRate.doubtful();
+        } else {
             long oldSeq = latency.sequenceSentBy(cutoff - FreshWindow.interpolationNanos);
             a.freshCount = target.freshView(a.freshSeq, oldSeq, oldSeq <= a.acked, a.fresh,
                     PendingAttack.MAX_FRESH_POINTS);

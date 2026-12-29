@@ -73,10 +73,12 @@ final class JudgeRun {
     boolean takesNoPush;
     boolean alwaysGround;
     boolean alwaysSneaks;
+    private static final boolean ALL_LATE = Boolean.getBoolean("oracle.lateSneaks");
     /** Its hits neither slow it nor stop its sprint. */
     boolean keepsSprint;
     /** Of a block's damage, what the client waits for before it says that the block is broken. */
     float digsUntil = 1.0F;
+    boolean digsAsOnLand;
     /** It throws itself with a trident that nothing wets, that it just drew, or farther than it does. */
     boolean throwsDry;
     boolean throwsEarly;
@@ -118,6 +120,14 @@ final class JudgeRun {
         this.cheat = cheat;
     }
 
+    /**
+     * Whether the run of {@code seed} is one of {@link Wire#late}: every third of a client before 1.21.2, or all with
+     * {@code -Doracle.lateSneaks=true}.
+     */
+    static boolean tellsLate(RealClient client, int seed) {
+        return client.protocol < Protocols.V1_21_2 && (ALL_LATE || seed % 3 == 2);
+    }
+
     void run(int seed, int length) throws ReflectiveOperationException {
         Random r = new Random(scene.name.hashCode() * 31L + seed);
         client.enter(scene, r);
@@ -131,13 +141,18 @@ final class JudgeRun {
         long[] told = new long[1];
         player.addTickListener((p, nanos) -> told[0]++);
         Clicks clicker = new Clicks(player, client.blocks, config, this::flagged, new Random(seed));
-        digs = new Digs(client, player, config, this::flagged, new Random(~seed), digsUntil);
+        digs = new Digs(client, player, checks, config, this::flagged, new Random(~seed));
+        digs.needed = digsUntil;
+        digs.asOnLand = digsAsOnLand;
         if (scene.riptide > 0) {
             digs.busy();
         }
         wire = new Wire(player, client.protocol);
         wire.alwaysGround = alwaysGround;
         wire.alwaysSneaks = alwaysSneaks;
+        boolean late = tellsLate(client, seed);
+        wire.late = late ? new Random(~seed) : null;
+        player.self().setSneakLate(late);
         extra = 0;
         ticksOf = length;
         down.clear();
@@ -240,6 +255,7 @@ final class JudgeRun {
         attribute("SNEAKING_SPEED", ConnectionEvents.ATTRIBUTE_SNEAKING_SPEED);
         attribute("MOVEMENT_EFFICIENCY", ConnectionEvents.ATTRIBUTE_MOVEMENT_EFFICIENCY);
         attribute("WATER_MOVEMENT_EFFICIENCY", ConnectionEvents.ATTRIBUTE_WATER_EFFICIENCY);
+        attribute("SUBMERGED_MINING_SPEED", ConnectionEvents.ATTRIBUTE_SUBMERGED_MINING_SPEED);
         player.serverMovementSpeed(0L, client.attribute("MOVEMENT_SPEED"), new long[0], new long[0], new double[0],
                 new int[0]);
         for (Map.Entry<String, Integer> effect : scene.effects.entrySet()) {

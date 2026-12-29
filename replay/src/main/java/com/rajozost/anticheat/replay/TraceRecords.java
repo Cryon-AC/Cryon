@@ -267,6 +267,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverHotbarCrystals(long nanos, int flags) {
+        record(TraceFormat.SERVER_HOTBAR_CRYSTALS, nanos).i8(flags).end();
+    }
+
+    @Override
     public void traceUsedItem(long nanos, int itemId, int data) {
         record(TraceFormat.TRACE_USED_ITEM, nanos).i16(itemId).i16(data).end();
     }

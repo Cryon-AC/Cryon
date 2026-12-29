@@ -158,7 +158,7 @@ const REC = {
   SERVER_DECOY: 106, SERVER_SLIME_SIZE: 107, SERVER_CHEST_SLOTS: 108, SERVER_MOB_BABY: 109,
   SERVER_ENTITY_LOOK: 110, SERVER_ENTITY_CUE: 111, CLIENT_TICK_DONE: 112,
   SERVER_BLOCK_BAIT: 113, SERVER_SELF_USE: 114,
-  SERVER_ENTITY_BODY: 115, SERVER_ROCKET: 116, DIG_SPEED: 117, SERVER_TRANSACTION_WAITS: 118, SERVER_OFFHAND_TOTEM: 119
+  SERVER_ENTITY_BODY: 115, SERVER_ROCKET: 116, DIG_SPEED: 117, SERVER_TRANSACTION_WAITS: 118, SERVER_OFFHAND_TOTEM: 119, SERVER_HOTBAR_CRYSTALS: 120
 };
 const MAGIC = 0x41435452;
 
@@ -486,6 +486,11 @@ function parseTrace(buf, fileName) {
         case REC.SERVER_OFFHAND_TOTEM: {
           const shown = r.u8();
           if (shown) ev(t, "use", shown & 2 ? "shown a look-alike totem" : "shown a totem");
+          break;
+        }
+        case REC.SERVER_HOTBAR_CRYSTALS: {
+          const shown = r.u8();
+          if (shown) ev(t, "use", shown & 2 ? "shown look-alike crystals" : "shown new crystals");
           break;
         }
         case REC.CLIENT_OFFHAND: {
