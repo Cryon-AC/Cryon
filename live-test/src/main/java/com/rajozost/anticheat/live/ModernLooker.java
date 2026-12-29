@@ -36,7 +36,7 @@ abstract class ModernLooker extends ModernBuilder {
     private static final double RANGE = 4.5D;
     /** The most it turns to a block in a tick. */
     private static final float TURN = 18.0F;
-    /** The cells a cheating hand looks through for one it can do it to: most are air, and most blocks lie open. */
+    /** The cells it looks through for one to cheat with: most are air, and most blocks lie open. */
     private static final int TRIES = 12;
     /** Blocks that do something when they are clicked by a player that does not sneak. */
     private static final List<String> ANSWERS = Arrays.asList("oak_door", "oak_trapdoor", "oak_fence_gate", "chest",
@@ -99,7 +99,7 @@ abstract class ModernLooker extends ModernBuilder {
     /** The mouse, before the clicks of the tick. False while it does not turn to a block. */
     final boolean turns() {
         if (targetTicks == 0) {
-            if (hand == Hand.HONEST && random.nextInt(4) > 0) {
+            if (!digsWrong() && random.nextInt(4) > 0) {
                 return false;
             }
             target = aim();
@@ -121,11 +121,16 @@ abstract class ModernLooker extends ModernBuilder {
         return true;
     }
 
+    /** Cheats with its digs, for which it looks for blocks all the time. */
+    private boolean digsWrong() {
+        return hand == Hand.THROUGH || hand == Hand.FAST;
+    }
+
     /** Where to look: in a cell of the region, or null. {@link Hand#THROUGH} if it can at a block behind another. */
     private double[] aim() {
         double[] aim = null;
         int through = hand == Hand.THROUGH ? 1 : 0;
-        for (int tries = hand == Hand.HONEST ? 1 : TRIES; tries > 0 && !meets(aim, through); tries--) {
+        for (int tries = digsWrong() ? TRIES : 1; tries > 0 && !meets(aim, through); tries--) {
             int[] cell = aims();
             if (reaches(cell[0], cell[1], cell[2])) {
                 aim = new double[] {cell[0] + random.nextDouble(), cell[1] + random.nextDouble(),
