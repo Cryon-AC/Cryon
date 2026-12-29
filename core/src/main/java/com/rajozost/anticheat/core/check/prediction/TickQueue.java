@@ -132,6 +132,8 @@ final class TickQueue {
     OwnTraits[] own;
     /** {@link ClientTick#resetMotionX}, Y and Z of each queued tick; null as {@link #own}. */
     double[] resetMotion;
+    /** How far others may have pushed the client before each tick, {@link Pushers}' four; null as {@link #own}. */
+    double[] push;
     /** {@link ClientTick#word} of each queued tick; null as {@link #own}. */
     long[] word;
     /** The client began to use an item in the tick, or let go of one it had drawn, which throws it with Riptide; null as {@link #own}. */
@@ -164,6 +166,7 @@ final class TickQueue {
             traits[i] = new OwnTraits();
         }
         resetMotion = new double[3 * MAX_QUEUED];
+        push = new double[4 * MAX_QUEUED];
         word = new long[MAX_QUEUED];
         rockets = new int[MAX_QUEUED];
         draws = new int[MAX_QUEUED];

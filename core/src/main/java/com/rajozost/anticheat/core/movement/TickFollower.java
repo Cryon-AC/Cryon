@@ -318,8 +318,8 @@ final class TickFollower {
                 client.motionSlack = Math.min(Margins.MAX_SLACK, client.motionSlack + before);
             }
         }
-        if ((verdict.offset > Margins.LANDED || verdict.shifted || from.wallMotions != 0) && !verdict.strict
-                && !pinned) {
+        if ((verdict.offset > Margins.LANDED || verdict.shifted || from.wallMotions != 0 || t.pushSlack > 0.0D)
+                && !verdict.strict && !pinned) {
             wallUnsure(w);
             ceilingUnsure(w, t);
         }

@@ -85,6 +85,13 @@ public final class ClientTick {
     public boolean noJudge;
     /** Without a position: a boat or minecart may have pushed the client. */
     public boolean besideVehicle;
+    /**
+     * Other players pushed the client by this much right before the tick, within {@link #pushSlack} (a radius; 0:
+     * nobody did).
+     */
+    public double pushX;
+    public double pushZ;
+    public double pushSlack;
     /** The boats near the client, each where it certainly has it: solid to its player. Null: none. */
     public BoxList solids;
     /** The flying packet held a position. */
@@ -265,5 +272,19 @@ public final class ClientTick {
     /** A Depth Strider level the client cannot have ({@link #striders}). */
     boolean otherStrider(int level) {
         return depthStrider < 0 && (striders >> level & 1) == 0;
+    }
+
+    /**
+     * What comes right before the tick: the rockets of an idle tick, if there was one ({@code idled}), and other
+     * players' pushes, which would have shown in an idle tick.
+     */
+    void before(PlayerPhysics start, boolean idled) {
+        if (idled && sureRockets > 0) {
+            start.rockets(sureRockets);
+        }
+        if (pushSlack > 0.0D) {
+            start.motionX += pushX;
+            start.motionZ += pushZ;
+        }
     }
 }

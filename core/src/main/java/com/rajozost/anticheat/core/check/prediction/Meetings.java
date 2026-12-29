@@ -17,33 +17,48 @@ final class Meetings {
     private static final double SNEAK_DOWN = 1.0D;
 
     /** Where the last tick left the player, NaN before the first. */
-    private double lastX = Double.NaN;
-    private double lastY;
-    private double lastZ;
+    private final double[] last = {Double.NaN, 0.0D, 0.0D};
+    /** Who only pushes. */
+    final Pushers pushers = new Pushers();
+    private final double[] way = new double[6];
 
-    /** The tick went from the last one's end, or from where a teleport put it, to where the client says it is. */
-    boolean possible(PlayerContext player, boolean teleported) {
+    /**
+     * The tick went from the last one's end, or from where a teleport or a block ({@code back}) put it, to where the
+     * client says it is. False also if others only pushed it as {@link #pushers} says.
+     */
+    boolean possible(PlayerContext player, boolean teleported, boolean back) {
         SelfState self = player.self();
         double x = self.x();
         double y = self.y();
         double z = self.z();
-        double fromX = teleported ? player.teleportAnswerX() : lastX;
-        double fromY = teleported ? player.teleportAnswerY() : lastY;
-        double fromZ = teleported ? player.teleportAnswerZ() : lastZ;
-        lastX = x;
-        lastY = y;
-        lastZ = z;
-        if (Double.isNaN(fromX)) {
+        if (Double.isNaN(last[0])) {
+            ends(x, y, z);
             return true;
         }
+        double fromX = teleported ? player.teleportAnswerX() : last[0];
+        double fromY = teleported ? player.teleportAnswerY() : last[1];
+        double fromZ = teleported ? player.teleportAnswerZ() : last[2];
         ModernSelf own = player.modernSelf();
         // A position the client left out is this far from the one it gave.
         double v = Protocols.movementThreshold(player.protocol());
         double h = PlayerPhysics.HALF_WIDTH + v;
         double down = self.sneaking() || self.sneakLate() ? SNEAK_DOWN : v;
         double up = PlayerPhysics.HEIGHT + own.stepHeight().high() + v;
-        return !player.bodies().free(Math.min(fromX, x) - h, Math.min(fromY, y) - down, Math.min(fromZ, z) - h,
-                Math.max(fromX, x) + h, Math.max(fromY, y) + up, Math.max(fromZ, z) + h,
-                player.latency().sentSequence());
+        way[0] = Math.min(fromX, x) - h;
+        way[1] = Math.min(fromY, y) - down;
+        way[2] = Math.min(fromZ, z) - h;
+        way[3] = Math.max(fromX, x) + h;
+        way[4] = Math.max(fromY, y) + up;
+        way[5] = Math.max(fromZ, z) + h;
+        boolean known = pushers.tick(player, last, v, way, player.ends().read());
+        ends(x, y, z);
+        return !known || (teleported || back) && pushers.any() || !player.bodies().free(way[0], way[1], way[2], way[3],
+                way[4], way[5], player.latency().sentSequence());
+    }
+
+    private void ends(double x, double y, double z) {
+        last[0] = x;
+        last[1] = y;
+        last[2] = z;
     }
 }

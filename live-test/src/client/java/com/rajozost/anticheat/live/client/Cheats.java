@@ -37,6 +37,7 @@ enum Cheats {
     }),
     NO_KNOCKBACK("takes no knockback", "thrown", (c, t) -> { }),
     NO_FALL("says it is on the ground all the time", "stone", (c, t) -> { }),
+    BESIDE("moves a tenth of a block farther when another player pushes it", "stone", (c, t) -> { }),
     KEEP_SPRINT("is not slowed by its own hits", "stone", (c, t) -> { }),
     FAST_BREAK("says that a block is broken at 70 % of its damage", "leather-boots", (c, t) -> { }),
     DIG_DRY("digs in water as on land", "sunk", (c, t) -> { }),
@@ -110,13 +111,14 @@ enum Cheats {
                 run.alwaysGround = this == NO_FALL;
                 run.alwaysSneaks = this == SNEAK;
                 run.keepsSprint = this == KEEP_SPRINT;
+                run.farther = this == BESIDE ? 0.1D : 0.0D;
                 run.digsUntil = this == FAST_BREAK ? 0.7F : 1.0F; // what a server takes
                 run.digsAsOnLand = this == DIG_DRY;
                 run.throwsDry = this == THROW_DRY;
                 run.throwsEarly = this == THROW_EARLY;
                 run.throwsFar = this == THROW_FAR;
-                if (this == KEEP_SPRINT || this == THROW_DRY) {
-                    run.run(this == KEEP_SPRINT ? WITH_RIVAL : WITHOUT_RAIN, TICKS);
+                if (this == KEEP_SPRINT || this == BESIDE || this == THROW_DRY) {
+                    run.run(this == THROW_DRY ? WITHOUT_RAIN : WITH_RIVAL, TICKS);
                 }
                 for (int seed = 0; seed < RUNS && run.flags.isEmpty(); seed++) {
                     run.run(seed, TICKS);

@@ -159,7 +159,7 @@ final class TickWriter {
         }
         if (modern != null) {
             flags |= (modern.startedGlide() ? TickQueue.STARTS_GLIDE : 0)
-                    | (meetings.possible(player, teleported) ? TickQueue.MET : 0);
+                    | (meetings.possible(player, teleported, back != null) ? TickQueue.MET : 0);
         }
         if (teleported) {
             flags |= TickQueue.RESET | player.teleportAnswerDoubt() << TickQueue.RESET_DOUBT;
@@ -270,6 +270,13 @@ final class TickWriter {
             ring.keys[i] = sprints.reportedKeys();
             ring.attacks[i] = player.clicks().movementAttacksThisTick();
             given.write(ring, i, acked, player.modernSelf());
+            if (ring.push != null) {
+                Pushers pushers = meetings.pushers;
+                ring.push[4 * i] = pushers.minX;
+                ring.push[4 * i + 1] = pushers.maxX;
+                ring.push[4 * i + 2] = pushers.minZ;
+                ring.push[4 * i + 3] = pushers.maxZ;
+            }
             if (ring.draws != null) {
                 ring.draws[i] = (usedTicks == 0 ? TickQueue.DRAWN_STARTS : 0)
                         | (letGo && usedTicks >= DRAWN_TICKS ? TickQueue.DRAWN_ENDS : 0);
