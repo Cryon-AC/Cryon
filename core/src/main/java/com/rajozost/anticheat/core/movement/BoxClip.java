@@ -30,6 +30,22 @@ final class BoxClip {
     /** {@code World.getCollidingBoundingBoxes} for the query box (blocks only). */
     void collide(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
                          double maxZ) {
+        gather(w, minX, minY, minZ, maxX, maxY, maxZ, null);
+    }
+
+    /** {@link #collide} without what the query only grazes. {@code heights}: gets those of what is left. */
+    void meet(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+              StepHeights heights) {
+        gather(w, minX, minY, minZ, maxX, maxY, maxZ, heights);
+        for (int i = boxes.size() - 1; i >= 0; i--) {
+            if (grazes(i, minX, minY, minZ, maxX, maxY, maxZ)) {
+                boxes.remove(i);
+            }
+        }
+    }
+
+    private void gather(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                        StepHeights heights) {
         boxes.clear();
         int x0 = PlayerPhysics.floor(minX);
         int x1 = PlayerPhysics.floor(maxX + 1.0D);
@@ -45,13 +61,27 @@ final class BoxClip {
                     continue;
                 }
                 for (int j = y0; j < y1; j++) {
+                    int first = boxes.size();
                     BlockShapes.collect(w, i, j, k, minX, minY, minZ, maxX, maxY, maxZ, boxes);
+                    if (heights != null && meets(first, minX, minY, minZ, maxX, maxY, maxZ)) {
+                        if (boxes.cube(first)) {
+                            heights.box(j, j + 1);
+                        } else {
+                            heights.block(w, i, j, k);
+                        }
+                    }
                 }
             }
         }
         BoxList solids = w.solids();
         if (solids != null) {
+            int first = boxes.size();
             boxes.addMeeting(solids, minX, minY, minZ, maxX, maxY, maxZ);
+            for (int i = first; heights != null && i < boxes.size(); i++) {
+                if (!grazes(i, minX, minY, minZ, maxX, maxY, maxZ)) {
+                    heights.box(boxes.minY(i), boxes.maxY(i));
+                }
+            }
             if (solids.grazes(p.x, box.minY, p.z)) {
                 boxes.markUncertain();
             }
@@ -178,10 +208,8 @@ final class BoxClip {
             this.dz = 0.0D;
             return;
         }
-        collide(w, minX + Math.min(0, dx), minY + Math.min(0, dy), minZ + Math.min(0, dz),
-                maxX + Math.max(0, dx), maxY + Math.max(0, dy), maxZ + Math.max(0, dz));
-        dropGrazed(minX + Math.min(0, dx), minY + Math.min(0, dy), minZ + Math.min(0, dz),
-                maxX + Math.max(0, dx), maxY + Math.max(0, dy), maxZ + Math.max(0, dz));
+        meet(w, minX + Math.min(0, dx), minY + Math.min(0, dy), minZ + Math.min(0, dz),
+                maxX + Math.max(0, dx), maxY + Math.max(0, dy), maxZ + Math.max(0, dz), null);
         collideBoxes(minX, minY, minZ, maxX, maxY, maxZ, dx, dy, dz);
     }
 
@@ -189,16 +217,21 @@ final class BoxClip {
      * 1.14+: a shape the query box reaches into by 1.0E-7 or less is not collided with ({@code Shapes.joinIsNotEmpty}
      * takes edges that close as one), so a move may end that far inside it. 1.16+ asks a full cube exactly.
      */
-    void dropGrazed(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-        boolean exactCubes = p.protocol >= Protocols.V1_16;
-        for (int i = boxes.size() - 1; i >= 0; i--) {
-            double over = Math.min(Math.min(Math.min(maxX - boxes.minX(i), boxes.maxX(i) - minX),
-                    Math.min(maxY - boxes.minY(i), boxes.maxY(i) - minY)),
-                    Math.min(maxZ - boxes.minZ(i), boxes.maxZ(i) - minZ));
-            if (over <= 1.0E-7D && !(exactCubes && boxes.cube(i))) {
-                boxes.remove(i);
+    private boolean grazes(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        double over = Math.min(Math.min(Math.min(maxX - boxes.minX(i), boxes.maxX(i) - minX),
+                Math.min(maxY - boxes.minY(i), boxes.maxY(i) - minY)),
+                Math.min(maxZ - boxes.minZ(i), boxes.maxZ(i) - minZ));
+        return over <= 1.0E-7D && !(p.protocol >= Protocols.V1_16 && boxes.cube(i));
+    }
+
+    /** Any of the boxes from {@code first} on, those of one shape. */
+    private boolean meets(int first, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        for (int i = first; i < boxes.size(); i++) {
+            if (!grazes(i, minX, minY, minZ, maxX, maxY, maxZ)) {
+                return true;
             }
         }
+        return false;
     }
 
     /**
