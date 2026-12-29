@@ -87,7 +87,6 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
     /** Of the tick before. */
     private int sentKeys;
     private int stands;
-    private boolean underWater;
     private boolean useKey;
     private int useDelay;
     private int hovers;
@@ -454,11 +453,6 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
         double dy = y + 0.5D - player.body.y - 1.62D;
         double dz = z + 0.5D - player.body.z;
         return dx * dx + dy * dy + dz * dz < REACH * REACH;
-    }
-
-    @Override
-    boolean underWater() {
-        return underWater;
     }
 
     @Override
