@@ -270,6 +270,17 @@ class PlayerBlocksTest {
     }
 
     @Test
+    void aLookGoesOverAnEndPortalFrame() {
+        server.set(X, Y, Z, 120 << 4);
+        server.set(X, Y, Z + 1, 9 << 4);
+        join();
+        pitch = 34.5F;
+        player.used(111, X + 0.5, Y + 1, Z - 1.5, 0, 100);
+        next();
+        assertEquals(either(0, 111 << 4), player.state(X, Y + 1, Z + 1, 0, 100));
+    }
+
+    @Test
     void theBlocksAroundAPlacedBlockStayKnown() {
         server.set(X, Y - 1, Z, STONE);
         join();
