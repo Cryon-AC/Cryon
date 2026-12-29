@@ -78,8 +78,7 @@ final class TickFollower {
 
     /**
      * After a tick with a position: {@link ClientState#state} becomes the chosen tick, corrected to end where the
-     * client did, with what is known of its motion ({@link ClientState#settle}, {@link ClientState#motionSlack}, {@link
-     * ClientState#altStarts}).
+     * client did, with what is known of its motion.
      */
     void follow(BlockStates w, ClientTick t) {
         measure(t);
@@ -88,10 +87,11 @@ final class TickFollower {
         exactStart = client.posSlack == 0.0D;
         plainLanded = false;
         boolean landed = correct(w, t);
-        // A sneaking tick the prediction missed may have been held at an edge the corrected tick no longer reaches (the
-        // correction aims at the held position), 1.16.2+ also in the air: the motion behind it is not known either.
-        boolean maybeEdged = search.trial.edged || search.ties.edged || t.sneaking && verdict.offset > Margins.LANDED
-                && (search.start.onGround || search.reach.edgeMayHold(w, t));
+        // A sneaking tick that was missed, or began with a motion not known, may have been held at an edge, 1.16.2+
+        // also in the air: the motion behind it is not known.
+        boolean maybeEdged = search.trial.edged || search.ties.edged || t.sneaking
+                && (verdict.offset > Margins.LANDED ? search.start.onGround || search.reach.edgeMayHold(w, t)
+                : search.reach.edgeHides(w, t, from));
         if (landed) {
             goOn(w, t, maybeEdged);
         } else {

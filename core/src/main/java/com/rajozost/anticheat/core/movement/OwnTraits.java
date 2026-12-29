@@ -19,6 +19,8 @@ public final class OwnTraits {
     public float movementEfficiency;
     /** 1.20.5 and 1.20.6: Soul Speed on the boots, which soul sand does not slow. */
     public boolean soulSpeed;
+    /** 1.20 to 1.20.6: Aqua Affinity on the helmet, so water does not slow its digs. */
+    public boolean aquaAffinity;
     /** {@code water_movement_efficiency} (1.21+), NaN: by {@link PlayerPhysics#depthStrider}. */
     public float waterEfficiency = Float.NaN;
     /** {@code gravity}. */
@@ -41,6 +43,7 @@ public final class OwnTraits {
         this.unsure = unsure;
         leatherBoots = (worn & Worn.LEATHER) != 0;
         soulSpeed = (worn & Worn.SOUL_SPEED) != 0;
+        aquaAffinity = (worn & Worn.AQUA_AFFINITY) != 0;
         if (protocol < Protocols.V1_21) {
             sneakSpeed = Worn.sneakSpeed(worn);
             waterEfficiency = Float.NaN;

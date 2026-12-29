@@ -303,6 +303,10 @@ final class Scenes {
                 .keys(0.4D, 0.15D, 0.7D, 0.05D).pitch(70.0F));
         s.add(new Scene("strider-boots-10", 0.5D, 64.0D, 0.5D, water).enchanted(0, 10, 0)
                 .keys(0.4D, 0.15D, 0.7D, 0.05D).pitch(70.0F));
+        Scene.Layout sunk = all(floor(58, "netherrack", "dirt", "stone", "oak_planks"), pool(59, 3, "water"));
+        s.add(new Scene("sunk", 0.5D, 60.0D, 0.5D, sunk).keys(0.1D, 0.6D, 0.3D, 0.0D).pitch(80.0F));
+        s.add(new Scene("aqua-affinity-helmet", 0.5D, 60.0D, 0.5D, sunk).aquaAffinity()
+                .keys(0.1D, 0.6D, 0.3D, 0.0D).pitch(80.0F));
         s.add(new Scene("swift-sneak-leggings", 0.5D, 67.0D, 0.5D, steps).enchanted(0, 0, 3)
                 .keys(0.2D, 0.8D, 0.3D, 0.05D));
         s.add(new Scene("dolphin", 0.5D, 64.0D, 0.5D, water).effect("DOLPHINS_GRACE", 0)

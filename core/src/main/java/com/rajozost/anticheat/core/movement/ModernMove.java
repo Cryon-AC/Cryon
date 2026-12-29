@@ -69,30 +69,44 @@ final class ModernMove {
     private boolean canFall(BlockStates w, double ox, double oz, double h) {
         if (Protocols.sneakEdgeUnderFeet(p.protocol)) {
             double below = p.protocol >= Protocols.V1_21_5 ? 1.0E-7D : (double) 1.0E-5F;
-            return clip.empty(w, box.minX + 1.0E-7D + ox, box.minY - h - below, box.minZ + 1.0E-7D + oz,
-                    box.maxX - 1.0E-7D + ox, box.minY - 1.0E-7D, box.maxZ - 1.0E-7D + oz);
+            clip.meet(w, box.minX + 1.0E-7D + ox, box.minY - h - below, box.minZ + 1.0E-7D + oz,
+                    box.maxX - 1.0E-7D + ox, box.minY - 1.0E-7D, box.maxZ - 1.0E-7D + oz, null);
+            return clip.boxes.size() == 0;
         }
-        if (!clip.empty(w, box.minX + ox, box.minY - h, box.minZ + oz, box.maxX + ox, box.maxY - h, box.maxZ + oz)) {
+        // From 1.17 the box is made from the position, so a wall that touches it holds it when their bounds overlap by
+        // an ulp (AABB.intersects); before, it is the client's own.
+        boolean made = p.protocol >= Protocols.V1_17;
+        double x = made ? 0.0D : box.marginX;
+        double y = made ? 0.0D : box.marginY;
+        double z = made ? 0.0D : box.marginZ;
+        clip.meet(w, box.minX + ox + x, box.minY - h + y, box.minZ + oz + z, box.maxX + ox - x, box.maxY - h - y,
+                box.maxZ + oz - z, null);
+        if (clip.boxes.size() > 0) {
             return false;
         }
-        // A wall the box touches holds it when their bounds overlap by an ulp (AABB.intersects). From 1.17 the box is
-        // made from the position, before it is the client's own.
-        if (p.protocol < Protocols.V1_17) {
+        if (!made) {
             clip.collide(w, box.minX + ox - PlayerBox.TOUCH, box.minY - h, box.minZ + oz - PlayerBox.TOUCH, box.maxX
-                    + ox + PlayerBox.TOUCH, box.maxY - h,
-                    box.maxZ + oz + PlayerBox.TOUCH);
+                    + ox + PlayerBox.TOUCH, box.maxY - h, box.maxZ + oz + PlayerBox.TOUCH);
             p.uncertain |= clip.boxes.size() > 0;
-            return true;
-        }
-        for (int i = 0; i < clip.boxes.size(); i++) {
-            if (box.maxX + ox > clip.boxes.minX(i) && box.minX + ox < clip.boxes.maxX(i) && box.maxY
-                    - h > clip.boxes.minY(i)
-                    && box.minY - h < clip.boxes.maxY(i) && box.maxZ + oz > clip.boxes.minZ(i) && box.minZ
-                            + oz < clip.boxes.maxZ(i)) {
-                return false;
-            }
         }
         return true;
+    }
+
+    /**
+     * Whether an edge may have held a sneaking move that went {@code dx, dz}: it takes 0.05 at a time ({@code
+     * Player.maybeBackOffFromEdge}), so a little farther there is nothing to stand on.
+     */
+    boolean mayBeHeld(BlockStates w, double dx, double dz) {
+        double drop = (double) p.own.stepHeight;
+        box.build();
+        for (int side = 0; side < 4; side++) {
+            double x = dx + ((side & 1) == 0 ? -0.05D : 0.05D);
+            double z = dz + ((side & 2) == 0 ? -0.05D : 0.05D);
+            if (canFall(w, x, 0.0D, drop) || canFall(w, 0.0D, z, drop) || canFall(w, x, z, drop)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

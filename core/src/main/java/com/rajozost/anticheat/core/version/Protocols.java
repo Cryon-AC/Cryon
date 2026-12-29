@@ -198,8 +198,8 @@ public final class Protocols {
 
     /**
      * Whether the client has the {@code ConnectionEvents.ATTRIBUTE_*}: 1.21 brought those of Efficiency, Swift Sneak,
-     * Depth Strider and Soul Speed, which a client before reads off its items, and 26.2 those of the air, the ground
-     * and slime. One it does not have is not sent to it.
+     * Depth Strider, Soul Speed and Aqua Affinity, which a client before reads off its items, and 26.2 those of the
+     * air, the ground and slime. One it does not have is not sent to it.
      */
     public static boolean hasAttribute(int protocol, int attribute) {
         switch (attribute) {
@@ -207,6 +207,7 @@ public final class Protocols {
             case ConnectionEvents.ATTRIBUTE_SNEAKING_SPEED:
             case ConnectionEvents.ATTRIBUTE_WATER_EFFICIENCY:
             case ConnectionEvents.ATTRIBUTE_MOVEMENT_EFFICIENCY:
+            case ConnectionEvents.ATTRIBUTE_SUBMERGED_MINING_SPEED:
                 return protocol >= V1_21;
             case ConnectionEvents.ATTRIBUTE_AIR_DRAG:
             case ConnectionEvents.ATTRIBUTE_FRICTION:

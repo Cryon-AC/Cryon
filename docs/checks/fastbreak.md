@@ -19,6 +19,7 @@ if f > 1 and Efficiency e > 0:  f += e*e + 1
 f *= 1 + 0.2 * Haste level
 1.8.9 Mining Fatigue multiplies f by 0.3, 0.09, 0.0027 or 8.1E-4 (levels I, II, III and IV+)
 1.7.10 Mining Fatigue multiplies f by 1 - 0.2 * level
+26.3+ Mining Fatigue multiplies f by 0.3 for each level (an elder guardian's: ten times faster than before)
 f /= 5 if in water without Aqua Affinity
 f /= 5 if not on ground
 damage per tick = f / hardness / (canHarvest ? 30 : 100)
@@ -32,7 +33,8 @@ Each client tick between START and FINISH gets the **most** damage it could have
   (`clickBlock` sends START before `onPlayerDamageBlock` syncs the slot; the main thread may also move an item late).
   A slot changed later in the dig does not count: `isHittingPosition` compares the held item, so the client starts the
   dig again. The server reads the item in the slot the client holds in wire order as well as its own held item;
-- on the ground if either of the last two flying packets said so; never in water (only makes legit slower);
+- on the ground if either of the last two flying packets said so; never in water (only makes legit slower), but on
+  modern servers (below);
 - the highest possible Haste and lowest possible Mining Fatigue. A tick is credited at its flying packet or FINISH.
   Both clients process effect changes before clicks. Both old and new levels count until a later transaction is
   answered. The 1.7 estimate floors negative speed at zero so uncertain Haste cannot subtract progress.
@@ -68,7 +70,10 @@ faster one counts (`BreakSpeed.modernStrength/modernHardness`). A 1.9+ client se
 damages in the START tick after it; every digging tick swings once. A break takes the skipped ticks it needs from the
 client's clock (`SkipClock`, `docs/CLIENT-1.9.md`), the break delay first; what it did not need is left for the next
 break, and a tick counts for one break only. Never more damage ticks plus delay ticks than swings since START (the
-START's tick counts two, in 1.8.9's order too). Unit tests (`ModernFastBreakTest`):
+START's tick counts two, in 1.8.9's order too). A tick between two flying packets that are further apart was at any
+time since the first of them, so it counts with the best Haste, Mining Fatigue and attributes the client had since then
+(`DigDamage.endTick`): a player that stands still while the server slows the dig is no cheat. Unit tests
+(`ModernFastBreakTest`):
 skipping and tick-end vanilla digging pass, one tick early fails, a fast break across skipped ticks fails, swing spam
 with a flying packet every tick fails, hoe on hay and pickaxe on pistons follow their release.
 
@@ -90,6 +95,13 @@ itself tells what the player digs with what (`ConnectionEvents.digSpeed`, `DugBl
 speed on it and whether it is the right tool, from the same methods the client asks. `DigDamage` does the rest as the
 client's `Player.getDestroySpeed`: Efficiency, Haste and Conduit Power, Mining Fatigue, `block_break_speed`,
 `mining_efficiency` and the ground. Of two values the client may have at that moment the faster counts.
+
+**In water** (2026-12-29) a dig goes a fifth as fast, by the 1.21+ attribute `submerged_mining_speed` (Aqua Affinity
+makes it 1), before that by the client's helmet. The packets do not tell where water is, so a break is timed twice: with
+dry eyes at once, and again a few ticks later, when the main thread has been through those ticks for PredictionA.
+`EyesInWater` tells for each tick whether the client certainly had its eyes in water when it began, in every pose it
+may have had and with the blocks it had; `WetDigs` keeps what the dig did in each tick until then. A tick that is not
+certain counts as dry.
 
 **A dig that goes on without a START.** A 1.14+ client keeps the block it broke and the damage it had:
 
@@ -115,7 +127,10 @@ makes it, which `ViaAttributeTap` reads on its way to the client.
 |---|---|---|
 | Mojang's own clients, 1.20.1 to 26.4.1 (`clientOracleTest`), blocks back at once, flowers, effects, attributes | 1,900, every one timed | 0 |
 | 2,000 random digs per client with tools, effects and attributes (`ModernServerDigTest`) | every one timed | 0 |
+| 1,000 digs per client during which effects and attributes change (`ModernServerDigTest`) | every one timed | 0 |
 | The same clients saying that a block is broken at 70 % of its damage | | every release fails |
+| The same clients on the bottom of a pool, digging in water as on land | | every release fails |
+| Digs in and out of water, with and without Aqua Affinity (`WetDigTest`) | 3,200, all timed | 0; a tick short fails |
 | Paper 1.21.1, 1.21.11 and 26.3 (`LiveModernMoveTest`), 1.21.1 and 1.21.11 runners that build and dig | | 0; the same cheat is confirmed |
 
 Not judged: a block or an item the server could not read.
@@ -143,7 +158,8 @@ two traces; legit stays at 0 failures. Loosen only if a legit trace shows a fals
 A speed multiplier can round to the same tick count as vanilla. Tests pin the exact tick counts for a hand and
 all five pickaxe tiers, fresh and held clicks, Efficiency V with Haste II, effect changes around FINISH, both
 versions of Mining Fatigue, airborne mining and a late slot change. DigTarget records neither water nor Aqua
-Affinity. The two underwater controls verify that both legal times pass, using the dry speed as an upper bound.
+Affinity of a 1.8 server. The two underwater controls verify that both legal times pass, using the dry speed as an upper
+bound.
 
 ## Known false positives
 

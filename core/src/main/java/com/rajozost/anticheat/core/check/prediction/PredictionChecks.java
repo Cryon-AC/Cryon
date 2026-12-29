@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.movement.ClientTick;
+import com.rajozost.anticheat.core.movement.EyesInWater;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.InputRule;
@@ -106,6 +107,11 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      */
     public void setVia(int flags) {
         via = flags;
+    }
+
+    /** Before the first drain: what is told from now on of when the client's eyes were in water. */
+    public EyesInWater eyes() {
+        return reader.watchEyes();
     }
 
     /** Main thread (or before the first drain): see {@link MoveOwner}. */
@@ -409,11 +415,6 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
 
     public void setFallDebt(FallDebt debt) {
         ground.fallDebt = debt;
-    }
-
-    /** 1.8.9 {@code EntityLivingBase.fall}: {@code ceil(distance - 3 - jump boost level)}. */
-    static int fallDamage(float distance, int jumpBoost) {
-        return Math.max(0, (int) Math.ceil(distance - 3.0F - (float) jumpBoost));
     }
 
     /** Fall damage (half hearts) GroundSpoofA landings owed in total. */

@@ -26,6 +26,7 @@ public final class ModernSelf {
         PLAIN[ConnectionEvents.ATTRIBUTE_FRICTION] = 1.0D;
         PLAIN[ConnectionEvents.ATTRIBUTE_ATTACK_SPEED] = 4.0D;
         PLAIN[ConnectionEvents.ATTRIBUTE_BLOCK_BREAK_SPEED] = 1.0D;
+        PLAIN[ConnectionEvents.ATTRIBUTE_SUBMERGED_MINING_SPEED] = 0.2D;
     }
 
     /** Own pings after a glide starts in which the server's pose for it arrives (one is sent each server tick). */

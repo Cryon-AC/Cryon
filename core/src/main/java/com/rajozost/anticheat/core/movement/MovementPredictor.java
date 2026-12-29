@@ -52,6 +52,11 @@ public final class MovementPredictor extends PredictedTick {
     /** {@link EitherBlocks#unsure} in this tick. */
     private boolean blocksUnsure;
 
+    /** What tells when the eyes of the client it follows were in water. */
+    public EyesInWater eyes() {
+        return new EyesInWater(client);
+    }
+
     /** Forgets the player (world change, respawn): the next exact position starts a new prediction. */
     public void forget() {
         client.known = false;

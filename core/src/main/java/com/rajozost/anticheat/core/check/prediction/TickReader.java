@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.prediction;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientTick;
+import com.rajozost.anticheat.core.movement.EyesInWater;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.OwnTraits;
@@ -46,6 +47,8 @@ final class TickReader {
     static final int KNOCKBACK_SETTLE = 200;
     private final WornGear worn = new WornGear();
     private final FlightGear gear = new FlightGear();
+    /** Null: nobody asks. */
+    private EyesInWater eyes;
     /** The tick a Knockback item was last seen (from the start: as if just seen). */
     private long knockbackSeen;
     private int lastStrider = -1;
@@ -196,6 +199,14 @@ final class TickReader {
         gear.load(t, world, ring.read, ring.flags[i], ring.draws[i]);
         t.rain = (t.riptide > 0 || t.otherRiptide > 0) && world.rain(Double.isNaN(lastX) ? t.x : lastX,
                 Double.isNaN(lastX) ? t.y : lastY, Double.isNaN(lastX) ? t.z : lastZ);
+        if (eyes != null) {
+            eyes.tick(world, t, ring.read);
+        }
+    }
+
+    EyesInWater watchEyes() {
+        eyes = state.predictor.eyes();
+        return eyes;
     }
 
     /** The Depth Strider levels the client's boots may have, the server's now being {@code strider}. */

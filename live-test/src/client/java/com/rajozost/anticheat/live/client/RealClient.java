@@ -445,7 +445,7 @@ final class RealClient {
         if (protocol < Protocols.V1_20_5 && scene.effects.containsKey("WEAVING")) {
             return false;
         }
-        return scene.enchanted == null || !knows("SNEAKING_SPEED");
+        return scene.enchanted == null && !scene.aquaAffinity || !knows("SNEAKING_SPEED");
     }
 
     /** The base value of {@code Attributes.<name>}. */
@@ -461,6 +461,7 @@ final class RealClient {
         soulSpeed = enchanted[0];
         answers.put("EnchantmentHelper.getDepthStrider", enchanted[1]);
         answers.put("EnchantmentHelper.getSneakingSpeedBonus", (float) enchanted[2] * 0.15F);
+        answers.put("EnchantmentHelper.hasAquaAffinity", scene.aquaAffinity);
         for (Map.Entry<String, Double> a : scene.attributes.entrySet()) {
             attribute(a.getKey(), a.getValue());
         }

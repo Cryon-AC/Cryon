@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.Random;
@@ -35,7 +36,9 @@ final class Digs {
     /** What Efficiency adds to each. */
     private final float[] efficiency = new float[TOOLS.length];
     /** A block is broken at this much of its damage; less is a cheat's. */
-    private final float needed;
+    float needed = 1.0F;
+    /** Digs with its eyes in water as with dry ones: a cheat's. */
+    boolean asOnLand;
 
     private boolean busy;
     private int slot;
@@ -52,13 +55,13 @@ final class Digs {
     /** Blocks broken with FINISH. */
     long made;
 
-    Digs(RealClient client, PlayerContext player, CheckConfig config, ViolationSink sink, Random random, float needed)
-            throws ReflectiveOperationException {
+    Digs(RealClient client, PlayerContext player, PredictionChecks prediction, CheckConfig config, ViolationSink sink,
+            Random random) throws ReflectiveOperationException {
         this.client = client;
         this.player = player;
         this.random = random;
-        this.needed = needed;
         checks = new FastBreakChecks(() -> config, sink);
+        checks.setEyes(prediction.eyes(), prediction::ticksReceived);
         player.addListeners(checks);
         for (int i = 0; i < TOOLS.length; i++) {
             int level = Math.max(0, random.nextInt(9) - 3);
@@ -168,7 +171,7 @@ final class Digs {
         if (delay > 0) {
             delay--;
         } else if (same(at)) {
-            progress += client.digging(at);
+            progress += damage(at);
             if (progress >= needed) {
                 digging = false;
                 progress = 0.0F;
@@ -179,6 +182,14 @@ final class Digs {
         } else {
             start(at, sends);
         }
+    }
+
+    private float damage(RealClient.Pick at) throws ReflectiveOperationException {
+        float damage = client.digging(at);
+        if (!asOnLand || !(Boolean) client.call("isEyeInFluid", client.water)) {
+            return damage;
+        }
+        return damage / (client.protocol < Protocols.V1_21 ? 0.2F : (float) client.attribute("SUBMERGED_MINING_SPEED"));
     }
 
     private boolean same(RealClient.Pick at) {
@@ -205,6 +216,12 @@ final class Digs {
             double speed = random.nextBoolean() ? 1.0D : random.nextInt(9) * 0.25D;
             player.serverEntityAttribute(now, self, ConnectionEvents.ATTRIBUTE_BLOCK_BREAK_SPEED, speed);
             sends.accept(new JudgeRun.Attribute("BLOCK_BREAK_SPEED", speed));
+        }
+        if (random.nextInt(150) == 0 && client.protocol >= Protocols.V1_21) {
+            // Aqua Affinity makes it 1, and an item of a data pack may make it more.
+            double speed = random.nextInt(3) > 0 ? 0.2D : random.nextInt(4) * 0.4D + 0.2D;
+            player.serverEntityAttribute(now, self, ConnectionEvents.ATTRIBUTE_SUBMERGED_MINING_SPEED, speed);
+            sends.accept(new JudgeRun.Attribute("SUBMERGED_MINING_SPEED", speed));
         }
         if (random.nextInt(50) == 0) {
             int kind = random.nextInt(3);

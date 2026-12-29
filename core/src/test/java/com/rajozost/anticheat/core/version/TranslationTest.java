@@ -28,7 +28,8 @@ class TranslationTest {
     @Test
     void whatOfItsItemsAClientHasAsAttributes() {
         int[] since121 = {ConnectionEvents.ATTRIBUTE_MINING_EFFICIENCY, ConnectionEvents.ATTRIBUTE_SNEAKING_SPEED,
-                ConnectionEvents.ATTRIBUTE_WATER_EFFICIENCY, ConnectionEvents.ATTRIBUTE_MOVEMENT_EFFICIENCY};
+                ConnectionEvents.ATTRIBUTE_WATER_EFFICIENCY, ConnectionEvents.ATTRIBUTE_MOVEMENT_EFFICIENCY,
+                ConnectionEvents.ATTRIBUTE_SUBMERGED_MINING_SPEED};
         for (int attribute : since121) {
             assertFalse(Protocols.hasAttribute(Protocols.V1_20_5, attribute));
             assertTrue(Protocols.hasAttribute(Protocols.V1_21, attribute));

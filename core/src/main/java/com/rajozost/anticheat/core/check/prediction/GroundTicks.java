@@ -105,7 +105,7 @@ final class GroundTicks {
         float dy = Double.isNaN(fallY) ? 0.0F : (float) (y - fallY);
         fallY = y;
         if (t.onGround) {
-            serverDealt += PredictionChecks.fallDamage(serverFall, t.jumpBoost);
+            serverDealt += fallDamage(serverFall, t.jumpBoost);
             serverFall = 0.0F;
         } else if (dy < 0.0F) {
             serverFall -= dy;
@@ -124,7 +124,7 @@ final class GroundTicks {
             return;
         }
         if (spoofedFall) {
-            int owed = PredictionChecks.fallDamage(trueFall, t.jumpBoost) - serverDealt;
+            int owed = fallDamage(trueFall, t.jumpBoost) - serverDealt;
             double x = t.exact ? t.x : state.predictor.predictedX();
             double z = t.exact ? t.z : state.predictor.predictedZ();
             int under = world.state((int) Math.floor(x), (int) Math.floor(y - 0.2D), (int) Math.floor(z));
@@ -142,5 +142,10 @@ final class GroundTicks {
         trueFall = 0.0F;
         serverDealt = 0;
         spoofedFall = false;
+    }
+
+    /** 1.8.9 {@code EntityLivingBase.fall}: {@code ceil(distance - 3 - jump boost level)}. */
+    private static int fallDamage(float distance, int jumpBoost) {
+        return Math.max(0, (int) Math.ceil(distance - 3.0F - (float) jumpBoost));
     }
 }

@@ -78,6 +78,7 @@ final class JudgeRun {
     boolean keepsSprint;
     /** Of a block's damage, what the client waits for before it says that the block is broken. */
     float digsUntil = 1.0F;
+    boolean digsAsOnLand;
     /** It throws itself with a trident that nothing wets, that it just drew, or farther than it does. */
     boolean throwsDry;
     boolean throwsEarly;
@@ -140,7 +141,9 @@ final class JudgeRun {
         long[] told = new long[1];
         player.addTickListener((p, nanos) -> told[0]++);
         Clicks clicker = new Clicks(player, client.blocks, config, this::flagged, new Random(seed));
-        digs = new Digs(client, player, config, this::flagged, new Random(~seed), digsUntil);
+        digs = new Digs(client, player, checks, config, this::flagged, new Random(~seed));
+        digs.needed = digsUntil;
+        digs.asOnLand = digsAsOnLand;
         if (scene.riptide > 0) {
             digs.busy();
         }
@@ -252,6 +255,7 @@ final class JudgeRun {
         attribute("SNEAKING_SPEED", ConnectionEvents.ATTRIBUTE_SNEAKING_SPEED);
         attribute("MOVEMENT_EFFICIENCY", ConnectionEvents.ATTRIBUTE_MOVEMENT_EFFICIENCY);
         attribute("WATER_MOVEMENT_EFFICIENCY", ConnectionEvents.ATTRIBUTE_WATER_EFFICIENCY);
+        attribute("SUBMERGED_MINING_SPEED", ConnectionEvents.ATTRIBUTE_SUBMERGED_MINING_SPEED);
         player.serverMovementSpeed(0L, client.attribute("MOVEMENT_SPEED"), new long[0], new long[0], new double[0],
                 new int[0]);
         for (Map.Entry<String, Integer> effect : scene.effects.entrySet()) {

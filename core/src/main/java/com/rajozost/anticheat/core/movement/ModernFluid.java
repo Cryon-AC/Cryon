@@ -106,6 +106,18 @@ final class ModernFluid {
         return h;
     }
 
+    /** {@code Entity.updateFluidOnEyes}: whether water covers the eyes at {@code eye}. Or {@link #uncertain}. */
+    boolean covers(BlockStates w, int protocol, double x, double eye, double z) {
+        if (protocol >= Protocols.V1_16 && protocol < Protocols.V1_20_5) {
+            eye -= (double) 0.11111111F;
+        }
+        double surface = surface(w, PlayerPhysics.floor(x), PlayerPhysics.floor(eye), PlayerPhysics.floor(z), true);
+        if (protocol < Protocols.V1_16) {
+            surface = (double) ((float) surface + 0.11111111F);
+        }
+        return eye < surface || eye == surface && protocol >= Protocols.V26_1;
+    }
+
     /** The surface of the block's water alone, with none above it; NaN if there is none. */
     double ownSurface(BlockStates w, int x, int y, int z) {
         this.w = w;
