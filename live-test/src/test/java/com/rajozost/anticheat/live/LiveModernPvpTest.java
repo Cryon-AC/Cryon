@@ -116,8 +116,8 @@ class LiveModernPvpTest {
         StringBuilder report = new StringBuilder("## Crystals, ankre og totems (" + on + ")\n\n");
         try (TestServer server = on.in("server-modern-pvp")) {
             server.start(null);
-            try (LagProxy near = new LagProxy(server.port, new LagProxy.Profile("near", 15, 4, 0.0D), 1L);
-                 LagProxy far = new LagProxy(server.port, new LagProxy.Profile("far", 45, 10, 0.0D), 2L)) {
+            try (LagProxy near = new LagProxy(server.joinPort(), new LagProxy.Profile("near", 15, 4, 0.0D), 1L);
+                 LagProxy far = new LagProxy(server.joinPort(), new LagProxy.Profile("far", 45, 10, 0.0D), 2L)) {
                 fight(server, near, far, problems);
             }
             for (String l : server.output(0)) {

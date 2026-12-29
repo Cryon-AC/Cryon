@@ -43,6 +43,15 @@ public final class TickEnds {
         answersAtEnd = answers;
     }
 
+    /** None were the client's: it is of a release that sends none, and a translator made them up. */
+    void forget() {
+        read = false;
+        secondMove = false;
+        moves = 0;
+        sureMoves = 0;
+        unseen = 0;
+    }
+
     /** After the tick listeners: the packet that ended their span has shown them the ticks before it. */
     void nextTick() {
         unseen = 0;

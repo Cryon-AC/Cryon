@@ -334,9 +334,11 @@ public final class AntiCheatPlugin extends JavaPlugin {
         checks.load();
         checks.history().start();
         checks.startServices();
-        sessions.engine().start();
+        ClientVersions versions = new ClientVersions(this, checks, null);
+        sessions.engine().start(versions.logSetup());
         // CLIENT_TICK_END is read as the client sent it: from 1.21.2 on by ModernInboundBridge, before by the tap.
         sessions.viaTickEnd(Protocols.sendsTickEnd(sessions.engine().protocol()));
+        sessions.onCreate(versions::onCreate);
         sessions.onCreate(session -> ViaTaps.install(session, getLogger()));
         sessions.onRemove(ViaTaps::remove); // the connection may join again, after its configuration
         for (Player p : getServer().getOnlinePlayers()) {
@@ -353,8 +355,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
             cryon.setTabCompleter(command);
         }
         inbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(new ModernInboundBridge(sessions, sessions.engine().protocol(), mainTick.failures()),
-                        PacketListenerPriority.LOWEST);
+                .registerListener(new ModernInboundBridge(sessions, versions, sessions.engine().protocol(),
+                        mainTick.failures()), PacketListenerPriority.LOWEST);
         outbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol(), mainTick.failures()),
                         PacketListenerPriority.MONITOR);

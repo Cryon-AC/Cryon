@@ -66,8 +66,8 @@ class LiveModernBlocksTest {
         try (TestServer server = on.in("server-modern-blocks")) {
             server.start(null);
             ModernStates names = on.states(server, "modern-states");
-            try (LagProxy near = new LagProxy(server.port, new LagProxy.Profile("near", 25, 10, 0.0D), seed);
-                 LagProxy far = new LagProxy(server.port, new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
+            try (LagProxy near = new LagProxy(server.joinPort(), new LagProxy.Profile("near", 25, 10, 0.0D), seed);
+                 LagProxy far = new LagProxy(server.joinPort(), new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
                 play(server, names, said, builders, new LagProxy[] {near, far}, problems, report);
             }
             for (String l : server.output(0)) {

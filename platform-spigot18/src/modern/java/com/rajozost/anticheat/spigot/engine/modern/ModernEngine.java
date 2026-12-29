@@ -56,12 +56,12 @@ public final class ModernEngine implements ServerEngine {
     }
 
     @Override
-    public void start() {
+    public void start(boolean releases) {
         ModernItems.load();
         try {
             blocks = new ServerPacketBlocks(protocol);
             for (ClientVersion client : ClientVersion.values()) {
-                if (client.isRelease() && client.getProtocolVersion() >= Protocols.V1_20) {
+                if (releases && client.isRelease() && client.getProtocolVersion() >= Protocols.V1_20) {
                     blocks.seenBy(client.getProtocolVersion()); // now, not as the first of them joins
                 }
             }

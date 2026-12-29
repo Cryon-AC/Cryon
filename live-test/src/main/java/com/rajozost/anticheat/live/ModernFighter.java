@@ -89,6 +89,7 @@ public final class ModernFighter extends ModernWalker {
     @Override
     public ModernClient.Move move(int tick) {
         if (still) {
+            mover.updatePose(mover.sneak);
             return new ModernClient.Move(mover.x, mover.y, mover.z, mover.onGround, false);
         }
         if (other != null && random.nextInt(4) > 0) {

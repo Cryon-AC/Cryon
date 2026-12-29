@@ -197,11 +197,14 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
 
     /** Whether the server is told less than the client says: its keys and tick ends, when it sneaks or which answer. */
     static boolean wanted(int client, int server) {
-        if (Protocols.sendsTickEnd(server)) {
-            return Protocols.answersApart(client, server)
-                    || server >= Protocols.V1_21_6 && Protocols.sneakPacketId(client) >= 0;
-        }
-        return Protocols.playerInputPacketId(client) >= 0;
+        return moves(client, server)
+                || !Protocols.sendsTickEnd(server) && Protocols.playerInputPacketId(client) >= 0;
+    }
+
+    /** Of that what moves the player: when it sneaks, and which position answers a teleport. */
+    static boolean moves(int client, int server) {
+        return Protocols.sendsTickEnd(server) && (Protocols.answersApart(client, server)
+                || server >= Protocols.V1_21_6 && Protocols.sneakPacketId(client) >= 0);
     }
 
     /** Its own part of {@link ViaTaps#install}. */

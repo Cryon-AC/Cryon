@@ -97,7 +97,7 @@ final class Attacker {
 
     /** {@link #eye()} at {@code a}, with the sneak state it arrived with if that is certain. */
     PickView eye(PendingAttack a) {
-        return sneakAtArrival ? eye(a.sneaking, toldOtherwise(a.sneaking)) : eye();
+        return sneakAtArrival && !self.sneakLate() ? eye(a.sneaking, toldOtherwise(a.sneaking)) : eye();
     }
 
     /** A modern server's word for its pose may have replaced the one of its own keys for this tick's pick. */

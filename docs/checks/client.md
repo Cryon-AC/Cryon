@@ -78,8 +78,9 @@ With ViaVersion on BungeeCord/Velocity instead of this server, the server only s
 (protocol 47 for everyone), so a 1.21 client would be judged by the 1.8.9 rules. `ClientVersions` reads what the proxy says:
 - **ViaVersion's player details** (`vv:proxy_details`): ViaVersion on Velocity sends them to the backend after each
   server join (`send-player-details: true`, the default), a JSON object with the client's `version` (protocol) and
-  `versionName` (`ViaDetails`). Read only behind a proxy (`bungeecord: true` in spigot.yml), only while the version is
-  pending; not passed to the Client checks (it is the proxy's word, not the client's).
+  `versionName` (`ViaDetails`). Read only behind a proxy (`bungeecord: true` in spigot.yml, `proxies.velocity.enabled` in
+  Paper's config/paper-global.yml), only while the version is pending; not passed to the Client checks (it is the
+  proxy's word, not the client's).
 
 Until that arrives, at most 2 s after the session's first tick, the session's violations are held (at most 64,
 `VersionHold`). Then:
@@ -93,6 +94,9 @@ Until that arrives, at most 2 s after the session's first tick, the session's vi
   from a second set (`LateViaCombat`) that is idle until then, as for ViaVersion on this server (`docs/CLIENT-1.9.md`).
   Not judged: KeepSprint (the attack speed ViaVersion writes on the proxy is not known here).
 - Unknown: kicked by `kick-unknown`.
+
+On a modern server the client is first taken for one of the server's own release, and any other release from 1.20 on is
+judged by its own rules a second after the naming (`docs/design/multi-server-version.md`, 3.5).
 
 The startup log names the setup it found (`Client versions: ...`: ViaVersion on this server, behind a proxy, or no
 ViaVersion), and the first client the proxy's ViaVersion names. `/ac info <player>` shows the version and where it

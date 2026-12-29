@@ -72,8 +72,8 @@ class LiveModernMoveTest {
         try (TestServer server = on.in("server-modern-move")) {
             server.start(null);
             ModernStates names = on.states(server, "modern-move-states");
-            try (LagProxy near = new LagProxy(server.port, new LagProxy.Profile("near", 25, 10, 0.0D), seed);
-                 LagProxy far = new LagProxy(server.port, new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
+            try (LagProxy near = new LagProxy(server.joinPort(), new LagProxy.Profile("near", 25, 10, 0.0D), seed);
+                 LagProxy far = new LagProxy(server.joinPort(), new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
                 run(server, names, runners, new LagProxy[] {near, far}, seed, judged, problems);
             }
             for (Map.Entry<String, ModernRunner> e : runners.entrySet()) {
