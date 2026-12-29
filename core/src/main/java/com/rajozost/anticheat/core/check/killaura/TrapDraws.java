@@ -71,12 +71,14 @@ final class TrapDraws {
 
     /**
      * The first click of this tick. {@code age}: it hit what was shown so many ticks ago, -1 if nothing shown; one that
-     * the client has not answered for yet counts as age 0. As {@link Evidence#settle()}.
+     * the client has not answered for yet counts as age 0. A second click at the same one says nothing new: its lot is
+     * used up. As {@link Evidence#settle()}.
      */
     int click(int age, boolean early) {
         if (early) {
             seen[0] *= none(arrived, sent);
         }
+        boolean hit = age >= 0 && age < AGES && seen[age] < 1D;
         boolean any = false;
         double all = 1D;
         speaks = false;
@@ -84,14 +86,14 @@ final class TrapDraws {
             all *= seen[kind];
             any |= weigh(kind, 1D - seen[kind], age == kind);
         }
-        any |= weigh(AGES, 1D - all, age >= 0 && age < AGES);
+        any |= weigh(AGES, 1D - all, hit);
         // The next click may be the same finger's: it says nothing new about these lots.
         skip();
         if (!any) {
             return 0;
         }
-        taken += age >= 0 ? 1 : 0;
-        others += age >= 0 ? 0 : 1;
+        taken += hit ? 1 : 0;
+        others += hit ? 0 : 1;
         if (!speaks) {
             taken = 0;
             others = 0;

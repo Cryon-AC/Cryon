@@ -3,7 +3,6 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Evidence;
 import com.rajozost.anticheat.core.sim.HumanClicks;
 import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.TrapServer;
@@ -11,6 +10,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
+import java.util.function.IntPredicate;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -124,6 +124,13 @@ class TriggerTrapTest {
     @Test
     void lotsHoldWhateverTheHandDoes() {
         Random random = new Random(5);
+        // Eight million clicks: about eight first reports if the bound were reached, and a second one after a tenth of them.
+        assertTrue(reports(random, tick -> tick % 5 == 0) <= 9, "one click at a time");
+        // A second click on the one the first hit is no second lot won.
+        assertTrue(reports(random, tick -> random.nextInt(3) == 0) <= 15, "two or three clicks on one trap");
+    }
+
+    private static int reports(Random random, IntPredicate clicks) {
         TrapDraws draws = new TrapDraws();
         int reports = 0;
         int shownAt = -1;
@@ -134,12 +141,11 @@ class TriggerTrapTest {
                 shownAt = tick;
             }
             draws.tick(tick);
-            if (tick % 5 == 0) {
+            if (clicks.test(tick)) {
                 int age = tick - shownAt;
                 reports += draws.click(age < TrapDraws.AGES ? age : -1, false) > 0 ? 1 : 0;
             }
         }
-        // Eight million clicks: about eight first reports if the bound were reached, and a second one after a tenth of them.
-        assertTrue(reports <= 9, reports + " reports, evidence " + Evidence.FIRST);
+        return reports;
     }
 }

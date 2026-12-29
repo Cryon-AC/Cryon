@@ -439,9 +439,10 @@ same sessions for both rules. Median time to a confirmed flag:
 | Session | One click starts over | Evidence | With KillAuraP (56) |
 |---|---|---|---|
 | Legit, opponents move or stand still; also stopping 100, 150 or 250 ms after a slip | - | 0 of 448 confirmed, no failure | 0 |
-| Triggerbot, opponents move | 56 of 56, 122 s | 56 of 56, 98 s | 45 s, 9 in 10 within 126 s |
-| The same, one click in ten at nothing | - | 56 of 56, 116 s | 43 s |
-| Triggerbot, opponent stands still | 53 of 56, 162 s | 55 of 56, 272 s | 68 s, 9 in 10 within 314 s |
+| Triggerbot, opponents move | 56 of 56, 122 s | 56 of 56, 98 s | 64 s, 9 in 10 within 126 s |
+| The same, one click in ten at nothing | - | 56 of 56, 116 s | 73 s |
+| Triggerbot with a random delay of 0-150 ms, opponents move | - | - | 83 s, 9 in 10 within 148 s |
+| Triggerbot, opponent stands still | 53 of 56, 162 s | 55 of 56, 272 s | 97 s, 9 in 10 within 314 s |
 
 On the recorded traces no legit one fails, and the strongest evidence against a person is 3.6 of the 13.8 it takes. A silent
 aura turns to its target for every hit, so it never clicks beside anyone; KillAuraD, AimH and AimM confirm it.
@@ -633,7 +634,7 @@ than the lots say. Every click that follows a quiet time is weighed with that kn
 shown up to 4 ticks (200 ms) before, `0.2 / (1 - p)` if not (`TrapDraws`, one kind of `Evidence` per tick and one for any of
 the four, so a random delay up to 200 ms does not help). That is an e-value for every hand there is, not a measured one: a
 report costs a person a million such clicks. The second needs ten times more, and confirms. A click made while somebody else is
-near the look says nothing either way.
+near the look says nothing either way, nor does a second click on the same one: its lot is used up.
 
 **The moment** (`TrapMoment`). No click for 5 ticks (with a weapon that charges: until it is ready), the look calm, level and
 40 degrees past every player and mob within 5 blocks, an even walk, nothing in the way for 4.5 blocks, no screen, no ride. It
@@ -650,7 +651,7 @@ checks count it as the hit it was to the client (sprint, charge). In watch-only 
 | Measured | |
 |---|---|
 | 28 recorded 1.8.9 fights (232 minutes, three draws each), the people's own clicks | 195 shown, 0 reports, strongest evidence 1.9 of 13.8 |
-| The same fights with a triggerbot added | confirmed after 65 s (median); with a random delay of 0-150 ms 62 s |
+| The same fights, 2.8 minutes on average, with a triggerbot added | confirmed in 10 of 84 runs, after 65 s (median); with a random delay of 0-150 ms in 9, after 72 s |
 | Real 1.8.8 server, 1.8.9 bot with a triggerbot (`LiveTriggerTest`) | 49 of 49 hit, confirmed after 17 s; a clicking hand 0 reports |
 | The same with 1.20.1 and 1.21.4 clients through ViaVersion | confirmed; hands 0 reports |
 | Real 1.21.11 server, triggerbot that waits for the charge and 0-150 ms more (`LiveModernPvpTest`) | 31 of 31 hit, confirmed; hands 0 reports |
