@@ -198,6 +198,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverUseDone(long nanos) {
+        first.serverUseDone(nanos);
+        second.serverUseDone(nanos);
+    }
+
+    @Override
     public void serverSelfDeath(long nanos) {
         first.serverSelfDeath(nanos);
         second.serverSelfDeath(nanos);

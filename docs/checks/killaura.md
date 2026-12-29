@@ -214,6 +214,14 @@ that has answered at most 30 transactions written after the `C08` (at least one 
 any ping or server lag; the bound NoSlow and PredictionA use. An attack or right click on a player (KillAuraJ) in that
 time fails as during a block. 0 failures on the corpus and the archive (the fuzzer's client does not eat).
 
+**A meal that ends early (2026-12-29, #469).** The 32 ticks are not the server's: `EntityPlayer.l` counts them, once for
+every flying packet, and a second `C08` of the same stack does not start them again. After a stall the ticks that waited
+arrive at once, and the meal ends before the client has answered 30 transactions. An honest player who right-clicked
+right after it failed KillAuraJ (two live bots on lines with a full upload), and PredictionA took it for slowed. The
+`S2F` of the eaten stack told of the end, but that comes one to five ticks later. The `S19` itself is read now
+(`ConnectionEvents.serverUseDone`, 1.8 servers) and ends the use as a server packet does. `MovementSimulation.mealsByPacket`
+plays such a server: without the `S19` PredictionA fails up to 16 ticks in 5 minutes, with it none.
+
 **A use that only looks over (2026-12-22, #323).** The server keeps a use going until its own player tick finds another
 stack in hand; what ends it in the model but not there hid every attack that followed:
 

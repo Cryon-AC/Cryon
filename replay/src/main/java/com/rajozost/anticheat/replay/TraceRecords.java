@@ -186,6 +186,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverUseDone(long nanos) {
+        record(TraceFormat.SERVER_USE_DONE, nanos).end();
+    }
+
+    @Override
     public void serverSelfDeath(long nanos) {
         record(TraceFormat.SERVER_SELF_DEATH, nanos).end();
     }

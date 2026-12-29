@@ -38,6 +38,15 @@ class MovementSimulationTest {
         }
     }
 
+    /** A stall lets the ticks of a meal arrive at once, and the server ends it before 32 of its own have passed (#469). */
+    @Test
+    void mealsThatEndEarlyFailNothing() {
+        for (long seed = 1; seed <= 8; seed++) {
+            Map<CheckType, Integer> flags = run(seed, Cheat.NONE, false, sim -> sim.mealsByPacket = true);
+            assertTrue(flags.isEmpty(), "seed " + seed + " flagged " + flags);
+        }
+    }
+
     @Test
     void walkingWithoutFightsIsNoMoveFix() {
         // Seed 133 switched W+strafe to W while turning toward the walk often enough for 9 of 16 fitting key changes.

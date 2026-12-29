@@ -168,6 +168,12 @@ public final class MovementSimulation {
      * transaction, as the simulator baseline was recorded.
      */
     public boolean bracketKnockback;
+
+    /**
+     * The server finishes a meal at the 32nd flying packet, as it does, and not 32 of its own ticks after it read the
+     * {@code C08}. Off, so the seeds the tests kept go on to the same places.
+     */
+    public boolean mealsByPacket;
     /** Knockbacks taken, those the client was on the ground for, and those it jump-reset. */
     public int knockbacksTaken;
     public int groundKnockbacks;
@@ -989,6 +995,7 @@ public final class MovementSimulation {
                     yaw = qB[qHead];
                     pitch = 0.0F;
                     sink.clientFlying(at, true, p.x, p.y, p.z, true, yaw, pitch, false);
+                    serverEats(at);
                     teleports++;
                 } else if (qKind[qHead] == KIND_MOUNT) {
                     ridden = qA[qHead];
@@ -1155,6 +1162,7 @@ public final class MovementSimulation {
                 blocking = false;
                 eating = false;
                 srvEatLeft = 0;
+                srvEatTicks = 0;
                 sink.clientDigging(at, ConnectionEvents.DIG_RELEASE_USE_ITEM);
             } else if (!blocking && !screen && r.nextInt(150) == 0) {
                 blocking = true;
@@ -1163,8 +1171,8 @@ public final class MovementSimulation {
                 sink.traceItemUse(at, eating ? ConnectionEvents.USE_CONSUME : ConnectionEvents.USE_BLOCK);
                 sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
                 if (eating) {
-                    // ItemFood.getMaxItemUseDuration: 32 server ticks from the one that reads the C08.
-                    srvEatLeft = 33;
+                    srvEatLeft = 32; // ItemFood.getMaxItemUseDuration
+                    srvEatTicks = 33;
                 }
             } else if (blocking && eating && !eatingClient) {
                 blocking = false;
@@ -1554,6 +1562,7 @@ public final class MovementSimulation {
                 ground = true;
             }
             sink.clientFlying(at + 1, hasPos, sentX, sentY, sentZ, true, seen, pitch, ground);
+            serverEats(at + 1);
             lastRise = p.y - by;
             if (hub && toggled) {
                 // The plugin's PlayerToggleFlightEvent: flight cancelled and taken away, the player launched along
@@ -1676,6 +1685,7 @@ public final class MovementSimulation {
         p.y = y;
         p.z = z;
         sink.clientFlying(at, false, 0.0D, 0.0D, 0.0D, true, yaw, pitch, p.onGround);
+        serverEats(at);
         sink.clientSteerVehicle(at, strafe * 0.98F, forward * 0.98F, jump, false);
     }
 
@@ -1780,8 +1790,12 @@ public final class MovementSimulation {
     /** Food in use on the client; set false when the server's end arrives. */
     private boolean eating;
     private boolean eatingClient;
-    /** Server ticks until the server finishes the food (0 none). */
+    /** Flying packets until the server finishes the food (0 none): EntityPlayer.l, which each of them runs, counts it. */
     private int srvEatLeft;
+    /** The same in server ticks, without {@link #mealsByPacket}. */
+    private int srvEatTicks;
+    /** When the last of them came, until the server's next tick reads it (0 none). */
+    private long srvEatenAt;
     /** Where the server teleports the player now and then: the spawn, the plateau, the open floor. */
     private static final double[] TELEPORTS = {0.5D, 64.0D, 0.5D, 12.5D, 67.0D, 12.5D, 3.5D, 64.0D, -3.5D};
     private int nextTeleport = 600;
@@ -1825,10 +1839,23 @@ public final class MovementSimulation {
         return (float) d1;
     }
 
+    /** A flying packet that arrived at {@code at}. */
+    private void serverEats(long at) {
+        if (srvEatLeft > 0 && --srvEatLeft == 0) {
+            srvEatenAt = at;
+        }
+    }
+
     /** One server tick after its transaction: Speed, Slowness or Jump Boost now and then, and the tracker's S20. */
     private void serverTick(long nanos, long half) {
-        if (srvEatLeft > 0 && --srvEatLeft == 0) {
-            sink.serverSetSlot(nanos + 3, 0, 36);
+        boolean ate = srvEatTicks > 0 && --srvEatTicks == 0;
+        if (mealsByPacket ? srvEatenAt != 0L && nanos >= srvEatenAt : ate) {
+            srvEatenAt = 0L;
+            if (mealsByPacket) {
+                sink.serverUseDone(nanos + 3); // the S2F of the eaten stack comes 1 to 5 ticks later
+            } else {
+                sink.serverSetSlot(nanos + 3, 0, 36);
+            }
             lastDelivery = queue(KIND_EAT_END, Math.max(lastDelivery, nanos + 3 + half), 0, 0, 0);
         }
         if (rideEvery > 0) {

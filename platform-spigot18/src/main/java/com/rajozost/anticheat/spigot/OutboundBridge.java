@@ -29,7 +29,6 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCombatEvent;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityStatus;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerExplosion;
@@ -370,14 +369,7 @@ final class OutboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Server.ENTITY_ANIMATION) {
             NearLooks.animation(event, session, now);
         } else if (type == PacketType.Play.Server.ENTITY_STATUS) {
-            // Status 3 for the own entity: EntityLivingBase.handleStatusUpdate runs onDeath on the client.
-            WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
-            if (status.getStatus() == 2) {
-                NearLooks.cue(session, now, status.getEntityId(), ConnectionEvents.CUE_HURT);
-            } else if (status.getStatus() == 3 && status.getEntityId() == session.context().selfEntityId()) {
-                sink.serverSelfDeath(now);
-                schedulePostTransaction(event, session);
-            }
+            EntityStatuses.sent(event, session, sink, now);
         } else if (type == PacketType.Play.Server.COMBAT_EVENT) {
             // A 1.9+ client opens the death screen on it (1.8.9 only once the health is 0).
             if (Protocols.combatEventKills(session.protocol()) && namesDead(event, session.context().selfEntityId())) {

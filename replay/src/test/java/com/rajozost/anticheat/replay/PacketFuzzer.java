@@ -3026,6 +3026,7 @@ final class PacketFuzzer {
                 int k = r.nextInt(4);
                 if (k == 0) {
                     sink.serverHealth(t, chaosFloat(), r.nextInt(25));
+                    sink.serverUseDone(t);
                 } else if (k == 1) {
                     sink.serverSelfDeath(t);
                 } else if (k == 2) {
