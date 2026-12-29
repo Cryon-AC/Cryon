@@ -44,10 +44,7 @@ final class TickReader {
     static final int STRIDER_SETTLE = 40;
     /** Ticks a Knockback item seen on the hotbar still allows every attack of a tick to slow the player. */
     static final int KNOCKBACK_SETTLE = 200;
-    /** The server had the player in leather boots in the last tick, since this tick, sent with this transaction. */
-    private boolean lastLeather;
-    private long leatherChanged = Long.MIN_VALUE / 2;
-    private long leatherSeq;
+    private final WornGear worn = new WornGear();
     private final FlightGear gear = new FlightGear();
     /** The tick a Knockback item was last seen (from the start: as if just seen). */
     private long knockbackSeen;
@@ -168,7 +165,7 @@ final class TickReader {
         t.flyToggle = ring.flyToggle[i];
         state.mayFly = ClientFlight.mayFly(t.fly);
         modern(t, world, i, acked);
-        boots(t, world.depthStrider(), acked);
+        boots(t, ring.own != null && t.protocol < Protocols.V1_21 ? worn.depthStrider() : world.depthStrider(), acked);
         boolean answer = setback.answers(t);
         ring.boats.load(i);
         t.solids = null;
@@ -190,28 +187,14 @@ final class TickReader {
         t.resetMotionX = ring.resetMotion[3 * i];
         t.resetMotionY = ring.resetMotion[3 * i + 1];
         t.resetMotionZ = ring.resetMotion[3 * i + 2];
-        t.own = leather(ring.own[i], world.leatherBoots(), acked);
+        t.own = ring.own[i];
+        worn.load(t.own, t.protocol, world.worn(), ring.read, acked, state.latency);
         t.word = ring.word[i];
         t.rockets = ring.rockets[i];
         t.sureRockets = ring.sureRockets[i];
         gear.load(t, world, ring.read, ring.flags[i], ring.draws[i]);
         t.rain = (t.riptide > 0 || t.otherRiptide > 0) && world.rain(Double.isNaN(lastX) ? t.x : lastX,
                 Double.isNaN(lastX) ? t.y : lastY, Double.isNaN(lastX) ? t.z : lastZ);
-    }
-
-    /**
-     * The server's boots now, leather or not. The client changes its own at once, and gets a change of the server's with
-     * the packets of its tick: as {@link #boots}, either for a while after one.
-     */
-    private OwnTraits leather(OwnTraits own, boolean leather, long acked) {
-        if (leather != lastLeather) {
-            lastLeather = leather;
-            leatherChanged = ring.read;
-            leatherSeq = state.latency == null ? Long.MAX_VALUE : state.latency.sentSequence() + 1;
-        }
-        own.leatherBoots = leather;
-        own.bootsUnsure = ring.read - leatherChanged < STRIDER_SETTLE && acked <= leatherSeq;
-        return own;
     }
 
     /** The Depth Strider levels the client's boots may have, the server's now being {@code strider}. */

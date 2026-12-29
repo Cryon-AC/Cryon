@@ -36,7 +36,7 @@ final class ServerPacketBlocks implements PacketBlocks {
 
     /** The server's, of protocol {@code server}, as its own release has them. */
     ServerPacketBlocks(int server) throws ReflectiveOperationException {
-        this(server, ClientView.own());
+        this(server, ClientView.own(server));
     }
 
     private ServerPacketBlocks(int server, ClientView view) throws ReflectiveOperationException {

@@ -35,9 +35,9 @@ public final class Connection implements Closeable {
 
     public static final int PROTOCOL_1_8 = 47;
     public static final int PROTOCOL_1_21_11 = 774;
-    /** The release of the modern bots: 1.21.11, or 1.21.1 with {@code -Dlive.client=1.21.1}. */
+    /** The release of the modern bots: 1.21.11, or an older one with {@code -Dlive.client=1.21.1} or {@code 1.20.6}. */
     public static final int BOTS = "1.21.1".equals(System.getProperty("live.client")) ? OlderClient.PROTOCOL
-            : PROTOCOL_1_21_11;
+            : "1.20.6".equals(System.getProperty("live.client")) ? OlderClient.PROTOCOL_1_20_6 : PROTOCOL_1_21_11;
 
     private final Socket socket;
     private final DataInputStream in;
@@ -192,11 +192,11 @@ public final class Connection implements Closeable {
         // particles.
         Buf settings = new Buf().writeString("en_us").writeByte(4).writeVarInt(0).writeBoolean(true).writeByte(0x7F)
                 .writeVarInt(1).writeBoolean(false).writeBoolean(true);
-        c.send(0x00, BOTS == OlderClient.PROTOCOL ? settings : settings.writeVarInt(0));
+        c.send(0x00, BOTS <= OlderClient.PROTOCOL ? settings : settings.writeVarInt(0));
         while (true) {
             Buf p = c.readPacket();
             if (c.answerConfiguration(p.readVarInt(), p)) {
-                c.older = BOTS == OlderClient.PROTOCOL ? new OlderClient() : null;
+                c.older = BOTS <= OlderClient.PROTOCOL ? new OlderClient() : null;
                 return c;
             }
         }

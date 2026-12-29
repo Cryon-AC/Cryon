@@ -27,6 +27,7 @@ final class KeyMotion {
      * {@code slow}: the sneak key, from 1.14 the last tick's pose.
      */
     void press(int strafe, int forward, boolean usingItem, boolean slow) {
+        p.uncertain |= slow && p.own.unsure(Worn.SNEAK);
         if (Protocols.squareInput(p.protocol)) {
             squareInput(strafe, forward, usingItem, slow);
             return;

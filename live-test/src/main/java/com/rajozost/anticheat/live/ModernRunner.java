@@ -2,10 +2,12 @@ package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.movement.PhysicsPlayer;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.movement.Worn;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.live.net.Buf;
 import com.rajozost.anticheat.live.net.Connection;
+import com.rajozost.anticheat.live.net.OldItems;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
@@ -81,6 +83,10 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
     private final Random random;
     private final Cheat cheat;
     private int self;
+    /** What a client up to 1.20.6 reads off its armor. */
+    private int soulSpeed;
+    private int strider;
+    private int swiftSneak;
     private double teleportX;
     private double teleportY;
     private double teleportZ;
@@ -211,6 +217,8 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
             if (in.readVarInt() == self) {
                 attributes(in);
             }
+        } else if ((id == OldItems.SLOT || id == OldItems.CONTENT) && Connection.BOTS < Protocols.V1_21) {
+            armor(in);
         } else if (id == S_SET_ENTITY_DATA) {
             if (in.readVarInt() == self) {
                 data(in);
@@ -230,12 +238,34 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
                 player.speed(base, modifiers);
                 note("speed " + base + " " + modifiers.keySet());
             } else if (attribute == SNEAKING_SPEED) {
-                player.own.sneakSpeed = (float) base;
-                note("sneaking speed " + base);
-            } else if (!modifiers.isEmpty() && (attribute == MOVEMENT_EFFICIENCY || attribute == WATER_MOVEMENT_EFFICIENCY)) {
-                throw new IllegalStateException("attribute " + attribute + " of the boots");
+                player.own.sneakSpeed = (float) PhysicsPlayer.value(base, modifiers.values());
+                note("sneaking speed " + player.own.sneakSpeed);
+            } else if (attribute == MOVEMENT_EFFICIENCY) {
+                player.own.movementEfficiency = (float) PhysicsPlayer.value(base, modifiers.values());
+                note("movement efficiency " + player.own.movementEfficiency);
+            } else if (attribute == WATER_MOVEMENT_EFFICIENCY) {
+                player.own.waterEfficiency = (float) PhysicsPlayer.value(base, modifiers.values());
+                note("water movement efficiency " + player.own.waterEfficiency);
             }
         }
+    }
+
+    /** {@link OldItems#armor}. */
+    private void armor(Buf in) {
+        for (int n = in.readVarInt(); n > 0; n--) {
+            if (in.readVarInt() == OldItems.BOOTS) {
+                soulSpeed = in.readVarInt();
+                strider = in.readVarInt();
+                in.readVarInt();
+            } else {
+                in.readVarInt();
+                in.readVarInt();
+                swiftSneak = in.readVarInt();
+            }
+        }
+        player.own.wears(Connection.BOTS, Worn.of(false, soulSpeed, strider, swiftSneak), 0);
+        player.body.depthStrider = strider;
+        note("soul speed " + soulSpeed + ", depth strider " + strider + ", swift sneak " + swiftSneak);
     }
 
     private void data(Buf in) {

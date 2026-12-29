@@ -228,7 +228,7 @@ final class CheckRegistry {
             }
             if (entities && Translation.follows(session.protocol(), session.engine().protocol())) {
                 // Every move by the release's own movement code, from what the server told the client: its blocks, motion,
-                // effects and attributes, and who may push it. A server before 1.21 tells no attribute of the boots.
+                // effects and attributes, what it wears, and who may push it.
                 PredictionChecks prediction = new PredictionChecks(cfg, sink);
                 prediction.setMoveOwner(phase); // which judges first, as on 1.8.8
                 session.register(prediction);

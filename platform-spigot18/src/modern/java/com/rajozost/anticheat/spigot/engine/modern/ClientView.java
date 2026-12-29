@@ -11,6 +11,8 @@ import java.util.Arrays;
  */
 final class ClientView {
 
+    /** The clients'. */
+    final int protocol;
     /** {@link ServerBlocks#TABLE}'s state per block state id. */
     private final short[] states;
     /** The id of the block that is shown instead, {@link ShownByVia}; null if every block is shown as it is. */
@@ -18,15 +20,16 @@ final class ClientView {
     /** The same of the items; empty if the two releases have the same. */
     private final int[] items;
 
-    private ClientView(short[] states, int[] shown, int[] items) {
+    private ClientView(int protocol, short[] states, int[] shown, int[] items) {
+        this.protocol = protocol;
         this.states = states;
         this.shown = shown;
         this.items = items;
     }
 
     /** A client's of the server's own release. */
-    static ClientView own() {
-        return new ClientView(ServerBlocks.STATES, null, null);
+    static ClientView own(int server) {
+        return new ClientView(server, ServerBlocks.STATES, null, null);
     }
 
     /** Null for a client whose blocks are not known: before 1.20.5, or older than the server and no ViaVersion here. */
@@ -42,14 +45,14 @@ final class ClientView {
             }
         }
         if (via == null) {
-            return new ClientView(states, null, null);
+            return new ClientView(client, states, null, null);
         }
         int[] shown = via[0];
         short[] seen = new short[states.length];
         for (int id = 0; id < seen.length; id++) {
             seen[id] = shown[id] >= 0 && shown[id] < states.length ? states[shown[id]] : (short) BlockStates.UNKNOWN;
         }
-        return new ClientView(seen, shown, via[1]);
+        return new ClientView(client, seen, shown, via[1]);
     }
 
     /** The table's state for a block state id, as the server's packets and its world carry them. */

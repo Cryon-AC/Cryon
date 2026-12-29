@@ -69,6 +69,7 @@ hands it to the main thread, where `drain` judges it. The parts share `Predictio
 | `TickQueue` | The ring between the two threads, and what the flags of a tick mean. Full (the server hung for 13 s), it loses the newest ticks: only the main thread moves its reading end. |
 | `GivenState` | What the server gave the client to move with: food, effects, the speed attribute, flight. |
 | `GivenTraits` | The same for what 1.8 does not have (modern servers): step height, gravity, Levitation and so on, as `OwnTraits`. |
+| `WornGear` | The armor a modern client reads for itself (`Worn`): leather boots, and up to 1.20.6 Soul Speed, Depth Strider and Swift Sneak. |
 | `SprintFacts`, `SprintKeys` | Whether a hit slowed the client, and whether a sprint start or stop can be its own; the keys a 1.21.2+ client reports. |
 | `HeldUse` | Whether an item is in use, and whether a window is surely open. |
 | `VelocityQueue` | The server's velocities: in which ticks each may have arrived, and when it must have. |

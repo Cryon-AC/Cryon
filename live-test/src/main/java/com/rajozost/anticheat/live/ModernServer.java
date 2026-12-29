@@ -8,10 +8,11 @@ import java.util.regex.Pattern;
 
 /**
  * The modern servers of the live tests, one release a run ({@code -Dlive.server=1.21.1}; without it 1.21.11, that of
- * the bots, which {@code -Dlive.client=1.21.1} makes 1.21.1). On another release ViaVersion and ViaBackwards stand
+ * the bots, which {@code -Dlive.client=1.21.1} or {@code 1.20.6} makes that). On another release ViaVersion and ViaBackwards stand
  * between the server and the bots, as they do for players of another release.
  */
 public enum ModernServer {
+    V1_20_6("1.20.6", 151, "4b011f5adb5f6c72007686a223174fce82f31aeb4b34faf4652abc840b47e640"),
     V1_21_1("1.21.1", 133, "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9"),
     V1_21_4("1.21.4", 232, "5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc"),
     V1_21_8("1.21.8", 60, "8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e"),
@@ -65,6 +66,11 @@ public enum ModernServer {
     /** How fast that is on stone, to the bots. */
     public float pickaxeSpeed() {
         return !hasCopperTools() ? 8.0F : bots().hasCopperTools() ? 5.0F : 6.0F;
+    }
+
+    /** Swift Sneak and the like are attributes, and wind charges no experiment. */
+    public boolean hasGearAttributes() {
+        return compareTo(V1_21_1) >= 0;
     }
 
     private boolean hasCopperTools() {
@@ -128,13 +134,17 @@ public enum ModernServer {
     private String command(String command) {
         String c = command;
         if (compareTo(V1_21_11) < 0) {
-            c = c.replace("gamerule block_drops", "gamerule doTileDrops").replace("gamerule spawn_mobs", "gamerule doMobSpawning");
+            c = c.replace("gamerule block_drops", "gamerule doTileDrops").replace("gamerule spawn_mobs", "gamerule doMobSpawning")
+                    .replace("gamerule mob_griefing", "gamerule mobGriefing");
         }
         if (compareTo(V1_21_4) <= 0) {
             // A block set without "strict" takes the shape that fits the blocks beside it.
             c = c.replaceFirst("^((?:setblock|fill) .*) strict$", "$1");
         }
-        return this != V1_21_1 ? c : c.replace("run rotate @s", "run tp @s ~ ~ ~")
+        if (this == V1_20_6) {
+            c = c.replace("heavy_core", "lantern"); // an experiment there
+        }
+        return compareTo(V1_21_1) > 0 ? c : c.replace("run rotate @s", "run tp @s ~ ~ ~")
                 .replaceFirst("minecraft:(block_break_speed|sneaking_speed) ", "minecraft:player.$1 ")
                 .replace("minecraft:movement_speed ", "minecraft:generic.movement_speed ");
     }

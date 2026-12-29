@@ -109,6 +109,7 @@ class LiveModernMoveTest {
         Thread.sleep(5000L);
         server.command("gamerule block_drops false");
         server.command("gamerule spawn_mobs false");
+        server.command("gamerule mob_griefing false");
         server.command("tp @a " + (FROM[0] - 8) + " " + FROM[1] + " " + (FROM[2] - 8));
         Thread.sleep(2000L);
         arena(server);
@@ -116,6 +117,7 @@ class LiveModernMoveTest {
         for (ModernClient c : clients) {
             server.command("effect give " + c.name + " minecraft:fire_resistance infinite 0 true");
             server.command("effect give " + c.name + " minecraft:water_breathing infinite 0 true");
+            server.command("effect give " + c.name + " minecraft:resistance infinite 4 true");
             LiveModernPhaseTest.items(server, c, ModernServer.chosen().pickaxe());
             server.command("item replace entity " + c.name + " weapon.offhand with shield[unbreakable={}]");
             inside(server, c, random);
@@ -165,7 +167,8 @@ class LiveModernMoveTest {
     /** What a server does to one player. */
     private static void change(TestServer server, ModernClient c, Random random) throws Exception {
         String name = c.name;
-        int what = random.nextInt(12);
+        int what = random.nextInt(14);
+        boolean attributes = ModernServer.chosen().hasGearAttributes();
         if (what < 3) {
             inside(server, c, random);
         } else if (what == 3) {
@@ -180,11 +183,21 @@ class LiveModernMoveTest {
             server.command("effect give " + name + " minecraft:slowness 5 " + random.nextInt(2) + " true");
         } else if (what == 7) {
             server.command("attribute " + name + " minecraft:movement_speed base set " + (random.nextBoolean() ? 0.1D : 0.13D));
-        } else if (what == 8) {
+        } else if (what == 8 && attributes) {
             server.command("attribute " + name + " minecraft:sneaking_speed base set " + (random.nextBoolean() ? 0.3D : 0.6D));
         } else if (what == 9) {
             // Bursts at once and throws who is near.
-            server.command("execute at " + name + " run summon minecraft:wind_charge ~0.4 ~0.3 ~ {Motion:[0.0,-1.0,0.0]}");
+            server.command("execute at " + name + " run summon minecraft:" + (attributes
+                    ? "wind_charge ~0.4 ~0.3 ~ {Motion:[0.0,-1.0,0.0]}"
+                    : "creeper ~0.4 ~0.3 ~ {ignited:1b,Fuse:0s,ExplosionRadius:1b}"));
+        } else if (what == 10) {
+            server.command("item replace entity " + name + " armor.feet with " + (random.nextInt(3) == 0 ? "air"
+                    : "diamond_boots[unbreakable={},enchantments={\"minecraft:" + (random.nextBoolean() ? "soul_speed"
+                    : "depth_strider") + "\":" + (1 + random.nextInt(3)) + "}]"));
+        } else if (what == 11) {
+            server.command("item replace entity " + name + " armor.legs with " + (random.nextInt(3) == 0 ? "air"
+                    : "diamond_leggings[unbreakable={},enchantments={\"minecraft:swift_sneak\":" + (1 + random.nextInt(3))
+                    + "}]"));
         } else {
             LiveModernPhaseTest.items(server, c, ModernServer.chosen().pickaxe());
         }

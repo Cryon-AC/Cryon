@@ -48,6 +48,9 @@ final class RealClient {
         "world/entity/projectile/ProjectileUtil.getHitResultOnMoveVector",
         "world/item/enchantment/EnchantmentHelper.getTridentSpinAttackStrength",
         "world/item/enchantment/EnchantmentHelper.getRiptide",
+        "world/item/enchantment/EnchantmentHelper.getEnchantmentLevel",
+        "world/item/enchantment/EnchantmentHelper.getDepthStrider",
+        "world/item/enchantment/EnchantmentHelper.getSneakingSpeedBonus",
         "world/item/enchantment/EnchantmentHelper.pickHighestLevel"};
     /** How it handles the server's packets that move it. */
     private static final String[] REAL = {"client/multiplayer/ClientPacketListener.handleMovePlayer",
@@ -68,6 +71,8 @@ final class RealClient {
     private final Map<Object, String> keys = new IdentityHashMap<>();
     private final Set<String> down = new HashSet<>();
     final Map<String, Object> answers = new HashMap<>();
+    /** On its boots. */
+    private int soulSpeed;
     /** What it wears to glide, its rockets and its trident. */
     final Gear gear = new Gear(this);
     /** What was asked that has no answer here (so null, 0 or false), once each. */
@@ -195,6 +200,8 @@ final class RealClient {
                 return off;
             case "OptionInstance.get":
                 return arguments[0] == window ? (Object) 7 : (Object) false;
+            case "EnchantmentHelper.getEnchantmentLevel":
+                return arguments[0] == reach.constant("world.item.enchantment.Enchantments", "SOUL_SPEED") ? soulSpeed : 0;
             case "PlayerInfo.getGameMode":
                 return survival;
             case "Minecraft.getCameraEntity":
@@ -432,7 +439,7 @@ final class RealClient {
                 return false;
             }
         }
-        return true;
+        return scene.enchanted == null || !knows("SNEAKING_SPEED");
     }
 
     /** The base value of {@code Attributes.<name>}. */
@@ -444,6 +451,10 @@ final class RealClient {
     /** What the scene says it wears: attributes and effects, as the server's packets give them. */
     void dress(Scene scene) throws ReflectiveOperationException {
         answers.put("PowderSnowBlock.canEntityWalkOnPowderSnow", scene.boots);
+        int[] enchanted = scene.enchanted == null ? new int[3] : scene.enchanted;
+        soulSpeed = enchanted[0];
+        answers.put("EnchantmentHelper.getDepthStrider", enchanted[1]);
+        answers.put("EnchantmentHelper.getSneakingSpeedBonus", (float) enchanted[2] * 0.15F);
         for (Map.Entry<String, Double> a : scene.attributes.entrySet()) {
             attribute(a.getKey(), a.getValue());
         }
