@@ -4,40 +4,64 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation.Cheat;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.Translation;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Falls made up for a mace's smash over several ticks, on a modern server: what PacketOrderF and TimerA cannot see
- * ({@code MaceKillTest} has those of a single tick), and the same fights without them.
+ * Falls made up for a mace's smash over several ticks, on a modern server of the client's release or another: what
+ * PacketOrderF and TimerA cannot see ({@code MaceKillTest} has those of a single tick), and the same fights without them.
  */
 class FakeFallTest {
 
     private static final int[] RELEASES = {Protocols.V1_21, Protocols.V1_21_2, Protocols.V1_21_4, Protocols.V1_21_5,
         Protocols.V1_21_11};
+    /** A client and the server of another release it plays on: older, newer, and across each of the translators' steps. */
+    private static final int[][] TRANSLATED = {{Protocols.V1_21, Protocols.V1_21_11}, {Protocols.V1_21, Protocols.V26_3},
+        {Protocols.V1_21_4, Protocols.V1_21}, {Protocols.V1_21_5, Protocols.V1_21_11}, {Protocols.V1_21_11, Protocols.V1_21},
+        {Protocols.V1_21_11, Protocols.V1_21_5}};
+    private static final int[][] BEFORE_1_21 = {{Protocols.V1_20_5, Protocols.V1_20_5},
+        {Protocols.V1_20_5, Protocols.V1_21_11}};
     private static final int SEEDS = 4;
 
-    private static ModernMovementChecksTest.Outcome fight(int protocol, int seed, Cheat cheat,
+    private static ModernMovementChecksTest.Outcome fight(int[] pair, int seed, Cheat cheat,
                                                           Consumer<ModernMovementSimulation> tweak) {
-        return ModernMovementChecksTest.run(protocol, seed, cheat, protocol >= Protocols.V1_21_2, sim -> {
-            sim.server = protocol;
+        return ModernMovementChecksTest.run(pair[0], seed, cheat, pair[0] >= Protocols.V1_21_2, sim -> {
+            sim.server = pair[1];
             sim.fights = true;
             sim.stands = seed % 2 == 0;
             tweak.accept(sim);
         });
     }
 
+    private static List<int[]> pairs() {
+        List<int[]> pairs = new ArrayList<>(Arrays.asList(TRANSLATED));
+        pairs.addAll(Arrays.asList(BEFORE_1_21));
+        for (int release : RELEASES) {
+            pairs.add(new int[] {release, release});
+        }
+        return pairs;
+    }
+
+    private static int seeds(int[] pair) {
+        return pair[0] == pair[1] ? SEEDS : SEEDS / 2;
+    }
+
     /** The made-up fall, of all fights the latest, that confirmed one of the checks. */
-    private static long latest(Cheat cheat, Consumer<ModernMovementSimulation> tweak) {
+    private static long latest(List<int[]> pairs, Cheat cheat, Consumer<ModernMovementSimulation> tweak) {
         long latest = 0;
-        for (int protocol : RELEASES) {
-            for (int seed = 0; seed < SEEDS; seed++) {
-                ModernMovementChecksTest.Outcome o = fight(protocol, seed, cheat, tweak);
-                assertTrue(o.sim.cheatTicks > 20, protocol + ", seed " + seed + ": " + o.sim.cheatTicks + " falls");
+        for (int[] pair : pairs) {
+            assertTrue(Translation.follows(pair[0], pair[1]), "PredictionA is on for " + Arrays.toString(pair));
+            for (int seed = 0; seed < seeds(pair); seed++) {
+                ModernMovementChecksTest.Outcome o = fight(pair, seed, cheat, tweak);
+                assertTrue(o.sim.cheatTicks > 20, pair[0] + ", seed " + seed + ": " + o.sim.cheatTicks + " falls");
                 long at = Math.min(o.confirmed.getOrDefault(CheckType.PREDICTION_A, Long.MAX_VALUE),
                         o.confirmed.getOrDefault(CheckType.GROUNDSPOOF_B, Long.MAX_VALUE));
                 latest = Math.max(latest, at);
@@ -50,23 +74,26 @@ class FakeFallTest {
     @Test
     void aFallOfOneMoveATickIsCaught() {
         for (double height : new double[] {1.6D, 9.0D, 22.0D}) {
-            long hit = latest(Cheat.FAKE_FALL, sim -> sim.fallHeight = height);
+            long hit = latest(pairs(), Cheat.FAKE_FALL, sim -> sim.fallHeight = height);
             assertTrue(hit <= 3, height + " blocks: hit " + hit);
         }
     }
 
     @Test
     void landingsNotToldAreCaught() {
-        long landing = latest(Cheat.KEEP_FALL, sim -> sim.holdJump = true);
-        assertTrue(landing <= 3, "landing " + landing);
+        List<int[]> before = Arrays.asList(BEFORE_1_21);
+        List<int[]> pairs = pairs();
+        pairs.removeAll(before);
+        assertTrue(latest(pairs, Cheat.KEEP_FALL, sim -> sim.holdJump = true) <= 3, "from 1.21 on");
+        assertTrue(latest(before, Cheat.KEEP_FALL, sim -> sim.holdJump = true) <= 4, "before 1.21");
     }
 
     @Test
     void theSameFightsWithoutThemPass() {
-        for (int protocol : RELEASES) {
-            for (int seed = 0; seed < SEEDS; seed++) {
-                boolean jumps = seed >= 2;
-                assertEquals("{}", fight(protocol, seed, Cheat.NONE, sim -> sim.holdJump = jumps).flags.toString());
+        for (int[] pair : pairs()) {
+            for (int seed = 0; seed < seeds(pair); seed++) {
+                boolean jumps = seed >= seeds(pair) / 2;
+                assertEquals("{}", fight(pair, seed, Cheat.NONE, sim -> sim.holdJump = jumps).flags.toString());
             }
         }
     }

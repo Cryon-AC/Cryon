@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM
+# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM, KillAuraO
 
 Some checks named in the measurements below are gone: [removed.md](removed.md).
 
@@ -17,6 +17,7 @@ only).
 | KillAuraL | a hit on a copy of a guard that is hidden straight behind the guard, when the guard is about to die (last-hit trap; only players staff chose) | hit on the copy | 1 |
 | KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing, by a player who turns from one to the next for longer than a hand keeps it up (switch aura) | client tick with attacks | 1 |
 | KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
+| KillAuraO | with a weapon that charges (modern servers): the hits come the same number of ticks after the first one in which the player can hit, more often than a hand manages (triggerbot, auto-mace) | hit that could come at once | the evidence, ln of the odds |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
 2x trace. That trace misses by up to 1.48 blocks of expansion and up to 135 degrees at 1.5-2 blocks, so aim geometry
@@ -28,7 +29,7 @@ Code: `core/.../check/killaura/`, one class per rule, run by `KillAuraChecks` wh
 `UseCheck` and `GhostMeals` (E, with `SureUse`, which PredictionA uses too), `RightClickCheck` and `InteractVector` (J);
 the rotation rules read one `AimTick` (the look, its turn and where the opponent stood, measured once per tick):
 `RotationCheck` and `MouseStep` (D), `SilentAimCheck` (G), `TriggerCheck`, `QuietSlips` and `CrystalRhythmCheck` (I),
-`MultiTargetCheck` (M).
+`MultiTargetCheck` (M), `FirstChanceCheck` and `FirstChance` (O). `Crosshair` tells I and O who is under the crosshair.
 
 ## KillAuraA: packet order
 
@@ -580,6 +581,50 @@ Simulated (`LastHitSimulationTest`): legit 0 failures and 0 lost hits in 36,026 
 about 14,300 on each of ten releases from 1.9 to 1.21.11; on 1.8.9 a weakest-first aura is confirmed at the first or second
 guard kill, on newer clients it takes more. Requires more testing with real players.
 
+## KillAuraO: triggerbots that wait for the charge (2026-12-29, #815)
+
+On a modern server a weapon charges between hits (13 ticks with a sword, 20-25 with an axe, 34 with a mace), so a
+triggerbot there clicks once or twice a second. KillAuraI judges who clicks four times a second and more. What gives this
+one away is not what it hits but when: in the tick the crosshair comes onto the player, or a fixed delay after it.
+
+**Rule.** The client picks its target at the start of a tick, from its eye and every player's place at the end of the
+tick before and this tick's look, all of which the server knows exactly (`Crosshair`). A *chance* is the first tick in
+which a player is surely under the crosshair and within reach after a tick in which surely nobody was, with the weapon
+charged long before. For each number of ticks after it, 0 to 5, and each two in a row, one kind of `Evidence` weighs "a
+module hits then in 95 % of the chances" (99 % within two ticks) against "a hand in 70 %" (92 %). A hit in another tick,
+no hit though the chance goes on, or a miss in the five ticks before it speak for the hand. A chance that is gone before
+the module would hit says nothing. The same is counted a second time for hits on the way down only, where the fall may be
+what comes last: critical hits and the mace. A chance to hit the way a mace falls is over in two or three ticks, so
+there two ticks in a row are not counted.
+
+The first report needs odds of a million to one with all 22 kinds paid for, the second ten times more; the second confirms.
+
+**Not judged.** A charge of less than 8 ticks (servers without the cooldown: KillAuraI), a player on its way up, one that
+uses an item, whose eye height is changing or that may have skipped a tick, and a target with more than one possible
+place. Another item in the hand starts the charge over, but not once a chance is open: an auto-mace takes the mace out
+for the hit.
+
+**Why a hand cannot.** In a tick of 50 ms it would have to hit within 17 ms (one standard deviation) of when it means to,
+every time, though its reach is not drawn anywhere. Measured in `ChargedFightSimulation`: two players walk, strafe, jump,
+knock each other back and dive with a mace; one of them has a mouse fitted to a real player
+(`docs/HUMAN-MODEL.md`) and clicks by `ChargedHand`: it foresees when the other one comes into reach, reacts to it, or hits
+to the rhythm of the charge. Real modern fights are still to come: **requires more testing**.
+
+| Simulated, clients 1.16.4 to 26.2 on servers 1.20.5 to 1.21.11 | Same tick | Within two | KillAuraO |
+|---|---|---|---|
+| Hands of any skill, 40 hours | at most 42 % | at most 66 % | 0 reports |
+| Hands off by 10 ms and 0.05 block that never hesitate, 24 hours | at most 64 % | at most 96 % | 0 reports |
+| Either with a mace, 16 hours | at most 37 % | - | 0 reports |
+| Triggerbot, hits at once | 99 % | 100 % | confirmed in 24 of 24 after 2 minutes (median) |
+| 3 ticks late | 99 % | 100 % | 24 of 24, 3 minutes |
+| 0 or 1 tick late, at random | 50 % | 100 % | 24 of 24, 9 minutes |
+| A timer of its own (540-550 ms) and the crosshair of the last frame | 95 % | 100 % | 24 of 24, 3 minutes |
+| Critical hits only | 99 % | 100 % | 24 of 24, 4.5 minutes |
+| Auto-mace, held or taken out for the hit | 99 % | 100 % | 48 of 48, 9 minutes |
+
+Tests: `FirstChanceTest`. Wanted: a legit 1.21 sword fight and a legit mace fight of ten minutes each against a player who
+strafes, and the same with a triggerbot.
+
 ## Alerts, buffer and confirmation
 
 As for the other checks: every failed event is reported (staff alert with `cryon.alerts`, a line in
@@ -674,8 +719,8 @@ fighting. `sim-aura-smooth-unrounded` (smoothed aim without whole mouse steps) i
 
 ## Modern servers (from 2026-12-22)
 
-On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`, only flags) A, D, F, G, I
-and M and every Aim check judge 1.20.5+ clients by the same version branches, on what that server itself says:
+On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`, only flags) A, D, F, G, I,
+M and O and every Aim check judge 1.20.5+ clients by the same version branches, on what that server itself says:
 
 - **Turns by the server.** `ClientboundPlayerRotationPacket` (1.21.2+) turns the player without a teleport id and is
   answered at once with a look packet; `ServerTurns` matches the answer by the transactions around it, so neither the
