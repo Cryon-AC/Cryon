@@ -65,10 +65,12 @@ class LiveModernPvpTest {
     private final List<TotemFighter> totems = new ArrayList<>();
     private final List<String> totemNames = new ArrayList<>();
 
-    private void crystals(String name, long seed, boolean module, String... flags) {
-        CrystalFighter f = new CrystalFighter(seed, module);
-        fighters.put(name, new Fighter(f, () -> f.on(true), () -> f.on(false), () -> f.hits, (int) SECONDS,
-                "obsidian", "hotbar.0 with end_crystal 64", flags));
+    private void crystals(String name, long seed, CrystalFighter.Way way, String... flags) {
+        CrystalFighter f = new CrystalFighter(seed, way);
+        boolean always = way == CrystalFighter.Way.HAND || way == CrystalFighter.Way.AURA; // the others hold a sword too
+        fighters.put(name, new Fighter(f, () -> f.on(true), () -> f.on(false), () -> f.hits,
+                (int) (always ? SECONDS : SECONDS / 2),
+                "obsidian", "hotbar.0 with end_crystal 64,hotbar.1 with diamond_sword", flags));
     }
 
     private void anchors(String name, AnchorFighter f, String... flags) {
@@ -99,11 +101,13 @@ class LiveModernPvpTest {
         if (!"modern".equals(System.getProperty("live.scenario"))) {
             return;
         }
-        crystals("LegitCrystal", 1L, false);
+        crystals("LegitCrystal", 1L, CrystalFighter.Way.HAND);
+        crystals("LegitSwitcher", 12L, CrystalFighter.Way.SWITCHES);
         anchors("LegitAnchor", new AnchorFighter(2L));
         totems("LegitTotem", 3L, TotemFighter.Way.KEYS);
         totems("LegitInventory", 4L, TotemFighter.Way.INVENTORY);
-        crystals("SlowCrystal", 5L, true, "KillAuraG");
+        crystals("SlowCrystal", 5L, CrystalFighter.Way.AURA, "KillAuraG");
+        crystals("HeldCrystal", 13L, CrystalFighter.Way.MODULE_LOOKS, "CrystalAuraB");
         anchors("FastAnchor", new AnchorFighter(6L, 1, 1, false), "AnchorAuraA");
         anchors("SlowAnchor", new AnchorFighter(7L, 2, 5, false), "ScaffoldD");
         anchors("ExactAnchor", new AnchorFighter(10L, 3, 9, true), "AnchorAuraA", "BadPacketsK");

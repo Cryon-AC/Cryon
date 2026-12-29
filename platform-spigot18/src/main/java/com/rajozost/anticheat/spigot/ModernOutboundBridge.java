@@ -44,8 +44,9 @@ final class ModernOutboundBridge implements PacketListener {
     private final ModernEntities others;
     private final boolean entities;
     private final boolean blocks;
-    /** The totem of undying in the server's registry. */
+    /** The totem of undying and the end crystal in the server's registry. */
     private final int totem;
+    private final int crystal;
 
     ModernOutboundBridge(SessionRegistry sessions, int serverProtocol, FailureLog failures) {
         this.sessions = sessions;
@@ -56,6 +57,7 @@ final class ModernOutboundBridge implements PacketListener {
         this.entities = tracksEntities(serverProtocol);
         this.blocks = sessions.engine().blocks() != null;
         this.totem = ItemTypes.TOTEM_OF_UNDYING.getId(ClientVersion.getById(serverProtocol));
+        this.crystal = ItemTypes.END_CRYSTAL.getId(ClientVersion.getById(serverProtocol));
     }
 
     /** Whether the bridge follows other players on such a server, so that attacks can be judged. */
@@ -192,10 +194,16 @@ final class ModernOutboundBridge implements PacketListener {
                 setSlot(event, session, now);
                 break;
             case WINDOW_ITEMS:
-                if (windows.windowItems(event.getByteBuf(), sink, now) == 0) {
-                    offHandUnknown(session, now);
-                }
+                windowItems(windows.windowItems(event.getByteBuf(), sink, now), session, now);
                 break;
+            case ACKNOWLEDGE_BLOCK_CHANGES: {
+                CrystalBait bait = session.check(CrystalBait.class);
+                if (bait != null) {
+                    bait.clickDone(event);
+                }
+                toBlocks(event, type, session, now);
+                break;
+            }
             case ENTITY_STATUS: {
                 WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
                 if (status.getStatus() == TOTEM_POP && status.getEntityId() == session.context().selfEntityId()) {
@@ -212,10 +220,14 @@ final class ModernOutboundBridge implements PacketListener {
                     break;
                 }
                 own.sent(event, type, session, now);
-                if (session.blocks() != null) {
-                    session.blocks().sent(event, type, now); // an explosion is of both
-                }
+                toBlocks(event, type, session, now); // an explosion is of both
                 break;
+        }
+    }
+
+    private static void toBlocks(PacketSendEvent event, PacketType.Play.Server type, Session session, long now) {
+        if (session.blocks() != null) {
+            session.blocks().sent(event, type, now);
         }
     }
 
@@ -223,16 +235,28 @@ final class ModernOutboundBridge implements PacketListener {
         boolean inventory = event.getPacketType() == PacketType.Play.Server.SET_PLAYER_INVENTORY;
         Object buf = event.getByteBuf();
         int slot = inventory ? windows.setPlayerInventory(buf, session.sink(), now) : windows.setSlot(buf, session.sink(), now);
-        TotemBait bait = slot == TotemBait.OFFHAND ? session.check(TotemBait.class) : null;
-        if (bait != null) {
-            bait.sent(event, ModernWindows.plain(buf, inventory, totem), now);
+        if (slot == TotemBait.OFFHAND) {
+            TotemBait bait = session.check(TotemBait.class);
+            if (bait != null) {
+                bait.sent(event, ModernWindows.plain(buf, inventory, totem) == 1, now);
+            }
+        } else if (slot >= CrystalBait.HOTBAR_SLOT && slot < CrystalBait.HOTBAR_SLOT + CrystalBait.HOTBAR) {
+            CrystalBait bait = session.check(CrystalBait.class);
+            if (bait != null) {
+                bait.sent(event, ModernWindows.plain(buf, inventory, crystal));
+            }
         }
     }
 
-    private static void offHandUnknown(Session session, long now) {
-        TotemBait bait = session.check(TotemBait.class);
-        if (bait != null) {
-            bait.allSent(now);
+    /** Every item of a window is written anew: the own one has the off hand too, and nearly all have the hotbar. */
+    private static void windowItems(int window, Session session, long now) {
+        TotemBait totem = window == 0 ? session.check(TotemBait.class) : null;
+        if (totem != null) {
+            totem.allSent(now);
+        }
+        CrystalBait crystals = session.check(CrystalBait.class);
+        if (crystals != null) {
+            crystals.allSent(now);
         }
     }
 
@@ -258,6 +282,7 @@ final class ModernOutboundBridge implements PacketListener {
             case SET_SLOT:
             case SET_PLAYER_INVENTORY:
             case WINDOW_ITEMS:
+            case ACKNOWLEDGE_BLOCK_CHANGES:
             case ENTITY_STATUS:
                 return true;
             default:

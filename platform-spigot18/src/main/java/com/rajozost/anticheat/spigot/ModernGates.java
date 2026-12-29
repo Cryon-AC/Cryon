@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
+import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
@@ -80,8 +81,9 @@ final class ModernGates {
         if (check == AutoTotemChecks.class) {
             return older >= Protocols.V1_11;
         }
-        if (check == TotemBaitChecks.class || check == TotemBait.class) {
-            return TotemBait.fits(client, server);
+        if (check == TotemBaitChecks.class || check == TotemBait.class || check == CrystalBaitChecks.class
+                || check == CrystalBait.class) {
+            return Lookalikes.fit(client, server);
         }
         if (check == AnchorAuraChecks.class) {
             return older >= Protocols.V1_16;

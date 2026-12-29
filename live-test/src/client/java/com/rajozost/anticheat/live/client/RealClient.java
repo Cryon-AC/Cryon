@@ -65,6 +65,8 @@ final class RealClient {
     Consumer<Object> packets = packet -> { };
     /** The boxes of entities that stop the player's moves within a box. */
     Function<double[], List<double[]>> solids = box -> List.of();
+    /** The entities within a box. */
+    Function<double[], List<Object>> entities = box -> List.of();
 
     private final Object game;
     final Object level;
@@ -215,7 +217,8 @@ final class RealClient {
             return shapes(solids.apply(box(arguments[2])));
         }
         if (question.endsWith("Entities")) {
-            return new ArrayList<>();
+            return arguments.length > 2 && arguments[2].getClass().getSimpleName().equals("AABB")
+                    ? new ArrayList<>(entities.apply(box(arguments[2]))) : new ArrayList<>();
         }
         if (question.startsWith("EnvironmentAttributeSystem.get")) {
             return reach.call(arguments[1], "defaultValue");

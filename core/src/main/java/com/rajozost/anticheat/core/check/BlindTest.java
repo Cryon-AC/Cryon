@@ -25,12 +25,7 @@ public final class BlindTest {
     /** How often a program acts on a look-alike in time, and on a real one. */
     private static final double STEADY = 0.97D;
     private static final double ASTRAY = 0.02D;
-    /** ln of how much more often such a window is the one drawn when a program acts, or does nothing, than by chance. */
-    private static final double ACTED = STEADY * FAKES + ASTRAY * (1D - FAKES);
-    private static final double FAKE_ACTED = Math.log(STEADY / ACTED);
-    private static final double REAL_ACTED = Math.log(ASTRAY / ACTED);
-    private static final double FAKE_LEFT = Math.log((1D - STEADY) / (1D - ACTED));
-    private static final double REAL_LEFT = Math.log((1D - ASTRAY) / (1D - ACTED));
+    private static final Draw DRAW = new Draw(FAKES, STEADY, ASTRAY);
     /** How often a hand that is told acts on a look-alike in time. */
     private static final double TOLD = 0.8D;
     private static final double ACTS = Math.log(STEADY / TOLD);
@@ -62,7 +57,7 @@ public final class BlindTest {
         if (fake && timed) {
             acts.add(0, acted ? ACTS : FAILS);
         }
-        if (!knows.add(0, fake ? acted ? FAKE_ACTED : FAKE_LEFT : acted ? REAL_ACTED : REAL_LEFT)) {
+        if (!knows.add(0, DRAW.says(fake, acted))) {
             fakes = 0;
             fakesTaken = 0;
             reals = 0;

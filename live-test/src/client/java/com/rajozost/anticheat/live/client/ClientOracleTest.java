@@ -157,7 +157,7 @@ class ClientOracleTest {
             }
         }
 
-        /** {@link ClientOracle#LOOKALIKE}: the plugin's totem that is none. */
+        /** {@link ClientOracle#LOOKALIKE}: the plugin's items that are others than they look. */
         void lookalike(String line) {
             compared = true;
             if (!line.equals(ClientOracle.LOOKALIKE + Lookalikes.SAME)) {

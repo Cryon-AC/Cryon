@@ -524,12 +524,13 @@ Report: `live-test/build/live/live-modern-report.md`.
 ### Crystals, anchors and totems (`LiveModernPvpTest`)
 
 1.21.11 clients (`live/pvp`: `PvpPlayer` is the tick of `Minecraft.tick` with a mouse and keys) fight alone on their own
-floor: four with hands (crystals, anchors, totems with keys, totems in the inventory) and seven as modules do. The hands may
-not be flagged at all, each module must be flagged by its own check:
+floor: five with hands (crystals, crystals with a sword in between, anchors, totems with keys, totems in the inventory) and
+eight as modules do. The hands may not be flagged at all, each module must be flagged by its own check:
 
 | Client | Module | Must flag |
 |---|---|---|
 | SlowCrystal | turns to the obsidian and the crystal for its clicks, 2-5 ticks between them | KillAuraG |
+| HeldCrystal | a hand aims and switches to the sword and back; places and hits 3-6 random ticks apart while its item is an end crystal | CrystalAuraB |
 | FastAnchor | an anchor's clicks 1 tick apart | AnchorAuraA |
 | SlowAnchor | 2-5 ticks apart, turned for each click only | ScaffoldD |
 | ExactAnchor | 3-9 ticks apart, at the exact middle, clicked after the movement packet, look kept 4 ticks | AnchorAuraA |

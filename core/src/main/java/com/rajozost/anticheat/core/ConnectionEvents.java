@@ -672,6 +672,20 @@ public interface ConnectionEvents {
     default void serverOffhandTotem(long nanos, int flags) {
     }
 
+    /** {@link #serverHotbarCrystals}: the client's end crystals were just written anew. */
+    int CRYSTALS_SHOWN = 1;
+    /** ... as something that only looks like end crystals: the server's hotbar has the real ones. */
+    int CRYSTALS_LOOKALIKE = 2;
+
+    /**
+     * Not a packet: what the client was just given to see where its hotbar holds end crystals (CrystalAuraB, 1.21.2+
+     * clients and servers, from 2026-12-29), written right after the slot and before the transaction that follows it.
+     * {@code flags} is {@link #CRYSTALS_SHOWN}, with {@link #CRYSTALS_LOOKALIKE} or not, or 0 once the server or we have
+     * written something else there.
+     */
+    default void serverHotbarCrystals(long nanos, int flags) {
+    }
+
     /** {@link #clientOffhand}: the off hand swings (a use of its item that succeeded). */
     int OFFHAND_SWING = 0;
     /** {@link #clientOffhand}: {@code USE_ITEM} with the off hand. */

@@ -21,12 +21,12 @@ public final class ClientOracle {
     static final String JUDGED = "JUDGED ";
     /** A model made wrong on purpose, or a cheat, passed. */
     static final String MISSED = "MISSED ";
-    /** AutoTotemB's look-alike totem against a real one. */
+    /** AutoTotemB's and CrystalAuraB's look-alikes against the real items. */
     static final String LOOKALIKE = "LOOKALIKE ";
 
     /** Only what has to be caught. */
     private static final String CHEATS = "cheats";
-    /** Only the look-alike totem. */
+    /** Only the look-alikes. */
     private static final String LOOKALIKES = "lookalikes";
 
     private ClientOracle() {

@@ -122,8 +122,8 @@ public final class ModernEngine implements ServerEngine {
     }
 
     @Override
-    public boolean plainTotem(Object bukkitPlayer, int slot) {
-        return ModernItems.plainTotem(bukkitPlayer, slot);
+    public int plain(Object bukkitPlayer, int slot, int itemId) {
+        return ModernItems.plain(bukkitPlayer, slot, itemId);
     }
 
     @Override
