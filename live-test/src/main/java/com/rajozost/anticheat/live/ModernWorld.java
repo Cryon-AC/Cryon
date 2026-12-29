@@ -137,6 +137,16 @@ public final class ModernWorld {
             return names[id].contains("waterlogged=true") ? id(SOURCE) : 0;
         }
 
+        /** {@code FluidState.getAmount} of its water in ninths of a block, 0 if it has none. */
+        int water(int id) {
+            String name = names[id];
+            if (name.startsWith("water[level=")) {
+                int level = Integer.parseInt(name.substring(12, name.length() - 1));
+                return level < 8 ? 8 - level : 8;
+            }
+            return name.contains("waterlogged=true") ? 8 : 0;
+        }
+
         /** The fence in the place of {@code replaced}. */
         int inside(int fence, int replaced) {
             return names[replaced].equals(SOURCE) ? id(names[fence].replace("waterlogged=false", "waterlogged=true")) : fence;
@@ -255,6 +265,15 @@ public final class ModernWorld {
         int s = (y >> 4) - MIN_SECTION;
         return c == null || s < 0 || s >= SECTIONS ? 0
                 : c[s].length == 1 ? c[s][0] : c[s][(y & 15) << 8 | (z & 15) << 4 | x & 15];
+    }
+
+    /** {@code Entity.updateFluidOnEyes}: eyes at {@code y} are in water. */
+    boolean underWater(double x, double y, double z) {
+        int bx = floor(x);
+        int by = floor(y);
+        int bz = floor(z);
+        int water = states.water(state(bx, by, bz));
+        return water > 0 && by + (states.water(state(bx, by + 1, bz)) > 0 ? 1.0F : water / 9.0F) > y;
     }
 
     /** {@code startPredicting}: the number for the packet; what is {@link #set} until {@link #predicted} is a prediction. */
