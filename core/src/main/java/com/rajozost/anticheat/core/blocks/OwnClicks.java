@@ -77,6 +77,8 @@ final class OwnClicks {
                 return WASHED_AWAY[id];
             case HIT:
                 return id != 0 && (id < 8 || id > 11) && id != 51;
+            case WHOLE:
+                return BlockShapes.normalCube(id) && BlockShapes.known(id) && id != END_PORTAL_FRAME;
             default:
                 return id == what;
         }
@@ -91,6 +93,9 @@ final class OwnClicks {
     static final int WASHED = -4;
     /** A block a look can end on, liquids aside. */
     static final int HIT = -5;
+    /** A block no look gets past: a full cube, but not the end portal frame, which is a normal one 13/16 high. */
+    static final int WHOLE = -6;
+    private static final int END_PORTAL_FRAME = 120;
 
     /** Whether a cell near the clicked one holds a full cube, has room for a block, or holds that block. */
     interface Around {

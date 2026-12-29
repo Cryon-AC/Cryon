@@ -72,7 +72,7 @@ final class UsedItems {
                 }
             }
         }
-        return x0 != x1 || y0 != y1 || z0 != z1 || around.is(OwnClicks.CUBE, x0, y0, z0) != 1;
+        return x0 != x1 || y0 != y1 || z0 != z1 || around.is(OwnClicks.WHOLE, x0, y0, z0) != 1;
     }
 
     private boolean first(long cell) {

@@ -108,8 +108,8 @@ final class StartsAround {
             if (inBlock || free(w)) {
                 open |= 1 << a;
                 tried |= 1 << a;
-            } else if (a < HALFWAY || (open & (beside | straight)) == 0) {
-                against(w, a);
+            } else if (a < HALFWAY || (open & beside) == 0) {
+                against(w, a, a < HALFWAY || (open & straight) == 0);
             }
         }
     }
@@ -121,13 +121,25 @@ final class StartsAround {
                 start.z, -Margins.LANDED);
     }
 
-    /** A start inside a block the middle is outside of: the client was at most against it, on it or under it. */
-    private void against(BlockStates w, int a) {
+    /**
+     * A start inside a block the middle is outside of: the client was at most against it, on it or under it.
+     * {@code near}: tried though it moves to no floor or ceiling.
+     */
+    private void against(BlockStates w, int a, boolean near) {
         start.x = x;
         start.y = y;
         start.z = z;
         start.walls.slide(w, shiftX[a], shiftZ[a]);
+        if (a >= HALFWAY) {
+            // What the side leaves of the slack goes up or down: into the corner with a floor, from which it steps up.
+            double slid = (start.x - x) * (start.x - x) + (start.z - z) * (start.z - z);
+            double rest = Math.sqrt(Math.max(shiftY[a] * shiftY[a], client.posSlack * client.posSlack - slid));
+            shiftY[a] = shiftY[a] < 0.0D ? -rest : rest;
+        }
         start.walls.rise(w, shiftY[a]);
+        if (!near && floorFar(w, a)) {
+            return;
+        }
         boolean known = free(w);
         shiftX[a] = known ? start.x - x : 0.0D;
         shiftY[a] = known ? start.y - y : 0.0D;
