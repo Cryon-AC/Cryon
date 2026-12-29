@@ -374,6 +374,9 @@ smash needs a fall of more than 1.5 blocks:
 | In the air by its word in the tick it lands, so the falls of two jumps add up | GroundSpoofB or PredictionA, second or third landing |
 | The same fights without them | 0 flags |
 
+A client on a server of another release is caught as soon (2026-12-29, #815): six pairs from 1.21 to 26.3, client older and
+newer than the server.
+
 On a real Paper 1.21.11 both are flagged too (`LiveModernMoveTest`). All in the tick of the hit:
 [packetorder.md](packetorder.md), "MaceKill".
 
