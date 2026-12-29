@@ -1,11 +1,13 @@
 package com.rajozost.anticheat.spigot.engine.modern;
 
 import com.github.retrooper.packetevents.protocol.ConnectionState;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import org.bukkit.Bukkit;
@@ -53,7 +55,12 @@ public final class ModernEngine implements ServerEngine {
     public void start() {
         ModernItems.load();
         try {
-            blocks = new ServerPacketBlocks();
+            blocks = new ServerPacketBlocks(protocol);
+            for (ClientVersion client : ClientVersion.values()) {
+                if (client.isRelease() && client.getProtocolVersion() >= Protocols.V1_20_5) {
+                    blocks.seenBy(client.getProtocolVersion()); // now, not as the first of them joins
+                }
+            }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read this server's blocks: no check gets them.", e);
         }

@@ -142,7 +142,7 @@ final class LiveBlocks implements Listener {
             for (Client c : clients) {
                 // In a tick in which Cryon judges nobody's ticks they wait here as well.
                 if (c.player.isOnline() && (Boolean) field(c.feed, "whole")) {
-                    enter.invoke(reader, c.player);
+                    enter.invoke(reader, c.player, call(c.feed, "shown"));
                     for (long[] t = c.ticks.poll(); t != null; t = c.ticks.poll()) {
                         write(c, t);
                     }

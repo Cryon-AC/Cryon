@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot.engine.modern;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -20,6 +21,9 @@ final class ServerBlockReader {
     private static final String STATE = BLOCKS + "state.BlockBehaviour$BlockStateBase";
     private static final String GETTER = "net.minecraft.world.level.BlockGetter";
     private static final String POSITION = "net.minecraft.core.BlockPos";
+    private static final String DRAGON_HEAD = "block.minecraft.dragon_head";
+    private static final String HONEY = "block.minecraft.honey_block";
+    private static final String GRATE = "copper_grate";
     private static final String[] DIRECTIONS = {"down", "up", "north", "south", "west", "east"};
 
     private final Object nowhere = constant("net.minecraft.world.level.EmptyBlockGetter", "INSTANCE");
@@ -79,6 +83,19 @@ final class ServerBlockReader {
     private final Method describe = method(BLOCKS + "Block", "getDescriptionId");
     private final Map<Object, Integer> perBlock = new HashMap<>();
 
+    /** A block state that a release changed: what it is on the other side of that release from the server. */
+    static final class Changed {
+        final int id;
+        final int release;
+        final short otherwise;
+
+        Changed(int id, int release, short otherwise) {
+            this.id = id;
+            this.release = release;
+            this.otherwise = otherwise;
+        }
+    }
+
     private ServerBlockReader() throws ReflectiveOperationException {
         String[] names = {"minX", "minY", "minZ", "maxX", "maxY", "maxZ"};
         Method blocks = null;
@@ -94,8 +111,11 @@ final class ServerBlockReader {
         }
     }
 
-    /** The table's state per state id of the server ({@code Block.BLOCK_STATE_REGISTRY}). */
-    static short[] read(BlockTable.Builder table) {
+    /**
+     * The table's state per state id of the server ({@code Block.BLOCK_STATE_REGISTRY}); into {@code changed} those that
+     * clients of another release may have otherwise.
+     */
+    static short[] read(BlockTable.Builder table, List<Changed> changed) {
         try {
             Object registry = constant(BLOCKS + "Block", "BLOCK_STATE_REGISTRY");
             Method byId = method("net.minecraft.core.IdMapper", "byId", int.class);
@@ -103,12 +123,25 @@ final class ServerBlockReader {
             ServerBlockReader reader = new ServerBlockReader();
             for (int id = 0; id < states.length; id++) {
                 Object state = byId.invoke(registry, id);
-                states[id] = (short) (state == null ? BlockStates.UNKNOWN : reader.add(state, table));
+                states[id] = (short) (state == null ? BlockStates.UNKNOWN : reader.add(state, table, false));
+                int release = state == null ? 0 : release((String) reader.describe.invoke(reader.getBlock.invoke(state)));
+                if (release != 0) {
+                    changed.add(new Changed(id, release, (short) reader.add(state, table, true)));
+                }
             }
             return states;
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("cannot read this server's blocks", e);
         }
+    }
+
+    /**
+     * The release that changed the block for who stands in, on or before it, 0 for all the others: every release's blocks
+     * from 1.20.6 to 26.4.1 were compared with the next one's (docs/PHYSICS-ORACLE.md).
+     */
+    private static int release(String block) {
+        return block.equals(DRAGON_HEAD) ? Protocols.V26_3
+                : block.equals(HONEY) || block.endsWith(GRATE) ? Protocols.V26_4 : 0;
     }
 
     /** The state id of a water source, what a waterlogged block leaves. */
@@ -125,10 +158,10 @@ final class ServerBlockReader {
     }
 
     /** The table's state for a source of a fluid, or for a block that has only one. */
-    static int onlyState(String name) throws ReflectiveOperationException {
+    static int onlyState(String name, ClientView view) throws ReflectiveOperationException {
         Object block = constant(BLOCKS + "Blocks", name.toUpperCase(Locale.ROOT));
         return name.equals("water") || name.equals("lava")
-                ? ServerBlocks.state(id(method(BLOCKS + "Block", "defaultBlockState").invoke(block))) : onlyState(block);
+                ? view.state(id(method(BLOCKS + "Block", "defaultBlockState").invoke(block))) : onlyState(block, view);
     }
 
     /** Which block each state id is of, counted from 0: a block's ids follow each other. */
@@ -156,12 +189,18 @@ final class ServerBlockReader {
         return ServerBlocks.block(id(method(BLOCKS + "Block", "defaultBlockState").invoke(block)));
     }
 
+    /** Whether a client that is shown others for some blocks has this one itself. */
+    static boolean known(Object block, ClientView view) throws ReflectiveOperationException {
+        int id = id(method(BLOCKS + "Block", "defaultBlockState").invoke(block));
+        return view.shown(id) == id;
+    }
+
     /** The table's state if all of the block's are the same there, else {@link BlockStates#UNKNOWN}. */
-    static int onlyState(Object block) throws ReflectiveOperationException {
+    static int onlyState(Object block, ClientView view) throws ReflectiveOperationException {
         Object states = method(BLOCKS + "Block", "getStateDefinition").invoke(block);
         int only = BlockStates.UNKNOWN;
         for (Object state : (List<?>) method(BLOCKS + "state.StateDefinition", "getPossibleStates").invoke(states)) {
-            int s = ServerBlocks.state(id(state));
+            int s = view.state(id(state));
             if (only != BlockStates.UNKNOWN && s != only) {
                 return BlockStates.UNKNOWN;
             }
@@ -181,7 +220,8 @@ final class ServerBlockReader {
                 .invoke(registry, constant(BLOCKS + "Blocks", name.toUpperCase(Locale.ROOT)));
     }
 
-    private int add(Object state, BlockTable.Builder table) throws ReflectiveOperationException {
+    /** {@code otherwise}: as it is on the other side of the {@link #release} that changed it. */
+    private int add(Object state, BlockTable.Builder table, boolean otherwise) throws ReflectiveOperationException {
         Object block = getBlock.invoke(state);
         Integer known = perBlock.get(block);
         if (known == null) {
@@ -216,9 +256,18 @@ final class ServerBlockReader {
             }
         }
         double[] boxes = boxes(getCollision.invoke(state, nowhere, origin));
-        return table.add(boxes, boxes(getOutline.invoke(state, nowhere, origin)), (Float) friction.invoke(block),
-                (Float) speed.invoke(block), (Float) jump.invoke(block), fluid(getFluid.invoke(state)),
-                traits | stateKind(block, state, boxes));
+        double[] outline = boxes(getOutline.invoke(state, nowhere, origin));
+        int fluid = fluid(getFluid.invoke(state));
+        String changed = otherwise ? (String) describe.invoke(block) : "";
+        if (changed.equals(DRAGON_HEAD) && outline[1] == 0.0D) { // not on a wall
+            outline[4] = outline[4] == 0.5D ? 0.53125D : 0.5D;
+        } else if (changed.equals(HONEY)) {
+            traits ^= BlockTable.STURDY * 0xF; // from 26.4 on a flow stops at it
+        } else if (changed.endsWith(GRATE) && fluid != BlockTable.DRY) {
+            fluid ^= BlockTable.FALLING; // until 26.4 the water in it counts as falling
+        }
+        return table.add(boxes, outline, (Float) friction.invoke(block), (Float) speed.invoke(block),
+                (Float) jump.invoke(block), fluid, traits | stateKind(block, state, boxes));
     }
 
     /** What the state makes of the block: the way it faces, open or not, which way it carries. */
@@ -262,7 +311,7 @@ final class ServerBlockReader {
             case "block.minecraft.slime_block":
                 traits |= BlockTable.Builder.kind(BlockTable.SLIME);
                 break;
-            case "block.minecraft.honey_block":
+            case HONEY:
                 traits |= BlockTable.Builder.kind(BlockTable.HONEY);
                 break;
             case "block.minecraft.scaffolding":

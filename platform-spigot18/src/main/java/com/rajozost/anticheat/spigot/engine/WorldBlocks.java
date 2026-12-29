@@ -13,6 +13,6 @@ public interface WorldBlocks extends ClientBlocks.World, ClientWorld.Owner {
     /** Before the lane's first player of a tick. */
     void begin();
 
-    /** The blocks are read in this player's world from here on. */
-    void enter(Player player);
+    /** The blocks are read in this player's world from here on, as its client is {@code shown} them. */
+    void enter(Player player, PacketBlocks shown);
 }
