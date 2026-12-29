@@ -162,7 +162,10 @@ class BlockChangesTest {
         "fences-panes-walls jitter+mass+own | 22",
         "ice dig+place+click+refuse+others+late+jitter+mass+own+columns | 32",
         "ladders place+own | 59",
-        "slime dig+place+click+refuse+others+late+jitter+mass+own+columns | 9001"
+        "slime dig+place+click+refuse+others+late+jitter+mass+own+columns | 9001 31029",
+        "ladders dig+place+click+refuse+others+late+jitter+mass+own | 31030",
+        "shapes jitter+mass+own | 31032",
+        "stone place+refuse+others+jitter+own+use | 31031"
     };
 
     @TestFactory

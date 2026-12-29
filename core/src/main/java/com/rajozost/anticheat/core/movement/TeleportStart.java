@@ -92,7 +92,7 @@ final class TeleportStart {
             if (!client.known || t.velocity != 0 && t.resetDoubt == ClientTick.ANSWER_OR_NEXT_TICK) {
                 // One of the answers was a tick's, which may have taken the knockback: held at an edge it sneaked at, it
                 // stood still with any key.
-                client.resetUnsure = client.known;
+                client.resetUnsure |= client.known;
                 client.motionSlack = Margins.MAX_SLACK;
                 client.settle = 0;
             }
