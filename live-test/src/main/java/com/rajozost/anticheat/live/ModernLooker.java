@@ -34,6 +34,8 @@ abstract class ModernLooker extends ModernBuilder {
     private static final double RANGE = 4.5D;
     /** The most it turns to a block in a tick. */
     private static final float TURN = 18.0F;
+    /** The blocks {@link Hand#THROUGH} looks for another one behind, of which most lie open. */
+    private static final int THROUGH_TRIES = 12;
     /** Blocks that do something when they are clicked by a player that does not sneak. */
     private static final List<String> ANSWERS = Arrays.asList("oak_door", "oak_trapdoor", "oak_fence_gate", "chest",
             "ender_chest", "anvil", "hopper", "brewing_stand", "lectern", "bell", "stonecutter", "grindstone", "flower_pot",
@@ -98,11 +100,10 @@ abstract class ModernLooker extends ModernBuilder {
             if (random.nextInt(4) > 0) {
                 return false;
             }
-            int[] cell = aims();
-            if (!reaches(cell[0], cell[1], cell[2])) {
+            target = aim();
+            if (target == null) {
                 return false;
             }
-            target = new double[] {cell[0] + random.nextDouble(), cell[1] + random.nextDouble(), cell[2] + random.nextDouble()};
             targetTicks = 10 + random.nextInt(40);
         }
         targetTicks--;
@@ -116,6 +117,34 @@ abstract class ModernLooker extends ModernBuilder {
         pitch = limit(pitch + limit((float) -Math.toDegrees(Math.atan2(y, Math.hypot(x, z))) - pitch, TURN)
                 + (float) random.nextGaussian(), 90.0F);
         return true;
+    }
+
+    /** Where to look: in a cell of the region, or null. {@link Hand#THROUGH} if it can at one behind another block. */
+    private double[] aim() {
+        double[] aim = null;
+        for (int tries = hand == Hand.THROUGH ? THROUGH_TRIES : 1; tries > 0 && !through(aim); tries--) {
+            int[] cell = aims();
+            if (reaches(cell[0], cell[1], cell[2])) {
+                aim = new double[] {cell[0] + random.nextDouble(), cell[1] + random.nextDouble(),
+                        cell[2] + random.nextDouble()};
+            }
+        }
+        return aim;
+    }
+
+    /** Whether who looks there may dig a block of the region through another. */
+    private boolean through(double[] aim) {
+        if (aim == null) {
+            return false;
+        }
+        double[] eye = eyes();
+        double length = Math.sqrt((aim[0] - eye[0]) * (aim[0] - eye[0]) + (aim[1] - eye[1]) * (aim[1] - eye[1])
+                + (aim[2] - eye[2]) * (aim[2] - eye[2]));
+        look.x = (aim[0] - eye[0]) / length;
+        look.y = (aim[1] - eye[1]) / length;
+        look.z = (aim[2] - eye[2]) / length;
+        BlockHit behind = BlockHit.pick(world, eye, look, RANGE, 1);
+        return behind != null && inRegion(behind.x, behind.y, behind.z);
     }
 
     private static float limit(float v, float most) {
