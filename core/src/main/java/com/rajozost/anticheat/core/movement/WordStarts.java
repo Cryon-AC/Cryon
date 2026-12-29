@@ -83,6 +83,18 @@ final class WordStarts {
         }
     }
 
+    /**
+     * After a tick from a start not known: nothing of its motion yet, if the word may have given the client another box
+     * than the closest start's, in water where that one is out of it; or if it kept a motion through a teleport that
+     * nobody knows, of which a cobweb may have hidden most.
+     */
+    static void learned(BlockStates w, ClientState client, TickStart from, ClientTick t) {
+        if (w.table() != null && from.fuzzy && client.settle < Margins.SETTLED
+                && (t.word != 0L && from.others > 0 || client.resetUnsure && t.resetKeeps != 0)) {
+            client.motionSlack = Margins.MAX_SLACK;
+        }
+    }
+
     /** Before a tick that is not: what goes on through it. */
     void skipped(ClientTick t) {
         client.state.body = SelfWord.skipped(t.word, client.state.body) | (t.startsGlide ? Body.GLIDES : 0);

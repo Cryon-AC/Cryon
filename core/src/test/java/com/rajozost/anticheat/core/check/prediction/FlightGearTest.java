@@ -76,10 +76,10 @@ class FlightGearTest {
     @Test
     void aThrowMayBeOfTheTridentItDrew() {
         riptide = 3;
-        tick(1L, 0, TickQueue.DRAWS);
+        tick(1L, 0, TickQueue.DRAWN_STARTS);
         assertEquals(0, t.riptide);
         riptide = 1;
-        tick(12L, 0, TickQueue.LETS_GO);
+        tick(12L, 0, TickQueue.DRAWN_ENDS);
         assertEquals(1, t.riptide);
         assertEquals(3, t.otherRiptide);
         tick(13L, 0, 0);

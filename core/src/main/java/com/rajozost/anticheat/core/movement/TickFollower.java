@@ -39,7 +39,6 @@ final class TickFollower {
     /** Ticks after a jump that a miss is named for the jump (a 1.8.9 sprint jump lands after 11-12). */
     static final int JUMP_ARC_TICKS = 12;
     boolean groundJump;
-
     // The tick being followed.
     /** The client told where it started. */
     private boolean exactStart;
@@ -106,9 +105,7 @@ final class TickFollower {
         ties.keep(t, plainLanded, exactStart);
         webs.settle(w, client, t, search.start, chosen.end);
         ties.boots(w, t, plainLanded, exactStart);
-        if (client.settle < Margins.SETTLED && toldOther(w, t)) {
-            client.motionSlack = Margins.MAX_SLACK;
-        }
+        WordStarts.learned(w, client, from, t);
         if (chosen.end.uncertain || search.otherUncertain || search.tieUncertain
                 && Protocols.cornerKeepsX(t.protocol)) {
             // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
@@ -124,16 +121,6 @@ final class TickFollower {
         client.sentX = t.x;
         client.sentY = t.y;
         client.sentZ = t.z;
-    }
-
-    /**
-     * Whether a client of a modern server, whose motion is still to be learned, may have left this tick with another than
-     * the closest one does: its last word may have given it another box, in water where the closest one is out of it
-     * ({@link WordStarts}); or it kept a motion through a teleport that nobody knows, and a cobweb hid most of it.
-     */
-    private boolean toldOther(BlockStates w, ClientTick t) {
-        return w.table() != null && from.fuzzy
-                && (t.word != 0L && from.others > 0 || client.resetUnsure && t.resetKeeps != 0);
     }
 
     /** The corrected tick ends where the client did. {@code maybeEdged}: it may have been held at an edge. */
@@ -223,7 +210,7 @@ final class TickFollower {
         search.trial.corrY = Math.abs(dy) <= Margins.LANDED ? 0.0D : dy * fv;
         search.trial.corrZ = Math.abs(dz) <= Margins.LANDED ? 0.0D : dz * fh;
         // In a web flight the motion behind the move counts, which is the longer one.
-        followed = InputSearch.within((t.x - search.start.x) * fh, (t.y - search.start.y) * fv,
+        followed = MoveReach.within((t.x - search.start.x) * fh, (t.y - search.start.y) * fv,
                 (t.z - search.start.z) * fh, MAX_FOLLOW);
         if (followed) {
             search.runChosen(w, t, search.trial);

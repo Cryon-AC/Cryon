@@ -22,6 +22,13 @@ final class Gliding {
         this.falls = falls;
     }
 
+    void copyFrom(PlayerPhysics o) {
+        p.startsGlide = o.startsGlide;
+        p.lift = o.lift;
+        p.spin = o.spin;
+        p.glided = o.glided;
+    }
+
     /** {@code Player.tryToStartFallFlying}: the client said in this tick that it began to glide. */
     void begin(BlockStates w) {
         boolean liquid = p.inWater || p.inLava && p.protocol >= Protocols.V26_1;

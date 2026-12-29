@@ -136,8 +136,8 @@ final class TickQueue {
     long[] word;
     /** The client began to use an item in the tick, or let go of one it had drawn, which throws it with Riptide; null as {@link #own}. */
     int[] draws;
-    static final int DRAWS = 1;
-    static final int LETS_GO = 2;
+    static final int DRAWN_STARTS = 1;
+    static final int DRAWN_ENDS = 2;
     /** {@link ClientTick#rockets} and {@link ClientTick#sureRockets} of each queued tick; null as {@link #own}. */
     int[] rockets;
     int[] sureRockets;

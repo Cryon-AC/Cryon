@@ -37,7 +37,7 @@ final class Surroundings {
             return false;
         }
         return climbNear(w, p.x, p.y, p.z)
-                || t.exact && !InputSearch.within(t.x - p.x, t.y - p.y, t.z - p.z, 1.0D) && climbNear(w, t.x, t.y, t.z);
+                || t.exact && !MoveReach.within(t.x - p.x, t.y - p.y, t.z - p.z, 1.0D) && climbNear(w, t.x, t.y, t.z);
     }
 
     static boolean climbNear(BlockStates w, double x, double y, double z) {

@@ -63,7 +63,7 @@ final class LeftOutFollower {
      * been there.
      */
     private double besideAnswer() {
-        if (InputSearch.within(chosen.end.x - client.sentX, chosen.end.y - client.sentY, chosen.end.z - client.sentZ,
+        if (MoveReach.within(chosen.end.x - client.sentX, chosen.end.y - client.sentY, chosen.end.z - client.sentZ,
                 client.omit)) {
             return teleports.passingCount > 0 ? client.answerGap : 0.0D;
         }
@@ -168,7 +168,7 @@ final class LeftOutFollower {
      * position, so a tick that walked back from the teleport to it is left out too, however far it went.
      */
     private boolean startedAtSent(double startSlack) {
-        return InputSearch.within(search.start.x - client.sentX, search.start.y - client.sentY, search.start.z
+        return MoveReach.within(search.start.x - client.sentX, search.start.y - client.sentY, search.start.z
                 - client.sentZ, startSlack + Margins.LANDED);
     }
 

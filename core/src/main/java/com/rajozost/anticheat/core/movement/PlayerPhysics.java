@@ -229,10 +229,7 @@ public final class PlayerPhysics {
         airSprinting = o.airSprinting;
         struck = o.struck;
         sneaking = o.sneaking;
-        startsGlide = o.startsGlide;
-        lift = o.lift;
-        spin = o.spin;
-        glided = o.glided;
+        glides.copyFrom(o);
         moveSpeed = o.moveSpeed;
         jumpBoost = o.jumpBoost;
         depthStrider = o.depthStrider;

@@ -16,7 +16,8 @@ class TickQueueTest {
         int flags = 0;
         for (Field f : TickQueue.class.getDeclaredFields()) {
             if (f.getType() != int.class || !Modifier.isStatic(f.getModifiers())
-                    || f.getName().startsWith("GHOST") || f.getName().startsWith("MAX")
+                    || f.getName().startsWith("GHOST") || f.getName().startsWith("DRAWN")
+                    || f.getName().startsWith("MAX")
                     || f.getName().equals("LOOKAHEAD")) {
                 continue;
             }

@@ -27,11 +27,11 @@ final class FlightGear {
         if (draws != 0) {
             // Both the trident it began with and the one the server has now: it may have thrown it away since.
             int level = world.riptide();
-            if ((draws & TickQueue.LETS_GO) != 0) {
+            if ((draws & TickQueue.DRAWN_ENDS) != 0) {
                 t.riptide = level;
                 t.otherRiptide = drawn;
             }
-            if ((draws & TickQueue.DRAWS) != 0) {
+            if ((draws & TickQueue.DRAWN_STARTS) != 0) {
                 drawn = level;
             }
         }

@@ -212,11 +212,6 @@ final class InputSearch {
         start.corrZ = 0.0D;
     }
 
-    /** Whether a move is at most {@code max} blocks long (not if it is not a number). */
-    static boolean within(double dx, double dy, double dz, double max) {
-        return dx * dx + dy * dy + dz * dz <= max * max;
-    }
-
     /**
      * Tries every input on {@link #start} and keeps the closest in {@link Choice#end} (only if closer than what an
      * earlier call kept). True if a tick that lands exactly was found.
@@ -526,7 +521,7 @@ final class InputSearch {
         }
         double d = client.fromSent(p.x, p.y, p.z);
         if (client.answerGap > 0.0D && d <= client.omit * client.omit
-                && !within(p.x - client.sentX, p.y - client.sentY, p.z - client.sentZ, client.omit)) {
+                && !MoveReach.within(p.x - client.sentX, p.y - client.sentY, p.z - client.sentZ, client.omit)) {
             // Only near the teleport's place: after one that ends near the last sent position.
             return ClientState.ANSWER_TIE + tie;
         }

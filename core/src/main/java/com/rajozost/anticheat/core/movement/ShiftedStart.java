@@ -469,7 +469,7 @@ final class ShiftedStart {
                 continue;
             }
             metUnknown |= search.trial.uncertain;
-            if (InputSearch.within(search.trial.x - search.start.x - moveX - ax, search.trial.y - search.start.y - moveY
+            if (MoveReach.within(search.trial.x - search.start.x - moveX - ax, search.trial.y - search.start.y - moveY
                     - ay, search.trial.z - search.start.z - moveZ - az,
                     Margins.JUMP_LANDED)) {
                 continue;

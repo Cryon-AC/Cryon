@@ -271,8 +271,8 @@ final class TickWriter {
             ring.attacks[i] = player.clicks().movementAttacksThisTick();
             given.write(ring, i, acked, player.modernSelf());
             if (ring.draws != null) {
-                ring.draws[i] = (usedTicks == 0 ? TickQueue.DRAWS : 0)
-                        | (letGo && usedTicks >= DRAWN_TICKS ? TickQueue.LETS_GO : 0);
+                ring.draws[i] = (usedTicks == 0 ? TickQueue.DRAWN_STARTS : 0)
+                        | (letGo && usedTicks >= DRAWN_TICKS ? TickQueue.DRAWN_ENDS : 0);
             }
             ring.ghosts[i] = ghosts;
             ring.boats.write(i, player.boats(), self.x(), self.y(), self.z());
