@@ -378,7 +378,7 @@ smash needs a fall of more than 1.5 blocks:
 | The same fights without them | 0 flags |
 
 A client on a server of another release is caught as soon (2026-12-29, #815): six pairs from 1.21 to 26.3, client older and
-newer than the server.
+newer than the server. A 1.20.5 client, on its own release or on 1.21.11: the hits as soon, the landings by the fourth.
 
 On a real Paper 1.21.11 both are flagged too (`LiveModernMoveTest`). All in the tick of the hit:
 [packetorder.md](packetorder.md), "MaceKill".
