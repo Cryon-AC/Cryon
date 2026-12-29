@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.movement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -74,6 +75,57 @@ class SlimeWallTest {
             for (int wall : new int[] {STONE, SLIME}) {
                 assertEquals(0, failures(room(floor, wall), -1.0D), floor + " " + wall);
             }
+        }
+    }
+
+    /**
+     * A jump at the mouth of a tunnel two blocks high steps in under its ceiling and comes back down: at the very place
+     * a walk ends, level on slime, but going up.
+     */
+    @Test
+    void aJumpIntoALowTunnelKeepsItsLift() {
+        BlockStates tunnel = (x, y, z) -> y < 0 ? x < 2 ? SLIME : STONE : y == 2 && x < 0 ? STONE : 0;
+        for (int protocol : new int[] {Protocols.V1_8, Protocols.V1_9, Protocols.V1_12}) {
+            BlockStates w = new BlockStates() {
+                @Override
+                public int state(int x, int y, int z) {
+                    return tunnel.state(x, y, z);
+                }
+
+                @Override
+                public int protocol() {
+                    return protocol;
+                }
+            };
+            int lifts = 0;
+            for (int run = 0; run < 200; run++) {
+                PhysicsPlayer client = new PhysicsPlayer();
+                client.body.protocol = protocol;
+                client.placed(6.0D + run * 0.01D, 0.0D, 0.5D, 0.0D, 0.0D, 0.0D);
+                client.body.onGround = true;
+                MovementPredictor predictor = new MovementPredictor();
+                ClientTick t = new ClientTick();
+                t.protocol = protocol;
+                t.yaw = 90.0F;
+                for (int i = 0; i < 80; i++) {
+                    PlayerPhysics p = client.body;
+                    client.tick(w, PhysicsPlayer.FORWARD | (p.x < 0.45D ? PhysicsPlayer.JUMP : 0), 90.0F, 0.0F);
+                    lifts += p.y == 0.0D && !p.onGround && p.motionY > 0.3D ? 1 : 0;
+                    double dx = p.x - t.x;
+                    double dy = p.y - t.y;
+                    t.exact = i == 0 || dx * dx + dy * dy > Protocols.movementThresholdSquared(protocol);
+                    if (t.exact) {
+                        t.x = p.x;
+                        t.y = p.y;
+                        t.z = p.z;
+                    }
+                    t.onGround = p.onGround;
+                    predictor.tick(w, t);
+                    assertTrue(!predictor.judged() || predictor.offset() <= predictor.tolerance(),
+                            protocol + " run " + run + " tick " + i + " off " + predictor.offset());
+                }
+            }
+            assertTrue(lifts > 10, protocol + " lifted " + lifts);
         }
     }
 }

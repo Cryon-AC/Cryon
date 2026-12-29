@@ -436,14 +436,14 @@ final class InputSearch {
      * ladder (at the start, or where the move ends: the lift tests it after the move), keys against a wall lift the
      * player only after the move: the rest of the inputs are tried for a tie. Sneaking where the edge holds a move
      * back, another input may be held back to this very place with another motion (one that never reached the edge
-     * stops alike). Nor in a corner that keeps the x motion of keys that press into it. As well while a knockback may
-     * have come in it that ends there too.
+     * stops alike). Nor in a corner that keeps the x motion of keys that press into it, or where a jump may stay level.
+     * As well while a knockback may have come in it that ends there too.
      */
     private boolean decides(BlockStates w, ClientTick t, StartOptions open, double score) {
         return (t.exact ? score <= Margins.LANDED
                 && (!trial.bumped || !open.eitherGround && reach.floorDecides(w, t))
                 && !trial.inWater && !trial.inLava && !trial.onLadder && !trial.around.endsOnLadder(w)
-                && !reach.edgeMayHold(w, t) && !reach.cornerMayKeep(w, t)
+                && !reach.edgeMayHold(w, t) && !reach.cornerMayKeep(w, t) && !reach.jumpStaysLevel(now.jump)
                 : score == 0.0D && !leftOut.open())
                 && !knockbackMayTie(w, t);
     }

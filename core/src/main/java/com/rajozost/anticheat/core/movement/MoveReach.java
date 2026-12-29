@@ -148,6 +148,15 @@ final class MoveReach {
     }
 
     /**
+     * {@link InputSearch#trial} moved level from the ground without a {@code jump}, which only slime lets it (it has
+     * just bounced there: elsewhere the floor takes a fall). A jump that a step under a low ceiling brings back down
+     * ends there as well, and slime leaves it its lift.
+     */
+    boolean jumpStaysLevel(int jump) {
+        return start.onGround && jump == InputRun.NO_JUMP && search.trial.y == start.y && !search.trial.bumped;
+    }
+
+    /**
      * True if no other input can end where {@link InputSearch#trial} just landed and leave another state: a known
      * start on open flat ground ({@link Surroundings#PLAIN_FLOOR}), its floor under every cell any input reaches and
      * nothing at body height there. The floor then only takes the fall, the same for every input without a jump; a
