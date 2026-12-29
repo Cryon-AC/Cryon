@@ -25,6 +25,8 @@ val helperJar = tasks.register<Jar>("helperJar") {
 }
 
 tasks.named<Test>("test") {
+    // A dozen modern clients hold the world around them.
+    maxHeapSize = "1g"
     // The server is started from the plugin jar this build makes.
     dependsOn(pluginJar, helperJar)
     inputs.file(pluginJar.flatMap { it.archiveFile })
