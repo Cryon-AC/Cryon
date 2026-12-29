@@ -97,7 +97,18 @@ class BodiesTest {
     /** A client that shows every entity as vanilla does never shows one in a place that was called free. */
     @Test
     void neverFreeWhereAClientShowsIt() {
-        Random random = new Random(7L);
+        shownByAClient(new Random(7L), 3, 0);
+    }
+
+    /** One that keeps moving is never quite where it was sent to: after a far move it is well behind for a while. */
+    @Test
+    void neverFreeWhereAClientStillShowsItAfterAFarMove() {
+        shownByAClient(new Random(8L), 1, 25);
+        shownByAClient(new Random(9L), 2, 60);
+    }
+
+    /** Each moves in one of {@code every} ticks, and with {@code far} in one of so many moves 20 blocks away or back. */
+    private static void shownByAClient(Random random, int every, int far) {
         int met = 0;
         int free = 0;
         for (int round = 0; round < 300; round++) {
@@ -122,9 +133,12 @@ class BodiesTest {
             for (int t = 1; t < 200; t++) {
                 // The server's tick t, written after transaction t - 1 and before t.
                 for (int i = 0; i < 6; i++) {
-                    if (random.nextInt(3) == 0) {
+                    if (random.nextInt(every) == 0) {
                         int dx = random.nextInt(4096) - 2048;
                         int dz = random.nextInt(4096) - 2048;
+                        if (far > 0 && random.nextInt(far) == 0) {
+                            dx += (now[i][0] > 10.0D ? -20 : 20) * 4096;
+                        }
                         now[i][0] += dx / 4096.0D;
                         now[i][2] += dz / 4096.0D;
                         told.moved(i, dx, 0, dz, t - 1);

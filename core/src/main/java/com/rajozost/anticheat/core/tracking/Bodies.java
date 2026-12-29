@@ -22,6 +22,12 @@ public final class Bodies {
     private static final int SETTLE_PLAYER = 4;
     /** Up to 1.21.4 a boat is 10 ticks on its way ({@code Boat.lerpTo}). */
     private static final int SETTLE_OTHER = 11;
+    /**
+     * The share of its way that one sent to a new place in every tick has left after those ticks (each takes a third of
+     * the way, or a tenth): the client shows it that far behind, which is blocks after a far move.
+     */
+    private static final double LEFT_PLAYER = 8.0D / 27.0D;
+    private static final double LEFT_OTHER = Math.pow(0.9D, 10.0D);
     /** Rounding. */
     private static final double MARGIN = 1.0D / 64.0D;
     /** A rider sits this close to its vehicle's middle, and is put down as far from it. */
@@ -43,7 +49,10 @@ public final class Bodies {
         double height;
         double scale = 1.0D;
         int vehicle = NONE;
-        /** Min x, y, z, max x, y, z since {@link #since}, then the same of the time before that. */
+        /**
+         * Min x, y, z, max x, y, z of its places since {@link #since}, then of where it may have been shown before that:
+         * it is shown somewhere between.
+         */
         final double[] box = new double[12];
         /** The transaction last sent when the first box began. */
         long since;
@@ -67,10 +76,14 @@ public final class Bodies {
             box[5] = Math.max(box[5], pz + half);
         }
 
-        /** The boxes start over once the client has surely reached the first place of the newer one. */
+        /** The boxes start over once the client has surely been on its way to the newer one's places for long enough. */
         void settle(long settled, long sent) {
             if (settled > since) {
-                System.arraycopy(box, 0, box, 6, 6);
+                double left = player ? LEFT_PLAYER : LEFT_OTHER;
+                for (int i = 0; i < 6; i++) {
+                    double behind = box[i + 6] - box[i];
+                    box[i + 6] = box[i] + left * (i < 3 ? Math.min(0.0D, behind) : Math.max(0.0D, behind));
+                }
                 clear(box, 0);
                 at(x, y, z);
                 since = sent;
@@ -79,8 +92,9 @@ public final class Bodies {
 
         boolean overlaps(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
             double[] b = box;
-            return maxX > b[0] && minX < b[3] && maxZ > b[2] && minZ < b[5] && maxY > b[1] && minY < b[4]
-                    || maxX > b[6] && minX < b[9] && maxZ > b[8] && minZ < b[11] && maxY > b[7] && minY < b[10];
+            return (maxX > b[0] || maxX > b[6]) && (minX < b[3] || minX < b[9])
+                    && (maxZ > b[2] || maxZ > b[8]) && (minZ < b[5] || minZ < b[11])
+                    && (maxY > b[1] || maxY > b[7]) && (minY < b[4] || minY < b[10]);
         }
 
         private static void clear(double[] box, int from) {
