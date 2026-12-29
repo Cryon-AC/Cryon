@@ -126,12 +126,12 @@ final class FluidTravel {
         return s != BlockStates.UNKNOWN && BlockEffects.water(w, BlockStates.first(s));
     }
 
-    /** The surface of the water in the block, NaN without any. */
-    double waterTop(BlockStates w, int x, int y, int z) {
+    /** The surface of the water in the block, NaN without any; {@code own}: whatever water is above. */
+    double waterTop(BlockStates w, int x, int y, int z, boolean own) {
         if (fluid == null) {
             fluid = new ModernFluid();
         }
-        double top = fluid.surface(w, x, y, z, false);
+        double top = own ? fluid.ownSurface(w, x, y, z) : fluid.surface(w, x, y, z, false);
         p.uncertain |= fluid.uncertain;
         return top;
     }

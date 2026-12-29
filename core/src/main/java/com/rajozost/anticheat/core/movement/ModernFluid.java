@@ -106,6 +106,17 @@ final class ModernFluid {
         return h;
     }
 
+    /** The surface of the block's water alone, with none above it; NaN if there is none. */
+    double ownSurface(BlockStates w, int x, int y, int z) {
+        this.w = w;
+        this.lava = false;
+        uncertain = false;
+        int s = w.state(x, y, z);
+        double h = is(s) ? top(y, ownHeight(s)) : Double.NaN;
+        this.w = null;
+        return h;
+    }
+
     /** 26.4+ {@code FluidState.getHeightForCamera}: a source under a block with a whole underside is full. */
     private boolean roofed(int s, int x, int y, int z) {
         if (w.protocol() < Protocols.V26_4 || BlockEffects.level(w, BlockStates.first(s)) != 0) {

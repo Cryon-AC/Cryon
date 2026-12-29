@@ -107,8 +107,15 @@ final class FallCount {
             unknown();
             return;
         }
-        double top = holds(w, s) ? (double) (j + 1) : p.fluids.waterTop(w, i, j, k);
-        end(passes(p.x, p.y, p.z, x, y, z, i, j, k, top));
+        double full = (double) (j + 1);
+        int passed = passes(p.x, p.y, p.z, x, y, z, i, j, k, full);
+        if (passed != 0 && !holds(w, s)) {
+            // The client keeps the first surface it met of each water for all of its kind (FlowingFluid.shapes): with
+            // water above that one it is the whole block.
+            double own = p.fluids.waterTop(w, i, j, k, true);
+            passed = passes(p.x, p.y, p.z, x, y, z, i, j, k, own) == passed ? passed : -1;
+        }
+        end(passed);
     }
 
     /** 26.4+: the first part of the move that meets the block, from {@code x, y, z}. */
@@ -122,7 +129,7 @@ final class FallCount {
             end(passes(x, y, z, dx, dy, dz, i, j, k, (double) (j + 1)));
         }
         if (BlockEffects.water(w, s)) {
-            double top = p.fluids.waterTop(w, i, j, k);
+            double top = p.fluids.waterTop(w, i, j, k, false);
             double low = Math.min(y, y + dy);
             if (Math.abs(low - top) < HAIR) {
                 unknown();
