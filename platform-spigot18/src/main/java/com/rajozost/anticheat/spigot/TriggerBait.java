@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
 import org.bukkit.Bukkit;
@@ -121,6 +122,12 @@ final class TriggerBait {
     }
 
     /** Network thread: a click on an entity; true if it was on the trap, and dealt with. */
+    boolean takes(WrapperPlayClientInteractEntity click, PacketReceiveEvent event, long now) {
+        return takes(click.getEntityId(), click.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK,
+                event, now);
+    }
+
+    /** The same; {@code attack}: with the left button. */
     boolean takes(int entityId, boolean attack, PacketReceiveEvent event, long now) {
         if (shown == null || entityId != shown.entityId) {
             return false;

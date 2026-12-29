@@ -523,11 +523,6 @@ public final class AntiCheatPlugin extends JavaPlugin {
             // First of what players see: it puts staff back where they were.
             watching.stop();
         }
-        if (sessions != null) {
-            for (Session session : sessions.all()) {
-                session.triggerBait.stop();
-            }
-        }
         if (lastHits != null) {
             lastHits.stop();
         }
@@ -587,13 +582,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (recordings != null) {
             recordings.stop();
         }
-        if (diagnostics != null) {
-            // Sessions still online keep their combat counters (the history thread writes them on close).
-            for (Session session : sessions.all()) {
+        for (Session session : sessions.all()) {
+            if (diagnostics != null) {
+                // Sessions still online keep their combat counters (the history thread writes them on close).
                 diagnostics.profiles().keep(session);
             }
-        }
-        for (Session session : sessions.all()) {
+            session.triggerBait.stop();
             ViaTaps.remove(session);
         }
         sessions.clear();

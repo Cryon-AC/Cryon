@@ -801,8 +801,8 @@ public interface ConnectionEvents {
 
     /**
      * Not a packet: what the platform does with a copy of player {@code realId} that only this client is shown, entity id
-     * {@code decoyId} (KillAuraL, from 2026-12-27; KillAuraP's stands for nobody). Where the copy stands follows from the client's and the guard's
-     * positions (the check moves it), so a trace needs no more than this.
+     * {@code decoyId} (KillAuraL, from 2026-12-27; KillAuraP's stands for nobody). Where the copy stands follows from the
+     * client's and the guard's positions (the check moves it), so a trace needs no more than this.
      */
     default void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
     }

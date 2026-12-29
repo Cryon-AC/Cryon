@@ -22,9 +22,9 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * An invisible player that only one client has ({@link TriggerBait}), in the packets of the server's release. Nothing of it
- * shows: no body, name tag, shadow or sound, and its line leaves the tab list before a frame is drawn (from 1.19.3 on it
- * never enters the list the player sees).
+ * An invisible player that only one client has ({@link TriggerBait}), in the packets of 1.8.8 and of the modern servers
+ * whose players Cryon follows. Nothing of it shows: no body, name tag, shadow or sound, and its line leaves the tab list
+ * before a frame is drawn (on a modern server it never enters the list the player sees).
  */
 final class UnseenPlayer {
 
@@ -49,12 +49,8 @@ final class UnseenPlayer {
             user.writePacketSilently(new WrapperPlayServerPlayerInfoUpdate(
                     WrapperPlayServerPlayerInfoUpdate.Action.ADD_PLAYER,
                     new WrapperPlayServerPlayerInfoUpdate.PlayerInfo(profile)));
-            if (server >= Protocols.V1_20_2) {
-                user.writePacketSilently(new WrapperPlayServerSpawnEntity(entityId, Optional.of(profile.getUUID()),
-                        EntityTypes.PLAYER, at, 0F, 0F, 0F, 0, Optional.empty()));
-            } else {
-                user.writePacketSilently(new WrapperPlayServerSpawnPlayer(entityId, profile.getUUID(), at, 0F, 0F, data));
-            }
+            user.writePacketSilently(new WrapperPlayServerSpawnEntity(entityId, Optional.of(profile.getUUID()),
+                    EntityTypes.PLAYER, at, 0F, 0F, 0F, 0, Optional.empty()));
             user.writePacketSilently(new WrapperPlayServerEntityMetadata(entityId, data));
             return;
         }

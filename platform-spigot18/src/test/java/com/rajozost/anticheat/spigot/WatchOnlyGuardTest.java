@@ -77,8 +77,9 @@ class WatchOnlyGuardTest {
         known("HitHold.release", 1, "HitHoldBridge.handle");
         known("HitHoldBridge.handle", 1, "HitHoldBridge.handle");
         known("InboundBridge.drop", 1, "InboundBridge.drop");
-        // The timer's extra tick, a refused attack, the answers to three of our own pings, and a dig at AutoMineA's bait.
-        known("InboundBridge.handleReceive", 6, "InboundBridge.handleReceive", "MineBaitService.tick",
+        known("InboundBridge.attack", 1, "InboundBridge.attack");
+        // The timer's extra tick, the answers to three of our own pings, and a dig at AutoMineA's bait.
+        known("InboundBridge.handleReceive", 5, "InboundBridge.handleReceive", "MineBaitService.tick",
                 "MineBaitService.force");
         known("ItemUseFix.replaceHand", 1, "ItemUseFix.release", "ItemUseFix.onAttack");
         for (String copy : new String[] {"CopyIdentity.writeJoin", "CopyIdentity.writeLeave", "LastHitCopy.after",
@@ -114,6 +115,9 @@ class WatchOnlyGuardTest {
         known("Setbacks.predictionSetback", 1, "Setbacks.guard");
         known("TotemBait.rewrite", 1, "TotemBait.allowed");
         known("TotemBait.write", 1, "TotemBait.allowed");
+        known("TriggerBait.takes", 1, "Pinger.run");
+        known("UnseenPlayer.hide", 2, "Pinger.run");
+        known("UnseenPlayer.show", 6, "Pinger.run");
         known("VelocityProbe.force", 1, "VelocityProbe.force");
         known("VelocityProbe.tick", 1, "VelocityProbe.tick");
         known("VersionGate.kick", 1, "VersionGate.kick");

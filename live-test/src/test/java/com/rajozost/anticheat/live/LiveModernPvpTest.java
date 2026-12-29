@@ -4,6 +4,7 @@ import com.rajozost.anticheat.live.net.LagProxy;
 import com.rajozost.anticheat.live.pvp.AnchorFighter;
 import com.rajozost.anticheat.live.pvp.CrystalFighter;
 import com.rajozost.anticheat.live.pvp.TotemFighter;
+import com.rajozost.anticheat.live.pvp.TriggerFighter;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -21,8 +22,8 @@ import java.util.function.IntSupplier;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * End crystals, respawn anchors and totems on a real Paper 1.21.11 ({@code docs/checks/crystalaura.md}, {@code
- * anchoraura.md}, {@code autototem.md}): players with lag that fight with them by hand, each on a spot of its own, may
+ * End crystals, respawn anchors, totems and triggerbots on a real Paper 1.21.11 ({@code docs/checks/crystalaura.md},
+ * {@code anchoraura.md}, {@code autototem.md}, {@code killaura.md}): players with lag that fight with them by hand, each on a spot of its own, may
  * not be flagged at all; modules must be, by their own check. {@code -Dlive.scenario=modern}; report {@code
  * live-test/build/live/live-modern-pvp-report.md}.
  */
@@ -64,6 +65,8 @@ class LiveModernPvpTest {
     private final Map<String, Fighter> fighters = new LinkedHashMap<>();
     private final List<TotemFighter> totems = new ArrayList<>();
     private final List<String> totemNames = new ArrayList<>();
+    /** By name; a player of its own stands before each. */
+    private final Map<String, TriggerFighter> triggers = new LinkedHashMap<>();
 
     private void crystals(String name, long seed, CrystalFighter.Way way, String... flags) {
         CrystalFighter f = new CrystalFighter(seed, way);
@@ -96,8 +99,16 @@ class LiveModernPvpTest {
                 "obsidian", items.toString(), flags));
     }
 
+    /** {@code least}: hits. */
+    private void triggers(String name, long seed, boolean module, int least, String... flags) {
+        TriggerFighter f = new TriggerFighter(seed, module);
+        triggers.put(name, f);
+        fighters.put(name, new Fighter(f, () -> f.on(true), () -> f.on(false), () -> f.hits, least,
+                "obsidian", "hotbar.0 with diamond_sword", flags));
+    }
+
     @Test
-    void crystalsAnchorsAndTotems() throws Exception {
+    void crystalsAnchorsTotemsAndTriggerbots() throws Exception {
         if (!"modern".equals(System.getProperty("live.scenario"))) {
             return;
         }
@@ -114,10 +125,12 @@ class LiveModernPvpTest {
         totems("FastTotem", 8L, TotemFighter.Way.MODULE_KEYS, "AutoTotemA");
         totems("OpensInventory", 9L, TotemFighter.Way.MODULE_INVENTORY, "RefillB");
         totems("SlowTotem", 11L, TotemFighter.Way.MODULE_LOOKS, "AutoTotemB");
+        triggers("LegitSword", 12L, false, (int) SECONDS / 6);
+        triggers("Trigger", 13L, true, (int) SECONDS / 4, "KillAuraP", "KillAuraI", "KillAuraO");
         Path dir = Paths.get(System.getProperty("live.dir"));
         ModernServer on = ModernServer.chosen();
         List<String> problems = new ArrayList<>();
-        StringBuilder report = new StringBuilder("## Crystals, ankre og totems (" + on + ")\n\n");
+        StringBuilder report = new StringBuilder("## Crystals, ankre, totems og triggerbots (" + on + ")\n\n");
         try (TestServer server = on.in("server-modern-pvp")) {
             server.start(null);
             try (LagProxy near = new LagProxy(server.joinPort(), new LagProxy.Profile("near", 15, 4, 0.0D), 1L);
@@ -152,6 +165,12 @@ class LiveModernPvpTest {
             server.command("cryon trace " + e.getKey()); // for whoever reads why the test failed
             n++;
         }
+        Map<String, ModernClient> rivals = new LinkedHashMap<>();
+        for (String name : triggers.keySet()) {
+            String rival = "Rival" + rivals.size();
+            // Never told to fight: it stands where it is put.
+            rivals.put(name, new ModernClient("127.0.0.1", near.port, rival, new TriggerFighter(rivals.size(), false)));
+        }
         Thread.sleep(4000L);
         server.command("gamerule block_drops false");
         n = 0;
@@ -161,6 +180,14 @@ class LiveModernPvpTest {
             Thread.sleep(200L);
             server.command("fill " + (x - 7) + " " + (Y - 1) + " -7 " + (x + 7) + " " + (Y - 1) + " 7 minecraft:"
                     + e.getValue().floor);
+            if (rivals.containsKey(e.getKey())) {
+                // First, so that its rival's client is told of it where it stands.
+                String rival = rivals.get(e.getKey()).name;
+                server.command("tp " + rival + " " + (x + 0.5D) + " " + Y + " 3.0 180 0");
+                server.command("attribute " + rival + " minecraft:knockback_resistance base set 1");
+                server.command("effect give " + rival + " minecraft:resistance infinite 255 true");
+                Thread.sleep(200L);
+            }
             server.command("gamemode survival " + e.getKey());
             server.command("tp " + e.getKey() + " " + (x + 0.5D) + " " + Y + " 0.5 0 0");
             server.command("attribute " + e.getKey() + " minecraft:explosion_knockback_resistance base set 1");
@@ -193,6 +220,13 @@ class LiveModernPvpTest {
         }
         fighters.values().forEach(f -> f.stop.run());
         Thread.sleep(1500L);
+        triggers.forEach((name, f) -> {
+            System.out.println(name + ": " + f.shown + " traps, " + f.taken + " clicked");
+            if (f.shown == 0 || f.left > 0) {
+                problems.add(name + " was shown " + f.shown + " traps, and still has " + f.left);
+            }
+        });
+        rivals.values().forEach(ModernClient::disconnect);
         for (Fighter f : fighters.values()) {
             if (f.client.closed() != null) {
                 problems.add(f.client.name + " lost its connection: " + f.client.closed());

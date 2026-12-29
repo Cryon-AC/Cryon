@@ -214,9 +214,8 @@ final class CheckRegistry {
         }
         if (gates.judges(KillAuraChecks.class)) {
             // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
-            KillAuraChecks killAura = new KillAuraChecks(cfg, sink, session.camera());
-            session.register(killAura);
-            session.register(new TriggerTrapChecks(cfg, sink, killAura::triggerEvidence));
+            KillAuraChecks aura = session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            session.register(new TriggerTrapChecks(cfg, sink, aura::triggerEvidence));
         }
         if (gates.judges(WallChecks.class)) {
             session.register(new WallChecks(cfg, sink, session.camera()));

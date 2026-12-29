@@ -20,6 +20,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=soak -Dlive.java=...      
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...         # a flagged fight again (PLAYBACK.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=trigger -Dlive.java=...       # the triggerbot trap (KillAuraP): a hand and a triggerbot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
@@ -56,6 +57,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.soak.everyAddress` | false | soak scenario: an empty `server-ip` instead of 127.0.0.1 |
 | `live.soak.dump` | false | soak scenario: a heap dump after each phase (`live-test/build/live/soak-<phase>.hprof`) |
 | `live.lag.seconds` | 60 | lag scenario: play time |
+| `live.trigger.client`, `live.trigger.seconds` | 47, 90 | trigger scenario: the players' protocol (763 and 769 join through ViaVersion on `live.java17`), play time |
 | `live.lasthit.client` | 47 | lasthit scenario: the players' protocol; 340, 754, 763, 769 join through ViaVersion on `live.java17` |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
 | `live.humans.seconds` | 120 | play time of the `humans`, `via`, `pvp`, `rough`, `viapvp` and `versions` scenarios (CI: 100 for the last three) |
@@ -521,11 +523,11 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
 
 Report: `live-test/build/live/live-modern-report.md`.
 
-### Crystals, anchors and totems (`LiveModernPvpTest`)
+### Crystals, anchors, totems and triggerbots (`LiveModernPvpTest`)
 
 1.21.11 clients (`live/pvp`: `PvpPlayer` is the tick of `Minecraft.tick` with a mouse and keys) fight alone on their own
-floor: five with hands (crystals, crystals with a sword in between, anchors, totems with keys, totems in the inventory) and
-eight as modules do. The hands may not be flagged at all, each module must be flagged by its own check:
+floor: six with hands (crystals, crystals with a sword in between, anchors, totems with keys, totems in the inventory, a sword
+against another player) and nine as modules do. The hands may not be flagged at all, each module must be flagged by its own check:
 
 | Client | Module | Must flag |
 |---|---|---|
@@ -537,6 +539,9 @@ eight as modules do. The hands may not be flagged at all, each module must be fl
 | FastTotem | swap key in the tick that sees the pop | AutoTotemA |
 | OpensInventory | opens the inventory for a tick to swap a totem | RefillB |
 | SlowTotem | swap key 2-8 random ticks after its off hand holds no totem | AutoTotemB |
+| Trigger | hits whoever is under the crosshair 0-3 ticks after its sword is charged | KillAuraP |
+
+Both with a sword must have been shown KillAuraP's invisible players, and keep none.
 
 `-Dlive.pvp.seconds` (90). Report: `live-modern-pvp-report.md`.
 
