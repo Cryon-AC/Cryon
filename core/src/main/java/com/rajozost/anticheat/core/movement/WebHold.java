@@ -83,11 +83,16 @@ final class WebHold {
 
     /**
      * After the move behind a teleport that kept a motion not known: a 1.14+ client takes along what held it, and a held
-     * move leaves no motion but gravity's, where what was learned from it goes on.
+     * move leaves no motion but gravity's, where what was learned from it goes on. And one that sneaks its on-ground,
+     * with which an edge may have held it with all of its motion.
      */
     void maybeKept(ClientState client, ClientTick t, InputSearch search) {
         if (!client.resetUnsure || t.resetKeeps == 0 || search.start.inWeb || !Protocols.modernCollision(t.protocol)) {
             return;
+        }
+        if (search.start.sneaking) {
+            client.motionSlack = Margins.MAX_SLACK;
+            client.settle = 0;
         }
         search.trial.copyFrom(search.start);
         search.trial.inWeb = true;
