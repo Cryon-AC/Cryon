@@ -82,8 +82,11 @@ final class JudgeRun {
     boolean throwsEarly;
     boolean throwsFar;
 
-    /** Without {@link Company}: a tick that somebody may have touched is not judged, so there only a failure counts. */
-    int ticks;
+    /**
+     * Those the client told of: one before 1.21.2 sends nothing for a tick in which it stands still. Without
+     * {@link Company}: a tick that somebody may have touched is not judged, so there only a failure counts.
+     */
+    long ticks;
     long judged;
     /** Clicks and digs, and those {@link Clicks} judged. */
     long clicks;
@@ -125,6 +128,8 @@ final class JudgeRun {
         PredictionChecks checks = new PredictionChecks(() -> config, this::flagged);
         player = new PlayerContext(new UUID(client.protocol, seed), "client");
         player.addListeners(checks);
+        long[] told = new long[1];
+        player.addTickListener((p, nanos) -> told[0]++);
         Clicks clicker = new Clicks(player, client.blocks, config, this::flagged, new Random(seed));
         digs = new Digs(client, player, config, this::flagged, new Random(~seed), digsUntil);
         if (scene.riptide > 0) {
@@ -173,6 +178,8 @@ final class JudgeRun {
             digs.steady(in);
             now = "seed " + seed + " tick " + t + ": " + in;
             digs.keys(in.using && !using, this::sends);
+            // Minecraft picks the block of a tick before its keys: what lets go of an item (and flies off) clicks none.
+            boolean drawn = client.is("isUsingItem");
             if (using != in.using) {
                 using = in.using;
                 client.use(using);
@@ -181,8 +188,9 @@ final class JudgeRun {
             client.press(in);
             flights.hands(server, this, this::sends);
             cheat.tick(client, t);
-            digs.tick(company != null && fight(company, server) || client.is("isUsingItem"), this::sends);
-            Clicks.Click click = client.is("isUsingItem") || digs.digging() ? null : clicker.click(client);
+            drawn |= client.is("isUsingItem");
+            digs.tick(company != null && fight(company, server) || drawn, this::sends);
+            Clicks.Click click = drawn || digs.digging() ? null : clicker.click(client);
             if (click != null) {
                 up.add(new Sent(at, click));
             }
@@ -200,7 +208,7 @@ final class JudgeRun {
             clicker.drain();
         }
         if (company == null) {
-            ticks += length;
+            ticks += told[0];
             judged += checks.judged();
         }
         clicks += clicker.made;
