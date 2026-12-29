@@ -109,6 +109,16 @@ final class PoseFit {
         return false;
     }
 
+    /** {@code Player.getDesiredPose}: up to 1.21.4 a glide comes before a swim. */
+    private int asks(int body) {
+        boolean glides = (body & Body.GLIDES) != 0;
+        if (glides && p.protocol < Protocols.V1_21_5) {
+            return Body.LYING;
+        }
+        return (body & Body.SWIMS) != 0 ? Body.SWIMMING : glides || (body & Body.SPINS) != 0 ? Body.LYING
+                : p.sneaking && !p.flying ? Body.CROUCHING : Body.STANDING;
+    }
+
     /**
      * 1.14+ {@code Player.updatePlayerPose}, at the end of the client's tick where its move ended: the pose the box has
      * in the next one.
@@ -141,7 +151,8 @@ final class PoseFit {
         double room = headroom(w);
         int b = p.body & ~Body.UNSURE;
         if (fits(room, (double) 0.6F)) {
-            int pose = (b & Body.SWIMS) != 0 ? Body.SWIMMING : p.sneaking && !p.flying ? Body.CROUCHING : Body.STANDING;
+            int pose = asks(b);
+            b = pose == Body.LYING && (b & Body.GLIDES) == 0 ? b | Body.SPUN : b & ~Body.SPUN;
             if (pose == Body.STANDING && !fits(room, PlayerPhysics.HEIGHT) || pose == Body.CROUCHING
                     && !fits(room, (double) 1.5F)) {
                 pose = fits(room, (double) 1.5F) ? Body.CROUCHING : Body.SWIMMING;

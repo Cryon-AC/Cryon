@@ -3,8 +3,11 @@ package com.rajozost.anticheat.live.client;
 import com.rajozost.anticheat.core.movement.Body;
 import com.rajozost.anticheat.core.movement.OwnTraits;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.movement.SpecialMotion;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -25,6 +28,9 @@ final class PhysicsRun {
     /** Changes the model before every tick: a model made wrong on purpose has to be caught. */
     private final Consumer<PlayerPhysics> sabotage;
 
+    private final Deque<Object> rockets = new ArrayDeque<>();
+    private boolean startsGlide;
+
     int ticks;
     int different;
     /** Ticks the model did not vouch for. */
@@ -41,12 +47,14 @@ final class PhysicsRun {
     void run(int seed, int length) throws ReflectiveOperationException {
         Random r = new Random(scene.name.hashCode() * 31L + seed);
         client.enter(scene, r);
+        rockets.clear();
         Scene.Keys keys = scene.new Keys(r);
         PlayerPhysics p = new PlayerPhysics();
         p.protocol = client.protocol;
         p.own = traits();
         copy(p);
         String last = "";
+        client.packets = packet -> startsGlide |= starts(packet);
         Random r2 = new Random(r.nextLong());
         for (int t = 0; t < length; t++) {
             server(r2, p);
@@ -55,7 +63,11 @@ final class PhysicsRun {
             boolean sprinted = client.is("isSprinting");
             client.use(in.using);
             client.press(in);
+            fly(r2, p, in);
+            int rockets = client.gear.rockets();
+            startsGlide = false;
             client.tick();
+            p.startsGlide = startsGlide;
             p.yaw = in.yaw;
             p.pitch = in.pitch;
             p.airSprinting = sprinted;
@@ -66,6 +78,7 @@ final class PhysicsRun {
             p.jumpBoost = scene.effects.getOrDefault("JUMP_BOOST", -1) + 1;
             sabotage.accept(p);
             p.tick(client.blocks, in.forward, in.strafe, in.jump, in.using);
+            p.rockets(rockets);
             p.endPose(client.blocks);
             ticks++;
             String difference = difference(p);
@@ -87,6 +100,49 @@ final class PhysicsRun {
                 copy(p);
             }
             last = in.toString();
+        }
+    }
+
+    private static boolean starts(Object packet) {
+        try {
+            return packet.getClass().getSimpleName().equals("ServerboundPlayerCommandPacket")
+                    && Reach.get(packet, "action").toString().equals("START_FALL_FLYING");
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * What it flies with, before the tick: rockets come and go, the server ends a glide on the ground some ticks later,
+     * and a trident throws it.
+     */
+    private void fly(Random r, PlayerPhysics p, Scene.Input in) throws ReflectiveOperationException {
+        if (client.is("isFallFlying") && r.nextInt(client.is("onGround") ? 4 : 200) == 0) {
+            client.told(0, null);
+        }
+        if (scene.rockets && r.nextInt(15) == 0) {
+            if (client.gear.rockets() < 3 && client.is("isFallFlying")) {
+                rockets.add(client.gear.rocket());
+            } else if (!rockets.isEmpty()) {
+                client.gear.remove(rockets.poll());
+            }
+        }
+        if (client.gear.spinning() && r.nextInt(15) == 0) {
+            client.gear.spins(false);
+        }
+        p.body = p.body & ~(Body.GLIDES | Body.SPINS) | (client.is("isFallFlying") ? Body.GLIDES : 0)
+                | (client.gear.spinning() ? Body.SPINS : 0);
+        if (scene.riptide > 0 && r.nextInt(25) == 0) {
+            float strength = SpecialMotion.riptideStrength(client.protocol, scene.riptide);
+            client.gear.use("TRIDENT");
+            Reach.field(client.player.getClass(), "useItemRemaining").set(client.player, 100);
+            if (client.gear.release(strength, r.nextBoolean())) {
+                p.yaw = in.yaw;
+                p.pitch = in.pitch;
+                p.riptide(client.blocks, strength);
+                client.gear.spins(r.nextBoolean());
+                p.body = p.body & ~Body.SPINS | (client.gear.spinning() ? Body.SPINS : 0);
+            }
         }
     }
 
@@ -142,7 +198,8 @@ final class PhysicsRun {
                 ? "fall" : null;
     }
 
-    private static final int BODY = Body.POSE | Body.SWIMS | Body.EYES_WET;
+    private static final int BODY = Body.POSE | Body.SWIMS | Body.EYES_WET | Body.GLIDES | Body.SPINS
+            | Body.SPUN;
 
     private boolean stuck() throws ReflectiveOperationException {
         return RealClient.numbers(client.field("stuckSpeedMultiplier"))[0] != 0.0D;
@@ -153,9 +210,12 @@ final class PhysicsRun {
         int pose = switch (client.call("getPose").toString()) {
             case "CROUCHING" -> Body.CROUCHING;
             case "SWIMMING" -> Body.SWIMMING;
+            case "FALL_FLYING" -> Body.LYING;
+            case "SPIN_ATTACK" -> Body.LYING | Body.SPUN;
             default -> Body.STANDING;
         };
-        return pose | (client.is("isSwimming") ? Body.SWIMS : 0)
+        return pose | (client.is("isFallFlying") ? Body.GLIDES : 0) | (client.gear.spinning() ? Body.SPINS : 0)
+                | (client.is("isSwimming") ? Body.SWIMS : 0)
                 | ((Boolean) client.call("isEyeInFluid", client.water) ? Body.EYES_WET : 0);
     }
 

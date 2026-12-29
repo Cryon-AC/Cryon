@@ -35,6 +35,14 @@ final class FallCount {
         p.fallSlack = 0.0D;
     }
 
+    /** {@code checkFallDistanceAccumulation}: a glide that hardly sinks has fallen a block at most. */
+    void glides() {
+        if (p.motionY > -0.5D && !(p.fallDistance <= 1.0D)) {
+            p.fallSlack = Double.isNaN(p.fallDistance) ? 1.0D : 0.0D;
+            p.fallDistance = 1.0D;
+        }
+    }
+
     /** Water ends a fall, lava halves it. */
     void inLiquid() {
         if (p.inWater || wet) {

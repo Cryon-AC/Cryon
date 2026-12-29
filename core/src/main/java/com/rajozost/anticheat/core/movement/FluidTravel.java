@@ -63,7 +63,8 @@ final class FluidTravel {
         int pose = b & Body.POSE;
         // Inside a block (one placed or pushed onto the player).
         p.uncertain |= !poses.fits(room, box.height()) && (w.table() == null || poses.insideParts(w));
-        boolean crawls = pose == Body.SWIMMING && !s.inWater;
+        // LivingEntity.isVisuallySwimming: also the pose of a glide that just ended.
+        boolean crawls = (pose == Body.SWIMMING || pose == Body.LYING && (b & (Body.GLIDES | Body.SPUN)) == 0) && !s.inWater;
         s.slow = crawls || !p.flying && !swims && poses.fits(room, (double) 1.5F)
                 && (p.crouched || !poses.fits(room, PlayerPhysics.HEIGHT));
         s.outX = Double.NaN;

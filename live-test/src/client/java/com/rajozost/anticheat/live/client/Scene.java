@@ -42,6 +42,10 @@ final class Scene {
     boolean boots;
     /** What the server puts in and around the player now and then, null: nothing. */
     String[] placed;
+    /** It wears something to glide with, uses rockets then, and throws itself with a Riptide trident of this level. */
+    boolean glider;
+    boolean rockets;
+    int riptide;
     /** The server throws the player now and then, up to this fast. */
     double thrown;
 
@@ -78,6 +82,21 @@ final class Scene {
 
     Scene boots() {
         boots = true;
+        return this;
+    }
+
+    Scene glider() {
+        glider = true;
+        return this;
+    }
+
+    Scene rockets() {
+        rockets = true;
+        return this;
+    }
+
+    Scene riptide(int level) {
+        riptide = level;
         return this;
     }
 

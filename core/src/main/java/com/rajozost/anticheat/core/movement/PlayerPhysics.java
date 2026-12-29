@@ -33,6 +33,7 @@ public final class PlayerPhysics {
     final WallProbe walls = new WallProbe(this, clip, box);
     final PoseFit poses = new PoseFit(this, clip, inside, box);
     final FallCount falls = new FallCount(this);
+    final Gliding glides = new Gliding(this, around, falls);
     final FluidTravel fluids = new FluidTravel(this, box, poses, around, walls);
     private final LegacyMove legacyMove = new LegacyMove(this, clip, inside, limit, box, flowing);
     private final ModernMove modernMove = new ModernMove(this, clip, fluids, footing, inside, limit, box);
@@ -68,6 +69,10 @@ public final class PlayerPhysics {
     /** Its own hit just before the tick stopped that sprint: a swim ends with it. */
     boolean struck;
     public boolean sneaking;
+    /** The client said in this tick that it began to glide ({@code START_FALL_FLYING}). */
+    public boolean startsGlide;
+    /** How far a trident's throw lifted the player off the ground before this tick. */
+    double lift;
     /** {@code getAIMoveSpeed()}: the movement speed attribute value as a float (sprint modifier included). */
     public float moveSpeed = 0.1F;
     /** Jump Boost amplifier + 1, 0 without; negative for 128-255 (the S1D amplifier is a signed byte). */
@@ -220,6 +225,8 @@ public final class PlayerPhysics {
         airSprinting = o.airSprinting;
         struck = o.struck;
         sneaking = o.sneaking;
+        startsGlide = o.startsGlide;
+        lift = o.lift;
         moveSpeed = o.moveSpeed;
         jumpBoost = o.jumpBoost;
         depthStrider = o.depthStrider;
@@ -285,6 +292,9 @@ public final class PlayerPhysics {
             // 1.7.10 EntityPlayerSP.onLivingUpdate.
             ySize = 0.2F;
         }
+        if (startsGlide) {
+            glides.begin(w);
+        }
         if (first != null && inWater && sneaking && !flying) {
             // LocalPlayer.aiStep, 1.13+: the shift key sinks (goDownInWater).
             motionY -= 0.03999999910593033D;
@@ -296,7 +306,7 @@ public final class PlayerPhysics {
         if (jumpTicks > 0) {
             jumpTicks--;
         }
-        cutSmall(modern);
+        keys.cutSmall(modern);
         keys.press(strafe, forward, usingItem, first != null ? first.slow : sneaking);
         if (jump) {
             if (first != null) {
@@ -313,6 +323,7 @@ public final class PlayerPhysics {
             jumpTicks = 0;
         }
         keys.damp();
+        glides.falls();
         if (own.slowFalling || own.levitation != 0) {
             falls.reset();
         }
@@ -325,8 +336,8 @@ public final class PlayerPhysics {
             double d3 = motionY;
             moveWithHeading(w, keys.strafe, keys.forward);
             motionY = (d3 + corrY) * 0.6D;
-        } else if (first == null || !fluids.travel(w, first, keys.strafe, keys.forward)) {
-            moveWithHeading(w, keys.strafe, keys.forward);
+        } else if ((first == null || !fluids.travel(w, first, keys.strafe, keys.forward)) && !glides.travel(w)) {
+            walk(w);
         }
         inside.travelled(w, x0, y0, z0);
     }
@@ -384,39 +395,6 @@ public final class PlayerPhysics {
         }
     }
 
-    /** {@code EntityLivingBase.onLivingUpdate}: a motion too small to matter is none. */
-    private void cutSmall(boolean modern) {
-        if (!modern) {
-            if (Math.abs(motionX) < 0.005D) {
-                motionX = 0.0D;
-            }
-            if (Math.abs(motionY) < 0.005D) {
-                motionY = 0.0D;
-            }
-            if (Math.abs(motionZ) < 0.005D) {
-                motionZ = 0.0D;
-            }
-        } else {
-            // LivingEntity.aiStep: 0.003 per axis; 1.21.5+ zeroes x and z together by the horizontal length.
-            if (Protocols.horizontalCutoffByLength(protocol)) {
-                if (motionX * motionX + motionZ * motionZ < 9.0E-6D) {
-                    motionX = 0.0D;
-                    motionZ = 0.0D;
-                }
-            } else {
-                if (Math.abs(motionX) < 0.003D) {
-                    motionX = 0.0D;
-                }
-                if (Math.abs(motionZ) < 0.003D) {
-                    motionZ = 0.0D;
-                }
-            }
-            if (Math.abs(motionY) < 0.003D) {
-                motionY = 0.0D;
-            }
-        }
-    }
-
     /**
      * {@code Entity.moveEntity} by a piston between two ticks ({@code TileEntityPiston.updatePushedObjects}, after the
      * player's own move): collisions, the step, the sneak edge, a cobweb's slowdown; a clipped axis stops its motion,
@@ -432,6 +410,18 @@ public final class PlayerPhysics {
         if (protocol >= Protocols.V1_21_2) {
             inside.enter(w, x0, y0, z0);
         }
+    }
+
+    /** Before the tick, thrown by a Riptide trident ({@link SpecialMotion#riptideStrength}). */
+    public void riptide(BlockStates w, float strength) {
+        legacy = false;
+        protocol = w.protocol();
+        glides.riptide(w, strength);
+    }
+
+    /** After the tick, carried on by this many rockets. */
+    public void rockets(int rockets) {
+        glides.boost(rockets);
     }
 
     /** {@code Entity.move} of the client's release. */
@@ -490,6 +480,11 @@ public final class PlayerPhysics {
     /** The tick moved in a liquid (a start just reached knows it only from its own tick), lifted at a wall or not. */
     boolean movedInLiquid() {
         return otherMotionY == LIFT || motionY == LIFT;
+    }
+
+    /** On the ground, on a ladder or through the air, by the tick's keys. */
+    void walk(BlockStates w) {
+        moveWithHeading(w, keys.strafe, keys.forward);
     }
 
     private void moveWithHeading(BlockStates w, float strafe, float forward) {

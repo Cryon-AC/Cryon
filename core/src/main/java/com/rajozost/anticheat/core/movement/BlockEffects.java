@@ -176,6 +176,11 @@ public final class BlockEffects {
         return below != BlockStates.UNKNOWN && ladderFor(table, state, BlockStates.first(below));
     }
 
+    /** {@code BlockTags.CAN_GLIDE_THROUGH}: all that is climbed but ladders and scaffolding. */
+    static boolean vine(BlockStates w, int state) {
+        return tabled(w, state) && w.table().is(state, BlockTable.CLIMBABLE) && w.table().kind(state) == 0;
+    }
+
     /** Whether {@link #climbs} depends on a block below that is not known. */
     static boolean climbsUnsure(BlockStates w, int state, int x, int y, int z) {
         if (!tabled(w, state) || w.table().kind(state) != BlockTable.TRAPDOOR_OPEN) {
