@@ -30,7 +30,7 @@ final class ModernPlayer {
 
     ModernPlayer(UUID uuid, double x, double y, double z) {
         this.uuid = uuid;
-        view = new ClientEntityView(com.rajozost.anticheat.live.net.Connection.PROTOCOL_1_21_11, false, 0L);
+        view = new ClientEntityView(com.rajozost.anticheat.live.net.Connection.BOTS, false, 0L);
         view.spawnAt(x, y, z);
     }
 

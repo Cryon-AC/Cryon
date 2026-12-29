@@ -105,6 +105,9 @@ final class ModernOutboundBridge implements PacketListener {
                 Vector3d motion = to.getDeltaMovement();
                 sink.serverTeleport(now, to.getTeleportId(), to.getX(), to.getY(), to.getZ(), motion.getX(),
                         motion.getY(), motion.getZ(), to.getYaw(), to.getPitch(), to.getRelativeFlags().getFullMask());
+                if (session.context().translation().motionApart()) {
+                    OutboundBridge.schedulePostTransaction(event, session); // its motion comes in a packet after it
+                }
                 break;
             }
             case PLAYER_ROTATION: {

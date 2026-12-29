@@ -27,17 +27,27 @@ public final class TeleportMotions {
         changed = new boolean[capacity];
     }
 
-    /** {@code own}: a 1.21.2+ server, which says apart from the position's axes what becomes of the motion. */
-    void put(int entry, boolean own, int flags, float yaw, float pitch, double vx, double vy, double vz) {
+    /** The axes along which a 1.21.2+ server's teleport keeps the motion. */
+    static int kept(int flags) {
+        return flags >> KEEPS & PlayerContext.RELATIVE_POSITION;
+    }
+
+    /**
+     * {@code says}: a 1.21.2+ server, which says apart from the position's axes what becomes of the motion. {@code
+     * apart}: to a client before that ({@link com.rajozost.anticheat.core.version.Translation#motionApart}).
+     */
+    void put(int entry, boolean says, boolean apart, int flags, float yaw, float pitch, double vx, double vy,
+             double vz) {
+        boolean own = says && !apart;
         set[3 * entry] = own ? vx : 0.0D;
         set[3 * entry + 1] = own ? vy : 0.0D;
         set[3 * entry + 2] = own ? vz : 0.0D;
-        int kept = (own ? flags >> KEEPS : flags) & PlayerContext.RELATIVE_POSITION;
+        int kept = own ? kept(flags) : flags & PlayerContext.RELATIVE_POSITION;
         keeps[entry] = kept;
         // What it keeps, it can add to, and turn by as much as the client turns: seldom, so not followed.
         boolean adds = (kept & 1) != 0 && set[3 * entry] != 0.0D || (kept & 2) != 0 && set[3 * entry + 1] != 0.0D
                 || (kept & 4) != 0 && set[3 * entry + 2] != 0.0D;
-        boolean turns = own && (flags & TURNS) != 0 && kept != 0
+        boolean turns = says && (flags & TURNS) != 0 && (apart ? vx != 0.0D || vy != 0.0D || vz != 0.0D : kept != 0)
                 && !((flags & RELATIVE_ROTATION) == RELATIVE_ROTATION && yaw == 0.0F && pitch == 0.0F);
         changed[entry] = adds || turns;
     }

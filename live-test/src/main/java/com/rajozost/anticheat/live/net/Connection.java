@@ -35,11 +35,16 @@ public final class Connection implements Closeable {
 
     public static final int PROTOCOL_1_8 = 47;
     public static final int PROTOCOL_1_21_11 = 774;
+    /** The release of the modern bots: 1.21.11, or 1.21.1 with {@code -Dlive.client=1.21.1}. */
+    public static final int BOTS = "1.21.1".equals(System.getProperty("live.client")) ? OlderClient.PROTOCOL
+            : PROTOCOL_1_21_11;
 
     private final Socket socket;
     private final DataInputStream in;
     private final OutputStream out;
     private int threshold = -1;
+    /** The bot is 1.21.11's, the client it plays an older one: from the play phase on. */
+    private volatile OlderClient older;
     private final Deflater deflater = new Deflater();
     private final Inflater inflater = new Inflater();
     private volatile boolean closed;
@@ -158,15 +163,16 @@ public final class Connection implements Closeable {
     }
 
     /**
-     * Connects as a 1.21.11 client and logs in as {@code name}: login, then the configuration phase as a vanilla
-     * client answers it (no known data packs, so the server sends its registries whole); returns in the play phase.
+     * Connects as a client of {@link #BOTS} and logs in as {@code name}: login, then the configuration phase as a
+     * vanilla client answers it (no known data packs, so the server sends its registries whole); returns in the play
+     * phase, whose packets have 1.21.11's ids and layouts for the bot whatever it speaks ({@link OlderClient}).
      */
     public static Connection loginModern(String host, int port, String name, UUID uuid) throws IOException {
         Socket s = new Socket();
         s.connect(new InetSocketAddress(host, port), 10_000);
         s.setSoTimeout(30_000);
         Connection c = new Connection(s);
-        c.send(0x00, new Buf().writeVarInt(PROTOCOL_1_21_11).writeString(host).writeShort(port).writeVarInt(2));
+        c.send(0x00, new Buf().writeVarInt(BOTS).writeString(host).writeShort(port).writeVarInt(2));
         c.send(0x00, new Buf().writeString(name).writeLong(uuid.getMostSignificantBits())
                 .writeLong(uuid.getLeastSignificantBits()));
         for (boolean login = true; login; ) {
@@ -184,11 +190,13 @@ public final class Connection implements Closeable {
         }
         // Client Information: locale, view distance, chat mode, colours, skin parts, main hand, filtering, listing,
         // particles.
-        c.send(0x00, new Buf().writeString("en_us").writeByte(4).writeVarInt(0).writeBoolean(true).writeByte(0x7F)
-                .writeVarInt(1).writeBoolean(false).writeBoolean(true).writeVarInt(0));
+        Buf settings = new Buf().writeString("en_us").writeByte(4).writeVarInt(0).writeBoolean(true).writeByte(0x7F)
+                .writeVarInt(1).writeBoolean(false).writeBoolean(true);
+        c.send(0x00, BOTS == OlderClient.PROTOCOL ? settings : settings.writeVarInt(0));
         while (true) {
             Buf p = c.readPacket();
             if (c.answerConfiguration(p.readVarInt(), p)) {
+                c.older = BOTS == OlderClient.PROTOCOL ? new OlderClient() : null;
                 return c;
             }
         }
@@ -231,7 +239,13 @@ public final class Connection implements Closeable {
                 while (!closed) {
                     Buf p = readPacket();
                     int id = p.readVarInt();
-                    listener.onPacket(id, p);
+                    if (older != null) {
+                        id = older.id(id);
+                        p = id == -1 ? p : older.read(id, p);
+                    }
+                    if (id != -1) {
+                        listener.onPacket(id, p);
+                    }
                     if (in.available() == 0) {
                         listener.onReadDrained();
                     }
@@ -304,7 +318,11 @@ public final class Connection implements Closeable {
     /** Sends one packet and flushes it. */
     public void send(int id, Buf payload) throws IOException {
         synchronized (out) {
-            write(id, payload);
+            if (older != null) {
+                older.write(id, payload, this::write);
+            } else {
+                write(id, payload);
+            }
             out.flush();
         }
     }

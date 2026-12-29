@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -22,6 +23,14 @@ final class ClientTicks implements ViaInputTap.Reader {
         session.sink().clientInput(nanos, flags);
     }
 
+    @Override
+    public void clientSneak(long nanos, boolean sneaks) {
+        session.held.flushAnswer();
+        session.held.flushUse();
+        session.sink().clientEntityAction(nanos, sneaks ? ConnectionEvents.ACTION_START_SNEAKING
+                : ConnectionEvents.ACTION_STOP_SNEAKING);
+    }
+
     /**
      * The client ended a tick, whatever ViaVersion made of that. One that sent no movement (idle, dead, loading, looking
      * through another entity) becomes the flying packet a 1.8 client would have sent: ViaVersion writes it from 5.13 on,
@@ -31,9 +40,10 @@ final class ClientTicks implements ViaInputTap.Reader {
     public void clientTickDone(long nanos) {
         PlayerContext context = session.context();
         session.joinFirst(nanos);
+        session.held.flushAnswer();
         session.held.flushUse();
         if (!context.tickEndReported()) {
-            if (!context.idleFillerHidden()) {
+            if (session.engine().protocol() == Protocols.V1_8 && !context.idleFillerHidden()) {
                 return; // ViaVersion's own idle packets come on another clock: no telling which one ends a tick
             }
             session.sink().clientTickEnd(nanos);

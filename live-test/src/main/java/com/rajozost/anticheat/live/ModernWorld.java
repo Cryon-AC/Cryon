@@ -94,7 +94,7 @@ public final class ModernWorld {
 
         @Override
         public int protocol() {
-            return Connection.PROTOCOL_1_21_11;
+            return Connection.BOTS;
         }
     };
 

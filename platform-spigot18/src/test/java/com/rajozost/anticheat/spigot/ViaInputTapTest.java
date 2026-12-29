@@ -15,9 +15,11 @@ import java.util.List;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Runs on Netty 4.0.23, the version the 1.8.8 server bundles. */
 class ViaInputTapTest {
@@ -36,6 +38,7 @@ class ViaInputTapTest {
 
     private static final class Reads implements ViaInputTap.Reader {
         final List<Integer> keys = new ArrayList<>();
+        final List<Boolean> sneaks = new ArrayList<>();
         /** The frames ViaVersion had when each tick end was told. */
         final List<Integer> tickEnds = new ArrayList<>();
         final Recorder via;
@@ -47,6 +50,11 @@ class ViaInputTapTest {
         @Override
         public void clientInput(long nanos, int flags) {
             keys.add(flags);
+        }
+
+        @Override
+        public void clientSneak(long nanos, boolean sneaks) {
+            this.sneaks.add(sneaks);
         }
 
         @Override
@@ -139,6 +147,11 @@ class ViaInputTapTest {
             }
 
             @Override
+            public void clientSneak(long nanos, boolean sneaks) {
+                throw new IllegalStateException("boom");
+            }
+
+            @Override
             public void clientTickDone(long nanos) {
                 throw new IllegalStateException("boom");
             }
@@ -150,5 +163,32 @@ class ViaInputTapTest {
         assertSame(input, via.frames.get(0));
         assertSame(tickEnd, via.frames.get(1));
         ch.finish();
+    }
+
+    @Test
+    void anOlderClientsSneakOnAServerThatIsToldLate() {
+        Recorder via = new Recorder();
+        EmbeddedChannel ch = new EmbeddedChannel(new ChannelHandler[]{new ChannelInboundHandlerAdapter()});
+        ch.pipeline().addFirst(ViaInputTap.VIA_DECODER, via);
+        Reads reads = new Reads(via);
+        ViaInputTap.add(ch, Protocols.V1_21, reads, LOG, "t");
+        // The player's entity id 300, the action and a number.
+        ch.writeInbound(frame(0x25, 0xAC, 0x02, 0x00, 0x00), frame(0x25, 0xAC, 0x02, 0x03, 0x00),
+                frame(0x25, 0x07, 0x01, 0x00), frame(0x24, 0x07, 0x00, 0x00), frame(0x25), frame(0x25, 0xAC, 0x82, 0x80), frame(0x0B));
+        assertEquals(Arrays.asList(true, false), reads.sneaks);
+        assertEquals(7, via.frames.size());
+        assertEquals(0, reads.keys.size() + reads.tickEnds.size());
+        ch.finish();
+    }
+
+    @Test
+    void onlyWhereTheServerIsToldLess() {
+        assertTrue(ViaInputTap.wanted(Protocols.V1_21_2, 47));
+        assertTrue(ViaInputTap.wanted(Protocols.V1_21_11, Protocols.V1_21));
+        assertTrue(ViaInputTap.wanted(Protocols.V1_21, Protocols.V1_21_6));
+        assertFalse(ViaInputTap.wanted(Protocols.V1_21, 47));
+        assertFalse(ViaInputTap.wanted(Protocols.V1_21, Protocols.V1_21_5));
+        assertFalse(ViaInputTap.wanted(Protocols.V1_21_5, Protocols.V1_21_6));
+        assertFalse(ViaInputTap.wanted(Protocols.V26_4, Protocols.V1_21_11));
     }
 }

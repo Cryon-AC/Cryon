@@ -141,7 +141,7 @@ jobs:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java
       # Their servers are not cached either: 26.3 needs Java 25.
-      - name: 1.21.11-spillere på moderne servere af en anden version, gennem ViaVersion (Paper 1.21.1 og 26.3)
+      - name: 1.21.11- og 1.21.1-spillere på moderne servere af en anden version, gennem ViaVersion (Paper 1.21.1 og 26.3)
         if: ${{ !cancelled() }}
         env:
           LIVE_TEST: '1'
@@ -149,8 +149,9 @@ jobs:
           failed=0
           for server in "1.21.1 $JAVA_HOME_21_X64" "26.3 $JAVA_HOME_25_X64"; do
             set -- $server
-            ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.server=$1 -Dlive.modernJava=$2/bin/java -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.blocks.seconds=30 -Dlive.phase.seconds=40 -Dlive.wall.seconds=40 --tests '*LiveModernBlocksTest' --tests '*LiveModernPhaseTest' --tests '*LiveModernWallTest' || failed=1
+            ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.server=$1 -Dlive.modernJava=$2/bin/java -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.blocks.seconds=30 -Dlive.phase.seconds=40 -Dlive.wall.seconds=40 --tests '*LiveModernBlocksTest' --tests '*LiveModernPhaseTest' --tests '*LiveModernWallTest' --tests '*LiveModernMoveTest' || failed=1
           done
+          ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.client=1.21.1 -Dlive.server=26.3 -Dlive.modernJava=$JAVA_HOME_25_X64/bin/java -Dlive.cache=$HOME/.cache/anticheat-live --tests '*LiveModernMoveTest' || failed=1
           exit $failed
       - name: Ærlige 1.8.9-bots på dårlige linjer og langsomme computere (rigtig TCP med tab, Wi-Fi, upload; 70 bots, 120 s)
         if: ${{ !cancelled() }}
@@ -168,7 +169,8 @@ jobs:
       - name: Live-rapport
         if: always()
         run: |
-          for r in rough via viapvp versions modern modern-pvp modern-blocks modern-phase modern-move modern-wall modern-{blocks,phase,wall}-{1.21.1,26.3}; do cat "live-test/build/live/live-$r-report.md" || true; done >> "$GITHUB_STEP_SUMMARY"
+          for r in rough via viapvp versions modern modern-pvp modern-blocks modern-phase modern-move modern-wall; do cat "live-test/build/live/live-$r-report.md" || true; done >> "$GITHUB_STEP_SUMMARY"
+          cat live-test/build/live/live-modern-*-report-*.md >> "$GITHUB_STEP_SUMMARY" || true
       # Its own step: a step's summary holds at most 1 MiB.
       - name: Live-rapport under lag
         if: always()

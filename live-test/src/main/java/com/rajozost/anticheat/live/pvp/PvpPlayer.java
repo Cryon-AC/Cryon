@@ -184,7 +184,7 @@ abstract class PvpPlayer implements ModernClient.Script {
 
     /** {@code GameRenderer.pick} among the floor's blocks and {@link #standing}. */
     void pick() {
-        LookVector.variant(Protocols.lookFormula(Connection.PROTOCOL_1_21_11), 0, yaw, pitch, look);
+        LookVector.variant(Protocols.lookFormula(Connection.BOTS), 0, yaw, pitch, look);
         blockDistance = Double.POSITIVE_INFINITY;
         onBlock = false;
         if (look.y < 0.0D) {

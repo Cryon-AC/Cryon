@@ -8,8 +8,8 @@ import java.util.regex.Pattern;
 
 /**
  * The modern servers of the live tests, one release a run ({@code -Dlive.server=1.21.1}; without it 1.21.11, that of
- * the bots). On another release ViaVersion and ViaBackwards stand between the server and the bots, as they do for
- * players of another release.
+ * the bots, which {@code -Dlive.client=1.21.1} makes 1.21.1). On another release ViaVersion and ViaBackwards stand
+ * between the server and the bots, as they do for players of another release.
  */
 public enum ModernServer {
     V1_21_1("1.21.1", 133, "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9"),
@@ -36,7 +36,15 @@ public enum ModernServer {
 
     /** The one this run is on. */
     public static ModernServer chosen() {
-        String wanted = System.getProperty("live.server", V1_21_11.release);
+        return named(System.getProperty("live.server", V1_21_11.release));
+    }
+
+    /** The one of the bots' own release ({@code Connection.BOTS}). */
+    private static ModernServer bots() {
+        return named(System.getProperty("live.client", V1_21_11.release));
+    }
+
+    private static ModernServer named(String wanted) {
         for (ModernServer s : values()) {
             if (s.release.equals(wanted)) {
                 return s;
@@ -46,17 +54,18 @@ public enum ModernServer {
     }
 
     public boolean ofTheBots() {
-        return this == V1_21_11;
+        return this == bots();
     }
 
     @Override
     public String toString() {
-        return "Paper " + release + (ofTheBots() ? "" : " med ViaVersion");
+        return "Paper " + release + (ofTheBots() ? "" : " med " + bots().release + "-klienter gennem ViaVersion");
     }
 
     /** What a report's name ends with. */
     public String suffix() {
-        return ofTheBots() ? "" : "-" + release;
+        String clients = bots() == V1_21_11 ? "" : "-klient-" + bots().release;
+        return ofTheBots() ? clients : clients + "-" + release;
     }
 
     /** In {@code live.dir}'s folder {@code name}, with Cryon and the helper. */
@@ -88,8 +97,8 @@ public enum ModernServer {
         if (ofTheBots()) {
             return new ModernStates(file, file);
         }
-        Path own = file.resolveSibling(name + ".tsv");
-        try (TestServer bots = V1_21_11.in("server-" + name)) {
+        Path own = file.resolveSibling(name + bots().suffix() + ".tsv");
+        try (TestServer bots = bots().in("server-" + name)) {
             bots.start(null);
             write(bots, own);
         }
@@ -111,6 +120,8 @@ public enum ModernServer {
             // A block set without "strict" takes the shape that fits the blocks beside it.
             c = c.replaceFirst("^((?:setblock|fill) .*) strict$", "$1");
         }
-        return this == V1_21_1 ? c.replace("minecraft:block_break_speed", "minecraft:player.block_break_speed") : c;
+        return this != V1_21_1 ? c : c.replace("run rotate @s", "run tp @s ~ ~ ~")
+                .replaceFirst("minecraft:(block_break_speed|sneaking_speed) ", "minecraft:player.$1 ")
+                .replace("minecraft:movement_speed ", "minecraft:generic.movement_speed ");
     }
 }

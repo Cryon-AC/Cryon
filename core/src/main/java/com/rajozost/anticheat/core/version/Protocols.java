@@ -194,6 +194,16 @@ public final class Protocols {
         return protocol >= V1_18_2 ? 2.0E-4D : 0.03D;
     }
 
+    /**
+     * Whether the client has the {@code ConnectionEvents.ATTRIBUTE_*}: 26.2 brought those of the air, the ground and
+     * slime. One it does not have is not sent to it.
+     */
+    public static boolean hasAttribute(int protocol, int attribute) {
+        return protocol >= V26_2 || attribute != ConnectionEvents.ATTRIBUTE_AIR_DRAG
+                && attribute != ConnectionEvents.ATTRIBUTE_FRICTION
+                && attribute != ConnectionEvents.ATTRIBUTE_BOUNCINESS;
+    }
+
     /** 1.21.9+: an entity velocity arrives rounded to 15 bits of the vector's scale ({@link LowPrecisionVelocity}). */
     public static boolean lowPrecisionVelocity(int protocol) {
         return protocol >= V1_21_9;
@@ -470,6 +480,14 @@ public final class Protocols {
             return -1;
         }
         return protocol <= V1_21_5 ? 0x0B : protocol <= V1_21_11 ? 0x0C : 0x0D;
+    }
+
+    /**
+     * The id of the serverbound {@code PLAYER_COMMAND} packet in the protocol of a client that says there when it
+     * sneaks, known for 1.20.5 to 1.21.1, whose word ViaBackwards passes on late ({@code ViaInputTap}); otherwise -1.
+     */
+    public static int sneakPacketId(int protocol) {
+        return protocol >= V1_20_5 && protocol < V1_21_2 ? 0x25 : -1;
     }
 
     /**

@@ -161,7 +161,7 @@ abstract class ModernLooker extends ModernBuilder {
 
     /** {@code Entity.pick} from where the last tick ended, through the first {@code through} blocks. */
     private BlockHit looksAt(int through) {
-        LookVector.variant(Protocols.lookFormula(Connection.PROTOCOL_1_21_11), 0, yaw, pitch, look);
+        LookVector.variant(Protocols.lookFormula(Connection.BOTS), 0, yaw, pitch, look);
         return BlockHit.pick(world, eyes(), look, RANGE, through);
     }
 

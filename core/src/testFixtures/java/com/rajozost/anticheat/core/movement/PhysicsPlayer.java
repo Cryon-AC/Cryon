@@ -1,11 +1,14 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * A 1.21.11 client's own player ({@code LocalPlayer.aiStep}): its keys, when a sprint starts and stops, the item in its
- * hand, and what the server's packets set of it, moved by {@link PlayerPhysics}. One {@link #tick} per client tick.
+ * A 1.21.11 or 1.21.1 client's own player ({@code LocalPlayer.aiStep}): its keys, when a sprint starts and stops, the
+ * item in its hand, and what the server's packets set of it, moved by {@link PlayerPhysics}. One {@link #tick} per
+ * client tick.
  */
 public final class PhysicsPlayer {
 
@@ -29,6 +32,8 @@ public final class PhysicsPlayer {
     private boolean sprinting;
     private boolean minorWall;
     private int sprintTrigger;
+    /** Up to 1.21.4: {@code hasEnoughImpulseToStartSprinting} of the last tick, by the keys as the tick slowed them. */
+    private boolean impulseBefore;
     private boolean using;
     /** {@code startedUsingItem}. */
     private boolean started;
@@ -164,8 +169,11 @@ public final class PhysicsPlayer {
             sprintTrigger = 0;
         }
         boolean fed = food > 6;
+        boolean impulse = forward && (eyesWet || !slow && !using);
         if (!sprinting && forward && fed && !(water && !eyesWet) && !using && (!slow || eyesWet)) {
-            if (!forwardBefore) {
+            boolean pressed = p.protocol <= Protocols.V1_21_4
+                    ? !impulseBefore && !p.sneaking && (p.onGround || eyesWet) : !forwardBefore;
+            if (pressed) {
                 if (sprintTrigger > 0) {
                     sprint(true);
                 } else {
@@ -176,6 +184,7 @@ public final class PhysicsPlayer {
                 sprint(true);
             }
         }
+        impulseBefore = impulse;
         if (sprinting) {
             boolean stops = swims ? !fed || !water || !forward && !p.onGround && (keys & SHIFT) == 0
                     : !fed || water && !eyesWet || !forward || p.collidedHorizontally && !minorWall;

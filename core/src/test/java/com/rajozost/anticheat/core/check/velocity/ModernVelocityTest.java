@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ModernVelocityTest {
 
     static final int[] RELEASES = {Protocols.V1_9, 340, 404, 498, 754, Protocols.V1_18_2, 763, Protocols.V1_21,
-        Protocols.V1_21_2, Protocols.V1_21_5, 773, Protocols.V1_21_11};
+        Protocols.V1_21_2, Protocols.V1_21_5, 773, Protocols.V1_21_11, Protocols.V26_4};
     static final int TICKS = 6000;
 
     static final class Outcome {

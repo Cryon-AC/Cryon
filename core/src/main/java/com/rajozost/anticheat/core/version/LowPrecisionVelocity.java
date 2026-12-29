@@ -5,7 +5,7 @@ package com.rajozost.anticheat.core.version;
  * {@code LpVec3}: each component as 15 bits of a scale shared by the vector (its largest component rounded up to a whole
  * block per tick), so ViaVersion rounds the 1.8 server's {@code short / 8000} to steps of {@code scale / 16383} (about
  * 6E-5 for a normal knockback: 0.385 arrives as 0.38497). Older clients take the short itself. An explosion's push stays
- * exact on every release.
+ * exact until 26.4, which gets it as such a vector as well ({@link Translation}).
  */
 public final class LowPrecisionVelocity {
 

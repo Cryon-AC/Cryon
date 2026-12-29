@@ -19,10 +19,10 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * The movement checks on a Paper 1.21.11 server ({@code -Dlive.scenario=modern}): players that move as a 1.21.11 client
- * does ({@link ModernRunner}) over every kind of block, through water, lava and cobwebs, up ladders, raise a shield, run
- * into each other and build, while the server teleports and pushes them and changes their effects and their speed. None
- * of them may be flagged for anything; those that change their own move must be.
+ * The movement checks on a modern server ({@code -Dlive.scenario=modern}, {@link ModernServer}): players that move as a
+ * 1.21.11 client does ({@link ModernRunner}) over every kind of block, through water, lava and cobwebs, up ladders, raise
+ * a shield, run into each other and build, while the server teleports and pushes them and changes their effects and their
+ * speed. None of them may be flagged for anything; those that change their own move must be.
  */
 class LiveModernMoveTest {
 
@@ -60,7 +60,7 @@ class LiveModernMoveTest {
             runners.put(name, new ModernRunner(DIG_SPEED, seed + runners.size(), ModernRunner.Cheat.NONE));
         }
         for (ModernRunner.Cheat cheat : ModernRunner.Cheat.values()) {
-            if (cheat != ModernRunner.Cheat.NONE) {
+            if (cheat != ModernRunner.Cheat.NONE && (on.ofTheBots() || !cheat.clicks())) { // CheckRegistry.attachModern
                 runners.put(cheat.name(), new ModernRunner(DIG_SPEED, seed + runners.size(), cheat));
             }
         }
@@ -166,8 +166,9 @@ class LiveModernMoveTest {
         if (what < 3) {
             inside(server, c, random);
         } else if (what == 3) {
-            // Relative: it keeps its motion and its look.
-            server.command("execute as " + name + " at @s run tp @s ~ ~0.75 ~");
+            // Relative: it keeps its motion and its look. Or its head is turned, and nothing else.
+            server.command("execute as " + name + " at @s run " + (random.nextBoolean() ? "tp @s ~ ~0.75 ~"
+                    : "rotate @s ~" + (random.nextInt(60) - 30) + " ~" + (random.nextInt(20) - 10)));
         } else if (what == 4) {
             server.command("effect give " + name + " minecraft:speed 5 " + random.nextInt(3) + " true");
         } else if (what == 5) {
