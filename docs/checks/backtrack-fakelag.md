@@ -1872,6 +1872,34 @@ next tick may not have been sent.
 | legit, 1.12.2, 20 fps in step, 5 min, a tenth, half or all of the time standing still, uplink jitter 5-25 ms (960) | 308, 212 confirmed | 5, none confirmed |
 | Moves and answers held 50-200 ms, transactions before them passed; 1.12.2 moving, clicking or at a sword's pace while standing still (2,592 sessions of 3 min: confirmed) | 2,499 | 2,500 |
 
+**The server's own socket (2026-12-29, #801).** TCP delivers both transactions in order, but the server's kernel may send
+the second one a round trip later. After lost packets it lets only so many segments be on their way at a time (the
+congestion window), and the rest of a tick waits until the first of it is acknowledged. With CUBIC, what most servers use,
+the window stays that small for seconds, once for 84 s. A daily live test confirmed an honest Wi-Fi bot that way.
+
+`WireBytes` counts the segments it writes, and the socket samples ([pingspoof.md](pingspoof.md)) tell the window. An own
+transaction written while three quarters of it or more are on their way is reported (`serverWindowFull`), and such a pair
+does not count. 70 honest bots on Wi-Fi (20 ms each way, 0.5 % loss, silent for 60-300 ms every 4 s), real TCP with
+CUBIC, 38,000 pairs:
+
+| Segments on their way, of the window | Late pairs |
+|---|---|
+| up to 0.70 | 4-6 % |
+| 0.75 / 0.80 / 0.85 | 8 / 19 / 30 % |
+| 0.90-1.15 | 26-39 % |
+
+| Highest evidence of a bot (fails at 15), 2 runs, 70 bots each | Before | Now | Now, if nobody tells |
+|---|---|---|---|
+| Seed 4 | 12 | 8 | 6 |
+| Seed 5 | 15 (3 failures) | 6 | 7 |
+
+The player's own window makes no difference: the few packets of a client's tick fit in it.
+
+Behind a proxy or an accelerator the other machine's kernel does the same, and nobody tells. So for two minutes after an
+answer to the first transaction was 200 ms late (TCP's shortest timeout, after which the window is one segment), a pair
+that is late by one round trip of the player's own line (10 ms less to 20 ms more) counts a third: a hold as long as the
+ping still fails, in three times the time. On a line without such a silence it fails as fast as before.
+
 Known false positives: none known; a client whose frames are in step with the server's ticks and whose own ticks fall
 between two answers more than 28 ms apart would be one. Registered for every client version. Alerts and log only (no ban, no mitigation).
 

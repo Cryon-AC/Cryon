@@ -46,7 +46,7 @@ class TcpTableTest {
     }
 
     @Test
-    void readsTheQueueAndTheTimeoutOfTheConnectionsAskedFor() throws IOException {
+    void readsTheQueueTheTimeoutAndTheWindowOfTheConnectionsAskedFor() throws IOException {
         String v4 = file("tcp", TITLE + line(0, "00000000:0000", "0A", "00000000", 100)
                 + line(1, "0702000A:C350", "01", "000005A8", 22) + line(2, "0802000A:C350", "06", "00000010", 22)
                 + line(3, "0702000A:C351", "01", "00000000", 21));
@@ -59,7 +59,7 @@ class TcpTableTest {
         try (TcpTable table = new TcpTable(v4, v6, dir.resolve("none").toString())) {
             for (int again = 0; again < 2; again++) {
                 table.read(rows);
-                assertEquals("[1448 22, -1 -1, 2147483647 304, 10 20, 0 21, -1 -1]", text(rows));
+                assertEquals("[1448 22 10, -1 -1 -1, 2147483647 304 10, 10 20 10, 0 21 10, -1 -1 -1]", text(rows));
             }
             // Longer than one read's buffer; the row is then gone.
             StringBuilder many = new StringBuilder(TITLE);
@@ -69,14 +69,15 @@ class TcpTableTest {
             file("tcp", many.toString());
             rows = Arrays.asList(new TcpTable.Row(at("10.0.2.7", 50_000)), new TcpTable.Row(at("10.0.2.3", 1_999)));
             table.read(rows);
-            assertEquals("[-1 -1, 1 23]", text(rows));
+            assertEquals("[-1 -1 -1, 1 23 10]", text(rows));
         }
     }
 
     private static String text(List<TcpTable.Row> rows) {
         StringBuilder text = new StringBuilder();
         for (TcpTable.Row row : rows) {
-            text.append(text.length() == 0 ? "" : ", ").append(row.queuedBytes).append(' ').append(row.rtoTicks);
+            text.append(text.length() == 0 ? "" : ", ").append(row.queuedBytes).append(' ').append(row.rtoTicks)
+                    .append(' ').append(row.window);
         }
         return "[" + text + "]";
     }

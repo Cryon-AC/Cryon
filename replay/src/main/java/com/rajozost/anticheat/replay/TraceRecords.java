@@ -294,6 +294,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverWindowFull(long nanos) {
+        record(TraceFormat.SERVER_WINDOW_FULL, nanos).end();
+    }
+
+    @Override
     public void clientInput(long nanos, int flags) {
         record(TraceFormat.CLIENT_INPUT, nanos).i16(flags).end();
     }

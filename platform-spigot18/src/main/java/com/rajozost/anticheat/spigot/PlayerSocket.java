@@ -47,7 +47,8 @@ final class PlayerSocket {
         }
         PlayerSocket socket = new PlayerSocket(session, ch, (InetSocketAddress) address);
         session.socket = socket;
-        socket.onEventLoop(() -> socket.wire = WireBytes.add(ch, session.context().latency()));
+        socket.onEventLoop(() -> socket.wire = WireBytes.add(ch, session.context().latency(),
+                nanos -> session.sink().serverWindowFull(nanos)));
     }
 
     /** The plugin disables. */
@@ -104,10 +105,14 @@ final class PlayerSocket {
 
     /** Hands a sample to the connection's network thread. {@code acknowledged}: bytes, or -1 if the row was not read. */
     void report(long readNanos, long acknowledged, long inOrderSince, int rttMicros, int queuedBytes) {
+        long window = acknowledged < 0L ? -1L : row.window;
         NetRoute route = session.route();
         int rtt = route.peer != ConnectionEvents.PEER_PROXY || route.measuresProxy() ? rttMicros : -1;
         onEventLoop(() -> {
             WireBytes w = wire;
+            if (w != null && acknowledged >= 0L) {
+                w.window(window, rttMicros * 1_000L);
+            }
             long written = w == null || acknowledged < 0L ? Stamps.NEVER : w.writtenNanos(acknowledged);
             session.sink().socketSample(System.nanoTime(), readNanos, route.peer, written, inOrderSince, rtt,
                     queuedBytes);

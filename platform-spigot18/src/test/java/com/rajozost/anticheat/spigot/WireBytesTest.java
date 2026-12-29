@@ -20,8 +20,11 @@ import java.io.DataInputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,6 +43,7 @@ class WireBytesTest {
     private TcpTable table;
     private TcpTable.Row row;
     private short id;
+    private final List<Long> waited = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void connect() throws Exception {
@@ -56,7 +60,7 @@ class WireBytesTest {
         client.setReceiveBufferSize(4_096);
         client.connect(listener.localAddress());
         server = accepted.get(5, TimeUnit.SECONDS);
-        wire = server.eventLoop().submit(() -> WireBytes.add(server, latency)).get();
+        wire = server.eventLoop().submit(() -> WireBytes.add(server, latency, waited::add)).get();
         table = new TcpTable(TcpTable.FILES);
         row = new TcpTable.Row((InetSocketAddress) server.remoteAddress());
     }
@@ -84,6 +88,7 @@ class WireBytesTest {
         table.read(Collections.singletonList(row));
         assertTrue(row.queuedBytes >= 0, "the connection is in the table");
         assertTrue(row.rtoTicks >= 20, "RTO " + row.rtoTicks);
+        assertTrue(row.window >= 1, "window " + row.window);
         long bytes = Math.max(0L, sent - row.queuedBytes);
         return server.eventLoop().submit(() -> wire.writtenNanos(bytes)).get();
     }
@@ -117,9 +122,31 @@ class WireBytesTest {
         awaitAcknowledged(400);
     }
 
+    /** The kernel lets eight segments be on their way for 40 ms: with six there an own transaction may wait. */
+    @Test
+    void aTransactionBehindAFullWindowIsReported() throws Exception {
+        long ms = 1_000_000L;
+        for (int i = 1; i <= 10; i++) {
+            transaction(i * ms, 0);
+        }
+        assertEquals(Collections.emptyList(), waited, "nothing is known of the window yet");
+        server.eventLoop().submit(() -> wire.window(8, 40 * ms)).get();
+        for (int i = 0; i < 8; i++) {
+            transaction((100 + i) * ms, 0);
+        }
+        // The one from before counts too: a transaction's place is known, not where its segment ends.
+        assertEquals(Arrays.asList(105 * ms, 106 * ms, 107 * ms), waited);
+        waited.clear();
+        // A round trip later all of it has arrived; a packet of six segments fills the window alone.
+        transaction(150 * ms, 6 * 1_448);
+        transaction(151 * ms, 0);
+        transaction(200 * ms, 0);
+        assertEquals(Arrays.asList(151 * ms), waited);
+    }
+
     @Test
     void oneCounterPerConnectionAndOldTransactionsAreForgotten() throws Exception {
-        assertNull(server.eventLoop().submit(() -> WireBytes.add(server, latency)).get());
+        assertNull(server.eventLoop().submit(() -> WireBytes.add(server, latency, waited::add)).get());
         byte[] read = new byte[4];
         for (int i = 1; i <= 1_000; i++) {
             transaction(i, 1);

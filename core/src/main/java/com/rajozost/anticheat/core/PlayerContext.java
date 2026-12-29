@@ -737,6 +737,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         listeners.onSocketSample(nanos);
     }
 
+    @Override
+    public void serverWindowFull(long nanos) {
+        socket.onWindowFull(latency.sentSequence());
+    }
+
     /** What the machine at the other end of the socket has acknowledged. */
     public SocketAcks socket() {
         return socket;

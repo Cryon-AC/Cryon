@@ -54,7 +54,7 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   Slutningen på hvert tick (`CLIENT_TICK_END`) læser den også → `P/ClientTicks` (et tick uden bevægelse får sin flying) → `clientTickDone`.
 - `P/WireBytes`: første Netty-handler hos hver spiller: tæller de bytes, socketen får. `P/SocketSampler` (egen tråd) læser
   kernens TCP-tabel → `ConnectionEvents.socketSample` → `C/latency/SocketAcks` (`player.socket()`): hvilke transaktioner
-  klientens maskine har kvitteret for (BlinkG, PingSpoofC og D).
+  klientens maskine har kvitteret for (BlinkG, PingSpoofC og D), og hvilke der måtte vente i serverens egen socket (`serverWindowFull`, BacktrackF).
 - `C/ConnectionEvents`: pakke-kontrakten. `client*` = inbound, `server*` = outbound, `trace*` = kun til traces (`traceChunk` også til `Hangings`).
   Positioner i fixed-point (1/32; moderne servere: `serverEntitySpawn/Delta/Position`). `nanos` = `System.nanoTime()` ved læsning/skrivning. Alt, et check skal bruge,
   skal komme ind her (samme kontrakt optages og afspilles). Nye metoder: `default` + ny record i trace-formatet.

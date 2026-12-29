@@ -328,6 +328,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverWindowFull(long nanos) {
+        first.serverWindowFull(nanos);
+        second.serverWindowFull(nanos);
+    }
+
+    @Override
     public void clientInput(long nanos, int flags) {
         first.clientInput(nanos, flags);
         second.clientInput(nanos, flags);

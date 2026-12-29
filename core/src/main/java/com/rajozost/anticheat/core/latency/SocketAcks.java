@@ -27,6 +27,8 @@ public final class SocketAcks {
 
     /** Samples remembered: a power of two, over half a second of the densest sampling. */
     private static final int REMEMBERED = 32;
+    /** Own transactions on their way at a time: a power of two, over 6 s of the most that are written. */
+    private static final int PENDING = 256;
     /** The longest the server's kernel waits before it acknowledges on its own (Linux). */
     private static final long DELAYED_ACK_NANOS = 40_000_000L;
     /** The game's fastest answer may be this far above an acknowledgement that a sample happened to see at once. */
@@ -67,6 +69,8 @@ public final class SocketAcks {
     private final MinWindow recentRtt = new MinWindow(RECENT_NANOS);
     private long firstRead = Stamps.NEVER;
     private final TickDue ticks = new TickDue();
+    /** Per sequence (modulo {@link #PENDING}): itself if it may have waited in the server's own socket. */
+    private final long[] waited = new long[PENDING];
     private boolean legacy;
 
     /** See {@link ConnectionEvents#socketSample}. */
@@ -191,6 +195,19 @@ public final class SocketAcks {
     /** When the newest own transaction was written that the player's machine is known to have, or {@link Stamps#NEVER}. */
     public long newestReceived() {
         return receivedWritten;
+    }
+
+    /** Own transaction {@code sequence} was written while the server's window was full. */
+    public void onWindowFull(long sequence) {
+        waited[(int) (sequence & PENDING - 1)] = sequence;
+    }
+
+    /**
+     * True if own transaction {@code sequence} may have left the server a round trip after it was written, and after the
+     * one before it: the server's kernel sends the rest of a tick only when the first of it is acknowledged.
+     */
+    public boolean waitedOnServer(long sequence) {
+        return sequence > 0L && waited[(int) (sequence & PENDING - 1)] == sequence;
     }
 
     /** An answer to an own transaction arrived. */
