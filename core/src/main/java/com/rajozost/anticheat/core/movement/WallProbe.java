@@ -98,14 +98,13 @@ final class WallProbe {
     /**
      * The axes ({@link #FACE_X}, {@link #FACE_Z}) along which this move, from {@code fromX}, {@code fromZ}, reached a
      * wall with its last {@link PlayerBox#TOUCH}: whether it was stopped there (and lifted, on a ladder) or just ended
-     * there was decided by the client's own box, an ulp from the one built from its position. Up to 1.12 (1.13+ clips
+     * there was decided by the client's own box, an ulp from the one built from its position. Also a move of less than
+     * that from the wall itself: the sine table's 90 degrees leave 1E-18 on the other axis. Up to 1.12 (1.13+ clips
      * within 1E-7).
      */
     int grazes(BlockStates w, double fromX, double fromZ) {
-        int full = Math.abs(p.wantedX) > PlayerBox.TOUCH && Math.abs(p.x - fromX - p.wantedX) <= PlayerBox.TOUCH
-                ? FACE_X : 0;
-        full |= Math.abs(p.wantedZ) > PlayerBox.TOUCH && Math.abs(p.z - fromZ - p.wantedZ) <= PlayerBox.TOUCH ? FACE_Z
-                : 0;
+        int full = p.wantedX != 0.0D && Math.abs(p.x - fromX - p.wantedX) <= PlayerBox.TOUCH ? FACE_X : 0;
+        full |= p.wantedZ != 0.0D && Math.abs(p.z - fromZ - p.wantedZ) <= PlayerBox.TOUCH ? FACE_Z : 0;
         if (full == 0 || p.protocol >= Protocols.V1_13) {
             return 0;
         }

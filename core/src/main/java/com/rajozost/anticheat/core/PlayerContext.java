@@ -479,6 +479,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void clientAttack(long nanos, int entityId) {
         clientPackets++;
         if (fightsOnDead(nanos)) {
+            clicks.ignoredAttack();
             return;
         }
         attacks.onArrival(nanos);

@@ -47,6 +47,15 @@ final class BoxClip {
     private void gather(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                         StepHeights heights) {
         boxes.clear();
+        if (box.pastX) {
+            // Also the blocks the client's box is in by an ulp, where the one built from the position ends on them.
+            minX -= PlayerBox.TOUCH;
+            maxX += PlayerBox.TOUCH;
+        }
+        if (box.pastZ) {
+            minZ -= PlayerBox.TOUCH;
+            maxZ += PlayerBox.TOUCH;
+        }
         int x0 = PlayerPhysics.floor(minX);
         int x1 = PlayerPhysics.floor(maxX + 1.0D);
         int y0 = PlayerPhysics.floor(minY) - 1;

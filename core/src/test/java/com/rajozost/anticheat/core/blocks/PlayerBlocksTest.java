@@ -209,6 +209,41 @@ class PlayerBlocksTest {
         assertEquals(X + "," + Y + "," + Z + "=0 ", answers(), "the server says nothing itself");
     }
 
+    /** The look may meet the block's top or its side: the water is at one of them, not at both. */
+    @Test
+    void theCellsABucketMayHavePouredIntoAreDecidedEachForItself() {
+        server.set(X, Y - 1, Z, STONE);
+        join();
+        pitch = 45.0F;
+        player.used(326, X + 0.5, Y, Z - 1.1, 0, 100);
+        next();
+        assertEquals(either(0, 8 << 4), at(0, 100));
+        assertEquals(either(0, 8 << 4), player.state(X, Y - 1, Z - 1, 0, 100));
+        assertNotEquals(player.decidedBy(X, Y, Z, 0, 100), player.decidedBy(X, Y - 1, Z - 1, 0, 100));
+    }
+
+    /** Its wall in the next chunk is no wall while the client does not have that chunk: it goes on the other one. */
+    @Test
+    void aLadderHangsOnAWallTheClientHas() {
+        server.set(0, Y - 1, Z, STONE);
+        server.set(-1, Y, Z, STONE);
+        server.set(0, Y, Z - 1, STONE);
+        join();
+        player.clicked(0, Y - 1, Z, 1, 1.0F, 65, 0, false, 0, 100);
+        next();
+        assertEquals(either(0, 65 << 4 | 5), player.state(0, Y, Z, 0, 100));
+        player.packet(-1000);
+        player.sent(0, Y, Z, 0, tick);
+        player.columnSent(-1, 0, false, tick, -1000);
+        next();
+        next();
+        int answered = tick;
+        player.clicked(0, Y - 1, Z, 1, 1.0F, 65, 0, false, answered, 200);
+        next();
+        assertEquals(PlayerBlocks.EMPTY, player.column(-1, Z, answered, 200));
+        assertEquals(either(0, 65 << 4 | 3), player.state(0, Y, Z, answered, 200));
+    }
+
     @Test
     void aBucketUsedInTheOpenChangesNothing() {
         for (int item : new int[] {325, 326, 327, 111}) {

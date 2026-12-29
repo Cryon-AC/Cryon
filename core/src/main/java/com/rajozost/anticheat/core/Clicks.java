@@ -52,6 +52,7 @@ public final class Clicks {
     /** Attack packets since the previous tick-ending flying. */
     private int attacksThisTick;
     private int hiddenAttacksThisTick;
+    private int ignoredAttacksThisTick;
     /** A C0A arrived since the previous flying packet. */
     private boolean swungThisTick;
     /** Valid during {@link PlayerEvents.TickListener} callbacks: a C0A arrived in the tick that just ended. */
@@ -164,6 +165,11 @@ public final class Clicks {
         return ofAttack;
     }
 
+    /** An attack that is not judged, for the same reason as {@link #ignoredSwing}: it may still have slowed the client. */
+    void ignoredAttack() {
+        ignoredAttacksThisTick++;
+    }
+
     /** A {@code C0A} that is not counted: the server had killed the player, whose ticks may not come any more. */
     void ignoredSwing() {
         swingIgnoredThisTick = true;
@@ -267,6 +273,7 @@ public final class Clicks {
         clicksThisTick = 0;
         attacksThisTick = 0;
         hiddenAttacksThisTick = 0;
+        ignoredAttacksThisTick = 0;
         placeSwingPending = false;
     }
 
@@ -297,10 +304,10 @@ public final class Clicks {
     /**
      * Valid during {@link PlayerEvents.TickListener} callbacks: every hit that may have slowed the client's sprint this
      * tick, the {@link #attacksThisTick} plus {@link PlayerContext#clientHiddenAttack}s on entities only this client
-     * has.
+     * has and those of a player the server had killed.
      */
     public int movementAttacksThisTick() {
-        return attacksThisTick + hiddenAttacksThisTick;
+        return attacksThisTick + hiddenAttacksThisTick + ignoredAttacksThisTick;
     }
 
     /**
