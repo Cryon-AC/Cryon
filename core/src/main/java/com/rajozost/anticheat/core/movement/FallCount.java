@@ -37,8 +37,9 @@ final class FallCount {
 
     /** {@code checkFallDistanceAccumulation}: a glide that hardly sinks has fallen a block at most. */
     void glides() {
-        if (p.motionY > -0.5D && !(p.fallDistance <= 1.0D)) {
-            p.fallSlack = Double.isNaN(p.fallDistance) ? 1.0D : 0.0D;
+        if (p.motionY > -0.5D && !(p.fallDistance + p.fallSlack <= 1.0D)) {
+            double least = Double.isNaN(p.fallDistance) ? 0.0D : p.fallDistance - p.fallSlack;
+            p.fallSlack = Math.max(0.0D, 1.0D - Math.max(0.0D, least));
             p.fallDistance = 1.0D;
         }
     }
