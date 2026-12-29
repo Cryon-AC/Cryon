@@ -76,10 +76,7 @@ public final class SelfState {
             }
         }
         if (hasPos && !teleportAnswer) {
-            hasOmitReference = true;
-            omitX = x;
-            omitY = y;
-            omitZ = z;
+            reported(x, y, z);
         }
         if (!teleportAnswer) {
             double dx = x - this.x;
@@ -120,6 +117,13 @@ public final class SelfState {
         return answered && hasOmitReference && dx * dx + dy * dy + dz * dz <= reach * reach;
     }
 
+    private void reported(double x, double y, double z) {
+        hasOmitReference = true;
+        omitX = x;
+        omitY = y;
+        omitZ = z;
+    }
+
     /**
      * One flying packet more than there were teleports came from the place of the last one ({@link
      * com.rajozost.anticheat.core.TeleportQueue}): one of them was a tick's, so that is the last position a tick reported,
@@ -127,10 +131,7 @@ public final class SelfState {
      */
     public void tickedAtAnswer(double x, double y, double z) {
         if (this.x == x && this.y == y && this.z == z) {
-            hasOmitReference = true;
-            omitX = x;
-            omitY = y;
-            omitZ = z;
+            reported(x, y, z);
         }
     }
 
@@ -215,10 +216,7 @@ public final class SelfState {
         this.z = z;
         this.hasPosition = true;
         this.positionExact = false;
-        this.hasOmitReference = true;
-        this.omitX = x;
-        this.omitY = y;
-        this.omitZ = z;
+        reported(x, y, z);
         this.yaw = yaw;
         this.pitch = pitch;
         this.tickYaw = yaw;
