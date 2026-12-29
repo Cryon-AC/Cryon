@@ -130,7 +130,8 @@ public final class PhysicsPlayer {
         return Math.min(1.0D, sum(base, modifiers));
     }
 
-    private static double sum(double base, Collection<double[]> modifiers) {
+    /** The same for one without a bound that matters. */
+    public static double sum(double base, Collection<double[]> modifiers) {
         double added = base;
         for (double[] m : modifiers) {
             added += m[1] == 0 ? m[0] : 0.0D;

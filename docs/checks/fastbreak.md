@@ -107,7 +107,7 @@ the blocks and tools that two releases both have, only this differs (`ReleaseBlo
 | 1.21.4 | ender chest, bell, brewing stand, lanterns, iron and copper doors, the pressure plates that are not of wood |
 
 A client before 1.21 reads Efficiency off its item, a later one is told an attribute. On a 1.20.5/6 server ViaVersion
-tells it, unseen: 1.21+ clients are not judged there.
+makes it, which `ViaAttributeTap` reads on its way to the client.
 
 | Measured | Breaks | Failures |
 |---|---|---|

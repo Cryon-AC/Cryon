@@ -412,11 +412,12 @@ final class ModernEntities {
 
     private static void attributes(PacketSendEvent event, Session session, long now) {
         WrapperPlayServerUpdateAttributes attributes = new WrapperPlayServerUpdateAttributes(event);
-        boolean self = attributes.getEntityId() == session.context().selfEntityId();
+        if (attributes.getEntityId() == session.context().selfEntityId()) {
+            ModernOwnPlayer.attributes(event, session, attributes.getProperties(), now);
+            return;
+        }
         for (WrapperPlayServerUpdateAttributes.Property p : attributes.getProperties()) {
-            if (self) {
-                ModernOwnPlayer.attribute(event, session, p, now);
-            } else if (p.getAttribute() == Attributes.SCALE) {
+            if (p.getAttribute() == Attributes.SCALE) {
                 session.sink().serverEntityAttribute(now, attributes.getEntityId(), ConnectionEvents.ATTRIBUTE_SCALE,
                         p.calcValue());
                 moved(event, session, attributes.getEntityId());

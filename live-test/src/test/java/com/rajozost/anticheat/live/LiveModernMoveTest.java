@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.live;
 
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.live.net.Connection;
 import com.rajozost.anticheat.live.net.LagProxy;
 import org.junit.jupiter.api.Test;
 
@@ -199,8 +201,15 @@ class LiveModernMoveTest {
                     : "diamond_leggings[unbreakable={},enchantments={\"minecraft:swift_sneak\":" + (1 + random.nextInt(3))
                     + "}]"));
         } else {
-            LiveModernPhaseTest.items(server, c, ModernServer.chosen().pickaxe());
+            LiveModernPhaseTest.items(server, c, pickaxe(random));
         }
+    }
+
+    /** Now and then with Efficiency, which a bot of a release that has it as an attribute knows of. */
+    private static String pickaxe(Random random) {
+        String item = ModernServer.chosen().pickaxe();
+        return Connection.BOTS < Protocols.V1_21 || random.nextBoolean() ? item
+                : item + "[enchantments={\"minecraft:efficiency\":" + (1 + random.nextInt(5)) + "}]";
     }
 
     private static void arena(TestServer server) throws Exception {

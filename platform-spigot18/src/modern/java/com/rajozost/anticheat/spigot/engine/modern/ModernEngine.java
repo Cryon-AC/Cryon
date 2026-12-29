@@ -132,7 +132,7 @@ public final class ModernEngine implements ServerEngine {
                          boolean sure) {
         ServerPacketBlocks seen = sure && digs && blocks != null ? (ServerPacketBlocks) blocks.seenBy(client) : null;
         if (seen != null) {
-            ServerDigs.tell(sink, now, player, wireSlot, p, seen.view, client, Math.min(client, protocol));
+            ServerDigs.tell(sink, now, player, wireSlot, p, seen.view, client);
         }
         // The block has no 1.8 id: what reads those judges nothing here.
         sink.digTarget(now, p.getX(), p.getY(), p.getZ(), -1, Math.max(0, ModernItems.id(player, wireSlot)), 0);

@@ -13,6 +13,8 @@ import com.rajozost.anticheat.core.blocks.Unanswered;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
+import io.netty.channel.Channel;
+
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -228,7 +230,16 @@ final class OwnPackets implements Unanswered.Answer {
         return postTransactionScheduled.compareAndSet(false, true);
     }
 
-    void releasePostTransaction() {
+    /** Network thread: the transaction that {@link #claimPostTransaction} gave the right to. */
+    void sendPostTransaction() {
         postTransactionScheduled.set(false);
+        sendTransaction();
+    }
+
+    /** Network thread, from a handler in the pipeline while it writes a packet: a transaction once that is done. */
+    void sendTransactionSoon() {
+        if (claimPostTransaction()) {
+            ((Channel) user.getChannel()).eventLoop().execute(this::sendPostTransaction);
+        }
     }
 }

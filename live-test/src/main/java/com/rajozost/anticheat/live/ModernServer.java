@@ -8,12 +8,13 @@ import java.util.regex.Pattern;
 
 /**
  * The modern servers of the live tests, one release a run ({@code -Dlive.server=1.21.1}; without it 1.21.11, that of
- * the bots, which {@code -Dlive.client=1.21.1} or {@code 1.20.6} makes that). On another release ViaVersion and ViaBackwards stand
+ * the bots, which {@code -Dlive.client=1.21.3}, 1.21.1 or 1.20.6 makes that). On another release ViaVersion and ViaBackwards stand
  * between the server and the bots, as they do for players of another release.
  */
 public enum ModernServer {
     V1_20_6("1.20.6", 151, "4b011f5adb5f6c72007686a223174fce82f31aeb4b34faf4652abc840b47e640"),
     V1_21_1("1.21.1", 133, "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9"),
+    V1_21_3("1.21.3", 83, "87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e"),
     V1_21_4("1.21.4", 232, "5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc"),
     V1_21_8("1.21.8", 60, "8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e"),
     V1_21_11("1.21.11", 133, "2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1"),
@@ -97,7 +98,8 @@ public enum ModernServer {
         TestServer server = plain(dir.resolve(name + suffix()), cache, java, Paths.get(System.getProperty("live.plugin")))
                 .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
                 .helper(Paths.get(System.getProperty("live.helper"))).dialect(this::command);
-        return ofTheBots() ? server : server.via(cache).backwards(cache);
+        return ofTheBots() ? server : bots() == V1_21_3 && compareTo(V26_3) >= 0 ? server.nextVia(cache)
+                : server.via(cache).backwards(cache);
     }
 
     /** With the plugin alone, or without it if that is null. */
