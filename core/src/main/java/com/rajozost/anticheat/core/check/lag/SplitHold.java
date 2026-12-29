@@ -4,14 +4,16 @@ import static com.rajozost.anticheat.core.check.lag.LagLine.MS;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.latency.KernelRto;
 import com.rajozost.anticheat.core.util.Stamps;
 
 import java.util.Arrays;
 
 /**
  * BacktrackF's second rule ({@link BacktrackWaitChecks} owns it and its buffer): the answer to the transaction written
- * right after the other players' moves comes later than the one written right before them, tick after tick. See
- * {@code docs/checks/backtrack-fakelag.md}.
+ * right after the other players' moves comes later than the one written right before them, tick after tick. TCP delivers
+ * both in order, so only the server's own kernel can part them ({@code SocketAcks.waitedOnServer}): such a pair does not
+ * count. See {@code docs/checks/backtrack-fakelag.md}.
  */
 final class SplitHold {
 
@@ -29,6 +31,13 @@ final class SplitHold {
     static final int OWN_FRAMES = 3;
     /** Late pairs that the last such tick speaks for. */
     static final int UNSEEN = 5;
+    /** A pair lost one round trip: this much less than the fastest one, or this much more. */
+    static final int TRIP_LESS_MS = 10;
+    static final int TRIP_MORE_MS = 20;
+    /** What such a pair counts after a timeout, if nobody tells why it was late. */
+    static final double ONE_TRIP = 1.0D / 3.0D;
+    /** After a timeout the window is one segment, and may stay small for over a minute. */
+    static final int SMALL_WINDOW_MS = 120_000;
     /** Two failures confirm. */
     static final double WEIGHT = 2.0D;
     private static final int RING = 256;
@@ -53,8 +62,11 @@ final class SplitHold {
     /** What is left of {@link #UNSEEN}. */
     private int unseen;
 
-    private int evidence;
-    private int maxEvidence;
+    /** When the answer to a transaction written before the moves last came so late that TCP may have sent it again. */
+    private long lastTimeout = Stamps.NEVER;
+
+    private double evidence;
+    private double maxEvidence;
     private long judged;
     private long late;
     /** Late pairs since the evidence was last 0, and what they lost. */
@@ -107,7 +119,11 @@ final class SplitHold {
         withTick = nanos - lastTick <= SAME_FRAME_MS * MS;
         laterTick = 0L;
         together = apart <= SAME_FRAME_MS * MS;
-        if (!pair || gap > MAX_GAP_MS * MS || lastAttack == Stamps.NEVER || nanos - lastAttack > COMBAT_MS * MS) {
+        if (!pair && rttNanos - player.latency().floorNanos(nanos) >= KernelRto.DEFAULT_RTO_MIN_NANOS) {
+            lastTimeout = nanos;
+        }
+        if (!pair || gap > MAX_GAP_MS * MS || lastAttack == Stamps.NEVER || nanos - lastAttack > COMBAT_MS * MS
+                || player.socket().waitedOnServer(sequence)) {
             return;
         }
         judged++;
@@ -124,7 +140,8 @@ final class SplitHold {
         late++;
         runLate++;
         runLost += lost;
-        maxEvidence = Math.max(maxEvidence, ++evidence);
+        evidence += weight(player, lost, nanos);
+        maxEvidence = Math.max(maxEvidence, evidence);
         if (evidence >= EVIDENCE) {
             double mean = runLost / (double) runLate / MS;
             int of = runLate;
@@ -133,6 +150,26 @@ final class SplitHold {
                     "answers after the moves of others come %.0f ms behind the ones before them (%d late, %.0f%% of all)",
                     mean, of, 100.0D * late / judged));
         }
+    }
+
+    /** The server's own kernel would have kept the second transaction, and says so. */
+    private static boolean told(PlayerContext player) {
+        return player.socket().ofPlayer() && !player.socket().relayed();
+    }
+
+    /**
+     * What a late pair counts. Where the player's line does not start at this server (a proxy, an accelerator), another
+     * machine's kernel may keep the second transaction until the first is acknowledged, and nobody tells. That takes a
+     * line that was dead for a while: there a round trip counts a third, so only a wait in nearly every tick is a hold.
+     */
+    private double weight(PlayerContext player, long lost, long nanos) {
+        if (told(player) || lastTimeout == Stamps.NEVER || nanos - lastTimeout > SMALL_WINDOW_MS * MS) {
+            return 1.0D;
+        }
+        long floor = player.latency().floorNanos(nanos);
+        long least = player.socket().relayed() ? player.socket().behindNanos() : player.leg().leastNanos(floor);
+        return lost >= least - TRIP_LESS_MS * MS && lost <= player.leg().mostNanos(floor) + TRIP_MORE_MS * MS ? ONE_TRIP
+                : 1.0D;
     }
 
     /**
@@ -170,6 +207,6 @@ final class SplitHold {
 
     /** Highest evidence seen (for the trace statistics). */
     int maxEvidence() {
-        return maxEvidence;
+        return (int) maxEvidence;
     }
 }

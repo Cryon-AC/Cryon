@@ -191,6 +191,7 @@ class TraceRoundTripTest {
             writer.serverSpawnHanging(11L, 79, -1, -1, 1, 0, -2, 0);
             writer.socketSample(12L, 11L, ConnectionEvents.PEER_PROXY, Long.MIN_VALUE, Long.MAX_VALUE, -1, -1);
             writer.socketSample(13L, 12L, ConnectionEvents.PEER_PLAYER, -5L, 7L, 31_000, 1_448);
+            writer.serverTransactionWaits(14L);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -233,6 +234,11 @@ class TraceRoundTripTest {
             }
 
             @Override
+            public void serverTransactionWaits(long nanos) {
+                seen.add(nanos + " window full");
+            }
+
+            @Override
             public void serverSpawnHanging(long nanos, int entityId, int width, int height, int x, int y, int z,
                                            int facing) {
                 seen.add(nanos + " hanging " + entityId + " " + width + " " + height + " " + x + " " + y + " " + z + " "
@@ -250,7 +256,7 @@ class TraceRoundTripTest {
                 "5 via 23130", "6 input 256", "7 input 127", "8 input 511", "8 tick done",
                 "9 object 77 51 16 2080 -48 -800 0 12", "10 hanging 78 4 3 -30000000 255 30000000 3",
                 "11 hanging 79 -1 -1 1 0 -2 0", "12 socket 11 2 -9223372036854775808 9223372036854775807 -1 -1",
-                "13 socket 12 1 -5 7 31000 1448"), seen);
+                "13 socket 12 1 -5 7 31000 1448", "14 window full"), seen);
     }
 
     @Test

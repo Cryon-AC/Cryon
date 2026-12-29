@@ -234,6 +234,11 @@ round trip and the bytes in the queue. Only a sample of the player's own connect
 holds no address. Traces from before, servers that are not Linux and players behind a proxy have no such samples, and
 the three checks stay silent there, as before.
 
+**What waits in the server's own socket (2026-12-29).** The table's congestion window goes to `WireBytes`, which works out
+when each segment leaves and reports an own transaction that waits longer than the one before it
+(`ConnectionEvents.serverTransactionWaits`). BacktrackF needs it
+([backtrack-fakelag.md](backtrack-fakelag.md)).
+
 **Tests:** `SocketAcksTest`, `TcpTableTest`, `SocketLossTest`, `WireBytesTest` (a real connection), and `LiveServerTest`
 on a real server: samples in every trace. `SimSocket` gives the network simulator the same samples.
 

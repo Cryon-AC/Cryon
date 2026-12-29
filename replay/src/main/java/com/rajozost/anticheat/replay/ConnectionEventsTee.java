@@ -328,6 +328,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverTransactionWaits(long nanos) {
+        first.serverTransactionWaits(nanos);
+        second.serverTransactionWaits(nanos);
+    }
+
+    @Override
     public void clientInput(long nanos, int flags) {
         first.clientInput(nanos, flags);
         second.clientInput(nanos, flags);

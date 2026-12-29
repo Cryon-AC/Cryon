@@ -1872,6 +1872,44 @@ next tick may not have been sent.
 | legit, 1.12.2, 20 fps in step, 5 min, a tenth, half or all of the time standing still, uplink jitter 5-25 ms (960) | 308, 212 confirmed | 5, none confirmed |
 | Moves and answers held 50-200 ms, transactions before them passed; 1.12.2 moving, clicking or at a sword's pace while standing still (2,592 sessions of 3 min: confirmed) | 2,499 | 2,500 |
 
+**The server's own socket (2026-12-29, #801).** TCP delivers both transactions in order, but the server's kernel may send
+the second one a round trip later. After lost packets it lets only so many segments be on their way at a time (the
+congestion window), and the rest of a tick waits until the first of it is acknowledged. With CUBIC, what most servers use,
+the window stays that small for seconds, once for 84 s. A daily live test confirmed an honest Wi-Fi bot that way.
+
+`WireBytes` counts the segments it writes, and the socket samples ([pingspoof.md](pingspoof.md)) tell the window and the
+round trip. So it knows when each segment leaves: at once, or when the one a window before it is acknowledged. An own
+transaction that waits 5 ms longer than the one before it is reported (`serverTransactionWaits`), and its pair does not
+count. Nine tenths of the window count, as it may have shrunk since the sample.
+
+Honest bots on a real server, real TCP with CUBIC. Wi-Fi: 20 ms each way, 0.5 % loss, silent for 60-300 ms every 4 s.
+
+| Highest evidence of a bot (fails at 15) | Before | Now | If nobody tells |
+|---|---|---|---|
+| 70 bots on Wi-Fi, seed 5 | 15 (a failure) | 7 | 8 |
+| 70 bots on Wi-Fi, seed 4 | 11 | 6 | 4 |
+| 48 bots on the seven lines below | 11 | 7 | 5 |
+
+| Line | Pairs left out | Late among them | Late among the rest |
+|---|---|---|---|
+| Wi-Fi | 25 % | 33 % | 10 % |
+| Near (24 ms, no loss) | 0 % | - | 1 % |
+| Far (250 ms, 0.5 % loss) | 14 % | 23 % | 20 % |
+| Jitter (80 ms, 2 % loss) | 30 % | 29 % | 15 % |
+| Lossy (70 ms, 4.5 % loss) | 29 % | 28 % | 11 % |
+| Upload | 26 % | 35 % | 11 % |
+| Mobile | 7 % | 19 % | 15 % |
+
+Leaving out every pair written while the window was nearly full would do for Wi-Fi too, but on the far and lossy lines
+that is 92-100 % of them.
+
+The player's own window makes no difference: the few packets of a client's tick fit in it.
+
+Behind a proxy or an accelerator the other machine's kernel does the same, and nobody tells. So for two minutes after an
+answer to the first transaction was 200 ms late (TCP's shortest timeout, after which the window is one segment), a pair
+that is late by one round trip of the player's own line (10 ms less to 20 ms more) counts a third: a hold as long as the
+ping still fails, in three times the time. On a line without such a silence it fails as fast as before.
+
 Known false positives: none known; a client whose frames are in step with the server's ticks and whose own ticks fall
 between two answers more than 28 ms apart would be one. Registered for every client version. Alerts and log only (no ban, no mitigation).
 

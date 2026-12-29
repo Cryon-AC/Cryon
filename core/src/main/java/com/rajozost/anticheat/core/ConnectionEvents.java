@@ -903,6 +903,14 @@ public interface ConnectionEvents {
                               int queuedBytes) {
     }
 
+    /**
+     * Not a packet: the own transaction just written waits in the server's own socket, longer than the one before it.
+     * After lost packets the server's kernel lets only so many segments be on their way at a time (the congestion
+     * window), and that many were (Linux only, from 2026-12-29).
+     */
+    default void serverTransactionWaits(long nanos) {
+    }
+
     /** {@link #serverSlotItem}'s {@code item} for an empty slot. */
     int ITEM_EMPTY = -1;
 

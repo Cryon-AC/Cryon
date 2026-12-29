@@ -24,6 +24,7 @@ final class TcpTable implements Closeable {
     private static final int STATE = 3;
     private static final int QUEUES = 4;
     private static final int RTO = 12;
+    private static final int WINDOW = 15;
     private static final int ESTABLISHED = 1;
     private static final long HASH_SEED = 0xCBF29CE484222325L;
     private static final long HASH_PRIME = 0x100000001B3L;
@@ -35,6 +36,8 @@ final class TcpTable implements Closeable {
         long queuedBytes = -1L;
         /** The retransmission timeout in {@code latency.KernelRto}'s ticks, or -1. */
         long rtoTicks = -1L;
+        /** Segments the kernel lets be on their way at a time (the congestion window), or -1. */
+        long window = -1L;
 
         Row(InetSocketAddress peer) {
             String[] columns = columns(peer);
@@ -61,6 +64,7 @@ final class TcpTable implements Closeable {
     private long queued;
     private boolean queuedRead;
     private long rto;
+    private long window;
 
     /** Opens {@code names}; one that does not exist is left out, but the first must. */
     TcpTable(String... names) throws IOException {
@@ -82,6 +86,7 @@ final class TcpTable implements Closeable {
             Row row = asked.get(i);
             row.queuedBytes = -1L;
             row.rtoTicks = -1L;
+            row.window = -1L;
             for (long key : row.keys) {
                 wanted.put(key, i, -1);
             }
@@ -107,6 +112,7 @@ final class TcpTable implements Closeable {
         queued = 0L;
         queuedRead = false;
         rto = -1L;
+        window = -1L;
     }
 
     private void next(byte c) {
@@ -130,9 +136,15 @@ final class TcpTable implements Closeable {
         } else if (column == QUEUES) {
             queuedRead |= c == ':';
             queued = queuedRead ? queued : queued << 4 | hex(c);
-        } else if (column == RTO && c >= '0' && c <= '9') {
-            rto = Math.max(0L, rto) * 10L + (c - '0');
+        } else if (column == RTO) {
+            rto = decimal(rto, c);
+        } else if (column == WINDOW) {
+            window = decimal(window, c);
         }
+    }
+
+    private static long decimal(long before, byte c) {
+        return c >= '0' && c <= '9' ? Math.max(0L, before) * 10L + (c - '0') : before;
     }
 
     private void endLine() {
@@ -144,6 +156,7 @@ final class TcpTable implements Closeable {
             Row row = rows.get(i);
             row.queuedBytes = queued;
             row.rtoTicks = rto;
+            row.window = window;
         }
     }
 

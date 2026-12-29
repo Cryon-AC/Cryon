@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.lag;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -14,6 +15,8 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.Consumer;
+import com.rajozost.anticheat.core.util.Stamps;
+
 import org.junit.jupiter.api.Test;
 
 /** BacktrackF's SplitHold: the answer after a tick's entity moves against the one right before them. */
@@ -21,6 +24,8 @@ class SplitHoldTest {
 
     private static final long MS = 1_000_000L;
     private static final int TARGET = 7;
+    /** {@link Line}'s: 20 ms each way. */
+    private static final int ROUND_TRIP_MS = 40;
 
     /** One client's frames and ticks against a server that writes a transaction before and after its entity moves. */
     private static final class Line {
@@ -41,6 +46,12 @@ class SplitHoldTest {
         boolean still;
         /** Each packet to the server takes up to this much longer, and none overtakes another. */
         double upJitterMs;
+        /** Of 100 ticks, in how many the second transaction leaves a round trip later: the first must be acknowledged. */
+        int fullWindow;
+        /** Once every so many ticks the line is dead until TCP sends the first transaction again. */
+        int deadEvery;
+        /** The server's kernel tells of it, as it does without a proxy. */
+        boolean told;
 
         private double frame(double at) {
             return firstFrameMs + Math.ceil((at - firstFrameMs) / frameMs) * frameMs;
@@ -52,16 +63,21 @@ class SplitHoldTest {
             }
             ctx.addListeners(checks);
             ctx.serverSpawnPlayer(0, TARGET, 64, 2048, 0);
+            if (told) {
+                ctx.socketSample(0, 0, ConnectionEvents.PEER_PLAYER, Stamps.NEVER, Long.MAX_VALUE, -1, 0);
+            }
+            Random full = new Random(5);
             List<double[]> events = new ArrayList<>(); // time, order, kind, value
             double sent = 0;
             for (int k = 0; k < ticks; k++) {
                 double t = 1_000 + k * 50;
                 short id = (short) (-1 - 2 * k);
                 events.add(new double[]{t, 0, 0, id});
-                events.add(new double[]{t + gapMs, 0, 1, id - 1});
-                sent = Math.max(sent, frame(t + 20));
+                boolean waits = full.nextInt(100) < fullWindow;
+                events.add(new double[]{t + gapMs, 0, waits ? 4 : 1, id - 1});
+                sent = Math.max(sent, frame(t + 20 + (deadEvery > 0 && k % deadEvery == 9 ? 250 : 0)));
                 events.add(new double[]{sent + 20, 1, 2, id});
-                sent = Math.max(sent, frame(t + gapMs + 20) + holdMs);
+                sent = Math.max(sent, frame(t + gapMs + 20 + (waits ? ROUND_TRIP_MS : 0)) + holdMs);
                 events.add(new double[]{sent + 20, 1, 2, id - 1});
                 events.add(new double[]{frame(t + 20 + tickPhaseMs) + 20, 2, 3, k});
             }
@@ -87,6 +103,12 @@ class SplitHoldTest {
                         break;
                     case 1:
                         ctx.serverTransaction(nanos, 0, (short) e[3], false);
+                        break;
+                    case 4:
+                        ctx.serverTransaction(nanos, 0, (short) e[3], false);
+                        if (told) {
+                            ctx.serverTransactionWaits(nanos);
+                        }
                         break;
                     case 2:
                         ctx.clientTransaction(nanos, 0, (short) e[3], true);
@@ -194,6 +216,55 @@ class SplitHoldTest {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * After lost packets the server's kernel sends the rest of a tick only when the first of it is acknowledged, tick
+     * after tick (a Wi-Fi bot of the live test). It says so, and those pairs do not count.
+     */
+    @Test
+    void whatWaitedInTheServersOwnSocketDoesNotCount() {
+        for (int full : new int[]{70, 100}) {
+            BacktrackWaitChecks c = line(l -> {
+                l.fullWindow = full;
+                l.told = true;
+            });
+            assertEquals(0, c.failures());
+            assertEquals(0, c.splitEvidence());
+        }
+    }
+
+    /** A proxy's kernel does the same to its own socket after a timeout, and nobody tells. */
+    @Test
+    void aRoundTripLaterCountsLessWhenNobodyTellsWhereItWaited() {
+        for (double phase = 2.5; phase < 50; phase += 5) {
+            double p = phase;
+            BacktrackWaitChecks c = line(l -> {
+                l.fullWindow = 70;
+                l.deadEvery = 200;
+                l.tickPhaseMs = p;
+            });
+            assertEquals(0, c.failures(), "ticks at " + p + ", evidence " + c.splitEvidence());
+        }
+    }
+
+    /** A hold where the second transaction waits in every third tick: only those pairs are left out. */
+    @Test
+    void aHoldFailsWhileTheWindowIsFullNowAndThen() {
+        for (double hold : new double[]{35, 40, 60, 100}) {
+            int seen = 0;
+            for (double phase = 2.5; phase < 50; phase += 5) {
+                double p = phase;
+                BacktrackWaitChecks c = line(l -> {
+                    l.fullWindow = 33;
+                    l.told = true;
+                    l.holdMs = hold;
+                    l.tickPhaseMs = p;
+                });
+                seen += c.failures() > 0 ? 1 : 0;
+            }
+            assertTrue(seen >= 7, hold + " ms fails at " + seen + " of 10 tick phases");
         }
     }
 
