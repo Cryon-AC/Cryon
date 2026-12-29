@@ -60,10 +60,11 @@ class LiveModernMoveTest {
             runners.put(name, new ModernRunner(DIG_SPEED, seed + runners.size(), ModernRunner.Cheat.NONE));
         }
         for (ModernRunner.Cheat cheat : ModernRunner.Cheat.values()) {
-            if (cheat != ModernRunner.Cheat.NONE && (on.ofTheBots() || !cheat.clicks())) { // CheckRegistry.attachModern
+            if (cheat != ModernRunner.Cheat.NONE) {
                 runners.put(cheat.name(), new ModernRunner(DIG_SPEED, seed + runners.size(), cheat));
             }
         }
+        runners.values().forEach(r -> r.pickaxe(on.pickaxeSpeed()));
         try (TestServer server = on.in("server-modern-move")) {
             server.start(null);
             ModernStates names = on.states(server, "modern-move-states");
@@ -113,7 +114,7 @@ class LiveModernMoveTest {
         for (ModernClient c : clients) {
             server.command("effect give " + c.name + " minecraft:fire_resistance infinite 0 true");
             server.command("effect give " + c.name + " minecraft:water_breathing infinite 0 true");
-            LiveModernPhaseTest.items(server, c);
+            LiveModernPhaseTest.items(server, c, ModernServer.chosen().pickaxe());
             server.command("item replace entity " + c.name + " weapon.offhand with shield[unbreakable={}]");
             inside(server, c, random);
         }
@@ -183,7 +184,7 @@ class LiveModernMoveTest {
             // Bursts at once and throws who is near.
             server.command("execute at " + name + " run summon minecraft:wind_charge ~0.4 ~0.3 ~ {Motion:[0.0,-1.0,0.0]}");
         } else {
-            LiveModernPhaseTest.items(server, c);
+            LiveModernPhaseTest.items(server, c, ModernServer.chosen().pickaxe());
         }
     }
 

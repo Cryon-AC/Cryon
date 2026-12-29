@@ -1,7 +1,9 @@
 package com.rajozost.anticheat.spigot.engine.modern;
 
+import com.github.retrooper.packetevents.util.Vector3i;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.ToolBlocks;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.enchantments.Enchantment;
@@ -15,14 +17,16 @@ import static com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader.type
 
 /**
  * What the held item does to the block of a dig's START or FINISH ({@link ConnectionEvents#digSpeed}), asked of the
- * server's own item and block: its tool rules, plugins' items among them, are the ones the client was sent. Network
- * thread, before the server handles the packet; reads without a lock as {@link ModernItems} does.
+ * server's own item and block: its tool rules, plugins' items among them, are the ones the client was sent. For a
+ * client of another release they are the item and the block it is shown ({@link ClientView}). Network thread, before
+ * the server handles the packet; reads without a lock as {@link ModernItems} does.
  */
 final class ServerDigs {
 
     private static final String STATE = "net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase";
     private static final String BLOCK_STATE = "net.minecraft.world.level.block.state.BlockState";
     private static final String ITEM = "net.minecraft.world.item.ItemStack";
+    private static final String ITEM_TYPE = "net.minecraft.world.item.Item";
 
     private static final MethodHandle GET_INVENTORY = ServerBlocks.find("net.minecraft.world.entity.player.Player",
             "getInventory", "net.minecraft.world.entity.player.Inventory")
@@ -41,6 +45,19 @@ final class ServerDigs {
             type("net.minecraft.world.level.BlockGetter"), type("net.minecraft.core.BlockPos"))
             .asType(MethodType.methodType(float.class, Object.class, Object.class, Object.class));
 
+    private static final MethodHandle GET_ITEM_TYPE = ServerBlocks.find(ITEM, "getItem", ITEM_TYPE)
+            .asType(MethodType.methodType(Object.class, Object.class));
+    private static final MethodHandle GET_ITEM_ID = ServerBlocks.find(ITEM_TYPE, "getId", "int", type(ITEM_TYPE))
+            .asType(MethodType.methodType(int.class, Object.class));
+    private static final MethodHandle ITEM_BY_ID = ServerBlocks.find(ITEM_TYPE, "byId", ITEM_TYPE, int.class)
+            .asType(MethodType.methodType(Object.class, int.class));
+    /** Another item with the same components of its own. */
+    private static final MethodHandle AS_ITEM = ServerBlocks.find(ITEM, "transmuteCopy", ITEM,
+            type("net.minecraft.world.level.ItemLike"), int.class)
+            .asType(MethodType.methodType(Object.class, Object.class, Object.class, int.class));
+
+    /** {@link ToolBlocks#freeSince} of each block. */
+    private static final int[] FREE_SINCE = freeSince();
     private static final Enchantment EFFICIENCY = Enchantment.getByKey(NamespacedKey.minecraft("efficiency"));
 
     private ServerDigs() {
@@ -50,8 +67,13 @@ final class ServerDigs {
     static void load() {
     }
 
-    /** Tells it, unless the block's chunk is not loaded or the main thread was just changing what it reads. */
-    static void tell(ConnectionEvents sink, long now, Player player, int slot, int x, int y, int z, int protocol) {
+    /**
+     * Tells what a client of protocol {@code client}, to which {@code view} belongs, makes of it; {@code older}: of the
+     * two releases. Nothing if the block's chunk is not loaded, the client has another block or item there and which is
+     * not known, or the main thread was just changing what this reads.
+     */
+    static void tell(ConnectionEvents sink, long now, Player player, int slot, Vector3i at, ClientView view, int client,
+                     int older) {
         World world = player.getWorld();
         int block;
         float speed;
@@ -59,22 +81,33 @@ final class ServerDigs {
         int flags;
         try {
             Object level = ServerBlocks.level(world);
-            Object[] sections = ServerBlocks.sections(level, x >> 4, z >> 4);
+            Object[] sections = ServerBlocks.sections(level, at.getX() >> 4, at.getZ() >> 4);
             int lowest = world.getMinHeight() >> 4;
-            Object state = sections == null ? null : ServerBlocks.at(sections, lowest, x, y, z);
-            if (state == null) {
+            int id = sections == null ? -1 : ServerBlocks.id(sections, lowest, at.getX(), at.getY(), at.getZ());
+            int shown = id < 0 ? -1 : view.shown(id);
+            Object item = shown < 0 ? null : shown(item(ServerBlocks.player(player), slot), view);
+            if (item == null) {
                 return;
             }
-            block = ServerBlocks.block(ServerBlocks.id(sections, lowest, x, y, z));
-            hardness = (float) GET_HARDNESS.invokeExact(state, level, ServerBlocks.position(x, y, z));
-            Object item = item(ServerBlocks.player(player), slot);
+            Object state = ServerBlocks.byId(shown);
+            block = ServerBlocks.block(shown);
+            hardness = (float) GET_HARDNESS.invokeExact(state, level,
+                    ServerBlocks.position(at.getX(), at.getY(), at.getZ()));
             speed = (float) GET_SPEED.invokeExact(item, state);
-            if (protocol < Protocols.V1_21 && speed > 1.0F) {
+            boolean tool = (boolean) IS_TOOL.invokeExact(item, state);
+            if (shown != id) {
+                // It counts as the client's block to a tool too: ViaVersion renames what the server's tags hold.
+                Object own = ServerBlocks.byId(id);
+                speed = Math.max(speed, (float) GET_SPEED.invokeExact(item, own));
+                tool |= (boolean) IS_TOOL.invokeExact(item, own);
+            }
+            if (older < Protocols.V1_21 && speed > 1.0F) {
                 speed += efficiency(player, slot); // from 1.21 on the attribute mining_efficiency
             }
-            flags = !(boolean) NEEDS_TOOL.invokeExact(state)
-                    ? ConnectionEvents.DIG_DROPS | ConnectionEvents.DIG_DROPS_BY_HAND
-                    : (boolean) IS_TOOL.invokeExact(item, state) ? ConnectionEvents.DIG_DROPS : 0;
+            int since = FREE_SINCE[block];
+            boolean free = since == 0 ? !(boolean) NEEDS_TOOL.invokeExact(state) : client >= since;
+            flags = free ? ConnectionEvents.DIG_DROPS | ConnectionEvents.DIG_DROPS_BY_HAND
+                    : tool ? ConnectionEvents.DIG_DROPS : 0;
         } catch (RuntimeException e) {
             return; // the main thread made room for one more block in the section, or moved the item
         } catch (Throwable e) {
@@ -86,6 +119,30 @@ final class ServerDigs {
     private static Object item(Object player, int slot) throws Throwable {
         return slot < 0 ? (Object) GET_HELD.invokeExact(player)
                 : (Object) GET_ITEM.invokeExact((Object) GET_INVENTORY.invokeExact(player), slot);
+    }
+
+    /** The stack as the client has it, null if that is not known. */
+    private static Object shown(Object item, ClientView view) throws Throwable {
+        int id = (int) GET_ITEM_ID.invokeExact((Object) GET_ITEM_TYPE.invokeExact(item));
+        int shown = view.item(id);
+        return shown == id ? item : shown < 0 ? null
+                : (Object) AS_ITEM.invokeExact(item, (Object) ITEM_BY_ID.invokeExact(shown), 1);
+    }
+
+    private static int[] freeSince() {
+        try {
+            Object blocks = ServerBlockReader.constant("net.minecraft.core.registries.BuiltInRegistries", "BLOCK");
+            MethodHandle name = ServerBlocks.find("net.minecraft.world.level.block.Block", "getDescriptionId",
+                    "java.lang.String");
+            int[] since = new int[ServerBlocks.block(ServerBlocks.STATES.length - 1) + 1];
+            for (Object block : (Iterable<?>) blocks) {
+                since[ServerBlockReader.blockOf(block)] = ToolBlocks.freeSince(((String) name.invoke(block))
+                        .substring("block.minecraft.".length()));
+            }
+            return since;
+        } catch (Throwable e) {
+            throw ServerBlocks.failed(e);
+        }
     }
 
     /** {@code Player.getDestroySpeed} before 1.21. */

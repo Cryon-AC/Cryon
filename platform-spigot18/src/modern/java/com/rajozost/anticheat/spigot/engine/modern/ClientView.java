@@ -5,28 +5,34 @@ import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.Arrays;
 
-/** The server's blocks as the clients of one release have them. Block state ids are the server's own throughout. */
+/**
+ * The server's blocks and items as the clients of one release have them. Block state ids and item ids are the server's
+ * own throughout.
+ */
 final class ClientView {
 
     /** {@link ServerBlocks#TABLE}'s state per block state id. */
     private final short[] states;
-    /** The id of the block that is shown instead, {@link ShownBlocks}; null if every block is shown as it is. */
+    /** The id of the block that is shown instead, {@link ShownByVia}; null if every block is shown as it is. */
     private final int[] shown;
+    /** The same of the items; empty if the two releases have the same. */
+    private final int[] items;
 
-    private ClientView(short[] states, int[] shown) {
+    private ClientView(short[] states, int[] shown, int[] items) {
         this.states = states;
         this.shown = shown;
+        this.items = items;
     }
 
     /** A client's of the server's own release. */
     static ClientView own() {
-        return new ClientView(ServerBlocks.STATES, null);
+        return new ClientView(ServerBlocks.STATES, null, null);
     }
 
     /** Null for a client whose blocks are not known: before 1.20.5, or older than the server and no ViaVersion here. */
     static ClientView of(int client, int server) {
-        int[] shown = client < server ? ShownBlocks.of(client, server, ServerBlocks.STATES.length) : null;
-        if (client < Protocols.V1_20_5 || client < server && shown == null) {
+        int[][] via = client < server ? ShownByVia.of(client, server, ServerBlocks.STATES.length) : null;
+        if (client < Protocols.V1_20_5 || client < server && via == null) {
             return null;
         }
         short[] states = ServerBlocks.STATES.clone();
@@ -35,14 +41,15 @@ final class ClientView {
                 states[c.id] = c.otherwise;
             }
         }
-        if (shown == null) {
-            return new ClientView(states, null);
+        if (via == null) {
+            return new ClientView(states, null, null);
         }
+        int[] shown = via[0];
         short[] seen = new short[states.length];
         for (int id = 0; id < seen.length; id++) {
             seen[id] = shown[id] >= 0 && shown[id] < states.length ? states[shown[id]] : (short) BlockStates.UNKNOWN;
         }
-        return new ClientView(seen, shown);
+        return new ClientView(seen, shown, via[1]);
     }
 
     /** The table's state for a block state id, as the server's packets and its world carry them. */
@@ -55,6 +62,11 @@ final class ClientView {
         return shown == null ? id : shown[id];
     }
 
+    /** The id of the item that the client has for an {@code item}, -1 if not known. */
+    int item(int item) {
+        return items == null || items.length == 0 ? item : item < items.length ? items[item] : -1;
+    }
+
     /** Which block that is one of, counted from 0; -1 if not known. */
     int block(int id) {
         int there = shown(id);
@@ -65,7 +77,8 @@ final class ClientView {
     @Override
     public boolean equals(Object other) {
         return other instanceof ClientView && Arrays.equals(states, ((ClientView) other).states)
-                && Arrays.equals(shown, ((ClientView) other).shown);
+                && Arrays.equals(shown, ((ClientView) other).shown)
+                && Arrays.equals(items, ((ClientView) other).items);
     }
 
     @Override

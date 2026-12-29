@@ -77,7 +77,7 @@ client has it: `Clicks.swingMayBeDropped`) is not judged: the missing swings wou
 
 ## Modern servers (2026-12-29, #307)
 
-Experimental, 1.20.5+ clients of the server's own version. `BreakSpeed` holds 1.8's blocks and tools; here the server
+Experimental, 1.20.5+ clients. `BreakSpeed` holds 1.8's blocks and tools; here the server
 itself tells what the player digs with what (`ConnectionEvents.digSpeed`, `DugBlock`): the block's hardness, the item's
 speed on it and whether it is the right tool, from the same methods the client asks. `DigDamage` does the rest as the
 client's `Player.getDestroySpeed`: Efficiency, Haste and Conduit Power, Mining Fatigue, `block_break_speed`,
@@ -89,12 +89,24 @@ client's `Player.getDestroySpeed`: Efficiency, Haste and Conduit Power, Mining F
 - With the button held, a block that is back in the same place (a cobblestone generator, a break the server refused) is dug
   from nothing after the break delay, and only its FINISH is sent. It is timed from the last FINISH.
 
+**A client of another release than the server's** (2026-12-29) digs the block and the tool it is shown (`ClientView`,
+`ShownByVia`): ViaBackwards shows a client before 1.21.9 an iron pickaxe for a copper one, which digs a fifth faster. Of
+the blocks and tools that two releases both have, only this differs (`ReleaseBlocks` compares Mojang's own clients):
+
+| From | These need no tool any more, and break more than three times as fast without one (`ToolBlocks`) |
+|---|---|
+| 1.21 | trial spawner, vault |
+| 1.21.4 | ender chest, bell, brewing stand, lanterns, iron and copper doors, the pressure plates that are not of wood |
+
+A client before 1.21 reads Efficiency off its item, a later one is told an attribute. On a 1.20.5/6 server ViaVersion
+tells it, unseen: 1.21+ clients are not judged there.
+
 | Measured | Breaks | Failures |
 |---|---|---|
 | Mojang's own clients, 1.20.6 to 26.4.1 (`clientOracleTest`), blocks back at once, flowers, effects, attributes | 1,900, every one timed | 0 |
 | 2,000 random digs per client with tools, effects and attributes (`ModernServerDigTest`) | every one timed | 0 |
 | The same clients saying that a block is broken at 70 % of its damage | | every release fails |
-| Paper 1.21.11 (`LiveModernMoveTest`), runners that build and dig | | 0; the same cheat is confirmed |
+| Paper 1.21.1, 1.21.11 and 26.3 (`LiveModernMoveTest`), 1.21.1 and 1.21.11 runners that build and dig | | 0; the same cheat is confirmed |
 
 Not judged: a block or an item the server could not read.
 

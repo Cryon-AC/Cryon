@@ -46,7 +46,11 @@ class ModernServerDigTest {
     private boolean ground = true;
 
     private void client(int protocol) {
-        ctx.serverVersion(0L, protocol);
+        client(protocol, protocol);
+    }
+
+    private void client(int protocol, int server) {
+        ctx.serverVersion(0L, server);
         ctx.clientVersion(0L, protocol);
         ctx.serverJoinGame(0L, SELF);
         ctx.addListeners(checks);
@@ -188,6 +192,19 @@ class ModernServerDigTest {
         }
         assertEquals(20, checks.failures());
         assertTrue(checks.violations(CheckType.FASTBREAK_A) > 0);
+    }
+
+    /** It reads Efficiency off its item, and so does what the server is asked: the attribute does not count again. */
+    @Test
+    void aClientWithoutTheAttributeOfEfficiency() {
+        client(Protocols.V1_20_5, Protocols.V1_21);
+        ctx.serverEntityAttribute(nanos, SELF, ConnectionEvents.ATTRIBUTE_MINING_EFFICIENCY, 26.0D);
+        answer();
+        assertEquals(45, dig(7, 34.0F, 50.0F, ConnectionEvents.DIG_DROPS, 0));
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures());
+        dig(7, 34.0F, 50.0F, ConnectionEvents.DIG_DROPS, 10); // with it counted twice 26 ticks would do
+        assertEquals(1, checks.failures());
     }
 
     /** The START, ABORT or FINISH of the client's dig at {@code at}, as the server hears it; stone of 10 ticks. */

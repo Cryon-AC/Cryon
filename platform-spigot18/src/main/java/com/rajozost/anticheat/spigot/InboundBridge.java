@@ -603,7 +603,7 @@ final class InboundBridge implements PacketListener {
                 Object player = event.getPlayer();
                 if (player instanceof org.bukkit.entity.Player) {
                     state = engine.digTarget(sink, now, (org.bukkit.entity.Player) player,
-                            session.context().hand().heldSlot(), digPos);
+                            session.context().protocol(), session.context().hand().heldSlot(), digPos);
                     mayBreak = action == DiggingAction.FINISHED_DIGGING
                             || session.context().gameMode().possibly(GameModeTracker.CREATIVE)
                             || engine.mayBreakAtOnce((org.bukkit.entity.Player) player,

@@ -43,12 +43,7 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
         /** Five blocks up in one tick and back in the next, a fall for a mace (MaceKill). */
         FAKE_FALL,
         /** In the air by its word in the tick it lands, so that its falls add up. */
-        KEEP_FALL;
-
-        /** Told by its clicks and digs, not by its moves. */
-        public boolean clicks() {
-            return this == DIG_THROUGH || this == CLICK_AIR || this == FAST_BREAK;
-        }
+        KEEP_FALL
     }
 
     private static final int S_LOGIN = 0x30;
