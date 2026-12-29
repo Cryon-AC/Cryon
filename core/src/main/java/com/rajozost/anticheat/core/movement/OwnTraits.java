@@ -48,7 +48,7 @@ public final class OwnTraits {
     }
 
     /** Whether it may or may not have the {@link Worn} {@code thing} on. */
-    boolean unsure(int thing) {
+    public boolean unsure(int thing) {
         return (unsure & thing) != 0;
     }
 

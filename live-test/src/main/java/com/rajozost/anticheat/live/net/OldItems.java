@@ -18,8 +18,11 @@ public final class OldItems {
     public static final int BOOTS = 8;
 
     /** {@code DataComponents} by number. */
+    private static final int CUSTOM_DATA = 0;
     private static final int DAMAGE = 3;
     private static final int UNBREAKABLE = 4;
+    private static final int CUSTOM_NAME = 5;
+    private static final int LORE = 7;
     private static final int ENCHANTMENTS = 9;
     /** {@code Enchantments} by number. */
     private static final int DEPTH_STRIDER = 8;
@@ -72,6 +75,12 @@ public final class OldItems {
                 in.readVarInt();
             } else if (type == UNBREAKABLE) {
                 in.readBoolean();
+            } else if (type == CUSTOM_DATA || type == CUSTOM_NAME) {
+                Nbt.skip(in, false);
+            } else if (type == LORE) {
+                for (int n = in.readVarInt(); n > 0; n--) {
+                    Nbt.skip(in, false);
+                }
             } else if (type == ENCHANTMENTS) {
                 for (int n = in.readVarInt(); n > 0; n--) {
                     int enchantment = in.readVarInt();

@@ -7,13 +7,13 @@ package com.rajozost.anticheat.core.movement;
 public final class Worn {
 
     /** Leather boots, which carry it over powder snow. */
-    static final int LEATHER = 1;
+    public static final int LEATHER = 1;
     /** Soul Speed on its boots. */
-    static final int SOUL_SPEED = 1 << 1;
+    public static final int SOUL_SPEED = 1 << 1;
     private static final int STRIDER_SHIFT = 2;
     private static final int SNEAK_SHIFT = 4;
     /** The level of Swift Sneak on its leggings. */
-    static final int SNEAK = 7 << SNEAK_SHIFT;
+    public static final int SNEAK = 7 << SNEAK_SHIFT;
 
     /** Levels above these change nothing. */
     private static final int STRIDER_LEVELS = 3;
