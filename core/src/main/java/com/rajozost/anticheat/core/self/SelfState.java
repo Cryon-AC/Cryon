@@ -120,6 +120,20 @@ public final class SelfState {
     }
 
     /**
+     * One flying packet more than there were teleports came from the place of the last one ({@link
+     * com.rajozost.anticheat.core.TeleportQueue}): one of them was a tick's, so that is the last position a tick reported,
+     * unless a later one moved it.
+     */
+    public void tickedAtAnswer(double x, double y, double z) {
+        if (this.x == x && this.y == y && this.z == z) {
+            hasOmitReference = true;
+            omitX = x;
+            omitY = y;
+            omitZ = z;
+        }
+    }
+
+    /**
      * The player entity's last tick reported this rotation: its next tick sends a rotation only if it is another one
      * ({@code lastReportedYaw}), whatever the client version and however many teleports it answered since (an answer
      * leaves the reported one alone). False before the first tick of a new entity, which starts from 0.

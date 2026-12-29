@@ -64,7 +64,8 @@ final class MoveReader {
             lastX = player.teleportAnswerX();
             lastY = player.teleportAnswerY();
             lastZ = player.teleportAnswerZ();
-            push(lastX, lastY, lastZ, acked, nanos, SentMove.START | SentMove.ANSWER);
+            push(lastX, lastY, lastZ, acked, nanos, SentMove.START | SentMove.ANSWER
+                    | (player.teleportAnswerKeeps() != 0 ? SentMove.RELATIVE : 0));
             resetSent = false;
             prevExact = true;
         }
