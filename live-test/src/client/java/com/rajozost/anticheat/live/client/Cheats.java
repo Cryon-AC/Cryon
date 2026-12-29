@@ -38,7 +38,7 @@ enum Cheats {
     NO_KNOCKBACK("takes no knockback", "thrown", (c, t) -> { }),
     NO_FALL("says it is on the ground all the time", "stone", (c, t) -> { }),
     KEEP_SPRINT("is not slowed by its own hits", "stone", (c, t) -> { }),
-    FAST_BREAK("says that a block is broken at 70 % of its damage", "slowness", (c, t) -> { }),
+    FAST_BREAK("says that a block is broken at 70 % of its damage", "leather-boots", (c, t) -> { }),
     DIG_DRY("digs in water as on land", "sunk", (c, t) -> { }),
     NO_BURST("is not pushed by wind charges", "blown", (c, t) -> { }),
     GLIDE_LEVEL("glides without sinking", "glide", (c, t) -> {
