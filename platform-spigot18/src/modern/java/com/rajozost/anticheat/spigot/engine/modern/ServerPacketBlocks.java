@@ -111,6 +111,12 @@ final class ServerPacketBlocks implements PacketBlocks {
     }
 
     @Override
+    public int stateOfBlock(int id) {
+        int of = view.block(id);
+        return of < 0 ? BlockStates.UNKNOWN : ClientBlocks.stateOf(of);
+    }
+
+    @Override
     public int at(Object bukkitPlayer, int x, int y, int z) {
         return at(bukkitPlayer, x, y, z, false);
     }
@@ -132,8 +138,7 @@ final class ServerPacketBlocks implements PacketBlocks {
                 return BlockStates.UNKNOWN;
             }
             int id = ServerBlocks.id(sections, lowest, x, y, z);
-            int of = block ? view.block(id) : -1;
-            return !block ? view.state(id) : of < 0 ? BlockStates.UNKNOWN : ClientBlocks.stateOf(of);
+            return block ? stateOfBlock(id) : view.state(id);
         } catch (RuntimeException e) {
             // The main thread was making room for one more block in the section (MissingPaletteEntryException and others).
             return BlockStates.UNKNOWN;

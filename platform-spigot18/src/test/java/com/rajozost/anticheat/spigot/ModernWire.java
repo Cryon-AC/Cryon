@@ -264,7 +264,8 @@ final class ModernWire {
         }
 
         @Override
-        public int digTarget(ConnectionEvents sink, long now, Player player, int client, int wireSlot, Vector3i p) {
+        public int digTarget(ConnectionEvents sink, long now, Player player, int client, int wireSlot, Vector3i p,
+                             boolean sure) {
             // As ModernEngine.
             sink.digTarget(now, p.getX(), p.getY(), p.getZ(), -1, Math.max(0, mainHand), 0);
             return -1;

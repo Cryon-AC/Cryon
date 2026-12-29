@@ -108,6 +108,11 @@ tells it, unseen: 1.21+ clients are not judged there.
 | The same clients saying that a block is broken at 70 % of its damage | | every release fails |
 | Paper 1.21.1, 1.21.11 and 26.3 (`LiveModernMoveTest`), 1.21.1 and 1.21.11 runners that build and dig | | 0; the same cheat is confirmed |
 
+**A block replaced while it is dug.** With lag a player goes on digging what the server has already replaced, as fast as
+that breaks. `DugCell` keeps the last 256 blocks the client was sent: a dig is timed only if the client surely had
+the server's block from the START on (or from the last FINISH, without the air in between). The same block sent
+again, as after a refused dig, is no change. A block that a plugin shows to one client alone is not timed either.
+
 Not judged: a block or an item the server could not read.
 
 ## Buffer
@@ -137,7 +142,7 @@ Affinity. The two underwater controls verify that both legal times pass, using t
 
 ## Known false positives
 
-- A block the client sees differently from the server (ghost block) that is softer on the client.
+- On a 1.8.8 server, a block the client sees differently from the server (ghost block) that is softer on the client.
 - A table error in `BreakSpeed` (a tool that is faster on a block in 1.8 than listed); unknown ids are never judged.
 
 ## Traces

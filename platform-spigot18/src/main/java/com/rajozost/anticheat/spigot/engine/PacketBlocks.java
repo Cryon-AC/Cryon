@@ -27,6 +27,9 @@ public interface PacketBlocks {
     /** The state for a block state id of the server's protocol. */
     int state(int id);
 
+    /** {@code ClientBlocks.stateOf} the block for such an id, {@code BlockStates.UNKNOWN} if that is not known. */
+    int stateOfBlock(int id);
+
     /** The state in the player's world, {@code BlockStates.UNKNOWN} if the chunk is not loaded. */
     int at(Object bukkitPlayer, int x, int y, int z);
 
