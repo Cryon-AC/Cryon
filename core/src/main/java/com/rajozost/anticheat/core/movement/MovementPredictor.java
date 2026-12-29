@@ -167,6 +167,7 @@ public final class MovementPredictor extends PredictedTick {
         if (t.exact) {
             pushed.find(dig, t, dig.touched);
             follower.follow(dig, t);
+            webs.maybeKept(client, t, search);
             pushed.follow(t);
             if (judge.maybeTaken) {
                 // Followed as taken, which it may not be.

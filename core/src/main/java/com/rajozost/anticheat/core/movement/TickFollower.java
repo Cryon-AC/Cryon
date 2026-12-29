@@ -145,14 +145,14 @@ final class TickFollower {
     private void endIn(BlockStates w, ClientTick t, boolean landed) {
         if (!landed) {
             // The client's own move ended at the sent position, which decides its cobweb for the next tick.
-            int web = client.state.inside.webAt(w);
+            int web = client.state.inside.webOn(w, search.start);
             if (web >= 0) {
                 client.state.inWeb = web == 1;
             }
         }
         if (dig.touched > 0 && client.altStartCount == 0) {
             dig.air = !chosen.air;
-            int other = client.state.inside.webAt(w);
+            int other = client.state.inside.webOn(w, search.start);
             dig.air = chosen.air;
             client.webUnsure = other >= 0 && (other == 1) != client.state.inWeb;
         }
@@ -165,7 +165,7 @@ final class TickFollower {
         if (t.eitherFlight()) {
             // A cobweb does not catch a flying player (EntityPlayer.setInWeb), and whether it flew is not known.
             client.state.flying = false;
-            client.webUnsure |= client.state.inside.webAt(w) != 0;
+            client.webUnsure |= client.state.inside.webOn(w, search.start) != 0;
             client.state.flying = chosen.end.flying;
         }
     }

@@ -42,6 +42,8 @@ final class InsideWalk {
     /** 1.21.9+: a part of a block or more counts for every block on it, a shorter one where it ends. */
     private boolean far;
     private boolean directed;
+    /** {@link #held}: the other blocks do nothing. */
+    private boolean onlyHolds;
 
     InsideWalk(PlayerPhysics p, PlayerBox box) {
         this.p = p;
@@ -64,6 +66,24 @@ final class InsideWalk {
             axes(x0, y0, z0);
         }
         this.w = null;
+    }
+
+    /**
+     * What holds the player after the move that ended at its position from {@code x0, y0, z0}, and nothing else of it:
+     * as {@link InsideBlocks#webAt}.
+     */
+    int held(BlockStates w, double x0, double y0, double z0) {
+        boolean web = p.inWeb;
+        boolean uncertain = p.uncertain;
+        p.inWeb = false;
+        p.uncertain = false;
+        onlyHolds = true;
+        pass(w, x0, y0, z0);
+        onlyHolds = false;
+        int held = p.inWeb ? 1 : p.uncertain ? -1 : 0;
+        p.inWeb = web;
+        p.uncertain = uncertain;
+        return held;
     }
 
     /** A block that acts, or one not known, in the box around the whole move. */
@@ -325,12 +345,15 @@ final class InsideWalk {
         }
         int kind = BlockEffects.kind(w, BlockStates.first(s));
         p.uncertain |= BlockStates.twoStates(s) && kind != BlockEffects.kind(w, BlockStates.second(s));
-        boolean ends = p.protocol >= Protocols.V26_4 && FallCount.mayEnd(w, s);
+        boolean ends = !onlyHolds && p.protocol >= Protocols.V26_4 && FallCount.mayEnd(w, s);
         if (!ends && !BlockEffects.actsInside(w, BlockStates.first(s)) || seen(x, y, z)) {
             return;
         }
         if (ends) {
             p.falls.meet(w, s, x, y, z, fromX, fromY, fromZ, wayX, wayY, wayZ);
+        }
+        if (onlyHolds && !BlockEffects.mayStick(w, s)) {
+            return;
         }
         if (kind == BlockTable.HONEY) {
             slide(x, y, z);

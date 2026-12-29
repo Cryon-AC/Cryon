@@ -75,6 +75,21 @@ final class WebHold {
         }
     }
 
+    /**
+     * After the move behind a teleport that kept a motion not known: a 1.14+ client takes along what held it, and a held
+     * move leaves no motion but gravity's, where what was learned from it goes on.
+     */
+    void maybeKept(ClientState client, ClientTick t, InputSearch search) {
+        if (!client.resetUnsure || t.resetKeeps == 0 || search.start.inWeb || !Protocols.modernCollision(t.protocol)) {
+            return;
+        }
+        search.trial.copyFrom(search.start);
+        search.trial.inWeb = true;
+        search.runChosen(dig, t, search.trial);
+        client.otherStart = 3 | ClientState.OTHER_LIFT;
+        client.liftedY = search.trial.motionY;
+    }
+
     /** After a tick followed to a sent position: the client's motion is known again. */
     void settle(BlockStates w, ClientState client, ClientTick t, PlayerPhysics start, PlayerPhysics end) {
         if (client.altStartCount == 0 && client.state.onGround == t.onGround && clears(w, start, end, client.posSlack)) {
