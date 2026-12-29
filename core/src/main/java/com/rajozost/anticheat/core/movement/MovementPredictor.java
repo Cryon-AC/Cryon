@@ -355,6 +355,7 @@ public final class MovementPredictor extends PredictedTick {
         for (int i = client.altStartCount; i >= 0; i--) {
             client.endPose(w, client.start(i));
         }
+        client.state.body |= from.eitherSwim && client.altStartCount == 0 ? Body.UNSURE : 0;
         flights.end(t);
         if (client.altLearning && client.settle == 0) {
             client.altLearning = false;
