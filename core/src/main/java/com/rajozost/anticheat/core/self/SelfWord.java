@@ -116,6 +116,11 @@ public final class SelfWord {
         return states | (certain != 0 ? CERTAIN : 0L) | (first == 0 ? NEW : 0L) & (states != 0L ? -1L : 0L);
     }
 
+    /** Whether the first of {@code states}, which came for certain, says if it glides. */
+    public static boolean tellsGlide(long states) {
+        return (states & CERTAIN) != 0L && flags(state(states));
+    }
+
     /** The first state of {@code states}, 0 none. */
     public static int state(long states) {
         return (int) states & ONE;
