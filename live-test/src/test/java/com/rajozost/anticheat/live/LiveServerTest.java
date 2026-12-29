@@ -395,6 +395,24 @@ class LiveServerTest {
         return role.bot.p.y < GROUND;
     }
 
+    /**
+     * A client sinks 0.1 a tick where its chunk has not arrived. One the server did not stop at the ground (likely
+     * because it was still loading the chunk) stays below it for good: the server only stops a player that comes from
+     * outside the blocks. So it is moved back until it stands, more than once where the chunk is late again.
+     */
+    private static void stand(TestServer server, List<Role> roles, List<String> sunk)
+            throws IOException, InterruptedException {
+        for (int i = 0; i < 10 && roles.stream().anyMatch(LiveServerTest::inGround); i++) {
+            for (Role role : roles) {
+                if (inGround(role)) {
+                    sunk.add(String.format(Locale.ROOT, "%s (y=%.1f)", role.name, role.bot.p.y));
+                    server.command(teleport(role));
+                }
+            }
+            Thread.sleep(1000);
+        }
+    }
+
     /** Stands still with no input (tabbed out, or a cheat that changes only its packets). */
     private static Bot.Script idle() {
         return b -> {
@@ -472,24 +490,14 @@ class LiveServerTest {
             // Arenas are built once a bot stands in them (the chunks are loaded), and later than BlockSync's 3 s window
             // after the chunks: only a settled chunk shows a check that is a tick ahead of the client.
             Thread.sleep(3500);
-            // A client sinks 0.1 a tick where its chunk has not arrived. One the server did not stop at the ground (likely
-            // because it was still loading the chunk) stays below it for good: the server only stops a player that comes
-            // from outside the blocks.
-            for (Role role : roles) {
-                if (inGround(role)) {
-                    sunk.add(String.format(Locale.ROOT, "%s (y=%.1f)", role.name, role.bot.p.y));
-                    server.command(teleport(role));
-                }
-            }
-            if (!sunk.isEmpty()) {
-                Thread.sleep(1000);
-            }
+            stand(server, roles, sunk);
             for (Role role : roles) {
                 for (String cmd : role.setup) {
                     server.command(cmd);
                 }
             }
             Thread.sleep(2000);
+            stand(server, roles, sunk);
             for (Role role : roles) {
                 if (inGround(role)) {
                     problems.add(role.name + " stood in the ground at the start (y=" + role.bot.p.y + ")");
