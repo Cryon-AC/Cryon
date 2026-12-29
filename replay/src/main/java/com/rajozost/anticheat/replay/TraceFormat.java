@@ -366,6 +366,8 @@ public final class TraceFormat {
     public static final byte SERVER_OFFHAND_TOTEM = 119;
     /** {@code byte flags} (from 2026-12-29). See {@code ConnectionEvents.serverHotbarCrystals}. */
     public static final byte SERVER_HOTBAR_CRYSTALS = 120;
+    /** No payload (from 2026-12-29). See {@code ConnectionEvents.serverUseDone}. */
+    public static final byte SERVER_USE_DONE = 121;
 
     private TraceFormat() {
     }

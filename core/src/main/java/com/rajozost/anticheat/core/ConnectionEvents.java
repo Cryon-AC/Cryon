@@ -335,6 +335,16 @@ public interface ConnectionEvents {
     void serverSelfDeath(long nanos);
 
     /**
+     * {@code S19 EntityStatus} 9 for this player: the server finished its meal (from 2026-12-29, 1.8 servers). The client
+     * stops whatever use it is in when it processes it ({@code EntityPlayer.onItemUseFinish}); the {@code S2F} of the
+     * eaten stack comes up to some ticks later. The server counts the 32 ticks of a meal in the client's flying packets
+     * ({@code EntityPlayer.l}) from the first {@code C08} of a stack on, so neither its own ticks nor the client's last
+     * {@code C08} tell when it ends.
+     */
+    default void serverUseDone(long nanos) {
+    }
+
+    /**
      * Not a packet: the platform saw the server write the bite splash ({@code S29 random.splash}) at this player's own
      * fishing hook, right before that sound packet. The client hears the bite once it handled the packet.
      */

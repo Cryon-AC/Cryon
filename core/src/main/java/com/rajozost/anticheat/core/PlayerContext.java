@@ -1230,6 +1230,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverUseDone(long nanos) {
+        hand.useEnded(true);
+    }
+
+    @Override
     public void serverSelfDeath(long nanos) {
         // The first death packet counts (S19 or S1C, then S06); onDeath sets the motion.
         serverMotionSeq = latency.sentSequence();

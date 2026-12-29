@@ -18,6 +18,9 @@ final class OwnPlayerRecords {
             case TraceFormat.SERVER_ROCKET:
                 sink.serverRocket(nanos, in.readInt());
                 break;
+            case TraceFormat.SERVER_USE_DONE:
+                sink.serverUseDone(nanos);
+                break;
             case TraceFormat.SERVER_SELF_USE:
                 sink.serverSelfUse(nanos, in.readUnsignedByte());
                 break;
