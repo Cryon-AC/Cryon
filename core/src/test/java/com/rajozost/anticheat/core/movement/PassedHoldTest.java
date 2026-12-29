@@ -50,8 +50,8 @@ class PassedHoldTest {
         };
     }
 
-    /** Ticks judged and failed. */
-    private static int[] run(int protocol, long seed) {
+    /** Ticks judged and failed; {@code backs}: the client may often have been put back, and never was. */
+    private static int[] run(int protocol, long seed, boolean backs) {
         BlockStates w = world(protocol, seed);
         Random r = new Random(seed);
         PlayerPhysics client = new PlayerPhysics();
@@ -59,7 +59,7 @@ class PassedHoldTest {
         client.y = 4.0D;
         client.z = 8.5D;
         client.own = new OwnTraits();
-        client.own.leatherBoots = seed % 2 == 0;
+        client.own.leatherBoots = seed % 2 == 0 && !backs;
         MovementPredictor predictor = new MovementPredictor();
         ClientTick t = new ClientTick();
         t.own = client.own;
@@ -85,6 +85,10 @@ class PassedHoldTest {
                 t.resetY = client.y;
                 t.resetZ = client.z;
             }
+            t.back = backs && i > 20 && !t.reset && r.nextInt(3) == 0;
+            t.backX = client.x + r.nextGaussian() * 0.2D;
+            t.backY = client.y + r.nextDouble() * 0.5D;
+            t.backZ = client.z + r.nextGaussian() * 0.2D;
             client.yaw += (float) (r.nextGaussian() * 20.0D);
             jump ^= r.nextInt(8) == 0;
             client.tick(w, 1, 0, jump, false);
@@ -102,15 +106,25 @@ class PassedHoldTest {
         return new int[] {judged, failed};
     }
 
-    @Test
-    void whatItPassedHoldsItOn() {
+    private static void check(boolean backs) {
         for (int protocol : RELEASES) {
             for (long seed = 1; seed <= 6; seed++) {
-                int[] o = run(protocol, seed);
+                int[] o = run(protocol, seed, backs);
                 String name = protocol + " seed " + seed;
                 assertEquals(0, o[1], name + ": failed of " + o[0]);
                 assertTrue(o[0] > TICKS * 0.5D, name + ": judged " + o[0]);
             }
         }
+    }
+
+    @Test
+    void whatItPassedHoldsItOn() {
+        check(false);
+    }
+
+    /** {@link ClientTick#back} explains a push as well, and leaves another motion. */
+    @Test
+    void whoWasNotPutBackIsNotTakenForIt() {
+        check(true);
     }
 }

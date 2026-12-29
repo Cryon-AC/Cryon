@@ -17,6 +17,8 @@ final class InsideWalk {
     private static final double CLIP = 1.0E-7D;
     /** 1.21.9+: a move looks at no more blocks along its way than this, which only a very long one has. */
     private static final int STEPS = 16;
+    /** No longer move is looked through: what it met is not known. A client may send any, so this bounds the work. */
+    private static final int LONGEST = 16;
 
     private final PlayerPhysics p;
     private final PlayerBox box;
@@ -52,7 +54,14 @@ final class InsideWalk {
 
     /** The move that ended at the player's position came from {@code x0, y0, z0}. */
     void pass(BlockStates w, double x0, double y0, double z0) {
-        if (p.flying || !actsNear(w, x0, y0, z0)) {
+        if (p.flying) {
+            return;
+        }
+        if (!(Math.abs(p.x - x0) + Math.abs(p.y - y0) + Math.abs(p.z - z0) <= LONGEST)) {
+            p.uncertain = true;
+            return;
+        }
+        if (!actsNear(w, x0, y0, z0)) {
             return;
         }
         this.w = w;
@@ -273,7 +282,7 @@ final class InsideWalk {
                 bz += sz;
                 tz += stepZ;
             }
-            if (!directed && steps > STEPS) {
+            if (steps > (directed ? 2 * LONGEST : STEPS)) {
                 break;
             }
             double t = enters(bx, by, bz, fromX, fromY, fromZ, x - fromX, y - fromY, z - fromZ);

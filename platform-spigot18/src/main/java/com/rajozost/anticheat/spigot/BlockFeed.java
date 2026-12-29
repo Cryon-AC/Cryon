@@ -351,7 +351,9 @@ final class BlockFeed implements BlockRay.Cells {
             int z = hits[i + 2];
             int face = hits[i + 3];
             if (poured == 0) {
-                pours(x, y, z, table.outline(state(x, y, z)).length == 0 ? 0 : BlockStates.UNKNOWN, number, now);
+                int full = state(x, y, z);
+                boolean empties = table.kind(full) == BlockTable.POWDER_SNOW || table.outline(full).length == 0;
+                pours(x, y, z, empties ? 0 : BlockStates.UNKNOWN, number, now);
             } else if (!fluid) {
                 pours(x, y + 1, z, poured, number, now);
             } else {

@@ -106,6 +106,7 @@ final class TickFollower {
         ties.keep(t, plainLanded, exactStart);
         webs.settle(w, client, t, search.start, chosen.end);
         ties.boots(w, t, plainLanded, exactStart);
+        ties.eitherPlace(w, t, plainLanded && exactStart);
         if (chosen.end.uncertain || search.otherUncertain || search.tieUncertain
                 && Protocols.cornerKeepsX(t.protocol)) {
             // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
@@ -276,7 +277,6 @@ final class TickFollower {
     /** The corrected tick ends where the client did: its motion is the client's, as well as the start was known. */
     private void landed(BlockStates w, ClientTick t) {
         boolean pinned = from.pinned;
-        boolean mayFly = t.mayFly();
         double dy = t.y - chosen.end.y;
         if (client.settle < Margins.SETTLED && !pinned
                 && (!chosen.end.flying || search.trial.onGround && !t.onGround)) {
@@ -300,7 +300,7 @@ final class TickFollower {
             }
             return;
         }
-        boolean shown = client.settle < Margins.SETTLED && verdict.offset <= verdict.tolerance && !mayFly
+        boolean shown = client.settle < Margins.SETTLED && verdict.offset <= verdict.tolerance && !t.mayFly()
                 && !from.mixedBlocks && dig.touched == 0
                 && movedFreely(w, t);
         // From one of the states the last tick may have left, exactly: as known as before that tick.
@@ -312,9 +312,10 @@ final class TickFollower {
             // Where it started is known to within the slack, so the move is, and the friction takes some of that.
             client.motionSlack = client.posSlack;
         } else {
+            double before = Math.max(from.motionSlack, client.motionSlack);
             client.motionSlack = loose(w, t, dy);
             if (bounce) {
-                client.motionSlack = Math.min(Margins.MAX_SLACK, client.motionSlack + from.motionSlack);
+                client.motionSlack = Math.min(Margins.MAX_SLACK, client.motionSlack + before);
             }
         }
         if ((verdict.offset > Margins.LANDED || verdict.shifted || from.wallMotions != 0) && !verdict.strict
@@ -413,7 +414,7 @@ final class TickFollower {
             client.motionSlack = Margins.MAX_SLACK;
         }
         if (!verdict.strict && !pinned
-                && (chosen.end.movedInLiquid() || chosen.end.onLadder || blocks.endsOnLadder(chosen.end))
+                && (chosen.end.movedInLiquid() || chosen.end.onLadder || blocks.liftedAt(chosen.end, t))
                 && (from.posSlack > 0.0D && verdict.offset > Margins.LANDED
                         || chosen.end.walls.touchedWall(w, search.start)
                         || !chosen.end.movedInLiquid() && t.protocol >= Protocols.V1_14)) {

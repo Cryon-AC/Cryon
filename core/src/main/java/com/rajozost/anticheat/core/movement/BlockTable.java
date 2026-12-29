@@ -211,13 +211,13 @@ public final class BlockTable {
          */
         public int add(double[] boxes, double[] outline, float friction, float speed, float jump, int fluid,
                        int traits) {
-            boolean unsure = (traits & UNSURE) != 0;
             boolean ofKind = (traits >>> KIND & KINDS) != 0;
-            double[] b = unsure && !ofKind ? new double[0] : Arrays.equals(boxes, CUBE) ? CUBE
-                    : boxes.clone();
-            double[] o = unsure ? b : Arrays.equals(outline, CUBE) ? CUBE : Arrays.equals(outline, b) ? b
+            boolean unsure = (traits & UNSURE) != 0;
+            boolean unknown = unsure && !ofKind;
+            double[] b = unknown ? new double[0] : Arrays.equals(boxes, CUBE) ? CUBE : boxes.clone();
+            double[] o = unknown ? b : Arrays.equals(outline, CUBE) ? CUBE : Arrays.equals(outline, b) ? b
                     : outline.clone();
-            int t = o == CUBE && !unsure ? traits | OUTLINE_CUBE : traits;
+            int t = o == CUBE ? traits | OUTLINE_CUBE : traits;
             if (fluid != DRY) {
                 t |= o.length == 0 && !unsure ? LIQUID : 0;
             } else if ((t & (CLIMBABLE | UNSURE)) == 0 && !ofKind && friction == 0.6F && speed == 1.0F

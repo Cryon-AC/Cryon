@@ -58,6 +58,11 @@ final class StartSearch {
         landed = false;
         mixedShared = false;
         for (int si = 0; si <= from.others; si++) {
+            if ((from.fuzzy && search.bestScore <= search.looseSlack || t.noJudge && si > 0 && search.runs.found)
+                    && t.putBack(client.start(si))) {
+                // Its motion is not known, and it fits a client that was not put back.
+                continue;
+            }
             for (int vi = 0; vi < Math.max(1, from.pistons); vi++) {
                 search.curStart = si;
                 search.prepareStart(client.start(si), t);

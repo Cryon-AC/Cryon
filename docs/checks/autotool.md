@@ -98,7 +98,8 @@ one for the first report, ten to one for each after it; two confirm. Only ticks 
 
 **Who has the rest.** The weapon back in the tick of the hit, and axe and mace in one tick (stun slam): PacketOrderC, from
 the second hit on. A fall made up for the smash (MaceKill) in the tick of the hit: PacketOrderF and TimerA
-(`docs/checks/packetorder.md`), not a rule of its own.
+(`docs/checks/packetorder.md`), over several ticks PredictionA and GroundSpoofB (`docs/checks/prediction.md`): not a rule
+of its own.
 
 | Measured (`SwapSimulation`, `WeaponSwapChecksTest`) | Result |
 |---|---|

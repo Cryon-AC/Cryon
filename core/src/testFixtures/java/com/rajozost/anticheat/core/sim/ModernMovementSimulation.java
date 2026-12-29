@@ -72,7 +72,14 @@ public final class ModernMovementSimulation {
         /** Attacks only in the tick it lets go of an item, with {@link #clicks} (AutoBlock): KillAuraE. */
         HIT_RELEASING,
         /** Goes on breaking its block while it attacks, with {@link #clicks} (KillAura and Nuker): KillAuraA. */
-        HIT_DIGGING
+        HIT_DIGGING,
+        /**
+         * {@link #fallHeight} up two ticks before each hit of {@link #fights} and back in the next, one move a tick
+         * (MaceKill): PredictionA.
+         */
+        FAKE_FALL,
+        /** In the air by its word in the tick it lands, so the falls of its jumps add up for a smash: GroundSpoofB. */
+        KEEP_FALL
     }
 
     public static final int SELF = 1;
@@ -101,6 +108,8 @@ public final class ModernMovementSimulation {
     private static final int FLAG_USE = 16;
     private static final int KIND_EXPLOSION = 7;
     private static final int HOVER_TICKS = 8;
+    /** Ticks from hit to hit of {@link #fights}. */
+    private static final int HIT_EVERY = 10;
 
     public final Arena arena;
     /** Holds the jump key all the time (bunny hops; under the ceiling the jump delay sets the pace). */
@@ -130,6 +139,8 @@ public final class ModernMovementSimulation {
     public boolean screens;
     /** Hits a player every half second it does not sprint (a sprint hit would slow it), for the checks of a fight. */
     public boolean fights;
+    /** The blocks {@link Cheat#FAKE_FALL} makes up. A mace smashes from more than 1.5. */
+    public double fallHeight = 9.0D;
     /** A silent aura: the sent yaw walks away from the camera's by a Gaussian of this many degrees a tick, and jumps. */
     public double auraTurn;
     /** With {@link #auraTurn}: Movement fix, the keys nearest to where the camera's would walk. */
@@ -479,10 +490,10 @@ public final class ModernMovementSimulation {
                     double vy = p[3] / 8000.0D;
                     double vz = p[4] / 8000.0D;
                     if (Protocols.lowPrecisionVelocity(protocol)) {
-                        double scale = LowPrecisionVelocity.scale(vx, vy, vz);
-                        vx = LowPrecisionVelocity.component(vx, scale);
-                        vy = LowPrecisionVelocity.component(vy, scale);
-                        vz = LowPrecisionVelocity.component(vz, scale);
+                        double[] v = rounded(p[2], p[3], p[4]);
+                        vx = v[0];
+                        vy = v[1];
+                        vz = v[2];
                     }
                     boolean cut = cheatsVelocity && velocityKnockbacks
                             && (velocityChance >= 1.0D || vr.nextDouble() < velocityChance)
@@ -612,7 +623,7 @@ public final class ModernMovementSimulation {
             forward = lettingGo ? 0 : forward;
             sprintKey &= !doubleTaps;
             // The attack comes before the tick: what slows it is the sprint of the tick before.
-            boolean hits = fights && ticks % 10 == 0 && !prevSprint;
+            boolean hits = fights && ticks % HIT_EVERY == 0 && !prevSprint;
             if (auraTurn > 0.0D) {
                 float turn = (float) (cr.nextGaussian() * (cr.nextInt(12) == 0 ? 120.0D : auraTurn));
                 auraOffset += turn;
@@ -818,6 +829,16 @@ public final class ModernMovementSimulation {
             } else if (cheat == Cheat.NO_GROUND && client.onGround && cr.nextBoolean()) {
                 ground = false;
                 cheatTicks++;
+            } else if (cheat == Cheat.KEEP_FALL && client.onGround && !grounded) {
+                ground = false;
+                cheatTicks++;
+            }
+            double madeUp = 0.0D;
+            if (cheat == Cheat.FAKE_FALL && (ticks + 1) % HIT_EVERY < 2) {
+                // Up in the first tick, down in the second; the hit is at the start of the third.
+                madeUp = ticks % HIT_EVERY != 0 ? fallHeight : 0.0D;
+                ground = false;
+                cheatTicks += madeUp > 0.0D ? 1 : 0;
             }
             // Minecraft.handleKeybinds, before the tick: the item in use starts or is let go (itemUse sends its own).
             if (item != sentItem && !itemUse) {
@@ -843,7 +864,8 @@ public final class ModernMovementSimulation {
             }
             sinceSent++;
             double dx = client.x - sentX;
-            double dy = client.y - sentY;
+            double y = client.y + madeUp;
+            double dy = y - sentY;
             double dz = client.z - sentZ;
             boolean pos = Double.isNaN(sentX) || dx * dx + dy * dy + dz * dz > threshold * threshold
                     || sinceSent >= 20;
@@ -858,7 +880,7 @@ public final class ModernMovementSimulation {
             }
             if (pos) {
                 sentX = client.x;
-                sentY = client.y;
+                sentY = y;
                 sentZ = client.z;
                 sinceSent = 0;
             }
@@ -867,7 +889,7 @@ public final class ModernMovementSimulation {
             }
             packets++;
             lastArrival = at;
-            sink.clientFlying(at, pos, client.x, client.y, client.z, look, yaw, pitch, ground);
+            sink.clientFlying(at, pos, client.x, y, client.z, look, yaw, pitch, ground);
             if (reportsKeys()) {
                 sink.clientTickDone(at);
             }
@@ -1382,15 +1404,34 @@ public final class ModernMovementSimulation {
      */
     private void velocity(long t, int vx, int vy, int vz) {
         if (!bracketKnockback) {
-            sink.serverEntityVelocity(t, SELF, vx, vy, vz);
+            writeVelocity(t, vx, vy, vz);
             deliver(t, KIND_VELOCITY, vx, vy, vz);
             return;
         }
         long when = arrival(t);
         bracket(t, when);
-        sink.serverEntityVelocity(t, SELF, vx, vy, vz);
+        writeVelocity(t, vx, vy, vz);
         toClient.add(new long[] {when, KIND_VELOCITY, vx, vy, vz});
         bracket(t, when);
+    }
+
+    /** A 1.21.9+ server writes it rounded, as the client reads it. */
+    private void writeVelocity(long t, int vx, int vy, int vz) {
+        if (Protocols.lowPrecisionVelocity(server)) {
+            double[] v = rounded(vx, vy, vz);
+            sink.serverOwnMotion(t, false, v[0], v[1], v[2]);
+        } else {
+            sink.serverEntityVelocity(t, SELF, vx, vy, vz);
+        }
+    }
+
+    private static double[] rounded(long vx, long vy, long vz) {
+        double x = vx / 8000.0D;
+        double y = vy / 8000.0D;
+        double z = vz / 8000.0D;
+        double scale = LowPrecisionVelocity.scale(x, y, z);
+        return new double[] {LowPrecisionVelocity.component(x, scale), LowPrecisionVelocity.component(y, scale),
+            LowPrecisionVelocity.component(z, scale)};
     }
 
     private void bracket(long t, long when) {

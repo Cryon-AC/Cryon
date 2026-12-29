@@ -38,7 +38,11 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
         /** Goes up a wall it runs into. */
         CLIMB,
         /** {@link Hand#FAST}. */
-        FAST_BREAK
+        FAST_BREAK,
+        /** Five blocks up in one tick and back in the next, a fall for a mace (MaceKill). */
+        FAKE_FALL,
+        /** In the air by its word in the tick it lands, so that its falls add up. */
+        KEEP_FALL
     }
 
     private static final int S_LOGIN = 0x30;
@@ -68,6 +72,8 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
     /** To the middle of a block that it turns to. */
     private static final double REACH = 4.0D;
     private static final int HOVER_TICKS = 10;
+    private static final int FALL_EVERY = 20;
+    private static final double FALL_HEIGHT = 5.0D;
     private static final int KEPT = 400;
 
     private final PhysicsPlayer player = new PhysicsPlayer();
@@ -379,6 +385,12 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
             p.motionY = 0.2D;
             cheated++;
         }
+        boolean falls = moves && cheat == Cheat.FAKE_FALL && tick % FALL_EVERY < 2;
+        boolean up = falls && tick % FALL_EVERY == 0;
+        boolean keeps = cheat == Cheat.KEEP_FALL && p.onGround && !ground;
+        if (up || keeps) {
+            cheated++;
+        }
         for (Aabb box : beside) {
             if (!p.onLadder && box.minX < p.x + 0.3D && box.maxX > p.x - 0.3D && box.minZ < p.z + 0.3D
                     && box.maxZ > p.z - 0.3D && box.minY < p.y + player.height() && box.maxY > p.y) {
@@ -394,7 +406,8 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
                 + " at " + p.x + " " + p.y + " " + p.z + " motion " + p.motionX + " " + p.motionY + " " + p.motionZ
                 + (p.onGround ? " ground" : "") + (p.collidedHorizontally ? " wall" : "") + (p.inWater ? " water" : "")
                 + " speed " + p.moveSpeed + " body " + p.body + (player.unsure() ? " UNSURE" : ""));
-        return new ModernClient.Move(p.x, p.y, p.z, p.onGround, p.collidedHorizontally);
+        return new ModernClient.Move(p.x, up ? p.y + FALL_HEIGHT : p.y, p.z, p.onGround && !keeps && !falls,
+                p.collidedHorizontally);
     }
 
     @Override
