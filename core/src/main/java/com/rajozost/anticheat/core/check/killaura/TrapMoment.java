@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 /**
  * When KillAuraP may show something, and where. The moment: the player has not clicked for a while, could hit by now,
  * turns slowly and looks past everybody near. The place: under its crosshair as it will be when the client reads it.
- * O(players around) in the ticks in which the rest fits, no allocation.
+ * O(players around) in a tick after a quiet time, no allocation.
  */
 final class TrapMoment implements Consumer<TrackedPlayer> {
 
@@ -78,12 +78,14 @@ final class TrapMoment implements Consumer<TrackedPlayer> {
         wentZ = known ? self.z() - lastZ : 0D;
         steady = known && Math.abs(wentX - beforeX) <= EVEN && Math.abs(wentZ - beforeZ) <= EVEN ? steady + 1 : 0;
         turned = known ? Angles.wrap((double) self.yaw() - (double) lastYaw) : 0D;
-        boolean fits = steady >= STEADY && quiet >= ready(player) && quiet <= AWAY && later(player) <= FARTHEST && calm(player, self);
-        past = pastEverybody(player, self);
-        return fits && past;
+        past = quiet >= QUIET && pastEverybody(player, self);
+        return past && steady >= STEADY && quiet >= ready(player) && quiet <= AWAY && later(player) <= FARTHEST
+                && calm(player, self);
     }
 
-    /** At the end of the last tick the player looked past everybody: a click now is at nobody, or at what it was shown. */
+    /**
+     * The last tick ended a quiet time, with a look past everybody: a click now is at nobody, or at what it was shown.
+     */
     boolean past() {
         return past;
     }

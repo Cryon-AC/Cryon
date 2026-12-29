@@ -21,7 +21,8 @@ import java.util.function.Supplier;
  * the crosshair is on, and hits. {@link TrapDraws} weighs the hits against the lots that chose the moments. See
  * {@code docs/checks/killaura.md}.
  *
- * <p>Network thread; {@link #chance} may be read by any. O(players around) per tick, no allocation.
+ * <p>Network thread; {@link #chance} may be read by any. O(players around) in a tick after a quiet time, else O(1); no
+ * allocation.
  */
 public final class TriggerTrapChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.DecoyListener, PlayerContext.DigListener, PlayerContext.PlaceListener,
