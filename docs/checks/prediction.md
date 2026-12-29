@@ -366,6 +366,9 @@ A tick after an unknown start (a teleport that turned the motion it kept, or ano
 under water) teaches nothing yet: `WordStarts.learned`. Nor does a sneaking tick that ended within 0.05 of an edge: what
 the edge held back goes on behind it (`MoveReach.edgeHides`).
 
+If the client may have swum on in it, its box is not known in the next tick either (`TickStart.eitherSwim`): among
+bubble columns a standing box touches three times as many and would be thrown up that much faster.
+
 The rules read three ticks behind the newest, so `ClientBlocks` keeps what the client saw for as long as they need it
 (`PredictionChecks.answeredBefore`).
 

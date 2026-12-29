@@ -194,6 +194,7 @@ final class StartSearch {
         // After a tick that ended alike with inputs that leave different states, each of them is a start (all exact).
         from.others = client.altStartCount;
         from.eitherBody = client.eitherBody();
+        from.eitherSwim = false;
         from.pinned = client.altStartCount > 0 && !client.altLearning;
         client.altStartCount = 0;
         client.altLearning = false;
@@ -236,6 +237,8 @@ final class StartSearch {
         if (!landed && (from.fuzzy && client.resetUnsure || client.sprintUnsure)) {
             // The first tick of a new player entity: the sprint its air speed comes from is not the last one's.
             landed = search.searchAfter(!search.start.airSprinting, search.start.crouched, w, t, from.options);
+            // With one of them it swam on (1.14+), and nearness alone does not tell which box it has now.
+            from.eitherSwim |= !landed && ((search.start.body | chosen.end.body) & (Body.SWIMS | Body.EYES_WET)) != 0;
         }
         if (!landed && t.reset && t.ghosts > 0) {
             // An idle tick between two teleport answers: the last one cleared its move, not the sprint or the pose.

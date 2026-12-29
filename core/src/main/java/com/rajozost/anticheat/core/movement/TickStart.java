@@ -7,6 +7,8 @@ final class TickStart {
     int others;
     /** They are not all in the same pose, or did not all touch the same liquid. */
     boolean eitherBody;
+    /** Whether it swam on is not known, so nor is the box the tick leaves. */
+    boolean eitherSwim;
     /** From every state the last tick may have left: judged as strictly as from a settled one. */
     boolean pinned;
     /** The start or its motion is only known to within the slack. */
