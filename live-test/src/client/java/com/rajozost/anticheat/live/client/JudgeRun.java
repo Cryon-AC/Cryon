@@ -272,7 +272,7 @@ final class JudgeRun {
     }
 
     private void fight(Company company, Random r) throws ReflectiveOperationException {
-        if (r.nextInt(6) != 0) {
+        if (r.nextInt(6) != 0 || client.is("isUsingItem")) {
             return;
         }
         double[] motion = client.vector("getDeltaMovement");

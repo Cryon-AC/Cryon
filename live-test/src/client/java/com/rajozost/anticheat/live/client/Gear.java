@@ -27,6 +27,8 @@ final class Gear {
             client.call("setItemSlot", chest, stack("ELYTRA"));
         }
         client.answers.put("EnchantmentHelper.pickHighestLevel", Optional.empty());
+        // Another item in the hand starts the charge of its attacks over, which a real client tells the server of.
+        hold(scene.riptide > 0 ? "TRIDENT" : "BOW");
     }
 
     private Object stack(String item) throws ReflectiveOperationException {
@@ -42,9 +44,13 @@ final class Gear {
 
     /** Starts to use the item, now in its hand. */
     void use(String item) throws ReflectiveOperationException {
+        client.call("startUsingItem", hold(item));
+    }
+
+    private Object hold(String item) throws ReflectiveOperationException {
         Object hand = client.reach.constant("world.InteractionHand", "MAIN_HAND");
         client.call("setItemInHand", hand, stack(item));
-        client.call("startUsingItem", hand);
+        return hand;
     }
 
     /**
