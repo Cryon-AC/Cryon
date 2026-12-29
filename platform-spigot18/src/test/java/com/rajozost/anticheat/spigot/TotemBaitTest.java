@@ -200,6 +200,33 @@ class TotemBaitTest {
         assertFalse(client.bait.deal());
     }
 
+    /** The client moves the items of a click itself: ours must not land in a slot it has just emptied. */
+    @Test
+    void waitsUntilTheServerHasDoneAClick() {
+        Client client = new Client(Protocols.V1_21_11);
+        client.untilFake();
+        client.wire.session.sink().clientWindowClick(client.now, 0, TotemBait.OFFHAND, 0, 0);
+        client.bait.putBack();
+        assertFalse(client.bait.deal());
+        client.wire.session.packets.tickBegan(TotemBait.CLICK_TICKS - 1);
+        client.bait.onClientTick(client.wire.session.context(), client.now);
+        assertEquals(0, client.own.size());
+        client.wire.session.packets.tickBegan(TotemBait.CLICK_TICKS);
+        client.bait.onClientTick(client.wire.session.context(), client.now);
+        assertEquals(1, client.own.size());
+        assertEquals(ItemTypes.TOTEM_OF_UNDYING, client.own.get(0).getType());
+
+        client.untilFake();
+        client.own.clear();
+        client.wire.session.sink().clientWindowClick(client.now, 0, TotemBait.OFFHAND, 0, 0);
+        client.bait.putBack();
+        client.wire.engine.offHand = 0; // that is what the click did
+        client.wire.session.packets.tickBegan(2 * TotemBait.CLICK_TICKS);
+        client.bait.onClientTick(client.wire.session.context(), client.now);
+        assertEquals(0, client.own.size());
+        assertFalse(client.bait.deal());
+    }
+
     @Test
     void leavesEveryOtherItemAlone() {
         Client client = new Client(Protocols.V1_21_11);

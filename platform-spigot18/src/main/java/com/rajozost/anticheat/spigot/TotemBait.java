@@ -30,12 +30,18 @@ import java.util.function.Supplier;
  *
  * <p>Network thread. Costs nothing but a look at the server's packets about the off hand.
  */
-final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowListener {
+final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowListener, PlayerContext.TickListener {
 
     /** Window 0's off-hand slot, and the button of a swap with it. */
     static final int OFFHAND = 45;
     private static final int OFFHAND_BUTTON = 40;
     private static final int HOTBAR = 9;
+    /**
+     * Server ticks after which a click has been carried out; one that lags puts it off by 3. A client moves the items of a
+     * click itself and the server only writes what it finds different, so an item of ours written before that could stay on
+     * the screen in a slot that is empty.
+     */
+    static final int CLICK_TICKS = 10;
 
     private final Session session;
     private final Supplier<CheckConfig> config;
@@ -52,6 +58,11 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
     private int look;
     /** Our own packet passes the bridge. */
     private boolean writing;
+    /** The client clicked in a window, in this tick of the server, and the server may not have done it yet. */
+    private boolean clicked;
+    private int clickedAt;
+    /** The real totem has to come back once that is over. */
+    private boolean owed;
 
     TotemBait(Session session, Supplier<CheckConfig> config, WatchOnly watch) {
         this.session = session;
@@ -125,13 +136,28 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
         if (windowId == 0 && slot == OFFHAND || button == OFFHAND_BUTTON) {
             filled = false; // the client moved it itself, and the server says nothing about that
         }
+        clicked = true;
+        clickedAt = session.packets.tick();
+    }
+
+    /** What the server holds is what the client has, or is on its way to it. */
+    private boolean settled() {
+        clicked &= session.packets.tick() - clickedAt < CLICK_TICKS;
+        return !clicked;
+    }
+
+    @Override
+    public void onClientTick(PlayerContext context, long nanos) {
+        if (owed) {
+            putBack();
+        }
     }
 
     // ---- our own ---------------------------------------------------------------------------------------------------
 
     @Override
     public boolean deal() {
-        if (!allowed() || !covered() || !more()) {
+        if (!settled() || !allowed() || !covered() || !more()) {
             return false;
         }
         boolean lookalike = ThreadLocalRandom.current().nextDouble() < BlindTest.FAKES;
@@ -144,7 +170,8 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
 
     @Override
     public void putBack() {
-        if (fake && covered()) {
+        owed = !settled();
+        if (!owed && fake && covered()) {
             look = 0;
             write(items(false)[0]);
             over(System.nanoTime());
