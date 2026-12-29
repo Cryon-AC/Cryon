@@ -347,6 +347,18 @@ The rules read three ticks behind the newest, so `ClientBlocks` keeps what the c
 A hit in the water ends the swim in the same tick, since it stops the sprint (`PlayerPhysics.struck`): 1.13+ on a 1.8
 server too, where such ticks failed by 0.01 to 0.07 before.
 
+**A fall made up for a mace** (`FakeFallTest`, 1.21 to 1.21.11, standing, strafing and jumping, five minutes a fight). A
+smash needs a fall of more than 1.5 blocks:
+
+| Module | Confirmed at |
+|---|---|
+| 1.6, 9 or 22 blocks up in one tick, back in the next, then the hit | PredictionA, first to third hit |
+| In the air by its word in the tick it lands, so the falls of two jumps add up | GroundSpoofB or PredictionA, second or third landing |
+| The same fights without them | 0 flags |
+
+On a real Paper 1.21.11 both are flagged too (`LiveModernMoveTest`). All in the tick of the hit:
+[packetorder.md](packetorder.md), "MaceKill".
+
 Measured with Mojang's own clients: "The same clients through PredictionA" in [PHYSICS-ORACLE.md](../PHYSICS-ORACLE.md).
 On a real Paper 1.21.11: `LiveModernMoveTest` in [LIVE-TEST.md](../LIVE-TEST.md).
 

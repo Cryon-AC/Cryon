@@ -47,6 +47,8 @@ class ModernMovementChecksTest {
 
     static final class Outcome {
         final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
+        /** The cheat's ticks when a check first confirmed. */
+        final Map<CheckType, Long> confirmed = new EnumMap<>(CheckType.class);
         final List<String> details = new ArrayList<>();
         ModernMovementSimulation sim;
         PredictionChecks prediction;
@@ -67,6 +69,9 @@ class ModernMovementChecksTest {
         Outcome out = new Outcome();
         ViolationSink sink = v -> {
             out.flags.merge(v.check, 1, Integer::sum);
+            if (v.confirmed) {
+                out.confirmed.putIfAbsent(v.check, out.sim.cheatTicks);
+            }
             if (out.details.size() < 4) {
                 out.details.add(v.check + " " + v.detail);
             }
@@ -82,6 +87,7 @@ class ModernMovementChecksTest {
         ctx.addListeners(prediction);
         ModernMovementSimulation sim = new ModernMovementSimulation(protocol, seed, TICKS, cheat, tickEnd,
                 features, via, ctx);
+        out.sim = sim;
         tweak.accept(sim);
         // As WallService: Phase first (full cubes through WallA's view, every shape through the world), then PredictionA.
         // Farmland, whose ray box is lower, is no wall in BukkitBlockView.
@@ -94,7 +100,6 @@ class ModernMovementChecksTest {
             prediction.drain(sim.arena);
         });
         sim.run();
-        out.sim = sim;
         out.prediction = prediction;
         if (cheat == Cheat.NONE) {
             assertEquals(0L, prediction.owedDamage(), protocol + " seed " + seed + ": fall damage for a legit client");
