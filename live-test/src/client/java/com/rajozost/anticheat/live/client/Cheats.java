@@ -32,6 +32,7 @@ enum Cheats {
     NO_KNOCKBACK("takes no knockback", "thrown", (c, t) -> { }),
     NO_FALL("says it is on the ground all the time", "stone", (c, t) -> { }),
     KEEP_SPRINT("is not slowed by its own hits", "stone", (c, t) -> { }),
+    FAST_BREAK("says that a block is broken at 70 % of its damage", "slowness", (c, t) -> { }),
     NO_BURST("is not pushed by wind charges", "blown", (c, t) -> { }),
     GLIDE_LEVEL("glides without sinking", "glide", (c, t) -> {
         double[] motion = c.vector("getDeltaMovement");
@@ -62,6 +63,7 @@ enum Cheats {
 
 
     private static final int TICKS = 600;
+    private static final int RUNS = 3;
     /** A seed whose {@link Company} has a player. */
     private static final int WITH_RIVAL = 2;
     /** One whose {@link Flights} has none. */
@@ -85,7 +87,7 @@ enum Cheats {
         return this != KEEP_SPRINT || Protocols.sendsTickEnd(client.protocol);
     }
 
-    /** Whether it is caught in one run, by any rule. */
+    /** Whether it is caught by any rule: one run may give it no occasion (no step in its way, no block to break). */
     boolean caught(RealClient client, List<Scene> scenes) throws ReflectiveOperationException {
         for (Scene s : scenes) {
             if (s.name.equals(scene)) {
@@ -94,10 +96,16 @@ enum Cheats {
                 run.alwaysGround = this == NO_FALL;
                 run.alwaysSneaks = this == SNEAK;
                 run.keepsSprint = this == KEEP_SPRINT;
+                run.digsUntil = this == FAST_BREAK ? 0.7F : 1.0F; // what a server takes
                 run.throwsDry = this == THROW_DRY;
                 run.throwsEarly = this == THROW_EARLY;
                 run.throwsFar = this == THROW_FAR;
-                run.run(this == KEEP_SPRINT ? WITH_RIVAL : this == THROW_DRY ? WITHOUT_RAIN : 0, TICKS);
+                if (this == KEEP_SPRINT || this == THROW_DRY) {
+                    run.run(this == KEEP_SPRINT ? WITH_RIVAL : WITHOUT_RAIN, TICKS);
+                }
+                for (int seed = 0; seed < RUNS && run.flags.isEmpty(); seed++) {
+                    run.run(seed, TICKS);
+                }
                 return !run.flags.isEmpty();
             }
         }

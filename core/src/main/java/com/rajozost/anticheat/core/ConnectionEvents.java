@@ -243,8 +243,12 @@ public interface ConnectionEvents {
     int ATTRIBUTE_BOUNCINESS = 11;
     /** {@link #serverEntityAttribute}: {@code attack_speed}, how fast an attack charges (from 2026-12-28). */
     int ATTRIBUTE_ATTACK_SPEED = 12;
+    /** {@link #serverEntityAttribute}: {@code block_break_speed}, times which a dig goes. */
+    int ATTRIBUTE_BLOCK_BREAK_SPEED = 13;
+    /** {@link #serverEntityAttribute}: {@code mining_efficiency}, what the Efficiency in the hand adds (1.21+). */
+    int ATTRIBUTE_MINING_EFFICIENCY = 14;
     /** One more than the last {@code ATTRIBUTE_}. */
-    int ATTRIBUTES = 13;
+    int ATTRIBUTES = 15;
 
     /**
      * The value of an entity's attribute after its modifiers, from {@code ClientboundUpdateAttributesPacket} of a modern
@@ -440,6 +444,20 @@ public interface ConnectionEvents {
      * {@code efficiency} that item's Efficiency level.
      */
     void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency);
+
+    /** {@link #digSpeed}: the block drops something when the held item breaks it. */
+    int DIG_DROPS = 1;
+    /** {@link #digSpeed}: it would for an empty hand too. */
+    int DIG_DROPS_BY_HAND = 2;
+
+    /**
+     * Not a packet: how a modern server says the held item breaks the block of a START or FINISH, right before its {@link
+     * #digTarget} (whose 1.8 ids say nothing there); missing if it could not be read. {@code block} is the server's
+     * number of the block, {@code speed} the item's on it before the player's attributes and effects (1: a hand's), {@code
+     * hardness} the block's (-1: it cannot be broken), {@code flags} the {@code DIG_} bits. From 2026-12-28.
+     */
+    default void digSpeed(long nanos, int block, float speed, float hardness, int flags) {
+    }
 
     /**
      * Not a packet: where a {@code C08} that targets a block points, written by the platform right after every

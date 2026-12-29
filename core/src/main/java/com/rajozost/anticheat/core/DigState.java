@@ -32,6 +32,9 @@ public final class DigState {
     private final ResumedDig resumedDig = new ResumedDig();
     /** A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span that no dig of the client allows, or -1. */
     private int strayDigThisTick = -1;
+    /** A modern server's word on the block of the last START or FINISH, null before the first. */
+    private DugBlock dug;
+    private boolean dugKnown;
 
     DigState(PlayerContext player) {
         this.player = player;
@@ -43,6 +46,7 @@ public final class DigState {
         // blockHitDelay after a break and when instant-breaking a block per tick (a new START each tick).
         ticksSinceDig = 0;
         startPending = false;
+        dugKnown = false;
         if (action != ConnectionEvents.DIG_START && action != ConnectionEvents.DIG_ABORT
                 && action != ConnectionEvents.DIG_FINISH) {
             return;
@@ -96,6 +100,24 @@ public final class DigState {
                 && !player.gameMode().possibly(GameModeTracker.ADVENTURE);
     }
 
+    /** {@link ConnectionEvents#digSpeed}. */
+    void speed(int block, float speed, float hardness, int flags) {
+        if (dug == null) {
+            dug = new DugBlock();
+        }
+        dug.set(block, speed, hardness, (flags & ConnectionEvents.DIG_DROPS) != 0,
+                (flags & ConnectionEvents.DIG_DROPS_BY_HAND) != 0);
+        dugKnown = true;
+    }
+
+    /**
+     * On a modern server, the block of the {@code C07} just handled; null if it could not be read, and always on a 1.8.8
+     * server. Valid during {@link PlayerEvents.DigListener#onDigTarget}.
+     */
+    public DugBlock dug() {
+        return dugKnown ? dug : null;
+    }
+
     /** The block of the {@code C07} just handled ({@link ConnectionEvents#digTarget}). */
     void target(int x, int y, int z, int blockId, int itemId, int efficiency) {
         if (!startPending) {
@@ -105,7 +127,7 @@ public final class DigState {
         resumedDig.target(x, y, z);
         int id = player.legacyClient() && blockId > 0
                 && blockId < 4096 ? LegacyBlocks.map(blockId << 4) >>> 4 : blockId;
-        if (BreakSpeed.damage(id, itemId, efficiency) == Double.POSITIVE_INFINITY) {
+        if ((dugKnown ? dug.damage() : BreakSpeed.damage(id, itemId, efficiency)) == Double.POSITIVE_INFINITY) {
             // Hardness 0 breaks at once whatever the tool and effects (getPlayerRelativeBlockHardness is infinite).
             digging = diggingBeforeStart;
         }

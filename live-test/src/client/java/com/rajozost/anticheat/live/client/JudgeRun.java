@@ -50,7 +50,12 @@ final class JudgeRun {
     private record Turn(float yaw, float pitch) {
     }
 
-    private record AttackSpeed(double speed) {
+    /** An attribute's value for the client's player, by its name in {@code Attributes}. */
+    record Attribute(String name, double value) {
+    }
+
+    /** An effect, taken with -1. */
+    record Effect(String name, int amplifier) {
     }
 
     private record Hit(int id) {
@@ -70,17 +75,25 @@ final class JudgeRun {
     boolean alwaysSneaks;
     /** Its hits neither slow it nor stop its sprint. */
     boolean keepsSprint;
+    /** Of a block's damage, what the client waits for before it says that the block is broken. */
+    float digsUntil = 1.0F;
     /** It throws itself with a trident that nothing wets, that it just drew, or farther than it does. */
     boolean throwsDry;
     boolean throwsEarly;
     boolean throwsFar;
 
-    /** Without {@link Company}: a tick that somebody may have touched is not judged, so there only a failure counts. */
-    int ticks;
+    /**
+     * Those the client told of: one before 1.21.2 sends nothing for a tick in which it stands still. Without
+     * {@link Company}: a tick that somebody may have touched is not judged, so there only a failure counts.
+     */
+    long ticks;
     long judged;
     /** Clicks and digs, and those {@link Clicks} judged. */
     long clicks;
     long clicksJudged;
+    /** Blocks broken, and those FastBreakA timed. */
+    long broken;
+    long brokenJudged;
     final Map<String, Integer> flags = new TreeMap<>();
     final List<String> examples = new ArrayList<>();
 
@@ -88,6 +101,7 @@ final class JudgeRun {
     private final Deque<Sent> up = new ArrayDeque<>();
     private PlayerContext player;
     private Wire wire;
+    private Digs digs;
     private Echoes echoes;
     private Flights flights;
     /** Pings the server sent beside the one of each tick. */
@@ -114,7 +128,13 @@ final class JudgeRun {
         PredictionChecks checks = new PredictionChecks(() -> config, this::flagged);
         player = new PlayerContext(new UUID(client.protocol, seed), "client");
         player.addListeners(checks);
+        long[] told = new long[1];
+        player.addTickListener((p, nanos) -> told[0]++);
         Clicks clicker = new Clicks(player, client.blocks, config, this::flagged, new Random(seed));
+        digs = new Digs(client, player, config, this::flagged, new Random(~seed), digsUntil);
+        if (scene.riptide > 0) {
+            digs.busy();
+        }
         wire = new Wire(player, client.protocol);
         wire.alwaysGround = alwaysGround;
         wire.alwaysSneaks = alwaysSneaks;
@@ -135,6 +155,7 @@ final class JudgeRun {
             long arrives = begin + delay * TICK / 2;
             serve(server, t, begin, arrives);
             Consumer<Object> tells = what -> down.add(new Sent(arrives, what));
+            digs.serve(begin, SELF, tells);
             flights.serve(server, begin, echoes.glides(), what -> {
                 tells.accept(what);
                 ping(begin, arrives, 2 * ticksOf + extra++);
@@ -154,21 +175,26 @@ final class JudgeRun {
             at = arrives + ANSWER;
             receive(begin + ANSWER, company);
             Scene.Input in = keys.next(client.number("getX"), client.number("getZ"));
+            digs.steady(in);
             now = "seed " + seed + " tick " + t + ": " + in;
+            digs.keys(in.using && !using, this::sends);
+            // Minecraft picks the block of a tick before its keys: what lets go of an item (and flies off) clicks none.
+            boolean drawn = client.is("isUsingItem");
             if (using != in.using) {
                 using = in.using;
                 client.use(using);
                 up.add(new Sent(at, using ? "use" : "release"));
             }
             client.press(in);
-            flights.hands(server, this, what -> up.add(new Sent(at, what)));
-            Clicks.Click click = client.is("isUsingItem") ? null : clicker.click(client);
+            flights.hands(server, this, this::sends);
+            cheat.tick(client, t);
+            drawn |= client.is("isUsingItem");
+            digs.tick(company != null && fight(company, server) || drawn, this::sends);
+            Clicks.Click click = drawn || digs.digging() ? null : clicker.click(client);
             if (click != null) {
                 up.add(new Sent(at, click));
             }
-            cheat.tick(client, t);
             if (company != null) {
-                fight(company, server);
                 company.tick(true);
             }
             client.tick();
@@ -182,11 +208,13 @@ final class JudgeRun {
             clicker.drain();
         }
         if (company == null) {
-            ticks += length;
+            ticks += told[0];
             judged += checks.judged();
         }
         clicks += clicker.made;
         clicksJudged += clicker.judged();
+        broken += digs.made;
+        brokenJudged += digs.judged();
         deliver(Long.MAX_VALUE, clicker);
         if (player.packetAnswers() != answered || player.unansweredTeleports() != 0L) {
             throw new IllegalStateException("seed " + seed + ": " + player.packetAnswers() + " of " + answered
@@ -292,26 +320,33 @@ final class JudgeRun {
     /** Now and then another weapon: how fast its attacks charge. */
     private void arm(Random r, long begin, long arrives) {
         if (r.nextInt(60) == 0) {
-            AttackSpeed weapon = new AttackSpeed(WEAPONS[r.nextInt(WEAPONS.length)]);
-            player.serverEntityAttribute(begin, SELF, ConnectionEvents.ATTRIBUTE_ATTACK_SPEED, weapon.speed);
-            down.add(new Sent(arrives, weapon));
+            double speed = WEAPONS[r.nextInt(WEAPONS.length)];
+            player.serverEntityAttribute(begin, SELF, ConnectionEvents.ATTRIBUTE_ATTACK_SPEED, speed);
+            down.add(new Sent(arrives, new Attribute("ATTACK_SPEED", speed)));
         }
     }
 
-    private void fight(Company company, Random r) throws ReflectiveOperationException {
+    private void sends(Object what) {
+        up.add(new Sent(at, what));
+    }
+
+    /** Returns whether it hit somebody. */
+    private boolean fight(Company company, Random r) throws ReflectiveOperationException {
         if (r.nextInt(6) != 0 || client.is("isUsingItem")) {
-            return; // Minecraft.handleKeybinds drops the attack clicks of a client that uses an item
+            return false; // Minecraft.handleKeybinds drops the attack clicks of a client that uses an item
         }
         double[] motion = client.vector("getDeltaMovement");
         boolean sprints = client.is("isSprinting");
         int id = company.hit();
         if (id >= 0) {
-            up.add(new Sent(at, new Hit(id)));
+            digs.sync(this::sends);
+            sends(new Hit(id));
             if (keepsSprint && sprints) {
                 client.push(motion[0], motion[1], motion[2]);
                 client.call("setSprinting", true);
             }
         }
+        return id >= 0;
     }
 
     private void ping(long begin, long arrives, int number) {
@@ -335,8 +370,10 @@ final class JudgeRun {
             } else if (what instanceof Turn to) {
                 client.rotate(to.yaw, to.pitch);
                 answered++;
-            } else if (what instanceof AttackSpeed weapon) {
-                client.attribute("ATTACK_SPEED", weapon.speed);
+            } else if (what instanceof Attribute given) {
+                client.attribute(given.name, given.value);
+            } else if (what instanceof Effect given) {
+                client.effect(given.name, given.amplifier);
             } else if (what instanceof Company.Place place) {
                 company.told(place);
             } else if (!echoes.handled(what) && !flights.handled(what)) {
@@ -357,7 +394,11 @@ final class JudgeRun {
                 player.clientSwing(sent.at);
                 echoes.hit();
             } else if (what instanceof Clicks.Click click) {
-                clicker.arrives(sent.at, click);
+                clicker.arrives(sent.at, click, digs);
+            } else if (what instanceof Digs.Held held) {
+                digs.holds(sent.at, held);
+            } else if (what.equals("swing")) {
+                player.clientSwing(sent.at);
             } else if (what instanceof Echoes.Kept state) {
                 echoes.arrives(state);
             } else if (what.equals("use")) {

@@ -32,6 +32,8 @@ public class ModernBuilder implements ModernClient.Script {
     private static final int DIG_STOP = 2;
     /** Ticks from a block that broke to the next dig ({@code destroyDelay}). */
     private static final int DIG_DELAY = 5;
+    /** The most ticks between two right clicks of a held button ({@code rightClickDelay}). */
+    static final int USE_DELAY = 4;
 
     final ModernWorld world = new ModernWorld();
     private final boolean creative;
@@ -50,10 +52,14 @@ public class ModernBuilder implements ModernClient.Script {
     private final Map<Integer, int[]> seen = new ConcurrentHashMap<>();
     private volatile int places;
     private volatile int digs;
+    private volatile int brokenEarly;
+    /** The eyes of the client's own player were in water at the start of its last tick ({@code isEyeInFluid}). */
+    boolean underWater;
     private int slot;
     private BlockHit digging;
     private float progress;
     private int delay;
+    private int placeDelay;
 
     public ModernBuilder(boolean creative, float speed, long seed) {
         this.creative = creative;
@@ -95,6 +101,11 @@ public class ModernBuilder implements ModernClient.Script {
         return digs;
     }
 
+    /** Before the damage was whole ({@link #breaksAt}). */
+    final int brokenEarly() {
+        return brokenEarly;
+    }
+
     @Override
     public void packet(int id, Buf in) {
         world.packet(id, in);
@@ -115,6 +126,7 @@ public class ModernBuilder implements ModernClient.Script {
                 || !world.loaded(x0 + sizeX - 1, z0 + sizeZ - 1)) {
             return;
         }
+        placeDelay -= placeDelay > 0 ? 1 : 0;
         if (busy()) {
             if (digging != null) {
                 stopDigging(out);
@@ -164,6 +176,11 @@ public class ModernBuilder implements ModernClient.Script {
         return reaches(digging.x, digging.y, digging.z) ? digging : null;
     }
 
+    /** The damage at which it says that the block is broken. */
+    float breaksAt() {
+        return 1.0F;
+    }
+
     /** Its hand did something else in this tick. */
     boolean busy() {
         return false;
@@ -197,12 +214,15 @@ public class ModernBuilder implements ModernClient.Script {
         return false;
     }
 
-    /** {@code startDestroyBlock}. */
-    final void dig(Connection out, BlockHit at) throws IOException {
+    /** {@code startDestroyBlock}. False in a tick in which it takes the pickaxe first. */
+    final boolean dig(Connection out, BlockHit at) throws IOException {
         int x = at.x;
         int y = at.y;
         int z = at.z;
-        hold(out, 0);
+        if (slot != 0) {
+            hold(out, 0);
+            return false;
+        }
         int number = world.predict();
         if (creative || speed(world.state(x, y, z)) >= 1.0F) {
             destroy(x, y, z);
@@ -213,9 +233,13 @@ public class ModernBuilder implements ModernClient.Script {
         world.predicted();
         action(out, DIG_START, at, at.face, number);
         swing(out);
+        if (digging != null) {
+            keepDigging(out); // Minecraft.handleKeybinds: startAttack, then continueAttack
+        }
+        return true;
     }
 
-    /** {@code continueDestroyBlock}, in the ticks after the first. */
+    /** {@code continueDestroyBlock}. */
     private void keepDigging(Connection out) throws IOException {
         BlockHit at = stillAt(digging);
         if (at == null || !at.sameBlock(digging)) {
@@ -228,12 +252,13 @@ public class ModernBuilder implements ModernClient.Script {
             return;
         }
         progress += speed(state);
-        if (progress >= 1.0F) {
+        if (progress >= breaksAt()) {
             int number = world.predict();
             destroy(at.x, at.y, at.z);
             world.predicted();
             action(out, DIG_STOP, at, at.face, number);
             digging = null;
+            brokenEarly += progress < 1.0F ? 1 : 0;
         }
         swing(out);
     }
@@ -256,13 +281,8 @@ public class ModernBuilder implements ModernClient.Script {
         float hardness = name.startsWith("slime") ? 0.0F : name.equals("stone") ? 1.5F : name.equals("white_carpet") ? 0.1F
                 : name.startsWith("oak_fence") ? 2.0F : name.startsWith("grass") ? 0.6F : 0.5F;
         return hardness == 0.0F ? 1.0F
-                : (name.equals("stone") ? 8.0F : 1.0F) * speed * (underWater() ? 0.2F : 1.0F) / (grounded() ? 1.0F : 5.0F)
+                : (name.equals("stone") ? 8.0F : 1.0F) * speed * (underWater ? 0.2F : 1.0F) / (grounded() ? 1.0F : 5.0F)
                         / hardness / 30.0F;
-    }
-
-    /** The eyes of the client's own player were in water at the start of its last tick ({@code isEyeInFluid}). */
-    boolean underWater() {
-        return false;
     }
 
     /** The client's own player stood on the ground after its last move. */
@@ -270,8 +290,11 @@ public class ModernBuilder implements ModernClient.Script {
         return true;
     }
 
-    /** {@code useItemOn}: one of its blocks into that cell. False if that cannot be. */
+    /** {@code useItemOn}: one of its blocks into that cell. False if that cannot be, or so soon after the last. */
     final boolean place(Connection out, BlockHit at, int x, int y, int z) throws IOException {
+        if (placeDelay > 0) {
+            return false;
+        }
         int item = random.nextInt(ITEMS.length);
         if (inTheWay(x, y, z, world.placed(x, y, z, world.id(PLACED[item])))) {
             return false;
@@ -285,6 +308,7 @@ public class ModernBuilder implements ModernClient.Script {
         useOn(out, 0, at, number);
         swing(out);
         places++;
+        placeDelay = 1 + random.nextInt(USE_DELAY);
         return true;
     }
 

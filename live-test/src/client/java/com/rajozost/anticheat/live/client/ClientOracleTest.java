@@ -36,8 +36,13 @@ class ClientOracleTest {
      */
     private static final double JUDGED = 0.75D;
     private static final double JUDGED_WITHOUT_ENDS = 0.5D;
-    /** Of its clicks and digs. */
-    private static final double CLICKS_JUDGED = 0.75D;
+    /**
+     * Of its clicks and digs. The server's turns take the look off the block it digs, so many digs end and begin in just
+     * those ticks, whose look is not known.
+     */
+    private static final double CLICKS_JUDGED = 0.6D;
+    /** Of the blocks it broke; the last of a run may still be on the line. */
+    private static final double BREAKS_JUDGED = 0.95D;
 
     private static final Path WORK = Paths.get(System.getProperty("oracle.work", "build/oracle/client"));
     private static final Map<String, String> ROWS = new TreeMap<>();
@@ -95,6 +100,8 @@ class ClientOracleTest {
         long judged;
         long clicks;
         long clicksJudged;
+        long broken;
+        long timed;
         /** {@link #JUDGED}. */
         private final double least;
 
@@ -118,7 +125,7 @@ class ClientOracleTest {
 
         /** {@link ClientOracle#JUDGED}: PredictionA and the checks of its clicks on what the client sent. */
         void check(List<String> lines, int at) {
-            String[] r = lines.get(at).split(" ", 12);
+            String[] r = lines.get(at).split(" ", 16);
             long played = Long.parseLong(r[3]);
             long seen = Long.parseLong(r[5]);
             long clicked = Long.parseLong(r[7]);
@@ -127,7 +134,9 @@ class ClientOracleTest {
             judged += seen;
             clicks += clicked;
             clicksJudged += picked;
-            if (!r[11].equals("{}") || seen < least * played || picked < CLICKS_JUDGED * clicked) {
+            broken += Long.parseLong(r[11]);
+            timed += Long.parseLong(r[13]);
+            if (!r[15].equals("{}") || seen < least * played || picked < CLICKS_JUDGED * clicked) {
                 wrong(lines, at);
             }
         }
@@ -152,9 +161,13 @@ class ClientOracleTest {
                 p.check(lines, i);
             }
         }
-        ROWS.put(release.id(), String.format(Locale.ROOT, "| %s | %d | %d | %d | %.1f %% | %.1f %% | %s |", release.id(),
+        if (p.timed < BREAKS_JUDGED * p.broken) {
+            p.wrong.add("FastBreakA timed " + p.timed + " of " + p.broken + " broken blocks");
+        }
+        ROWS.put(release.id(), String.format(Locale.ROOT, "| %s | %d | %d | %d | %.1f %% | %.1f %% | %d of %d | %s |",
+                release.id(),
                 p.scenes, p.ticks, p.uncertain, p.sent == 0 ? 0.0D : 100.0D * p.judged / p.sent,
-                p.clicks == 0 ? 0.0D : 100.0D * p.clicksJudged / p.clicks,
+                p.clicks == 0 ? 0.0D : 100.0D * p.clicksJudged / p.clicks, p.timed, p.broken,
                 p.wrong.isEmpty() ? "0" : "**see the log**"));
         Assertions.assertTrue(p.scenes > 0, release.id() + " played no scene");
         Assertions.assertTrue(p.wrong.isEmpty(), () -> release.id() + ":\n" + String.join("\n", p.wrong));
@@ -163,8 +176,8 @@ class ClientOracleTest {
     @AfterAll
     static void report() throws IOException {
         List<String> lines = new ArrayList<>(List.of("### Real clients against the movement engine", "",
-                "| Client | Scenes | Ticks | Not vouched for | Judged by PredictionA | Clicks judged | Different or flagged |",
-                "|---|---|---|---|---|---|---|"));
+                "| Client | Scenes | Ticks | Not vouched for | Judged by PredictionA | Clicks judged | Breaks timed"
+                + " | Different or flagged |", "|---|---|---|---|---|---|---|---|"));
         lines.addAll(ROWS.values());
         Path report = Paths.get(System.getProperty("oracle.report", "build/oracle/client-oracle-report.md"));
         Files.createDirectories(report.toAbsolutePath().getParent());

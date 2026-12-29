@@ -5,6 +5,12 @@ import com.rajozost.anticheat.core.version.Protocols;
 /** The blocks' boxes around a move, and how far they let the player's box go. */
 final class BoxClip {
 
+    private static final int X = 0;
+    private static final int Y = 1;
+    private static final int Z = 2;
+    /** {@code Shapes.collide}: a move this short is none. */
+    private static final double TINY = 1.0E-7D;
+
     private final PlayerPhysics p;
     private final PlayerBox box;
 
@@ -202,7 +208,6 @@ final class BoxClip {
      */
     void collideBoxes(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                               double dx, double dy, double dz) {
-        int n = boxes.size();
         if (p.protocol < Protocols.V1_18) {
             // The world border's shape was always in the list, so any move under 1.0E-7 is none.
             if (Math.abs(dy) < 1.0E-7D) {
@@ -216,56 +221,88 @@ final class BoxClip {
             }
         }
         if (dy != 0.0D) {
-            for (int i = 0; i < n; i++) {
-                if (Math.abs(dy) < 1.0E-7D) {
-                    dy = 0.0D;
-                    break;
-                }
-                dy = yOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dy);
-            }
-            if (dy != 0.0D) {
-                minY += dy;
-                maxY += dy;
-            }
+            dy = along(Y, minX, minY, minZ, maxX, maxY, maxZ, dy);
+            minY += dy;
+            maxY += dy;
         }
         boolean zFirst = Math.abs(dx) < Math.abs(dz);
         if (zFirst && dz != 0.0D) {
-            for (int i = 0; i < n; i++) {
-                if (Math.abs(dz) < 1.0E-7D) {
-                    dz = 0.0D;
-                    break;
-                }
-                dz = zOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dz);
-            }
-            if (dz != 0.0D) {
-                minZ += dz;
-                maxZ += dz;
-            }
+            dz = along(Z, minX, minY, minZ, maxX, maxY, maxZ, dz);
+            minZ += dz;
+            maxZ += dz;
         }
         if (dx != 0.0D) {
-            for (int i = 0; i < n; i++) {
-                if (Math.abs(dx) < 1.0E-7D) {
-                    dx = 0.0D;
-                    break;
-                }
-                dx = xOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dx);
-            }
-            if (!zFirst && dx != 0.0D) {
-                minX += dx;
-                maxX += dx;
-            }
+            dx = along(X, minX, minY, minZ, maxX, maxY, maxZ, dx);
+            minX += dx;
+            maxX += dx;
         }
         if (!zFirst && dz != 0.0D) {
-            for (int i = 0; i < n; i++) {
-                if (Math.abs(dz) < 1.0E-7D) {
-                    dz = 0.0D;
-                    break;
-                }
-                dz = zOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dz);
-            }
+            dz = along(Z, minX, minY, minZ, maxX, maxY, maxZ, dz);
         }
         this.dx = dx;
         this.dy = dy;
         this.dz = dz;
+    }
+
+    /** {@code Shapes.collide}: how far the boxes let the box move by {@code d} along {@code axis}. */
+    private double along(int axis, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                         double d) {
+        int n = boxes.size();
+        if (n > 0 && Math.abs(d) < TINY) {
+            return 0.0D;
+        }
+        double left = d;
+        for (int i = 0; i < n; i++) {
+            left = offset(axis, i, minX, minY, minZ, maxX, maxY, maxZ, left);
+            if (Math.abs(left) < TINY) {
+                return touching(axis, minX, minY, minZ, maxX, maxY, maxZ, d);
+            }
+        }
+        return left;
+    }
+
+    /**
+     * It rests on (or against) a box but for a rounding, and the client takes that rounding away only if the last block
+     * of its list ({@code Cursor3D}: by z, then y, then x) is what stops it: before any other one it answers 0. The bit
+     * tells whether a player is in the block below ({@code blockPosition}), such as honey beside the stone it stands on.
+     */
+    private double touching(int axis, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                            double d) {
+        int last = 0;
+        int n = boxes.size();
+        for (int i = 1; i < n; i++) {
+            if (order(i, last) > 0) {
+                last = i;
+            }
+        }
+        double left = d;
+        for (int i = 0; i < n; i++) {
+            double e = offset(axis, i, minX, minY, minZ, maxX, maxY, maxZ, d);
+            if (Math.abs(e) < TINY && order(i, last) != 0) {
+                return 0.0D;
+            }
+            left = d < 0.0D ? Math.max(left, e) : Math.min(left, e);
+        }
+        return left;
+    }
+
+    /** Which of two boxes' blocks the client collides with first (negative: {@code i}'s); 0 for one block's. */
+    private int order(int i, int j) {
+        int c = Integer.compare(cell(boxes.minZ(i), boxes.maxZ(i)), cell(boxes.minZ(j), boxes.maxZ(j)));
+        if (c == 0) {
+            c = Integer.compare(cell(boxes.minY(i), boxes.maxY(i)), cell(boxes.minY(j), boxes.maxY(j)));
+        }
+        return c != 0 ? c : Integer.compare(cell(boxes.minX(i), boxes.maxX(i)), cell(boxes.minX(j), boxes.maxX(j)));
+    }
+
+    private static int cell(double min, double max) {
+        return PlayerPhysics.floor((min + max) * 0.5D);
+    }
+
+    private double offset(int axis, int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                          double d) {
+        return axis == Y ? yOffset(i, minX, minY, minZ, maxX, maxY, maxZ, d)
+                : axis == X ? xOffset(i, minX, minY, minZ, maxX, maxY, maxZ, d)
+                : zOffset(i, minX, minY, minZ, maxX, maxY, maxZ, d);
     }
 }

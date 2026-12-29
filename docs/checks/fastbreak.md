@@ -75,6 +75,29 @@ with a flying packet every tick fails, hoe on hay and pickaxe on pistons follow 
 A 1.16+ dig during which ViaVersion may have dropped swings (a window the server opened is open in its view, before the
 client has it: `Clicks.swingMayBeDropped`) is not judged: the missing swings would bound its ticks too low.
 
+## Modern servers (2026-12-29, #307)
+
+Experimental, 1.20.5+ clients of the server's own version. `BreakSpeed` holds 1.8's blocks and tools; here the server
+itself tells what the player digs with what (`ConnectionEvents.digSpeed`, `DugBlock`): the block's hardness, the item's
+speed on it and whether it is the right tool, from the same methods the client asks. `DigDamage` does the rest as the
+client's `Player.getDestroySpeed`: Efficiency, Haste and Conduit Power, Mining Fatigue, `block_break_speed`,
+`mining_efficiency` and the ground. Of two values the client may have at that moment the faster counts.
+
+**A dig that goes on without a START.** A 1.14+ client keeps the block it broke and the damage it had:
+
+- A block that breaks at once (a flower) in the middle of a dig has a START of its own, and the dig goes on after it.
+- With the button held, a block that is back in the same place (a cobblestone generator, a break the server refused) is dug
+  from nothing after the break delay, and only its FINISH is sent. It is timed from the last FINISH.
+
+| Measured | Breaks | Failures |
+|---|---|---|
+| Mojang's own clients, 1.20.6 to 26.4.1 (`clientOracleTest`), blocks back at once, flowers, effects, attributes | 1,900, every one timed | 0 |
+| 2,000 random digs per client with tools, effects and attributes (`ModernServerDigTest`) | every one timed | 0 |
+| The same clients saying that a block is broken at 70 % of its damage | | every release fails |
+| Paper 1.21.11 (`LiveModernMoveTest`), runners that build and dig | | 0; the same cheat is confirmed |
+
+Not judged: a block or an item the server could not read.
+
 ## Buffer
 
 A failure adds `1 + min(1, speed - 1)`; a passed break removes `decay`. Defaults (strict): threshold 2.05, decay 0.1,

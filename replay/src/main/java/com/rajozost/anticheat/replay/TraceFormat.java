@@ -358,6 +358,8 @@ public final class TraceFormat {
 
     /** {@code int entityId}: a rocket that carries the client's glide (from 2026-12-29). See {@code ConnectionEvents.serverRocket}. */
     public static final byte SERVER_ROCKET = 116;
+    /** {@code int block, float speed, float hardness, byte flags} (from 2026-12-29). See {@code ConnectionEvents.digSpeed}. */
+    public static final byte DIG_SPEED = 117;
 
     private TraceFormat() {
     }

@@ -11,11 +11,14 @@ import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
+import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
@@ -174,10 +177,10 @@ final class CheckRegistry {
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D,"
             + " KillAuraA, E, F, G, I, J and M, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
-            + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolC,"
+            + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolA and C, FastPlaceA-C,"
             + " InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC, and for clients of"
-            + " the server's own version InteractA, D and E, ScaffoldF and H, NukerB, and from 1.21 on PredictionA,"
-            + " GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
+            + " the server's own version InteractA, D and E, ScaffoldF and H, NukerB, FastBreakA, and from 1.21 on"
+            + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -232,6 +235,10 @@ final class CheckRegistry {
                 prediction.setMoveOwner(phase); // which judges first, as on 1.8.8
                 session.register(prediction);
             }
+            if (same && entities) {
+                // Every dig timed by the server's own items and blocks, and the attributes and effects the client had.
+                session.register(new FastBreakChecks(cfg, sink));
+            }
         }
         // Clicks need no position: right clicks, digs and drops that swing are told apart by their packets.
         session.register(new AutoClickerChecks(cfg, sink));
@@ -258,6 +265,9 @@ final class CheckRegistry {
         if (session.protocol() >= Protocols.V1_11) {
             session.register(new ClickPointChecks(cfg, sink, session.blocks() == null ? null : session.blocks().client()));
         }
+        // Right clicks faster than a button gives them; the switch to the tool in the tick a dig starts, dig after dig.
+        session.register(new FastPlaceChecks(cfg, sink));
+        session.register(new AutoToolChecks(cfg, sink));
         // Turned to the clicked block for the click only: anchors, the blocks under crystals and every other.
         session.register(new SilentClickChecks(cfg, sink));
         // The own inventory clicked without its screen (AutoTotem, AutoArmor, Refill), however long the module waits: by

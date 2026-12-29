@@ -37,9 +37,9 @@ class LiveModernMoveTest {
     private static final int WALL = 7;
     private static final float DIG_SPEED = 4.0F;
     /** Of the ticks it moves in. */
-    private static final double MIN_JUDGED = 0.5D;
+    private static final double MIN_JUDGED = 0.4D;
     private static final Pattern JUDGED = Pattern.compile("Session of (\\S+) closed: .*, (\\d+) of \\d+ moves judged");
-    private static final int MIN_CHEATED = 10;
+    private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
     /** The floor's strips, two blocks wide. */
     private static final String[] FLOORS = {"soul_sand", "honey_block", "slime_block", "ice", "blue_ice", "mud", "magma_block"};

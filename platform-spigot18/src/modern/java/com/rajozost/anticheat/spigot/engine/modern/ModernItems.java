@@ -157,7 +157,7 @@ final class ModernItems {
         return item != null && item.getType() == Material.TRIDENT ? item.getEnchantmentLevel(Enchantment.RIPTIDE) : 0;
     }
 
-    private static ItemStack stack(PlayerInventory inventory, int slot) {
+    static ItemStack stack(PlayerInventory inventory, int slot) {
         return inventory.getItem(slot >= 0 ? slot : inventory.getHeldItemSlot());
     }
 

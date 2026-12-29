@@ -612,6 +612,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void digSpeed(long nanos, int block, float speed, float hardness, int flags) {
+        first.digSpeed(nanos, block, speed, hardness, flags);
+        second.digSpeed(nanos, block, speed, hardness, flags);
+    }
+
+    @Override
     public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
         first.placeTarget(nanos, x, y, z, cursorX, cursorY, cursorZ);
         second.placeTarget(nanos, x, y, z, cursorX, cursorY, cursorZ);

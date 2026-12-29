@@ -25,6 +25,8 @@ public final class ModernEngine implements ServerEngine {
     private final int protocol;
     private final String release;
     private PacketBlocks blocks;
+    /** How fast its items break its blocks can be read. */
+    private boolean digs;
     private Map<String, double[]> entitySizes = Collections.emptyMap();
 
     public ModernEngine(int protocol, String release) {
@@ -54,6 +56,12 @@ public final class ModernEngine implements ServerEngine {
             blocks = new ServerPacketBlocks();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read this server's blocks: no check gets them.", e);
+        }
+        try {
+            ServerDigs.load();
+            digs = true;
+        } catch (RuntimeException | LinkageError e) {
+            Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read how fast this server's items break blocks.", e);
         }
         try {
             entitySizes = ServerEntities.sizes();
@@ -109,7 +117,10 @@ public final class ModernEngine implements ServerEngine {
 
     @Override
     public int digTarget(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
-        // Which block it is comes with the modern server's own block model (phase 3): unknown is judged by no check.
+        if (digs) {
+            ServerDigs.tell(sink, now, player, wireSlot, p.getX(), p.getY(), p.getZ(), protocol);
+        }
+        // The block has no 1.8 id: what reads those judges nothing here.
         sink.digTarget(now, p.getX(), p.getY(), p.getZ(), -1, Math.max(0, ModernItems.id(player, wireSlot)), 0);
         return -1;
     }

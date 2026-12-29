@@ -52,8 +52,8 @@ final class GivenTraits {
             effect.onAcked(acked);
             sure &= effect.sure();
         }
-        for (int i = 0; i < ConnectionEvents.ATTRIBUTES; i++) {
-            sure &= i < ConnectionEvents.ATTRIBUTE_STEP_HEIGHT || self.attribute(i).sure();
+        for (int i = ConnectionEvents.ATTRIBUTE_STEP_HEIGHT; i <= ConnectionEvents.ATTRIBUTE_BOUNCINESS; i++) {
+            sure &= self.attribute(i).sure();
         }
         out.levitation = (int) levitation.applied();
         out.slowFalling = slowFalling.applied() > 0.0D;

@@ -34,7 +34,6 @@ method	core.alt.AltMatcher.compare	75
 method	core.blocks.PlayerBlocks.drain	75
 method	core.check.badpackets.ClickCounters.clicked	100
 method	core.check.cheststealer.ChestStealerChecks.onClientTick	75
-method	core.check.fastbreak.FastBreakChecks.onDigTarget	75
 method	core.check.hitselect.HitSelectChecks.onClientTick	75
 method	core.check.knockbackdisplace.KnockbackDisplaceChecks.judge	100
 method	core.check.phase.MoveReader.onClientTick	75
@@ -47,7 +46,6 @@ method	core.check.wtap.WTapChecks.onFlagPacket	100
 method	core.combat.AttackGeometry.evaluateEyes	100
 method	core.movement.BlockShapes.special	175
 method	core.movement.BlockShapes.stairs	175
-method	core.movement.BoxClip.collideBoxes	75
 method	core.movement.FluidTravel.travel	75
 method	core.movement.IdleTicks.idleRuns	125
 method	core.movement.InputJudge.allowedOnly	100

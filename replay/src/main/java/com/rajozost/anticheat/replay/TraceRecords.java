@@ -542,6 +542,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void digSpeed(long nanos, int block, float speed, float hardness, int flags) {
+        record(TraceFormat.DIG_SPEED, nanos).i32(block).f32(speed).f32(hardness).i8(flags).end();
+    }
+
+    @Override
     public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
         record(TraceFormat.PLACE_TARGET, nanos).i32(x).i32(y).i32(z).i8(cursorX).i8(cursorY).i8(cursorZ).end();
     }

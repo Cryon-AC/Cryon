@@ -24,7 +24,9 @@ abstract class ModernLooker extends ModernBuilder {
         /** Digs the block behind the one it looks at. */
         THROUGH,
         /** Clicks a block in the air. */
-        AIR
+        AIR,
+        /** Says that a block is broken at 70 % of its damage, which is what a server takes. */
+        FAST
     }
 
     private static final int C_USE_ITEM = 0x40;
@@ -34,8 +36,8 @@ abstract class ModernLooker extends ModernBuilder {
     private static final double RANGE = 4.5D;
     /** The most it turns to a block in a tick. */
     private static final float TURN = 18.0F;
-    /** The blocks {@link Hand#THROUGH} looks for another one behind, of which most lie open. */
-    private static final int THROUGH_TRIES = 12;
+    /** The cells it looks through for one to cheat with: most are air, and most blocks lie open. */
+    private static final int TRIES = 12;
     /** Blocks that do something when they are clicked by a player that does not sneak. */
     private static final List<String> ANSWERS = Arrays.asList("oak_door", "oak_trapdoor", "oak_fence_gate", "chest",
             "ender_chest", "anvil", "hopper", "brewing_stand", "lectern", "bell", "stonecutter", "grindstone", "flower_pot",
@@ -97,7 +99,7 @@ abstract class ModernLooker extends ModernBuilder {
     /** The mouse, before the clicks of the tick. False while it does not turn to a block. */
     final boolean turns() {
         if (targetTicks == 0) {
-            if (random.nextInt(4) > 0) {
+            if (!digsWrong() && random.nextInt(4) > 0) {
                 return false;
             }
             target = aim();
@@ -119,10 +121,16 @@ abstract class ModernLooker extends ModernBuilder {
         return true;
     }
 
-    /** Where to look: in a cell of the region, or null. {@link Hand#THROUGH} if it can at one behind another block. */
+    /** Cheats with its digs, for which it looks for blocks all the time. */
+    private boolean digsWrong() {
+        return hand == Hand.THROUGH || hand == Hand.FAST;
+    }
+
+    /** Where to look: in a cell of the region, or null. {@link Hand#THROUGH} if it can at a block behind another. */
     private double[] aim() {
         double[] aim = null;
-        for (int tries = hand == Hand.THROUGH ? THROUGH_TRIES : 1; tries > 0 && !through(aim); tries--) {
+        int through = hand == Hand.THROUGH ? 1 : 0;
+        for (int tries = digsWrong() ? TRIES : 1; tries > 0 && !meets(aim, through); tries--) {
             int[] cell = aims();
             if (reaches(cell[0], cell[1], cell[2])) {
                 aim = new double[] {cell[0] + random.nextDouble(), cell[1] + random.nextDouble(),
@@ -132,8 +140,8 @@ abstract class ModernLooker extends ModernBuilder {
         return aim;
     }
 
-    /** Whether who looks there may dig a block of the region through another. */
-    private boolean through(double[] aim) {
+    /** Whether who looks there has a block of the region under the crosshair, behind so many others. */
+    private boolean meets(double[] aim, int through) {
         if (aim == null) {
             return false;
         }
@@ -143,8 +151,8 @@ abstract class ModernLooker extends ModernBuilder {
         look.x = (aim[0] - eye[0]) / length;
         look.y = (aim[1] - eye[1]) / length;
         look.z = (aim[2] - eye[2]) / length;
-        BlockHit behind = BlockHit.pick(world, eye, look, RANGE, 1);
-        return behind != null && inRegion(behind.x, behind.y, behind.z);
+        BlockHit at = BlockHit.pick(world, eye, look, RANGE, through);
+        return at != null && inRegion(at.x, at.y, at.z);
     }
 
     private static float limit(float v, float most) {
@@ -167,11 +175,16 @@ abstract class ModernLooker extends ModernBuilder {
     }
 
     @Override
+    float breaksAt() {
+        return hand == Hand.FAST ? 0.7F : 1.0F;
+    }
+
+    @Override
     void click(Connection out) throws IOException {
         if (random.nextInt(3) == 0) {
             return;
         }
-        if (hand != Hand.HONEST && random.nextInt(2) == 0 && misclick(out)) {
+        if ((hand == Hand.THROUGH || hand == Hand.AIR && random.nextInt(2) == 0) && misclick(out)) {
             misclicks++;
             return;
         }
@@ -179,7 +192,7 @@ abstract class ModernLooker extends ModernBuilder {
         if (at == null) {
             return;
         }
-        if (inRegion(at.x, at.y, at.z) && random.nextInt(2) == 0) {
+        if (inRegion(at.x, at.y, at.z) && (hand == Hand.FAST || random.nextInt(2) == 0)) {
             dig(out, at);
         } else if (inRegion(at.besideX(), at.besideY(), at.besideZ()) && !answers(at)
                 && world.open(world.state(at.besideX(), at.besideY(), at.besideZ()))) {
@@ -193,8 +206,7 @@ abstract class ModernLooker extends ModernBuilder {
             if (at == null || !inRegion(at.x, at.y, at.z)) {
                 return false;
             }
-            dig(out, at);
-            return true;
+            return dig(out, at);
         }
         looksAt(0);
         BlockHit at = BlockHit.cell(eyes(), look, 1.5D + 2.0D * random.nextDouble());

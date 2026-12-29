@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.autotool;
 import com.rajozost.anticheat.core.check.RuleSource;
 import java.util.function.Consumer;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.DugBlock;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
@@ -109,7 +110,8 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
         if (cause == PlayerContext.FlagCause.ATTACK) {
-            if (!hitThisTick && player.entities().get(target) != null) {
+            // On a modern server a mace or an axe is taken out for the hit by hand too: WeaponSwapChecks.
+            if (!hitThisTick && player.modernSelf() == null && player.entities().get(target) != null) {
                 hitThisTick = true;
                 hitAfterSwitch = switchedThisTick;
             }
@@ -184,11 +186,16 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
             return;
         }
         pendingStart = false;
+        DugBlock own = player.digs().dug(); // a modern server's own numbers
+        if (own != null) {
+            blockId = own.block();
+        }
+        double damage = own != null ? own.damage() : BreakSpeed.damage(blockId, itemId, efficiency);
         if (pendingRestart) {
             // Switching while the button holds on a block aborts and restarts it (PlayerControllerMP.clickBlock):
             // a switch to the tool one tick after the fresh START is the module that switches on the dig.
             if (held && tick == heldTick + 1 && x == heldX && y == heldY && z == heldZ && blockId == heldBlock
-                    && switchedThisTick && BreakSpeed.damage(blockId, itemId, efficiency) > heldDamage) {
+                    && switchedThisTick && damage > heldDamage) {
                 held = false;
                 if (heldGap || pendingGap) {
                     // More than one tick may lie between them: one the client skipped, used up here.
@@ -208,7 +215,7 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
             return;
         }
         if (switchedThisTick) {
-            boolean tool = BreakSpeed.damage(blockId, itemId, efficiency) > BreakSpeed.damage(blockId, 0, 0);
+            boolean tool = own != null ? own.tool() : damage > BreakSpeed.damage(blockId, 0, 0);
             judge(player, true, tool, itemId, blockId);
             return;
         }
@@ -220,7 +227,7 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
         heldY = y;
         heldZ = z;
         heldBlock = blockId;
-        heldDamage = BreakSpeed.damage(blockId, itemId, efficiency);
+        heldDamage = damage;
     }
 
     /** A fresh START no switch followed in the next tick: picked a tick or more before the click. */

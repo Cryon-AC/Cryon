@@ -387,10 +387,14 @@ judged, and they follow it closely: about a quarter of these ticks are judged, a
 2026-12-28, 13 releases, 6 seeds of 600 ticks for each of 40 scenes (1.9 million ticks): 0 failures. Judged: 90 % on 1.20.6 and
 1.21.1, 94 % from 1.21.2 on, whose clients say when a tick ends.
 
+The attack button is held now and then (`Digs`): the client digs what it looks at with the damage its own
+`BlockState.getDestroyProgress` gives, and FastBreakA hears it. The block is there again at once.
+
 `Cheats`: the same client moved from behind its back has to fail on every release: 2 % faster, 2 % less gravity, 5 % higher
 jumps, a step of a block, shift or a drawn bow without the slowdown, no cobwebs, hovering, jumping in the air, climbing walls,
 no knockback, always on the ground, no push of a wind charge; gliding level, 1 % faster, with a rocket it did not light,
-without an elytra or after the server ended it; throwing itself on dry land, with a trident just drawn or 10 % too far.
+without an elytra or after the server ended it; throwing itself on dry land, with a trident just drawn or 10 % too far; a
+block broken at 70 % of its damage.
 
 2026-12-29, the 11 scenes of flight (50 seeds) and three with wind charges (14) on 1.21.1, 1.21.4, 1.21.11 and 26.4.1: 0 failures, every cheat
 caught.
