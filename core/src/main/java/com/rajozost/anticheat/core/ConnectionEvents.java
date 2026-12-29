@@ -655,6 +655,23 @@ public interface ConnectionEvents {
     default void serverTotemPop(long nanos) {
     }
 
+    /** {@link #serverOffhandTotem}: a totem of undying was written into the client's off hand, or its look-alike. */
+    int TOTEM_SHOWN = 1;
+    /** ... another item that looks exactly like one: the server holds the totem. */
+    int TOTEM_LOOKALIKE = 2;
+    /** ... with one more totem in the hotbar, so whoever misses one in the off hand can put it there. */
+    int TOTEM_MORE = 4;
+    /** ... in a packet of our own; else in the server's, as its totem came into an off hand that held none. */
+    int TOTEM_ASKED = 8;
+
+    /**
+     * Not a packet: what the client was just given to see in its off hand (AutoTotemB, 1.21.2+ clients and servers, from
+     * 2026-12-29), written right after the slot and before the transaction that follows it. {@code flags} is {@link
+     * #TOTEM_SHOWN} with any of the other {@code TOTEM_*}, or 0 once the server or we have written something else there.
+     */
+    default void serverOffhandTotem(long nanos, int flags) {
+    }
+
     /** {@link #clientOffhand}: the off hand swings (a use of its item that succeeded). */
     int OFFHAND_SWING = 0;
     /** {@link #clientOffhand}: {@code USE_ITEM} with the off hand. */
@@ -671,7 +688,8 @@ public interface ConnectionEvents {
      * right click tries the main hand and then, unless that did something, the off hand ({@code
      * Minecraft.startUseItem}), so these are never clicks of their own and the main hand's events stay as on 1.8.
      * {@code kind} is one of the {@code OFFHAND_*}; for the two uses {@code item} is the off hand's item as in {@link
-     * #traceUsedItem} and {@code use} what it does ({@code USE_*}), otherwise -1 and {@link #USE_NONE}.
+     * #traceUsedItem} and {@code use} what it does ({@code USE_*}); for a swap {@code item} is the main hand's before it
+     * (from 2026-12-29, else -1); otherwise -1 and {@link #USE_NONE}.
      */
     default void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
     }

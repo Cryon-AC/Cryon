@@ -182,6 +182,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverOffhandTotem(long nanos, int flags) {
+        listeners.onOffhandTotem(flags, nanos);
+    }
+
+    @Override
     public void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
         listeners.onRawFields(kind, a, b, c, d, e, nanos);
     }
@@ -582,7 +587,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             order.worldAction(WORLD_DIG);
             // The server stops the use as it swaps the hands (handlePlayerAction: stopUsingItem).
             hand.useEnded(false);
-            listeners.onOffhandSwap(nanos);
+            listeners.onOffhandSwap(item, nanos);
             return;
         }
         clicks.offhandUsed();

@@ -45,7 +45,11 @@ public final class Evidence {
 
     /** After the {@link #add}s of an event: 1 for a report, -1 when what was reported does not hold any more, else 0. */
     public int settle() {
-        double now = value();
+        return settle(value());
+    }
+
+    /** ... when the event speaks no louder than {@code now}. */
+    int settle(double now) {
         if (now >= (reported == 0D ? FIRST : reported + NEXT)) {
             reported = now;
             return 1;

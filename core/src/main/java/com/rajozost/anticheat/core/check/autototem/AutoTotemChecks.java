@@ -135,7 +135,7 @@ public final class AutoTotemChecks extends CheckFamily
     }
 
     @Override
-    public void onOffhandSwap(PlayerContext player, long nanos) {
+    public void onOffhandSwap(PlayerContext player, int item, long nanos) {
         action(player, off, nanos);
     }
 
