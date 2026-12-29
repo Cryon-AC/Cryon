@@ -73,6 +73,7 @@ final class JudgeRun {
     boolean takesNoPush;
     boolean alwaysGround;
     boolean alwaysSneaks;
+    private static final boolean ALL_LATE = Boolean.getBoolean("oracle.lateSneaks");
     /** Its hits neither slow it nor stop its sprint. */
     boolean keepsSprint;
     /** Of a block's damage, what the client waits for before it says that the block is broken. */
@@ -118,6 +119,14 @@ final class JudgeRun {
         this.cheat = cheat;
     }
 
+    /**
+     * Whether the run of {@code seed} is one of {@link Wire#late}: every third of a client before 1.21.2, or all with
+     * {@code -Doracle.lateSneaks=true}.
+     */
+    static boolean tellsLate(RealClient client, int seed) {
+        return client.protocol < Protocols.V1_21_2 && (ALL_LATE || seed % 3 == 2);
+    }
+
     void run(int seed, int length) throws ReflectiveOperationException {
         Random r = new Random(scene.name.hashCode() * 31L + seed);
         client.enter(scene, r);
@@ -138,6 +147,9 @@ final class JudgeRun {
         wire = new Wire(player, client.protocol);
         wire.alwaysGround = alwaysGround;
         wire.alwaysSneaks = alwaysSneaks;
+        boolean late = tellsLate(client, seed);
+        wire.late = late ? new Random(~seed) : null;
+        player.self().setSneakLate(late);
         extra = 0;
         ticksOf = length;
         down.clear();

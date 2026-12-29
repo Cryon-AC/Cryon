@@ -195,6 +195,11 @@ public final class ClientTick {
      * run with the other state than both this tick's and the last one's.
      */
     public boolean ghostSneakEither;
+    /**
+     * The server is told late when the client sneaks ({@code Protocols.sneaksLate}): this tick and the last one may each
+     * have run with the other state than {@link #sneaking}, which becomes the one that explains the move.
+     */
+    public boolean sneakEither;
     public boolean ghostSprintEither;
     /** What a modern server may have said right before it of its sprint, swim, glide, spin and pose ({@link SelfWord}). */
     public long word;

@@ -261,6 +261,9 @@ public final class ModernMovementSimulation {
      * it to be sent again. The delay on the way up may then fall by a tick just as the one on the way down rises.
      */
     public boolean lossyLine;
+    /** The server hears that it sneaks some ticks late, and not of every short tap ({@code SelfState.sneakLate}). */
+    public Random lateSneaks;
+    private boolean sneakTold;
     /**
      * A frame every so many nanos, 15 % more or less, on a line without jitter: a tick runs in the first frame after it
      * is due, so a frame may run two of them, and they are sent together. 0: every tick runs when it is due.
@@ -1287,7 +1290,8 @@ public final class ModernMovementSimulation {
     }
 
     private boolean sendSneak(long at, boolean sneak, boolean sent) {
-        if (sneak != sent) {
+        if (lateSneaks == null ? sneak != sent : sneak != sneakTold && lateSneaks.nextInt(3) == 0) {
+            sneakTold = sneak;
             sink.clientEntityAction(at, sneak ? ConnectionEvents.ACTION_START_SNEAKING
                     : ConnectionEvents.ACTION_STOP_SNEAKING);
         }

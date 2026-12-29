@@ -6,6 +6,8 @@ import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.version.EarlyAnswer;
 import com.rajozost.anticheat.core.version.Protocols;
 
+import java.util.Random;
+
 /** What a {@link RealClient} writes to its connection, given to the checks as {@code ModernInboundBridge} does. */
 final class Wire {
 
@@ -20,6 +22,12 @@ final class Wire {
     boolean alwaysGround;
     /** Says that it holds the shift key, whether it does or not: a player that sneaks at the speed it walks. */
     boolean alwaysSneaks;
+    /**
+     * Its sneaks are told as ViaBackwards on a proxy tells a 1.21.6+ server of them: by a timer beside the client's
+     * packets, which passes on what it finds.
+     */
+    Random late;
+    private boolean sneaks;
     /** It said that it began to glide, since the server's last tick. */
     boolean startedGlide;
 
@@ -39,6 +47,9 @@ final class Wire {
         if (alwaysSneaks && !player.self().sneaking()) {
             player.clientEntityAction(now, ConnectionEvents.ACTION_START_SNEAKING);
         }
+        if (late != null && late.nextInt(4) == 0) {
+            timer(now);
+        }
         if (name.startsWith("ServerboundMovePlayerPacket")) {
             boolean position = (Boolean) Reach.get(packet, "hasPos");
             boolean look = (Boolean) Reach.get(packet, "hasRot");
@@ -57,6 +68,13 @@ final class Wire {
             input(now, Reach.get(packet, "input"));
         } else {
             throw new IllegalStateException("a packet the checks are not told of: " + name);
+        }
+    }
+
+    private void timer(long now) {
+        if (sneaks != player.self().sneaking()) {
+            player.clientEntityAction(now, sneaks ? ConnectionEvents.ACTION_START_SNEAKING
+                    : ConnectionEvents.ACTION_STOP_SNEAKING);
         }
     }
 
@@ -83,11 +101,10 @@ final class Wire {
     private void action(long now, String action) {
         switch (action) {
             case "PRESS_SHIFT_KEY":
-                player.clientEntityAction(now, ConnectionEvents.ACTION_START_SNEAKING);
-                break;
             case "RELEASE_SHIFT_KEY":
-                if (!alwaysSneaks) {
-                    player.clientEntityAction(now, ConnectionEvents.ACTION_STOP_SNEAKING);
+                sneaks = alwaysSneaks || action.startsWith("PRESS");
+                if (late == null) {
+                    timer(now);
                 }
                 break;
             case "START_SPRINTING":
@@ -111,10 +128,9 @@ final class Wire {
             keys |= (Boolean) Reach.get(input, KEYS[i]) ? BITS[i] : 0;
         }
         player.clientInput(now, keys);
-        boolean sneaks = (keys & InputKeys.SHIFT) != 0;
-        if (protocol >= Protocols.V1_21_6 && sneaks != player.self().sneaking()) {
-            player.clientEntityAction(now, sneaks ? ConnectionEvents.ACTION_START_SNEAKING
-                    : ConnectionEvents.ACTION_STOP_SNEAKING);
+        if (protocol >= Protocols.V1_21_6) {
+            sneaks = (keys & InputKeys.SHIFT) != 0;
+            timer(now);
         }
     }
 

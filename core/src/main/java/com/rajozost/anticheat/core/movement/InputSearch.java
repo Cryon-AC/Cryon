@@ -114,7 +114,7 @@ final class InputSearch {
     /** Nothing tried yet, for a tick that starts as {@code from} tells. */
     void begin(ClientTick t, TickStart from) {
         startsKept = from.others;
-        ties.most = t.depthStrider < 0 ? ClientState.MAX_LEVEL_STARTS : ClientState.MAX_TIE_STARTS;
+        ties.begin(t);
         flyFirst = t.mayFly() && (!t.eitherFlight() || client.lastFlying);
         flights.begin(t);
         looseSlack = from.fuzzy ? Margins.EPSILON + Margins.LOOSE + client.posSlack + client.motionSlack
@@ -133,7 +133,6 @@ final class InputSearch {
         groundOffset = Double.MAX_VALUE;
         uncertainScore = Double.MAX_VALUE;
         maxFreeH = 0.0D;
-        ties.clear();
         tieUncertain = false;
         otherUncertain = false;
         anyUncertain = false;
@@ -396,7 +395,7 @@ final class InputSearch {
         }
         if (runs.found && t.exact && Math.abs(score - bestScore) <= Margins.LANDED) {
             // Keys against a wall decide a climb out of water; a jump and a step can end alike.
-            double d = TieEnds.divergence(chosen.end, trial);
+            double d = ties.apart(chosen.end, trial);
             ties.spread = Math.max(ties.spread, d);
             if (d > 0.0D) {
                 // Kept as a start for the next tick (the one that is not chosen).

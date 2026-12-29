@@ -36,6 +36,7 @@ final class Choice {
     int startBody;
     boolean startSprint;
     boolean startCrouched;
+    boolean startSneaking;
     /** Its pose slowed the keys, as far as it is known: 1.14+ do not crouch inside a block. */
     boolean startSlow;
     double startMotionX;
@@ -70,6 +71,7 @@ final class Choice {
         startBody = start.body;
         startSprint = start.airSprinting;
         startCrouched = start.crouched;
+        startSneaking = start.sneaking;
         startSlow = start.start == null || start.start.slow;
         startMotionX = start.motionX;
         startMotionY = start.motionY;
@@ -87,6 +89,7 @@ final class Choice {
         start.start = null;
         start.airSprinting = startSprint;
         start.crouched = startCrouched;
+        start.sneaking = startSneaking;
         start.motionX = startMotionX;
         start.motionY = startMotionY;
         start.motionZ = startMotionZ;

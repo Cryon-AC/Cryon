@@ -155,6 +155,7 @@ final class TickQueue {
     /** {@link #ghosts}: the ticks that may have been skipped, and these flags. */
     static final int GHOST_SNEAK_EITHER = 1 << 8;
     static final int GHOST_SPRINT_EITHER = 1 << 9;
+    static final int GHOST_SNEAK_LATE = 1 << 10;
 
     /** Before the first tick of a modern server's client. */
     void makeOwn() {

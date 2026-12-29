@@ -334,6 +334,11 @@ public final class MovementPredictor extends PredictedTick {
             client.settle = 0;
             client.motionSlack = Math.max(client.motionSlack, Margins.CLIMB_SLACK);
         }
+        if (t.sneakEither && t.onGround && client.state.footing.bounce(w) != 0) {
+            // Slime and beds throw back, and slime slows, who does not sneak: the move shows it in the next tick.
+            client.settle = 0;
+            client.motionSlack = Margins.MAX_SLACK;
+        }
         // It began in one of several poses and did not show which: known again where one fits (endPose).
         if (from.eitherBody && client.altStartCount == 0 && !(verdict.strict && t.exact
                 && verdict.offset <= Margins.LANDED && verdict.spread == 0.0D)) {

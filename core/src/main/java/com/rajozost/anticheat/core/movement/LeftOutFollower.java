@@ -93,7 +93,8 @@ final class LeftOutFollower {
         double longest = client.omit + unsure + (t.ghosts > 0 ? Math.max(startSlack, client.omit) : startSlack);
         // A sneak that holds the player at an edge keeps the motion behind it. The floor is looked at now: a block
         // placed before the next position hides the edge (bridging), and a block that may be dug is one or none.
-        boolean atEdge = (t.sneaking || search.start.sneaking) && (!client.plainFloorUnder(w) || dig.touched > 0);
+        boolean atEdge = (t.sneaking || search.start.sneaking || t.sneakEither)
+                && (!client.plainFloorUnder(w) || dig.touched > 0);
         double edge = chosen.end.onGround && atEdge ? Margins.EDGE_SLACK : 0.0D;
         if (edge > 0.0D && chosen.end.edged) {
             // A knockback behind it is far more than the keys' motion.
