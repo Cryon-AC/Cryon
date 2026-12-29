@@ -277,7 +277,6 @@ final class TickFollower {
     /** The corrected tick ends where the client did: its motion is the client's, as well as the start was known. */
     private void landed(BlockStates w, ClientTick t) {
         boolean pinned = from.pinned;
-        boolean mayFly = t.mayFly();
         double dy = t.y - chosen.end.y;
         if (client.settle < Margins.SETTLED && !pinned
                 && (!chosen.end.flying || search.trial.onGround && !t.onGround)) {
@@ -301,7 +300,7 @@ final class TickFollower {
             }
             return;
         }
-        boolean shown = client.settle < Margins.SETTLED && verdict.offset <= verdict.tolerance && !mayFly
+        boolean shown = client.settle < Margins.SETTLED && verdict.offset <= verdict.tolerance && !t.mayFly()
                 && !from.mixedBlocks && dig.touched == 0
                 && movedFreely(w, t);
         // From one of the states the last tick may have left, exactly: as known as before that tick.
@@ -313,9 +312,10 @@ final class TickFollower {
             // Where it started is known to within the slack, so the move is, and the friction takes some of that.
             client.motionSlack = client.posSlack;
         } else {
+            double before = Math.max(from.motionSlack, client.motionSlack);
             client.motionSlack = loose(w, t, dy);
             if (bounce) {
-                client.motionSlack = Math.min(Margins.MAX_SLACK, client.motionSlack + from.motionSlack);
+                client.motionSlack = Math.min(Margins.MAX_SLACK, client.motionSlack + before);
             }
         }
         if ((verdict.offset > Margins.LANDED || verdict.shifted || from.wallMotions != 0) && !verdict.strict
