@@ -73,7 +73,7 @@ class LiveModernServerTest {
         return CHANCE.stream().anyMatch(failure::contains);
     }
 
-    static final Pattern PLUGIN_ERROR = Pattern.compile("at com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error)"
+    static final Pattern PLUGIN_ERROR = Pattern.compile("at (\\S+/)?com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error|Cannot )"
             + "|(ERROR|SEVERE)\\]: \\[Cryon\\]|Could not pass event .* to Cryon|packetevents.*(Exception|ERROR)");
 
     @Test

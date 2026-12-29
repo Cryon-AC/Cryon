@@ -29,16 +29,20 @@ class ViaInputTapTest {
     /** Stands for ViaVersion's decoder: records each frame it gets. */
     private static final class Recorder extends ChannelInboundHandlerAdapter {
         final List<Object> frames = new ArrayList<>();
+        Runnable onRead = () -> { };
 
         @Override
         public void channelRead(ChannelHandlerContext ctx, Object msg) {
             frames.add(msg);
+            onRead.run();
         }
     }
 
     private static final class Reads implements ViaInputTap.Reader {
         final List<Integer> keys = new ArrayList<>();
         final List<Boolean> sneaks = new ArrayList<>();
+        /** Each teleport, and the frames ViaVersion had when its answer was told. */
+        final List<Integer> accepted = new ArrayList<>();
         /** The frames ViaVersion had when each tick end was told. */
         final List<Integer> tickEnds = new ArrayList<>();
         final Recorder via;
@@ -55,6 +59,12 @@ class ViaInputTapTest {
         @Override
         public void clientSneak(long nanos, boolean sneaks) {
             this.sneaks.add(sneaks);
+        }
+
+        @Override
+        public void clientAccepted(long nanos, int teleport) {
+            accepted.add(teleport);
+            accepted.add(via.frames.size());
         }
 
         @Override
@@ -90,9 +100,9 @@ class ViaInputTapTest {
         EmbeddedChannel ch = new EmbeddedChannel(new ChannelHandler[]{new ChannelInboundHandlerAdapter()});
         ch.pipeline().addFirst(ViaInputTap.VIA_DECODER, via);
         Reads reads = new Reads(via);
-        ViaInputTap tap = ViaInputTap.add(ch, Protocols.V1_21_6, reads, LOG, "t");
+        ViaInputTap tap = ViaInputTap.add(ch, Protocols.V1_21_6, 47, reads, LOG, "t");
         assertNotNull(tap);
-        assertNull(ViaInputTap.add(ch, Protocols.V1_21_6, reads, LOG, "t"), "one tap per pipeline");
+        assertNull(ViaInputTap.add(ch, Protocols.V1_21_6, 47, reads, LOG, "t"), "one tap per pipeline");
         List<String> names = ch.pipeline().names();
         assertEquals(names.indexOf(ViaInputTap.VIA_DECODER) - 1, names.indexOf(ViaInputTap.NAME));
 
@@ -117,7 +127,8 @@ class ViaInputTapTest {
         assertEquals(1, reads.keys.size());
 
         // The plugin disables: the tap stops reading and leaves the pipeline.
-        ViaInputTap.remove(ch, tap);
+        tap.stop();
+        ViaTaps.remove(ch, ViaInputTap.NAME, tap);
         assertEquals(-1, ch.pipeline().names().indexOf(ViaInputTap.NAME));
         ch.writeInbound(frame(0x2A, 0x01), frame(0x0C));
         assertEquals(1, reads.keys.size());
@@ -129,7 +140,7 @@ class ViaInputTapTest {
     @Test
     void noViaVersionDecoderNoTap() {
         EmbeddedChannel ch = new EmbeddedChannel(new ChannelHandler[]{new ChannelInboundHandlerAdapter()});
-        assertNull(ViaInputTap.add(ch, Protocols.V1_21_6, new Reads(new Recorder()), LOG, "t"));
+        assertNull(ViaInputTap.add(ch, Protocols.V1_21_6, 47, new Reads(new Recorder()), LOG, "t"));
         ch.finish();
     }
 
@@ -140,7 +151,7 @@ class ViaInputTapTest {
         ch.pipeline().addFirst(ViaInputTap.VIA_DECODER, via);
         Logger quiet = Logger.getLogger("test.quiet");
         quiet.setUseParentHandlers(false);
-        ViaInputTap.add(ch, Protocols.V1_21_2, new ViaInputTap.Reader() {
+        ViaInputTap.add(ch, Protocols.V1_21_2, 47, new ViaInputTap.Reader() {
             @Override
             public void clientInput(long nanos, int flags) {
                 throw new IllegalStateException("boom");
@@ -148,6 +159,11 @@ class ViaInputTapTest {
 
             @Override
             public void clientSneak(long nanos, boolean sneaks) {
+                throw new IllegalStateException("boom");
+            }
+
+            @Override
+            public void clientAccepted(long nanos, int teleport) {
                 throw new IllegalStateException("boom");
             }
 
@@ -171,13 +187,36 @@ class ViaInputTapTest {
         EmbeddedChannel ch = new EmbeddedChannel(new ChannelHandler[]{new ChannelInboundHandlerAdapter()});
         ch.pipeline().addFirst(ViaInputTap.VIA_DECODER, via);
         Reads reads = new Reads(via);
-        ViaInputTap.add(ch, Protocols.V1_21, reads, LOG, "t");
+        ViaInputTap.add(ch, Protocols.V1_21, Protocols.V1_21_6, reads, LOG, "t");
         // The player's entity id 300, the action and a number.
         ch.writeInbound(frame(0x25, 0xAC, 0x02, 0x00, 0x00), frame(0x25, 0xAC, 0x02, 0x03, 0x00),
                 frame(0x25, 0x07, 0x01, 0x00), frame(0x24, 0x07, 0x00, 0x00), frame(0x25), frame(0x25, 0xAC, 0x82, 0x80), frame(0x0B));
         assertEquals(Arrays.asList(true, false), reads.sneaks);
         assertEquals(7, via.frames.size());
         assertEquals(0, reads.keys.size() + reads.tickEnds.size());
+        ch.finish();
+    }
+
+    @Test
+    void theTeleportAnswerThatViaBackwardsKeeps() {
+        Recorder via = new Recorder();
+        EmbeddedChannel ch = new EmbeddedChannel(new ChannelHandler[]{new ChannelInboundHandlerAdapter()});
+        ch.pipeline().addFirst(ViaInputTap.VIA_DECODER, via);
+        Reads reads = new Reads(via);
+        ViaInputTap tap = ViaInputTap.add(ch, Protocols.V1_21_2, Protocols.V26_3, reads, LOG, "t");
+        List<String> moves = new ArrayList<>();
+        via.onRead = () -> moves.add(tap.move() == null ? "-" : tap.move().x + " " + tap.move().y + " " + tap.move().z
+                + " " + tap.move().yaw + " " + tap.move().pitch + " " + tap.move().onGround);
+        ByteBuf move = Unpooled.buffer().writeByte(0x1D).writeDouble(1.5).writeDouble(64.0).writeDouble(-3.25)
+                .writeFloat(90.0F).writeFloat(-12.5F);
+        ch.writeInbound(move.copy().writeByte(1), move.copy().writeByte(2), frame(0x00, 0xAC, 0x02), frame(0x00, 0x05),
+                frame(0x01, 0x05), frame(0x28, 0x01), frame(0x0B));
+        assertEquals(Arrays.asList("1.5 64.0 -3.25 90.0 -12.5 true", "1.5 64.0 -3.25 90.0 -12.5 false", "-", "-", "-", "-",
+                "-"), moves, "the second flag: only against a wall");
+        assertNull(tap.move(), "only while its frame is handled");
+        assertEquals(Arrays.asList(300, 2, 5, 3), reads.accepted);
+        assertEquals(7, via.frames.size());
+        assertEquals(0, reads.keys.size() + reads.tickEnds.size(), "the server has the packets of both");
         ch.finish();
     }
 
@@ -190,5 +229,8 @@ class ViaInputTapTest {
         assertFalse(ViaInputTap.wanted(Protocols.V1_21, Protocols.V1_21_5));
         assertFalse(ViaInputTap.wanted(Protocols.V1_21_5, Protocols.V1_21_6));
         assertFalse(ViaInputTap.wanted(Protocols.V26_4, Protocols.V1_21_11));
+        assertTrue(ViaInputTap.wanted(Protocols.V1_21_2, Protocols.V26_3));
+        assertFalse(ViaInputTap.wanted(Protocols.V1_21_2, Protocols.V26_2));
+        assertFalse(ViaInputTap.wanted(Protocols.V1_21_4, Protocols.V26_3));
     }
 }

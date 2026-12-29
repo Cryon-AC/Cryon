@@ -124,7 +124,7 @@ public final class OldItems {
      * {@code MultiPlayerGameMode.useItem}: where it stands and looks goes first, not with the item. The bots write their
      * place after the packet.
      */
-    static Buf use(Buf in, OlderClient.Wire to) throws IOException {
+    static Buf use(Buf in, Dialect.Wire to) throws IOException {
         Buf out = new Buf().writeVarInt(in.readVarInt()).writeVarInt(in.readVarInt());
         float yaw = in.readFloat();
         float pitch = in.readFloat();

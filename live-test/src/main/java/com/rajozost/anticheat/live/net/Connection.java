@@ -35,16 +35,15 @@ public final class Connection implements Closeable {
 
     public static final int PROTOCOL_1_8 = 47;
     public static final int PROTOCOL_1_21_11 = 774;
-    /** The release of the modern bots: 1.21.11, or an older one with {@code -Dlive.client=1.21.1} or {@code 1.20.6}. */
-    public static final int BOTS = "1.21.1".equals(System.getProperty("live.client")) ? OlderClient.PROTOCOL
-            : "1.20.6".equals(System.getProperty("live.client")) ? OlderClient.PROTOCOL_1_20_6 : PROTOCOL_1_21_11;
+    /** The release of the modern bots: 1.21.11, or an older one with {@code -Dlive.client=1.21.3}, 1.21.1 or 1.20.6. */
+    public static final int BOTS = bots(System.getProperty("live.client", "1.21.11"));
 
     private final Socket socket;
     private final DataInputStream in;
     private final OutputStream out;
     private int threshold = -1;
     /** The bot is 1.21.11's, the client it plays an older one: from the play phase on. */
-    private volatile OlderClient older;
+    private volatile Dialect older;
     private final Deflater deflater = new Deflater();
     private final Inflater inflater = new Inflater();
     private volatile boolean closed;
@@ -55,6 +54,19 @@ public final class Connection implements Closeable {
         socket.setTcpNoDelay(true);
         in = new DataInputStream(new BufferedInputStream(socket.getInputStream(), 1 << 16));
         out = new BufferedOutputStream(socket.getOutputStream(), 1 << 14);
+    }
+
+    private static int bots(String release) {
+        switch (release) {
+            case "1.21.3":
+                return EarlyMover.PROTOCOL;
+            case "1.21.1":
+                return OlderClient.PROTOCOL;
+            case "1.20.6":
+                return OlderClient.PROTOCOL_1_20_6;
+            default:
+                return PROTOCOL_1_21_11;
+        }
     }
 
     /** Connects and logs in as {@code name}; returns once the server sent Login Success. */
@@ -165,7 +177,7 @@ public final class Connection implements Closeable {
     /**
      * Connects as a client of {@link #BOTS} and logs in as {@code name}: login, then the configuration phase as a
      * vanilla client answers it (no known data packs, so the server sends its registries whole); returns in the play
-     * phase, whose packets have 1.21.11's ids and layouts for the bot whatever it speaks ({@link OlderClient}).
+     * phase, whose packets have 1.21.11's ids and layouts for the bot whatever it speaks ({@link Dialect}).
      */
     public static Connection loginModern(String host, int port, String name, UUID uuid) throws IOException {
         Socket s = new Socket();
@@ -196,7 +208,7 @@ public final class Connection implements Closeable {
         while (true) {
             Buf p = c.readPacket();
             if (c.answerConfiguration(p.readVarInt(), p)) {
-                c.older = BOTS <= OlderClient.PROTOCOL ? new OlderClient() : null;
+                c.older = Dialect.ofTheBots();
                 return c;
             }
         }

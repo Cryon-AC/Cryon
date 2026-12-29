@@ -60,6 +60,7 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
     private static final int C_PLAYER_ACTION = 0x28;
     private static final int RELEASE_USE_ITEM = 5;
     private static final int JUMP_BOOST = 7;
+    private static final int MINING_EFFICIENCY = 20;
     private static final int MOVEMENT_EFFICIENCY = 21;
     private static final int MOVEMENT_SPEED = 22;
     private static final int SNEAKING_SPEED = 26;
@@ -232,7 +233,8 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
             double base = in.readDouble();
             Map<String, double[]> modifiers = new HashMap<>();
             for (int m = in.readVarInt(); m > 0; m--) {
-                modifiers.put(in.readString(), new double[] {in.readDouble(), in.readVarInt()});
+                String id = in.readString(); // ViaVersion leaves the namespace out
+                modifiers.put(id.indexOf(':') < 0 ? "minecraft:" + id : id, new double[] {in.readDouble(), in.readVarInt()});
             }
             if (attribute == MOVEMENT_SPEED) {
                 player.speed(base, modifiers);
@@ -246,6 +248,9 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
             } else if (attribute == WATER_MOVEMENT_EFFICIENCY) {
                 player.own.waterEfficiency = (float) PhysicsPlayer.value(base, modifiers.values());
                 note("water movement efficiency " + player.own.waterEfficiency);
+            } else if (attribute == MINING_EFFICIENCY) {
+                efficiency = (float) PhysicsPlayer.sum(base, modifiers.values());
+                note("mining efficiency " + efficiency);
             }
         }
     }

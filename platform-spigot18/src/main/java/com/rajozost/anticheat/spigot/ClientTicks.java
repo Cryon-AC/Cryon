@@ -31,6 +31,14 @@ final class ClientTicks implements ViaInputTap.Reader {
                 : ConnectionEvents.ACTION_STOP_SNEAKING);
     }
 
+    @Override
+    public void clientAccepted(long nanos, int teleport) {
+        session.held.flushUse();
+        if (!session.held.confirmed(teleport)) {
+            session.sink().clientTeleportConfirm(nanos, teleport);
+        }
+    }
+
     /**
      * The client ended a tick, whatever ViaVersion made of that. One that sent no movement (idle, dead, loading, looking
      * through another entity) becomes the flying packet a 1.8 client would have sent: ViaVersion writes it from 5.13 on,

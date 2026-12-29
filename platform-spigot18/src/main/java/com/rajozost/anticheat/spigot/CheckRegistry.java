@@ -179,8 +179,8 @@ final class CheckRegistry {
             + " KillAuraA, E, F, G, I, J and M, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
             + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolA and C, FastPlaceA-C,"
-            + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA/B and InventoryWalkC, and on 1.21+"
-            + " servers PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
+            + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA/B and InventoryWalkC,"
+            + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -233,10 +233,8 @@ final class CheckRegistry {
                 prediction.setMoveOwner(phase); // which judges first, as on 1.8.8
                 session.register(prediction);
             }
-            if (entities && (session.engine().protocol() >= Protocols.V1_21
-                    || session.protocol() == session.engine().protocol())) {
-                // Every dig timed by the server's own items and blocks, and the attributes and effects the client had. A
-                // server before 1.21 does not tell a client that has the attribute of Efficiency: ViaVersion does.
+            if (entities) {
+                // Every dig timed by the server's own items and blocks, and the attributes and effects the client had.
                 session.register(new FastBreakChecks(cfg, sink));
             }
         }

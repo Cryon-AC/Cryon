@@ -221,6 +221,8 @@ public final class Session {
     final ClientTicks clientTicks = new ClientTicks(this);
     /** The {@link ViaInputTap} in this connection's pipeline, or null. */
     volatile ViaInputTap inputTap;
+    /** The {@link ViaAttributeTap} there, or null. */
+    volatile ViaAttributeTap attributeTap;
 
     /** The server engine this session runs on. */
     ServerEngine engine() {

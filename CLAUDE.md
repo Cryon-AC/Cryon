@@ -51,7 +51,9 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 ```
 - `P/ViaInputTap`: Netty-handler lige foran ViaVersions `via-decoder` (kun Via på serveren, 1.21.2+): læser
   `PLAYER_INPUT` (taster), før Via smider den væk → `Session.clientInput`; ser få bytes pr. frame, sender alle videre.
-  På moderne servere før 1.21.2 også; fra 1.21.6 læser den i stedet, hvornår en ældre klient (til 1.21.1) sniger.
+  På moderne servere før 1.21.2 også; fra 1.21.6 læser den i stedet, hvornår en ældre klient (til 1.21.1) sniger, og fra
+  26.3 en 1.21.2/3-klients svar på teleports. `P/ViaAttributeTap`, lige efter `via-encoder`: de attributter, Via selv
+  laver til en 1.21+-klient på 1.20.5/6. Begge sættes ind af `P/ViaTaps`.
   Slutningen på hvert tick (`CLIENT_TICK_END`) læser den også → `P/ClientTicks` (et tick uden bevægelse får sin flying) → `clientTickDone`.
 - `P/WireBytes`: første Netty-handler hos hver spiller: tæller de bytes, socketen får. `P/SocketSampler` (egen tråd) læser
   kernens TCP-tabel → `ConnectionEvents.socketSample` → `C/latency/SocketAcks` (`player.socket()`): hvilke transaktioner
