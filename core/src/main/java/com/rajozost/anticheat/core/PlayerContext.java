@@ -256,6 +256,16 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         listeners.addAll(listener);
     }
 
+    /** Takes {@code listener} out of all of them. */
+    public void removeListeners(Object listener) {
+        listeners.removeAll(listener);
+    }
+
+    /** Every rule starts over: what it counted was judged by another release's rules. */
+    public void forgetFailures() {
+        listeners.forget();
+    }
+
     // ---- inbound -----------------------------------------------------------------------------------------------
 
     /**
@@ -627,8 +637,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         clientPackets++;
         self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
                 ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
-        if (ticksMissing(nanos)) {
-            return;
+        boolean late = self.sneakLate() && (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING);
+        if (late || ticksMissing(nanos)) {
+            return; // the translator tells it late on a timer: no packet of the client's in this tick
         }
         order.action(ActionOrder.ORDER_ENTITY_ACTION);
         if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING
@@ -893,6 +904,14 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
+        if (!Protocols.sendsTickEnd(protocol)) {
+            tickEnd = false;
+            keys.forget();
+            ends.forget();
+        }
+        if (protocol < Protocols.V1_20_3) {
+            tickRate = null;
+        }
         translation.between(protocol, serverProtocol);
         respawns.versionNamed();
         if (!Protocols.putsBack(protocol)) {
@@ -939,6 +958,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void clientViaSettings(long nanos, int settings) {
         viaSettings = settings & ViaSettings.ALL;
         viaSettingsReported = true;
+        self.setSneakLate((settings & ViaSettings.ON_PROXY) != 0 && Protocols.sneaksLate(protocol, serverProtocol));
     }
 
     /** Resolves the attacks that wait, aimed with this look, at a packet that does not end their tick. */

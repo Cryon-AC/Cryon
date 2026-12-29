@@ -20,15 +20,15 @@ import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.ViaSettings;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
-import io.github.retrooper.packetevents.util.viaversion.ViaVersionUtil;
 
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
-import java.util.function.IntSupplier;
+import java.util.function.Predicate;
 
 /**
  * One connection: its PacketEvents user, its core context and the sink that receives its packets. The sink and the
@@ -135,7 +135,7 @@ public final class Session {
         ClientVersion version = user.getClientVersion();
         // Protocol 47 covers 1.8 - 1.8.9. Other versions join through ViaVersion and behave differently.
         this.nativeClient = version != null && version.getProtocolVersion() == ClientVersion.V_1_8.getProtocolVersion();
-        this.protocol = clientProtocol(version, () -> viaProtocol(user));
+        this.protocol = ClientVersions.protocol(user);
         this.versionName = version == null ? null
                 : protocol == version.getProtocolVersion() ? version.getReleaseName() : Protocols.name(protocol);
         if (protocol != ClientVersion.V_1_8.getProtocolVersion()) {
@@ -160,30 +160,9 @@ public final class Session {
         newOwnWorld(false);
     }
 
-    /**
-     * The client's protocol number. PacketEvents names a release newer than the newest it knows as that one
-     * ({@code ClientVersion.getById}); ViaVersion on this server knows the client's own number.
-     */
-    static int clientProtocol(ClientVersion version, IntSupplier via) {
-        if (version == null) {
-            return -1;
-        }
-        int known = version.getProtocolVersion();
-        return version == ClientVersion.getLatest() ? Math.max(known, via.getAsInt()) : known;
-    }
-
-    /** ViaVersion's number for the client, or -1 without ViaVersion on this server. */
-    private static int viaProtocol(User user) {
-        try {
-            return ViaVersionUtil.isAvailable() ? ViaVersionUtil.getProtocolVersion(user) : -1;
-        } catch (RuntimeException | LinkageError e) {
-            return -1; // not in the pipeline (yet), or a ViaVersion PacketEvents cannot read: its own word stands
-        }
-    }
-
     private boolean startedLate;
     /** Modern servers: which blocks the client sees, or null if they are not followed. */
-    private final BlockFeed blocks;
+    private volatile BlockFeed blocks;
 
     BlockFeed blocks() {
         return blocks;
@@ -250,16 +229,9 @@ public final class Session {
 
     // ---- Behind a proxy: the version the proxy names after the join (ClientVersions) ---------------------------
 
-    private final VersionHold versionHold = new VersionHold();
+    final VersionHold versionHold = new VersionHold();
     /** VersionGate kicked (or let in and logged) this client: once, whether at the join or when the proxy named it. */
     final AtomicBoolean versionGated = new AtomicBoolean();
-    // Network thread only.
-    long versionPendingSince;
-
-    /** Network thread, before the first packet: wait for the proxy's word on the version. */
-    void holdForVersion() {
-        versionHold.hold();
-    }
 
     boolean versionPending() {
         return versionHold.pending();
@@ -282,14 +254,27 @@ public final class Session {
      */
     List<Violation> settleVersion(int protocol, String name, String source, boolean judged) {
         if (protocol != this.protocol) {
-            this.protocol = protocol;
-            this.versionName = name;
-            this.versionSource = source;
-            this.nativeClient = protocol == ClientVersion.V_1_8.getProtocolVersion();
-            sink().clientVersion(System.nanoTime(), protocol);
-            this.fullChecks = judged;
+            version(protocol, name, source, judged);
         }
         return versionHold.settle(judged, System.nanoTime());
+    }
+
+    private void version(int protocol, String name, String source, boolean judged) {
+        this.protocol = protocol;
+        this.versionName = name;
+        this.versionSource = source;
+        this.nativeClient = protocol == ClientVersion.V_1_8.getProtocolVersion();
+        sink().clientVersion(System.nanoTime(), protocol);
+        this.fullChecks = judged;
+    }
+
+    /** Network thread, a modern server: the version as the proxy names it, not the server's own. */
+    void nameVersion(int protocol, String name, String source) {
+        versionHold.drop();
+        version(protocol, name, source, true);
+        sink().clientViaSettings(System.nanoTime(), ViaSettings.PROXIED);
+        blocks = blocks == null ? null : blocks.seenBy(protocol);
+        context.readsBlocks(blocks == null ? null : blocks.client());
     }
 
     /** Where this connection's packets go: its context, behind the recordings that run. */
@@ -529,6 +514,17 @@ public final class Session {
         checks.put(check.getClass(), check);
         drained.keep(check);
         return check;
+    }
+
+    /** Takes out the registered checks that {@code judges} says no to. */
+    void dropChecks(Predicate<Class<?>> judges) {
+        for (Class<?> type : checks.keySet()) {
+            if (!judges.test(type)) {
+                context.removeListeners(checks.remove(type));
+                drained.drop(type);
+            }
+        }
+        modernCombat = check(CombatChecks.class);
     }
 
     /** This session's instance of a check class, or null when it was not registered (e.g. a Via client). */

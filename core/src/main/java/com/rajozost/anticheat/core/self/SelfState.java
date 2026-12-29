@@ -54,6 +54,7 @@ public final class SelfState {
     private boolean sneaking;
     private long sneakChangedTick = Long.MIN_VALUE;
     private volatile boolean legacyEye;
+    private volatile boolean sneakLate;
     private boolean sprinting;
     /** True once a sprint action since the last reset showed the client's sprint state. */
     private boolean sprintKnown;
@@ -453,9 +454,18 @@ public final class SelfState {
         this.legacyEye = legacyEye;
     }
 
+    /** Its sneak state arrives late or never ({@link Protocols#sneaksLate}): any tick may have had the other one. */
+    public void setSneakLate(boolean sneakLate) {
+        this.sneakLate = sneakLate;
+    }
+
+    public boolean sneakLate() {
+        return sneakLate;
+    }
+
     /** True if the sneak state changed in the last {@code ticks} ticks, so both eye heights are plausible. */
     public boolean sneakChangedWithin(int ticks) {
-        return sneakChangedTick != Long.MIN_VALUE && tick - sneakChangedTick <= ticks;
+        return sneakLate || sneakChangedTick != Long.MIN_VALUE && tick - sneakChangedTick <= ticks;
     }
 
     /**

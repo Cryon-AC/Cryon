@@ -84,8 +84,8 @@ class LiveModernPhaseTest {
             server.start(null);
             ModernStates names = on.states(server, "modern-phase-states");
             Path said = dir.resolve("modern-phase-blocks.txt").toAbsolutePath();
-            try (LagProxy near = new LagProxy(server.port, new LagProxy.Profile("near", 25, 10, 0.0D), seed);
-                 LagProxy far = new LagProxy(server.port, new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
+            try (LagProxy near = new LagProxy(server.joinPort(), new LagProxy.Profile("near", 25, 10, 0.0D), seed);
+                 LagProxy far = new LagProxy(server.joinPort(), new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
                 walk(server, names, said, walkers, new LagProxy[] {near, far, near, far}, problems, report);
             }
             for (Map.Entry<String, ModernWalker> e : walkers.entrySet()) {

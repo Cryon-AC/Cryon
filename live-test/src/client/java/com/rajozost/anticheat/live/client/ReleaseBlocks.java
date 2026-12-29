@@ -13,9 +13,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -44,6 +46,8 @@ final class ReleaseBlocks {
     private static final String[][] SAME = {{", Optional[3.4028235E38] Optional.empty sword_instantly_mines", ""},
             {"shears_extreme_breaking_speed", "leaves"}, {"shears_major_breaking_speed", "wool"},
             {"shears_minor_breaking_speed", "vine vine glow_lichen glow_lichen"}};
+    /** New names of blocks that were there before. */
+    private static final Set<String> RENAMED = Set.of("short_grass", "iron_chain");
 
     private ReleaseBlocks() {
     }
@@ -112,7 +116,8 @@ final class ReleaseBlocks {
             for (String[] same : SAME) {
                 said = said.replace(same[0], same[1]);
             }
-            lines.add(TOOL + item + "\t" + said);
+            // 1.20.5's have no namespace.
+            lines.add(TOOL + item.toString().replace("minecraft:", "") + "\t" + said);
         }
     }
 
@@ -138,7 +143,48 @@ final class ReleaseBlocks {
         List<String> others = Files.readAllLines(other, StandardCharsets.UTF_8);
         compare(ones, others, wrong);
         compare(others, ones, wrong);
+        newer(ones, others, wrong);
         return wrong;
+    }
+
+    /** What the later release has more must be what the plugin says that it brought (blocks-since.txt). */
+    private static void newer(List<String> older, List<String> newer, Map<String, String> wrong) {
+        Set<String> had = names(older);
+        Set<String> brought = names(newer);
+        brought.removeAll(had);
+        Set<String> told = since(Integer.parseInt(older.get(0)));
+        for (String name : brought) {
+            boolean tool = name.startsWith(TOOL);
+            if (!told.contains(tool ? name.substring(TOOL.length()) : name) && !RENAMED.contains(name)
+                    && (!tool || had.stream().anyMatch(n -> n.startsWith(TOOL)))) {
+                wrong.putIfAbsent(name, "is new in protocol " + newer.get(0) + ", and blocks-since.txt has it not");
+            }
+        }
+        told.removeAll(since(Integer.parseInt(newer.get(0))));
+        told.retainAll(had);
+        told.forEach(name -> wrong.putIfAbsent(name, "is in protocol " + older.get(0) + ", not new after it"));
+    }
+
+    /** The blocks by name, and the tools behind {@link #TOOL}. */
+    private static Set<String> names(List<String> lines) {
+        Set<String> names = new HashSet<>();
+        for (String line : lines.subList(1, lines.size())) {
+            names.add(line.startsWith(TOOL) ? line.substring(0, line.indexOf('\t'))
+                    : line.substring(line.indexOf(':') + 1, line.indexOf('}')));
+        }
+        return names;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Set<String> since(int client) {
+        try {
+            Method since = Class.forName("com.rajozost.anticheat.spigot.engine.modern.NewerBlocks")
+                    .getDeclaredMethod("since", int.class);
+            since.setAccessible(true);
+            return (Set<String>) since.invoke(null, client);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static void compare(List<String> client, List<String> server, Map<String, String> wrong) {

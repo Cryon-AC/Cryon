@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.util.Vector3i;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.ToolBlocks;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.enchantments.Enchantment;
@@ -113,6 +114,13 @@ final class ServerDigs {
             throw ServerBlocks.failed(e);
         }
         sink.digSpeed(now, block, speed, hardness, flags);
+    }
+
+    /** The server's own id of it, as {@link ClientView#item} reads them. */
+    static int itemId(Material item) throws ReflectiveOperationException {
+        Object of = Class.forName("org.bukkit.craftbukkit.util.CraftMagicNumbers").getMethod("getItem", Material.class)
+                .invoke(null, item);
+        return (Integer) Class.forName(ITEM_TYPE).getMethod("getId", Class.forName(ITEM_TYPE)).invoke(null, of);
     }
 
     private static Object item(Object player, int slot) throws Throwable {

@@ -27,7 +27,15 @@ final class DrainedChecks {
 
     /** {@code check} was registered. */
     void keep(Object check) {
-        Class<?> type = check.getClass();
+        set(check.getClass(), check);
+    }
+
+    /** The one of that type was taken out. */
+    void drop(Class<?> type) {
+        set(type, null);
+    }
+
+    private void set(Class<?> type, Object check) {
         if (type == PredictionChecks.class) {
             prediction = (PredictionChecks) check;
         } else if (type == PhaseChecks.class) {

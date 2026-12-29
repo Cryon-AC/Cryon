@@ -25,6 +25,8 @@ final class VersionHold {
      * ({@link LateVersion}); the rest is judged by new instances (LateViaCombat).
      */
     static final int MISJUDGED = 2;
+    /** A modern server's client is of another release than its checks took it for: nothing counts for a while. */
+    static final int STALE = 3;
     static final int MAX_HELD = 64;
     /**
      * What a misjudged session's checks report so soon after the version was named may still rest on ticks read before
@@ -34,11 +36,28 @@ final class VersionHold {
 
     private volatile int state = SETTLED;
     private List<Violation> held;
+    /** Network thread: when the wait for the version began, 0 before; and the transaction before it was named. */
+    long since;
+    long namedAfter;
     /** When {@link #settle} left the pending state. Guarded by this. */
     private long settledAt;
 
     void hold() {
         state = PENDING;
+    }
+
+    /** The version is known, and what the checks found so far was judged by another one's rules ({@link #STALE}). */
+    synchronized void drop() {
+        held = null;
+        state = STALE;
+    }
+
+    boolean stale() {
+        return state == STALE;
+    }
+
+    boolean settled() {
+        return state == SETTLED;
     }
 
     boolean pending() {
@@ -67,6 +86,9 @@ final class VersionHold {
                 if (held.size() < MAX_HELD) {
                     held.add(v);
                 }
+                return false;
+            }
+            if (s == STALE) {
                 return false;
             }
             return s == SETTLED || "Client".equals(v.check.family())
