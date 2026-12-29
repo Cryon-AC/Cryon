@@ -154,7 +154,7 @@ final class InboundHolds {
         long excess = rttNanos - floor;
         maxExcess = Math.max(maxExcess, excess);
         answers++;
-        severalTicks |= frames.onHeld();
+        severalTicks |= frames.onHeld(player.skipsTicks());
         span = nanos - first;
         if (line.lastFlying >= 0) {
             overdue = Math.max(overdue, excess - (nanos - frameStart(nanos, player.skipsTicks())));

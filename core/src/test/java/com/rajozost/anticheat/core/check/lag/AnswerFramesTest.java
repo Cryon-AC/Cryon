@@ -96,13 +96,17 @@ class AnswerFramesTest {
 
     /** {@code ticks} client ticks {@code apart} ms after each other, and then the answer that waited for them. */
     private boolean held(int ticks, long apart) {
+        return held(ticks, apart, false);
+    }
+
+    private boolean held(int ticks, long apart, boolean skips) {
         for (int i = 0; i < ticks; i++) {
             now += apart * MS;
             frames.onTick(now);
         }
         now += 20 * MS;
         frames.onAnswer(now);
-        return frames.onHeld();
+        return frames.onHeld(skips);
     }
 
     @Test
@@ -114,6 +118,26 @@ class AnswerFramesTest {
         assertTrue(held(3, 40));
         assertTrue(frames.slowTicks());
         assertFalse(held(1, 40), "a frame with one tick");
+    }
+
+    @Test
+    void ticksThatNeedMoreTimeThanTheyHaveComeLate() {
+        for (int i = 0; i < 3; i++) {
+            held(3, 56);
+        }
+        assertTrue(frames.slowTicks());
+    }
+
+    @Test
+    void aGapOfTwoTicksIsAnIdleOneOfAClientThatSkipsThem() {
+        for (int i = 0; i < 3; i++) {
+            held(3, 100, true);
+        }
+        assertFalse(frames.slowTicks());
+        for (int i = 0; i < 3; i++) {
+            held(3, 100);
+        }
+        assertTrue(frames.slowTicks());
     }
 
     @Test
@@ -140,27 +164,27 @@ class AnswerFramesTest {
                 frames.onTick(now, true);
             }
             frames.onAnswer(now);
-            assertFalse(frames.onHeld(), "the client ran a frame between the last two ticks and did not answer");
+            assertFalse(frames.onHeld(false), "the client ran a frame between the last two ticks and did not answer");
         }
         assertFalse(frames.slowTicks());
     }
 
-    /** Frames of {@code ticks} ticks 60 ms long: the first turns the view, and so do the others if {@code later}. */
+    /** Frames of {@code ticks} ticks 50 ms long: the first turns the view, and so do the others if {@code later}. */
     private void slowFrames(int frames, int ticks, boolean first, boolean later) {
         for (int i = 0; i < frames; i++) {
             for (int k = 0; k < ticks; k++) {
-                now += 60 * MS;
+                now += 50 * MS;
                 this.frames.onTick(now, k == 0 ? first : later);
             }
             this.frames.onAnswer(now);
-            this.frames.onHeld();
+            this.frames.onHeld(false);
         }
     }
 
     @Test
     void theViewTurnsOnlyInAFramesFirstTick() {
         slowFrames(7, 3, true, false);
-        assertTrue(frames.slowTicks(), "too slow to come sooner than they are due");
+        assertTrue(frames.slowTicks(), "their time shows nothing");
         slowFrames(1, 3, true, true);
         assertFalse(frames.slowTicks(), "a frame began and did not answer");
         slowFrames(1, 3, true, false);
