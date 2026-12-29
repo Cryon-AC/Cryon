@@ -85,6 +85,14 @@ final class InsideBlocks {
         return result;
     }
 
+    /**
+     * {@link #webAt} of the move that ended there from where {@code start} is: from 1.21.2 a block it only passed holds
+     * as well.
+     */
+    int webOn(BlockStates w, PlayerPhysics start) {
+        return p.protocol < Protocols.V1_21_2 || p.flying ? webAt(w) : walk().held(w, start.x, start.y, start.z);
+    }
+
     /** {@link #webAt} of a 1.14+ client, and {@link Body#IN_SNOW} if it is there. */
     private int stuckAt(BlockStates w) {
         double e = Protocols.insideMargin(p.protocol);
@@ -141,10 +149,14 @@ final class InsideBlocks {
         if (p.protocol < Protocols.V1_16) {
             touch(w);
         }
+        walk().pass(w, x0, y0, z0);
+    }
+
+    private InsideWalk walk() {
         if (walk == null) {
             walk = new InsideWalk(p, box);
         }
-        walk.pass(w, x0, y0, z0);
+        return walk;
     }
 
     /** {@code Entity.applyEffectsFromBlocks}, from 1.21.2 behind the whole travel, with the motion it leaves. */

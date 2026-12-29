@@ -286,8 +286,8 @@ final class JudgeRun {
 
     /** Returns whether it hit somebody. */
     private boolean fight(Company company, Random r) throws ReflectiveOperationException {
-        if (r.nextInt(6) != 0) {
-            return false;
+        if (r.nextInt(6) != 0 || client.is("isUsingItem")) {
+            return false; // Minecraft.handleKeybinds drops the attack clicks of a client that uses an item
         }
         double[] motion = client.vector("getDeltaMovement");
         boolean sprints = client.is("isSprinting");
