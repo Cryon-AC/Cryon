@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -39,11 +40,6 @@ public final class TestServer implements Closeable {
     public static final String PACKETEVENTS_URL =
             "https://github.com/retrooper/packetevents/releases/download/v2.14.0/packetevents-spigot-2.14.0.jar";
     public static final String PACKETEVENTS_SHA256 = "060087c58ec268eae7dd0eb1f17ac3bea1eaadda1693414141ff64e506091bd7";
-
-    /** The modern server of {@link #modern}; needs Java 21. */
-    public static final String MODERN_URL = "https://fill-data.papermc.io/v1/objects/"
-            + "2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1/paper-1.21.11-133.jar";
-    public static final String MODERN_SHA256 = "2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1";
 
     /** ViaVersion 5.13.1 (GitHub release; needs Java 17+ on the server). */
     public static final String VIA_URL =
@@ -105,14 +101,8 @@ public final class TestServer implements Closeable {
         jvmArgs.add("-DbundlerRepoDir=" + repo);
     }
 
-    /**
-     * Paper 1.21.11 (build 133) with the plugin, in the same kind of fresh flat world; {@code java} is Java 21 or
-     * newer. Paperclip keeps the vanilla server, its libraries and the patched jar in the cache folder.
-     */
-    public static TestServer modern(Path dir, Path cache, Path java, Path plugin) throws IOException {
-        Path repo = cache.resolve("paper-1.21.11");
-        Files.createDirectories(repo);
-        Path jar = download(MODERN_URL, MODERN_SHA256, cache.resolve("paper-1.21.11-133.jar"));
+    /** A Paper {@code jar} of {@link ModernServer} with the plugin, in the same kind of fresh flat world. */
+    static TestServer modern(Path dir, Path java, Path plugin, Path jar, Path repo) throws IOException {
         return new TestServer(dir, java, plugin, jar.toAbsolutePath(), repo.toAbsolutePath().toString());
     }
 
@@ -216,11 +206,24 @@ public final class TestServer implements Closeable {
 
     /** After {@link #via}: also installs ViaBackwards and ViaRewind, for 1.7 clients. */
     public TestServer rewind(Path cache) throws IOException {
-        via.add(download(BACKWARDS_URL, BACKWARDS_SHA256, cache.resolve("ViaBackwards-5.13.1.jar")));
+        backwards(cache);
         via.add(download(REWIND_URL, REWIND_SHA256, cache.resolve("ViaRewind-4.2.1.jar")));
         return this;
     }
 
+    /** After {@link #via}: also installs ViaBackwards, for clients older than the server. */
+    TestServer backwards(Path cache) throws IOException {
+        via.add(download(BACKWARDS_URL, BACKWARDS_SHA256, cache.resolve("ViaBackwards-5.13.1.jar")));
+        return this;
+    }
+
+    /** Commands go through it. */
+    TestServer dialect(UnaryOperator<String> dialect) {
+        this.dialect = dialect;
+        return this;
+    }
+
+    private UnaryOperator<String> dialect = UnaryOperator.identity();
     private String oldConfig;
     /** {@code server-ip}: where the server listens. */
     private String address = "127.0.0.1";
@@ -264,6 +267,7 @@ public final class TestServer implements Closeable {
         write("eula.txt", "eula=true\n");
         write("server.properties", String.join("\n",
                 "online-mode=false",
+                "white-list=false", // on by default from 26.3
                 "server-ip=" + address,
                 "server-port=" + port,
                 "level-type=FLAT",
@@ -338,7 +342,7 @@ public final class TestServer implements Closeable {
 
     /** Runs a console command. */
     public synchronized void command(String cmd) throws IOException {
-        stdin.write(cmd);
+        stdin.write(dialect.apply(cmd));
         stdin.write('\n');
         stdin.flush();
     }

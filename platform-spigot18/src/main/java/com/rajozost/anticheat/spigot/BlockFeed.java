@@ -70,12 +70,17 @@ final class BlockFeed implements BlockRay.Cells {
     }
 
     /**
-     * The feed of a new session; null where no client's blocks are followed: on a 1.8.8 server, and for a client older
-     * than its server, which ViaBackwards shows other blocks.
+     * The feed of a new session; null where no client's blocks are followed: on a 1.8.8 server, and for a client whose
+     * blocks are not known ({@link PacketBlocks#seenBy}).
      */
     static BlockFeed of(ServerEngine engine, PlayerContext player) {
-        PacketBlocks blocks = engine.blocks();
-        return blocks == null || player.protocol() < engine.protocol() ? null : new BlockFeed(blocks, player);
+        PacketBlocks blocks = engine.blocks() == null ? null : engine.blocks().seenBy(player.protocol());
+        return blocks == null ? null : new BlockFeed(blocks, player);
+    }
+
+    /** The server's blocks as this client is shown them. */
+    PacketBlocks shown() {
+        return server;
     }
 
     ClientBlocks client() {

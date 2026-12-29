@@ -50,12 +50,9 @@ class LiveModernMoveTest {
             return;
         }
         Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.modernJava",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        Path states = dir.resolve("modern-move-states.tsv").toAbsolutePath();
+        ModernServer on = ModernServer.chosen();
         List<String> problems = new ArrayList<>();
-        StringBuilder report = new StringBuilder("## Bevægelse på en moderne server (Paper 1.21.11)\n\n");
+        StringBuilder report = new StringBuilder("## Bevægelse på en moderne server (" + on + ")\n\n");
         long seed = Long.getLong("live.move.seed", 1L);
         Map<String, ModernRunner> runners = new LinkedHashMap<>();
         Map<String, Integer> judged = new HashMap<>();
@@ -67,14 +64,9 @@ class LiveModernMoveTest {
                 runners.put(cheat.name(), new ModernRunner(DIG_SPEED, seed + runners.size(), cheat));
             }
         }
-        try (TestServer server = TestServer.modern(dir.resolve("server-modern-move"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))
-                .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
-                .helper(Paths.get(System.getProperty("live.helper")))) {
+        try (TestServer server = on.in("server-modern-move")) {
             server.start(null);
-            server.command("livestates " + states);
-            server.waitFor(Pattern.compile("LIVESTATES written"), 30);
-            ModernWorld.States names = new ModernWorld.States(states);
+            ModernStates names = on.states(server, "modern-move-states");
             try (LagProxy near = new LagProxy(server.port, new LagProxy.Profile("near", 25, 10, 0.0D), seed);
                  LagProxy far = new LagProxy(server.port, new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
                 run(server, names, runners, new LagProxy[] {near, far}, seed, judged, problems);
@@ -94,14 +86,15 @@ class LiveModernMoveTest {
         for (String p : problems) {
             report.append("- ").append(p).append('\n');
         }
-        Files.write(dir.resolve("live-modern-move-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("live-modern-move-report" + on.suffix() + ".md"),
+                report.toString().getBytes(StandardCharsets.UTF_8));
         System.out.println(report);
         if (!problems.isEmpty()) {
             fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
         }
     }
 
-    private static void run(TestServer server, ModernWorld.States states, Map<String, ModernRunner> runners, LagProxy[] links,
+    private static void run(TestServer server, ModernStates states, Map<String, ModernRunner> runners, LagProxy[] links,
                             long seed, Map<String, Integer> judged, List<String> problems) throws Exception {
         Random random = new Random(seed);
         List<ModernClient> clients = new ArrayList<>();

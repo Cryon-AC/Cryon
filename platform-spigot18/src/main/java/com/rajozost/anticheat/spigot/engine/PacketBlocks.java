@@ -15,6 +15,12 @@ public interface PacketBlocks {
 
     BlockTable table();
 
+    /**
+     * These blocks as clients of another release have them, which ViaVersion may show others for some: of the same
+     * {@link #table}. Null where that is not known.
+     */
+    PacketBlocks seenBy(int client);
+
     /** The world for one drain lane. */
     WorldBlocks reader();
 

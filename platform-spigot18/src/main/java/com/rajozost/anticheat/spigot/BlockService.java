@@ -135,7 +135,7 @@ final class BlockService implements Listener {
             return;
         }
         dug.begin();
-        dug.enter(event.getPlayer());
+        dug.enter(event.getPlayer(), session.blocks().shown());
         if (dug.breaks(block.getX(), block.getY(), block.getZ())) {
             session.blocks().client().broken(block.getX(), block.getY(), block.getZ());
         }
@@ -214,7 +214,7 @@ final class BlockService implements Listener {
         BlockFeed feed = session.blocks();
         boolean whole = feed.line != null && feed.line.isCrossed() && feed.lineWorld == player.getWorld();
         feed.whole = whole;
-        lane.world.enter(player);
+        lane.world.enter(player, feed.shown());
         PredictionChecks prediction = session.drained.prediction;
         BlockClickChecks clicks = session.drained.clicks;
         feed.client().settle(lane.world, session.context().latency().ackedSequence(), whole,

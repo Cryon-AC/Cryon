@@ -218,8 +218,15 @@ maps each server state (its global id) to the state the client in question colli
   hand or to keep up to date: a new release's blocks are right the day it comes out, also those that a datapack or a fork
   adds. A shape that depends on more than the state (a moving piston, a shulker box, bamboo's offset) is `UNSURE`: never
   judged.
-- **Clients older than the server** (phase 6): a table that follows ViaVersion's own mapping data, so the state is the one
-  the client was actually sent. Until then the checks that need the world leave them out.
+- **Clients of another release** (built, phase 6): the same table. A newer client has every block of the server, and an
+  older one is shown one of its own for each: ViaBackwards' mapping data says which, ViaVersion's which of the server's
+  blocks that one is (`ShownBlocks` asks both, once per release at startup). A block is to every release what it is to the
+  server, but for three that a release changed (`ServerBlockReader.release`: the dragon head's outline in 26.3; honey's
+  sides and the water in copper grates in 26.4), for which the table has both. `ClientView` puts the two together, and
+  all that reads the server's packets or its world for a client goes through its view (`PacketBlocks.seenBy`). Checked
+  with ViaVersion's own data in all 156 pairs of the releases from 1.20.6 to 26.4.1; `clientOracleTest` compares the
+  blocks of every release's client with the next one's, so a new release that changes one is found. Without ViaVersion on
+  the server (on a proxy) an older client's blocks are not known, and the checks that need them leave it out.
 
 **Reading the world.** Bukkit's `getBlockData` allocates a wrapper per call. The modern reader binds
 `MethodHandle`s once at startup to the vanilla level (`ServerLevel.getChunkSource().getChunkNow`, the chunk sections,
@@ -251,7 +258,7 @@ a pending change is the server's own. The network threads write what the main th
 each tick a line is drawn on every event loop, and a session is judged only if its loop has crossed it; otherwise its ticks
 wait for the next drain. `ClientBlocks` may say that it does not know a cell; it may never rule out what the client saw.
 That is what its tests hold it to, tick by tick and cell by cell: a simulation of both sides, and two clients on a real
-Paper 1.21.11 (`LiveModernBlocksTest`).
+Paper 1.21.11, 1.21.1 and 26.3, the last two through ViaVersion (`LiveModernBlocksTest`).
 
 ### 3.6 Entities
 
@@ -340,4 +347,5 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-29): FastBreakA and AutoToolA with the server's own hardness, tools and attributes, FastPlaceA-C (`docs/checks/fastbreak.md`, "Modern servers") | The same 13 clients digging with the button held: 0 failures, a break at 70 % of its damage caught on each |
 | 5 | Modern combat: attack cooldown, sweep, crits, shields, crystals, totems, mace, spears; interaction-range attributes | Red team holes for each mechanic tracked |
 | 6 | Older and newer clients on modern servers (ViaBackwards, ViaRewind, 1.8.9 included), with Via's mapping chain | 1.8.9 bots through ViaRewind: 0 flags legit |
+| | Built (2026-12-29): the blocks a 1.20.5+ client of another release is shown (§3.5), and PhaseA-D and Wall on them | 1.21.11 bots on Paper 1.21.1 and 26.3 with ViaVersion: no wrong block, 0 flags on legit ones, both phasers and hits through blocks caught |
 | 7 | Paper 1.17-1.20.4, Spigot, 1.9-1.12.2 servers | Live test per version |

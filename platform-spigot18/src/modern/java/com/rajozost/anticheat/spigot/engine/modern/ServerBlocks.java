@@ -11,7 +11,9 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Queue;
 
 import static com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader.constant;
@@ -46,6 +48,9 @@ final class ServerBlocks {
     private static final MethodHandle GET_ID = find("net.minecraft.world.level.block.Block", "getId", "int",
             type("net.minecraft.world.level.block.state.BlockState"))
             .asType(MethodType.methodType(int.class, Object.class));
+    private static final MethodHandle BY_ID = find("net.minecraft.world.level.block.Block", "stateById",
+            "net.minecraft.world.level.block.state.BlockState", int.class)
+            .asType(MethodType.methodType(Object.class, int.class));
 
     // What the level has not sent yet (ChunkHolder.broadcastChanges does so after the scheduler's tasks).
     private static final MethodHandle GET_SOURCE = find(LEVEL, "getChunkSource", SOURCE)
@@ -90,7 +95,9 @@ final class ServerBlocks {
     private static final Object WATER = constant("net.minecraft.tags.FluidTags", "WATER");
 
     /** What each of the server's block state ids is in {@link #TABLE}. */
-    private static final short[] STATES;
+    static final short[] STATES;
+    /** Those of them that another release has otherwise. */
+    static final List<ServerBlockReader.Changed> CHANGED = new ArrayList<>();
     /** Which block each of the ids is a state of, counted from 0. */
     private static final short[] BLOCKS;
     /** What breaking each of the table's states leaves: its water. */
@@ -99,7 +106,7 @@ final class ServerBlocks {
 
     static {
         BlockTable.Builder builder = new BlockTable.Builder();
-        STATES = ServerBlockReader.read(builder);
+        STATES = ServerBlockReader.read(builder, CHANGED);
         TABLE = builder.build();
         BLOCKS = ServerBlockReader.blocks(STATES.length);
         REMAINS = new short[TABLE.size()];
@@ -110,10 +117,6 @@ final class ServerBlocks {
     }
 
     private ServerBlocks() {
-    }
-
-    /** Looks the handles up and builds the table (about 30,000 states), so the first tick does not. */
-    static void load() {
     }
 
     /** The level behind a world, for {@link #sections}: to be asked once per drain, not kept. */
@@ -136,19 +139,10 @@ final class ServerBlocks {
     }
 
     /**
-     * The state at {@code x, y, z} (world coordinates) in the {@link #sections} of its chunk; {@code minSection} is the
-     * world's lowest section. 0 above and below the world.
+     * The block state id at {@code x, y, z} (world coordinates) in the {@link #sections} of its chunk; {@code minSection}
+     * is the world's lowest section. 0 above and below the world.
      */
-    static int state(Object[] sections, int minSection, int x, int y, int z) {
-        return state(id(sections, minSection, x, y, z));
-    }
-
-    /** As {@link #state(Object[], int, int, int, int)}, the {@link #block} there. */
-    static int block(Object[] sections, int minSection, int x, int y, int z) {
-        return block(id(sections, minSection, x, y, z));
-    }
-
-    private static int id(Object[] sections, int minSection, int x, int y, int z) {
+    static int id(Object[] sections, int minSection, int x, int y, int z) {
         Object state = at(sections, minSection, x, y, z);
         try {
             return state == null ? 0 : (int) GET_ID.invokeExact(state);
@@ -173,9 +167,13 @@ final class ServerBlocks {
         return BLOCKS[serverId];
     }
 
-    /** The table's state for a block state id of the server's protocol (as its packets carry them). */
-    static int state(int serverId) {
-        return serverId >= 0 && serverId < STATES.length ? STATES[serverId] : BlockStates.UNKNOWN;
+    /** The server's own {@code BlockState} for a block state id. */
+    static Object byId(int serverId) {
+        try {
+            return (Object) BY_ID.invokeExact(serverId);
+        } catch (Throwable e) {
+            throw failed(e);
+        }
     }
 
     /**
@@ -206,10 +204,9 @@ final class ServerBlocks {
     }
 
     /** How much of the block one tick of digging takes, as the server and the client reckon it: 1 breaks it at once. */
-    static float digging(Player player, Object level, Object[] sections, int minSection, int x, int y, int z) {
-        Object state = at(sections, minSection, x, y, z);
+    static float digging(Player player, Object level, Object state, int x, int y, int z) {
         try {
-            return state == null ? 0F : (float) GET_PROGRESS.invokeExact(state, (Object) GET_PLAYER.invokeExact((Object) player), level,
+            return (float) GET_PROGRESS.invokeExact(state, (Object) GET_PLAYER.invokeExact((Object) player), level,
                     (Object) NEW_POSITION.invokeExact(x, y, z));
         } catch (Throwable e) {
             throw failed(e);

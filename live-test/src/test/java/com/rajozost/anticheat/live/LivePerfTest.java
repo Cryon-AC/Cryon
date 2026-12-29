@@ -53,8 +53,9 @@ class LivePerfTest {
         int bots = Integer.getInteger("live.perf.bots", 40);
         int seconds = Integer.getInteger("live.perf.seconds", 30);
         Run off = Boolean.parseBoolean(System.getProperty("live.perf.baseline", "true"))
-                ? modernRun(TestServer.modern(dir.resolve("perf-off"), cache, java, null), bots, seconds) : new Run();
-        Run on = modernRun(TestServer.modern(dir.resolve("perf-on"), cache, java, plugin)
+                ? modernRun(ModernServer.V1_21_11.plain(dir.resolve("perf-off"), cache, java, null), bots, seconds)
+                : new Run();
+        Run on = modernRun(ModernServer.V1_21_11.plain(dir.resolve("perf-on"), cache, java, plugin)
                 .jvmArg("-Dcryon.modernServer=true"), bots, seconds);
         StringBuilder r = new StringBuilder(String.format(Locale.ROOT, "## Live-ydelse, Paper 1.21.11: %d klienter i "
                 + "kamp, %d s målt%n%n| Tråde | Uden | Med | Forskel |%n|---|---:|---:|---:|%n", bots, seconds));

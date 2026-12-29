@@ -90,7 +90,7 @@ class LiveModernServerTest {
         List<String> problems = new ArrayList<>();
         StringBuilder report = new StringBuilder("## Moderne server (Paper 1.21.11, eksperimentel motor)\n\n");
 
-        try (TestServer server = TestServer.modern(dir.resolve("server-modern-off"), cache, java, plugin)) {
+        try (TestServer server = ModernServer.V1_21_11.plain(dir.resolve("server-modern-off"), cache, java, plugin)) {
             server.start(null);
             boolean refused = server.output(0).stream().anyMatch(l -> l.contains("runs only on a 1.8.8 server"));
             report.append("- Uden flaget afvist: ").append(refused ? "ja" : "NEJ").append('\n');
@@ -99,7 +99,7 @@ class LiveModernServerTest {
             }
             joinRefused(server, problems, report);
         }
-        try (TestServer server = TestServer.modern(dir.resolve("server-modern"), cache, java, plugin)
+        try (TestServer server = ModernServer.V1_21_11.plain(dir.resolve("server-modern"), cache, java, plugin)
                 .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")) {
             if (helper != null) {
                 server.helper(Paths.get(helper));

@@ -65,7 +65,7 @@ final class ServerDigs {
             if (state == null) {
                 return;
             }
-            block = ServerBlocks.block(sections, lowest, x, y, z);
+            block = ServerBlocks.block(ServerBlocks.id(sections, lowest, x, y, z));
             hardness = (float) GET_HARDNESS.invokeExact(state, level, ServerBlocks.position(x, y, z));
             Object item = item(ServerBlocks.player(player), slot);
             speed = (float) GET_SPEED.invokeExact(item, state);

@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot.engine.modern;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.WorldBlocks;
 import org.bukkit.GameMode;
 import org.bukkit.World;
@@ -33,6 +34,8 @@ final class WorldReader implements WorldBlocks {
     private Object level;
     private int minSection;
     private Player player;
+    /** What the player's client is shown. */
+    private ClientView view;
 
     /** What was looked up in the last tick no longer holds. */
     @Override
@@ -45,8 +48,9 @@ final class WorldReader implements WorldBlocks {
     }
 
     @Override
-    public void enter(Player player) {
+    public void enter(Player player, PacketBlocks shown) {
         this.player = player;
+        this.view = ((ServerPacketBlocks) shown).view;
         World w = player.getWorld();
         if (w != world) {
             begin();
@@ -74,7 +78,7 @@ final class WorldReader implements WorldBlocks {
     @Override
     public int state(int x, int y, int z) {
         Object[] s = sections[chunk(x, z)];
-        return s == NONE ? BlockStates.UNKNOWN : ServerBlocks.state(s, minSection, x, y, z);
+        return s == NONE ? BlockStates.UNKNOWN : view.state(ServerBlocks.id(s, minSection, x, y, z));
     }
 
     @Override
@@ -86,8 +90,11 @@ final class WorldReader implements WorldBlocks {
     @Override
     public boolean breaks(int x, int y, int z) {
         Object[] s = sections[chunk(x, z)];
-        return s != NONE && (player.getGameMode() == GameMode.CREATIVE
-                || ServerBlocks.digging(player, level, s, minSection, x, y, z) >= atOnce());
+        if (s == NONE || player.getGameMode() == GameMode.CREATIVE) {
+            return s != NONE;
+        }
+        int id = view.shown(ServerBlocks.id(s, minSection, x, y, z));
+        return id < 0 || ServerBlocks.digging(player, level, ServerBlocks.byId(id), x, y, z) >= atOnce();
     }
 
     private float atOnce() {
@@ -98,7 +105,7 @@ final class WorldReader implements WorldBlocks {
     @Override
     public int block(int x, int y, int z) {
         Object[] s = sections[chunk(x, z)];
-        return s == NONE ? -1 : ServerBlocks.block(s, minSection, x, y, z);
+        return s == NONE ? -1 : view.block(ServerBlocks.id(s, minSection, x, y, z));
     }
 
     @Override
