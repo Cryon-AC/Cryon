@@ -92,6 +92,7 @@ class WatchOnlyGuardTest {
         }
         known("LegacyEngine.send", 1, OWN_PING);
         known("ModernInboundBridge.handleReceive", 1, OWN_PING);
+        known("ModernInboundBridge.keepAlive", 1, OWN_PING);
         // The look of one of our setbacks, and the sword's wear.
         known("OutboundBridge.handleSend", 2, "Setbacks.guard", "CheckRegistry.attach");
         known("OwnPackets.send", 1, OWN_PING);

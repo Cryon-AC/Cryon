@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
@@ -46,7 +47,6 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
     static final int CATCH_UP_MS = 400;
     static final int ATTACK_AFTER_MS = 150;
     private static final long MS = 1_000_000L;
-    private static final long TICK_NANOS = 50L * MS;
     private static final long NONE = Long.MIN_VALUE;
 
     private final SubCheck check = sub(CheckType.TICKBASE_A);
@@ -60,9 +60,10 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
     /** Largest share the vanilla timer may run slow by after the freezes seen (joining is one), and when it next heals. */
     private double slowBy;
     private long healsAt;
-    /** Longest time between two vanilla ticks when frames run. */
-    private long tickNanos = TICK_NANOS;
-    /** Arrival of a frame less than {@link #tickNanos} before the next tick: the last one's, or the first after a freeze. */
+    /** The shortest and longest tick the client may run: 50 ms unless a modern server's {@code /tick} slows it. */
+    private long shortest = TickRate.NORMAL_NANOS;
+    private long longest = TickRate.NORMAL_NANOS;
+    /** Arrival of a frame less than a tick before the next one: the last tick's, or the first after a freeze. */
     private long anchor;
     // Since the anchor: the first answer, how long after its arrival the last answered transaction was written, the
     // largest answer delay over the floor, and whether the server wrote often enough to notice a hitch.
@@ -118,6 +119,7 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
         }
         lastSequence = sequence;
         lastSent = sent;
+        readRate(player);
         if (thawed(nanos)) {
             anchor(nanos);
             return;
@@ -125,8 +127,9 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
         if (lastFlying == NONE || sequence < MIN_ANSWERS) {
             return;
         }
+        long tick = tickNanos();
         if (mayHaveWorked(player, sequence)) {
-            anchor(Math.max(anchor, nanos - tickNanos));
+            anchor(Math.max(anchor, nanos - tick));
             return;
         }
         floorNanos = floor.nanos(player, nanos);
@@ -135,13 +138,26 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
             firstAnswer = nanos;
         }
         lead = sent - firstAnswer;
-        long due = anchor + tickNanos - floorNanos;
+        long due = anchor + tick - floorNanos;
         prompt.answer(sent, nanos, due, floorNanos, 0L);
         if (prompt.overdueAnswer != NONE) {
             skipped.answer(sent, nanos, due, floorNanos, skipped.overdueAnswer != NONE ? skipped.allowance
                     : ALLOWANCE_MS * MS + marginNanos(CheckType.TICKBASE_B)
                     + player.latency().floorSpreadNanos(nanos, floorNanos));
         }
+    }
+
+    private void readRate(PlayerContext player) {
+        TickRate rate = player.tickRate();
+        if (rate != null) {
+            shortest = rate.shortest();
+            longest = rate.longest();
+        }
+    }
+
+    /** Longest time between two vanilla ticks when frames run. */
+    private long tickNanos() {
+        return slowBy == 0.0D ? longest : Math.round(longest / (1.0D - slowBy));
     }
 
     private long marginNanos(CheckType type) {
@@ -181,6 +197,7 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        readRate(player);
         if (episode) {
             makeUp(player, nanos);
         } else {
@@ -196,9 +213,9 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
             episodeProof = lastSent + floorNanos - lastFlying;
             boolean mayHaveNoTicks = player.teleportAnswers() != gapTeleports || player.lastRespawnSeq() >= gapAcked
                     || player.camera().cameraAwayThisTick() || player.possiblyDead(player.latency().ackedSequence());
-            needed = Math.max(2.0D, player.spans().tickGap() > 0 ? episodeGap / (double) TICK_NANOS
-                    : mayHaveNoTicks ? FULL_BURST * (episodeGap / TICK_NANOS) : 0.0D)
-                    - FRAME_NANOS / (double) TICK_NANOS;
+            needed = Math.max(2.0D, player.spans().tickGap() > 0 ? episodeGap / (double) shortest
+                    : mayHaveNoTicks ? FULL_BURST * (episodeGap / shortest) : 0.0D)
+                    - FRAME_NANOS / (double) shortest;
             resumed = nanos;
             ticks = 1;
             ahead = 1.0D;
@@ -222,7 +239,7 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
         return player.lastChunkSeq() >= sequence - 1 && Protocols.handlesPacketsAsTheyCome(player.protocol());
     }
 
-    /** A tick or an answer arrived: whether a possible freeze ended with it, and the longest vanilla tick from here on. */
+    /** A tick or an answer arrived: whether a possible freeze ended with it, which slows the timer. */
     private boolean thawed(long nanos) {
         boolean frozen = lastHeard == NONE || nanos - lastHeard > FREEZE_MS * MS;
         lastHeard = nanos;
@@ -235,7 +252,6 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
         } else {
             return false;
         }
-        tickNanos = Math.round(TICK_NANOS / (1.0D - slowBy));
         return frozen;
     }
 
@@ -252,7 +268,7 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
     /** One more tick after a proven pause. */
     private void makeUp(PlayerContext player, long nanos) {
         ticks++;
-        double beyond = ticks - (nanos - resumed) / (double) TICK_NANOS;
+        double beyond = ticks - (nanos - resumed) / (double) shortest;
         if (beyond > ahead) {
             ahead = beyond;
             aheadAt = nanos;

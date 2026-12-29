@@ -536,3 +536,7 @@ answers, so PingSpoofA judges a 1.19.4+ client's overtaking keep-alive only when
 overtaking answer and its own. PingSpoofG counts an overtake without the proof of a held answer for a client that skips
 idle ticks only when it was ticking (a tick within 100 ms). ViaVersion's idle packet is no tick. `docs/CLIENT-1.9.md`,
 "Lag families".
+
+Modern servers under `/tick rate` below 20 (2026-12-29): with frames as long as the server's ticks every answer can wait
+the same part of a frame, so PingSpoofE and F take the server's tick beyond 50 ms off every round trip. Before, a
+player at 5-10 fps was confirmed at rate 10 (`ViaLagSimulationTest.legitUnderTickRates`).

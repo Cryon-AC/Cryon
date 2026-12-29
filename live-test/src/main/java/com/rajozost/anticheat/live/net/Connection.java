@@ -33,6 +33,12 @@ public final class Connection implements Closeable {
         void onClosed(String reason);
     }
 
+    /** What a module does with the packets the game sends. Any thread. */
+    public interface Gate {
+        /** True if it keeps the packet, to {@link #pass} it on later. */
+        boolean takes(int id, Buf payload);
+    }
+
     public static final int PROTOCOL_1_8 = 47;
     public static final int PROTOCOL_1_21_11 = 774;
     /** The release of the modern bots: 1.21.11, or an older one with {@code -Dlive.client=1.21.3}, 1.21.1, 1.20.6 or 1.20.4. */
@@ -47,6 +53,7 @@ public final class Connection implements Closeable {
     private final Deflater deflater = new Deflater();
     private final Inflater inflater = new Inflater();
     private volatile boolean closed;
+    private volatile Gate gate;
     private Thread reader;
 
     private Connection(Socket socket) throws IOException {
@@ -332,8 +339,20 @@ public final class Connection implements Closeable {
         }
     }
 
+    public void gate(Gate module) {
+        gate = module;
+    }
+
     /** Sends one packet and flushes it. */
     public void send(int id, Buf payload) throws IOException {
+        Gate module = gate;
+        if (module == null || !module.takes(id, payload)) {
+            pass(id, payload);
+        }
+    }
+
+    /** {@link #send} past the {@link Gate}. */
+    public void pass(int id, Buf payload) throws IOException {
         synchronized (out) {
             if (older != null) {
                 older.write(id, payload, this::write);

@@ -54,8 +54,8 @@ public final class ModernClient implements Connection.Listener {
     private static final int C_CONFIGURATION_ACKNOWLEDGED = 0x0F;
     private static final int C_CONTAINER_CLICK = 0x11;
     private static final int C_CONTAINER_CLOSE = 0x12;
-    private static final int C_INTERACT = 0x19;
-    private static final int C_KEEP_ALIVE = 0x1B;
+    static final int C_INTERACT = 0x19;
+    static final int C_KEEP_ALIVE = 0x1B;
     private static final int C_POSITION = 0x1D;
     private static final int C_POSITION_LOOK = 0x1E;
     private static final int C_LOOK = 0x1F;
@@ -64,7 +64,7 @@ public final class ModernClient implements Connection.Listener {
     private static final int C_PLAYER_COMMAND = 0x29;
     private static final int C_PLAYER_INPUT = 0x2A;
     private static final int C_PLAYER_LOADED = 0x2B;
-    private static final int C_PONG = 0x2C;
+    static final int C_PONG = 0x2C;
     private static final int C_SET_CARRIED_ITEM = 0x34;
     private static final int C_SWING = 0x3C;
     private static final int C_USE_ITEM_ON = 0x3F;
@@ -217,7 +217,8 @@ public final class ModernClient implements Connection.Listener {
     private volatile Cheat cheat = Cheat.NONE;
     private volatile long tickNanos = TICK_NANOS;
     /** In the configuration phase again: the server's packets are its packets, and the walk pauses. */
-    private boolean configuring;
+    private volatile boolean configuring;
+    private volatile LineModule line;
     /** The last teleport (feet); the circle goes round it. */
     private volatile double[] at;
     /** Where the client stands. */
@@ -309,6 +310,13 @@ public final class ModernClient implements Connection.Listener {
         opponent = name == null ? null : uuid(name);
     }
 
+    /** Its game and its connection have this between them from now on. */
+    public void line(LineModule module) {
+        module.on(connection);
+        connection.gate(module);
+        line = module;
+    }
+
     /** Runs {@link #work} once, from the next tick on. */
     public void startWork() {
         working = Integer.MAX_VALUE;
@@ -343,7 +351,20 @@ public final class ModernClient implements Connection.Listener {
 
     @Override
     public void onPacket(int id, Buf in) {
+        if (id == S_KEEP_ALIVE && !configuring) {
+            // On the network thread, whatever the game does (ClientCommonPacketListenerImpl.handleKeepAlive).
+            try {
+                keepAlive(in);
+            } catch (IOException e) {
+                onClosed(e.toString());
+            }
+            return;
+        }
         received.add(new Object[]{id, in});
+    }
+
+    private void keepAlive(Buf in) throws IOException {
+        connection.send(C_KEEP_ALIVE, new Buf().writeLong(in.readLong()));
     }
 
     private void receive(int id, Buf in) {
@@ -393,7 +414,7 @@ public final class ModernClient implements Connection.Listener {
                 boolean frozen = in.readBoolean();
                 tickNanos = frozen ? TICK_NANOS : Math.max(TICK_NANOS, (long) (1e9 / rate));
             } else if (id == S_KEEP_ALIVE) {
-                connection.send(C_KEEP_ALIVE, new Buf().writeLong(in.readLong()));
+                keepAlive(in); // came as the configuration ended
             } else if (id == S_CHUNK_BATCH_FINISHED) {
                 connection.send(C_CHUNK_BATCH_RECEIVED, new Buf().writeFloat(20F));
             } else if (id == S_POSITION && cheat != Cheat.IGNORES_TP) {
@@ -777,13 +798,16 @@ public final class ModernClient implements Connection.Listener {
         int tick = 0;
         try {
             while (closed == null) {
+                LineModule module = line;
+                boolean reads = module == null || module.frame();
                 double speed = cheat == Cheat.TIMER_FAST ? 1.1D : cheat == Cheat.TIMER_SLOW ? 0.8D : 1.0D;
                 long now = System.nanoTime();
                 due += (now - last) * speed / tickNanos;
                 last = now;
                 int run = (int) due;
                 due -= run;
-                for (Object[] p = received.poll(); p != null; p = received.poll()) {
+                run = module == null ? run : module.ticks(run);
+                for (Object[] p = reads ? received.poll() : null; p != null; p = received.poll()) {
                     receive((Integer) p[0], (Buf) p[1]);
                 }
                 for (int i = 0; i < Math.min(10, run); i++) {

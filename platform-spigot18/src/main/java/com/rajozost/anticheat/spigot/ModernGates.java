@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.CheckSet;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
@@ -12,9 +13,14 @@ import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
+import com.rajozost.anticheat.core.check.lag.FlushChecks;
+import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
+import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.Translation;
@@ -50,7 +56,7 @@ final class ModernGates {
 
     /** Whether the check judges it; a check not named here judges everybody. */
     boolean judges(Class<?> check) {
-        if (check == CombatChecks.class || check == KillAuraChecks.class) {
+        if (check == CombatChecks.class || check == KillAuraChecks.class || fightsOnTheLine(check)) {
             return entities && client >= Protocols.V1_20;
         }
         if (check == PhaseChecks.class) {
@@ -71,6 +77,12 @@ final class ModernGates {
                     && !(proxied && ViaAttributeTap.wanted(client, server));
         }
         return judgesItems(check);
+    }
+
+    /** What a client holds back in a fight ({@link CheckSet#modernLine}). */
+    private static boolean fightsOnTheLine(Class<?> check) {
+        return check == LagChecks.class || check == TickBaseChecks.class || check == BacktrackWaitChecks.class
+                || check == FightLiftChecks.class || check == FlushChecks.class;
     }
 
     private boolean judgesItems(Class<?> check) {

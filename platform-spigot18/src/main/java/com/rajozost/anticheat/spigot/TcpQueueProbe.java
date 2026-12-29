@@ -52,7 +52,7 @@ final class TcpQueueProbe {
     TcpQueueProbe(JavaPlugin plugin, SessionRegistry sessions) {
         this.plugin = plugin;
         this.sessions = sessions;
-        this.bungee = GuardFile.behindBungee();
+        this.bungee = ClientVersions.behindProxy();
         this.guardFile = new GuardFile(plugin, "shared-addresses.txt");
     }
 

@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.pingspoof;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.latency.TickRate;
 
 /**
  * PingSpoofE and F: the fastest transaction answer of the session against a ping measured before the join, which the
@@ -37,7 +38,7 @@ final class ReferencePing {
         if (answers++ == 0) {
             start = nanos;
         }
-        fastest = Math.min(fastest, rttNanos);
+        fastest = Math.min(fastest, rttNanos - sameFrameNanos(player));
         int elapsed = (int) ((nanos - start) / PingSpoofChecks.SECOND);
         if (elapsed < (judgedAt == 0 ? FIRST_SECONDS : judgedAt + STEP_SECONDS) || answers < MIN_ANSWERS) {
             return;
@@ -54,5 +55,14 @@ final class ReferencePing {
                     "fastest of %d answers in %d s %.0f ms, %s %.0f ms (+%.0f ms held in the client)", answers, elapsed,
                     fastest / 1e6, reference, referenceNanos / 1e6, excessMs));
         }
+    }
+
+    /**
+     * An answer waits for a frame. Frames as long as the server's ticks (or a whole number of them) can make every one
+     * wait the same time, up to a tick. The margin has room for ticks of 50 ms; {@code /tick rate} makes longer ones.
+     */
+    private static long sameFrameNanos(PlayerContext player) {
+        TickRate rate = player.tickRate();
+        return rate == null ? 0L : rate.serverTick() - TickRate.NORMAL_NANOS;
     }
 }

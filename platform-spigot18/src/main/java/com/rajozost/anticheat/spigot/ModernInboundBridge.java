@@ -210,7 +210,15 @@ final class ModernInboundBridge implements PacketListener {
             // world, and joins it again (a new session) once it is configured.
             sessions.remove(event.getUser());
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
-            sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
+            keepAlive(event, session, now);
+        }
+    }
+
+    private static void keepAlive(PacketReceiveEvent event, Session session, long now) {
+        long id = new WrapperPlayClientKeepAlive(event).getId();
+        session.sink().clientKeepAlive(now, id);
+        if (session.packets.takeProbe(id)) {
+            event.setCancelled(true); // our own: the server kicks for an answer to what it did not ask
         }
     }
 
