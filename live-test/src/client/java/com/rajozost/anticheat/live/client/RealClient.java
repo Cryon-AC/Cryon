@@ -286,6 +286,7 @@ final class RealClient {
         }, r);
         spawn(scene.startX, scene.startY, scene.startZ);
         dress(scene);
+        hold(item("BOW", 0));
     }
 
     private void look(float yaw, float pitch) throws ReflectiveOperationException {
@@ -514,9 +515,7 @@ final class RealClient {
             return;
         }
         if (held) {
-            Object hand = reach.constant("world.InteractionHand", "MAIN_HAND");
-            hold(item("BOW", 0));
-            call("startUsingItem", hand);
+            call("startUsingItem", reach.constant("world.InteractionHand", "MAIN_HAND"));
         } else {
             call("stopUsingItem");
         }

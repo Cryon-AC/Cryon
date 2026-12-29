@@ -14,7 +14,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 final class SprintKeys {
 
     /** Ticks {@code sprintTriggerTime} starts from, counted down before it is read: a second press counts one less. */
-    private static final int WINDOW = 7;
+    static final int WINDOW = 7;
     /** The most the option of 1.21.9+ allows. */
     private static final int LONGEST_WINDOW = 10;
 

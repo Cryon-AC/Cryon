@@ -150,6 +150,7 @@ final class JudgeRun {
             Scene.Input in = keys.next(client.number("getX"), client.number("getZ"));
             digs.steady(in);
             now = "seed " + seed + " tick " + t + ": " + in;
+            digs.keys(in.using && !using, this::sends);
             if (using != in.using) {
                 using = in.using;
                 client.use(using);
@@ -157,7 +158,7 @@ final class JudgeRun {
             }
             client.press(in);
             cheat.tick(client, t);
-            digs.tick(company != null && fight(company, server) || using, what -> up.add(new Sent(at, what)));
+            digs.tick(company != null && fight(company, server) || using, this::sends);
             Clicks.Click click = using || digs.digging() ? null : clicker.click(client);
             if (click != null) {
                 up.add(new Sent(at, click));
@@ -284,6 +285,10 @@ final class JudgeRun {
         }
     }
 
+    private void sends(Object what) {
+        up.add(new Sent(at, what));
+    }
+
     /** Returns whether it hit somebody. */
     private boolean fight(Company company, Random r) throws ReflectiveOperationException {
         if (r.nextInt(6) != 0 || client.is("isUsingItem")) {
@@ -293,7 +298,8 @@ final class JudgeRun {
         boolean sprints = client.is("isSprinting");
         int id = company.hit();
         if (id >= 0) {
-            up.add(new Sent(at, new Hit(id)));
+            digs.sync(this::sends);
+            sends(new Hit(id));
             if (keepsSprint && sprints) {
                 client.push(motion[0], motion[1], motion[2]);
                 client.call("setSprinting", true);

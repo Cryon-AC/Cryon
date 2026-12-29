@@ -116,7 +116,7 @@ class LiveModernMoveTest {
         server.command("tp @a " + (FROM[0] - 8) + " " + FROM[1] + " " + (FROM[2] - 8));
         Thread.sleep(2000L);
         arena(server);
-        LiveModernPhaseTest.ready(server, clients);
+        LiveModernPhaseTest.ready(server, clients, DIG_SPEED);
         for (ModernClient c : clients) {
             server.command("effect give " + c.name + " minecraft:fire_resistance infinite 0 true");
             server.command("effect give " + c.name + " minecraft:water_breathing infinite 0 true");

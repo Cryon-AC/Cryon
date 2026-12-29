@@ -136,9 +136,10 @@ class LivePlaybackTest {
             Thread.sleep(1500);
             cheat.go = true;
             Path saved = server.dataFolder().resolve("replays").resolve("test");
-            await("a replay is saved", () -> !replays(saved).isEmpty());
+            // Another check may have saved one before.
+            await("a replay of its reach is saved", () -> !replays(saved, "ReachA").isEmpty());
             cheat.go = false;
-            String number = replays(saved).get(0).split("_")[0];
+            String number = replays(saved, "ReachA").get(0).split("_")[0];
             Thread.sleep(1000);
 
             // Far away it knows nobody; the figures come to it alone.
@@ -206,13 +207,13 @@ class LivePlaybackTest {
         }
     }
 
-    private static List<String> replays(Path folder) {
+    private static List<String> replays(Path folder, String check) {
         if (!Files.isDirectory(folder)) {
             return Collections.emptyList();
         }
         try (Stream<Path> all = Files.list(folder)) {
-            return all.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".actrace")).sorted()
-                    .collect(Collectors.toList());
+            return all.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".actrace") && f.contains(check))
+                    .sorted().collect(Collectors.toList());
         } catch (java.io.IOException e) {
             return Collections.emptyList();
         }

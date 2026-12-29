@@ -31,6 +31,11 @@ final class RuleJudge {
     private boolean lastTickSprinting;
     boolean blindStart;
     boolean keylessStart;
+    /**
+     * Ticks since the pose may have slowed the keys, under a low ceiling as well, which no packet tells ({@link
+     * SprintKeys#tick}: up to 1.21.4 the forward key counts as let go then).
+     */
+    private int sinceSlow;
 
     RuleJudge(PredictionState state, SubCheck predictionA, SetbackTarget setback) {
         this.state = state;
@@ -66,6 +71,7 @@ final class RuleJudge {
     InputRule brokenRule() {
         ClientTick t = state.tick;
         boolean jump = jumps.tick(t, state.predictor);
+        sinceSlow = t.unknown || state.predictor.maybeSlowed() ? 0 : sinceSlow + 1;
         if (t.unknown) {
             return null;
         }
@@ -80,7 +86,7 @@ final class RuleJudge {
         if (blindStart) {
             return InputRule.BLIND;
         }
-        if (keylessStart) {
+        if (keylessStart && (t.protocol >= Protocols.V1_21_5 || sinceSlow > SprintKeys.WINDOW + 1)) {
             return InputRule.START;
         }
         return state.predictor.broken() != null ? state.predictor.broken() : jump ? InputRule.JUMP : null;

@@ -22,7 +22,8 @@ final class Digs {
     }
 
     private static final String[] TOOLS = {"DIAMOND_PICKAXE", "GOLDEN_PICKAXE", "WOODEN_PICKAXE", "IRON_SHOVEL",
-        "NETHERITE_PICKAXE", "NETHERITE_AXE", "DIAMOND_HOE", "SHEARS", "IRON_SWORD"};
+        "NETHERITE_PICKAXE", "NETHERITE_AXE", "SHEARS", "IRON_SWORD", "BOW"};
+    private static final int BOW = TOOLS.length - 1;
     private static final double RANGE = 4.5D;
     private static final int DELAY = 5;
 
@@ -86,18 +87,27 @@ final class Digs {
         return digging;
     }
 
-    /** {@code Minecraft.tick}: the hotbar's keys, then the attack button; {@code busy} with the bow or an entity. */
-    void tick(boolean busy, Consumer<Object> sends) throws ReflectiveOperationException {
+    /** {@code MultiPlayerGameMode.tick}, then the hotbar's keys: to the bow before it {@code draws} one. */
+    void keys(boolean draws, Consumer<Object> sends) throws ReflectiveOperationException {
         sync(sends);
-        if (random.nextInt(60) == 0) {
+        if (draws) {
+            slot = BOW;
+        } else if (!client.is("isUsingItem") && random.nextInt(60) == 0) {
             slot = random.nextInt(hotbar.length);
         }
+        client.hold(hotbar[slot]);
+        if (draws) {
+            sync(sends);
+        }
+    }
+
+    /** The attack button; {@code busy} with the bow or an entity. */
+    void tick(boolean busy, Consumer<Object> sends) throws ReflectiveOperationException {
         if (busy) {
             held = 0;
             stop(sends);
             return;
         }
-        client.hold(hotbar[slot]);
         boolean pressed = held == 0 && random.nextInt(3) == 0;
         if (pressed) {
             held = 1 + random.nextInt(120);
@@ -118,7 +128,7 @@ final class Digs {
     }
 
     /** {@code ensureHasSentCarriedItem}. */
-    private void sync(Consumer<Object> sends) {
+    void sync(Consumer<Object> sends) {
         if (slot != sentSlot) {
             sentSlot = slot;
             sends.accept(new Held(slot));

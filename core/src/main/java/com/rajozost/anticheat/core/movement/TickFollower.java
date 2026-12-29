@@ -144,11 +144,10 @@ final class TickFollower {
     /** The cobweb and the block under the feet where the client ended, which its next tick starts with. */
     private void endIn(BlockStates w, ClientTick t, boolean landed) {
         if (!landed) {
-            // The client's own move ended at the sent position, which decides its cobweb for the next tick.
+            // The client's own move ended at the sent position, which decides its fall and what holds the next one.
+            client.state.falls.follow(search.start.y, chosen.end.y, t.y);
             int web = client.state.inside.webOn(w, search.start);
-            if (web >= 0) {
-                client.state.inWeb = web == 1;
-            }
+            client.state.inWeb = web < 0 ? client.state.inWeb : web == 1;
         }
         if (dig.touched > 0 && client.altStartCount == 0) {
             dig.air = !chosen.air;

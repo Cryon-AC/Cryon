@@ -9,6 +9,8 @@ import com.rajozost.anticheat.core.version.Protocols;
 final class WebHold {
 
     private static final int WEB = 30;
+    /** What a move up or down in powder snow is multiplied by ({@link ModernMove}). */
+    static final double SNOW_UP = 1.5D;
 
     private final DigView dig;
     private final EitherBlocks blocks;
@@ -31,6 +33,10 @@ final class WebHold {
         height = false;
         level = true;
         boolean web = client.state.inWeb;
+        if (client.state.stuckIn == BlockTable.POWDER_SNOW && (web || client.webUnsure)) {
+            // It takes the player up and down farther than the motion does, and what is not known of it as well.
+            client.motionSlack = Math.min(Margins.MAX_SLACK, client.motionSlack * SNOW_UP);
+        }
         for (int i = 0; i < client.altStartCount; i++) {
             PlayerPhysics other = client.altStart(i);
             web &= other.inWeb;

@@ -71,7 +71,7 @@ class ClientOracleTest {
                 // The loader's hollow classes keep their real supertypes, which the verifier would load as well.
                 "-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote",
                 "-cp", System.getProperty("java.class.path")));
-        for (String key : new String[] {"oracle.only", "oracle.seed", "oracle.seeds", "oracle.ticks"}) {
+        for (String key : new String[] {"oracle.only", "oracle.seed", "oracle.first", "oracle.seeds", "oracle.ticks"}) {
             if (System.getProperty(key) != null) {
                 command.add("-D" + key + "=" + System.getProperty(key));
             }
