@@ -285,12 +285,34 @@ public class ModernBuilder implements ModernClient.Script {
     /** {@code getDestroyProgress} with the pickaxe: the hardness, and what is not its to dig. */
     private float speed(int state) {
         String name = world.name(state);
-        float hardness = name.startsWith("slime") ? 0.0F : name.equals("stone") ? 1.5F : name.equals("white_carpet") ? 0.1F
-                : name.startsWith("oak_fence") ? 2.0F : name.startsWith("grass") ? 0.6F : 0.5F;
+        float hardness = hardness(name);
         return hardness == 0.0F ? 1.0F
                 : (name.equals("stone") ? pickaxe : 1.0F) * speed * (underWater ? 0.2F : 1.0F)
                         / (grounded() ? 1.0F : 5.0F)
                         / hardness / 30.0F;
+    }
+
+    /** {@code getDestroySpeed} of what the tests put where it digs. Another block is a mistake of the test. */
+    private static float hardness(String state) {
+        switch (state.contains("[") ? state.substring(0, state.indexOf('[')) : state) {
+            case "slime_block":
+            case "honey_block":
+                return 0.0F;
+            case "white_carpet":
+                return 0.1F;
+            case "sand":
+                return 0.5F;
+            case "grass_block":
+                return 0.6F;
+            case "dragon_head":
+                return 1.0F;
+            case "stone":
+                return 1.5F;
+            case "oak_fence":
+                return 2.0F;
+            default:
+                throw new IllegalStateException("how hard " + state + " is");
+        }
     }
 
     /** The client's own player stood on the ground after its last move. */

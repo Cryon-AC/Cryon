@@ -18,6 +18,7 @@ import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.BlockRay;
 import com.rajozost.anticheat.core.tracking.ClientBlocks;
+import com.rajozost.anticheat.core.tracking.DugCell;
 import com.rajozost.anticheat.core.version.BlockPick;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -39,6 +40,7 @@ final class BlockFeed implements BlockRay.Cells {
     private final PacketBlocks server;
     private final BlockTable table;
     private final ClientBlocks client;
+    private final DugCell dugCell;
     private final PlayerContext player;
     private final BlockRay ray = new BlockRay();
     private final BlockPick pick = new BlockPick();
@@ -66,6 +68,7 @@ final class BlockFeed implements BlockRay.Cells {
         this.table = server.table();
         this.player = player;
         this.client = new ClientBlocks(table);
+        this.dugCell = new DugCell(server.stateOfBlock(0));
         player.addTickListener((p, nanos) -> client.ticked(p.latency().ackedSequence()));
     }
 
@@ -105,6 +108,7 @@ final class BlockFeed implements BlockRay.Cells {
 
     void newWorld() {
         client.newWorld();
+        dugCell.newWorld();
     }
 
     void sent(PacketSendEvent event, PacketType.Play.Server type, long now) {
@@ -118,8 +122,8 @@ final class BlockFeed implements BlockRay.Cells {
         switch (type) {
             case BLOCK_CHANGE: {
                 long at = ByteBufHelper.readLong(buf);
-                client.sent((int) (at >> 38), (int) (at << 52 >> 52), (int) (at << 26 >> 38),
-                        server.state(ByteBufHelper.readVarInt(buf)), sequence);
+                sent((int) (at >> 38), (int) (at << 52 >> 52), (int) (at << 26 >> 38), ByteBufHelper.readVarInt(buf),
+                        sequence, false);
                 break;
             }
             case MULTI_BLOCK_CHANGE: {
@@ -130,14 +134,14 @@ final class BlockFeed implements BlockRay.Cells {
                 int count = ByteBufHelper.readVarInt(buf);
                 for (int n = 0; n < count; n++) {
                     long change = readVarLong(buf);
-                    client.sent(x | (int) (change >> 8) & 15, y | (int) change & 15, z | (int) (change >> 4) & 15,
-                            server.state((int) (change >> 12)), sequence, n > 0);
+                    sent(x | (int) (change >> 8) & 15, y | (int) change & 15, z | (int) (change >> 4) & 15,
+                            (int) (change >> 12), sequence, n > 0);
                 }
                 break;
             }
             case CHUNK_DATA: {
                 int x = ByteBufHelper.readInt(buf);
-                client.chunk(x, ByteBufHelper.readInt(buf), sequence);
+                chunk(x, ByteBufHelper.readInt(buf), sequence);
                 break;
             }
             case UNLOAD_CHUNK: {
@@ -156,6 +160,17 @@ final class BlockFeed implements BlockRay.Cells {
                 return;
         }
         ByteBufHelper.readerIndex(buf, start);
+    }
+
+    /** A block of the server's state {@code id}. */
+    private void sent(int x, int y, int z, int id, long sequence, boolean more) {
+        client.sent(x, y, z, server.state(id), sequence, more);
+        dugCell.sent(x, y, z, server.stateOfBlock(id), sequence);
+    }
+
+    private void chunk(int x, int z, long sequence) {
+        client.chunk(x, z, sequence);
+        dugCell.chunk(x, z, sequence);
     }
 
     private static long readVarLong(Object buf) {
@@ -177,21 +192,21 @@ final class BlockFeed implements BlockRay.Cells {
             case BLOCK_CHANGE: {
                 WrapperPlayServerBlockChange change = new WrapperPlayServerBlockChange(event);
                 Vector3i at = change.getBlockPosition();
-                client.sent(at.getX(), at.getY(), at.getZ(), server.state(change.getBlockId()), sequence);
+                sent(at.getX(), at.getY(), at.getZ(), change.getBlockId(), sequence, false);
                 break;
             }
             case MULTI_BLOCK_CHANGE: {
                 boolean more = false;
                 for (WrapperPlayServerMultiBlockChange.EncodedBlock b
                         : new WrapperPlayServerMultiBlockChange(event).getBlocks()) {
-                    client.sent(b.getX(), b.getY(), b.getZ(), server.state(b.getBlockId()), sequence, more);
+                    sent(b.getX(), b.getY(), b.getZ(), b.getBlockId(), sequence, more);
                     more = true;
                 }
                 break;
             }
             case CHUNK_DATA: {
                 WrapperPlayServerChunkData chunk = new WrapperPlayServerChunkData(event);
-                client.chunk(chunk.getColumn().getX(), chunk.getColumn().getZ(), sequence);
+                chunk(chunk.getColumn().getX(), chunk.getColumn().getZ(), sequence);
                 break;
             }
             case UNLOAD_CHUNK: {
@@ -232,13 +247,16 @@ final class BlockFeed implements BlockRay.Cells {
         }
         boolean more = false;
         for (Vector3i at : explosion.getRecords()) {
-            client.sent(at.getX(), at.getY(), at.getZ(), 0, sequence, more);
+            sent(at.getX(), at.getY(), at.getZ(), 0, sequence, more);
             more = true;
         }
     }
 
-    /** A dig START ({@code finished} false) or STOP, before the server handles it. */
-    void dug(Object bukkitPlayer, Vector3i at, boolean finished, int number, long now) {
+    /**
+     * A dig START ({@code finished} false) or STOP, before the server handles it. True if the client surely digs, and
+     * dug since the START, the block that the server has there now.
+     */
+    boolean dug(Object bukkitPlayer, Vector3i at, boolean finished, int number, long now) {
         int x = at.getX();
         int y = at.getY();
         int z = at.getZ();
@@ -255,6 +273,10 @@ final class BlockFeed implements BlockRay.Cells {
         if (guessed) {
             act(ClientBlocks.LATE, x, y, z, prior, BlockStates.UNKNOWN, number, now);
         }
+        int block = server.stateOfBlockAt(bukkitPlayer, x, y, z);
+        long answered = player.latency().ackedSequence();
+        return finished ? dugCell.finish(x, y, z, block, answered) : dugCell.start(x, y, z, block,
+                server.unsent(bukkitPlayer, x, y, z), answered, player.latency().sentSequence());
     }
 
     /** {@code USE_ITEM_ON}: what the click may do to the clicked block and to the one before it. */

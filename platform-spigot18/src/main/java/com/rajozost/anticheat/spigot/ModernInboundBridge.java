@@ -336,12 +336,10 @@ final class ModernInboundBridge implements PacketListener {
         sink.clientDigging(now, id);
         if ((action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING)
                 && player instanceof Player) {
-            if (session.blocks() != null) {
-                session.blocks().dug(player, dig.getBlockPosition(), action == DiggingAction.FINISHED_DIGGING,
-                        dig.getSequence(), now);
-            }
+            boolean sure = session.blocks() != null && session.blocks().dug(player, dig.getBlockPosition(),
+                    action == DiggingAction.FINISHED_DIGGING, dig.getSequence(), now);
             session.engine().digTarget(sink, now, (Player) player, session.protocol(), session.heldSlot(),
-                    dig.getBlockPosition());
+                    dig.getBlockPosition(), sure);
         }
     }
 

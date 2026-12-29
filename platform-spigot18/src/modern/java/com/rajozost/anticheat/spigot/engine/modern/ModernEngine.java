@@ -123,8 +123,9 @@ public final class ModernEngine implements ServerEngine {
     }
 
     @Override
-    public int digTarget(ConnectionEvents sink, long now, Player player, int client, int wireSlot, Vector3i p) {
-        ServerPacketBlocks seen = digs && blocks != null ? (ServerPacketBlocks) blocks.seenBy(client) : null;
+    public int digTarget(ConnectionEvents sink, long now, Player player, int client, int wireSlot, Vector3i p,
+                         boolean sure) {
+        ServerPacketBlocks seen = sure && digs && blocks != null ? (ServerPacketBlocks) blocks.seenBy(client) : null;
         if (seen != null) {
             ServerDigs.tell(sink, now, player, wireSlot, p, seen.view, client, Math.min(client, protocol));
         }
