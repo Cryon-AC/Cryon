@@ -107,7 +107,12 @@ final class Crosshair implements Consumer<TrackedPlayer> {
 
     /** A player was within reach of an eye at the end of the scanned tick, wherever it looked. */
     boolean nearSomebody() {
-        return nearest <= near;
+        return nearSomebody(0D);
+    }
+
+    /** ... or no farther than {@code more} beyond it. */
+    boolean nearSomebody(double more) {
+        return nearest <= near + more;
     }
 
     /** So many players around that not all of their places were kept. */

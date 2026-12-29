@@ -26,6 +26,7 @@ import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.killaura.LateViaKillAura;
+import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
@@ -177,7 +178,7 @@ final class CheckRegistry {
 
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D,"
-            + " KillAuraA, E, F, G, I, J, M and O, Aim, AutoClicker,"
+            + " KillAuraA, E, F, G, I, J, M, O and P, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA/B and InventoryWalkC,"
@@ -213,7 +214,8 @@ final class CheckRegistry {
         }
         if (gates.judges(KillAuraChecks.class)) {
             // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
-            session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            KillAuraChecks aura = session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            session.register(new TriggerTrapChecks(cfg, sink, aura::triggerEvidence));
         }
         if (gates.judges(WallChecks.class)) {
             session.register(new WallChecks(cfg, sink, session.camera()));

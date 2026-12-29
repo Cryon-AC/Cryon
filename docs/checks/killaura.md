@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM, KillAuraO
+# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM, KillAuraO, KillAuraP
 
 Some checks named in the measurements below are gone: [removed.md](removed.md).
 
@@ -18,6 +18,7 @@ only).
 | KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing, by a player who turns from one to the next for longer than a hand keeps it up (switch aura) | client tick with attacks | 1 |
 | KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
 | KillAuraO | with a weapon that charges (modern servers): the hits come the same number of ticks after the first one in which the player can hit, more often than a hand manages (triggerbot, auto-mace) | hit that could come at once | the evidence, ln of the odds |
+| KillAuraP | clicks fall on invisible players, which only this client is shown at moments drawn by lot, more often than those lots allow (triggerbot trap) | click that follows a quiet time | the evidence, ln of the odds |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
 2x trace. That trace misses by up to 1.48 blocks of expansion and up to 135 degrees at 1.5-2 blocks, so aim geometry
@@ -29,7 +30,8 @@ Code: `core/.../check/killaura/`, one class per rule, run by `KillAuraChecks` wh
 `UseCheck` and `GhostMeals` (E, with `SureUse`, which PredictionA uses too), `RightClickCheck` and `InteractVector` (J);
 the rotation rules read one `AimTick` (the look, its turn and where the opponent stood, measured once per tick):
 `RotationCheck` and `MouseStep` (D), `SilentAimCheck` (G), `TriggerCheck`, `QuietSlips` and `CrystalRhythmCheck` (I),
-`MultiTargetCheck` (M), `FirstChanceCheck` and `FirstChance` (O). `Crosshair` tells I and O who is under the crosshair.
+`MultiTargetCheck` (M), `FirstChanceCheck` and `FirstChance` (O). `Crosshair` tells I and O who is under the crosshair. P
+is `TriggerTrapChecks`, with `TrapMoment` and `TrapDraws`.
 
 ## KillAuraA: packet order
 
@@ -411,7 +413,7 @@ while the target slips out of the crosshair and swings into the air now and then
   0.03 blocks, so in such a tick the boxes grow by that much (2026-12-28).
 - **Hits while off (an aura):** the last 50 clicks next to a player (within 20 s) all hit, some of them while the
   crosshair was off every player, which it left at least `margin` (3) times, 5+ ticks in all. At most every 10 clicks.
-- **No click beside the target (a triggerbot, `QuietSlips`, 2026-12-28):** below.
+- **No click beside the target (a triggerbot, `QuietSlips`, 2026-12-29):** below.
 - A failure weighs 2, threshold 2.5: the second confirms. Alerts only.
 - Not judged: spectator, camera on another entity, riding, ticks with a server-set rotation.
 - **Hits on mobs are left out** (2026-12-27), and so is a span off the players that one came in: a player fighting mobs
@@ -422,42 +424,36 @@ while the target slips out of the crosshair and swings into the air now and then
   again on the target paused. Known false positive it removes: alfa with an autoclicker, jumping and hitting an NPC
   (a still target) in bursts, "left it 4 times (39 ticks off)".
 
-**No click beside the target (2026-12-28).** A *slip* is a time the crosshair was just off a player in the middle of
-clicking: the last click hit at most 3 ticks before it, the next came at most 3 ticks after it was back and at most 20
-after the last one, the crosshair stayed within 1 block of a player's box, and the right hand did nothing (while a sword
-blocks, the client drops the clicks). A hand needs time to react to a slip, so for its first 4 ticks (200 ms) it clicks
-on in its own rhythm. That rhythm is its last 50 gaps between two clicks on a player: with `a` ticks from the last
-click to the slip and `b` to its end (at most 4 ticks later), a hand makes no click in it as often as its gaps of `a`
-ticks or more are `b` or longer. The odds of slips in a row multiply (one slip counts at most e^2), and **one click beside
-a player starts over**. At e^10 (1 in 22,000) it fails, and when new slips add another e^3 it fails again and
-is confirmed. Hands slower than 4 clicks a second, which may time each click, are not judged.
+**No click beside the target (2026-12-29).** A *slip* is a time the crosshair was just off a player in the middle of
+clicking: the last click hit at most 3 ticks before it, the crosshair stayed within 1 block of a player's box, and the right
+hand did nothing (while a sword blocks, the client drops the clicks). A hand needs time to react to a slip, so for its first
+4 ticks (200 ms) it clicks on in its own rhythm: its last 50 gaps between two clicks on a player. With `a` ticks from the last
+click to the slip and `b` to its end (at most 4 ticks later), it makes no click in it as often as its gaps of `a` ticks or
+more are `b` or longer. It may also have stopped by itself. For that it is given 25 % of the slips after which it hits again
+within 3 ticks, and 60 % of the others (it turned away, or the opponent did). A bot makes no click in 98 %.
 
-This replaces two rules that counted all ticks off the crosshair (8 clicks expected there at the window's own rate, none
-made; 50 clicks without a miss, or 100 with misses on target). They took three things for a triggerbot that hands do:
-- **The break between two fights.** It lasts 1.5-4 s, and now and then it starts within 3 ticks of the last click and ends
-  within 3 of the next: 30-80 ticks "off" without a click. This was every false flag on opponents that stand still. Two
-  hit-flicks in a real trace look the same.
-- **Not clicking when the crosshair is off.** A hand that stops 100-250 ms after it slipped was confirmed in half of
-  all ten-minute sessions.
-- **A slip right after a hit** (its knockback) falls between two clicks more often than the click rate says.
+Every slip is weighed as "a bot" against "a hand" (`Evidence`): one without a click speaks for the bot by at most e^1.4, one
+click beside the player speaks against it by e^3. The first failure needs a million to one, the second ten times more, and
+confirms. Hands slower than 4 clicks a second, which may time each click, are not judged (KillAuraO and KillAuraP).
 
-Fitted hands and clicks (`HumanHand`, `HumanClicks`), 40-150 ms of ping, 60-240 fps, ten-minute sessions with a
-confirmed flag:
+Until 2026-12-29 one click beside a player started over, so a triggerbot that misses once in a while, or whose player clicks
+too, took minutes; only slips with a hit right after them counted; and a hand's own stops had no share, so its threshold was
+no real probability. Before 2026-12-28 two rules counted all ticks off the crosshair and took the break between two fights
+(1.5-4 s) and a hand that stops when it sees its miss for a triggerbot.
 
-| Session | before | now |
-|---|---|---|
-| Legit, opponent stands still | 20 of 404 | 0 of 280 |
-| Legit, stops clicking 100, 150, 200 or 250 ms after a slip, opponent stands still | 117-171 of 280 each | 0 of 280 each |
-| Legit, opponents move (recorded fights); also stopping, also 12-30 fps, 300 ms with jitter 80 | 0 | 0 of 280 each |
-| Triggerbot, opponents move | 15 of 28 | 56 of 56, median 2.5 min |
-| The same, one click in ten swings at nothing | 14 of 28 | 56 of 56 |
-| The same, clicks every 100-160 ms | 13 of 28 | 56 of 56 |
-| Triggerbot, opponent stands still | 28 of 28 | 49 of 56 |
+Fitted hands and clicks (`HumanHand`, `HumanClicks`), 40-300 ms of ping, 15-240 fps, 56 ten-minute sessions of each kind; the
+same sessions for both rules. Median time to a confirmed flag:
 
-The highest odds a hand reached were e^6.0, with a stop after a slip e^9.6 (a second failure needs e^13); triggerbots
-reach e^40 to e^150 in ten minutes. On the recorded traces every aura this check confirmed still is, and no legit one
-fails. A silent aura turns to its target for every hit, so it never clicks beside anyone: it was only flagged here
-for the same break between fights, and KillAuraD, AimH and AimM confirm it in every session with or without this check.
+| Session | One click starts over | Evidence | With KillAuraP (56) |
+|---|---|---|---|
+| Legit, opponents move or stand still; also stopping 100, 150 or 250 ms after a slip | - | 0 of 448 confirmed, no failure | 0 |
+| Triggerbot, opponents move | 56 of 56, 122 s | 56 of 56, 98 s | 64 s, 9 in 10 within 126 s |
+| The same, one click in ten at nothing | - | 56 of 56, 116 s | 73 s |
+| Triggerbot with a random delay of 0-150 ms, opponents move | - | - | 83 s, 9 in 10 within 148 s |
+| Triggerbot, opponent stands still | 53 of 56, 162 s | 55 of 56, 272 s | 97 s, 9 in 10 within 314 s |
+
+On the recorded traces no legit one fails, and the strongest evidence against a person is 3.6 of the 13.8 it takes. A silent
+aura turns to its target for every hit, so it never clicks beside anyone; KillAuraD, AimH and AimM confirm it.
 `TriggerFightTest`, `TriggerTest`, simulator `sim-triggerbot-hand`.
 
 Measured (all corpus + 146 project traces): humans had 50 hits in a row only on still targets
@@ -632,6 +628,46 @@ to the rhythm of the charge. Real modern fights are still to come: **requires mo
 
 Tests: `FirstChanceTest`. Wanted: a legit 1.21 sword fight and a legit mace fight of ten minutes each against a player who
 strafes, and the same with a triggerbot.
+
+## KillAuraP: the triggerbot trap (2026-12-29, experimental, #830)
+
+A triggerbot does not aim. It asks the client who is under the crosshair and clicks. Now and then this client alone is told
+of an invisible player right there, for 4 ticks. Vanilla's mouse-over picks invisible players like any others, and draws
+nothing of them: no body, no shadow, no name, no sound (`ClientOracleTest`, `Unseen`: every release from 1.20.1 to 26.3). Its line
+in the tab list comes and goes between two frames. A person cannot know that it is there; a triggerbot hits it.
+
+**Why no hand is reported.** *When* it comes is a lot. In each tick in which the moment fits, the server draws whether to
+show one, and a hand's click cannot depend on a lot it does not know: whatever it does, its clicks fall on one no more often
+than the lots say. Every click that follows a quiet time is weighed with that known chance `p`: `0.8 / p` if it hit what was
+shown up to 4 ticks (200 ms) before, `0.2 / (1 - p)` if not (`TrapDraws`, one kind of `Evidence` per tick and one for any of
+the four, so a random delay up to 200 ms does not help). That is an e-value for every hand there is, not a measured one: a
+report costs a person a million such clicks. The second needs ten times more, and confirms. A client mod that colours the
+crosshair on a player does show it, but most answers of an eye and a finger come after those 200 ms, and speak for the hand. A click made while somebody else is
+near the look says nothing either way, nor does a second click on the same one: its lot is used up.
+
+**The moment** (`TrapMoment`). No click for 5 ticks (with a weapon that charges: until it is ready), the look calm, level and
+40 degrees past every player and mob within 5 blocks, an even walk, nothing in the way for 4.5 blocks, no screen, no ride. It
+stands 2.2-3.1 blocks ahead, where the player will be looking when the client reads it, and goes at once if the player walks
+towards it. Above about 300 ms of ping it would come too late: no trap.
+
+**How often.** One tick in 200 that fits, one in 40 for 30 s after a hit, one in 15 when something speaks against the
+player: its own clicks on it, or the evidence of KillAuraI or KillAuraO. 1.9+ clients get 0.4 times as many until then: with the
+attack indicator under the crosshair, it may blink.
+
+**What it costs.** A tick without a lot costs a comparison. A click on it is dropped before the server hears of it, and the
+checks count it as the hit it was to the client (sprint, charge). In watch-only mode nobody is shown one. To leave it out: `checks.KillAura.rules.P.enabled: false`.
+
+| Measured | |
+|---|---|
+| 28 recorded 1.8.9 fights (232 minutes, three draws each), the people's own clicks | 195 shown, 0 reports, strongest evidence 1.9 of 13.8 |
+| The same fights, 2.8 minutes on average, with a triggerbot added | confirmed in 10 of 84 runs, after 65 s (median); with a random delay of 0-150 ms in 9, after 72 s |
+| Real 1.8.8 server, 1.8.9 bot with a triggerbot (`LiveTriggerTest`) | 49 of 49 hit, confirmed after 17 s; a clicking hand 0 reports |
+| The same with 1.20.1 and 1.21.4 clients through ViaVersion | confirmed; hands 0 reports |
+| Real 1.21.11 server, triggerbot that waits for the charge and 0-150 ms more (`LiveModernPvpTest`) | 31 of 31 hit, confirmed; hands 0 reports |
+
+Code: `TriggerTrapChecks`, `TrapMoment`, `TrapDraws`; in the plugin `TriggerBait` (the lots, the blocks ahead) and
+`UnseenPlayer` (its packets). Each lot and each trap is in the trace (`SERVER_DECOY`), so a replay judges the same. Tests:
+`TriggerTrapTest`. Requires more testing with real players and real modules.
 
 ## Alerts, buffer and confirmation
 

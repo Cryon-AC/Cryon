@@ -946,6 +946,15 @@ public enum CheckType {
             "Hits exactly as soon as it can, or always as many ticks later, more often than a hand does (triggerbot or "
                     + "auto-mace with a weapon that charges, modern servers).",
             Rule.of(2.5D, 0.05D, 0.0D)),
+    /**
+     * Hits invisible players that only its client is told of, in the moment they come under the crosshair (triggerbot).
+     *
+     * <p>KillAuraP: a failure is already evidence of a million to one; the second confirms.
+     */
+    KILLAURA_P("KillAura", "P", "hit invisible players the moment they were under its crosshair (triggerbot trap)",
+            "Hit a player nobody can see, which only a program knows of, the moment it was under the crosshair, again and "
+                    + "again (triggerbot).",
+            Rule.of(2.5D, 0.05D, 0.0D)),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using",
             "Released an item (C07) it was not using (fake unblock, NoSlow spam).",

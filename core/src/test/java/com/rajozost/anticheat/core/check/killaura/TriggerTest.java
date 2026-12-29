@@ -87,7 +87,7 @@ class TriggerTest {
     void triggerbotFails() {
         // The crosshair sweeps across the target: 4 ticks on, 4 off. The bot clicks only on target, every tick.
         float last = 0.0F;
-        for (int i = 0; i < 240; i++) {
+        for (int i = 0; i < 400; i++) {
             float yaw = (i / 4) % 2 == 0 ? ON : OFF;
             tick(yaw, last == ON, true);
             last = yaw;
@@ -230,17 +230,17 @@ class TriggerTest {
         }
         assertTrue(checks.failures(CheckType.KILLAURA_I) > 0, raised.toString());
         assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.KILLAURA_I
-                && v.detail.contains("no click came beside")), "the second rule");
+                && v.detail.contains("only 0 times a click came beside")), "the second rule");
     }
 
     @Test
     void humanWithFewOffClicksPasses() {
-        // Misses on target too, and one click in a while lands while the crosshair is off (a human's late click).
+        // Misses on target too, and in one slip of three a click lands while the crosshair is off (a human's late click).
         float last = 0.0F;
         int onClicks = 0;
         for (int i = 0; i < 600; i++) {
             float yaw = (i / 4) % 2 == 0 ? ON : OFF;
-            boolean click = last == ON || i % 40 == 5;
+            boolean click = last == ON || i % 24 == 5;
             tick(yaw, click, last == ON && ++onClicks % 7 != 0);
             last = yaw;
         }

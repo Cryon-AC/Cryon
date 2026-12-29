@@ -360,7 +360,7 @@ sim-legit-fight-keepsprint-slinky-trace6	legit	-
 sim-legit-fight-velocity-LEGITCPS034	legit	AimM=1
 sim-legit-fight-highping-200ms-25min	legit	-
 sim-aimassist-hand	cheat	AimM=1 AimP=4
-sim-triggerbot-hand	cheat	KillAuraI=22
+sim-triggerbot-hand	cheat	KillAuraI=37
 sim-legit-net-human-velocity-LEGITCPS029	legit	-
 sim-legit-net-human-velocity-LEGITCPS034	legit	-
 sim-legit-net-human-keepsprint-slinky-trace6	legit	-

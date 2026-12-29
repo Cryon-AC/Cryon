@@ -165,6 +165,14 @@ class ClientOracleTest {
             }
         }
 
+        /** {@link ClientOracle#UNSEEN}: the plugin's invisible player. */
+        void unseen(String line) {
+            compared = true;
+            if (!line.equals(ClientOracle.UNSEEN + Unseen.SAME)) {
+                wrong.add(line);
+            }
+        }
+
         private void wrong(List<String> lines, int at) {
             wrong.add(lines.get(at));
             for (int k = at + 1; k < lines.size() && lines.get(k).startsWith(ClientOracle.EXAMPLE); k++) {
@@ -181,6 +189,8 @@ class ClientOracleTest {
                 p.wrong.add("not caught: " + line);
             } else if (line.startsWith(ClientOracle.LOOKALIKE)) {
                 p.lookalike(line);
+            } else if (line.startsWith(ClientOracle.UNSEEN)) {
+                p.unseen(line);
             } else if (line.startsWith(ClientOracle.RESULT)) {
                 p.engine(lines, i);
             } else if (line.startsWith(ClientOracle.JUDGED)) {

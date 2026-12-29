@@ -13,11 +13,14 @@ import org.bukkit.scoreboard.Team;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntSupplier;
 
 /**
  * Who a player that only one client is shown claims to be: an entity id from the server's own counter, a name nobody
@@ -33,7 +36,7 @@ final class CopyIdentity {
             "Legend", "King", "Ninja", "Wolf", "Fox", "Bear", "Shadow", "Storm", "Ice", "Fire"};
     private static final int MAX_NAME = 16;
 
-    private static Field entityCount;
+    private static IntSupplier entityIds;
 
     final int entityId;
     final UUID uuid;
@@ -103,7 +106,7 @@ final class CopyIdentity {
     }
 
     /** The constructors name Adventure's Component, which is not on the compile path. */
-    private static WrapperPlayServerPlayerInfo.PlayerData tabLine(UserProfile profile, int ping) {
+    static WrapperPlayServerPlayerInfo.PlayerData tabLine(UserProfile profile, int ping) {
         try {
             for (Constructor<?> k : WrapperPlayServerPlayerInfo.PlayerData.class.getConstructors()) {
                 Class<?>[] p = k.getParameterTypes();
@@ -172,23 +175,50 @@ final class CopyIdentity {
 
     /** Main thread. An id no entity has or will get; above every player's where the server's counter is out of reach. */
     static int nextEntityId() {
-        try {
-            if (entityCount == null) {
-                String server = Bukkit.getServer().getClass().getPackage().getName();
-                Field f = Class.forName("net.minecraft.server." + server.substring(server.lastIndexOf('.') + 1)
-                        + ".Entity").getDeclaredField("entityCount");
-                f.setAccessible(true);
-                entityCount = f;
-            }
-            int id = entityCount.getInt(null);
-            entityCount.setInt(null, id + 1);
-            return id;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            int most = 0;
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                most = Math.max(most, p.getEntityId());
-            }
-            return most + ThreadLocalRandom.current().nextInt(100_000, 200_000);
+        if (entityIds == null) {
+            entityIds = entityIds(Bukkit.getServer().getClass().getPackage().getName());
         }
+        return entityIds.getAsInt();
+    }
+
+    /** The server's own counter: an int on 1.8, on modern servers the entity class' only static {@link AtomicInteger}. */
+    private static IntSupplier entityIds(String server) {
+        try {
+            for (Field f : Class.forName("net.minecraft.world.entity.Entity").getDeclaredFields()) {
+                if (f.getType() == AtomicInteger.class && Modifier.isStatic(f.getModifiers())) {
+                    f.setAccessible(true);
+                    return ((AtomicInteger) f.get(null))::incrementAndGet;
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException notModern) {
+            // The packages before 1.17.
+        }
+        try {
+            Field f = Class.forName("net.minecraft.server." + server.substring(server.lastIndexOf('.') + 1) + ".Entity")
+                    .getDeclaredField("entityCount");
+            f.setAccessible(true);
+            f.getInt(null);
+            return () -> takeNext(f);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return CopyIdentity::aboveEveryPlayer;
+        }
+    }
+
+    private static int takeNext(Field count) {
+        try {
+            int id = count.getInt(null);
+            count.setInt(null, id + 1);
+            return id;
+        } catch (IllegalAccessException e) {
+            return aboveEveryPlayer();
+        }
+    }
+
+    private static int aboveEveryPlayer() {
+        int most = 0;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            most = Math.max(most, p.getEntityId());
+        }
+        return most + ThreadLocalRandom.current().nextInt(100_000, 200_000);
     }
 }

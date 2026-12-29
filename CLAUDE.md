@@ -101,7 +101,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |
 | `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
 | `boats()` | `C/tracking/Boats` | Både, som 1.8-klienten flytter dem (de eneste entities, der stopper dens spiller), pr. transaction. |
-| `decoys()` | `C/EntityUpdates`, `C/DecoyHits` | Kopien af en vagt, som kun én klient ser (KillAuraL, `serverDecoy`), og dens slag på den; i pluginnet `P/LastHitService`, `P/LastHitCopy`. |
+| `decoys()` | `C/EntityUpdates`, `C/DecoyHits` | Kopien af en vagt, som kun én klient ser (KillAuraL, `serverDecoy`), og dens slag på den; i pluginnet `P/LastHitService`, `P/LastHitCopy`. Den usynlige spiller under sigtet, som kun en triggerbot slår på (KillAuraP): `P/TriggerBait`, `P/UnseenPlayer`. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
 | `translation()` | `C/version/Translation` | Hvad ViaVersion/ViaBackwards gør ved serverens knockback, eksplosioner og teleports til en klient af en anden version. |
 | `hand` | `C/HeldItem` | Slot og stak i hånden (C09/S09/S2F undervejs), item i brug, `StaleUse`. Sværdets slid, der venter på blokkens slutning: `C/self/SwordWear`, `P/WornSword`. Slag, der sikkert har Knockback: `C/self/KnockbackSlots`. Et brug, der viser, at klienten har fået sit nye sværd: `C/self/HandProof`. |

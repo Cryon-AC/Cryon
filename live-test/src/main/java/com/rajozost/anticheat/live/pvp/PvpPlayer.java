@@ -36,6 +36,7 @@ abstract class PvpPlayer implements ModernClient.Script {
     static final int S_ENTITY_EVENT = 0x22;
     static final int S_LOGIN = 0x30;
     static final int S_REMOVE_ENTITIES = 0x4B;
+    static final int S_SET_ENTITY_DATA = 0x61;
     private static final int C_CONTAINER_CLICK = 0x11;
     private static final int C_CONTAINER_CLOSE = 0x12;
     private static final int C_INTERACT = 0x19;

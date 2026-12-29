@@ -136,7 +136,8 @@ class LiveLastHitTest {
         double least = 20.0D; // the other arena is 60 away
         for (RemotePlayer r : b.players()) {
             double d = Math.hypot(r.x - b.p.x, r.z - b.p.z);
-            if (d < least && Math.abs(r.y - b.p.y) < 3.0D) {
+            // Nobody walks up to KillAuraP's invisible player.
+            if (!r.invisible && d < least && Math.abs(r.y - b.p.y) < 3.0D) {
                 least = d;
                 best = r;
             }

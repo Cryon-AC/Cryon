@@ -134,22 +134,13 @@ final class ModernInboundBridge implements PacketListener {
                 session.clientTicks.clientTickDone(now);
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
-            WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
-            if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-                sink.clientAttack(now, interact.getEntityId());
-            } else if (interact.getHand() == InteractionHand.OFF_HAND) {
-                sink.clientOffhand(now, ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE,
-                        interact.getEntityId(), 0, 0, 0);
-            } else if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
-                Vector3d at = interact.getLocation();
-                sink.clientInteractEntity(now, interact.getEntityId(), true, (float) at.getX(), (float) at.getY(),
-                        (float) at.getZ());
-            } else {
-                sink.clientInteractEntity(now, interact.getEntityId(), false, Float.NaN, Float.NaN, Float.NaN);
-            }
+            interact(session, new WrapperPlayClientInteractEntity(event), event, now);
         } else if (type == PacketType.Play.Client.ATTACK) {
             // 26.1+: an attack is a packet of its own.
-            sink.clientAttack(now, new WrapperPlayClientAttack(event).getEntityId());
+            int target = new WrapperPlayClientAttack(event).getEntityId();
+            if (!session.triggerBait.takes(target, true, event, now)) {
+                sink.clientAttack(now, target);
+            }
         } else if (type == PacketType.Play.Client.ANIMATION) {
             if (new WrapperPlayClientAnimation(event).getHand() == InteractionHand.MAIN_HAND) {
                 sink.clientSwing(now);
@@ -278,6 +269,25 @@ final class ModernInboundBridge implements PacketListener {
         session.joinFirst(now);
         session.packets.markInWorld();
         session.packets.markFlying(now);
+    }
+
+    private static void interact(Session session, WrapperPlayClientInteractEntity interact, PacketReceiveEvent event,
+                                 long now) {
+        if (session.triggerBait.takes(interact, event, now)) {
+            return;
+        }
+        ConnectionEvents sink = session.sink();
+        int target = interact.getEntityId();
+        if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+            sink.clientAttack(now, target);
+        } else if (interact.getHand() == InteractionHand.OFF_HAND) {
+            sink.clientOffhand(now, ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE, target, 0, 0, 0);
+        } else if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
+            Vector3d at = interact.getLocation();
+            sink.clientInteractEntity(now, target, true, (float) at.getX(), (float) at.getY(), (float) at.getZ());
+        } else {
+            sink.clientInteractEntity(now, target, false, Float.NaN, Float.NaN, Float.NaN);
+        }
     }
 
     /**
