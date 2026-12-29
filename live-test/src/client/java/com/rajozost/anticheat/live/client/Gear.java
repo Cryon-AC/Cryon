@@ -8,6 +8,8 @@ import java.util.Optional;
 /** What a {@link RealClient} flies with: an elytra, the rockets that carry it, and a trident with Riptide. */
 final class Gear {
 
+    /** {@code Entity.FLAG_FALL_FLYING} of its flag byte. */
+    static final int GLIDES = 0x80;
     /** {@code LivingEntity.LIVING_ENTITY_FLAG_SPIN_ATTACK}. */
     private static final int SPINS = 4;
 
@@ -20,15 +22,23 @@ final class Gear {
 
     void wear(Scene scene) throws ReflectiveOperationException {
         rockets.clear();
-        // From 1.21.2 on any armor may be a glider.
-        client.answers.put("LivingEntity.canGlideUsing", scene.glider);
-        if (scene.glider) {
-            Object chest = client.reach.constant("world.entity.EquipmentSlot", "CHEST");
-            client.call("setItemSlot", chest, stack("ELYTRA"));
-        }
+        glider(scene.glider);
         client.answers.put("EnchantmentHelper.pickHighestLevel", Optional.empty());
         // Another item in the hand starts the charge of its attacks over, which a real client tells the server of.
         hold(scene.riptide > 0 ? "TRIDENT" : "BOW");
+    }
+
+    /** An elytra on its chest, or none. */
+    void glider(boolean wears) throws ReflectiveOperationException {
+        // From 1.21.2 on any armor may be a glider.
+        client.answers.put("LivingEntity.canGlideUsing", wears);
+        Object chest = client.reach.constant("world.entity.EquipmentSlot", "CHEST");
+        client.call("setItemSlot", chest, stack(wears ? "ELYTRA" : "AIR"));
+    }
+
+    /** Has drawn its item long enough for a throw. */
+    void drawn() throws ReflectiveOperationException {
+        Reach.field(client.player.getClass(), "useItemRemaining").set(client.player, 100);
     }
 
     private Object stack(String item) throws ReflectiveOperationException {

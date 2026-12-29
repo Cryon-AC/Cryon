@@ -31,11 +31,41 @@ enum Cheats {
     }),
     NO_KNOCKBACK("takes no knockback", "thrown", (c, t) -> { }),
     NO_FALL("says it is on the ground all the time", "stone", (c, t) -> { }),
-    KEEP_SPRINT("is not slowed by its own hits", "stone", (c, t) -> { });
+    KEEP_SPRINT("is not slowed by its own hits", "stone", (c, t) -> { }),
+    NO_BURST("is not pushed by wind charges", "blown", (c, t) -> { }),
+    GLIDE_LEVEL("glides without sinking", "glide", (c, t) -> {
+        double[] motion = c.vector("getDeltaMovement");
+        if (c.is("isFallFlying") && motion[1] < 0.0D) {
+            c.push(motion[0], 0.0D, motion[2]);
+        }
+    }),
+    GLIDE_FAST("glides a hundredth faster", "glide", (c, t) -> {
+        double[] motion = c.vector("getDeltaMovement");
+        if (c.is("isFallFlying")) {
+            c.push(motion[0] * 1.01D, motion[1], motion[2] * 1.01D);
+        }
+    }),
+    GLIDE_BOOST("is carried by rockets it did not light", "glide", (c, t) -> {
+        if (c.is("isFallFlying") && c.gear.rockets() == 0) {
+            c.gear.rocket();
+        }
+    }),
+    GLIDE_ON("glides on when the server ended it", "glide-low", (c, t) -> {
+        if (t > 20 && !c.is("onGround")) {
+            c.data("DATA_SHARED_FLAGS_ID", Gear.GLIDES);
+        }
+    }),
+    GLIDE_BARE("glides without an elytra", "stone", (c, t) -> c.gear.glider(true)),
+    THROW_DRY("throws itself with a trident on dry land", "riptide", (c, t) -> { }),
+    THROW_EARLY("throws itself with a trident just drawn", "riptide", (c, t) -> { }),
+    THROW_FAR("throws itself farther than its trident does", "riptide", (c, t) -> { });
+
 
     private static final int TICKS = 600;
     /** A seed whose {@link Company} has a player. */
     private static final int WITH_RIVAL = 2;
+    /** One whose {@link Flights} has none. */
+    private static final int WITHOUT_RAIN = 1;
 
     final String text;
     private final String scene;
@@ -60,11 +90,14 @@ enum Cheats {
         for (Scene s : scenes) {
             if (s.name.equals(scene)) {
                 JudgeRun run = new JudgeRun(client, s, before);
-                run.takesNoPush = this == NO_KNOCKBACK;
+                run.takesNoPush = this == NO_KNOCKBACK || this == NO_BURST;
                 run.alwaysGround = this == NO_FALL;
                 run.alwaysSneaks = this == SNEAK;
                 run.keepsSprint = this == KEEP_SPRINT;
-                run.run(this == KEEP_SPRINT ? WITH_RIVAL : 0, TICKS);
+                run.throwsDry = this == THROW_DRY;
+                run.throwsEarly = this == THROW_EARLY;
+                run.throwsFar = this == THROW_FAR;
+                run.run(this == KEEP_SPRINT ? WITH_RIVAL : this == THROW_DRY ? WITHOUT_RAIN : 0, TICKS);
                 return !run.flags.isEmpty();
             }
         }

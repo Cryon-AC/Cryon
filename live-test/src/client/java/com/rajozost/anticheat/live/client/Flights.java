@@ -77,7 +77,7 @@ final class Flights {
     }
 
     /** The client's hands, before its tick. */
-    void hands(Random r, Consumer<Object> up) throws ReflectiveOperationException {
+    void hands(Random r, JudgeRun how, Consumer<Object> up) throws ReflectiveOperationException {
         if (scene.riptide == 0) {
             return;
         }
@@ -87,10 +87,14 @@ final class Flights {
                 up.accept("use");
                 drawn = 0;
             }
-        } else if (++drawn >= DRAWN && r.nextInt(5) == 0) {
+        } else if (++drawn >= (how.throwsEarly ? DRAWN / 2 : DRAWN) && r.nextInt(5) == 0) {
+            if (how.throwsEarly) {
+                client.gear.drawn();
+            }
             drawn = -1;
-            up.accept(new Release(client.gear.release(SpecialMotion.riptideStrength(client.protocol, scene.riptide),
-                    rain)));
+            float strength = SpecialMotion.riptideStrength(client.protocol, scene.riptide);
+            up.accept(new Release(client.gear.release(how.throwsFar ? strength * 1.1F : strength,
+                    rain || how.throwsDry)));
         }
     }
 

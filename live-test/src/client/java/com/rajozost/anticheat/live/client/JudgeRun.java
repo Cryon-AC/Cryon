@@ -70,6 +70,10 @@ final class JudgeRun {
     boolean alwaysSneaks;
     /** Its hits neither slow it nor stop its sprint. */
     boolean keepsSprint;
+    /** It throws itself with a trident that nothing wets, that it just drew, or farther than it does. */
+    boolean throwsDry;
+    boolean throwsEarly;
+    boolean throwsFar;
 
     /** Without {@link Company}: a tick that somebody may have touched is not judged, so there only a failure counts. */
     int ticks;
@@ -131,7 +135,7 @@ final class JudgeRun {
                 tells.accept(what);
                 ping(begin, arrives, 2 * ticksOf + extra++);
             });
-            boolean again = echoes.glides(wire.startedGlide, server.nextInt(6) == 0);
+            boolean again = echoes.glides(wire.startedGlide, server.nextInt(6) == 0 || !scene.glider);
             wire.startedGlide = false;
             echoes.serve(begin, again, tells);
             if (seed % 2 == 1) {
@@ -153,7 +157,7 @@ final class JudgeRun {
                 up.add(new Sent(at, using ? "use" : "release"));
             }
             client.press(in);
-            flights.hands(server, what -> up.add(new Sent(at, what)));
+            flights.hands(server, this, what -> up.add(new Sent(at, what)));
             cheat.tick(client, t);
             if (company != null) {
                 fight(company, server);
