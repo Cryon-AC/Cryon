@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.RELEASES;
 import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.SURFACE_RELEASES;
@@ -42,6 +43,28 @@ class ModernMovementLegitTest {
                         failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " " + o.flags + " "
                                 + o.details);
                     }
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /**
+     * ViaBackwards on a proxy tells a 1.21.6+ server by a timer beside the client's packets when one before 1.21.2 sneaks:
+     * up to some ticks late, and nothing of a short tap. Every tick is tried with the key held and not.
+     */
+    @Test
+    void legitClientWhoseSneaksAreToldLateFailsNothing() {
+        List<String> failures = new ArrayList<>();
+        int everything = ModernClientSimulation.SURFACES | ModernClientSimulation.JOINS | ModernClientSimulation.SHAPES;
+        for (int protocol : new int[] {763, Protocols.V1_20_5, Protocols.V1_21}) {
+            for (long seed = 1; seed <= 4; seed++) {
+                long s = seed;
+                Outcome o = run(protocol, seed, Cheat.NONE, false, seed > 2 ? everything : 0,
+                        ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES, sim -> sim.lateSneaks = new Random(s));
+                assertTrue(o.prediction.judged() > TICKS / 4, protocol + " judged " + o.prediction.judged());
+                if (!o.flags.isEmpty()) {
+                    failures.add(protocol + " seed " + seed + " " + o.flags + " " + o.details);
                 }
             }
         }

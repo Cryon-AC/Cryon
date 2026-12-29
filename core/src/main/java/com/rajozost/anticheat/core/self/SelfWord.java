@@ -151,6 +151,16 @@ public final class SelfWord {
         return (state & FLAGS) != 0;
     }
 
+    /** Whether one of {@code states} names a pose. */
+    public static boolean poses(long states) {
+        for (long rest = states; state(rest) != 0; rest = rest(rest)) {
+            if ((state(rest) & POSED) != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean sprints(int state) {
         return (state & SPRINTS) != 0;
     }

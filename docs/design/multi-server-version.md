@@ -234,7 +234,10 @@ the client's own a moment after the join (`ClientVersions`, `docs/checks/client.
 much of what they know the server says only once; their violations are held. When another release is named, the session
 takes its rules and its view of the blocks, the checks that do not judge that release are taken out (`ModernGates`),
 every buffer is emptied, and violations count again once the client has answered something sent after the naming, a
-second later at the earliest. Experimental; requires more testing.
+second later at the earliest. ViaBackwards on the proxy tells a 1.21.6+ server by a timer of its own when a client before
+1.21.2 sneaks: late, and nothing of a short tap (`SelfState.sneakLate`). Clicks are then tried from both eye heights, and
+PredictionA tries a tick with the key held and not, in it and in the one before (`StartSearch.turn`). Experimental;
+requires more testing.
 
 **Reading the world.** Bukkit's `getBlockData` allocates a wrapper per call. The modern reader binds
 `MethodHandle`s once at startup to the vanilla level (`ServerLevel.getChunkSource().getChunkNow`, the chunk sections,

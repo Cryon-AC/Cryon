@@ -349,6 +349,7 @@ a model without the wall and one with the wall's stone to every query are caught
 ```
 ./gradlew :live-test:clientOracleTest -Doracle.java21=<java 21> -Doracle.java25=<java 25> [-Doracle.releases='1\.21\..*']
     [-Doracle.only='pool|lava'] [-Doracle.seeds=6] [-Doracle.first=40] [-Doracle.seed=3] [-Doracle.ticks=600]
+    [-Doracle.lateSneaks=true]
 ```
 
 - `ClientRelease` downloads the jar, the server's libraries and Mojang's names for the release (SHA-256 checked). One JVM
@@ -386,6 +387,8 @@ sprinting speed back a round trip later (`Echoes`). No rule may fail once, and 7
 (50 % before 1.21.2, whose clients do not say when a tick ends).
 `Flights` lights the rockets of a glide, takes them away and draws and throws the trident; the server refuses one glide in six.
 Blocks the server changes are left out (they arrive in the middle of a tick, which the live test plays).
+Every third seed of a client before 1.21.2 (all with `-Doracle.lateSneaks=true`) is one whose sneaks the server hears late, as with
+ViaVersion on a proxy (`Wire.late`).
 
 On half of the seeds others walk after the player (`Company`: a player, a mob, a boat, a happy ghast) and push it or stand
 in its way, and it hits the player with weapons of four attack speeds. A tick that one of them may have touched is not

@@ -90,7 +90,7 @@ final class TickFollower {
         boolean landed = correct(w, t);
         // A sneaking tick the prediction missed may have been held at an edge the corrected tick no longer reaches (the
         // correction aims at the held position), 1.16.2+ also in the air: the motion behind it is not known either.
-        boolean maybeEdged = search.trial.edged || t.sneaking && verdict.offset > Margins.LANDED
+        boolean maybeEdged = search.trial.edged || search.ties.edged || t.sneaking && verdict.offset > Margins.LANDED
                 && (search.start.onGround || search.reach.edgeMayHold(w, t));
         if (landed) {
             goOn(w, t, maybeEdged);

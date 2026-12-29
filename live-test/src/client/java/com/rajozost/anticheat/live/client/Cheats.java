@@ -87,9 +87,13 @@ enum Cheats {
 
     /**
      * Whether the release shows it: before 1.21.2 a client does not tell of each tick, so the hit may have been in one
-     * the server never heard of. Before 1.20.5 there is no such attribute to cheat with.
+     * the server never heard of. Before 1.20.5 there is no such attribute to cheat with. Where the server hears late
+     * that it sneaks, one that walks may have stopped.
      */
     boolean shows(RealClient client) {
+        if (this == SNEAK) {
+            return !JudgeRun.tellsLate(client, 0);
+        }
         if (this == GRAVITY || this == JUMP || this == STEP) {
             return client.protocol >= Protocols.V1_20_5;
         }

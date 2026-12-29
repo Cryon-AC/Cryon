@@ -141,7 +141,7 @@ final class SprintFacts {
         }
         given.settleBlind(acked);
         boolean keyless = keys.tick(player, protocol,
-                itemPossible || self.sneaking() || lastSneak || maybeLow(player, acked));
+                itemPossible || self.sneaking() || lastSneak || self.sneakLate() || maybeLow(player, acked));
         if (sprint && !lastSprint && !startEcho
                 && (player.selfFlagsReported() || stopSeq < 0 || acked > stopSeq)) {
             flags |= (given.surelyBlind() ? TickQueue.BLIND_START : 0) | (keyless ? TickQueue.KEYLESS_START : 0);

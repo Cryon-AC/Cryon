@@ -96,7 +96,8 @@ final class TickReader {
         }
         t.protocol = world.protocol();
         t.ghosts = ring.ghosts[i] & 0xFF;
-        t.ghostSneakEither = (ring.ghosts[i] & TickQueue.GHOST_SNEAK_EITHER) != 0;
+        t.sneakEither = (ring.ghosts[i] & TickQueue.GHOST_SNEAK_LATE) != 0;
+        t.ghostSneakEither = t.sneakEither || (ring.ghosts[i] & TickQueue.GHOST_SNEAK_EITHER) != 0;
         t.ghostSprintEither = (ring.ghosts[i] & TickQueue.GHOST_SPRINT_EITHER) != 0;
         rules.hungry = (flags & TickQueue.HUNGRY) != 0;
         state.fight = (flags & TickQueue.FIGHT) != 0;
@@ -134,7 +135,7 @@ final class TickReader {
         t.windowSure = (flags & TickQueue.WINDOW_SURE) != 0 && !portals.closed(world, state.window, ring.proofs[i],
                 Double.isNaN(lastX) ? t.x : lastX, Double.isNaN(lastX) ? t.y : lastY, Double.isNaN(lastX) ? t.z : lastZ)
                 && !Protocols.newerThan18(t.protocol);
-        t.sneakStops = rules.sneakStops();
+        t.sneakStops = rules.sneakStops() && !t.sneakEither;
         t.hitSure = (flags & TickQueue.HIT_SURE) != 0;
         t.stopJudged = (flags & TickQueue.STOP_FREE) != 0;
         // The next tick is always queued here (drain keeps LOOKAHEAD ticks back).
