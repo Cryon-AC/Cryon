@@ -20,7 +20,9 @@ import java.util.logging.Logger;
  * tell how soon its other end acknowledges ({@code SocketAcks.relayed}). Its own thread, asleep most of the time.
  *
  * <p>One read of the table serves every player. The kernel's work for it grows with the machine, so the thread rests
- * {@value #REST} times as long as the last read took: at most 4 % of one core, however long a read takes.
+ * {@value #REST} times as long as it worked on the last read ({@link WorkTime}): at most 4 % of one core, however long a
+ * read takes. Time in which a busy machine ran others does not count: the thread would rest for a quarter of a second, in
+ * which a lost packet looks like one the client holds.
  */
 final class SocketSampler implements Runnable {
 
@@ -56,6 +58,7 @@ final class SocketSampler implements Runnable {
     private final List<PlayerSocket> asked = new ArrayList<>();
     private final List<PlayerSocket> answered = new ArrayList<>();
     private final List<TcpTable.Row> rows = new ArrayList<>();
+    private final WorkTime work = new WorkTime();
     private long nextTable = System.nanoTime();
     private long nextLoss = nextTable;
 
@@ -157,9 +160,10 @@ final class SocketSampler implements Runnable {
     private boolean pass() throws IOException {
         long now = System.nanoTime();
         if (loss != null && now - nextLoss >= 0L) {
+            work.start();
             readLoss();
             // At most 1 % of a core.
-            nextLoss = now + Math.max(LOSS_EVERY_NANOS, 100L * (System.nanoTime() - now));
+            nextLoss = now + Math.max(LOSS_EVERY_NANOS, 100L * work.nanos());
         }
         boolean any = false;
         asked.clear();
@@ -183,9 +187,10 @@ final class SocketSampler implements Runnable {
             reportAnswered();
         }
         if (!asked.isEmpty() && now - nextTable >= 0L) {
+            work.start();
             sample();
             // Half a pass early: a pass is a little over its time, and the third one is late by almost all of it.
-            nextTable = now + Math.max(TABLE_EVERY_NANOS - PASS_NANOS / 2L, REST * (System.nanoTime() - now));
+            nextTable = now + Math.max(TABLE_EVERY_NANOS - PASS_NANOS / 2L, REST * work.nanos());
         }
         return any;
     }

@@ -30,6 +30,8 @@ final class HitHold {
     volatile long refusedReach;
     volatile long refusedHitbox;
     volatile long refusedBacktrack;
+    /** Those of them that were aimed at a world over a second old ({@link HitValidator#STALLED}). */
+    volatile long refusedStalled;
     volatile long refusedOverflow;
     // Written on the main thread only (WallService); read by /ac info.
     volatile long refusedWall;
@@ -116,6 +118,7 @@ final class HitHold {
             refusedHitbox++;
         } else if (verdict == HitValidator.BACKTRACK || verdict == HitValidator.STALLED) {
             refusedBacktrack++;
+            refusedStalled += verdict == HitValidator.STALLED ? 1 : 0;
         } else {
             passed++;
             return false;

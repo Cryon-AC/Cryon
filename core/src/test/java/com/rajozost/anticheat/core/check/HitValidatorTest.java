@@ -125,6 +125,12 @@ class HitValidatorTest {
         assertEquals(HitValidator.STALLED, HitValidator.verdict(CheckConfig.defaults(), a), "no floor, so no window");
         a.floorNanos = 20_000_000L;
         assertEquals(HitValidator.ALLOW, HitValidator.verdict(CheckConfig.defaults(), a), "judged: nothing new to show");
+        a = held(Double.POSITIVE_INFINITY, 20);
+        a.answersStalled = true;
+        assertEquals(HitValidator.STALLED, HitValidator.verdict(CheckConfig.defaults(), a), "the target had left");
+        a = hit(2.5, 2.4, 0, 0);
+        a.floorNanos = 20_000_000L;
+        a.answersStalled = true;
         a.status = AttackResult.Status.NO_ATTACKER_STATE;
         a.answersStalled = false;
         assertEquals(HitValidator.ALLOW, HitValidator.verdict(CheckConfig.defaults(), a));

@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.latency;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.util.MinWindow;
 import com.rajozost.anticheat.core.util.RecentTimes;
 import com.rajozost.anticheat.core.util.Stamps;
 
@@ -32,13 +33,15 @@ public final class SocketAcks {
     private static final long AT_ONCE_NANOS = 2_000_000L;
     /** Samples of a loaded server may come this far apart while an answer is late. */
     private static final long SPARSE_NANOS = 50_000_000L;
+    private static final long RECENT_NANOS = 10_000_000_000L;
     /** Until the samples of a new connection have shown how soon its other end acknowledges. */
     private static final long NEW_NANOS = 5_000_000_000L;
 
     /** When the samples that proved more than the one before were read, ... */
     private final RecentTimes reads = new RecentTimes(REMEMBERED);
-    /** ... the last transaction each covers, and when the sample before it was read, which did not. */
+    /** ... the last transaction each covers and until when all was acknowledged, and when the sample before it was read. */
     private final long[] sequences = new long[REMEMBERED];
+    private final long[] written = new long[REMEMBERED];
     private final long[] before = new long[REMEMBERED];
     /** When the last sample was read that tells what is acknowledged. */
     private long told = Stamps.NEVER;
@@ -49,6 +52,8 @@ public final class SocketAcks {
     private long inOrderSince = Long.MAX_VALUE;
     private long rttNanos = -1L;
     private boolean allAcknowledged;
+    /** When a sample last showed nothing unacknowledged, or could not tell. */
+    private long emptied = Stamps.NEVER;
     /** The last bound that was read. */
     private long roundTrip = -1L;
     /**
@@ -58,6 +63,8 @@ public final class SocketAcks {
     private long leastBound = Long.MAX_VALUE;
     private long soonest = Long.MAX_VALUE;
     private long game = Long.MAX_VALUE;
+    /** The least of the kernel's bounds of the last seconds: a line that stands still raises them for a moment. */
+    private final MinWindow recentRtt = new MinWindow(RECENT_NANOS);
     private long firstRead = Stamps.NEVER;
     private final TickDue ticks = new TickDue();
     private boolean legacy;
@@ -73,9 +80,13 @@ public final class SocketAcks {
         this.inOrderSince = inOrderSince;
         rttNanos = rttMicros < 0 ? -1L : rttMicros * 1_000L;
         allAcknowledged = queuedBytes == 0;
+        if (queuedBytes <= 0) {
+            emptied = readNanos;
+        }
         if (rttMicros >= 0) {
             roundTrip = rttNanos;
             leastBound = Math.min(leastBound, rttNanos);
+            recentRtt.add(readNanos, rttNanos);
         }
         long floor = latency.floorNanos(readNanos);
         if (floor >= 0L) {
@@ -91,6 +102,7 @@ public final class SocketAcks {
             receivedWritten = writtenNanos;
             int slot = reads.add(readNanos);
             sequences[slot] = covered;
+            written[slot] = writtenNanos;
             before[slot] = told;
         }
         told = readNanos;
@@ -158,6 +170,22 @@ public final class SocketAcks {
             }
         }
         return newest;
+    }
+
+    /**
+     * True if a sample read after {@code until} still showed nothing acknowledged that the server wrote after {@code since},
+     * though something was on its way: the line was dead. No client does that, its kernel acknowledges what the game holds.
+     */
+    public boolean silent(long since, long until) {
+        if (!ofPlayer() || told == Stamps.NEVER || emptied != Stamps.NEVER && emptied - since >= 0L) {
+            return false;
+        }
+        long unproven = told;
+        int k = 1;
+        for (; k <= reads.size() && written[reads.slot(k)] - since >= 0L; k++) {
+            unproven = before[reads.slot(k)];
+        }
+        return k <= REMEMBERED && unproven != Stamps.NEVER && unproven - until >= 0L;
     }
 
     /** When the newest own transaction was written that the player's machine is known to have, or {@link Stamps#NEVER}. */
@@ -246,5 +274,10 @@ public final class SocketAcks {
     /** The upper bound of the kernel's round trip to the other end, or -1 if the last sample had none. */
     public long rttNanos() {
         return rttNanos;
+    }
+
+    /** The lowest upper bound of the kernel's round trip to the player's machine in the last 10 s, 0 if not known. */
+    public long recentRttNanos(long nanos) {
+        return ofPlayer() ? recentRtt.min(nanos) : 0L;
     }
 }

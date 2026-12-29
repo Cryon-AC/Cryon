@@ -86,7 +86,9 @@ final class TickDue {
     /** The last tick: when it came and how late. */
     private long last = Stamps.NEVER;
     private long late;
-    /** When a tick last came right after another one. */
+    /** When the tick before it came. */
+    private long previous = Stamps.NEVER;
+    /** When three ticks last came together. */
     private long burst = Stamps.NEVER;
 
     void onAnswer(long nanos, long roundTrip) {
@@ -122,9 +124,10 @@ final class TickDue {
         fastBefore = answered && fast;
         answered = false;
         late = shown == 0 ? 0L : Math.max(0L, offset - offsets.min(age));
-        if (last != Stamps.NEVER && nanos - last < BURST_NANOS) {
+        if (previous != Stamps.NEVER && nanos - previous < BURST_NANOS) {
             burst = nanos;
         }
+        previous = last;
         last = nanos;
         usuallyLate += (Math.min(late, MAX_BEHIND_NANOS) - usuallyLate) * LATE_WEIGHT;
         due = alone < MIN_TICKS || shown < MIN_FAST_TICKS || late > MAX_BEHIND_NANOS
@@ -152,9 +155,9 @@ final class TickDue {
     }
 
     /**
-     * How late the last tick came by that clock, 0 if nothing shows it or if two came at once in the last {@value
-     * #STEADY_MS} ms. A full upload keeps each waiting about as long as the one before; a client or a line that holds them
-     * back lets several go together.
+     * How late the last tick came by that clock, 0 if nothing shows it or if three came at once in the last {@value
+     * #STEADY_MS} ms. A full upload keeps each waiting about as long as the one before, now and then two come together; a
+     * client or a line that holds them back lets several go.
      */
     long steadyLateNanos() {
         return burst != Stamps.NEVER && last - burst < STEADY_NANOS ? 0L : late;

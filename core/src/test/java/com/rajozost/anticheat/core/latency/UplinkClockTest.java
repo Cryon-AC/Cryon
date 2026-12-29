@@ -76,25 +76,43 @@ class UplinkClockTest {
     }
 
     /**
-     * At a 20 ms floor two retransmission timeouts are 440 ms. A lost retransmission makes it three (660 ms, #132):
-     * credited once in 30 s, so a client that falls silent that long again and again (a Blink that holds everything)
-     * keeps the arrival of every packet after it, however many ticks it sends. Longer silences never earn credit.
+     * At a 20 ms floor two retransmission timeouts are 440 ms. A lost retransmission makes it three (660 ms, #132): credited
+     * twice in 30 s, so a client that falls silent that long again and again (a Blink that holds everything) keeps the
+     * arrival of all but two, however many ticks it sends. Longer silences never earn credit.
      */
     @Test
-    void longSilencesEarnCreditOnce() {
+    void longSilencesEarnCreditTwice() {
         UplinkClock clock = new UplinkClock(new SocketAcks());
         assertTrue(hitAfterSilence(clock, 0, 400) > 0);
         assertTrue(hitAfterSilence(clock, 1_450, 400) > 0, "short silences are always dated");
         assertTrue(hitAfterSilence(clock, 2_900, 600) > 0, "the first lost retransmission");
-        long from = 4_550;
-        for (; from < 60_000; from += 1_650) {
+        assertTrue(hitAfterSilence(clock, 4_550, 600) > 0, "the second one");
+        long from = 6_200;
+        for (; from < 32_000; from += 1_650) {
             assertEquals(0, hitAfterSilence(clock, from, 600), "a long silence again after " + from + " ms");
         }
-        for (; from < 95_000; from += 1_450) {
+        for (; from < 60_000; from += 1_450) {
             assertTrue(hitAfterSilence(clock, from, 400) > 0);
         }
-        assertTrue(hitAfterSilence(clock, from, 600) > 0, "30 s without one");
+        assertTrue(hitAfterSilence(clock, from, 600) > 0, "30 s after the last two");
         assertEquals(0, hitAfterSilence(new UplinkClock(new SocketAcks()), 0, 700), "beyond three timeouts");
+    }
+
+    /** The kernel's round trip counts too, but not what a line that stands still makes of it for a moment. */
+    @Test
+    void aLineThatVariesWaitsLonger() {
+        SocketAcks socket = new SocketAcks();
+        for (long t = 0; t <= 10_000; t += 1_000) {
+            roundTrip(socket, t, 120);
+        }
+        assertTrue(hitAfterSilence(new UplinkClock(socket), 10_000, 900) > 0, "three timeouts of 320 ms");
+        roundTrip(socket, 12_000, 20);
+        roundTrip(socket, 13_000, 900);
+        assertEquals(0, hitAfterSilence(new UplinkClock(socket), 13_000, 900));
+    }
+
+    private static void roundTrip(SocketAcks socket, long atMs, int ms) {
+        socket.onSample(new LatencyTracker(), atMs * MS, ConnectionEvents.PEER_PLAYER, 0L, 0L, ms * 1_000, -1);
     }
 
     /** The tick itself is dated as a hit in it is, one tick after the one before. */
@@ -126,7 +144,7 @@ class UplinkClockTest {
     void packetInTheSilenceBoundsTheBurst() {
         UplinkClock clock = new UplinkClock(new SocketAcks());
         calm(clock, 1000);
-        clock.onPacket(1300 * MS);
+        clock.onAnswer(1300 * MS, 1300 * MS - FLOOR, FLOOR, FLOOR);
         long burst = 1500 * MS;
         clock.onTick(burst);
         assertEquals(1350 * MS, clock.onPacketInTick(burst));
@@ -134,15 +152,17 @@ class UplinkClockTest {
 
     /** A loss that the kernel saw may take longer than three timeouts, but no more often than one that it did not see. */
     @Test
-    void aLossTheKernelSawEarnsCreditOnce() {
+    void aLossTheKernelSawEarnsCreditTwice() {
         SocketAcks socket = new SocketAcks();
         UplinkClock clock = new UplinkClock(socket);
         sawLoss(socket, 1_500);
         assertTrue(hitAfterSilence(clock, 0, 1_000) > 0);
         sawLoss(socket, 3_600);
-        assertEquals(0, hitAfterSilence(clock, 2_100, 1_000), "again within 30 s");
+        assertTrue(hitAfterSilence(clock, 2_100, 1_000) > 0);
+        sawLoss(socket, 5_700);
+        assertEquals(0, hitAfterSilence(clock, 4_200, 1_000), "a third within 30 s");
         clock = new UplinkClock(socket);
-        assertEquals(0, hitAfterSilence(clock, 4_000, 1_000), "none lost in this silence");
+        assertEquals(0, hitAfterSilence(clock, 6_300, 1_000), "none lost in this silence");
         sawLoss(socket, 12_000);
         assertEquals(0, hitAfterSilence(new UplinkClock(socket), 10_000, 1_600), "longer than a line");
     }
@@ -181,5 +201,68 @@ class UplinkClockTest {
         assertEquals(1_152 * MS, clock.onPacketInTick(2_015 * MS));
         assertEquals(2_065 * MS, clock.onTick(2_065 * MS), "sooner than a round trip: on its own");
         assertEquals(2_130 * MS, clock.onTick(2_130 * MS), "the line had let everything through");
+    }
+
+    /**
+     * Two segments lost right after one another, neither long: the second silence starts where the first burst ended, but
+     * what it kept back was sent before that one came.
+     */
+    @Test
+    void aSecondShortSilenceOfOneLossIsPartOfTheFirst() {
+        UplinkClock clock = new UplinkClock(new SocketAcks());
+        calm(clock, 1000);
+        assertEquals(1_052 * MS, clock.onTick(1_350 * MS));
+        assertEquals(1_102 * MS, clock.onTick(1_550 * MS), "sent right after the tick before it");
+        assertEquals(1_152 * MS, clock.onPacketInTick(1_550 * MS));
+        assertEquals(1_152 * MS, clock.onTick(1_800 * MS), "up to three timeouts");
+        assertEquals(1_830 * MS, clock.onTick(1_830 * MS), "on its own");
+    }
+
+    /** Silences that follow one another without end are no loss: from then on each counts alone. */
+    @Test
+    void silencesWithoutEndAreNoLoss() {
+        UplinkClock clock = new UplinkClock(new SocketAcks());
+        calm(clock, 1000);
+        long at = 1_200;
+        for (; at <= 2_400; at += 200) {
+            clock.onTick(at * MS);
+        }
+        for (; at <= 20_000; at += 200) {
+            long credit = at * MS - clock.onTick(at * MS);
+            assertTrue(credit <= 200 * MS, "at " + at + " ms: " + credit / MS + " ms");
+        }
+    }
+
+    /** A line that was dead is a loss, also one that no segment waited behind. */
+    @Test
+    void aDeadLineIsALoss() {
+        LatencyTracker latency = new LatencyTracker();
+        SocketAcks socket = new SocketAcks();
+        dead(latency, socket, 1_002);
+        assertTrue(hitAfterSilence(new UplinkClock(socket), 0, 1_000) > 0);
+        assertEquals(0, hitAfterSilence(new UplinkClock(socket), 4_000, 1_000), "it had come back by then");
+    }
+
+    /** From {@code since} for 900 ms nothing that is written is acknowledged. */
+    private static void dead(LatencyTracker latency, SocketAcks socket, long since) {
+        latency.onTransactionSent((short) -1, (since - 10) * MS);
+        for (long t = 0; t <= 900; t += 50) {
+            socket.onSample(latency, (since + t) * MS, ConnectionEvents.PEER_PLAYER, (since - 10) * MS, 0L, -1, 100);
+        }
+    }
+
+    /** What was lost comes a segment a round trip at first: a silence in the middle of that is part of the loss. */
+    @Test
+    void whatTricklesInAfterALossIsPartOfIt() {
+        UplinkClock clock = new UplinkClock(new SocketAcks());
+        long floor = 60 * MS;
+        for (long t = 0; t <= 1_000; t += 50) {
+            clock.onAnswer(t * MS, t * MS - floor, floor, floor);
+            clock.onTick(t * MS + 2 * MS);
+        }
+        assertEquals(1_052 * MS, clock.onTick(1_400 * MS));
+        assertEquals(1_102 * MS, clock.onTick(1_470 * MS), "a round trip later");
+        assertEquals(1_152 * MS, clock.onTick(1_650 * MS));
+        assertEquals(1_202 * MS, clock.onPacketInTick(1_650 * MS));
     }
 }

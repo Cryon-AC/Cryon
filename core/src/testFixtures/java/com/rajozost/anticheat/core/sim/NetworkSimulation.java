@@ -87,8 +87,13 @@ public final class NetworkSimulation {
         public double shareRampMs = 60;
         /** The part of the depth that the stream's own window lets go and fills again every 0.7 s. */
         public double shareSaw;
+        /** No stream before this. */
+        public long shareFromMs;
 
         private double share(long t) {
+            if (t < shareFromMs) {
+                return 0.0D;
+            }
             long chunk = t / shareEveryMs;
             double on = shareOnMs * (0.8D + 0.4D * new Random(chunk * 7919L + (long) (shareDepthMs * 31)).nextDouble());
             double since = t - chunk * shareEveryMs;
