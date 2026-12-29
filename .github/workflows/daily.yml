@@ -148,7 +148,8 @@ jobs:
       # Their jars (1 GB) are not cached: they would push the other caches out.
       - name: Rigtige 1.20.6-26.4-klienter mod bevægelsesmotoren
         if: ${{ !cancelled() }}
-        run: ./gradlew :live-test:clientOracleTest --no-daemon -Doracle.seeds=4 -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Doracle.java25=$JAVA_HOME_25_X64/bin/java
+        # Every night other seeds than the last; by hand on a branch the first ones.
+        run: ./gradlew :live-test:clientOracleTest --no-daemon -Doracle.seeds=4 -Doracle.first=${{ github.event_name == 'schedule' && '$(( $(date +%s) / 86400 % 5000 * 4 ))' || '0' }} -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Doracle.java25=$JAVA_HOME_25_X64/bin/java
       - name: Klient-rapport
         if: always()
         run: cat live-test/build/oracle/client-oracle-report.md >> "$GITHUB_STEP_SUMMARY" || true

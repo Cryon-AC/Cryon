@@ -35,6 +35,14 @@ final class FallCount {
         p.fallSlack = 0.0D;
     }
 
+    /** The move from {@code start} to {@code end} was counted, and the client went to {@code sent} instead. */
+    void follow(double start, double end, double sent) {
+        if (p.fallDistance > 0.0D) {
+            double more = Math.max(0.0D, start - sent) - Math.max(0.0D, start - end);
+            p.fallDistance = Math.max(0.0D, p.fallDistance + more);
+        }
+    }
+
     /** Water ends a fall, lava halves it. */
     void inLiquid() {
         if (p.inWater || wet) {

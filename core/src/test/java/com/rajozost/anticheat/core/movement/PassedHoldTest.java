@@ -8,22 +8,39 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /**
- * A client among cobwebs that something pushes unseen: what its next move is held by is what it touched on its own way
- * there, from 1.21.2 also a web it only passed, and a teleport takes it along.
+ * A client among cobwebs, berry bushes and powder snow that something pushes unseen: what holds its next move is what it
+ * touched on its own way there, from 1.21.2 also a block it only passed, and a teleport takes it along.
  */
 class PassedHoldTest {
 
     private static final int TICKS = 3000;
     private static final int[] RELEASES = {Protocols.V1_20_5, Protocols.V1_21, Protocols.V1_21_2, Protocols.V1_21_5,
             Protocols.V1_21_11, Protocols.V26_4};
+    private static final double[] CUBE = {0, 0, 0, 1, 1, 1};
+    private static final double[] NONE = {};
+    private static final BlockTable TABLE;
 
-    /** Cobwebs here and there on stone. */
-    private static BlockStates webs(int protocol, long seed) {
+    static {
+        BlockTable.Builder b = new BlockTable.Builder();
+        b.add(CUBE, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.MOTION | BlockTable.STURDY * 15);
+        b.add(NONE, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.MOTION | BlockTable.Builder.kind(BlockTable.COBWEB));
+        b.add(NONE, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.Builder.kind(BlockTable.BERRY_BUSH));
+        b.add(NONE, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.Builder.kind(BlockTable.POWDER_SNOW));
+        TABLE = b.build();
+    }
+
+    /** Some of them here and there on stone. */
+    private static BlockStates world(int protocol, long seed) {
         return new BlockStates() {
             @Override
             public int state(int x, int y, int z) {
-                long at = x * 73_856_093L ^ y * 19_349_663L ^ z * 83_492_791L ^ seed;
-                return y < 0 ? 1 << 4 : y < 3 && (at * 0x9E3779B97F4A7C15L >>> 60) < 3 ? 30 << 4 : 0;
+                long at = (x * 73_856_093L ^ y * 19_349_663L ^ z * 83_492_791L ^ seed) * 0x9E3779B97F4A7C15L >>> 48;
+                return y < 0 ? BlockTable.FIRST : y < 3 && at % 5 == 0 ? BlockTable.FIRST + 1 + (int) (at / 5 % 3) : 0;
+            }
+
+            @Override
+            public BlockTable table() {
+                return TABLE;
             }
 
             @Override
@@ -35,16 +52,21 @@ class PassedHoldTest {
 
     /** Ticks judged and failed. */
     private static int[] run(int protocol, long seed) {
-        BlockStates w = webs(protocol, seed);
+        BlockStates w = world(protocol, seed);
         Random r = new Random(seed);
         PlayerPhysics client = new PlayerPhysics();
         client.x = 8.5D;
         client.y = 4.0D;
         client.z = 8.5D;
+        client.own = new OwnTraits();
+        client.own.leatherBoots = seed % 2 == 0;
         MovementPredictor predictor = new MovementPredictor();
         ClientTick t = new ClientTick();
+        t.own = client.own;
         t.protocol = protocol;
         t.exact = true;
+        t.resetKeeps = 7;
+        boolean jump = false;
         int judged = 0;
         int failed = 0;
         for (int i = 0; i < TICKS; i++) {
@@ -54,10 +76,9 @@ class PassedHoldTest {
                 client.motionZ += r.nextGaussian() * 0.2D;
             }
             t.reset = i > 20 && r.nextInt(25) == 0;
-            t.resetKeeps = 7;
             if (t.reset) {
                 predictor.forget();
-                client.place(client.x + r.nextGaussian(), 3.5D, client.z + r.nextGaussian());
+                client.place(client.x + r.nextGaussian(), 3.0D + r.nextInt(3), client.z + r.nextGaussian());
                 client.motionX = r.nextGaussian() * 0.3D;
                 client.motionZ = r.nextGaussian() * 0.3D;
                 t.resetX = client.x;
@@ -65,7 +86,7 @@ class PassedHoldTest {
                 t.resetZ = client.z;
             }
             client.yaw += (float) (r.nextGaussian() * 20.0D);
-            boolean jump = r.nextInt(5) == 0;
+            jump ^= r.nextInt(8) == 0;
             client.tick(w, 1, 0, jump, false);
             t.x = client.x;
             t.y = client.y;
@@ -84,11 +105,11 @@ class PassedHoldTest {
     @Test
     void whatItPassedHoldsItOn() {
         for (int protocol : RELEASES) {
-            for (long seed = 1; seed <= 4; seed++) {
+            for (long seed = 1; seed <= 6; seed++) {
                 int[] o = run(protocol, seed);
                 String name = protocol + " seed " + seed;
                 assertEquals(0, o[1], name + ": failed of " + o[0]);
-                assertTrue(o[0] > TICKS * 0.6D, name + ": judged " + o[0]);
+                assertTrue(o[0] > TICKS * 0.5D, name + ": judged " + o[0]);
             }
         }
     }
