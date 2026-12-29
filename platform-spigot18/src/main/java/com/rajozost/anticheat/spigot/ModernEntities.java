@@ -260,7 +260,7 @@ final class ModernEntities {
      * 26.3+: as {@link #move}, with the on-ground in the first bit of a VarInt that also counts the steps: each its ticks
      * and its move from the one before, or none and one move for the type's update interval.
      */
-    private static void steppedMove(PacketSendEvent event, Session session, long now, boolean rotates) {
+    private void steppedMove(PacketSendEvent event, Session session, long now, boolean rotates) {
         if (event.getLastUsedWrapper() != null) {
             unwrap(event, session, now, rotates);
             return;
@@ -275,6 +275,9 @@ final class ModernEntities {
             int properties = ByteBufHelper.readVarInt(buf);
             boolean onGround = (properties & 1) != 0;
             int count = properties >>> 1;
+            if (count > 0 && Protocols.statesStart(serverProtocol) && ByteBufHelper.readBoolean(buf)) {
+                session.sink().serverEntityStartsAtOnce(now, id);
+            }
             for (int left = Math.max(1, count); left > 0; left--) {
                 if (count > 0) {
                     session.sink().serverEntityStep(now, id, ByteBufHelper.readVarInt(buf), left > 1);
@@ -310,7 +313,10 @@ final class ModernEntities {
             return;
         }
         if (delta instanceof SteppedVecDelta) {
-            List<SteppedVecDelta.DeltaStep> path = ((SteppedVecDelta) delta).steps();
+            List<SteppedVecDelta.DeltaStep> path = ((SteppedVecDelta) delta).getSteps();
+            if (((SteppedVecDelta) delta).isStartImmediately()) {
+                session.sink().serverEntityStartsAtOnce(now, id);
+            }
             for (int i = 0; i < path.size(); i++) {
                 SteppedVecDelta.DeltaStep step = path.get(i);
                 session.sink().serverEntityStep(now, id, step.ticks(), i < path.size() - 1);
@@ -326,6 +332,9 @@ final class ModernEntities {
     private void sync(PacketSendEvent event, Session session, long now) {
         WrapperPlayServerEntityPositionSync sync = new WrapperPlayServerEntityPositionSync(event);
         if (steps && sync.getPosition() instanceof SteppedPositionPath) {
+            if (((SteppedPositionPath) sync.getPosition()).isStartImmediately()) {
+                session.sink().serverEntityStartsAtOnce(now, sync.getId());
+            }
             path(session.sink(), now, sync, ((SteppedPositionPath) sync.getPosition()).getSteps());
         } else {
             Vector3d to = sync.getValues().getPosition();

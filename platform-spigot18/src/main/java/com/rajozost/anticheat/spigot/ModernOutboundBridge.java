@@ -42,7 +42,6 @@ final class ModernOutboundBridge implements PacketListener {
     private final ModernWindows windows;
     private final ModernOwnPlayer own;
     private final ModernEntities others;
-    private final boolean entities;
     private final boolean blocks;
     /** The totem of undying and the end crystal in the server's registry. */
     private final int totem;
@@ -54,15 +53,9 @@ final class ModernOutboundBridge implements PacketListener {
         this.windows = new ModernWindows(serverProtocol);
         this.own = new ModernOwnPlayer(serverProtocol);
         this.others = new ModernEntities(serverProtocol, new EntityBoxes(serverProtocol, sessions.engine().entitySizes()));
-        this.entities = tracksEntities(serverProtocol);
         this.blocks = sessions.engine().blocks() != null;
         this.totem = ItemTypes.TOTEM_OF_UNDYING.getId(ClientVersion.getById(serverProtocol));
         this.crystal = ItemTypes.END_CRYSTAL.getId(ClientVersion.getById(serverProtocol));
-    }
-
-    /** Whether the bridge follows other players on such a server, so that attacks can be judged. */
-    static boolean tracksEntities(int serverProtocol) {
-        return serverProtocol < Protocols.V26_4; // PacketEvents 2.14.0 reads servers up to 26.3
     }
 
     @Override
@@ -286,7 +279,7 @@ final class ModernOutboundBridge implements PacketListener {
             case ENTITY_STATUS:
                 return true;
             default:
-                return entities && ModernEntities.reads(type) || ModernOwnPlayer.reads(type)
+                return ModernEntities.reads(type) || ModernOwnPlayer.reads(type)
                         || blocks && BlockFeed.reads(type);
         }
     }

@@ -47,6 +47,8 @@ import java.util.function.LongConsumer;
  */
 final class ModernEncoder implements InvocationHandler {
 
+    /** The status of a dig after those of {@link ConnectionEvents}. */
+    private static final int SWAP_WITH_OFFHAND = 7;
     /** Facts of the connection and events that no packet the bridges read carries. */
     private static final Set<String> NOT_ON_THE_WIRE = new HashSet<>(Arrays.asList("serverVersion", "clientVersion",
             "clientTickEnd", "serverJoinGame", "traceBlock", "traceChunk", "serverEntityVelocity", "serverExplosion",
@@ -73,6 +75,7 @@ final class ModernEncoder implements InvocationHandler {
     private final List<SteppedPositionPath.Step> places = new ArrayList<>();
     private int stepTicks;
     private boolean stepMore;
+    private boolean atOnce;
     private int stateId;
     /** Of the next click, dig or use. */
     private int sequence;
@@ -147,6 +150,9 @@ final class ModernEncoder implements InvocationHandler {
         }
         if (name.equals("serverOwnMotion")) {
             a = motion(a);
+            if ((boolean) a[1] && (double) a[2] == 0.0D && (double) a[3] == 0.0D && (double) a[4] == 0.0D) {
+                return null; // less than the wire's smallest step: no push
+            }
         }
         long t = (Long) a[0] + offset;
         if (diggingPending && !name.equals("digTarget")) {
@@ -338,13 +344,18 @@ final class ModernEncoder implements InvocationHandler {
                 break;
             case "serverOwnMotion": {
                 Vector3d v = new Vector3d((double) a[2], (double) a[3], (double) a[4]);
-                if ((boolean) a[1]) {
-                    explosion(t, v);
-                } else {
-                    wire.send(PacketType.Play.Server.ENTITY_VELOCITY, t, b -> {
+                boolean adds = (boolean) a[1];
+                boolean apart = adds && wire.serverProtocol >= Protocols.V26_4;
+                if (!adds || apart) {
+                    PacketType.Play.Server type = apart ? PacketType.Play.Server.ADD_ENTITY_MOTION
+                            : PacketType.Play.Server.ENTITY_VELOCITY;
+                    wire.send(type, t, b -> {
                         varInt(b, SimSelf.ID);
                         velocity(b, v);
                     }, null);
+                }
+                if (adds) {
+                    explosion(t, v);
                 }
                 break;
             }
@@ -473,6 +484,9 @@ final class ModernEncoder implements InvocationHandler {
                 wire.send(new WrapperPlayServerEntityMetadata((int) a[1], Collections.singletonList(
                         new EntityData<>(9, EntityDataTypes.OPTIONAL_INT, Optional.of(SimSelf.ID)))), t);
                 break;
+            case "serverEntityStartsAtOnce":
+                atOnce = true;
+                break;
             case "serverEntityStep":
                 stepTicks = (int) a[2];
                 stepMore = (boolean) a[3];
@@ -572,16 +586,21 @@ final class ModernEncoder implements InvocationHandler {
                     b.writeInt(0);
                 }
                 b.writeBoolean(true);
-                b.writeDouble(push.getX());
-                b.writeDouble(push.getY());
-                b.writeDouble(push.getZ());
+                if (wire.serverProtocol < Protocols.V26_4) {
+                    b.writeDouble(push.getX());
+                    b.writeDouble(push.getY());
+                    b.writeDouble(push.getZ());
+                }
                 varInt(b, particle);
+            }
+            if (wire.serverProtocol >= Protocols.V26_4) {
+                b.writeBoolean(true);
             }
             varInt(b, 1); // the sound
             if (wire.serverProtocol >= Protocols.V1_21_9) {
                 varInt(b, 0);
             }
-            if (wire.serverProtocol >= Protocols.V26_3) {
+            if (wire.serverProtocol == Protocols.V26_3) {
                 b.writeBoolean(false);
             }
         }, null);
@@ -592,7 +611,7 @@ final class ModernEncoder implements InvocationHandler {
         double x = (double) a[2];
         double y = (double) a[3];
         double z = (double) a[4];
-        if ((boolean) a[1]) {
+        if ((boolean) a[1] && wire.serverProtocol < Protocols.V26_4) {
             return wire.serverProtocol >= Protocols.V1_21_2 ? a
                     : new Object[]{a[0], a[1], (double) (float) x, (double) (float) y, (double) (float) z};
         }
@@ -730,7 +749,7 @@ final class ModernEncoder implements InvocationHandler {
                 interact(t, x, false, 0.0F, 0.0F, 0.0F, 1);
                 break;
             default:
-                dig(t, 6, 0, 0, 0);
+                dig(t, SWAP_WITH_OFFHAND, 0, 0, 0);
         }
     }
 
@@ -767,8 +786,9 @@ final class ModernEncoder implements InvocationHandler {
     private void dig(long t, int action, int x, int y, int z) {
         diggingPending = false;
         in(PacketType.Play.Client.PLAYER_DIGGING, t, b -> {
-            // 26.3 has a CHANGE_DESTROY_DIRECTION right after START_DESTROY_BLOCK.
-            varInt(b, wire.serverProtocol >= Protocols.V26_3 && action > 0 ? action + 1 : action);
+            // 26.3 has a CHANGE_DESTROY_DIRECTION right after START_DESTROY_BLOCK, 26.4 a CANCEL_USE_ITEM.
+            varInt(b, action + (wire.serverProtocol >= Protocols.V26_3 && action > 0 ? 1 : 0)
+                    - (wire.serverProtocol < Protocols.V26_4 && action == SWAP_WITH_OFFHAND ? 1 : 0));
             block(b, x, y, z);
             b.writeByte(1);
             varInt(b, sequence);
@@ -794,16 +814,21 @@ final class ModernEncoder implements InvocationHandler {
         static final int ID = com.rajozost.anticheat.replay.SimulatedClient.SELF;
     }
 
+    /** 26.4 left out the seed's hash and whether it is a debug world. */
     private void respawn(long t, int mode) {
         wire.send(PacketType.Play.Server.RESPAWN, t, b -> {
             varInt(b, 0);
             byte[] world = "minecraft:overworld".getBytes(StandardCharsets.UTF_8);
             varInt(b, world.length);
             b.writeBytes(world);
-            b.writeLong(5L);
+            if (wire.serverProtocol < Protocols.V26_4) {
+                b.writeLong(5L);
+            }
             b.writeByte(mode);
             b.writeByte(wire.serverProtocol >= Protocols.V26_3 ? 0 : -1); // no earlier game mode
-            b.writeBoolean(false);
+            if (wire.serverProtocol < Protocols.V26_4) {
+                b.writeBoolean(false);
+            }
             b.writeBoolean(false);
             b.writeBoolean(false);
             varInt(b, 0);
@@ -825,6 +850,8 @@ final class ModernEncoder implements InvocationHandler {
         boolean rotates = r.nextBoolean();
         List<int[]> steps = new ArrayList<>(path);
         path.clear();
+        boolean restarts = atOnce;
+        atOnce = false;
         // Half of them have been read by another plugin's listener first.
         boolean read = r.nextBoolean();
         wire.send(rotates ? PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION
@@ -832,6 +859,9 @@ final class ModernEncoder implements InvocationHandler {
             varInt(b, id);
             if (Protocols.statesSteps(wire.serverProtocol)) {
                 varInt(b, (ground ? 1 : 0) | steps.size() << 1);
+            }
+            if (!steps.isEmpty() && Protocols.statesStart(wire.serverProtocol)) {
+                b.writeBoolean(restarts);
             }
             for (int[] step : steps) {
                 varInt(b, step[0]);
@@ -864,9 +894,10 @@ final class ModernEncoder implements InvocationHandler {
             places.add(new SteppedPositionPath.Step(at, stepTicks));
             stepTicks = 0;
             if (!stepMore) {
-                wire.send(new WrapperPlayServerEntityPositionSync(id, new SteppedPositionPath(new ArrayList<>(places)),
-                        10.0F, 20.0F, ground), t);
+                wire.send(new WrapperPlayServerEntityPositionSync(id, new SteppedPositionPath(new ArrayList<>(places),
+                        atOnce), 10.0F, 20.0F, ground), t);
                 places.clear();
+                atOnce = false;
             }
             return;
         }

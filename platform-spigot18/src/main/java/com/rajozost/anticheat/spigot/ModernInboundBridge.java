@@ -370,6 +370,10 @@ final class ModernInboundBridge implements PacketListener {
             sink.clientHiddenAttack(now, ConnectionEvents.STAB);
             return;
         }
+        if (action == DiggingAction.CANCEL_USE_ITEM) {
+            sink.clientDigging(now, ConnectionEvents.DIG_CANCEL_USE_ITEM);
+            return;
+        }
         int id = action.getId(ServerVersion.V_1_8_8);
         if (id < ConnectionEvents.DIG_START || id > ConnectionEvents.DIG_RELEASE_USE_ITEM) {
             return;

@@ -1572,13 +1572,17 @@ final class PacketFuzzer {
         }
         long doneX = 0;
         long doneZ = 0;
+        boolean atOnce = Protocols.statesStart(server) && n.nextInt(4) == 0; // needsSync: a hit, a push
+        if (atOnce) {
+            sink.serverEntityStartsAtOnce(t, TARGET);
+        }
         for (int i = 1; i <= count; i++) {
             boolean more = i < count;
             int ticks = count == 1 && n.nextInt(8) > 0 ? 2 : 1;
             long toX = back ? more ? mx * i / count : 0L : mx * i / count;
             long toZ = back ? more ? mz * i / count : 0L : mz * i / count;
             sink.serverEntityStep(t, TARGET, ticks, more);
-            long step = ticks | (more ? STEP_MORE : 0);
+            long step = ticks | (more ? STEP_MORE : 0) | (atOnce ? STEP_AT_ONCE : 0);
             if (sync) {
                 sink.serverEntityPosition(t, TARGET, x + toX / 4096.0D, ny / 4096.0D, z + toZ / 4096.0D, true, true);
                 down(t, D_TELEPORT_ENTITY, step, x + toX / 4096.0D, ny / 4096.0D, z + toZ / 4096.0D, 0);
@@ -1593,6 +1597,8 @@ final class PacketFuzzer {
 
     /** In {@link #D_MOVE} and {@link #D_TELEPORT_ENTITY}: another step of the packet follows; below it the ticks. */
     private static final int STEP_MORE = 1 << 8;
+    /** Also there: the packet starts at once. */
+    private static final int STEP_AT_ONCE = 1 << 9;
 
     // =====================================================================================================
     // The client
@@ -1644,6 +1650,9 @@ final class PacketFuzzer {
                     // handleKeepAlive runs on the network thread: answered above, on arrival (T10).
                     break;
                 case D_MOVE:
+                    if (((int) a & STEP_AT_ONCE) != 0) {
+                        target.startsAtOnce();
+                    }
                     if (a != 0) {
                         target.deltaStep((int) a & 0xFF, (a & STEP_MORE) != 0, (long) b, (long) c, (long) d);
                     } else if (onModern) {
@@ -1653,6 +1662,9 @@ final class PacketFuzzer {
                     }
                     break;
                 case D_TELEPORT_ENTITY:
+                    if (((int) a & STEP_AT_ONCE) != 0) {
+                        target.startsAtOnce();
+                    }
                     if (a != 0) {
                         target.syncStep((int) a & 0xFF, (a & STEP_MORE) != 0, b, c, d);
                     } else if (onModern) {
@@ -1890,7 +1902,10 @@ final class PacketFuzzer {
             using = false;
             releasedUse = true;
             sync(at);
-            dig(at, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0, 0, 0, false);
+            // 26.4+: or the pause menu opened.
+            boolean paused = Math.min(protocol, server) >= Protocols.V26_4 && w.nextInt(4) == 0;
+            dig(at, paused ? ConnectionEvents.DIG_CANCEL_USE_ITEM : ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0, 0, 0,
+                    false);
         }
         if (!screen && !using && !releasedUse) {
             // 1.7 and 1.11+ pick along the current look; 1.8-1.10 with the head yaw of the tick before (MC-67665).

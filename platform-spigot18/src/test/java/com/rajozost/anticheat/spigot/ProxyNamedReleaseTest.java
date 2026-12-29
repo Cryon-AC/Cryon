@@ -166,6 +166,17 @@ class ProxyNamedReleaseTest {
         assertTrue(admits(wire));
     }
 
+    /** ViaVersion gives 26.4.1 (779) a number of its own; PacketEvents calls such a server 26.4. */
+    @Test
+    void aPatchThatPlaysAlikeIsTheServersOwnRelease() {
+        ModernWire wire = join(Protocols.V26_4);
+        ticks(wire, 5 * TICK);
+        name(wire, 779);
+        assertEquals(Protocols.V26_4, wire.session.protocol());
+        assertNotNull(wire.session.check(ModernRefillChecks.class));
+        assertTrue(admits(wire));
+    }
+
     /** Without ViaVersion on the proxy nobody is named, and what a client says of itself is its own word. */
     @Test
     void aProxyThatNamesNobodyNamesNoOtherReleaseForOne() {

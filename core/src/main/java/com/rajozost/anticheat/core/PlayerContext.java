@@ -533,6 +533,10 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void clientDigging(long nanos, int action) {
         clientPackets++;
         charge.onDigging(action);
+        if (action == DIG_CANCEL_USE_ITEM) {
+            hand.released(nanos);
+            return;
+        }
         order.action(ActionOrder.ORDER_DIG);
         clicks.onDig(action);
         digs.onDig(action);
@@ -803,6 +807,14 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         TrackedPlayer player = entities().get(entityId);
         if (player != null) {
             player.onStep(ticks, more);
+        }
+    }
+
+    @Override
+    public void serverEntityStartsAtOnce(long nanos, int entityId) {
+        TrackedPlayer player = entities().get(entityId);
+        if (player != null) {
+            player.onStartsAtOnce();
         }
     }
 

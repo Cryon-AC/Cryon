@@ -32,11 +32,21 @@ class ServerEnginesTest {
     }
 
     @Test
+    void aRefusalSaysWhy() {
+        assertTrue(ServerEngines.refusal(47, "27.1", "27.1.build.3-stable", "X")
+                .contains("does not know Minecraft 27.1"));
+        assertTrue(ServerEngines.refusal(774, "1.21.11", "1.21.11-R0.1-SNAPSHOT", "ReachA").contains("runs ReachA"));
+        assertFalse(ServerEngines.refusal(340, "1.12.2", "1.12.2-R0.1-SNAPSHOT", "ReachA").contains("ReachA"));
+    }
+
+    @Test
     void otherServersAreRefused() {
         for (boolean modernAllowed : new boolean[]{false, true}) {
             assertNull(ServerEngines.select(765, "1.20.4", modernAllowed));
             assertNull(ServerEngines.select(340, "1.12.2", modernAllowed));
             assertNull(ServerEngines.select(-1, "?", modernAllowed)); // PacketEvents could not tell
+            // What PacketEvents says of a server newer than it knows.
+            assertNull(ServerEngines.select(47, "27.1", modernAllowed));
         }
     }
 }

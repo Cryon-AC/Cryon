@@ -368,6 +368,8 @@ public final class TraceFormat {
     public static final byte SERVER_HOTBAR_CRYSTALS = 120;
     /** No payload (from 2026-12-29). See {@code ConnectionEvents.serverUseDone}. */
     public static final byte SERVER_USE_DONE = 121;
+    /** {@code int id} (from 2026-12-29). See {@code ConnectionEvents.serverEntityStartsAtOnce}. */
+    public static final byte SERVER_ENTITY_STARTS_AT_ONCE = 122;
 
     private TraceFormat() {
     }

@@ -81,7 +81,7 @@ punishes until traces show whether anyone plays like that.
 Code: `core/.../check/autototem/TotemBaitChecks`, the statistics in `core/.../check/BlindTest`, the items in
 `platform-spigot18/.../TotemBait`. New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
 
-1.21.2+ clients on servers from 1.21.2 to 26.3, in survival and adventure.
+1.21.2+ clients on servers from 1.21.2 to 26.4, in survival and adventure.
 
 ## The bait
 
@@ -128,7 +128,7 @@ About 50 look-alikes are replaced before a report.
 | Modules with 0, 1-3, 3-6, 2-8 or 4-12 random ticks, two or three totems in the hotbar | 2,000 of 2,000 | 3-4 minutes, about 20 pops |
 | The same by clicks in the inventory | 200 of 200 | |
 
-- **Mojang's own clients**, 1.21.3 to 26.3, read the plugin's packets (`ClientOracleTest`, `docs/PHYSICS-ORACLE.md`): the
+- **Mojang's own clients**, 1.21.3 to 26.4.1, read the plugin's packets (`ClientOracleTest`, `docs/PHYSICS-ORACLE.md`): the
   look-alike has the class, picture, name, tooltip, rarity and size of a totem, and every other component but the one that
   saves its holder. Each new item differs from the last one, so it dips in every window.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).

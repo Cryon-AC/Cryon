@@ -59,6 +59,6 @@ class LookalikesTest {
             }
         }
         assertFalse(Lookalikes.fit(Protocols.V1_21_2 - 1, Protocols.V26_3), "a client that knows no picture's name");
-        assertTrue(Lookalikes.fit(Protocols.V26_4, Protocols.V26_3), "ViaVersion on the server");
+        assertTrue(Lookalikes.fit(Protocols.V26_4 + 1, Protocols.V26_4), "ViaVersion on the server");
     }
 }

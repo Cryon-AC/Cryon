@@ -102,7 +102,7 @@ final class RealClient {
         tags.bind("FLUID", "fluid");
         tags.bind("ENTITY_TYPE", "entity_type");
         tags.bind("ITEM", "item");
-        protocol = (Integer) reach.callStatic(reach.type("SharedConstants"), "getProtocolVersion");
+        protocol = Protocols.rules((Integer) reach.callStatic(reach.type("SharedConstants"), "getProtocolVersion"));
         blocks = new SharedBlocks(reach, loader, protocol);
         game = hollow("client.Minecraft");
         level = hollow("client.multiplayer.ClientLevel");

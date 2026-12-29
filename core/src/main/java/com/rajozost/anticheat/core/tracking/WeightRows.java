@@ -20,18 +20,18 @@ import java.util.Arrays;
 final class WeightRows extends QueueRows {
 
     /** {@code interpolationSteps} of a living entity. */
-    private static final int TICKS = 3;
+    static final int TICKS = 3;
 
     /** The handler's own position: the last update's end, which the entity may stop a rounding short of. */
     private static final int TARGET = 4;
     /** Ticks until the end is reached: the most and the fewest of any client of the row; 0: no interpolation runs. */
-    private static final int LEFT = 8;
-    private static final int LEAST = 10;
+    static final int LEFT = 8;
+    static final int LEAST = 10;
     /** The most weight any client of the row has left: a float value without slack. */
-    private static final int TOTAL = 9;
+    static final int TOTAL = 9;
     /** How far off the path a client of the row may be, until {@link #HOLDS} more steps are walked. */
-    private static final int ERROR = 14;
-    private static final int HOLDS = 15;
+    static final int ERROR = 14;
+    static final int HOLDS = 15;
 
     /** Rows on one path may be this far off it, per block of the step they are in and at all. */
     private static final double OFF = 1.0e-6D;
@@ -124,7 +124,7 @@ final class WeightRows extends QueueRows {
     }
 
     /** Whether the row is one client's, to the bit. */
-    private static boolean exact(double[] w, int o) {
+    static boolean exact(double[] w, int o) {
         return w[o + SLACK] == 0.0D && w[o + ERROR] == 0.0D && w[o + LEFT] == w[o + LEAST];
     }
 
@@ -137,12 +137,7 @@ final class WeightRows extends QueueRows {
         int o = depth * ROW;
         int flags = (int) w[o + FLAGS];
         if ((flags & UNSEEN) != 0) {
-            // Any number of ticks more: every timing from this one to all steps walked.
-            if (w[o + LEFT] > 0.0D) {
-                w[o + SLACK] = w[o + TOTAL];
-                w[o + LEAST] = 0.0D;
-                stopsShort(w, o);
-            }
+            anyTiming(w, o); // any number of ticks more
             if (!optional) {
                 w[o + FLAGS] = flags & ~UNSEEN;
             }
@@ -172,6 +167,15 @@ final class WeightRows extends QueueRows {
         }
         show(s, depth);
         insert(p, next, s, coarse, depth, count, clock);
+    }
+
+    /** Each client of the row has walked any part of its steps, up to all of them. */
+    static void anyTiming(double[] w, int o) {
+        if (w[o + LEFT] > 0.0D) {
+            w[o + SLACK] = w[o + TOTAL];
+            w[o + LEAST] = 0.0D;
+            stopsShort(w, o);
+        }
     }
 
     /** {@code advance} for clients that differ: the last one walks as little as any may, the first as much. */
@@ -252,7 +256,7 @@ final class WeightRows extends QueueRows {
     }
 
     private static void towards(double[] w, int o, double a) {
-        if (w[o + SR] < 0.0D) {
+        if (w[o + SR] < 0.0D || Restarts.closes(w, o, a)) {
             int so = o + STEPS;
             w[o + SX] = w[o + SX] + a * (w[so] - w[o + SX]);
             w[o + SY] = w[o + SY] + a * (w[so + 1] - w[o + SY]);
@@ -264,6 +268,7 @@ final class WeightRows extends QueueRows {
     private static void pop(double[] w, int o) {
         System.arraycopy(w, o + STEPS, w, o + SX, 3);
         w[o + SR] = -1.0D;
+        w[o + FLAGS] = (int) w[o + FLAGS] & ~Restarts.CLOSING;
         int count = (int) w[o + COUNT] - 1;
         System.arraycopy(w, o + STEPS + STEP, w, o + STEPS, count * STEP);
         w[o + COUNT] = count;
@@ -280,9 +285,8 @@ final class WeightRows extends QueueRows {
         }
         int so = o + STEPS + (count - 1) * STEP;
         double weight = w[so + 3];
-        double length = count == 1 && w[o + SR] >= 0.0D ? 2.0D * w[o + SR]
-                : Math.sqrt(squared(w[so] - start(w, o, count - 1, 0), w[so + 1] - start(w, o, count - 1, 1),
-                        w[so + 2] - start(w, o, count - 1, 2)));
+        double length = Math.sqrt(squared(w[so] - start(w, o, count - 1, 0), w[so + 1] - start(w, o, count - 1, 1),
+                w[so + 2] - start(w, o, count - 1, 2))) + (count == 1 ? Math.max(0.0D, w[o + SR]) : 0.0D);
         off(w, o, weight > LEFTOVER ? length * LEFTOVER / weight : length, count + 1);
     }
 
@@ -298,10 +302,13 @@ final class WeightRows extends QueueRows {
 
     /** What the row shows now: the path from its last client to its first one. */
     private static void show(Scratch s, int depth) {
-        double[] w = s.work;
-        int o = depth * ROW;
-        double[] ball = s.ball;
+        shown(s.work, depth * ROW, s.ball);
+        System.arraycopy(s.ball, 0, s.shown, depth * 4, 4);
+    }
+
+    static void shown(double[] w, int o, double[] ball) {
         boolean fog = w[o + SR] >= 0.0D;
+        boolean closing = Restarts.closing(w, o);
         double x = w[o + SX];
         double y = w[o + SY];
         double z = w[o + SZ];
@@ -312,9 +319,10 @@ final class WeightRows extends QueueRows {
             int so = o + STEPS + i * STEP;
             double weight = w[so + 3];
             if (ahead < weight) {
-                if (i > 0 || !fog) {
+                if (i > 0 || !fog || closing) {
                     double a = ahead / weight;
-                    grow(ball, x + a * (w[so] - x), y + a * (w[so + 1] - y), z + a * (w[so + 2] - z), 0.0D);
+                    grow(ball, x + a * (w[so] - x), y + a * (w[so + 1] - y), z + a * (w[so + 2] - z),
+                            i == 0 && fog ? w[o + SR] * (1.0D - a) : 0.0D);
                 }
                 break;
             }
@@ -324,12 +332,7 @@ final class WeightRows extends QueueRows {
             z = w[so + 2];
             grow(ball, x, y, z, 0.0D);
         }
-        int d = depth * 4;
-        System.arraycopy(ball, 0, s.shown, d, 4);
-        if (!exact(w, o)) {
-            s.shown[d + 3] += OFF;
-        }
-        s.shown[d + 3] += w[o + ERROR];
+        ball[3] += w[o + ERROR] + (exact(w, o) ? 0.0D : OFF);
     }
 
     // ---- steps
@@ -351,6 +354,7 @@ final class WeightRows extends QueueRows {
             int count = (int) w[o + COUNT];
             if (count == MAX_STEPS) {
                 firstTwoInFog(s, w, o);
+                flags &= ~Restarts.CLOSING;
                 exact = false;
                 count--;
             }
@@ -379,16 +383,27 @@ final class WeightRows extends QueueRows {
     }
 
     @Override
-    void appendRestated(Scratch s, int depth, double x, double y, double z, float ticks) {
+    void startOver(Scratch s, int depth) {
+        Restarts.startOver(s, depth * ROW);
+    }
+
+    @Override
+    void appendRestated(Scratch s, int depth, double x, double y, double z, float ticks, boolean atOnce) {
         double[] w = s.work;
         int o = depth * ROW;
-        if (w[o + ERROR] == 0.0D) {
+        boolean strays = strays(w, o);
+        if (atOnce) {
+            startOver(s, depth);
+        }
+        if (!strays) {
             append(s, depth, x, y, z, n);
             return;
         }
         // To a client that turned where it had stopped short of that end, it is a new one.
         append(s, depth, x, y, z, Math.max(n, ticks));
-        w[o + SLACK] += Math.abs(ticks - n);
+        double more = Math.abs(ticks - n);
+        w[o + SLACK] += more;
+        w[o + STEPS + ((int) w[o + COUNT] - 1) * STEP + 4] = more;
     }
 
     @Override
@@ -397,7 +412,7 @@ final class WeightRows extends QueueRows {
         int o = depth * ROW;
         double least = w[o + LEAST];
         double slack = w[o + SLACK];
-        appendRestated(s, depth, x, y, z, ticks);
+        appendRestated(s, depth, x, y, z, ticks, false);
         // Those that ignore it have neither its weight nor its ticks.
         w[o + SLACK] = slack + loose(w, o);
         w[o + LEAST] = least;
@@ -420,6 +435,10 @@ final class WeightRows extends QueueRows {
     void appendRound(TrackedPlayer p, Scratch s, int depth, long u, long last) {
         double[] w = s.work;
         int o = depth * ROW;
+        if (p.queue.startsAtOnce(u)) {
+            Restarts.inFog(p.queue, s, o, u, last, n);
+            return;
+        }
         double least = w[o + LEFT] == 0.0D ? TICKS : w[o + LEAST];
         float total = 0.0F;
         for (long v = u; v <= last; v++) {
@@ -461,7 +480,7 @@ final class WeightRows extends QueueRows {
     }
 
     @Override
-    void fromAnywhere(Scratch s, int depth, double x, double y, double z, float ticks) {
+    void fromAnywhere(Scratch s, int depth, double x, double y, double z, float ticks, boolean atOnce) {
         double[] w = s.work;
         int o = depth * ROW;
         boolean walking = w[o + LEFT] > 0.0D;
@@ -477,7 +496,7 @@ final class WeightRows extends QueueRows {
         append(s, depth, x, y, z, ticks);
         if (walking) {
             // A running interpolation ignores the update if it restates its end: then its ticks are not to be walked.
-            w[o + SLACK] = Math.min(w[o + TOTAL], w[o + SLACK] + Math.max(n, ticks));
+            w[o + SLACK] = atOnce ? w[o + TOTAL] : Math.min(w[o + TOTAL], w[o + SLACK] + Math.max(n, ticks));
             w[o + LEAST] = least;
         }
     }
@@ -641,13 +660,13 @@ final class WeightRows extends QueueRows {
         a[ao + LEAST] = Math.min(a[ao + LEAST], b[bo + LEAST]);
         a[ao + ERROR] = Math.max(a[ao + ERROR], b[bo + ERROR]);
         a[ao + HOLDS] = same + 2;
-        int flags = (int) a[ao + FLAGS] | (int) b[bo + FLAGS];
+        int flags = ((int) a[ao + FLAGS] | (int) b[bo + FLAGS]) & ~Restarts.CLOSING;
         a[ao + FLAGS] = ((int) a[ao + FLAGS] & (int) b[bo + FLAGS] & FRESH) != 0 ? flags : flags & ~FRESH;
         return true;
     }
 
     /** Grows {@code ball} over the ends of the row's first {@code steps} steps. */
-    private static void pathInto(double[] ball, double[] w, int o, int steps) {
+    static void pathInto(double[] ball, double[] w, int o, int steps) {
         for (int i = 0; i < steps; i++) {
             int so = o + STEPS + i * STEP;
             grow(ball, w[so], w[so + 1], w[so + 2], 0.0D);

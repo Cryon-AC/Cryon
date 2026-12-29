@@ -169,7 +169,7 @@ class ModernServerCombatTest {
     /** Hits from 3.15 to 3.3 are measured beyond the limit as often as on a 1.8 server (86 to 88 %, there 74 to 92 %). */
     @Test
     void aLongerReachShows() {
-        for (int[] server : new int[][]{{767, 767}, {774, 774}, {777, 777}, {778, 777}}) {
+        for (int[] server : new int[][]{{767, 767}, {774, 774}, {777, 777}, {778, 777}, {778, 778}}) {
             int protocol = server[0];
             int[] hits = {0, 0};
             for (double[] net : new double[][]{{20, 5}, {60, 20}, {150, 40}}) {

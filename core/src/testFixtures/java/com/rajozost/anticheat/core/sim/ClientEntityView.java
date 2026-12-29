@@ -53,10 +53,12 @@ public final class ClientEntityView {
     private float remainingTicks;
     private float interpolationSpeed = 1.0F;
 
-    /** A 26.3+ server's paths as the client gets them: nothing starts at once, a move without steps is one interval. */
+    /** A 26.3+ server's paths as the client gets them: a move without steps is one interval. */
     private final boolean paths;
     /** The steps of the packet being read: end and ticks. */
     private final ArrayDeque<double[]> path = new ArrayDeque<>();
+    /** {@code startImmediately} of that packet. */
+    private boolean atOnce;
 
     public ClientEntityView(int protocol, boolean mob, long rotationSeed) {
         this(protocol, 47, mob, rotationSeed);
@@ -88,6 +90,11 @@ public final class ClientEntityView {
         interpolateTo(serverX, serverY, serverZ);
     }
 
+    /** The steps that follow are a packet's with {@code startImmediately} (26.4+ servers). */
+    public void startsAtOnce() {
+        atOnce = true;
+    }
+
     /** A step of a 26.3+ server's move ({@code VecDelta.Stepped}); {@code more}: the packet has another. */
     public void deltaStep(int ticks, boolean more, long dx, long dy, long dz) {
         decode(dx, dy, dz);
@@ -115,6 +122,7 @@ public final class ClientEntityView {
         if (!more) {
             follow(rotations.nextBoolean());
             path.clear();
+            atOnce = false;
         }
     }
 
@@ -130,6 +138,9 @@ public final class ClientEntityView {
             path.clear();
             path.addLast(end);
             end[3] = updateInterval;
+        }
+        if (atOnce && protocol > 777) { // ViaBackwards does not tell a 26.3 client
+            cancelSteps();
         }
         for (double[] step : path) {
             if (protocol == 777) {

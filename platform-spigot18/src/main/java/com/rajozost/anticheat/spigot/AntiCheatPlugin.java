@@ -135,12 +135,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (engine != null) {
             return null;
         }
-        // On a server no engine knows the checks would judge every player against the wrong server's rules.
-        return "This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
-                + server + ". Modern servers are being built (docs/design/multi-server-version.md)"
-                + (ServerEngines.modern(protocol) ? "; -D" + ServerEngines.MODERN_FLAG + "=true starts the"
-                + " experimental engine, which only flags and runs " + CheckRegistry.MODERN_CHECKS : "")
-                + ". Disabled.";
+        return ServerEngines.refusal(protocol, release(server), server, CheckRegistry.MODERN_CHECKS);
     }
 
     @Override
@@ -505,7 +500,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
      */
     private static int serverProtocol() {
         try {
-            return PacketEvents.getAPI().getServerManager().getVersion().getProtocolVersion();
+            return Protocols.rules(PacketEvents.getAPI().getServerManager().getVersion().getProtocolVersion());
         } catch (RuntimeException | LinkageError e) {
             return -1;
         }

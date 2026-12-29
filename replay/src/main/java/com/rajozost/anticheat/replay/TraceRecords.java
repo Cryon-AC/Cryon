@@ -111,6 +111,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityStartsAtOnce(long nanos, int entityId) {
+        record(TraceFormat.SERVER_ENTITY_STARTS_AT_ONCE, nanos).i32(entityId).end();
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         record(TraceFormat.SERVER_ENTITY_DELTA, nanos).i32(entityId).i16(deltaX).i16(deltaY).i16(deltaZ).bool(onGround)
                 .end();

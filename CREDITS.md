@@ -187,7 +187,7 @@ for reading only (Vineflower); no Minecraft code is in this project.
 
 | Library | License | Use |
 |---|---|---|
-| [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 | GPL-3.0 | Packet access. Shaded into the plugin jar unchanged, relocated to `com.rajozost.anticheat.libs.packetevents` (as Grim does), so servers need no separate plugin and another plugin's PacketEvents never meets ours. |
+| [PacketEvents](https://github.com/retrooper/packetevents) 2.15.1 | GPL-3.0 | Packet access. Shaded into the plugin jar unchanged, relocated to `com.rajozost.anticheat.libs.packetevents` (as Grim does), so servers need no separate plugin and another plugin's PacketEvents never meets ours. |
 | [Adventure](https://github.com/KyoriPowered/adventure) 4.26.1, [examination](https://github.com/KyoriPowered/examination) 1.3.0 | MIT | PacketEvents' text and NBT types. Shaded unchanged, relocated to `com.rajozost.anticheat.libs.kyori`; their license texts ship in the jar under `META-INF/licenses/`. |
 | [bStats Metrics](https://github.com/Bastian/bstats-metrics) (inside `packetevents-spigot`) | MIT | Bundled by PacketEvents in its own jar and shaded with it (relocated to `com.rajozost.anticheat.libs.packetevents.impl.bstats`). Cryon never starts it, so no metrics are sent; the license text ships in the jar under `META-INF/licenses/bstats-MIT.txt`. |
 | Spigot/Bukkit API 1.8.8 | GPL-3.0 (Bukkit) | Server API, `compileOnly`. |

@@ -269,7 +269,8 @@ class PacketFuzzTest {
             new Client(Protocols.V26_4, Protocols.V1_21), new Client(Protocols.V1_21_6, Protocols.V1_21_5),
             new Client(Protocols.V26_1, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V26_1),
             new Client(Protocols.V26_3, Protocols.V26_3), new Client(Protocols.V26_4, Protocols.V26_3),
-            new Client(Protocols.V1_20_3, Protocols.V1_20_5), new Client(Protocols.V1_20, Protocols.V1_21)};
+            new Client(Protocols.V1_20_3, Protocols.V1_20_5), new Client(Protocols.V1_20, Protocols.V1_21),
+            new Client(Protocols.V26_4, Protocols.V26_4)};
 
     static Client modern(long seed) {
         return MODERN[(int) Math.floorMod(seed, (long) MODERN.length)];

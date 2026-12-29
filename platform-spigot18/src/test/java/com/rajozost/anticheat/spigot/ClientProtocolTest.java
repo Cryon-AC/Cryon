@@ -18,6 +18,13 @@ class ClientProtocolTest {
     }
 
     @Test
+    void aPatchThatPlaysAlikeIsItsRelease() {
+        assertEquals(Protocols.V26_4, Protocols.rules(Protocols.V26_4 + 1), "26.4.1");
+        assertEquals(Protocols.V26_4 + 2, Protocols.rules(Protocols.V26_4 + 2), "a release nobody has read");
+        assertEquals(Protocols.V26_3, Protocols.rules(Protocols.V26_3));
+    }
+
+    @Test
     void everyOtherClientKeepsPacketEventsWord() {
         assertEquals(-1, ClientVersions.protocol(null, () -> 900));
         assertEquals(47, ClientVersions.protocol(ClientVersion.V_1_8, () -> 900));

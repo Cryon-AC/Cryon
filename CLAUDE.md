@@ -23,7 +23,7 @@ Læs kun dette kort og filen om det, du arbejder på. Find resten med `rg`, og l
 | release, dev-log | `docs/RELEASING.md`, `docs/DEVLOG-STYLE.md` |
 
 ## Byg og moduler
-Gradle Kotlin DSL, `./gradlew build`; Java 8-bytecode, CI på JDK 17. PacketEvents 2.14.0 er shadet ind i jaren. Plugin
+Gradle Kotlin DSL, `./gradlew build`; Java 8-bytecode, CI på JDK 17. PacketEvents 2.15.1 er shadet ind i jaren. Plugin
 `Cryon`, kommando `/cryon` (alias `/ac`), permissions `cryon.*`.
 
 | Modul | Indhold |

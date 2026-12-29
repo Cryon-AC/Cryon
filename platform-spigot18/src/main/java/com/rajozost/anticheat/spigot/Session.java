@@ -135,9 +135,10 @@ public final class Session {
         ClientVersion version = user.getClientVersion();
         // Protocol 47 covers 1.8 - 1.8.9. Other versions join through ViaVersion and behave differently.
         this.nativeClient = version != null && version.getProtocolVersion() == ClientVersion.V_1_8.getProtocolVersion();
-        this.protocol = ClientVersions.protocol(user);
+        int number = ClientVersions.protocol(user);
+        this.protocol = Protocols.rules(number);
         this.versionName = version == null ? null
-                : protocol == version.getProtocolVersion() ? version.getReleaseName() : Protocols.name(protocol);
+                : number == version.getProtocolVersion() ? version.getReleaseName() : Protocols.name(number);
         if (protocol != ClientVersion.V_1_8.getProtocolVersion()) {
             // Before any packet: the checks read it (1.7 movement, eye, INTERACT); a trace writes it first.
             context.clientVersion(System.nanoTime(), protocol);

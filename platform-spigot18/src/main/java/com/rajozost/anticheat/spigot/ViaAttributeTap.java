@@ -54,8 +54,7 @@ final class ViaAttributeTap extends ChannelOutboundHandlerAdapter {
     ViaAttributeTap(Reader reader, int protocol, Logger log, String name) {
         this.reader = reader;
         this.packetId = Protocols.attributesPacketId(protocol);
-        // PacketEvents 2.14.0 knows the attributes up to 26.3; 26.4 has the same.
-        this.version = ClientVersion.getById(Math.min(protocol, Protocols.V26_3));
+        this.version = ClientVersion.getById(Math.min(protocol, Protocols.V26_4)); // the newest PacketEvents knows
         this.log = log;
         this.name = name;
     }

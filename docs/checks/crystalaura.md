@@ -127,7 +127,7 @@ None in the simulator with a hand's own rhythm. A hand is assumed not to answer 
 Code: `core/.../check/crystalaura/CrystalBaitChecks`, the statistics in `core/.../check/CrystalDraws`, the items in
 `platform-spigot18/.../CrystalBait` and `Lookalikes`. New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
 
-1.21.2+ clients on servers from 1.21.2 to 26.3, in survival and adventure.
+1.21.2+ clients on servers from 1.21.2 to 26.4, in survival and adventure.
 
 ## The bait
 
@@ -179,7 +179,7 @@ each click.
 | The same with the use button held, 0-2 / 3-6 / 5-12 ticks | 80 / 80 / 76 of 80 | 104 / 126 / 200 s |
 | Aura that takes the crystals from the hotbar itself, 0-2 / 3-6 / 5-12 ticks | 80 / 80 / 80 of 80 | 114 / 118 / 134 s |
 
-- **Mojang's own clients**, 1.21.3 to 26.3, read the plugin's packets and click with both items on obsidian and bedrock:
+- **Mojang's own clients**, 1.21.3 to 26.4.1, read the plugin's packets and click with both items on obsidian and bedrock:
   free, with a crystal on it, somebody on it or a block above (`ClientOracleTest`, `docs/PHYSICS-ORACLE.md`). Nothing differs.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Unit tests `CrystalBaitChecksTest`, `CrystalBaitTest`, `LookalikesTest`.

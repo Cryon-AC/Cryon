@@ -478,7 +478,7 @@ final class StepRows extends QueueRows {
     }
 
     @Override
-    void fromAnywhere(Scratch s, int depth, double x, double y, double z, float ticks) {
+    void fromAnywhere(Scratch s, int depth, double x, double y, double z, float ticks, boolean atOnce) {
         double[] w = s.work;
         int o = depth * ROW;
         boolean walking = w[o + COUNT] > 0.0D || w[o + SLACK] > 0.0D;
@@ -497,7 +497,7 @@ final class StepRows extends QueueRows {
      * that end the row's timings then are up to n/2 further apart than their work says ({@link #reach}).
      */
     @Override
-    void appendRestated(Scratch s, int depth, double x, double y, double z, float ticks) {
+    void appendRestated(Scratch s, int depth, double x, double y, double z, float ticks, boolean atOnce) {
         append(s, depth, x, y, z, n);
     }
 

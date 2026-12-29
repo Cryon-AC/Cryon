@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,7 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class StatedStepsTest {
 
-    private static final int[] VIEWERS = {Protocols.V26_3, Protocols.V26_4};
+    /** Viewer and server: a 26.4 server also starts some packets at once ({@link Restarts}). */
+    private static final int[][] PAIRS = {{Protocols.V26_3, Protocols.V26_3}, {Protocols.V26_4, Protocols.V26_3},
+            {Protocols.V26_3, Protocols.V26_4}, {Protocols.V26_4, Protocols.V26_4}};
 
     /** A player or a mob, what its viewer shows, and the packets on their way to that viewer. */
     private static final class Pair {
@@ -25,19 +28,23 @@ class StatedStepsTest {
         final ClientEntityView shown;
         final ArrayDeque<Object[]> wire = new ArrayDeque<>();
         final Random random;
+        final boolean restarts;
         double x;
         double z;
 
-        Pair(int protocol, boolean mob, long seed) {
+        Pair(int[] pair, boolean mob, long seed) {
+            int protocol = pair[0];
+            int server = pair[1];
+            restarts = Protocols.statesStart(server);
             tracked = new TrackedPlayer(1, mob ? 54 : -1, 0, 64 * 32, 0, 0);
-            tracked.setVersion(protocol, Protocols.V26_3);
-            shown = new ClientEntityView(protocol, Protocols.V26_3, mob, seed);
+            tracked.setVersion(protocol, server);
+            shown = new ClientEntityView(protocol, server, mob, seed);
             shown.spawnAt(0.0, 64.0, 0.0);
             random = new Random(seed);
         }
 
         /** One packet: a move or a position sync of 1 to 4 steps, or a rotation. */
-        void send(long seq) {
+        void send(long seq, boolean restates) {
             int kind = random.nextInt(8);
             if (kind == 0) {
                 tracked.onRotation(seq);
@@ -45,12 +52,18 @@ class StatedStepsTest {
                 return;
             }
             int steps = random.nextInt(3) == 0 ? 1 + random.nextInt(4) : 1;
+            boolean atOnce = restarts && random.nextInt(3) == 0;
+            if (atOnce) {
+                tracked.onStartsAtOnce();
+            }
+            // Now and then to where it was going already, which a client may ignore.
+            boolean restated = restates && steps == 1 && random.nextInt(6) == 0;
             Runnable[] reads = new Runnable[steps];
             for (int i = 0; i < steps; i++) {
                 int ticks = steps == 1 ? 1 + random.nextInt(3) : 1;
                 boolean more = i < steps - 1;
-                int dx = random.nextInt(2400) - 600;
-                int dz = random.nextInt(1200) - 600;
+                int dx = restated ? 0 : random.nextInt(2400) - 600;
+                int dz = restated ? 0 : random.nextInt(1200) - 600;
                 tracked.onStep(ticks, more);
                 if (kind == 1) {
                     double toX = x += dx / 4096.0;
@@ -65,6 +78,9 @@ class StatedStepsTest {
                 }
             }
             wire.add(new Object[]{seq, (Runnable) () -> {
+                if (atOnce) {
+                    shown.startsAtOnce();
+                }
                 for (Runnable read : reads) {
                     read.run();
                 }
@@ -86,25 +102,25 @@ class StatedStepsTest {
     /** Every packet's tick is known: the viewer's own position to the last bit of its floats. */
     @Test
     void aKnownTickHasOnePosition() {
-        for (int viewer : VIEWERS) {
+        for (int[] pair : PAIRS) {
             for (int seed = 0; seed < 40; seed++) {
-                Pair p = new Pair(viewer, seed % 2 == 1, seed);
+                Pair p = new Pair(pair, seed % 2 == 1, seed);
                 double widest = 0.0;
                 for (int t = 0; t < 400; t++) {
                     if (t < 370 && t % (1 + seed % 3) == 0) {
-                        p.send(t);
+                        p.send(t, false);
                         ((Runnable) p.wire.poll()[1]).run();
                     }
                     p.shown.tick();
                     p.tracked.tick(t + 1);
-                    String at = viewer + " seed " + seed + " tick " + t;
+                    String at = Arrays.toString(pair) + " seed " + seed + " tick " + t;
                     assertEquals(0.0, p.outside(), 1e-9, at);
                     assertFalse(p.tracked.degraded(), at);
                     widest = Math.max(widest, p.tracked.maxRadius());
                 }
-                assertTrue(widest < 0.25, viewer + " seed " + seed + ": " + widest);
-                assertEquals(p.x, p.tracked.branchX(0), 1e-4, viewer + " seed " + seed);
-                assertEquals(p.z, p.tracked.branchZ(0), 1e-4, viewer + " seed " + seed);
+                assertTrue(widest < 0.25, Arrays.toString(pair) + " seed " + seed + ": " + widest);
+                assertEquals(p.x, p.tracked.branchX(0), 1e-4, Arrays.toString(pair) + " seed " + seed);
+                assertEquals(p.z, p.tracked.branchZ(0), 1e-4, Arrays.toString(pair) + " seed " + seed);
             }
         }
     }
@@ -112,13 +128,13 @@ class StatedStepsTest {
     /** Packets handled up to two ticks later than sent: the viewer is always inside a branch. */
     @Test
     void anUnknownTickKeepsTheViewerInsideABranch() {
-        for (int viewer : VIEWERS) {
+        for (int[] pair : PAIRS) {
             for (int seed = 0; seed < 60; seed++) {
-                Pair p = new Pair(viewer, seed % 3 == 2, seed);
+                Pair p = new Pair(pair, seed % 3 == 2, seed);
                 long handled = 0;
                 for (int t = 1; t <= 600; t++) {
                     if (t < 560 && t % 2 == 0) {
-                        p.send(t);
+                        p.send(t, true);
                     }
                     handled = Math.max(handled, t - p.random.nextInt(3));
                     while (!p.wire.isEmpty() && ((long) p.wire.peek()[0] < handled
@@ -127,12 +143,12 @@ class StatedStepsTest {
                     }
                     p.shown.tick();
                     p.tracked.tick(handled);
-                    String at = viewer + " seed " + seed + " tick " + t;
+                    String at = Arrays.toString(pair) + " seed " + seed + " tick " + t;
                     assertEquals(0.0, p.outside(), 1e-9, at);
                     assertFalse(p.tracked.degraded(), at);
                 }
                 assertEquals(0.0, Math.hypot(p.x - p.tracked.branchX(0), p.z - p.tracked.branchZ(0)), 1e-4,
-                        viewer + " seed " + seed);
+                        Arrays.toString(pair) + " seed " + seed);
             }
         }
     }

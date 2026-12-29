@@ -54,6 +54,7 @@ public final class Protocols {
     public static final int V26_2 = 776;
     public static final int V26_3 = 777;
     public static final int V26_4 = 778;
+    private static final int V26_4_1 = 779;
 
     private static final int[] NUMBERS = {
             4, 5, 47, 107, 108, 109, 110, 210, 315, 316, 335, 338, 340, 393, 401, 404, 477, 480, 485, 490, 498, 573,
@@ -80,6 +81,14 @@ public final class Protocols {
     /** True for a protocol number of a release (listed here). */
     public static boolean known(int protocol) {
         return Arrays.binarySearch(NUMBERS, protocol) >= 0;
+    }
+
+    /**
+     * The release whose rules {@code protocol} plays by: 26.4.1 has a number of its own for its game rule and mod list
+     * packets alone, so its players and servers are 26.4's.
+     */
+    public static int rules(int protocol) {
+        return protocol == V26_4_1 ? V26_4 : protocol;
     }
 
     /** 1.7.2-1.7.10 (ViaRewind). */
@@ -940,6 +949,11 @@ public final class Protocols {
     /** 26.3+ servers give every move and position sync of an entity as steps with their ticks ({@code VecDelta}). */
     public static boolean statesSteps(int serverProtocol) {
         return serverProtocol >= V26_3;
+    }
+
+    /** 26.4+ servers also say whether those steps start at once ({@code startImmediately}). */
+    public static boolean statesStart(int serverProtocol) {
+        return serverProtocol >= V26_4;
     }
 
     /**
