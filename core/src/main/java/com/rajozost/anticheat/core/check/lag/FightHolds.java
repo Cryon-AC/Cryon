@@ -38,6 +38,9 @@ final class FightHolds {
     private double calmSeconds;
     private double combatHolds;
     private double calmHolds;
+    /** Decayed as well: the packets the server sent in that time. */
+    private double combatPackets;
+    private double calmPackets;
     private final RecentTimes ends = new RecentTimes(64);
 
     FightHolds(LagLine line, double ratio) {
@@ -60,6 +63,18 @@ final class FightHolds {
         calmHolds *= keep;
         combatSeconds = combatSeconds * keep + (fighting ? seconds : 0.0D);
         calmSeconds = calmSeconds * keep + (fighting ? 0.0D : seconds);
+    }
+
+    /** The server sent {@code packets} in that time. */
+    void addPackets(double keep, double packets, boolean fighting) {
+        combatPackets = combatPackets * keep + (fighting ? packets : 0.0D);
+        calmPackets = calmPackets * keep + (fighting ? 0.0D : packets);
+    }
+
+    /** How many times as many packets as in calm play it sends in a fight, at least as many. */
+    double busier() {
+        return calmPackets == 0.0D || combatSeconds == 0.0D ? 1.0D : Math.max(1.0D, Math.min(HoldChance.MOST_BUSIER,
+                combatPackets * calmSeconds / (combatSeconds * calmPackets)));
     }
 
     /**
@@ -96,7 +111,7 @@ final class FightHolds {
     }
 
     /**
-     * The same on a line known to stall by itself, {@code least} times a second or more. What a short calm showed of it is
+     * The same on a line that stalls by itself, {@code least} times a second or more. What a short calm showed of it is
      * chance too, so the count in a fight is negative binomial (Poisson with a gamma rate).
      */
     boolean tooOftenOnBadLine(int recent, double ratio, double least) {

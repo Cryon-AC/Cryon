@@ -108,6 +108,11 @@ public final class AnswerFrames {
         return several;
     }
 
+    /** True once enough ticks ran behind another one while an answer was held to tell a slow computer from a quick one. */
+    boolean known() {
+        return gapCount >= MIN_GAPS;
+    }
+
     /**
      * True if the client's ticks take most of the time they have, so its frames run several of them. An answer comes
      * between two frames only, and it waits for all the ticks of one. Only the first of those turns the view, and they come

@@ -25,10 +25,10 @@ final class HeldShare {
         this.heldHits = heldHits;
     }
 
-    /** {@code gap} went by, {@code seconds} of which could have shown a hold; the server sent {@code packets} in it. */
-    void addTime(long nanos, double keep, long gap, double seconds, long packets) {
+    /** Time went by; {@code seconds} of it could have shown a hold, and the server sent {@code packets} in them. */
+    void addTime(long nanos, double keep, double seconds, double packets) {
         usual.decay(keep);
-        usual.addTime(seconds, packets * seconds * SECOND / Math.max(1L, gap), calm(nanos));
+        usual.addTime(seconds, packets, calm(nanos));
     }
 
     /**

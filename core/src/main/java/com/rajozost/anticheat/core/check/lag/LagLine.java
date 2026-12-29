@@ -81,6 +81,14 @@ final class LagLine {
         resendMost = player.leg().mostNanos(floor);
     }
 
+    /**
+     * True if one lost packet holds the answers by itself, whichever it is: the server sends it again a round trip and a
+     * quarter after it (RACK, RFC 8985). On a shorter line only the last one of a tick does, however many there are.
+     */
+    boolean resendHolds() {
+        return 1.25D * resendLeast + usualExcess > InboundHolds.INBOUND_EXCESS_MS * MS;
+    }
+
     /** True if the floor is known and the player's own line short enough to judge holds against. */
     boolean judged() {
         return judged(resendMost);

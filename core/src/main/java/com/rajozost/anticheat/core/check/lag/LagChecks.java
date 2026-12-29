@@ -148,11 +148,13 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
         double keep = FightHolds.keep(gap);
         double inbound = line.slowFrames() || skips && gap > SMOOTH_GAP_MS * MS ? 0.0D : FightHolds.seconds(gap);
         double outbound = skips && gap > SMOOTH_GAP_MS * MS ? 0.0D : FightHolds.seconds(gap);
+        double sent = packets * inbound * 1e9 / Math.max(1L, gap);
         boolean fighting = line.attackedSince(nanos - FightHolds.COMBAT_LEAD_NANOS);
         inboundRate.addTime(keep, inbound, fighting);
+        inboundRate.addPackets(keep, sent, fighting);
         outboundRate.addTime(keep, outbound, fighting);
         equalHolds.addTime(nanos, inbound);
-        share.addTime(nanos, keep, gap, inbound, packets);
+        share.addTime(nanos, keep, inbound, sent);
     }
 
     @Override

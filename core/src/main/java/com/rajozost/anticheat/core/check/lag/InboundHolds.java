@@ -24,7 +24,10 @@ import com.rajozost.anticheat.core.util.Stamps;
 final class InboundHolds {
 
     static final int INBOUND_EXCESS_MS = 50;
+    /** How many times more often than in calm play a player must hold packets in a fight, beyond chance. */
     static final double BACKTRACK_RATIO = 3.0D;
+    /** The same for each packet sent, on a line where every lost one holds the answers ({@link LagLine#resendHolds}). */
+    static final double LOSSY_RATIO = 2.0D;
     /**
      * Bounds of the line's jitter: what {@link #INBOUND_EXCESS_MS} leaves beyond a frame of half a tick, and what it is
      * while this player's calm answers are not known.
@@ -126,11 +129,11 @@ final class InboundHolds {
         long gap = line.maxGapSince(start, nanos, skips);
         if (gap >= 0 && gap <= SMOOTH_GAP_MS * MS && maxExcess > gap - TICK_NANOS + INBOUND_EXCESS_MS * MS) {
             // A keep-alive waits for no tick.
-            boolean ticks = severalTicks && frames.slowTicks()
-                    && (keepAliveHeld == Stamps.NEVER || keepAliveHeld - start < 0);
+            boolean waited = severalTicks && (keepAliveHeld == Stamps.NEVER || keepAliveHeld - start < 0);
+            boolean ticks = waited && frames.slowTicks();
             share.onHold(player, start, maxExcess, floor, !ticks);
             if (maxExcess - excessBefore > ABOVE_RECENT_MS * MS) {
-                ended(player, nanos, floor, !ticks && heldBeyondFrame(nanos, gap, skips));
+                ended(player, nanos, floor, !ticks && heldBeyondFrame(nanos, gap, skips), !waited || frames.known());
             }
         }
     }
@@ -161,8 +164,9 @@ final class InboundHolds {
     /**
      * A hold has ended. {@code proven}: false if the client's own frames explain it. Such a hold never fails, but it is
      * still what this player's line and game do, so it counts for the calm rate and breaks a row of equal holds.
+     * {@code known}: false if they may still turn out to. It counts in the fight, but does not fail itself.
      */
-    private void ended(PlayerContext player, long nanos, long floor, boolean proven) {
+    private void ended(PlayerContext player, long nanos, long floor, boolean proven, boolean known) {
         if (!rate.inCombat(start)) {
             rate.addCalm();
             equal.addCalm(start, maxExcess, !frames.betweenTicks(lineJitter / 2, player.skipsTicks()));
@@ -174,14 +178,26 @@ final class InboundHolds {
             return;
         }
         int recent = rate.addCombat(nanos);
+        if (!known) {
+            return;
+        }
         boolean steady = equal.row(floor) && equal.tooOften();
-        if (recent >= FightHolds.HOLDS_TO_FAIL && steady || rate.tooOften(recent)) {
+        if (recent >= FightHolds.HOLDS_TO_FAIL && steady || tooOften(recent)) {
             // Every failed hold is reported; only confirmed ones count as violations for punishment.
             check.failWeighted(player, FightHolds.weight(maxExcess), maxExcess / 1e6, String.format(
                     "answers held %.0fms above the %.0fms floor with smooth ticks, %d combat holds in %ds%s",
                     maxExcess / 1e6, floor / 1e6, recent, FightHolds.WINDOW_SECONDS,
                     steady ? ", all of the same length" : "") + heldHits.note());
         }
+    }
+
+    /**
+     * True if the player holds more often in fights than chance gives this line. Where every lost packet is a hold, a calm
+     * of some seconds without one says little about it, and a server that sends more in a fight loses more there.
+     */
+    private boolean tooOften(int recent) {
+        return line.resendHolds() ? rate.tooOftenOnBadLine(recent, LOSSY_RATIO * rate.busier(), 0.0D)
+                : rate.tooOften(recent);
     }
 
     /** True if no frame of this client explains the hold that just ended. */

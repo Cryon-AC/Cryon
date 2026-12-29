@@ -57,6 +57,32 @@ class InboundHoldsTest {
         }
     }
 
+    /**
+     * The live test's 60 ms line, in short exchanges of blows: it happened to lose next to nothing in the seconds before
+     * them and a lot in them. Each of these seeds was confirmed before.
+     */
+    @Test
+    void aLineThatLostNothingBeforeTheFightIsNoBacktrack() {
+        for (long seed : new long[]{2_811_246L, 18_102_835L, 7_277_562L}) {
+            Config c = new Config();
+            c.seed = seed;
+            c.fps = 144;
+            c.down.baseMs = c.up.baseMs = 27.5D;
+            c.down.jitterMs = c.up.jitterMs = 5;
+            c.down.tcp = c.up.tcp = true;
+            c.transactions = seed == 7_277_562L ? 1 : 2;
+            c.down.loss = c.up.loss = seed == 7_277_562L ? 0.01D : 0.005D;
+            c.durationMs = 140_000;
+            c.fights = new long[23][];
+            for (int k = 0; k < c.fights.length; k++) {
+                c.fights[k] = new long[]{14_000 + 5_500L * k, 15_500 + 5_500L * k};
+            }
+            Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
+            LagNetworkSimulationTest.run(c, confirmed);
+            assertNull(confirmed.get(CheckType.BACKTRACK_A), "seed " + seed);
+        }
+    }
+
     /** A route that gets up to 50 ms longer lifts the answers to where jitter alone looks like holds (failed before). */
     @Test
     void aRouteThatDriftsIsNoBacktrack() {
