@@ -23,14 +23,20 @@ package com.rajozost.anticheat.core.latency;
  * it was sent, which is what an undelayed uplink shows. What the tick clock cannot check is a client that sends fewer
  * ticks than time passed in the silence: it dates such a burst too early, by at most the silence.
  *
- * <p>Only a silence a TCP retransmission explains is dated: at most twice the floor round trip plus Linux's minimum
- * retransmission timeout ({@value #RTO_MIN_MS} ms), and never more than {@value #MAX_CREDIT_MS} ms. A lost segment
- * whose retransmission is lost as well falls silent for three such timeouts (the second one is doubled). That is rare
- * on a line one can play on and what a Blink does all the time (at a 20 ms floor: 450 ms and more), so only the first
- * one is dated: any longer silence in the {@value #LONG_EVERY_SECONDS} s before it leaves the burst its arrival. That one
- * may last up to {@value #LOST_MS} ms if the kernel saw a segment wait behind a lost one meanwhile ({@link
- * SocketAcks#lostSince}): the timeout grows with how much the line varies. Of several lost segments one comes a round trip
- * after the other: its burst may pause for that long, until {@value #MEND_TRIPS} round trips have passed.
+ * <p>Only a silence a TCP retransmission explains is dated: at most twice the round trip plus Linux's minimum
+ * retransmission timeout ({@value #RTO_MIN_MS} ms), and never more than {@value #MAX_CREDIT_MS} ms. The round trip is the
+ * floor, or what the kernel measures on a line that varies. A longer silence is dated twice in {@value #LONG_EVERY_SECONDS} s:
+ * <ul>
+ *   <li>up to three timeouts: the retransmission of a lost segment was lost as well (the second timeout is doubled). That
+ *   is rare on a line one can play on and what a Blink does all the time (at a 20 ms floor: 450 ms and more);</li>
+ *   <li>up to {@value #LOST_MS} ms if the kernel saw a segment wait behind a lost one meanwhile ({@link
+ *   SocketAcks#lostSince}), or that the line was dead ({@link SocketAcks#silent}).</li>
+ * </ul>
+ *
+ * <p>Several segments are often lost together. The next one comes after another silence, and what waited behind it was
+ * sent before the first burst arrived: silences that follow one another, with nothing on its own between them, count as one,
+ * which may always take three timeouts. What was lost may also come a segment a round trip at first: the burst goes on until
+ * {@value #MEND_TRIPS} of them have passed.
  *
  * <p>Single writer (the connection's network thread), O(1), no allocation.
  */
@@ -44,6 +50,9 @@ public final class UplinkClock {
     static final long LONG_EVERY_SECONDS = 30L;
     static final long LOST_MS = 1500L;
     static final long MEND_TRIPS = 2L;
+    /** So many timeouts one lost segment takes at most, and several lost together or one that was lost twice. */
+    private static final int ONE_LOST = 2;
+    private static final int SEVERAL_LOST = 3;
     private static final long MS = 1_000_000L;
     private static final long TICK_NANOS = TICK_MS * MS;
     private static final long BURST_GAP_NANOS = BURST_GAP_MS * MS;
@@ -61,22 +70,26 @@ public final class UplinkClock {
     private long tickDate = NONE;
     /** Latest answer bound in the current burst, at least the arrival of the last packet before it. */
     private long answerBound = NONE;
+    /** The last packet before the silence that led to the current burst, or before the first of several. */
+    private long silentSince = NONE;
+    /** When the first packet after the silence came. */
+    private long burstSince = NONE;
+    /** Silences followed one another for longer than losses do: until a packet comes on its own, each counts alone. */
+    private boolean endless;
     /** Whether a retransmission explains the silence before the current burst (class comment). */
     private boolean explained;
-    /** Nothing has arrived on its own since a long silence that was explained, which ended at {@link #lastLong}. */
+    /** Nothing has arrived on its own since the long silence that ended at {@link #lastLong}. */
     private boolean mending;
-    /** One retransmission timeout, from the latest known floor. */
-    private long timeout = MAX_CREDIT_NANOS / 2L;
-    /** The end of the last silence longer than two of them. */
+    /** The latest known floor of the player's own part of the round trip. */
+    private long trip = MAX_CREDIT_NANOS / 2L - RTO_MIN_NANOS;
+    /** One retransmission timeout, from that or the kernel's own round trip: a line that varies waits longer. */
+    private long timeout = trip + RTO_MIN_NANOS;
+    /** The end of the last dated silence longer than two of them, and of the one before. */
     private long lastLong = NONE;
+    private long longBefore = NONE;
 
     public UplinkClock(SocketAcks socket) {
         this.socket = socket;
-    }
-
-    /** Any other uplink packet that shows the line is not silent (a keep-alive answer). */
-    public void onPacket(long nanos) {
-        arrive(nanos);
     }
 
     /** A flying packet that ends a client tick arrived: when it is dated. */
@@ -86,13 +99,14 @@ public final class UplinkClock {
     }
 
     /**
-     * An own transaction written at {@code writeNanos} was answered at {@code nanos}; {@code floorNanos} the
+     * An own transaction or a keep-alive written at {@code writeNanos} was answered at {@code nanos}; {@code floorNanos} the
      * connection's floor round trip (-1 unknown), {@code ownNanos} the player's own part of it, over which a lost
      * segment is sent again ({@link ProxyLeg}).
      */
     public void onAnswer(long nanos, long writeNanos, long floorNanos, long ownNanos) {
         if (floorNanos >= 0) {
-            timeout = ownNanos + RTO_MIN_NANOS;
+            trip = ownNanos;
+            timeout = Math.max(ownNanos, socket.recentRttNanos(nanos)) + RTO_MIN_NANOS;
         }
         if (arrive(nanos) && floorNanos >= 0) {
             answerBound = Math.max(answerBound, writeNanos + floorNanos);
@@ -108,7 +122,7 @@ public final class UplinkClock {
         if (tickDate == NONE || !explained) {
             return nanos;
         }
-        return Math.min(nanos, Math.max(nanos - MAX_CREDIT_NANOS, Math.max(tickDate + TICK_NANOS, answerBound)));
+        return Math.min(nanos, Math.max(nanos - LOST_NANOS, Math.max(tickDate + TICK_NANOS, answerBound)));
     }
 
     /** Records an arrival; true if it belongs to a burst after an uplink silence. */
@@ -120,27 +134,46 @@ public final class UplinkClock {
         long gap = nanos - lastNanos;
         lastNanos = nanos;
         if (gap >= SILENCE_NANOS) {
-            boolean shortOne = gap <= Math.min(MAX_CREDIT_NANOS, 2L * timeout);
-            // Several segments of a window may be lost: the next one's silence follows the burst that ended the first's.
-            answerBound = mending && shortOne ? Math.max(answerBound, tickDate) : nanos - gap;
-            bursting = true;
-            explained = shortOne;
-            if (!shortOne) {
-                explained = nanos - lastLong >= LONG_EVERY_NANOS && (gap <= Math.min(MAX_CREDIT_NANOS, 3L * timeout)
-                        || gap <= LOST_NANOS && socket.lostSince(nanos - gap));
+            // Several segments may be lost: the next one's silence follows the burst that ended the first's.
+            boolean mended = mending && nanos - lastLong <= timeouts(ONE_LOST);
+            boolean next = bursting && (mended || !endless && lost(nanos, silentSince, SEVERAL_LOST));
+            endless = bursting && !next;
+            silentSince = next ? silentSince : nanos - gap;
+            answerBound = next ? Math.max(answerBound, tickDate) : silentSince;
+            explained = next || lost(nanos, silentSince, ONE_LOST);
+            burstSince = mended ? burstSince : nanos;
+            if (explained && !mended && nanos - silentSince > timeouts(next ? SEVERAL_LOST : ONE_LOST)) {
+                longBefore = lastLong;
                 lastLong = nanos;
-                mending = explained;
+                mending = true;
             }
-        } else if (gap > BURST_GAP_NANOS && !(mending && resent(nanos, gap))) {
+            bursting = true;
+        } else if (gap > BURST_GAP_NANOS && !(explained && resent(nanos, gap))) {
             bursting = false;
             mending = false;
         }
         return bursting;
     }
 
+    /**
+     * Whether lost segments explain that nothing came from {@code since} to {@code nanos}, or only what was sent again:
+     * always up to {@code most} timeouts.
+     */
+    private boolean lost(long nanos, long since, int most) {
+        long silence = nanos - since;
+        if (silence <= timeouts(most) || silence > LOST_NANOS || nanos - longBefore < LONG_EVERY_NANOS) {
+            return silence <= timeouts(most);
+        }
+        return silence <= timeouts(SEVERAL_LOST) || socket.lostSince(since)
+                || socket.silent(since, since + timeouts(ONE_LOST));
+    }
+
+    private long timeouts(int count) {
+        return Math.min(MAX_CREDIT_NANOS, count * timeout);
+    }
+
     /** The next lost segment came: a round trip after the one that ended the silence. */
     private boolean resent(long nanos, long gap) {
-        long trip = timeout - RTO_MIN_NANOS;
-        return gap >= trip && nanos - lastLong <= MEND_TRIPS * trip;
+        return gap >= trip && nanos - burstSince <= MEND_TRIPS * trip;
     }
 }

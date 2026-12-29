@@ -87,7 +87,7 @@ final class InfoCommand {
                 + (checks.settings().validateHits() ? "on" : "off")
                 + ": hits passed " + hold.passed + ", refused reach " + hold.refusedReach + ", hitbox "
                 + hold.refusedHitbox + ", backtrack " + hold.refusedBacktrack + ", wall " + hold.refusedWall + ", aimed through a wall " + hold.refusedAim
-                + ", no tick end " + hold.refusedOverflow);
+                + ", no tick end " + hold.refusedOverflow + ", of backtrack over a second late " + hold.refusedStalled);
         StringBuilder vl = new StringBuilder();
         for (CheckType type : CheckType.values()) {
             int n = session.penalties.confirmed(type);

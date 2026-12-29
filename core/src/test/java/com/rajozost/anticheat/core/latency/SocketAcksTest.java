@@ -59,6 +59,30 @@ class SocketAcksTest {
         assertEquals(Long.MAX_VALUE, acks.acknowledgedBy(300 * MS), "a proxy's acknowledgements are not the player's");
     }
 
+    /** A dead line acknowledges nothing. A client that is silent acknowledges what it gets, and an idle server proves nothing. */
+    @Test
+    void aDeadLineAcknowledgesNothing() {
+        assertFalse(acks.silent(100 * MS, 400 * MS), "no sample");
+        sent(16); // written at 50, 100, ... 800
+        queued(110, 50);
+        queued(300, 90);
+        assertFalse(acks.silent(100 * MS, 400 * MS), "not known until then yet");
+        queued(410, 90);
+        assertTrue(acks.silent(100 * MS, 400 * MS), "only what was written before");
+        queued(600, 550);
+        assertTrue(acks.silent(100 * MS, 400 * MS), "the line came back after it");
+        assertFalse(acks.silent(100 * MS, 450 * MS), "it may have come right after the sample at 410");
+        queued(650, 640);
+        queued(780, 740);
+        assertFalse(acks.silent(600 * MS, 770 * MS), "acknowledged as it came");
+        sample(790, 740);
+        assertFalse(acks.silent(100 * MS, 400 * MS), "nothing was on its way at some time since");
+    }
+
+    private void queued(long readMs, long writtenMs) {
+        acks.onSample(latency, readMs * MS, ConnectionEvents.PEER_PLAYER, writtenMs * MS, 0L, -1, 100);
+    }
+
     /** A 1.7 client's socket gathers small packets for a round trip: that much later its ticks may come. */
     @Test
     void aLegacyClientsMarginHoldsItsRoundTrip() {

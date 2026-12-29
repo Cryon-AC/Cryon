@@ -101,4 +101,20 @@ class TickDueTest {
         }
         assertEquals(Stamps.NEVER, due.dueNanos(), "a line that rarely lets a tick through in time");
     }
+
+    /** An upload lets two ticks through at once now and then, a hold several. */
+    @Test
+    void aFullUploadIsSteadyAlsoWithTwoTicksAtOnce() {
+        for (int n = 1; n <= 100; n++) {
+            tick(n, 20);
+        }
+        for (int n = 101; n <= 120; n++) {
+            tick(n, 20 + 180 + (n % 2 == 0 ? 0 : 45));
+            assertEquals(n % 2 == 0 ? 180 : 225, due.steadyLateNanos() / (double) MS, 1.5);
+        }
+        for (int n = 121; n <= 123; n++) {
+            tick(n, 20 + 180 + (123 - n) * 50);
+        }
+        assertEquals(0L, due.steadyLateNanos(), "three at once");
+    }
 }

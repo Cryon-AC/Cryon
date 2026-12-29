@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.latency.ProxyLeg;
 import com.rajozost.anticheat.core.latency.SocketAcks;
 import com.rajozost.anticheat.core.latency.UplinkClock;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.util.Stamps;
 
 /**
  * How far one client's transaction answers are behind its line, and what a client that answers within its window
@@ -17,6 +18,8 @@ final class HeldAnswers {
     private static final long TICK_NANOS = 50_000_000L;
     /** Frames and jitter alone make a tick come later than the soonest one by up to about half of this. */
     private static final long FULL_UPLOAD_NANOS = 100_000_000L;
+    /** An upload that keeps no answer beyond the window for this long is over. */
+    private static final long SAME_UPLOAD_NANOS = 1_000_000_000L;
 
     private final LatencyTracker latency;
     private final ProxyLeg leg;
@@ -32,6 +35,8 @@ final class HeldAnswers {
     /** Whether pauses come more often in fights than while calm ({@code AttackResult.heldOften}). */
     private final HoldRate holdRate = new HoldRate();
     private boolean pausedTick;
+    /** The last tick on which a full upload, by the kernel's word too, kept an answer waiting beyond the window. */
+    private long uploadNanos = Stamps.NEVER;
 
     HeldAnswers(LatencyTracker latency, ProxyLeg leg, SocketAcks socket) {
         this.latency = latency;
@@ -56,13 +61,17 @@ final class HeldAnswers {
             onWait(nanos, rttNanos, true);
         }
         calmJitter.onAnswer(rttNanos, nanos);
-        long floor = latency.floorNanos(nanos);
-        uplink.onAnswer(nanos, nanos - rttNanos, floor, leg.mostNanos(floor));
+        date(rttNanos, nanos);
     }
 
-    /** A keep-alive answer arrived: the uplink is not silent. */
-    void onUplinkPacket(long nanos) {
-        uplink.onPacket(nanos);
+    /** A keep-alive was answered with this round trip; -1: with an id that was not sent. */
+    void onKeepAlive(long rttNanos, long nanos) {
+        date(rttNanos < 0L ? 0L : rttNanos, nanos);
+    }
+
+    private void date(long rttNanos, long nanos) {
+        long floor = latency.floorNanos(nanos);
+        uplink.onAnswer(nanos, nanos - rttNanos, floor, leg.mostNanos(floor));
     }
 
     /** A flying packet ended a client tick. */
@@ -102,6 +111,7 @@ final class HeldAnswers {
         long floor = latency.floorNanos(nanos);
         boolean calm = calmJitter.calm(nanos);
         boolean paused = false;
+        boolean sameUpload = false;
         // Most ticks end here: nothing has waited longer than the smallest window.
         if (floor >= 0 && latency.oldestPendingAgeNanos(nanos) > floor + FreshWindow.freshToleranceNanos) {
             long window = window(nanos, floor);
@@ -112,8 +122,13 @@ final class HeldAnswers {
             // count from there on, not only those beyond the window it had then.
             paused = due > acked || calm && window > FreshWindow.unknownWindowNanos
                     && latency.sequenceSentBy(dated - floor - FreshWindow.unknownWindowNanos) > acked;
+            sameUpload = uploadNanos != Stamps.NEVER && nanos - uploadNanos < SAME_UPLOAD_NANOS;
+            if (paused && ticksAsLate(latency.oldestPendingAgeNanos(dated) - floor, window)
+                    && acknowledged(due, dated, window) <= acked) {
+                uploadNanos = nanos;
+            }
         }
-        onHold(nanos, calm, fresh > acked, paused);
+        onHold(nanos, calm, fresh > acked, paused, sameUpload);
         return fresh;
     }
 
@@ -136,14 +151,18 @@ final class HeldAnswers {
             paused = held || calm && window > FreshWindow.unknownWindowNanos
                     && waited >= floor + FreshWindow.unknownWindowNanos;
         }
-        onHold(nanos, calm, held, paused);
+        onHold(nanos, calm, held, paused, false);
     }
 
-    private void onHold(long nanos, boolean calm, boolean held, boolean paused) {
+    /**
+     * {@code sameUpload}: the line is as full as a moment ago. Its answers cross the window again and again for seconds,
+     * which is one pause of the line and not one after the other.
+     */
+    private void onHold(long nanos, boolean calm, boolean held, boolean paused, boolean sameUpload) {
         if (held && !heldTick) {
             heldSerial++;
         }
-        holdRate.onTick(nanos, calm, paused && !pausedTick);
+        holdRate.onTick(nanos, calm, paused && !pausedTick && !sameUpload);
         pausedTick = paused;
         heldTick = held;
     }
@@ -155,8 +174,11 @@ final class HeldAnswers {
      * than while calm ({@link HoldRate#doubtful}): a switch on the line does that, too.
      */
     private long reached(long due, long nanos, long window) {
-        return holdRate.doubtful() ? due
-                : Math.min(due, socket.acknowledgedBy(nanos - FreshWindow.sinceAcknowledged(window)));
+        return holdRate.doubtful() ? due : acknowledged(due, nanos, window);
+    }
+
+    private long acknowledged(long due, long nanos, long window) {
+        return Math.min(due, socket.acknowledgedBy(nanos - FreshWindow.sinceAcknowledged(window)));
     }
 
     /**
@@ -164,9 +186,12 @@ final class HeldAnswers {
      * to look like it.
      */
     private boolean uploadFull(long behind, long window) {
+        return ticksAsLate(behind, window) && !holdRate.doubtful();
+    }
+
+    private boolean ticksAsLate(long behind, long window) {
         long late = socket.ticksLateNanos();
-        return late >= FULL_UPLOAD_NANOS && late >= behind - window && late <= behind + TICK_NANOS
-                && !holdRate.doubtful();
+        return late >= FULL_UPLOAD_NANOS && late >= behind - window && late <= behind + TICK_NANOS;
     }
 
     /**

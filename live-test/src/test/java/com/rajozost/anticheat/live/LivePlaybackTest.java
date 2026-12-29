@@ -3,19 +3,24 @@ package com.rajozost.anticheat.live;
 import com.rajozost.anticheat.live.net.Buf;
 import com.rajozost.anticheat.live.script.Dummy;
 import com.rajozost.anticheat.live.script.Fighter;
+import com.rajozost.anticheat.replay.clip.ClipReader;
 import org.junit.jupiter.api.Test;
 
+import java.io.BufferedInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,6 +32,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * a lost connection in the middle. {@code -Dlive.scenario=playback}.
  */
 class LivePlaybackTest {
+
+    /** What {@code /cryon play} shows around the flag. */
+    private static final int BEFORE_SECONDS = 10;
+    private static final int AFTER_SECONDS = 5;
 
     /** A client that notes what it is told of others, and like vanilla's sends no movement through another's eyes. */
     private static final class Viewer extends Bot {
@@ -136,10 +145,11 @@ class LivePlaybackTest {
             Thread.sleep(1500);
             cheat.go = true;
             Path saved = server.dataFolder().resolve("replays").resolve("test");
-            // Another check may have saved one before.
-            await("a replay of its reach is saved", () -> !replays(saved, "ReachA").isEmpty());
+            // One saved for another check first may have the reach flag in its name and outside the seconds that play.
+            Map<String, Boolean> replays = new TreeMap<>();
+            await("a replay of its reach is saved", () -> showing(saved, "ReachA", replays) != null);
             cheat.go = false;
-            String number = replays(saved, "ReachA").get(0).split("_")[0];
+            String number = showing(saved, "ReachA", replays).split("_")[0];
             Thread.sleep(1000);
 
             // Far away it knows nobody; the figures come to it alone.
@@ -207,15 +217,25 @@ class LivePlaybackTest {
         }
     }
 
-    private static List<String> replays(Path folder, String check) {
+    /** The first replay in {@code folder} that shows a flag of {@code check} as it plays; {@code read}: those looked at. */
+    private static String showing(Path folder, String check, Map<String, Boolean> read) {
         if (!Files.isDirectory(folder)) {
-            return Collections.emptyList();
+            return null;
         }
         try (Stream<Path> all = Files.list(folder)) {
-            return all.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".actrace") && f.contains(check))
-                    .sorted().collect(Collectors.toList());
-        } catch (java.io.IOException e) {
-            return Collections.emptyList();
+            all.filter(f -> f.toString().endsWith(".actrace")).forEach(f ->
+                    read.computeIfAbsent(f.getFileName().toString(), name -> shows(f, check)));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return read.entrySet().stream().filter(Map.Entry::getValue).map(Map.Entry::getKey).findFirst().orElse(null);
+    }
+
+    private static boolean shows(Path replay, String check) {
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(replay))) {
+            return ClipReader.read(in, BEFORE_SECONDS, AFTER_SECONDS).flags.stream().anyMatch(f -> f.check.equals(check));
+        } catch (IOException e) {
+            throw new UncheckedIOException(replay.toString(), e);
         }
     }
 

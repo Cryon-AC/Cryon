@@ -703,8 +703,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void clientKeepAlive(long nanos, long id) {
-        attacks.held.onUplinkPacket(nanos);
         long rtt = latency.keepAlives().onAnswer(id, nanos);
+        attacks.held.onKeepAlive(rtt, nanos);
         if (rtt >= 0) {
             socket.onNetworkAnswer(rtt);
             listeners.onKeepAliveAck(rtt, nanos);

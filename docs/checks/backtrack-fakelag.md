@@ -715,8 +715,8 @@ Backtracks that know this check (`flush-*`, `split-*` and `pulse-backtrack-*` in
 | the same after 17 % and more | | 100 % |
 
 - *An uplink silence of up to three retransmission timeouts* (at most 1 s; the first retransmission lost as well) is
-  dated by the tick clock when no silence over two of them came in the last 30 s (`UplinkClock.LONG_EVERY_SECONDS`). A
-  Blink of that length repeats and keeps its arrival.
+  dated by the tick clock, twice in 30 s (`UplinkClock.LONG_EVERY_SECONDS`; once until 2026-12-29). A Blink of that
+  length repeats and keeps its arrival.
 
 | Sessions BacktrackE confirms (network simulator, 60 seeds each; 3 min, long 30 min) | Before | Now |
 |---|---|---|
@@ -773,8 +773,8 @@ BacktrackE was confirmed on one of them in two runs of seven. Three causes:
   the acknowledgement along, only a client that holds its answers leaves it to wait. No such credit where the kernel only
   sees a machine in between, or once the holds come much more often in fights than while calm (`HoldRate.doubtful`): a
   switch on the line looks the same.
-- *A loss that took more than three timeouts.* With a loss the kernel counted during it, the one long silence in 30 s may last
-  1.5 s (its credit is still at most 1 s). A second lost segment gives a second silence right after the burst: what follows is
+- *A loss that took more than three timeouts.* With a loss the kernel counted during it, a long silence may last 1.5 s. A
+  second lost segment gives a second silence right after the burst: what follows is
   dated on from that burst, not from its arrival, also when the burst itself pauses for the round trip that the second
   retransmission takes. An answer the client's machine had nothing for (a loss both ways) does not undo that date.
 - *A freeze in the middle of a tick.* The client then writes the rest of that tick, with its hit, before it answers a second of
@@ -801,6 +801,39 @@ client that leaves out ticks to look like that gains nothing: its hits are refus
 | Backtrack 250 / 400 / 600 ms on a 160 ms line | 793 / 1,003 / 971 | 792 / 1,003 / 971 |
 | Backtrack 300 / 600 ms on a 300 ms line | 769 / 985 | 759 / 979 |
 | Blink 1.5 / 3 s | 117 / 472 of 1,250 | 101 / 458 (the first hit of a burst) |
+
+**One loss, one pause (2026-12-29).** The same bots on the two cores of a CI runner lost a hit in 5 runs of 12, some
+60,000 hits. Every refused hit was replayed from its trace:
+
+- *A busy server asked its kernel too seldom.* `SocketSampler` rests for 25 times what a read of the TCP table cost, by the
+  wall clock. A read that had to wait for a free core counted as an expensive one, so the next came up to a quarter of a
+  second later, and what the machine had not received looked held. The cost is processor time now (`WorkTime`).
+- *Segments lost together are one loss.* The silence before the second one was dated from the first one's burst, though what
+  it kept back was sent before that burst arrived. Silences that follow one another, with nothing on its own between them,
+  count as one of at most three timeouts (`UplinkClock`), as does what comes a segment a round trip after a loss. The limits
+  hold for all of it together, so silences without end are no loss.
+- *A line that varies waits longer.* The retransmission timeout is the kernel's round trip plus 200 ms, not the floor plus
+  200 ms: 28 against 60-120 ms on a line with jitter. The lowest one of the last 10 s counts, so a line that is made to
+  stand still for a moment does not raise it.
+- *A dead line is a loss.* `SocketAcks.silent`: the player's machine acknowledged nothing of what was on its way. A game that
+  holds its packets, or that froze, still has a kernel that acknowledges. A silence that is not dated no longer counts
+  against the next one either.
+- *One upload is one pause.* The queue of an upload rises and falls, so the answers crossed the window again and again, and
+  `HoldRate` counted one upload of 5 s as up to nine holds that came with the fight. While the ticks and the kernel's
+  acknowledgements come as late as the answers, what follows within a second is the same pause. Two ticks at once are part
+  of an upload, three are not (`TickDue.steadyLateNanos`).
+
+What stays refused: a hit after more than 1.5 s without a packet (a retransmission lost three times), or the third long
+silence in 30 s. To the server that is a Blink, and the hit was aimed at where the target stood then. `/ac info <player>
+verbose` counts the hits aimed at a world over a second old apart ("of backtrack over a second late", `HitValidator.STALLED`).
+
+| Hits refused (network simulator) | Before | Now |
+|---|---|---|
+| the 21 hits the bots lost on the CI machines, replayed | 21 | 2, after 2.2 s without a packet |
+| legit: 5 s of upload every 9 s, through the fights (6 seeds, ~3,300 hits) | 215 | 0 |
+| the same with Backtrack 200 ms | 185 | 164 |
+| legit, same as a cheat: bad wifi only while fighting | 283 of 1,277 | 253 |
+| every other line, Backtrack and Blink of the table above | | the same |
 
 ## FakeLagC
 

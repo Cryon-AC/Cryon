@@ -146,6 +146,31 @@ class BacktrackWindowSimulationTest {
         assertTrue(flags(upload(1, 200, 1_500, 300)) > 5, "Backtrack 300 ms and an upload");
     }
 
+    /**
+     * Uploads of seconds through long fights, and calm too short between them to show the line's own rate. The queue rises and
+     * falls, so the answers cross the window again and again: one pause of the line, not one hold after the other. Held as long
+     * as a cheat holds them, the hits on the same line are refused still.
+     */
+    @Test
+    void anUploadThatGoesOnIsOnePause() {
+        for (long seed = 1; seed <= 6; seed++) {
+            long[] legit = run(fullUpload(seed, 0));
+            assertTrue(legit[0] > 400, "seed " + seed + ": too few hits judged (" + legit[0] + ")");
+            assertEquals(0, legit[1], "seed " + seed + ": of " + legit[0] + " legit hits refused");
+            assertTrue(run(fullUpload(seed, 200))[1] > 10, "seed " + seed + ": 200 ms of Backtrack let through");
+        }
+    }
+
+    private static Config fullUpload(long seed, long backtrackMs) {
+        Config c = upload(seed, 300, 300, backtrackMs);
+        c.up.shareSaw = 0.8;
+        c.up.jitterMs = 15;
+        c.up.shareEveryMs = 9_000;
+        c.up.shareFromMs = 27_000;
+        c.fights = new long[][]{{30_000, 60_000}, {64_000, 90_000}, {94_000, 118_000}};
+        return c;
+    }
+
     private static Config upload(long seed, double depthMs, double rampMs, long backtrackMs) {
         Config c = new Config();
         c.seed = seed;
