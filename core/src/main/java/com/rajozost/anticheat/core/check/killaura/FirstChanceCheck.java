@@ -66,7 +66,7 @@ final class FirstChanceCheck {
         if (click) {
             chargedBefore = charged;
             charged = 0;
-            missed = !hit;
+            missed = made.attacksThisTick() == 0;
         }
         hold(t.player.hand().heldSlot());
         charged++;
