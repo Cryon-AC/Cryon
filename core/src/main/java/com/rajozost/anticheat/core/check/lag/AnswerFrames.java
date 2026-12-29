@@ -32,10 +32,14 @@ public final class AnswerFrames {
     /** Only those this long after the tick before it: a frozen computer runs them sooner, an idle tick sends nothing. */
     private static final long MIN_GAP_NANOS = 20L * MS;
     private static final long MAX_GAP_NANOS = 80L * MS;
+    /** Only a client that sends every tick shows a longer one. */
+    private static final long MAX_GAP_EVERY_TICK_NANOS = 130L * MS;
     /**
-     * On average they come 50 ms after it on a client that runs each tick when it is due.
+     * On average they come 50 ms after it on a client that runs each tick when it is due; sooner on one that catches up,
+     * later on one whose ticks need more time than they have.
      */
     private static final long DUE_NANOS = 47L * MS;
+    private static final long LATE_NANOS = 53L * MS;
     /**
      * The client reads its mouse once a frame: the view stood still in this many ticks in a row that a held answer waited
      * for, while it turned in {@value #FIRST_TURNS} of the last {@value #TICKS} that came first after an answer.
@@ -90,13 +94,14 @@ public final class AnswerFrames {
 
     /**
      * The answer that just arrived was held. True if the frame before it ran several ticks: on a slow computer
-     * ({@link #slowTicks}) the answer waited for them.
+     * ({@link #slowTicks}) the answer waited for them. {@code skips}: as for {@link #betweenTicks}.
      */
-    boolean onHeld() {
+    boolean onHeld(boolean skips) {
+        long most = skips ? MAX_GAP_NANOS : MAX_GAP_EVERY_TICK_NANOS;
         boolean several = waitingTicks > 0;
         for (int i = 0; i < waitingTicks; i++) {
             long gap = waiting[i];
-            if (gap >= MIN_GAP_NANOS && gap <= MAX_GAP_NANOS) {
+            if (gap >= MIN_GAP_NANOS && gap <= most) {
                 int slot = gapCount++ & GAPS - 1;
                 gapSum += gap - gaps[slot];
                 gaps[slot] = gap;
@@ -120,8 +125,18 @@ public final class AnswerFrames {
      * it, and each one runs when it is due, 50 ms after the last.
      */
     boolean slowTicks() {
+        int n = Math.min(gapCount, GAPS);
         return still == STILL && Integer.bitCount(firstTurns & (1 << TICKS) - 1) >= FIRST_TURNS
-                || gapCount >= MIN_GAPS && gapSum < DUE_NANOS * Math.min(gapCount, GAPS);
+                || n >= MIN_GAPS && (gapSum < DUE_NANOS * n || gapSum > LATE_NANOS * n && overtime(n));
+    }
+
+    /** Nearly every gap is longer than a tick: a quick client that is held leaves a long one only now and then. */
+    private boolean overtime(int n) {
+        int over = 0;
+        for (int i = 0; i < n; i++) {
+            over += gaps[i] > TICK_MS * MS ? 1 : 0;
+        }
+        return over * 4 >= n * 3;
     }
 
     /**

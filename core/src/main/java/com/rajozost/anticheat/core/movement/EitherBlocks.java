@@ -144,6 +144,52 @@ final class EitherBlocks {
         return wrongBy;
     }
 
+    /**
+     * After a tick followed to a sent position that it reached with none of the blocks: the correction fits each of the
+     * worlds, and each leaves another motion (water slows a move, air hardly), a start of the next tick too.
+     */
+    void eitherMotion(ClientTick t, ClientState client, Verdict verdict, TickStart from) {
+        if (dig.touched == 0 || verdict.strict || from.pinned || verdict.offset <= Margins.LANDED
+                || client.settle == 0 || client.altStartCount > 0) {
+            return;
+        }
+        double apart = 0.0D;
+        boolean air = dig.air;
+        for (int i = 1; i < (dig.groups < 2 ? 2 : 4); i++) {
+            dig.air = air == ((i & 1) == 0);
+            dig.split = i > 1;
+            double d = corrected(t) && !other.uncertain ? TieEnds.divergence(client.state, other) : 0.0D;
+            if (d > 0.0D) {
+                client.setStart(client.altStartCount++, other, t);
+                apart = Math.max(apart, d);
+            }
+        }
+        dig.split = false;
+        dig.air = air;
+        if (apart > 0.0D) {
+            client.altLearning = client.settle < Margins.SETTLED;
+            client.settle = client.altLearning ? client.settle : 0;
+            client.motionSlack = Math.min(Margins.MAX_SLACK, Math.max(client.motionSlack, apart));
+        }
+    }
+
+    /** The chosen input as {@link #other}, corrected to end where the client did: whether it does. */
+    private boolean corrected(ClientTick t) {
+        search.runChosen(dig, t, other);
+        double dx = t.x - other.x;
+        double dy = t.y - other.y;
+        double dz = t.z - other.z;
+        other.corrX = Math.abs(dx) <= Margins.LANDED ? 0.0D : dx;
+        other.corrY = Math.abs(dy) <= Margins.LANDED ? 0.0D : dy;
+        other.corrZ = Math.abs(dz) <= Margins.LANDED ? 0.0D : dz;
+        search.runChosen(dig, t, other);
+        // The next one played as it starts without one.
+        other.corrX = 0.0D;
+        other.corrY = 0.0D;
+        other.corrZ = 0.0D;
+        return InputSearch.distance(t, other) <= Margins.LANDED;
+    }
+
     boolean learning() {
         return learn > 0;
     }

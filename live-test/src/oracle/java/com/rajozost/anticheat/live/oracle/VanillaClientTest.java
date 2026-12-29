@@ -575,13 +575,13 @@ class VanillaClientTest {
         "stone | setback+knockback+explosion+hits+effects+hunger+jitter+items | 161",
         "slime | items | 275",
         "speed-jump-boost | hits+jitter+items | 301",
-        "mixed | relative | 105 5012",
+        "mixed | relative | 105 5012 23022",
         "mixed | knockback+hits+jitter | 105",
         "speed-jump-boost | explosion | 82",
         "speed-jump-boost | effects | 96",
         "speed-jump-boost | relative | 98 7409",
         "speed-jump-boost | setback+knockback+explosion+hits+effects+hunger+jitter | 21",
-        "room | relative | 20270",
+        "room | relative | 20270 23304",
         "room | setback+knockback+explosion+hits+effects+hunger+jitter | 20146",
         "room | setback+knockback+explosion+jitter+relative | 20006",
         "room | setback+knockback+explosion+hits+effects+hunger+jitter+items | 21065",
@@ -595,7 +595,8 @@ class VanillaClientTest {
         "mixed | explosion | 22051",
         "mixed | items | 22216 22246",
         "mixed | hits+jitter+items | 22269",
-        "terrain-sneak | relative | 23114",
+        "terrain-sneak | relative | 8313 23114",
+        "terrain-sneak | setback+knockback+hits+effects+jitter+relative+blind | 8301",
         "water | hits+jitter+items | 11000 23110"
     };
 

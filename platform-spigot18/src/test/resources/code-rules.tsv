@@ -12,7 +12,6 @@ file	core.check.wtap.WTapChecks	550
 file	core.combat.AttackGeometry	525
 file	core.movement.InputSearch	550
 file	core.movement.PlayerPhysics	675
-file	core.movement.ShiftedStart	550
 file	core.tracking.ClientBlocks	1175
 file	core.tracking.Fireballs	800
 file	core.tracking.StepRows	800
@@ -59,7 +58,6 @@ method	core.movement.MovingBlocks.box	75
 method	core.movement.PistonHypotheses.begin	125
 method	core.movement.PlayerPhysics.tick	75
 method	core.movement.ShiftedStart.explained	125
-method	core.movement.ShiftedStart.find	75
 method	core.movement.StartSearch.searchStart	75
 method	core.movement.TeleportStart.teleport	100
 method	core.movement.WaterFlow.flow	75

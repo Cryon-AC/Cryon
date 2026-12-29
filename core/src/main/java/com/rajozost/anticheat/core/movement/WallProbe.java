@@ -204,6 +204,13 @@ final class WallProbe {
         p.z += clip.dz;
     }
 
+    /** The same up by {@code dy}, or down, as far as the first ceiling or floor lets it. */
+    void rise(BlockStates w, double dy) {
+        clip.collideAll(w, p.x - PlayerPhysics.HALF_WIDTH, p.y, p.z - PlayerPhysics.HALF_WIDTH,
+                p.x + PlayerPhysics.HALF_WIDTH, p.y + PlayerPhysics.HEIGHT, p.z + PlayerPhysics.HALF_WIDTH, 0.0D, dy, 0.0D);
+        p.y += clip.dy;
+    }
+
     /**
      * {@link InputRule#STOP}: true if no block's collision box (and no block not known) lies within {@code margin}
      * sideways of the box swept from this position to {@code (toX, toY, toZ)}. The floor and ceiling the box only

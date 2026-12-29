@@ -77,6 +77,7 @@ public final class MovementPredictor extends PredictedTick {
         shifts.runs = Math.min(ShiftedStart.SHIFT_RUNS, shifts.runs + ShiftedStart.SHIFT_RUNS_PER_TICK);
         search.runs.capped = false;
         dig.reads = 0;
+        from.blocksChanged = dig.touched > 0 || client.webUnsure;
         search.runs.ranBefore = search.runs.simulations;
         int inside = client.state.box.overlaps();
         run(world, t);
@@ -177,6 +178,7 @@ public final class MovementPredictor extends PredictedTick {
         if (t.exact) {
             pushed.find(dig, t, dig.touched);
             follower.follow(dig, t);
+            blocks.eitherMotion(t, client, verdict, from);
             webs.maybeKept(client, t, search);
             pushed.follow(t);
             if (judge.maybeTaken) {
