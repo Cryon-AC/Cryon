@@ -127,7 +127,16 @@ public final class AnswerFrames {
     boolean slowTicks() {
         int n = Math.min(gapCount, GAPS);
         return still == STILL && Integer.bitCount(firstTurns & (1 << TICKS) - 1) >= FIRST_TURNS
-                || n >= MIN_GAPS && (gapSum < DUE_NANOS * n || gapSum > LATE_NANOS * n);
+                || n >= MIN_GAPS && (gapSum < DUE_NANOS * n || gapSum > LATE_NANOS * n && overtime(n));
+    }
+
+    /** Nearly every gap is longer than a tick: a quick client that is held leaves a long one only now and then. */
+    private boolean overtime(int n) {
+        int over = 0;
+        for (int i = 0; i < n; i++) {
+            over += gaps[i] > TICK_MS * MS ? 1 : 0;
+        }
+        return over * 4 >= n * 3;
     }
 
     /**

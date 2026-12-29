@@ -94,6 +94,8 @@ final class TickDue {
     private long previous = Stamps.NEVER;
     /** When three ticks last came together. */
     private long burst = Stamps.NEVER;
+    /** When they last did with nothing left waiting behind them. */
+    private long emptied = Stamps.NEVER;
 
     void onAnswer(long nanos, long roundTrip) {
         lastAnswer = nanos;
@@ -130,6 +132,9 @@ final class TickDue {
         late = shown == 0 ? 0L : Math.max(0L, offset - offsets.min(age));
         if (previous != Stamps.NEVER && nanos - previous < BURST_NANOS) {
             burst = nanos;
+            if (late < FULL_UPLOAD_NANOS) {
+                emptied = nanos;
+            }
         }
         previous = last;
         last = nanos;
@@ -172,6 +177,11 @@ final class TickDue {
         long overdue = Math.max(0L, nanos - last - TICK_NANOS);
         long least = burst != Stamps.NEVER && last - burst < STEADY_NANOS ? lates.min(last) : late;
         return least + overdue < FULL_UPLOAD_NANOS ? 0L : late + overdue;
+    }
+
+    /** The line, or the client, last let everything go that it had kept waiting; {@link Stamps#NEVER} if never. */
+    long emptiedNanos() {
+        return emptied;
     }
 
     /**

@@ -240,6 +240,11 @@ public final class SocketAcks {
         return ticks.steadyLateNanos(nanos);
     }
 
+    /** {@link TickDue#emptiedNanos}. */
+    public long emptiedNanos() {
+        return ticks.emptiedNanos();
+    }
+
     /**
      * How far {@link #unreadNanos} may be too long, but for an overloaded computer ({@link TickDue#marginNanos}). A 1.7
      * client writes with TCP_NODELAY off (1.8.9 turns it on): its socket keeps a tick's packets until the ones before

@@ -290,14 +290,15 @@ What is left are the first seconds of a fight, before three such ticks have come
 of a few holds"). Drip and Vape traces: every one is confirmed as before, two of them with one failure less.
 
 From 2026-12-29 ticks that need more time than they have count as well. They come over 53 ms apart, and a client that runs
-one every 50 ms leaves no such gaps while it holds an answer. A gap of up to 130 ms is one between two ticks then; on a
-client that skips idle ticks one over 75 ms is still an idle one. Sessions confirmed with a view at rest through every
-fight, 18 for each cost, BacktrackA / BacktrackB:
+one every 50 ms leaves no such gaps while it holds an answer. Three of four gaps must be over 50 ms too: a Drip trace has two
+long ones among short ones. A gap of up to 130 ms is one between two ticks then; on a client that skips idle ticks one over
+75 ms is still an idle one. Sessions confirmed with a view at rest through every fight, 18 for each cost, BacktrackA /
+BacktrackB:
 
 | | 47-53 ms a tick | 54-56 ms | 60-85 ms |
 |---|---|---|---|
 | Before | 8-12 / 0-12 | 10-11 / 10-11 | 4-8 / 4-10 |
-| Now | 8-12 / 0-12 | 3-4 / 0 | 0 / 0 |
+| Now | 8-12 / 0-12 | 3-4 / 0 | 0-1 / 0 |
 
 Backtrack that holds when it pays, 60-250 ms, at 12-144 fps: confirmed as often as before.
 
@@ -893,14 +894,15 @@ not believed in five cases that a full line brings about by itself:
 - *The next tick has not come yet.* At a hit, that one is at least as late as it is overdue.
 - *Ticks look later than the answers*: the last answer came up to a tick ago, and a tick waits for its frame. They may be 150
   ms later now, not 50.
-- *One upload is one pause* also where the kernel cannot tell, or another machine acknowledges for the player's.
+- *One upload is one pause* also where the kernel cannot tell, or another machine acknowledges for the player's. Not after
+  everything that waited came at once (`TickDue.emptiedNanos`): what follows is the next pause, as with Drip's LagRange.
 
 | BacktrackE failures behind a proxy (network simulator, 5 s of upload every 9 s, 4 seeds, ~2,200 hits) | Before | Now |
 |---|---|---|
 | legit | 42 | 0 |
 | legit, a hitch of 100-220 ms every second | 45 | 0 |
 | legit, 14 fps | 37 | 1 |
-| Backtrack 100 / 200 / 300 ms | 107 / 81 / 220 | 70 / 34 / 203 |
+| Backtrack 100 / 200 / 300 ms | 107 / 81 / 220 | 70 / 34 / 212 |
 
 Four live runs of `rough` with uploads (200 fighting bots, 20,701 hits), replayed: 24 hits counted as a failure before, 6 now,
 and none of the bots has two. The hits are refused as before.

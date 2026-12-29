@@ -37,6 +37,8 @@ final class HeldAnswers {
     private boolean pausedTick;
     /** The last tick on which a full upload, by the kernel's word too if it has one, kept an answer waiting that long. */
     private long uploadNanos = Stamps.NEVER;
+    /** The kernel's word showed it. Else a client may hold all it sends, one pause after the other. */
+    private boolean uploadShown;
     /** The last tick that came as late as an answer it kept waiting beyond the window. */
     private long asLateNanos = Stamps.NEVER;
 
@@ -124,13 +126,16 @@ final class HeldAnswers {
             // count from there on, not only those beyond the window it had then.
             paused = due > acked || calm && window > FreshWindow.unknownWindowNanos
                     && latency.sequenceSentBy(dated - floor - FreshWindow.unknownWindowNanos) > acked;
-            sameUpload = uploadNanos != Stamps.NEVER && nanos - uploadNanos < SAME_UPLOAD_NANOS;
+            sameUpload = Stamps.within(uploadNanos, nanos, SAME_UPLOAD_NANOS)
+                    && (uploadShown || !Stamps.within(socket.emptiedNanos(), nanos, nanos - uploadNanos));
             if (paused && ticksAsLate(nanos, latency.oldestPendingAgeNanos(dated) - floor, window)) {
                 asLateNanos = nanos;
                 // Bare acknowledgements that came in time tell of a hold, unless another machine sent them.
                 long had = socket.acknowledgedBy(dated - FreshWindow.sinceAcknowledged(window));
-                if (had == Long.MAX_VALUE || socket.relayed() || Math.min(due, had) <= acked) {
+                boolean shown = Math.min(due, had) <= acked;
+                if (shown || had == Long.MAX_VALUE || socket.relayed()) {
                     uploadNanos = nanos;
+                    uploadShown = shown;
                 }
             }
         }
