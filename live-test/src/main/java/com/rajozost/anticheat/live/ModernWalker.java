@@ -30,6 +30,7 @@ public class ModernWalker extends ModernBuilder implements ModernWorld.Body {
     private final Random random;
     private final Cheat cheat;
     private int lastCheat;
+    private boolean underWater;
     private volatile int cheated;
     private volatile int walked;
     private volatile int wentBack;
@@ -80,6 +81,7 @@ public class ModernWalker extends ModernBuilder implements ModernWorld.Body {
     public ModernClient.Move move(int tick) {
         double x = mover.x;
         double z = mover.z;
+        underWater = world.underWater(x, mover.eyeY(), z);
         mover.wander(random);
         if (cheat != Cheat.NONE && tick - lastCheat >= CHEAT_TICKS && cheats()) {
             lastCheat = tick;
@@ -122,6 +124,11 @@ public class ModernWalker extends ModernBuilder implements ModernWorld.Body {
     @Override
     boolean grounded() {
         return mover.onGround;
+    }
+
+    @Override
+    boolean underWater() {
+        return underWater;
     }
 
     @Override
