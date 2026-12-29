@@ -73,10 +73,15 @@ public interface ServerEngine {
     /**
      * Writes {@link ConnectionEvents#digTarget} for a dig START or FINISH at {@code p} before the server handles it;
      * returns the block state the server's world holds there ({@code id << 4 | data}), -1 if not known. {@code client}:
-     * the player's protocol; {@code sure}: the client surely has that block there, else nothing is told of it on a
-     * modern server. Network thread.
+     * the player's protocol; {@code sure}: the client surely has that block there, else it is told as not known.
+     * Network thread.
      */
     int digTarget(ConnectionEvents sink, long now, Player player, int client, int wireSlot, Vector3i p, boolean sure);
+
+    /** A 1.8.8 server: the id of the block in the player's world, -1 if not known. Network thread. */
+    default int blockAt(Player player, Vector3i p) {
+        return -1;
+    }
 
     /**
      * True if a dig START at a block the server's world holds {@code state} at ({@link #digTarget}'s answer) may have

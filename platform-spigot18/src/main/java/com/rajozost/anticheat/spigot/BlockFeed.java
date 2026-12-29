@@ -18,7 +18,6 @@ import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.BlockRay;
 import com.rajozost.anticheat.core.tracking.ClientBlocks;
-import com.rajozost.anticheat.core.tracking.DugCell;
 import com.rajozost.anticheat.core.version.BlockPick;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -40,7 +39,7 @@ final class BlockFeed implements BlockRay.Cells {
     private final PacketBlocks server;
     private final BlockTable table;
     private final ClientBlocks client;
-    private final DugCell dugCell;
+    private final DugCells dugCells;
     private final PlayerContext player;
     private final BlockRay ray = new BlockRay();
     private final BlockPick pick = new BlockPick();
@@ -68,7 +67,7 @@ final class BlockFeed implements BlockRay.Cells {
         this.table = server.table();
         this.player = player;
         this.client = new ClientBlocks(table);
-        this.dugCell = new DugCell(server.stateOfBlock(0));
+        this.dugCells = new DugCells(server.stateOfBlock(0), player.latency());
         player.addTickListener((p, nanos) -> client.ticked(p.latency().ackedSequence()));
     }
 
@@ -108,7 +107,7 @@ final class BlockFeed implements BlockRay.Cells {
 
     void newWorld() {
         client.newWorld();
-        dugCell.newWorld();
+        dugCells.newWorld();
     }
 
     void sent(PacketSendEvent event, PacketType.Play.Server type, long now) {
@@ -165,12 +164,12 @@ final class BlockFeed implements BlockRay.Cells {
     /** A block of the server's state {@code id}. */
     private void sent(int x, int y, int z, int id, long sequence, boolean more) {
         client.sent(x, y, z, server.state(id), sequence, more);
-        dugCell.sent(x, y, z, server.stateOfBlock(id), sequence);
+        dugCells.sent(x, y, z, server.stateOfBlock(id));
     }
 
     private void chunk(int x, int z, long sequence) {
         client.chunk(x, z, sequence);
-        dugCell.chunk(x, z, sequence);
+        dugCells.chunk(x, z);
     }
 
     private static long readVarLong(Object buf) {
@@ -274,9 +273,8 @@ final class BlockFeed implements BlockRay.Cells {
             act(ClientBlocks.LATE, x, y, z, prior, BlockStates.UNKNOWN, number, now);
         }
         int block = server.stateOfBlockAt(bukkitPlayer, x, y, z);
-        long answered = player.latency().ackedSequence();
-        return finished ? dugCell.finish(x, y, z, block, answered) : dugCell.start(x, y, z, block,
-                server.unsent(bukkitPlayer, x, y, z), answered, player.latency().sentSequence());
+        return finished ? dugCells.finish(x, y, z, block)
+                : dugCells.start(x, y, z, block, server.unsent(bukkitPlayer, x, y, z));
     }
 
     /** {@code USE_ITEM_ON}: what the click may do to the clicked block and to the one before it. */
