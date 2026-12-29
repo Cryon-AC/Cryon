@@ -32,10 +32,11 @@ class ClientOracleTest {
     private static final double UNCERTAIN_PLACED = 0.15D;
     /**
      * And PredictionA has to judge this part of them. A client before 1.21.2 does not say when a tick ends: one that moves
-     * slowly along walls may have run another in between, from which it would have met them elsewhere.
+     * slowly along walls may have run another in between, from which it would have met them elsewhere. Least in the
+     * shaft, where each click's answer may have put it back too (0.51 to 0.81 over 40 seeds).
      */
     private static final double JUDGED = 0.75D;
-    private static final double JUDGED_WITHOUT_ENDS = 0.5D;
+    private static final double JUDGED_WITHOUT_ENDS = 0.4D;
     /**
      * Of its clicks and digs. The server's turns take the look off the block it digs, so many digs end and begin in just
      * those ticks, whose look is not known.

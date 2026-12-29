@@ -62,10 +62,13 @@ final class TiedStarts {
     }
 
     /** Inputs that end alike and leave different motions: each a start of the next tick, or not known. */
-    void keep(ClientTick t, boolean plainLanded, boolean exactStart) {
-        boolean pinned = from.pinned;
+    void keep(BlockStates w, ClientTick t, boolean plainLanded, boolean exactStart) {
+        boolean known = verdict.strict || from.pinned;
         if (verdict.spread > 0.0D) {
-            if (plainLanded && (verdict.strict || pinned) && exactStart && search.ties.count > 0
+            // Still learning, a tick explained to the last bit counts on a modern server: each end goes on learning.
+            boolean learns = !known && w.table() != null && client.settle > 0 && !verdict.shifted
+                    && verdict.offset <= Margins.LANDED;
+            if (plainLanded && (known || learns) && exactStart && search.ties.count > 0
                     && !search.ties.overflow
                     && !chosen.end.uncertain && !from.mixedBlocks) {
                 // Inputs that end alike and leave different states (a jump and a step onto a slab, keys against
@@ -75,6 +78,10 @@ final class TiedStarts {
                     client.setStart(i, search.ties.ends[i], t);
                 }
                 client.altStartCount = search.ties.count;
+                client.altLearning = learns;
+                if (learns) {
+                    return;
+                }
             }
             client.settle = 0;
             client.motionSlack = Math.max(client.motionSlack, Math.min(verdict.spread, Margins.MAX_SLACK));
