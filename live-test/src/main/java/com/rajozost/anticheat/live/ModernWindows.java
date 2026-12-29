@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.live.net.Buf;
+import com.rajozost.anticheat.live.net.Nbt;
 
 /**
  * Chests of 1.12.2, 1.16.5, 1.20.1 and 1.21.4: their window packets in the 1.8 layout and a click in the release's own.
@@ -106,7 +107,7 @@ final class ModernWindows {
         } else if (in.readBoolean()) {
             id = in.readVarInt();
             count = in.readByte();
-            ModernChunks.Nbt.skip(in, true);
+            Nbt.skip(in, true);
         }
         return id < 0 ? out.writeShort(-1) : out.writeItem(id, count, 0);
     }

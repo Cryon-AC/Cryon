@@ -123,9 +123,9 @@ public interface PredictionWorld extends BlockStates {
         return false;
     }
 
-    /** On a modern server: it wears leather boots, which carry it over powder snow. */
-    default boolean leatherBoots() {
-        return false;
+    /** On a modern server: what of {@link Worn} it wears. */
+    default int worn() {
+        return 0;
     }
 
     /** {@link #pistonEvent}: the client certainly had not handled it before the tick. */

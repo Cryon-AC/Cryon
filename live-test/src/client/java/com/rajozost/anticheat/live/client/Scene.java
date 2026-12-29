@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.live.client;
 
+import com.rajozost.anticheat.core.movement.Worn;
+
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
@@ -40,6 +42,10 @@ final class Scene {
 
     /** Leather boots: it walks on powder snow. */
     boolean boots;
+    /** All that it wears as {@link Worn} has it. */
+    int worn;
+    /** The levels of what only a client up to 1.20.6 asks its armor for; null: nothing. */
+    int[] enchanted;
     /** What the server puts in and around the player now and then, null: nothing. */
     String[] placed;
     /** It wears something to glide with, uses rockets then, and throws itself with a Riptide trident of this level. */
@@ -84,6 +90,13 @@ final class Scene {
 
     Scene boots() {
         boots = true;
+        worn = Worn.of(true, 0, 0, 0);
+        return this;
+    }
+
+    Scene enchanted(int soulSpeed, int depthStrider, int swiftSneak) {
+        enchanted = new int[] {soulSpeed, depthStrider, swiftSneak};
+        worn = Worn.of(false, soulSpeed, depthStrider, swiftSneak);
         return this;
     }
 

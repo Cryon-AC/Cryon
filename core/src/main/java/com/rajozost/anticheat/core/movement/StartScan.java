@@ -274,7 +274,7 @@ final class StartScan {
         if (onLadder(w)) {
             return true;
         }
-        p.uncertain |= p.own.bootsUnsure && inSnow(w, Body.IN_SNOW);
+        p.uncertain |= p.own.unsure(Worn.LEATHER) && inSnow(w, Body.IN_SNOW);
         return p.own.leatherBoots && inSnow(w, Body.IN_SNOW);
     }
 
