@@ -85,6 +85,18 @@ class TotemBaitTest {
                     : ((WrapperPlayServerSetPlayerInventory) written).getStack();
         }
 
+        /** The server's tick has this number. */
+        void ticks(int number) {
+            wire.session.packets.tickBegan(number);
+            bait.onClientTick(wire.session.context(), now);
+        }
+
+        /** The client has everything that was written so far. */
+        void answerAll() {
+            wire.session.sink().serverTransaction(now, 0, (short) -77, false);
+            wire.session.sink().clientTransaction(now, 0, (short) -77, true);
+        }
+
         int last() {
             return told.get(told.size() - 1);
         }
@@ -208,10 +220,10 @@ class TotemBaitTest {
         client.wire.session.sink().clientWindowClick(client.now, 0, TotemBait.OFFHAND, 0, 0);
         client.bait.putBack();
         assertFalse(client.bait.deal());
-        client.wire.session.packets.tickBegan(TotemBait.CLICK_TICKS - 1);
+        client.wire.session.packets.tickBegan(WindowClicks.TICKS - 1);
         client.bait.onClientTick(client.wire.session.context(), client.now);
         assertEquals(0, client.own.size());
-        client.wire.session.packets.tickBegan(TotemBait.CLICK_TICKS);
+        client.wire.session.packets.tickBegan(WindowClicks.TICKS);
         client.bait.onClientTick(client.wire.session.context(), client.now);
         assertEquals(1, client.own.size());
         assertEquals(ItemTypes.TOTEM_OF_UNDYING, client.own.get(0).getType());
@@ -221,10 +233,34 @@ class TotemBaitTest {
         client.wire.session.sink().clientWindowClick(client.now, 0, TotemBait.OFFHAND, 0, 0);
         client.bait.putBack();
         client.wire.engine.offHand = 0; // that is what the click did
-        client.wire.session.packets.tickBegan(2 * TotemBait.CLICK_TICKS);
+        client.wire.session.packets.tickBegan(2 * WindowClicks.TICKS);
         client.bait.onClientTick(client.wire.session.context(), client.now);
         assertEquals(0, client.own.size());
         assertFalse(client.bait.deal());
+    }
+
+    /** Ours was on its way when the client clicked: the server says what is really there, once. */
+    @Test
+    void anItemThatCrossedAClickIsSetRight() {
+        Client client = new Client(Protocols.V1_21_11);
+        client.untilFake();
+        client.wire.session.sink().clientWindowClick(client.now, 0, TotemBait.OFFHAND, 0, 0);
+        client.ticks(2 * WindowClicks.TICKS);
+        assertEquals(0, client.wire.engine.resent, "the server's own packet, as any");
+
+        assertTrue(client.bait.deal());
+        client.wire.session.sink().clientWindowClick(client.now, 0, 20, 0, 0);
+        client.ticks(3 * WindowClicks.TICKS - 1);
+        assertEquals(0, client.wire.engine.resent);
+        client.ticks(3 * WindowClicks.TICKS);
+        client.ticks(4 * WindowClicks.TICKS);
+        assertEquals(1, client.wire.engine.resent);
+
+        assertTrue(client.bait.deal());
+        client.answerAll();
+        client.wire.session.sink().clientWindowClick(client.now, 0, 20, 0, 0);
+        client.ticks(5 * WindowClicks.TICKS);
+        assertEquals(1, client.wire.engine.resent, "the client had it when it clicked");
     }
 
     @Test

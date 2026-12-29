@@ -211,6 +211,7 @@ final class ModernWire {
         int offHand;
         int use;
         boolean plainTotems;
+        int resent;
 
         Engine(int protocol) {
             this.protocol = protocol;
@@ -263,6 +264,11 @@ final class ModernWire {
         @Override
         public boolean plainTotem(Object bukkitPlayer, int slot) {
             return plainTotems && heldItemId(bukkitPlayer, slot) == ConnectionEvents.ITEM_TOTEM;
+        }
+
+        @Override
+        public void resendInventory(Object bukkitPlayer) {
+            resent++;
         }
 
         @Override

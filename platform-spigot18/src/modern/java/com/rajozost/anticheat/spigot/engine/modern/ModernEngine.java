@@ -7,11 +7,15 @@ import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.MainTick;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Collections;
 import java.util.Map;
@@ -120,6 +124,15 @@ public final class ModernEngine implements ServerEngine {
     @Override
     public boolean plainTotem(Object bukkitPlayer, int slot) {
         return ModernItems.plainTotem(bukkitPlayer, slot);
+    }
+
+    @Override
+    public void resendInventory(Object bukkitPlayer) {
+        Plugin plugin = JavaPlugin.getProvidingPlugin(ModernEngine.class);
+        if (bukkitPlayer instanceof Player && plugin.isEnabled()) {
+            Bukkit.getScheduler().runTask(plugin,
+                    MainTick.timed(Perf.Part.OTHER, ((Player) bukkitPlayer)::updateInventory));
+        }
     }
 
     @Override

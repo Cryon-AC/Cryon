@@ -72,6 +72,10 @@ public interface ServerEngine {
         return false;
     }
 
+    /** Has the server write the player's whole inventory to the client, from the main thread. Network thread. */
+    default void resendInventory(Object bukkitPlayer) {
+    }
+
     /** What using the held item does ({@code ConnectionEvents.USE_*}); as {@link #heldItem}. */
     int itemUse(Object bukkitPlayer, int heldSlot);
 

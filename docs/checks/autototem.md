@@ -98,7 +98,8 @@ again.
   back, and more windows follow, 0.7 to 3 s apart, each with a new item in the off hand (real or not, it dips once), until
   a look-alike is left alone or it is certain.
 - After a click in a window nothing is written for 10 server ticks: a client moves a click's items itself, and one of ours
-  could stay on the screen in a slot the server has empty.
+  could stay on the screen in a slot the server has empty. If one was on its way during the click, the server writes the
+  whole inventory once more.
 - Only plain totems: one with a name, an enchantment or other data of its own is left as it is. Not in creative or
   spectator mode, not with `watch-only`, not when the rule is off (`checks.AutoItem.rules.AutoTotemB.enabled: false`).
 
