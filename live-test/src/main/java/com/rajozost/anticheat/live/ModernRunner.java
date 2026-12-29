@@ -81,6 +81,7 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
     /** Of the tick before. */
     private int sentKeys;
     private int stands;
+    private boolean underWater;
     private boolean useKey;
     private int useDelay;
     private int hovers;
@@ -357,6 +358,7 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
         boolean ground = p.onGround;
         boolean fast = cheat == Cheat.SPEED && tick % 100 < 40;
         player.boost = fast ? 1.08F : 1.0F;
+        underWater = world.underWater(x, y + eye(), z);
         player.tick(world.seen(), keys, yaw, pitch);
         if (player.unsure()) {
             unsure++;
@@ -439,6 +441,11 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
         double dy = y + 0.5D - player.body.y - 1.62D;
         double dz = z + 0.5D - player.body.z;
         return dx * dx + dy * dy + dz * dz < REACH * REACH;
+    }
+
+    @Override
+    boolean underWater() {
+        return underWater;
     }
 
     @Override
