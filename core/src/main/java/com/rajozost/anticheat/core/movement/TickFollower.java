@@ -465,7 +465,7 @@ final class TickFollower {
             return;
         }
         client.otherStart |= ClientState.OTHER_LIFT;
-        client.liftedY = client.state.motionY > 0.0D ? -0.08D * DRAG : (rise - 0.08D) * DRAG;
+        client.liftedY = t.own.otherLift(client.state.motionY, rise);
     }
 
     /**
