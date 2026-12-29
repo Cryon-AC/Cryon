@@ -44,6 +44,7 @@ final class Scene {
     boolean boots;
     /** All that it wears as {@link Worn} has it. */
     int worn;
+    boolean aquaAffinity;
     /** The levels of what only a client up to 1.20.6 asks its armor for; null: nothing. */
     int[] enchanted;
     /** What the server puts in and around the player now and then, null: nothing. */
@@ -97,6 +98,13 @@ final class Scene {
     Scene enchanted(int soulSpeed, int depthStrider, int swiftSneak) {
         enchanted = new int[] {soulSpeed, depthStrider, swiftSneak};
         worn = Worn.of(false, soulSpeed, depthStrider, swiftSneak);
+        return this;
+    }
+
+    /** Aqua Affinity on its helmet, of a client whose own armor tells. */
+    Scene aquaAffinity() {
+        aquaAffinity = true;
+        worn |= Worn.AQUA_AFFINITY;
         return this;
     }
 

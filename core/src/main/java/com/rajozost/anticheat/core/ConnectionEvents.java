@@ -247,8 +247,10 @@ public interface ConnectionEvents {
     int ATTRIBUTE_BLOCK_BREAK_SPEED = 13;
     /** {@link #serverEntityAttribute}: {@code mining_efficiency}, what the Efficiency in the hand adds (1.21+). */
     int ATTRIBUTE_MINING_EFFICIENCY = 14;
+    /** {@link #serverEntityAttribute}: {@code submerged_mining_speed}: a dig's with the eyes in water (1.21+). */
+    int ATTRIBUTE_SUBMERGED_MINING_SPEED = 15;
     /** One more than the last {@code ATTRIBUTE_}. */
-    int ATTRIBUTES = 15;
+    int ATTRIBUTES = 16;
 
     /**
      * The value of an entity's attribute after its modifiers, from {@code ClientboundUpdateAttributesPacket} of a modern

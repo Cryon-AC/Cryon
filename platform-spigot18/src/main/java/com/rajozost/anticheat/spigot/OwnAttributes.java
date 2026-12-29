@@ -46,6 +46,7 @@ final class OwnAttributes {
         KNOWN[ConnectionEvents.ATTRIBUTE_ATTACK_SPEED] = Attributes.ATTACK_SPEED;
         KNOWN[ConnectionEvents.ATTRIBUTE_BLOCK_BREAK_SPEED] = Attributes.BLOCK_BREAK_SPEED;
         KNOWN[ConnectionEvents.ATTRIBUTE_MINING_EFFICIENCY] = Attributes.MINING_EFFICIENCY;
+        KNOWN[ConnectionEvents.ATTRIBUTE_SUBMERGED_MINING_SPEED] = Attributes.SUBMERGED_MINING_SPEED;
     }
 
     private final double[] values = new double[ConnectionEvents.ATTRIBUTES];

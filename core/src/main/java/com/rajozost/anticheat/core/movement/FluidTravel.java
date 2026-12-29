@@ -139,17 +139,11 @@ final class FluidTravel {
 
     /** The eyes of the pose under the water's surface ({@code Entity.isEyeInFluid}, 1.14 {@code isUnderLiquid}). */
     private boolean eyesInWater(BlockStates w, ModernFluid f) {
-        int pose = p.body & Body.POSE;
-        double eye = p.y + (double) (pose == Body.STANDING ? 1.62F : pose == Body.CROUCHING ? 1.27F : 0.4F);
-        if (p.protocol >= Protocols.V1_16 && p.protocol < Protocols.V1_20_5) {
-            eye -= (double) 0.11111111F;
-        }
-        double surface = f.surface(w, PlayerPhysics.floor(p.x), PlayerPhysics.floor(eye), PlayerPhysics.floor(p.z),
-                true);
-        if (p.protocol < Protocols.V1_16) {
-            surface = (double) ((float) surface + 0.11111111F);
-        }
-        return eye < surface || eye == surface && p.protocol >= Protocols.V26_1;
+        return f.covers(w, p.protocol, p.x, p.y + eyeHeight(p.body & Body.POSE), p.z);
+    }
+
+    static double eyeHeight(int pose) {
+        return (double) (pose == Body.STANDING ? 1.62F : pose == Body.CROUCHING ? 1.27F : 0.4F);
     }
 
     /** {@code Entity.isPushedByFluid}: the pushes of the tick's start, from 26.4 on as one. */

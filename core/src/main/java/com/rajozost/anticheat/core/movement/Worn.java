@@ -10,6 +10,8 @@ public final class Worn {
     public static final int LEATHER = 1;
     /** Soul Speed on its boots. */
     public static final int SOUL_SPEED = 1 << 1;
+    /** Aqua Affinity on its helmet. */
+    public static final int AQUA_AFFINITY = 1 << 7;
     private static final int STRIDER_SHIFT = 2;
     private static final int SNEAK_SHIFT = 4;
     /** The level of Swift Sneak on its leggings. */

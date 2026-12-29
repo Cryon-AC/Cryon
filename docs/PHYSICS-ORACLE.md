@@ -405,7 +405,7 @@ The attack button is held now and then (`Digs`): the client digs what it looks a
 jumps, a step of a block, shift or a drawn bow without the slowdown, no cobwebs, hovering, jumping in the air, climbing walls,
 no knockback, always on the ground, no push of a wind charge; gliding level, 1 % faster, with a rocket it did not light,
 without an elytra or after the server ended it; throwing itself on dry land, with a trident just drawn or 10 % too far; a
-block broken at 70 % of its damage.
+block broken at 70 % of its damage, or in water as fast as on land.
 
 2026-12-29, the 11 scenes of flight (50 seeds) and three with wind charges (14) on 1.21.1, 1.21.4, 1.21.11 and 26.4.1: 0 failures, every cheat
 caught.

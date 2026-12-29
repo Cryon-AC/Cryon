@@ -363,7 +363,8 @@ Caught by it: gliding level or a thousandth too fast, a boost without a rocket, 
 ended it, a throw on dry land, from a trident just drawn or farther than its level gives, and a wind charge's push not taken.
 
 A tick after an unknown start (a teleport that turned the motion it kept, or another pose the server may have given it
-under water) teaches nothing yet: `WordStarts.learned`.
+under water) teaches nothing yet: `WordStarts.learned`. Nor does a sneaking tick that ended within 0.05 of an edge: what
+the edge held back goes on behind it (`MoveReach.edgeHides`).
 
 The rules read three ticks behind the newest, so `ClientBlocks` keeps what the client saw for as long as they need it
 (`PredictionChecks.answeredBefore`).

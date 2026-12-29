@@ -225,16 +225,20 @@ final class CheckRegistry {
             // Every click and dig picked again among the blocks the client had, with the release's own pick.
             session.register(new BlockClickChecks(cfg, sink));
         }
+        FastBreakChecks digs = gates.judges(FastBreakChecks.class) ? new FastBreakChecks(cfg, sink) : null;
         if (gates.judges(PredictionChecks.class)) {
             // Every move by the release's own movement code, from what the server told the client: its blocks, motion,
             // effects and attributes, what it wears, and who may push it.
             PredictionChecks prediction = new PredictionChecks(cfg, sink);
             prediction.setMoveOwner(session.check(PhaseChecks.class)); // which judges first, as on 1.8.8
+            if (digs != null) {
+                digs.setEyes(prediction.eyes(), prediction::ticksReceived);
+            }
             session.register(prediction);
         }
-        if (gates.judges(FastBreakChecks.class)) {
+        if (digs != null) {
             // Every dig timed by the server's own items and blocks, and the attributes and effects the client had.
-            session.register(new FastBreakChecks(cfg, sink));
+            session.register(digs);
         }
         // Clicks need no position: right clicks, digs and drops that swing are told apart by their packets.
         session.register(new AutoClickerChecks(cfg, sink));
