@@ -3,28 +3,48 @@ package com.rajozost.anticheat.core.movement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /**
- * Blocks change around the player, each side of x = 0 in a packet of its own, and in the tick they arrive neither side is
- * known to be the old blocks or the new ones: water, ladders, cobwebs, slabs and stone the client meets or has just lost.
+ * Blocks change around the player, each side of x = 0 in a packet of its own, or what is over its head in another one
+ * than the rest, and in the tick they arrive neither is known to be the old blocks or the new ones: water, ladders,
+ * cobwebs, slabs, carpets and stone the client meets or has just lost.
  */
 class EitherBlocksTest {
 
-    private static final int[] KINDS = {0, 0, 9 << 4, 65 << 4 | 2, 30 << 4, 44 << 4, 85 << 4};
+    private static final int[] KINDS = {0, 0, 9 << 4, 65 << 4 | 2, 30 << 4, 44 << 4, 85 << 4, 171 << 4, 1 << 4};
+    /** In each side. */
+    private static final int HEIGHTS = 3;
+    private static final int CELLS = 2 * HEIGHTS;
+    private static final int[] RELEASES = {Protocols.V1_8, Protocols.V1_14, Protocols.V1_21, Protocols.V1_21_5,
+        Protocols.V26_4};
 
-    /** Slime below 0, stone walls 4 blocks out, and in every side two heights of one block each. */
+    /** Slime below 0, stone walls 4 blocks out, and in every side {@link #HEIGHTS} of one block each. */
     private static final class World implements BlockStates {
-        final int[] now = new int[4];
-        final int[] before = new int[4];
-        /** Bit per side: this tick it may be as before. */
+        final int[] now = new int[CELLS];
+        final int[] before = new int[CELLS];
+        final int protocol;
+        /** What is over its head changes in one packet, the rest in another; else each side. */
+        final boolean byHeight;
+        /** Bit per packet: this tick it may not have come. */
         int open;
+
+        World(int protocol, boolean byHeight) {
+            this.protocol = protocol;
+            this.byHeight = byHeight;
+        }
 
         /** The cell's height and side, or -1. */
         int cell(int x, int y, int z) {
-            return x < -3 || x > 2 || z < -3 || z > 2 || y < 0 || y > 1 ? -1 : (x < 0 ? 0 : 1) | y << 1;
+            return x < -3 || x > 2 || z < -3 || z > 2 || y < 0 || y >= HEIGHTS ? -1 : (x < 0 ? 0 : 1) | y << 1;
+        }
+
+        /** The packet that changes the cell. */
+        int packet(int cell) {
+            return byHeight ? cell >> 2 : cell & 1;
         }
 
         @Override
@@ -35,48 +55,57 @@ class EitherBlocksTest {
             }
             int a = before[c];
             int b = now[c];
-            return (open >> (c & 1) & 1) == 0 || a == b ? b : b == 0 ? a | OR_AIR : a | OR_STATE | b << 16;
+            return (open >> packet(c) & 1) == 0 || a == b ? b : b == 0 ? a | OR_AIR : a | OR_STATE | b << 16;
         }
 
         @Override
         public long decidedBy(int x, int y, int z) {
-            return x < 0 ? 1L : 2L;
+            int c = cell(x, y, z);
+            return c < 0 ? 0L : 1L + packet(c);
+        }
+
+        @Override
+        public int protocol() {
+            return protocol;
         }
     }
 
     private long judged;
     private long failed;
+    private long spoofed;
+
+    /** Now and then two packets, and the client may have none, either or both of them. */
+    private static void change(World client, World seen, Random random) {
+        seen.open = 0;
+        if (random.nextInt(8) == 0) {
+            System.arraycopy(seen.now, 0, seen.before, 0, CELLS);
+            for (int c = 0; c < CELLS; c++) {
+                seen.now[c] = random.nextInt(3) == 0 ? seen.now[c] : KINDS[random.nextInt(KINDS.length)];
+            }
+            seen.open = 3;
+        }
+        int late = seen.open & random.nextInt(4);
+        for (int c = 0; c < CELLS; c++) {
+            client.now[c] = (late >> seen.packet(c) & 1) == 0 ? seen.now[c] : seen.before[c];
+        }
+    }
 
     private void run(int seed) {
         Random random = new Random(seed * 1_000_000_007L);
-        World client = new World();
-        World seen = new World();
+        int protocol = RELEASES[seed / 2 % RELEASES.length];
+        World client = new World(protocol, seed % 2 == 1);
+        World seen = new World(protocol, client.byHeight);
         PlayerPhysics p = new PlayerPhysics();
         MovementPredictor predictor = new MovementPredictor();
         ClientTick t = new ClientTick();
+        p.protocol = protocol;
+        t.protocol = protocol;
         p.place(0.5D, 0.0D, 0.5D);
         p.onGround = true;
         int forward = 1;
         boolean jump = false;
         for (int i = 0; i < 400; i++) {
-            seen.open = 0;
-            if (random.nextInt(8) == 0) {
-                System.arraycopy(seen.now, 0, seen.before, 0, 4);
-                for (int c = 0; c < 4; c++) {
-                    seen.now[c] = random.nextInt(3) == 0 ? seen.now[c] : KINDS[random.nextInt(KINDS.length)];
-                }
-                seen.open = 3;
-            }
-            for (int c = 0; c < 4; c++) {
-                // Each side may still be on its way.
-                client.now[c] = seen.now[c];
-            }
-            for (int side = 0; side < 2 && seen.open != 0; side++) {
-                if (random.nextBoolean()) {
-                    client.now[side] = seen.before[side];
-                    client.now[side | 2] = seen.before[side | 2];
-                }
-            }
+            change(client, seen, random);
             if (random.nextInt(5) == 0) {
                 forward = random.nextInt(3) - 1;
                 jump = random.nextInt(3) == 0;
@@ -88,7 +117,6 @@ class EitherBlocksTest {
             double dx = p.x - t.x;
             double dy = p.y - t.y;
             double dz = p.z - t.z;
-            t.protocol = Protocols.V1_8;
             t.exact = i == 0 || dx * dx + dy * dy + dz * dz > Protocols.movementThresholdSquared(t.protocol);
             if (t.exact) {
                 t.x = p.x;
@@ -103,6 +131,7 @@ class EitherBlocksTest {
             if (predictor.judged()) {
                 judged++;
                 failed += predictor.offset() > predictor.tolerance() ? 1 : 0;
+                spoofed += PredictionChecks.groundSpoof(predictor, t, 0.0D) == PredictionChecks.GROUND_OK ? 0 : 1;
             }
         }
     }
@@ -112,7 +141,7 @@ class EitherBlocksTest {
         for (int seed = 0; seed < 1000; seed++) {
             run(seed);
         }
-        assertEquals(0L, failed, "of " + judged);
+        assertEquals("0 missed, 0 on another ground", failed + " missed, " + spoofed + " on another ground");
         assertTrue(judged > 80_000L, "judged " + judged);
     }
 

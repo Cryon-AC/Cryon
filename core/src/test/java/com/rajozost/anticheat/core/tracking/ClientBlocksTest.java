@@ -278,22 +278,25 @@ class ClientBlocksTest {
     /**
      * Digs, blocks, buckets, fences that join, other players' changes, refused clicks, blocks shown to this client alone,
      * chunks sent again and dropped, over a line with jitter: whatever the client saw in a tick is what is said of it, or
-     * it is said to be unknown, which is rare.
+     * it is said to be unknown, which is rare. Where it may be either of two states, those said to change together do.
      */
     @Test
     void whatTheClientSeesIsNeverRuledOut() {
         long known = 0;
         long exact = 0;
         long all = 0;
+        long together = 0;
         for (int seed = 0; seed < 300; seed++) {
             BlocksPlay p = new BlocksPlay(seed);
             p.run(1200);
+            together += p.together;
             known += p.known;
             exact += p.exact;
             all += p.asked;
         }
         assertTrue(known > 0.89 * all, known + " of " + all);
         assertTrue(exact > 0.89 * all, exact + " of " + all);
+        assertTrue(together > 4_000L, together + " of " + (known - exact));
     }
 
     /** The same for a second reader some ticks behind the first, which costs neither of them much. */

@@ -112,13 +112,14 @@ final class StartSearch {
         if (t.depthStrider < 0 && client.altStartCount > 0 && Math.min(t.attacks, InputRun.MAX_SLOWDOWNS) > 1) {
             // Each start with each level and each number of slowdowns: more time than a client that sends attacks by
             // the dozen may take. It is followed from one of them, within the slack.
-            client.altStartCount = 0;
+            client.dropStarts();
             client.altLearning = false;
             client.settle = 0;
             client.motionSlack = Math.max(client.motionSlack, Margins.STRIDER_SLACK);
         }
         // After a tick that ended alike with inputs that leave different states, each of them is a start (all exact).
         from.others = client.altStartCount;
+        from.eitherBody = client.eitherBody();
         from.pinned = client.altStartCount > 0 && !client.altLearning;
         client.altStartCount = 0;
         client.altLearning = false;

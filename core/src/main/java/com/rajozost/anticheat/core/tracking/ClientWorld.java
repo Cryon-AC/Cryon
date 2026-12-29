@@ -44,6 +44,7 @@ public final class ClientWorld implements PredictionWorld, BlockView {
     private final ClientBlocks.World server;
     private final long[] keys = new long[KEPT];
     private final int[] states = new int[KEPT];
+    private final long[] decided = new long[KEPT];
     private ClientBlocks client;
     /** Null where no one tells: nothing but the blocks is known then. */
     private ClientBorder border;
@@ -99,8 +100,8 @@ public final class ClientWorld implements PredictionWorld, BlockView {
     /** A state of the {@link #table}, 0 for air, or {@link #UNKNOWN}, also for a shape no state tells. */
     @Override
     public int state(int x, int y, int z) {
-        long key = (long) x << 38 | (long) (z & 0x3FFFFFF) << 12 | y & 0xFFF;
-        int slot = x * 31 + z + y * 17 & KEPT - 1;
+        long key = key(x, y, z);
+        int slot = slot(x, y, z);
         if (keys[slot] == key) {
             return states[slot];
         }
@@ -110,7 +111,24 @@ public final class ClientWorld implements PredictionWorld, BlockView {
         }
         keys[slot] = key;
         states[slot] = state;
+        decided[slot] = client.decidedBy();
         return state;
+    }
+
+    private static long key(int x, int y, int z) {
+        return (long) x << 38 | (long) (z & 0x3FFFFFF) << 12 | y & 0xFFF;
+    }
+
+    private static int slot(int x, int y, int z) {
+        return x * 31 + z + y * 17 & KEPT - 1;
+    }
+
+    @Override
+    public long decidedBy(int x, int y, int z) {
+        state(x, y, z);
+        long by = decided[slot(x, y, z)];
+        // Even, or else the cell itself.
+        return by != 0L ? by : key(x, y, z) << 1 | 1L;
     }
 
     /**

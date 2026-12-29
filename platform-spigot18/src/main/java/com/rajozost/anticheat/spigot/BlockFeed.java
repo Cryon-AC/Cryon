@@ -127,10 +127,11 @@ final class BlockFeed implements BlockRay.Cells {
                 int x = (int) (section >> 42) << 4;
                 int y = (int) (section << 44 >> 44) << 4;
                 int z = (int) (section << 22 >> 42) << 4;
-                for (int n = ByteBufHelper.readVarInt(buf); n > 0; n--) {
+                int count = ByteBufHelper.readVarInt(buf);
+                for (int n = 0; n < count; n++) {
                     long change = readVarLong(buf);
                     client.sent(x | (int) (change >> 8) & 15, y | (int) change & 15, z | (int) (change >> 4) & 15,
-                            server.state((int) (change >> 12)), sequence);
+                            server.state((int) (change >> 12)), sequence, n > 0);
                 }
                 break;
             }
@@ -179,12 +180,15 @@ final class BlockFeed implements BlockRay.Cells {
                 client.sent(at.getX(), at.getY(), at.getZ(), server.state(change.getBlockId()), sequence);
                 break;
             }
-            case MULTI_BLOCK_CHANGE:
+            case MULTI_BLOCK_CHANGE: {
+                boolean more = false;
                 for (WrapperPlayServerMultiBlockChange.EncodedBlock b
                         : new WrapperPlayServerMultiBlockChange(event).getBlocks()) {
-                    client.sent(b.getX(), b.getY(), b.getZ(), server.state(b.getBlockId()), sequence);
+                    client.sent(b.getX(), b.getY(), b.getZ(), server.state(b.getBlockId()), sequence, more);
+                    more = true;
                 }
                 break;
+            }
             case CHUNK_DATA: {
                 WrapperPlayServerChunkData chunk = new WrapperPlayServerChunkData(event);
                 client.chunk(chunk.getColumn().getX(), chunk.getColumn().getZ(), sequence);
@@ -226,8 +230,10 @@ final class BlockFeed implements BlockRay.Cells {
                 && does != WrapperPlayServerExplosion.BlockInteraction.DECAY_DESTROYED_BLOCKS) {
             return;
         }
+        boolean more = false;
         for (Vector3i at : explosion.getRecords()) {
-            client.sent(at.getX(), at.getY(), at.getZ(), 0, sequence);
+            client.sent(at.getX(), at.getY(), at.getZ(), 0, sequence, more);
+            more = true;
         }
     }
 

@@ -5,6 +5,8 @@ final class TickStart {
 
     /** The states it may start in besides {@link ClientState#state} ({@link ClientState#altStarts}). */
     int others;
+    /** They are not all in the same pose, or did not all touch the same liquid. */
+    boolean eitherBody;
     /** From every state the last tick may have left: judged as strictly as from a settled one. */
     boolean pinned;
     /** The start or its motion is only known to within the slack. */

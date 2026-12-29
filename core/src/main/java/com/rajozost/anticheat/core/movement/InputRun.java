@@ -32,6 +32,8 @@ final class InputRun {
     double scaleH = 1.0D;
     double scaleV = 1.0D;
     boolean scaleStart;
+    /** The blocks {@link PlayerPhysics#start} was made with ({@link DigView#mix}): its liquids and pose are theirs. */
+    private int begunIn;
     /** An input was played to its end and kept in this tick: the first one is played whatever the tick cost. */
     boolean found;
 
@@ -116,8 +118,9 @@ final class InputRun {
 
     void run(BlockStates w, ClientTick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,
              boolean sprintSpeed, boolean item, int jump, int keys, double cx, double cy, double cz) {
-        if (start.struck != slowdowns > 0) {
+        if (start.struck != slowdowns > 0 || begunIn != dig.mix()) {
             start.struck = slowdowns > 0;
+            begunIn = dig.mix();
             start.start = null;
         }
         if (start.start == null && Protocols.modernCollision(t.protocol)) {

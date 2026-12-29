@@ -36,6 +36,11 @@ final class DigView implements BlockStates {
     /** Bit per kind whose shape an input asked for this tick. */
     int shared;
 
+    /** Which state every two-state block has now: another number, other blocks. */
+    int mix() {
+        return (air ? 1 : 0) | (split ? 2 : 0);
+    }
+
     /** The world the next reads are for. */
     void enter(BlockStates world) {
         this.world = world;

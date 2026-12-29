@@ -129,32 +129,68 @@ final class ClientState {
 
     /**
      * The pose the tick leaves {@code p} in. Where that hangs on a block the client may hold either way (its own dig),
-     * the pose with the other one is another start.
+     * the pose with the other one is another start; of two that do not change together ({@link DigView#groups}) with
+     * either of them alone as well.
      */
     void endPose(BlockStates w, PlayerPhysics p) {
         int before = p.body;
         int touched = dig.touched;
+        int groups = dig.groups;
+        boolean air = dig.air;
         dig.touched = 0;
+        dig.groups = 0;
         p.endPose(w);
-        if (dig.touched > 0) {
-            int body = p.body;
+        int body = p.body;
+        int added = body;
+        for (int i = 1; i < (dig.touched == 0 ? 1 : dig.groups < 2 ? 2 : 4); i++) {
             p.body = before;
-            dig.air = !dig.air;
+            dig.air = air != ((i & 1) != 0);
+            dig.split = i > 1;
             p.endPose(w);
-            dig.air = !dig.air;
             int other = p.body;
             p.body = body;
-            if (!Body.same(body, other)) {
-                boolean exact = exact();
-                if (!exact && settle == 0 || altStartCount == altStarts.length) {
-                    p.body |= Body.UNSURE;
-                } else {
-                    addStart(p).body = other;
-                    opened(altStartCount - 1, exact);
-                }
+            if (!Body.same(body, other) && !Body.same(added, other)) {
+                added = other;
+                body = addPose(p, other);
             }
         }
+        if (dig.groups > 2) {
+            p.body |= Body.UNSURE;
+        }
+        dig.split = false;
+        dig.air = air;
         dig.touched = touched;
+        dig.groups = groups;
+    }
+
+    /** {@code p} may also be in {@code other}'s pose: another start, if there is room. Returns its own. */
+    private int addPose(PlayerPhysics p, int other) {
+        boolean exact = exact();
+        if (!exact && settle == 0 || altStartCount == altStarts.length) {
+            p.body |= Body.UNSURE;
+        } else {
+            addStart(p).body = other;
+            opened(altStartCount - 1, exact);
+        }
+        return p.body;
+    }
+
+    /** Whether the other starts are not all in {@link #state}'s pose. */
+    boolean eitherBody() {
+        boolean differ = false;
+        for (int i = 0; i < altStartCount; i++) {
+            differ |= !Body.same(state.body, altStarts[i].body);
+        }
+        return differ;
+    }
+
+    /**
+     * Goes on from {@link #state} alone. The slack then stands for the motion of the others, not for their pose: a
+     * crouching client jumps where a standing one meets the ceiling.
+     */
+    void dropStarts() {
+        state.body |= eitherBody() ? Body.UNSURE : 0;
+        altStartCount = 0;
     }
 
     /** {@code altStarts[i]}, made at its first use. */

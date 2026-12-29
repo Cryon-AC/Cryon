@@ -160,6 +160,9 @@ final class PoseFit {
                 pose = fits(room, (double) 1.5F) ? Body.CROUCHING : Body.SWIMMING;
             }
             b = b & ~Body.POSE | pose;
+        } else {
+            // Inside a block: as it was, known or not.
+            b = p.body;
         }
         p.body = p.uncertain ? b | Body.UNSURE : b;
         p.uncertain = wasUncertain;
