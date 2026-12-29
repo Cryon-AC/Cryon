@@ -38,6 +38,8 @@ public final class Protocols {
     public static final int V1_19_4 = 762;
     public static final int V1_20 = 763;
     public static final int V1_20_2 = 764;
+    /** 1.20.3 and 1.20.4. */
+    public static final int V1_20_3 = 765;
     public static final int V1_20_5 = 766;
     public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
@@ -210,8 +212,10 @@ public final class Protocols {
             case ConnectionEvents.ATTRIBUTE_FRICTION:
             case ConnectionEvents.ATTRIBUTE_BOUNCINESS:
                 return protocol >= V26_2;
-            default:
+            case ConnectionEvents.ATTRIBUTE_ATTACK_SPEED:
                 return true;
+            default:
+                return protocol >= V1_20_5; // the others are its own numbers before: its reach, size, steps, falls, jumps
         }
     }
 
@@ -509,10 +513,13 @@ public final class Protocols {
 
     /**
      * The id of the serverbound {@code PLAYER_COMMAND} packet in the protocol of a client that says there when it
-     * sneaks, known for 1.20.5 to 1.21.1, whose word ViaBackwards passes on late ({@code ViaInputTap}); otherwise -1.
+     * sneaks, known for 1.19.4 to 1.21.1, whose word ViaBackwards passes on late ({@code ViaInputTap}); otherwise -1.
      */
     public static int sneakPacketId(int protocol) {
-        return protocol >= V1_20_5 && protocol < V1_21_2 ? 0x25 : -1;
+        if (protocol < V1_19_4 || protocol >= V1_21_2) {
+            return -1;
+        }
+        return protocol < V1_20_2 ? 0x1E : protocol < V1_20_3 ? 0x21 : protocol < V1_20_5 ? 0x22 : 0x25;
     }
 
     /**

@@ -44,7 +44,7 @@ abstract class Dialect {
 
     private static final int SECTIONS = 24;
     private static final int PLAYER_HERE = 155;
-    private static final int POSE = 21;
+    private static final int POSE = 20;
     private static final int SHIFT = 32;
 
     private final Map<Integer, Integer> reads = new HashMap<>();
@@ -68,7 +68,8 @@ abstract class Dialect {
 
     /** Of the bots' release, null for their own. */
     static Dialect ofTheBots() {
-        return Connection.BOTS <= OlderClient.PROTOCOL ? new OlderClient()
+        return Connection.BOTS == NbtClient.PROTOCOL ? new NbtClient()
+                : Connection.BOTS <= OlderClient.PROTOCOL ? new OlderClient()
                 : Connection.BOTS == EarlyMover.PROTOCOL ? new EarlyMover() : null;
     }
 
@@ -135,6 +136,7 @@ abstract class Dialect {
 
     /** A player's fields up to the pose and the hands; of other entities the bots read none. */
     private Buf data(Buf in) {
+        int poseHere = pose();
         int entity = in.readVarInt();
         Buf out = new Buf().writeVarInt(entity);
         if (!players.contains(entity)) {
@@ -142,10 +144,10 @@ abstract class Dialect {
         }
         for (int field = in.readUnsignedByte(); field <= 8; field = in.readUnsignedByte()) {
             int serializer = in.readVarInt();
-            out.writeByte(field).writeVarInt(serializer == POSE ? POSE - 1 : serializer);
+            out.writeByte(field).writeVarInt(serializer == poseHere ? POSE : serializer);
             if (serializer == 0 || serializer == 8) {
                 out.writeByte(in.readByte());
-            } else if (serializer == 1 || serializer == POSE) {
+            } else if (serializer == 1 || serializer == poseHere) {
                 out.writeVarInt(in.readVarInt());
             } else if (serializer == 6 && !in.readBoolean()) {
                 out.writeBoolean(false);
@@ -154,6 +156,11 @@ abstract class Dialect {
             }
         }
         return out.writeByte(0xFF);
+    }
+
+    /** What number a pose has among the entity data's kinds. */
+    int pose() {
+        return POSE + 1;
     }
 
     /** Without its heightmaps, and without the lengths of the data. */

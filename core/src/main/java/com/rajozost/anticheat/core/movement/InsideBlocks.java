@@ -163,8 +163,8 @@ final class InsideBlocks {
     void travelled(BlockStates w, double x0, double y0, double z0) {
         if (p.protocol >= Protocols.V1_21_2) {
             p.footing.stepOnSlime(w);
-            if (p.lift != 0.0D) {
-                lifted(w, x0, y0, z0);
+            if (p.lift != 0.0D && p.protocol >= Protocols.V1_21_5) {
+                lifted(w, x0, y0, z0); // Entity.move records its way since then
             }
             enter(w, x0, y0, z0);
         }

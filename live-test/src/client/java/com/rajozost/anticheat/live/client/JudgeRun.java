@@ -228,7 +228,7 @@ final class JudgeRun {
     /** Who it is, and what it wears. */
     private void join() throws ReflectiveOperationException {
         int protocol = client.protocol;
-        player.serverVersion(0L, protocol);
+        player.serverVersion(0L, Math.max(protocol, Protocols.V1_20_5)); // the oldest of the modern servers
         player.clientVersion(0L, protocol);
         player.clientTickEnd(0L);
         player.serverJoinGame(0L, SELF);
@@ -237,11 +237,9 @@ final class JudgeRun {
         attribute("STEP_HEIGHT", ConnectionEvents.ATTRIBUTE_STEP_HEIGHT);
         attribute("GRAVITY", ConnectionEvents.ATTRIBUTE_GRAVITY);
         attribute("JUMP_STRENGTH", ConnectionEvents.ATTRIBUTE_JUMP_STRENGTH);
-        if (client.knows("SNEAKING_SPEED")) {
-            attribute("SNEAKING_SPEED", ConnectionEvents.ATTRIBUTE_SNEAKING_SPEED);
-            attribute("MOVEMENT_EFFICIENCY", ConnectionEvents.ATTRIBUTE_MOVEMENT_EFFICIENCY);
-            attribute("WATER_MOVEMENT_EFFICIENCY", ConnectionEvents.ATTRIBUTE_WATER_EFFICIENCY);
-        }
+        attribute("SNEAKING_SPEED", ConnectionEvents.ATTRIBUTE_SNEAKING_SPEED);
+        attribute("MOVEMENT_EFFICIENCY", ConnectionEvents.ATTRIBUTE_MOVEMENT_EFFICIENCY);
+        attribute("WATER_MOVEMENT_EFFICIENCY", ConnectionEvents.ATTRIBUTE_WATER_EFFICIENCY);
         player.serverMovementSpeed(0L, client.attribute("MOVEMENT_SPEED"), new long[0], new long[0], new double[0],
                 new int[0]);
         for (Map.Entry<String, Integer> effect : scene.effects.entrySet()) {
@@ -265,8 +263,11 @@ final class JudgeRun {
         }
     }
 
+    /** One that the client's release has. */
     private void attribute(String name, int number) throws ReflectiveOperationException {
-        player.serverEntityAttribute(0L, SELF, number, client.attribute(name));
+        if (client.knows(name)) {
+            player.serverEntityAttribute(0L, SELF, number, client.attribute(name));
+        }
     }
 
     /** The server's tick: its ping, and now and then a push between two of them. */

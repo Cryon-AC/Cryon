@@ -18,7 +18,9 @@ class TranslationTest {
         assertTrue(Translation.follows(Protocols.V1_21, Protocols.V1_20_5));
         assertTrue(Translation.follows(Protocols.V26_4, Protocols.V1_20_5));
         assertFalse(Translation.follows(Protocols.V26_4 + 1, Protocols.V1_20_5));
-        assertFalse(Translation.follows(Protocols.V1_20_5 - 1, Protocols.V1_21));
+        assertTrue(Translation.follows(Protocols.V1_20, Protocols.V1_20_5));
+        assertTrue(Translation.follows(Protocols.V1_20_3, Protocols.V26_4));
+        assertFalse(Translation.follows(Protocols.V1_19_4, Protocols.V1_21));
         assertTrue(Translation.follows(Protocols.V1_21_2, Protocols.V1_21_11));
         assertTrue(Translation.follows(Protocols.V1_21_2, Protocols.V26_4));
     }
@@ -32,6 +34,8 @@ class TranslationTest {
             assertTrue(Protocols.hasAttribute(Protocols.V1_21, attribute));
         }
         assertTrue(Protocols.hasAttribute(Protocols.V1_20_5, ConnectionEvents.ATTRIBUTE_STEP_HEIGHT));
+        assertFalse(Protocols.hasAttribute(Protocols.V1_20_3, ConnectionEvents.ATTRIBUTE_STEP_HEIGHT));
+        assertTrue(Protocols.hasAttribute(Protocols.V1_20_3, ConnectionEvents.ATTRIBUTE_ATTACK_SPEED));
         assertFalse(Protocols.hasAttribute(Protocols.V1_21_11, ConnectionEvents.ATTRIBUTE_AIR_DRAG));
         assertTrue(Protocols.hasAttribute(Protocols.V26_2, ConnectionEvents.ATTRIBUTE_AIR_DRAG));
     }

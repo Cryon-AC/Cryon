@@ -85,7 +85,7 @@ timed either.
 
 ## Modern servers (2026-12-29, #307)
 
-Experimental, 1.20.5+ clients. `BreakSpeed` holds 1.8's blocks and tools; here the server
+Experimental, 1.20+ clients. `BreakSpeed` holds 1.8's blocks and tools; here the server
 itself tells what the player digs with what (`ConnectionEvents.digSpeed`, `DugBlock`): the block's hardness, the item's
 speed on it and whether it is the right tool, from the same methods the client asks. `DigDamage` does the rest as the
 client's `Player.getDestroySpeed`: Efficiency, Haste and Conduit Power, Mining Fatigue, `block_break_speed`,
@@ -94,6 +94,7 @@ client's `Player.getDestroySpeed`: Efficiency, Haste and Conduit Power, Mining F
 **A dig that goes on without a START.** A 1.14+ client keeps the block it broke and the damage it had:
 
 - A block that breaks at once (a flower) in the middle of a dig has a START of its own, and the dig goes on after it.
+  So it does when the button was up before that click: the dig goes on from the ABORT, from nothing.
 - With the button held, a block that is back in the same place (a cobblestone generator, a break the server refused) is dug
   from nothing after the break delay, and only its FINISH is sent. It is timed from the last FINISH.
 
@@ -106,12 +107,13 @@ the blocks and tools that two releases both have, only this differs (`ReleaseBlo
 | 1.21 | trial spawner, vault |
 | 1.21.4 | ender chest, bell, brewing stand, lanterns, iron and copper doors, the pressure plates that are not of wood |
 
-A client before 1.21 reads Efficiency off its item, a later one is told an attribute. On a 1.20.5/6 server ViaVersion
+A client before 1.21 reads Efficiency off its item, a later one is told an attribute; one before 1.20.5 knows none of
+`block_break_speed`. On a 1.20.5/6 server ViaVersion
 makes it, which `ViaAttributeTap` reads on its way to the client.
 
 | Measured | Breaks | Failures |
 |---|---|---|
-| Mojang's own clients, 1.20.6 to 26.4.1 (`clientOracleTest`), blocks back at once, flowers, effects, attributes | 1,900, every one timed | 0 |
+| Mojang's own clients, 1.20.1 to 26.4.1 (`clientOracleTest`), blocks back at once, flowers, effects, attributes | 1,900, every one timed | 0 |
 | 2,000 random digs per client with tools, effects and attributes (`ModernServerDigTest`) | every one timed | 0 |
 | The same clients saying that a block is broken at 70 % of its damage | | every release fails |
 | Paper 1.21.1, 1.21.11 and 26.3 (`LiveModernMoveTest`), 1.21.1 and 1.21.11 runners that build and dig | | 0; the same cheat is confirmed |

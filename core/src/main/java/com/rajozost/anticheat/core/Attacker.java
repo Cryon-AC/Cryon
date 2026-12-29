@@ -130,12 +130,13 @@ final class Attacker {
     /**
      * How far the client may hit an entity, for a pick with everything written before transaction {@code processedSeq}
      * processed (-1: what it answered). 1.8 clients: 6.0 in creative ({@code PlayerControllerMP.extendedReach}), else
-     * 3.0, and ViaVersion gives newer ones the same; a modern server tells the client its reach. A client that holds
+     * 3.0, and ViaVersion gives newer ones the same; a modern server tells a 1.20.5+ client its reach. One that holds
      * its answers keeps no older reach for that (review 2026-12-21).
      */
     double reach(long processedSeq) {
         ModernSelf modern = owner.modernSelf();
-        return modern != null ? modern.entityRange(processedSeq)
+        return modern != null && Protocols.hasAttribute(owner.protocol(), ConnectionEvents.ATTRIBUTE_ENTITY_RANGE)
+                ? modern.entityRange(processedSeq)
                 : mayBe(GameModeTracker.CREATIVE, processedSeq) ? AttackResult.CREATIVE_REACH
                 : AttackResult.SURVIVAL_REACH;
     }

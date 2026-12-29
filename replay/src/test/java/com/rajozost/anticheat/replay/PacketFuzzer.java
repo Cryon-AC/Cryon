@@ -1696,20 +1696,24 @@ final class PacketFuzzer {
                             ? 0.6F : PlayerPhysics.HEIGHT;
                     break;
                 case D_SCALE:
-                    cTargetNextScale = (float) b;
+                    cTargetNextScale = protocol >= Protocols.V1_20_5 ? (float) b : 1.0F;
                     break;
                 case D_SELF_SCALE:
-                    selfNextScale = (float) b;
+                    selfNextScale = protocol >= Protocols.V1_20_5 ? (float) b : 1.0F;
                     break;
                 case D_RANGE:
-                    entityReach = b;
+                    entityReach = protocol >= Protocols.V1_20_5 ? b : ENTITY_REACH;
                     blockReach = protocol >= Protocols.V1_20_5 ? b + 1.5D : BLOCK_REACH;
                     break;
                 case D_TICK_STATE:
-                    tickTimer.state((float) b, a != 0L);
+                    if (protocol >= Protocols.V1_20_3) {
+                        tickTimer.state((float) b, a != 0L);
+                    }
                     break;
                 case D_TICK_STEP:
-                    tickTimer.steps = (int) a;
+                    if (protocol >= Protocols.V1_20_3) {
+                        tickTimer.steps = (int) a;
+                    }
                     break;
                 case D_DESTROY:
                     cTarget = false;

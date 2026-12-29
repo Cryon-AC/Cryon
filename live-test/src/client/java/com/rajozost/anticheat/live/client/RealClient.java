@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.live.client;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -398,8 +400,7 @@ final class RealClient {
     void sprintSpeed(boolean sprints) throws ReflectiveOperationException {
         Object speed = call("getAttribute", reach.constant("world.entity.ai.attributes.Attributes", "MOVEMENT_SPEED"));
         Object modifier = field("SPEED_MODIFIER_SPRINTING");
-        // By its type: another method of the name takes the modifier's id.
-        speed.getClass().getMethod("removeModifier", modifier.getClass()).invoke(speed, modifier);
+        reach.call(speed, "removeModifier", modifier);
         if (sprints) {
             reach.call(speed, "addTransientModifier", modifier);
         }
@@ -427,17 +428,22 @@ final class RealClient {
         gear.tick();
     }
 
-    /** Whether this release has {@code Attributes.<name>}. */
+    /** Whether a player of this release has {@code Attributes.<name>}. */
     boolean knows(String attribute) throws ReflectiveOperationException {
-        return Reach.field(reach.type("world.entity.ai.attributes.Attributes"), attribute) != null;
+        // Up to 1.20.4 a horse's.
+        return (protocol >= Protocols.V1_20_5 || !attribute.equals("JUMP_STRENGTH"))
+                && Reach.field(reach.type("world.entity.ai.attributes.Attributes"), attribute) != null;
     }
 
-    /** This release has every attribute of the scene. */
+    /** This release has every attribute and effect of the scene. */
     boolean canWear(Scene scene) throws ReflectiveOperationException {
         for (String attribute : scene.attributes.keySet()) {
             if (!knows(attribute)) {
                 return false;
             }
+        }
+        if (protocol < Protocols.V1_20_5 && scene.effects.containsKey("WEAVING")) {
+            return false;
         }
         return scene.enchanted == null || !knows("SNEAKING_SPEED");
     }
@@ -486,8 +492,10 @@ final class RealClient {
             call("removeEffectNoUpdate", effect);
             return;
         }
-        Object instance = reach.type("world.effect.MobEffectInstance").getConstructor(
-                reach.type("core.Holder"), int.class, int.class).newInstance(effect, 1_000_000, amplifier);
+        // Before 1.20.5 the effect itself.
+        Object instance = reach.type("world.effect.MobEffectInstance").getConstructor(protocol < Protocols.V1_20_5
+                ? reach.type("world.effect.MobEffect") : reach.type("core.Holder"), int.class, int.class)
+                .newInstance(effect, 1_000_000, amplifier);
         reach.method(player.getClass(), "forceAddEffect", 2).invoke(player, instance, null);
     }
 
@@ -497,7 +505,8 @@ final class RealClient {
         bind(item);
         Object stack = reach.call(item, "getDefaultInstance");
         if (efficiency > 0) {
-            reach.call(stack, "enchant", reach.constant("world.item.enchantment.Enchantments", "EFFICIENCY"), efficiency);
+            reach.call(stack, "enchant", reach.constant("world.item.enchantment.Enchantments", "EFFICIENCY",
+                    "BLOCK_EFFICIENCY"), efficiency);
         }
         return stack;
     }

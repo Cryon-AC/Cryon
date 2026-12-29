@@ -823,11 +823,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             }
             return;
         }
-        TrackedPlayer player = attribute == ATTRIBUTE_SCALE ? entities().get(entityId) : null;
-        if (player != null) {
-            player.onScale(value, latency.sentSequence());
-        }
-        if (attribute == ATTRIBUTE_SCALE) {
+        if (attribute == ATTRIBUTE_SCALE && Protocols.hasAttribute(protocol, attribute)) {
+            TrackedPlayer player = entities().get(entityId);
+            if (player != null) {
+                player.onScale(value, latency.sentSequence());
+            }
             bodies().scale(entityId, value);
         }
     }
@@ -864,6 +864,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverTickRate(long nanos, float rate, boolean frozen) {
+        if (protocol < Protocols.V1_20_3) {
+            return; // it knows no other than 20 a second
+        }
         if (tickRate == null) {
             tickRate = new TickRate();
         }

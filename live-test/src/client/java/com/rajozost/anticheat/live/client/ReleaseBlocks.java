@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.live.client;
 
 import com.rajozost.anticheat.core.movement.BlockTable;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.ToolBlocks;
 
 import java.io.IOException;
@@ -79,6 +80,9 @@ final class ReleaseBlocks {
 
     /** The items that dig faster than a hand, and what: the server tells a client only what a plugin changed of it. */
     private static void tools(Reach reach, List<String> lines) throws ReflectiveOperationException {
+        if (!reach.has("core.component.DataComponents")) {
+            return; // before 1.20.5 in the code of each item
+        }
         Object tool = reach.constant("core.component.DataComponents", "TOOL");
         if (reach.has("core.component.DataComponentInitializers")) { // 26.1+: made once the data packs are read
             Class<?> vanilla = reach.type("data.registries.VanillaRegistries");
@@ -140,6 +144,9 @@ final class ReleaseBlocks {
     private static void compare(List<String> client, List<String> server, Map<String, String> wrong) {
         int clients = Integer.parseInt(client.get(0));
         int servers = Integer.parseInt(server.get(0));
+        if (servers < Protocols.V1_20_5) {
+            return; // no server Cryon runs on
+        }
         Map<String, String[]> there = new HashMap<>();
         for (String line : server.subList(1, server.size())) {
             String[] state = line.split("\t");

@@ -1,6 +1,10 @@
 package com.rajozost.anticheat.live.net;
 
-/** Steps over NBT that the bots do not read. */
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Steps over NBT that the bots do not read, and reads the enchantments of an item's. */
 public final class Nbt {
     private Nbt() {
     }
@@ -14,6 +18,44 @@ public final class Nbt {
             in.skip(in.readUnsignedShort());
         }
         payload(in, type);
+    }
+
+    /** The enchantments in the root of an item of 1.20.4 or older, by name without a namespace; none without a root. */
+    static Map<String, Integer> enchantments(Buf in) {
+        Map<String, Integer> found = new HashMap<>();
+        if (in.readUnsignedByte() == 0) {
+            return found;
+        }
+        for (int type = in.readUnsignedByte(); type != 0; type = in.readUnsignedByte()) {
+            if (!string(in).equals("Enchantments") || type != 9) {
+                payload(in, type);
+                continue;
+            }
+            in.readByte();
+            for (int n = in.readInt(); n > 0; n--) {
+                String id = "";
+                int level = 0;
+                for (int field = in.readUnsignedByte(); field != 0; field = in.readUnsignedByte()) {
+                    String name = string(in);
+                    if (field == 8 && name.equals("id")) {
+                        id = string(in).replaceFirst("^minecraft:", ""); // ViaBackwards leaves it out
+                    } else if (field == 2 && name.equals("lvl")) {
+                        level = in.readShort();
+                    } else {
+                        payload(in, field);
+                    }
+                }
+                found.put(id, level);
+            }
+        }
+        return found;
+    }
+
+    private static String string(Buf in) {
+        int length = in.readUnsignedShort();
+        String s = new String(in.array(), in.readerIndex(), length, StandardCharsets.UTF_8);
+        in.skip(length);
+        return s;
     }
 
     private static void payload(Buf in, int type) {

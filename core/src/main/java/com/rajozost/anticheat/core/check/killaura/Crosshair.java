@@ -93,8 +93,9 @@ final class Crosshair implements Consumer<TrackedPlayer> {
         if (self != null) {
             // Its own items have no attack range (ViaVersion gives 1.8's one).
             itemPick = false;
-            near = self.entityRange(-1L);
-            nearSure = self.attribute(ConnectionEvents.ATTRIBUTE_ENTITY_RANGE).sure();
+            boolean told = protocol >= Protocols.V1_20_5;
+            near = told ? self.entityRange(-1L) : near;
+            nearSure = told ? self.attribute(ConnectionEvents.ATTRIBUTE_ENTITY_RANGE).sure() : near == NEAR;
             eyeScale = self.eyeScale(player.self().sneaking(), player.latency());
         }
     }

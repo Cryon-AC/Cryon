@@ -141,7 +141,7 @@ jobs:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java
       # Their servers are not cached either: 26.3 needs Java 25.
-      - name: 1.20.6-, 1.21.1- og 1.21.11-spillere på moderne servere af en anden version, gennem ViaVersion (Paper 1.20.6-26.3)
+      - name: 1.20.4-, 1.20.6-, 1.21.1- og 1.21.11-spillere på moderne servere af en anden version, gennem ViaVersion (Paper 1.20.6-26.3)
         if: ${{ !cancelled() }}
         env:
           LIVE_TEST: '1'
@@ -151,7 +151,7 @@ jobs:
             set -- $server
             ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.server=$1 -Dlive.modernJava=$2/bin/java -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.blocks.seconds=30 -Dlive.phase.seconds=40 -Dlive.wall.seconds=40 --tests '*LiveModernBlocksTest' --tests '*LiveModernPhaseTest' --tests '*LiveModernWallTest' --tests '*LiveModernMoveTest' || failed=1
           done
-          for pair in "1.21.11 1.20.6 $JAVA_HOME_21_X64" "1.20.6 1.21.11 $JAVA_HOME_21_X64" "1.21.1 26.3 $JAVA_HOME_25_X64"; do
+          for pair in "1.21.11 1.20.6 $JAVA_HOME_21_X64" "1.20.6 1.21.11 $JAVA_HOME_21_X64" "1.20.4 1.21.11 $JAVA_HOME_21_X64" "1.21.1 26.3 $JAVA_HOME_25_X64"; do
             set -- $pair
             ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.client=$1 -Dlive.server=$2 -Dlive.modernJava=$3/bin/java -Dlive.cache=$HOME/.cache/anticheat-live --tests '*LiveModernMoveTest' || failed=1
           done
@@ -162,7 +162,7 @@ jobs:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=rough -Dlive.humans.seconds=120 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       # Their jars (1 GB) are not cached: they would push the other caches out.
-      - name: Rigtige 1.20.6-26.4-klienter mod bevægelsesmotoren
+      - name: Rigtige 1.20.1-26.4-klienter mod bevægelsesmotoren
         if: ${{ !cancelled() }}
         # Every night other seeds than the last; by hand on a branch the first ones.
         run: ./gradlew :live-test:clientOracleTest --no-daemon -Doracle.seeds=4 -Doracle.first=${{ github.event_name == 'schedule' && '$(( $(date +%s) / 86400 % 5000 * 4 ))' || '0' }} -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Doracle.java25=$JAVA_HOME_25_X64/bin/java

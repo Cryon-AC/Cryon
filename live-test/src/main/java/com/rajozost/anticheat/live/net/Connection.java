@@ -35,7 +35,7 @@ public final class Connection implements Closeable {
 
     public static final int PROTOCOL_1_8 = 47;
     public static final int PROTOCOL_1_21_11 = 774;
-    /** The release of the modern bots: 1.21.11, or an older one with {@code -Dlive.client=1.21.3}, 1.21.1 or 1.20.6. */
+    /** The release of the modern bots: 1.21.11, or an older one with {@code -Dlive.client=1.21.3}, 1.21.1, 1.20.6 or 1.20.4. */
     public static final int BOTS = bots(System.getProperty("live.client", "1.21.11"));
 
     private final Socket socket;
@@ -64,6 +64,8 @@ public final class Connection implements Closeable {
                 return OlderClient.PROTOCOL;
             case "1.20.6":
                 return OlderClient.PROTOCOL_1_20_6;
+            case "1.20.4":
+                return NbtClient.PROTOCOL;
             default:
                 return PROTOCOL_1_21_11;
         }
@@ -218,14 +220,17 @@ public final class Connection implements Closeable {
      * Answers one packet of the configuration phase (protocol 774) as a vanilla client does; true once it ended and
      * play starts.
      */
-    public boolean answerConfiguration(int id, Buf p) throws IOException {
+    public boolean answerConfiguration(int packet, Buf p) throws IOException {
+        // The first packet each way, for cookies, came with 1.20.5.
+        int cookies = BOTS < OlderClient.PROTOCOL_1_20_6 ? 0 : 1;
+        int id = packet + 1 - cookies;
         if (id == 0x03) {
-            send(0x03, new Buf()); // Finish Configuration
+            send(0x02 + cookies, new Buf()); // Finish Configuration
             return true;
         } else if (id == 0x04) {
-            send(0x04, new Buf().writeLong(p.readLong())); // Keep Alive
+            send(0x03 + cookies, new Buf().writeLong(p.readLong())); // Keep Alive
         } else if (id == 0x05) {
-            send(0x05, new Buf().writeInt(p.readInt())); // Ping
+            send(0x04 + cookies, new Buf().writeInt(p.readInt())); // Ping
         } else if (id == 0x0E) {
             send(0x07, new Buf().writeVarInt(0)); // Known Packs: none
         } else if (id == 0x02) {

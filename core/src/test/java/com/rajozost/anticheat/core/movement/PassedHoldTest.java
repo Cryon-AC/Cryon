@@ -127,4 +127,36 @@ class PassedHoldTest {
     void whoWasNotPutBackIsNotTakenForIt() {
         check(true);
     }
+
+    /** A trident throws it off the ground, up along a bush and away from it: that lift is a move of its own. */
+    @Test
+    void whatAThrowLiftedItAlong() {
+        for (int protocol : RELEASES) {
+            BlockStates bush = new BlockStates() {
+                @Override
+                public int state(int x, int y, int z) {
+                    return y < 0 ? BlockTable.FIRST : x > 0 ? BlockTable.FIRST + 2 : 0;
+                }
+
+                @Override
+                public BlockTable table() {
+                    return TABLE;
+                }
+
+                @Override
+                public int protocol() {
+                    return protocol;
+                }
+            };
+            PlayerPhysics p = new PlayerPhysics();
+            p.protocol = protocol;
+            p.place(0.75D, 0.0D, 0.5D);
+            p.onGround = true;
+            p.yaw = 90.0F; // to -x
+            p.riptide(bush, SpecialMotion.riptideStrength(protocol, 1));
+            p.tick(bush, 0, 0, false, false);
+            assertTrue(p.x < 0.7D && p.y > 1.0D, protocol + ": at " + p.x + " " + p.y);
+            assertEquals(protocol >= Protocols.V1_21_5, p.inWeb, "" + protocol); // Entity.move tells its way since then
+        }
+    }
 }

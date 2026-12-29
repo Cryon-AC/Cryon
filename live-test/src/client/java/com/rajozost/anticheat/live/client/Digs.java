@@ -201,7 +201,7 @@ final class Digs {
             player.serverEntityAttribute(now, self, ConnectionEvents.ATTRIBUTE_MINING_EFFICIENCY, told);
             sends.accept(new JudgeRun.Attribute("MINING_EFFICIENCY", told));
         }
-        if (random.nextInt(100) == 0) {
+        if (random.nextInt(100) == 0 && client.protocol >= Protocols.V1_20_5) {
             double speed = random.nextBoolean() ? 1.0D : random.nextInt(9) * 0.25D;
             player.serverEntityAttribute(now, self, ConnectionEvents.ATTRIBUTE_BLOCK_BREAK_SPEED, speed);
             sends.accept(new JudgeRun.Attribute("BLOCK_BREAK_SPEED", speed));

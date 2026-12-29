@@ -252,6 +252,37 @@ class ModernServerDigTest {
         assertEquals(10, checks.failures());
     }
 
+    /**
+     * Its button came up, then it clicked a flower and came back to the block with the button down: it digs on from
+     * nothing without a new START, and another flower on the way changes nothing.
+     */
+    @Test
+    void aFlowerClickedAfterADig() {
+        client(Protocols.V1_20_3, Protocols.V1_20_5);
+        for (int i = 0; i < 20; i++) {
+            digging(6);
+            stone(ConnectionEvents.DIG_START, 1, TEN_TICKS);
+            ctx.clientSwing(nanos);
+            digging(4);
+            stone(ConnectionEvents.DIG_ABORT, 1, TEN_TICKS);
+            endTick();
+            ctx.clientFlying(nanos, true, 8.0D, 64, 0.1D * (i & 1), false, 0, 0, ground);
+            stone(ConnectionEvents.DIG_START, 2, 0.0F);
+            digging(1 + 4);
+            stone(ConnectionEvents.DIG_START, 3, 0.0F);
+            digging(1);
+            digging(i < 10 ? 5 : 4); // the second half says it is broken a tick early
+            stone(ConnectionEvents.DIG_FINISH, 1, TEN_TICKS);
+            digging(1);
+            if (i == 9) {
+                assertEquals(0, checks.failures(), "max x" + checks.maxSpeed());
+                assertEquals(10, checks.judged());
+            }
+        }
+        assertEquals(20, checks.judged());
+        assertEquals(10, checks.failures());
+    }
+
     /** With the button held a block that comes to the place of a broken one is dug without a new START. */
     @Test
     void aCobblestoneGenerator() {

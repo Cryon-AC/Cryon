@@ -30,7 +30,7 @@ class FirstChanceTest {
     /** Client and server releases. */
     private static final int[][] RELEASES = {{Protocols.V1_21, Protocols.V1_21}, {Protocols.V1_21_11, Protocols.V1_21_11},
             {Protocols.V1_21_4, Protocols.V1_21_11}, {Protocols.V26_2, Protocols.V1_21_11},
-            {Protocols.V1_20_5, Protocols.V1_20_5}, {Protocols.V1_16_4, Protocols.V1_21}};
+            {Protocols.V1_20_5, Protocols.V1_20_5}, {Protocols.V1_20_3, Protocols.V1_21_11}};
 
     /** A player of any skill with any mouse, frame rate and connection. */
     private static Config player(int seed, double seconds) {

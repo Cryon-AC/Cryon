@@ -35,6 +35,7 @@ final class DigDamage {
     /** On a modern server the same in two parts: what multiplied the item's own speed, and what came of Efficiency. */
     private double totalShare;
     private double totalEfficiency;
+    private double pausedBase;
     private float pausedProgress;
     private double pausedStrength;
     private double pausedShare;
@@ -129,8 +130,9 @@ final class DigDamage {
         return progress;
     }
 
-    /** An ABORT: what the dig had done stays, for {@link #resume}. */
+    /** What the dig had done stays, for {@link #resume}. */
     void pause() {
+        pausedBase = base;
         pausedProgress = progress;
         pausedStrength = totalStrength;
         pausedShare = totalShare;
@@ -138,6 +140,7 @@ final class DigDamage {
     }
 
     void resume() {
+        base = pausedBase;
         progress = pausedProgress;
         totalStrength = pausedStrength;
         totalShare = pausedShare;

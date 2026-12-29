@@ -70,7 +70,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>{@link #proxied}: the 1.9-1.21 releases with ViaVersion on a proxy, which names the version after the join; the
  *       checks {@link LateVersion} counts then.</li>
  *   <li>{@link #modernServer}, {@link #modernServerChaos}, {@link #modernServerMemory}: the same for a modern server
- *       and its 1.20.5+ clients ({@link #MODERN}), with the checks {@code CheckRegistry.attachModern} registers.</li>
+ *       and its 1.20+ clients ({@link #MODERN}), with the checks {@code CheckRegistry.attachModern} registers.</li>
  * </ul>
  * Besides {@link CorpusTest#run}'s checks, every run carries the ones it leaves out ({@link #EXTRA}): PredictionA and
  * its relatives, Phase, Inventory and Client.
@@ -256,8 +256,8 @@ class PacketFuzzTest {
     }
 
     /**
-     * Modern servers with their own release's client, and the newest clients on one (ViaVersion on the server): every
-     * release whose movement packets, ticks, keys, reach attributes, rotations or interpolation differ.
+     * Modern servers with their own release's client, and others on one (ViaVersion on the server): every release whose
+     * movement packets, ticks, keys, reach attributes, rotations or interpolation differ.
      */
     static final Client[] MODERN = {
             new Client(Protocols.V1_20_5, Protocols.V1_20_5), new Client(Protocols.V1_21, Protocols.V1_21),
@@ -268,7 +268,8 @@ class PacketFuzzTest {
             new Client(Protocols.V1_21, Protocols.V1_20_5), new Client(Protocols.V1_21_11, Protocols.V1_20_5),
             new Client(Protocols.V26_4, Protocols.V1_21), new Client(Protocols.V1_21_6, Protocols.V1_21_5),
             new Client(Protocols.V26_1, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V26_1),
-            new Client(Protocols.V26_3, Protocols.V26_3), new Client(Protocols.V26_4, Protocols.V26_3)};
+            new Client(Protocols.V26_3, Protocols.V26_3), new Client(Protocols.V26_4, Protocols.V26_3),
+            new Client(Protocols.V1_20_3, Protocols.V1_20_5), new Client(Protocols.V1_20, Protocols.V1_21)};
 
     static Client modern(long seed) {
         return MODERN[(int) Math.floorMod(seed, (long) MODERN.length)];
@@ -730,7 +731,7 @@ class PacketFuzzTest {
         vanillaRuns("Versions", "versions", 3_000_001, PacketFuzzTest::version, KNOWN_VERSIONS);
     }
 
-    /** Vanilla 1.20.5+ clients on modern servers ({@link #MODERN}, one per seed): no check registered there may flag. */
+    /** Vanilla 1.20+ clients on modern servers ({@link #MODERN}, one per seed): no check registered there may flag. */
     @Test
     void modernServer() {
         vanillaRuns("Modern server", "modernServer", 9_000_001, PacketFuzzTest::modern, KNOWN_MODERN);

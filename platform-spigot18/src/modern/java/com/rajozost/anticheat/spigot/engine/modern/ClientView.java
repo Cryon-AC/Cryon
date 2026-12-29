@@ -32,10 +32,10 @@ final class ClientView {
         return new ClientView(server, ServerBlocks.STATES, null, null);
     }
 
-    /** Null for a client whose blocks are not known: before 1.20.5, or older than the server and no ViaVersion here. */
+    /** Null for a client whose blocks are not known: before 1.20, or older than the server and no ViaVersion here. */
     static ClientView of(int client, int server) {
         int[][] via = client < server ? ShownByVia.of(client, server, ServerBlocks.STATES.length) : null;
-        if (client < Protocols.V1_20_5 || client < server && via == null) {
+        if (client < Protocols.V1_20 || client < server && via == null) {
             return null;
         }
         short[] states = ServerBlocks.STATES.clone();

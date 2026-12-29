@@ -204,11 +204,11 @@ final class CheckRegistry {
             session.context().readsBlocks(session.blocks().client());
         }
         boolean entities = ModernOutboundBridge.tracksEntities(session.engine().protocol())
-                && session.protocol() >= Protocols.V1_20_5 && !session.startedLate();
+                && session.protocol() >= Protocols.V1_20 && !session.startedLate();
         if (entities) {
             // Reach and Hitbox with the release's geometry, the server's own reach attribute and every player's pose and
-            // scale, on positions as exact as the server sends them. Clients before 1.20.5 (ViaBackwards) know neither
-            // attribute: not judged yet, and neither are hits on mobs. A session that began after its player joined
+            // scale, on positions as exact as the server sends them. Clients before 1.20 are not judged yet, and neither
+            // are hits on mobs. A session that began after its player joined
             // (/reload) never saw the reach and scale the server had told the client: not until the next join.
             CombatChecks combat = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink)));
             session.context().addAttackListener(combat);
@@ -222,7 +222,7 @@ final class CheckRegistry {
         if (blocks) {
             PhaseChecks phase = new PhaseChecks(cfg, sink);
             session.register(phase);
-            if (session.protocol() >= Protocols.V1_20_5) {
+            if (session.protocol() >= Protocols.V1_20) {
                 // Every click and dig picked again among the blocks the client had, with the release's own pick.
                 session.register(new BlockClickChecks(cfg, sink));
             }

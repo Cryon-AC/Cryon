@@ -34,7 +34,7 @@ final class KeyMotion {
         }
         this.strafe = strafe;
         this.forward = forward;
-        if (slow && p.protocol >= Protocols.V1_20_5) {
+        if (slow && p.protocol >= Protocols.V1_19) {
             this.strafe *= p.own.sneakSpeed;
             this.forward *= p.own.sneakSpeed;
         } else if (slow) {

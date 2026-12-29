@@ -91,7 +91,11 @@ public final class ClientEntityView {
     /** A step of a 26.3+ server's move ({@code VecDelta.Stepped}); {@code more}: the packet has another. */
     public void deltaStep(int ticks, boolean more, long dx, long dy, long dz) {
         decode(dx, dy, dz);
-        pathStep(ticks, more);
+        if (protocol >= 777) {
+            pathStep(ticks, more);
+        } else if (!more) { // ViaBackwards gives an older client one move of all the steps
+            interpolateTo(serverX, serverY, serverZ);
+        }
     }
 
     /** A step of a 26.3+ server's position sync ({@code PositionPath.Stepped}). */
@@ -99,7 +103,11 @@ public final class ClientEntityView {
         serverX = sx;
         serverY = sy;
         serverZ = sz;
-        pathStep(ticks, more);
+        if (protocol >= 777) {
+            pathStep(ticks, more);
+        } else if (!more) {
+            placeAt(sx, sy, sz);
+        }
     }
 
     private void pathStep(int ticks, boolean more) {

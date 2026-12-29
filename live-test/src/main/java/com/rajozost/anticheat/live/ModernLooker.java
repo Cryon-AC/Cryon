@@ -99,7 +99,7 @@ abstract class ModernLooker extends ModernBuilder {
     /** The mouse, before the clicks of the tick. False while it does not turn to a block. */
     final boolean turns() {
         if (targetTicks == 0) {
-            if (!digsWrong() && random.nextInt(4) > 0) {
+            if (!digsWrong() && hand != Hand.AIR && random.nextInt(4) > 0) {
                 return false;
             }
             target = aim();

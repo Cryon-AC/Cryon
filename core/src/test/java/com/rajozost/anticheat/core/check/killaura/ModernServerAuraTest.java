@@ -15,15 +15,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * KillAura, Aim and AutoClicker for a client on a modern server of its own release ({@link Profile#server}) against
- * {@link KillAuraSimulation}: 1.20.5 (a tick without movement sends nothing) and 1.21.11 (every tick is seen).
+ * KillAura, Aim and AutoClicker for a client on a modern server ({@link Profile#server}: its own release, the oldest for
+ * 1.20.3) against {@link KillAuraSimulation}: 1.20.3 (no reach of its own to be told), 1.20.5 (a tick without movement
+ * sends nothing) and 1.21.11 (every tick is seen).
  */
 class ModernServerAuraTest {
 
-    private static final int[] PROTOCOLS = {Protocols.V1_20_5, Protocols.V1_21_11};
+    private static final int[] PROTOCOLS = {Protocols.V1_20_3, Protocols.V1_20_5, Protocols.V1_21_11};
 
     private static Run run(Profile p, int protocol, long seed) {
-        p.server = protocol;
+        p.server = Math.max(protocol, Protocols.V1_20_5);
         p.tickEnd = Protocols.sendsTickEnd(protocol);
         return ViaKillAuraSimulationTest.run(p, protocol, seed);
     }
