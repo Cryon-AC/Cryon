@@ -140,6 +140,10 @@ public final class ModernClient implements Connection.Listener {
             return null;
         }
 
+        /** The server turned the head. */
+        default void turned(float yaw, float pitch) {
+        }
+
         /** The server put the player there. */
         default void placed(double x, double y, double z) {
         }
@@ -446,6 +450,9 @@ public final class ModernClient implements Connection.Listener {
     private void turn(float toYaw, float toPitch) {
         yaw = toYaw;
         pitch = Math.max(-90.0F, Math.min(90.0F, toPitch));
+        if (script != null) {
+            script.turned(yaw, pitch);
+        }
     }
 
     /** What the client knows of itself and of other players. */

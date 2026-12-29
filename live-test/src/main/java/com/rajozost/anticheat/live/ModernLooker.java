@@ -88,6 +88,12 @@ abstract class ModernLooker extends ModernBuilder {
         return pitch;
     }
 
+    @Override
+    public final void turned(float toYaw, float toPitch) {
+        yaw = toYaw;
+        pitch = toPitch;
+    }
+
     /** The mouse, before the clicks of the tick. False while it does not turn to a block. */
     final boolean turns() {
         if (targetTicks == 0) {
