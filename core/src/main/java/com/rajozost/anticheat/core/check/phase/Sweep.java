@@ -122,11 +122,14 @@ abstract class Sweep {
         return Cells.more(x0, x1, y0, y1, z0, z1, MAX_CELLS);
     }
 
-    /** True if the box at the position being judged overlaps this one at all (the rule about ends' business). */
+    /**
+     * True if the box at the position being judged is in this one: the rule about ends' business. The lowest box, as
+     * there: a taller pose that ends in the block went through it as well.
+     */
     final boolean touchesTarget(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-        return span(toX - box.half, toX + box.half, minX, maxX) > 0.0D
-                && span(toY, toY + box.standing, minY, maxY) > 0.0D
-                && span(toZ - box.half, toZ + box.half, minZ, maxZ) > 0.0D;
+        return span(toX - box.half, toX + box.half, minX, maxX) > EPSILON
+                && span(toY, toY + box.height, minY, maxY) > EPSILON
+                && span(toZ - box.half, toZ + box.half, minZ, maxZ) > EPSILON;
     }
 
     /** Overlap of {@code [min, max]} with {@code [bMin, bMax]} (negative: apart). */
