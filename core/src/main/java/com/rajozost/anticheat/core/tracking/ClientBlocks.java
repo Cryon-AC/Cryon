@@ -183,17 +183,10 @@ public final class ClientBlocks {
 
     private final PistonEvents pistons = new PistonEvents();
 
-    // The states found for one cell.
-    private static final int NONE = -2;
-    private int one;
-    private int other;
-    private boolean unclear;
-    /** {@link #unclear} because the state before a change was never read. */
-    private boolean unseen;
-    /** The server's world was asked, or what it held at an earlier action. */
-    private boolean guess;
-    /** {@link #guess} of the last {@link #peek}. */
+    private final CellStates found = new CellStates();
+    /** {@link CellStates#guess} of the last {@link #peek}. */
     private boolean guessed;
+    private long decidedBy;
     private final int[] nearby = new int[MAX_ACTIONS];
     // See changedBefore and mayJoinAnew.
     private int cellX;
@@ -301,8 +294,13 @@ public final class ClientBlocks {
         }
     }
 
-    /** A block change, or one of a section's. */
+    /** A block change. */
     public synchronized void sent(int x, int y, int z, int state, long sequence) {
+        sent(x, y, z, state, sequence, false);
+    }
+
+    /** One of a packet's block changes; {@code more}: not the first of them. The client makes them all at once. */
+    public synchronized void sent(int x, int y, int z, int state, long sequence, boolean more) {
         lastSent = Math.max(lastSent, sequence);
         long key = key(x, y, z);
         long[] r = cells.get(key);
@@ -337,7 +335,7 @@ public final class ClientBlocks {
         r[FIRST + 2 * n] = state;
         r[FIRST + 2 * n + 1] = sequence;
         r[COUNT] = n + 1;
-        r[ORDER] = ++order;
+        r[ORDER] = more ? order : ++order;
     }
 
     /** {@code BLOCK_CHANGED_ACK}: the client drops its predictions up to {@code number}, and shows what it was sent. */
@@ -423,7 +421,14 @@ public final class ClientBlocks {
      * @param unsent {@link World#unsent}
      */
     public synchronized int state(int x, int y, int z, int now, boolean unsent, long answered, long tick) {
-        return look(x, y, z, now, unsent, answered, tick, true);
+        int state = look(x, y, z, now, unsent, answered, tick, true);
+        decidedBy = found.decidedBy();
+        return state;
+    }
+
+    /** {@link CellStates#decidedBy} of the last {@link #state}. */
+    public synchronized long decidedBy() {
+        return decidedBy;
     }
 
     /**
@@ -433,7 +438,7 @@ public final class ClientBlocks {
      */
     public synchronized int peek(int x, int y, int z, int now, boolean unsent, long answered, long tick) {
         int saw = look(x, y, z, now, unsent, answered, tick, false);
-        guessed = guess;
+        guessed = found.guess;
         return saw;
     }
 
@@ -443,7 +448,7 @@ public final class ClientBlocks {
     }
 
     private int look(int x, int y, int z, int now, boolean unsent, long answered, long tick, boolean remember) {
-        guess = false;
+        found.clear();
         long columnSince = Long.MIN_VALUE;
         long[] c = columns.get(columnKey(x >> 4, z >> 4));
         if (now == BlockStates.UNKNOWN || answered < kept || (c == null ? followed : c[1] != LOADED || c[0] >= answered)) {
@@ -452,33 +457,29 @@ public final class ClientBlocks {
         if (c != null) {
             columnSince = c[0];
         }
-        one = NONE;
-        other = NONE;
-        unclear = false;
-        unseen = false;
         long key = key(x, y, z);
         long[] r = cells.isEmpty() ? null : cells.get(key);
         if (r == null) {
             int before = read(x, y, z, key, columnSince);
             if (unsent || !remember && before != BlockStates.UNKNOWN) {
-                addBefore(before, true);
+                found.addBefore(before, true);
             } else {
                 if (remember) {
                     reads.found(x, y, z, key, now, answered, columnSince);
                 }
-                guess = true;
-                add(now);
+                found.guess = true;
+                found.add(now);
             }
         } else {
             sentStates(r, c != null && c[3] > r[ORDER], columnSince, answered, now, unsent);
         }
         if ((r != null || unsent) && pistons.near(x, y, z, tick)) {
-            lose();
+            found.lose();
         }
         if (actions > 0) {
             ownStates(r, x, y, z, now, unsent, columnSince, answered, tick);
         }
-        return unclear ? BlockStates.UNKNOWN : other == NONE ? one : BlockStates.either(one, other);
+        return found.state();
     }
 
     /** True if a piston may be moving blocks, and the player with them, in reach of the cell at {@code tick}. */
@@ -525,8 +526,8 @@ public final class ClientBlocks {
     /** What the server's packets leave in the cell: the newest state the client has handled, or that and the next. */
     private void sentStates(long[] r, boolean replaced, long columnSince, long answered, int now, boolean unsent) {
         if (replaced) {
-            guess = true;
-            add(unsent ? BlockStates.UNKNOWN : now);
+            found.guess = true;
+            found.add(unsent ? BlockStates.UNKNOWN : now);
             return;
         }
         int n = (int) r[COUNT];
@@ -535,13 +536,15 @@ public final class ClientBlocks {
             newest--;
         }
         if (newest >= 0) {
-            add((int) r[FIRST + 2 * newest]);
+            found.add((int) r[FIRST + 2 * newest]);
         } else {
-            addBefore((int) r[BEFORE], r[SINCE] > columnSince && r[SINCE] <= answered);
+            found.addBefore((int) r[BEFORE], r[SINCE] > columnSince && r[SINCE] <= answered);
         }
         for (int i = newest + 1; i < n && r[FIRST + 2 * i + 1] == answered; i++) {
-            add((int) r[FIRST + 2 * i]);
+            found.event = i == n - 1 ? r[ORDER] : CellStates.ALONE;
+            found.add((int) r[FIRST + 2 * i]);
         }
+        found.event = CellStates.ALONE;
     }
 
     /** What the client's own digs and clicks before the tick leave in the cell, until it has the server's answer. */
@@ -549,60 +552,62 @@ public final class ClientBlocks {
                            long tick) {
         int near = near(x, y, z, columnSince, answered, tick);
         at(x, y, z);
-        for (int n = near - 1; n >= 0 && (unseen || !unclear); n--) {
+        for (int n = near - 1; n >= 0 && (found.unseen || !found.unclear); n--) {
             steps++;
             int a = nearby[n];
             int away = away(a, x, y, z);
+            // Beside it the client may have had to wait for the server's word: sand falls only then.
+            found.event = away == 0 ? -1L - actionNumber[a] : CellStates.ALONE;
             if (away > NEIGHBOURS) {
                 if (unsent || r != null && r[FIRST + 2 * (int) r[COUNT] - 1] >= actionSequence[a]) {
-                    add(now);
+                    found.add(now);
                 }
                 // A fence hands the change on only if it had not joined what the client sees beside it: a block in
                 // flight or shown to this client alone, or one that a plugin set without a word to its neighbours.
-                if ((is(one, BlockTable.JOINS) || is(other, BlockTable.JOINS) || r != null && hadJoined())
+                if ((found.either(this, BlockTable.JOINS) || r != null && hadJoined())
                         && (chained(a, x, y, z) || away <= STALE || mayJoinAnew(a))) {
-                    lose();
+                    found.lose();
                 }
                 continue;
             }
             boolean here = away == 0;
             if (columnSince >= actionAnswered[a] || here && actionKind[a] == OTHER) {
                 // Chunk data may have come after it and replaced what the client had set. Or nobody knows what it set.
-                lose();
+                found.lose();
                 continue;
             }
-            if (here && unseen && actionPrior[a] != BlockStates.UNKNOWN && !changedBefore(a)) {
+            if (here && found.unseen && actionPrior[a] != BlockStates.UNKNOWN && !changedBefore(a)) {
                 // The first change of a cell nobody had looked at: the server still held the old state as it arrived.
-                unseen = false;
-                unclear = false;
-                guess = true;
-                add(actionPrior[a]);
+                found.unseen = false;
+                found.unclear = false;
+                found.guess = true;
+                found.add(actionPrior[a]);
             }
             if (here && actionKind[a] != AS_SERVER && actionPredicted[a] != BlockStates.UNKNOWN) {
-                add(actionPredicted[a]);
+                found.add(actionPredicted[a]);
                 continue;
             }
             if (!actionSeen[a]) {
                 // The server's world does not show yet what it makes of it.
-                lose();
+                found.lose();
                 continue;
             }
             int made = made(a, x, y, z);
-            add(made == ActionResults.NOT_KEPT ? now : made);
+            found.add(made == ActionResults.NOT_KEPT ? now : made);
             if (here) {
                 // The server did nothing there, but the client may have set something. Or not what the server did.
                 if (!actionDone[a] || mayJoinAnew(a)) {
-                    lose();
+                    found.lose();
                 }
-            } else if (is(one, BlockTable.JOINS) || is(other, BlockTable.JOINS)) {
+            } else if (found.either(this, BlockTable.JOINS)) {
                 // Refused, or not the last of its tick: the server never joined the blocks beside it as the client did.
                 // Or the client joined them to something else than the server.
                 if (!actionDone[a] || made == ActionResults.NOT_KEPT || mayJoinAnew(a)) {
-                    lose();
+                    found.lose();
                 }
             } else if (changedBefore(a) && hadJoined()) {
                 // The client may have joined a block that the server no longer had.
-                lose();
+                found.lose();
             }
         }
     }
@@ -611,7 +616,7 @@ public final class ClientBlocks {
      * The actions that may show in the cell in the tick, the latest first, into {@link #nearby}; returns how many. One
      * whose answer the client has still does if a later one, made before that answer came, joined the cell anew and is
      * not answered, or is held on by a later one still. With a dig that is not answered the cell is what that left
-     * ({@link #one}), whatever was before.
+     * ({@link CellStates#only}), whatever was before.
      */
     private int near(int x, int y, int z, long columnSince, long answered, long tick) {
         int near = 0;
@@ -626,10 +631,7 @@ public final class ClientBlocks {
             }
             if (away == 0 && actionKind[a] == GONE && actionAnswer[a] > answered
                     && columnSince < actionAnswered[a]) {
-                one = actionPredicted[a];
-                other = NONE;
-                unclear = one == BlockStates.UNKNOWN;
-                unseen = false;
+                found.only(actionPredicted[a]);
                 return near;
             }
             if (actionAnswer[a] < held) {
@@ -658,11 +660,6 @@ public final class ClientBlocks {
     /** The server's state in a cell by the action's as it had handled it, before what else happened in that tick. */
     private int made(int a, int x, int y, int z) {
         return results.at(a, x - actionX[a], y - actionY[a], z - actionZ[a]);
-    }
-
-    private void addBefore(int state, boolean holds) {
-        add(holds ? state : BlockStates.UNKNOWN);
-        unseen = unclear;
     }
 
     // What was sent of the cell of {@link #at} and of those around it, for any action: gathered once, when first asked for.
@@ -767,27 +764,8 @@ public final class ClientBlocks {
         return false;
     }
 
-    private boolean is(int state, int trait) {
+    boolean is(int state, int trait) {
         return BlockTable.holds(state) && table.is(state, trait);
-    }
-
-    private void lose() {
-        unclear = true;
-        unseen = false;
-    }
-
-    private void add(int state) {
-        if (state == BlockStates.UNKNOWN) {
-            lose();
-        } else if (one == NONE) {
-            one = state;
-        } else if (state != one && state != other) {
-            if (other == NONE) {
-                other = state;
-            } else {
-                lose();
-            }
-        }
     }
 
     /**

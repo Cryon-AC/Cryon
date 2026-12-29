@@ -106,7 +106,7 @@ public final class MovementPredictor extends PredictedTick {
         unjudge();
         follower.groundJump = false;
         knockback.found = false;
-        client.altStartCount = 0;
+        client.dropStarts();
         client.settle = 0;
         client.motionSlack = Margins.MAX_SLACK;
         chosen.tieMask = t.velocity == 2 ? 0 : 1;
@@ -332,13 +332,18 @@ public final class MovementPredictor extends PredictedTick {
             client.settle = 0;
             client.motionSlack = Math.max(client.motionSlack, Margins.CLIMB_SLACK);
         }
+        // It began in one of several poses and did not show which: known again where one fits (endPose).
+        if (from.eitherBody && client.altStartCount == 0 && !(verdict.strict && t.exact
+                && verdict.offset <= Margins.LANDED && verdict.spread == 0.0D)) {
+            client.state.body |= Body.UNSURE;
+        }
         for (int i = client.altStartCount; i >= 0; i--) {
             client.endPose(w, client.start(i));
         }
         flights.end(t);
         if (client.altLearning && client.settle == 0) {
             client.altLearning = false;
-            client.altStartCount = 0;
+            client.dropStarts();
         }
         if (t.maybeAnswer && t.exact) {
             teleports.maybeAnswered(t);

@@ -69,15 +69,12 @@ public final class PhysicsPlayer {
         return body.box.height();
     }
 
-    /** The server's teleport ended here, with this motion. */
+    /** The server's teleport ended here, with this motion. What held it up before does for one more step. */
     public void placed(double x, double y, double z, double motionX, double motionY, double motionZ) {
-        body.x = x;
-        body.y = y;
-        body.z = z;
+        body.place(x, y, z);
         body.motionX = motionX;
         body.motionY = motionY;
         body.motionZ = motionZ;
-        body.placed();
     }
 
     /** The server's shared flags for it ({@code Entity.DATA_SHARED_FLAGS_ID}), which it takes as its own. */

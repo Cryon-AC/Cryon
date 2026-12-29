@@ -74,7 +74,8 @@ final class FluidTravel {
         } else {
             pushOut(w, s);
         }
-        s.body = b;
+        // Not known until a pose fits again (PoseFit.endPose).
+        s.body = b | p.body & Body.UNSURE;
         s.uncertain = p.uncertain;
         p.uncertain = wasUncertain;
         p.start = s;

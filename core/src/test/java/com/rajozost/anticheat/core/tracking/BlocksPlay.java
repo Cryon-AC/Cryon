@@ -107,6 +107,8 @@ class BlocksPlay implements ClientBlocks.World {
     long known;
     long exact;
     long asked;
+    /** Cells with two states that change with one before them in the same tick. */
+    long together;
     /** A second reader keeps this many ticks back, as {@code PredictionChecks} does. */
     private static final int SLOW = 3;
     boolean slowly;
@@ -370,13 +372,33 @@ class BlocksPlay implements ClientBlocks.World {
     }
 
     private void broadcast() {
+        List<int[]> section = new ArrayList<>();
+        boolean inOne = random.nextInt(3) > 0;
         for (int i = 0; i < world.length; i++) {
             if (unsent[i]) {
                 unsent[i] = false;
-                if (gone[column(i)] == 0) {
+                if (gone[column(i)] == 0 && inOne) {
+                    section.add(new int[] {i, world[i]});
+                } else if (gone[column(i)] == 0) {
                     update(i, world[i]);
                 }
             }
+        }
+        if (!section.isEmpty()) {
+            toClient(() -> {
+                for (int[] c : section) {
+                    blocks.sent(x(c[0]), y(c[0]), z(c[0]), c[1], sequence, c != section.get(0));
+                }
+            }, () -> section.forEach(c -> told(c[0], c[1])));
+        }
+    }
+
+    /** updateKnownServerState comes first, also without the chunk. */
+    private void told(int i, int state) {
+        if (retained.containsKey(i)) {
+            retained.get(i)[1] = state;
+        } else if (has[column(i)]) {
+            shown[i] = state;
         }
     }
 
@@ -499,8 +521,10 @@ class BlocksPlay implements ClientBlocks.World {
     /** What is said of every cell in a tick, and what the client saw. */
     private void read(long[] tick, int[] client, boolean slow) {
         long a = tick[0];
+        Map<Long, Boolean> decided = new HashMap<>();
         for (int i = 0; i < world.length; i++) {
             int s = blocks.state(x(i), y(i), z(i), world[i], unsent[i], a, tick[1]);
+            long by = blocks.decidedBy();
             int truth = client[i];
             if (slow) {
                 slowAsked += truth == NO_CHUNK ? 0 : 1;
@@ -520,6 +544,15 @@ class BlocksPlay implements ClientBlocks.World {
                 throw new AssertionError("cell " + i + " tick " + a + (slow ? ", read late," : "") + " at " + now
                         + ": said " + BlockStates.first(s) + (two ? "/" + BlockStates.second(s) : "")
                         + ", saw " + truth + ", world " + world[i] + (unsent[i] ? " unsent" : ""));
+            }
+            if (two && by != 0L) {
+                boolean second = BlockStates.first(s) != truth;
+                Boolean others = decided.put(by, second);
+                together += others != null ? 1 : 0;
+                if (others != null && others != second) {
+                    throw new AssertionError("cell " + i + " tick " + a + " at " + now + " did not change with those of "
+                            + by);
+                }
             }
         }
     }
@@ -541,12 +574,7 @@ class BlocksPlay implements ClientBlocks.World {
                     reply(0, p[2], 0, 0);
                     break;
                 case 1:
-                    // updateKnownServerState comes first, also without the chunk.
-                    if (retained.containsKey(i)) {
-                        retained.get(i)[1] = (int) p[3];
-                    } else if (has[column(i)]) {
-                        shown[i] = (int) p[3];
-                    }
+                    told(i, (int) p[3]);
                     break;
                 case 2:
                     int[] data = chunks.remove(p[3]);

@@ -116,17 +116,19 @@ final class OpenHeight {
         afterFree = free;
         free = Math.abs(off) <= limit;
         boolean fromBent = bent && !ground;
-        bent = Math.abs(off) > limit;
+        // 1.9+, also one whose height was not known (the second of a jump out of a rest): what bent it may be gone too.
+        bent = Math.abs(off) > limit || Double.isNaN(off) && Protocols.newerThan18(t.protocol);
         if (!bent || !t.exact || t.onGround || !known || !fell || marked || lifted || wait > 0) {
             return 0.0D;
         }
         // Knocked up, faster than a jump: a ceiling may be that far away.
-        double rise = Math.max(Math.max(jump(t.jumpBoost), 0.0D), ground ? 0.0D : (moved - GRAVITY) * DRAG);
+        double rise = Math.max(Math.max(jump(t.jumpBoost), 0.0D),
+                ground || Double.isNaN(moved) ? 0.0D : (moved - GRAVITY) * DRAG);
         if (ground && t.effectAlt) {
             rise = Math.max(rise, jump(t.altJumpBoost));
         }
         bent = !open(t, w, Math.max(t.y, y + rise));
-        return bent || fromBent ? 0.0D : off;
+        return bent || fromBent || Double.isNaN(off) ? 0.0D : off;
     }
 
     /** {@link #miss} for a move from height {@code start}, whatever is around the player; NaN if not known. */

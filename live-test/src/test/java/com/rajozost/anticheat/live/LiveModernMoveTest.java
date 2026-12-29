@@ -36,8 +36,10 @@ class LiveModernMoveTest {
     private static final int LENGTH = SHAPES + POOLS + BUILT;
     private static final int WALL = 7;
     private static final float DIG_SPEED = 4.0F;
-    /** Of the ticks it moves in. */
-    private static final double MIN_JUDGED = 0.4D;
+    /** Of the ticks it moves in: who builds among the others is often beside a block that may be there or not. */
+    private static final double MIN_JUDGED = 0.25D;
+    /** Of those of all of them. */
+    private static final double MIN_JUDGED_TOGETHER = 0.6D;
     private static final Pattern JUDGED = Pattern.compile("Session of (\\S+) closed: .*, (\\d+) of \\d+ moves judged");
     private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
@@ -259,6 +261,11 @@ class LiveModernMoveTest {
 
     private static void flags(Violations v, Map<String, ModernRunner> runners, Map<String, Integer> judged,
                               List<String> problems, StringBuilder report) {
+        int walked = runners.values().stream().mapToInt(ModernRunner::walked).sum();
+        int all = runners.keySet().stream().mapToInt(name -> judged.getOrDefault(name, 0)).sum();
+        if (all < walked * MIN_JUDGED_TOGETHER) {
+            problems.add("only " + all + " of " + walked + " ticks were judged");
+        }
         for (Map.Entry<String, ModernRunner> e : runners.entrySet()) {
             ModernRunner r = e.getValue();
             Map<String, Integer> seen = v.byCheck(e.getKey());
