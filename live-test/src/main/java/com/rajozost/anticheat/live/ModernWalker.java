@@ -20,8 +20,8 @@ public class ModernWalker extends ModernBuilder implements ModernWorld.Body {
         FLOORS
     }
 
-    /** Ticks between two of its cheats. */
-    private static final int CHEAT_TICKS = 100;
+    /** Ticks between two of its cheats: enough of them in 40 seconds that a few unlucky ones do not decide the run. */
+    private static final int CHEAT_TICKS = 40;
     /** {@code BLOCK_INTERACTION_RANGE}, to the middle of the block. */
     private static final double REACH = 4.0D;
     private static final double EYE = 1.62D;
@@ -85,6 +85,8 @@ public class ModernWalker extends ModernBuilder implements ModernWorld.Body {
         if (cheat != Cheat.NONE && tick - lastCheat >= CHEAT_TICKS && cheats()) {
             lastCheat = tick;
             cheated++;
+            world.log((int) Math.floor(mover.x), (int) Math.floor(mover.z),
+                    "cheats to " + mover.x + " " + mover.y + " " + mover.z);
         }
         if (mover.x != x || mover.z != z) {
             walked++;

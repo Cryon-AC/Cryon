@@ -170,9 +170,11 @@ The rule is the same in every release (the collision code clips only boxes wholl
 | Shapes | `BlockShapes` | only those `ModernBlocks` models for the release (full cubes, slabs, carpet, stairs up to 1.12.2, ...); every other block is unknown and left out |
 
 The box moved into (PhaseA/C) and swept (PhaseB/D) is the lowest the release may have (`Protocols.lowestBox`: 1.65 for
-1.9-1.12.2, 0.6 from 1.13); a block either end's 1.8 box touches is still left out (a taller pose only reaches more),
-so both directions only make it more lenient. 1.14+ paths are tried in both horizontal orders. No glitch guard (it sets
-back). Cost: a clip into a ceiling only at head height is not seen on 1.13+ (PhaseB still sees a clip through one).
+1.9-1.12.2, 0.6 from 1.13). A block the 1.8 box touches at the start is left out: the player may have been in it. At the
+end only one that the lowest box is in is (from 2026-12-29, `FloorClipPhaseTest`), which is PhaseA/C's: a client in a
+taller pose sweeps all that its lowest box does, so its own moves cannot fail there. 1.14+ paths are tried in both
+horizontal orders. No glitch guard (it sets back). Cost: a clip into a ceiling only at head height is not seen on 1.13+
+(PhaseB still sees a clip through one).
 
 Measured (`ModernMovementChecksTest`, 13 releases 1.9-1.21.11, 4 seeds x 6,000 ticks with walls, pillars, slabs,
 stairs, head hitters, knockback into corners and skipped idle ticks): 0 PhaseA-D failures; a client walking on into
