@@ -641,7 +641,8 @@ show one, and a hand's click cannot depend on a lot it does not know: whatever i
 than the lots say. Every click that follows a quiet time is weighed with that known chance `p`: `0.8 / p` if it hit what was
 shown up to 4 ticks (200 ms) before, `0.2 / (1 - p)` if not (`TrapDraws`, one kind of `Evidence` per tick and one for any of
 the four, so a random delay up to 200 ms does not help). That is an e-value for every hand there is, not a measured one: a
-report costs a person a million such clicks. The second needs ten times more, and confirms. A click made while somebody else is
+report costs a person a million such clicks. The second needs ten times more, and confirms. A client mod that colours the
+crosshair on a player does show it, but most answers of an eye and a finger come after those 200 ms, and speak for the hand. A click made while somebody else is
 near the look says nothing either way, nor does a second click on the same one: its lot is used up.
 
 **The moment** (`TrapMoment`). No click for 5 ticks (with a weapon that charges: until it is ready), the look calm, level and
@@ -654,7 +655,7 @@ player: its own clicks on it, or the evidence of KillAuraI or KillAuraO. 1.9+ cl
 attack indicator under the crosshair, it may blink.
 
 **What it costs.** A tick without a lot costs a comparison. A click on it is dropped before the server hears of it, and the
-checks count it as the hit it was to the client (sprint, charge). In watch-only mode nobody is shown one. To leave it out: `checks.KillAura.rules.KillAuraP.enabled: false`.
+checks count it as the hit it was to the client (sprint, charge). In watch-only mode nobody is shown one. To leave it out: `checks.KillAura.rules.P.enabled: false`.
 
 | Measured | |
 |---|---|

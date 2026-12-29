@@ -81,9 +81,16 @@ class LivePlaybackTest {
                     swings += copy.readUnsignedByte() == 0 ? 1 : 0;
                     break;
                 }
-                case 0x0C:
-                    spawnedIds.add(copy.readVarInt());
+                case 0x0C: {
+                    int spawned = copy.readVarInt();
+                    copy.skip(16 + 3 * 4 + 2 + 2); // UUID, place, look, item
+                    Object flags = copy.readMetadata().get(0);
+                    // KillAuraP's invisible players are no figures.
+                    if (!(flags instanceof Byte) || ((Byte) flags & 0x20) == 0) {
+                        spawnedIds.add(spawned);
+                    }
                     break;
+                }
                 case 0x18:
                     moves += spawnedIds.contains(copy.readVarInt()) ? 1 : 0;
                     break;
