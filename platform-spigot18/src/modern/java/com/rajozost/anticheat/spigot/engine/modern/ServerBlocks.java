@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot.engine.modern;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
@@ -25,6 +26,7 @@ import static com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader.type
 final class ServerBlocks {
 
     private static final String LEVEL = "net.minecraft.server.level.ServerLevel";
+    private static final String LEVEL_BASE = "net.minecraft.world.level.Level";
     private static final String SOURCE = "net.minecraft.server.level.ServerChunkCache";
     private static final String HOLDER = "net.minecraft.server.level.ChunkHolder";
     private static final String CHUNK = "net.minecraft.world.level.chunk.LevelChunk";
@@ -70,6 +72,13 @@ final class ServerBlocks {
             "net.minecraft.server.network.ServerGamePacketListenerImpl", "ackBlockChangesUpTo")
             .asType(MethodType.methodType(int.class, Object.class));
     private static final MethodHandle NEW_POSITION = position();
+    /** {@code Level.isRaining}: from this strength on. */
+    private static final float RAINS = 0.2F;
+    private static final MethodHandle GET_RAIN = find(LEVEL_BASE, "getRainLevel", "float", float.class)
+            .asType(MethodType.methodType(float.class, Object.class, float.class));
+    private static final MethodHandle IS_RAINING = find(LEVEL_BASE, "isRainingAt", "boolean",
+            ServerBlockReader.type("net.minecraft.core.BlockPos"))
+            .asType(MethodType.methodType(boolean.class, Object.class, Object.class));
     private static final MethodHandle GET_PROGRESS = find(
             "net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase", "getDestroyProgress", "float",
             type("net.minecraft.world.entity.player.Player"), type("net.minecraft.world.level.BlockGetter"),
@@ -224,6 +233,26 @@ final class ServerBlocks {
             Object listener = (Object) GET_LISTENER.invokeExact((Object) GET_PLAYER.invokeExact((Object) player));
             return listener == null
                     || !((Queue<?>) GET_QUEUED.invokeExact((Object) GET_CONNECTION.invokeExact(listener))).isEmpty();
+        } catch (Throwable e) {
+            throw failed(e);
+        }
+    }
+
+    /**
+     * {@code Entity.isInRain}, there or a head higher, whatever the client has of a rain that comes or goes. Now and then
+     * only: it makes the positions it asks for.
+     */
+    static boolean rain(Object level, double x, double y, double z) {
+        try {
+            float strength = (float) GET_RAIN.invokeExact(level, 1.0F);
+            if (strength <= RAINS) {
+                return strength > 0.0F;
+            }
+            int bx = PlayerPhysics.floor(x);
+            int by = PlayerPhysics.floor(y);
+            int bz = PlayerPhysics.floor(z);
+            return (boolean) IS_RAINING.invokeExact(level, (Object) NEW_POSITION.invokeExact(bx, by, bz))
+                    || (boolean) IS_RAINING.invokeExact(level, (Object) NEW_POSITION.invokeExact(bx, by + 2, bz));
         } catch (Throwable e) {
             throw failed(e);
         }

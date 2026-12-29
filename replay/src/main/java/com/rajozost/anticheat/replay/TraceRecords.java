@@ -502,6 +502,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverRocket(long nanos, int entityId) {
+        record(TraceFormat.SERVER_ROCKET, nanos).i32(entityId).end();
+    }
+
+    @Override
     public void serverSelfUse(long nanos, int flags) {
         record(TraceFormat.SERVER_SELF_USE, nanos).i8(flags).end();
     }

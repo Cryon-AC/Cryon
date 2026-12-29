@@ -165,6 +165,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     @Override
     public void onItemUse(PlayerContext player, int kind) {
         use.start(player, kind);
+        writer.useStarted();
     }
 
     @Override

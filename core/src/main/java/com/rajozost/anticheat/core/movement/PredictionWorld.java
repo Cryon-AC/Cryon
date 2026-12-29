@@ -113,8 +113,13 @@ public interface PredictionWorld extends BlockStates {
         return false;
     }
 
-    /** On a modern server: it carries a trident with Riptide where its hands reach. */
-    default boolean riptide() {
+    /** On a modern server: the highest Riptide of the tridents where its hands reach; 0 without one. */
+    default int riptide() {
+        return 0;
+    }
+
+    /** On a modern server: rain may fall on a player with its feet there. */
+    default boolean rain(double x, double y, double z) {
         return false;
     }
 

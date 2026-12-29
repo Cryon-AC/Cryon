@@ -204,6 +204,8 @@ public final class Session {
     final OwnAttributes ownAttributes = new OwnAttributes();
     /** A modern server's: how large those are that may push this client. Network thread. */
     final BodySizes bodySizes = new BodySizes();
+    /** On a modern server: the last firework rocket the client was sent; its metadata comes next. Network thread. */
+    int lastRocket = -1;
 
     Riders riders() {
         return riders;

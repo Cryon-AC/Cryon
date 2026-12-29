@@ -73,6 +73,10 @@ public final class PlayerPhysics {
     public boolean startsGlide;
     /** How far a trident's throw lifted the player off the ground before this tick. */
     double lift;
+    /** {@code LivingEntity.autoSpinAttackTicks}. */
+    int spin;
+    /** The tick was a glide, in which no key matters. */
+    boolean glided;
     /** {@code getAIMoveSpeed()}: the movement speed attribute value as a float (sprint modifier included). */
     public float moveSpeed = 0.1F;
     /** Jump Boost amplifier + 1, 0 without; negative for 128-255 (the S1D amplifier is a signed byte). */
@@ -227,6 +231,8 @@ public final class PlayerPhysics {
         sneaking = o.sneaking;
         startsGlide = o.startsGlide;
         lift = o.lift;
+        spin = o.spin;
+        glided = o.glided;
         moveSpeed = o.moveSpeed;
         jumpBoost = o.jumpBoost;
         depthStrider = o.depthStrider;
@@ -286,6 +292,7 @@ public final class PlayerPhysics {
         floorOnly = false;
         ceilingHeld = false;
         liftEither = false;
+        glided = false;
         ModernStart first = waters(w, modern);
         ySizeAtPosY = ySize;
         if (legacy && sneaking && ySize < 0.2F) {

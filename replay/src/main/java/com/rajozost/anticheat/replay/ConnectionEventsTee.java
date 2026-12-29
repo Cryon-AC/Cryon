@@ -534,6 +534,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverRocket(long nanos, int entityId) {
+        first.serverRocket(nanos, entityId);
+        second.serverRocket(nanos, entityId);
+    }
+
+    @Override
     public void serverSelfUse(long nanos, int flags) {
         first.serverSelfUse(nanos, flags);
         second.serverSelfUse(nanos, flags);

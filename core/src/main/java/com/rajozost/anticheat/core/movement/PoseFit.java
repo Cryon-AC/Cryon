@@ -30,7 +30,9 @@ final class PoseFit {
         p.sneaking = sneaks;
         boolean swims = (p.body & Body.SWIMS) != 0;
         int unsure = p.body & Body.UNSURE | ((p.body & Body.POSE) == Body.SWIMMING && !swims ? Body.UNSURE : 0);
-        p.body = (sneaks ? Body.CROUCHING : Body.STANDING) | unsure;
+        int flies = p.body & (Body.GLIDES | Body.SPINS);
+        p.body = (flies != 0 ? Body.LYING | (flies == Body.SPINS ? Body.SPUN : 0)
+                : sneaks ? Body.CROUCHING : Body.STANDING) | flies | unsure;
         int web = inside.webAt(w);
         p.inWeb = web == 1;
         if (web < 0) {

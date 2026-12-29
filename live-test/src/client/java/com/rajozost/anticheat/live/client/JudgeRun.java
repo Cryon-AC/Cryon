@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * A {@link RealClient} that plays a scene over a line with some delay, its packets judged by PredictionA: nothing it does
@@ -81,6 +82,9 @@ final class JudgeRun {
     private PlayerContext player;
     private Wire wire;
     private Echoes echoes;
+    private Flights flights;
+    /** Pings the server sent beside the one of each tick. */
+    private int extra;
     private String now = "";
     private int teleports;
     /** Teleports and turns the client handled. */
@@ -105,12 +109,14 @@ final class JudgeRun {
         wire = new Wire(player, client.protocol);
         wire.alwaysGround = alwaysGround;
         wire.alwaysSneaks = alwaysSneaks;
+        extra = 0;
         down.clear();
         up.clear();
         answered = 0L;
         join();
         echoes = new Echoes(client, player, SELF);
-        JudgedWorld world = new JudgedWorld(client.blocks, scene.boots);
+        flights = new Flights(client, player, scene, seed % 3 == 0);
+        JudgedWorld world = new JudgedWorld(client.blocks, scene, flights.rain);
         client.packets = packet -> up.add(new Sent(at, packet));
         Company company = seed % 4 >= 2 ? new Company(client, new Random(seed)) : null;
         boolean using = false;
@@ -118,7 +124,14 @@ final class JudgeRun {
             long begin = (t + 1) * TICK;
             long arrives = begin + delay * TICK / 2;
             serve(server, t, begin, arrives);
-            echoes.serve(begin, what -> down.add(new Sent(arrives, what)));
+            Consumer<Object> tells = what -> down.add(new Sent(arrives, what));
+            flights.serve(server, begin, echoes.glides(), what -> {
+                tells.accept(what);
+                ping(begin, arrives, 2 * length + extra++);
+            });
+            boolean again = echoes.glides(wire.startedGlide, server.nextInt(6) == 0);
+            wire.startedGlide = false;
+            echoes.serve(begin, again, tells);
             if (seed % 2 == 1) {
                 move(server, begin, arrives);
             }
@@ -138,6 +151,7 @@ final class JudgeRun {
                 up.add(new Sent(at, using ? "use" : "release"));
             }
             client.press(in);
+            flights.hands(server, what -> up.add(new Sent(at, what)));
             cheat.tick(client, t);
             if (company != null) {
                 fight(company, server);
@@ -297,7 +311,7 @@ final class JudgeRun {
                 client.attribute("ATTACK_SPEED", weapon.speed);
             } else if (what instanceof Company.Place place) {
                 company.told(place);
-            } else if (!echoes.handled(what)) {
+            } else if (!echoes.handled(what) && !flights.handled(what)) {
                 up.add(new Sent(at, what));
             }
         }
@@ -319,6 +333,11 @@ final class JudgeRun {
             } else if (what.equals("use")) {
                 player.traceItemUse(sent.at, ConnectionEvents.USE_BOW);
                 player.clientBlockPlace(sent.at, ConnectionEvents.PLACE_FACE_USE_ITEM);
+            } else if (what instanceof Flights.Release release) {
+                flights.released(sent.at);
+                if (release.thrown()) {
+                    echoes.thrown();
+                }
             } else if (what.equals("release")) {
                 player.clientDigging(sent.at, ConnectionEvents.DIG_RELEASE_USE_ITEM);
             } else if (what.equals("end")) {

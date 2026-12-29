@@ -48,10 +48,7 @@ final class TickReader {
     private boolean lastLeather;
     private long leatherChanged = Long.MIN_VALUE / 2;
     private long leatherSeq;
-    /** {@code TridentItem.releaseUsing}: a Riptide throw spins for 20 ticks. */
-    private static final int SPIN_TICKS = 22;
-    /** The first tick after a Riptide throw. */
-    private long spinEnd;
+    private final FlightGear gear = new FlightGear();
     /** The tick a Knockback item was last seen (from the start: as if just seen). */
     private long knockbackSeen;
     private int lastStrider = -1;
@@ -92,7 +89,7 @@ final class TickReader {
         long acked = ring.acked[i];
         world.clientHaste(ring.haste[i] - 1);
         world.at(acked, ring.nanos[i]);
-        t.unknown = (flags & TickQueue.UNKNOWN) != 0 || world.flying() || glidesOrSpins(flags, world);
+        t.unknown = (flags & TickQueue.UNKNOWN) != 0 || world.flying();
         t.pending = (flags & TickQueue.TELEPORT_PENDING) != 0;
         if ((flags & TickQueue.FORGET) != 0) {
             state.predictor.forget();
@@ -104,7 +101,6 @@ final class TickReader {
         t.ghosts = ring.ghosts[i] & 0xFF;
         t.ghostSneakEither = (ring.ghosts[i] & TickQueue.GHOST_SNEAK_EITHER) != 0;
         t.ghostSprintEither = (ring.ghosts[i] & TickQueue.GHOST_SPRINT_EITHER) != 0;
-        t.word = ring.word == null ? 0 : ring.word[i];
         rules.hungry = (flags & TickQueue.HUNGRY) != 0;
         state.fight = (flags & TickQueue.FIGHT) != 0;
         rules.blindStart = (flags & TickQueue.BLIND_START) != 0;
@@ -185,15 +181,7 @@ final class TickReader {
         velocities.offer(t, acked, ring.later[i]);
     }
 
-    /** On a modern server: moves the engine does not play. */
-    private boolean glidesOrSpins(int flags, PredictionWorld world) {
-        if ((flags & TickQueue.LET_GO) != 0 && world.table() != null && world.riptide()) {
-            spinEnd = ring.read + SPIN_TICKS;
-        }
-        return ring.read < spinEnd || (flags & TickQueue.GLIDES) != 0 && world.glider();
-    }
-
-    /** What only a modern server gives its client: a motion with a teleport, attributes, effects, boots. */
+    /** What only a modern server gives its client: a motion with a teleport, attributes, effects, boots, a flight. */
     private void modern(ClientTick t, PredictionWorld world, int i, long acked) {
         if (ring.own == null) {
             t.own = OwnTraits.PLAIN;
@@ -203,6 +191,12 @@ final class TickReader {
         t.resetMotionY = ring.resetMotion[3 * i + 1];
         t.resetMotionZ = ring.resetMotion[3 * i + 2];
         t.own = leather(ring.own[i], world.leatherBoots(), acked);
+        t.word = ring.word[i];
+        t.rockets = ring.rockets[i];
+        t.sureRockets = ring.sureRockets[i];
+        gear.load(t, world, ring.read, ring.flags[i], ring.draws[i]);
+        t.rain = (t.riptide > 0 || t.otherRiptide > 0) && world.rain(Double.isNaN(lastX) ? t.x : lastX,
+                Double.isNaN(lastX) ? t.y : lastY, Double.isNaN(lastX) ? t.z : lastZ);
     }
 
     /**

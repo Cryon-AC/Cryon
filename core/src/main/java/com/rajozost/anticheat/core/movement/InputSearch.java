@@ -150,6 +150,7 @@ final class InputSearch {
         p.jumpBoost = t.jumpBoost;
         p.own = t.own;
         p.trig = trig;
+        p.startsGlide = false;
         p.toldGround = client.lastReportedGround ? 1 : -1;
         p.corrX = 0.0D;
         p.corrY = 0.0D;
@@ -199,6 +200,7 @@ final class InputSearch {
         start.sneaking = t.sneaking;
         start.jumpBoost = t.jumpBoost;
         start.own = t.own;
+        start.startsGlide = t.startsGlide;
         start.flySpeed = t.flySpeed;
         start.flying = flyFirst;
         start.flyToggle = t.flyToggle;
@@ -290,6 +292,10 @@ final class InputSearch {
                                 gaveUp = runs.spent();
                                 if (gaveUp || play(w, t, open)) {
                                     return true;
+                                }
+                                if (trial.glided) {
+                                    // Its look alone steers a glide.
+                                    break;
                                 }
                             }
                         }

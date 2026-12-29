@@ -8,6 +8,9 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 final class Gliding {
 
+    /** {@code TridentItem.releaseUsing}. */
+    private static final int SPIN_TICKS = 20;
+
     private final PlayerPhysics p;
     private final StartScan around;
     private final FallCount falls;
@@ -50,6 +53,7 @@ final class Gliding {
         motion.set(p.motionX, p.motionY, p.motionZ).glide(p.protocol, p.trig, p.yaw, p.pitch, p.own.gravity(p.motionY));
         take();
         p.onLadder = false;
+        p.glided = true;
         p.correct();
         p.moveAny(w, p.motionX, p.motionY, p.motionZ);
         p.otherMotionY = p.motionY;
@@ -76,6 +80,7 @@ final class Gliding {
         motion.set(p.motionX, p.motionY, p.motionZ).riptide(p.protocol, p.trig, p.yaw, p.pitch, strength);
         take();
         p.start = null;
+        p.spin = SPIN_TICKS;
         if (p.onGround) {
             double y0 = p.y;
             p.moveAny(w, 0.0D, SpecialMotion.RIPTIDE_GROUND_LIFT, 0.0D);
