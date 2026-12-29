@@ -61,11 +61,12 @@ final class MoveReader {
             answered = true;
             leftOut = false;
             // The teleport answer is the server's own position: the new reference, and this tick moved from there.
+            boolean moved = player.teleportAnswerKeeps() != 0 && movedTo(player);
             lastX = player.teleportAnswerX();
             lastY = player.teleportAnswerY();
             lastZ = player.teleportAnswerZ();
             push(lastX, lastY, lastZ, acked, nanos, SentMove.START | SentMove.ANSWER
-                    | (player.teleportAnswerKeeps() != 0 ? SentMove.RELATIVE : 0));
+                    | (moved ? SentMove.RELATIVE : 0));
             resetSent = false;
             prevExact = true;
         }
@@ -100,6 +101,15 @@ final class MoveReader {
         lastY = y;
         lastZ = z;
         prevExact = true;
+    }
+
+    /** The teleport moved the client farther than it can have moved itself without telling. */
+    private boolean movedTo(PlayerContext player) {
+        double dx = player.teleportAnswerX() - lastX;
+        double dy = player.teleportAnswerY() - lastY;
+        double dz = player.teleportAnswerZ() - lastZ;
+        double far = 2.0D * SelfState.OMITTED_POSITION_RADIUS;
+        return dx * dx + dy * dy + dz * dz > far * far;
     }
 
     /** A flying packet of the client's own, with a position if {@code exact}. */

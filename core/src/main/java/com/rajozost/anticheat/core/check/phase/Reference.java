@@ -75,9 +75,9 @@ final class Reference {
     }
 
     /**
-     * The answer to a teleport. {@code relative}: it added to the client's own position, so a hair short of one block's
-     * face (up out of water, 0.1F at a time out of a block) may be a hair inside another's. An absolute one is given
-     * the rounding alone: a setback goes to a position the client claimed.
+     * The answer to a teleport. {@code relative}: it moved the client by some blocks from where it was, so a hair short of
+     * one block's face (up out of water, 0.1F at a time out of a block) may be a hair inside another's. An absolute one is
+     * given the rounding alone: a setback goes to a position the client claimed.
      */
     void answered(double px, double py, double pz, boolean relative) {
         answerHair = relative ? Sweep.EPSILON : ROUNDED;

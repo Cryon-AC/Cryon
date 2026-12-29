@@ -58,6 +58,11 @@ class RoundingPhaseTest {
 
     /** Stands at {@code z}, put there by the server or by its own moves, and walks 0.5 towards the lower z. */
     private static Map<String, Integer> walkIn(int protocol, World world, double z, boolean teleported) {
+        return walkIn(protocol, world, z, teleported, Double.NaN);
+    }
+
+    /** {@code relative}: how far the teleport moved it along z, NaN for an absolute one. */
+    private static Map<String, Integer> walkIn(int protocol, World world, double z, boolean teleported, double relative) {
         Map<String, Integer> flags = new TreeMap<>();
         PhaseChecks phase = new PhaseChecks(CheckConfig::defaults, v -> flags.merge(v.check.id(), 1, Integer::sum));
         PlayerContext player = new PlayerContext(new UUID(0, 1), "t");
@@ -65,10 +70,14 @@ class RoundingPhaseTest {
         player.clientVersion(0L, protocol);
         player.serverJoinGame(0L, 1);
         long nanos = 1_000_000_000L;
-        player.clientFlying(nanos, true, 0.5D, 1.0D, z + 0.2D, true, 0.0F, 0.0F, true);
+        double from = Double.isNaN(relative) ? z + 0.2D : z - relative;
+        player.clientFlying(nanos, true, 0.5D, 1.0D, from, true, 0.0F, 0.0F, true);
         phase.drain(world, world, false);
         nanos += 50_000_000L;
-        if (teleported) {
+        if (!Double.isNaN(relative)) {
+            z = from + relative;
+            player.serverPlayerPosLook(nanos, 0.0D, 0.0D, relative, 0.0F, 0.0F, PlayerContext.RELATIVE_POSITION);
+        } else if (teleported) {
             player.serverPlayerPosLook(nanos, 0.5D, 1.0D, z, 0.0F, 0.0F, 0);
         }
         player.clientFlying(nanos, true, 0.5D, 1.0D, z, true, 0.0F, 0.0F, !teleported);
@@ -101,6 +110,21 @@ class RoundingPhaseTest {
                     check(false, protocol, world, far + face + 0.3D, true);
                     check(false, protocol, world, far + face + 0.3D, false);
                 }
+            }
+        }
+    }
+
+    /** {@code /tp ~ ~ ~-1}: a hair short of one block's face is a hair inside the next one's (1.8E-8 after 0.1F pushes). */
+    @Test
+    void movedByATeleportAHairIntoAWall() {
+        for (int protocol : RELEASES) {
+            for (int block : new int[] {STONE, CHEST}) {
+                double stands = 20.0D + (block == STONE ? 0.0D : -0.0625D) + W;
+                World world = new World(19, block);
+                // ViaRewind makes a 1.7 client's absolute; from 1.13 no box is walked into.
+                assertEquals(protocol >= 47 && protocol < 393, walkIn(protocol, world, stands - 1.8E-8D, true, -1.0D).isEmpty(), protocol + "");
+                assertEquals(false, walkIn(protocol, world, stands + 1.8E-8D, true, -1.0D).isEmpty(), "outside");
+                assertEquals(false, walkIn(protocol, world, stands - 1.8E-8D, true, 0.0D).isEmpty(), "its own place");
             }
         }
     }
