@@ -88,6 +88,8 @@ final class FlightStarts {
         if ((p.body & Body.GLIDES) == 0) {
             return;
         }
+        // A tick that only lands within a slack may have done so by the wrong sine table.
+        p.trig = client.preferTrig;
         for (int rockets = t.sureRockets + 1; rockets <= t.rockets; rockets++) {
             PlayerPhysics other = client.addStart(p);
             if (other == null) {

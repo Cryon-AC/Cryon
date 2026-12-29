@@ -106,6 +106,9 @@ final class TickFollower {
         ties.keep(t, plainLanded, exactStart);
         webs.settle(w, client, t, search.start, chosen.end);
         ties.boots(w, t, plainLanded, exactStart);
+        if (client.settle < Margins.SETTLED && toldOther(t)) {
+            client.motionSlack = Margins.MAX_SLACK;
+        }
         if (chosen.end.uncertain || search.otherUncertain || search.tieUncertain
                 && Protocols.cornerKeepsX(t.protocol)) {
             // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
@@ -121,6 +124,16 @@ final class TickFollower {
         client.sentX = t.x;
         client.sentY = t.y;
         client.sentZ = t.z;
+    }
+
+    /**
+     * Whether a client of a modern server, whose motion is still to be learned, may have left this tick with another than
+     * the closest one does: its last word may have given it another box, in water where the closest one is out of it
+     * ({@link WordStarts}); or it kept a motion through a teleport that nobody knows, and a cobweb hid most of it.
+     */
+    private boolean toldOther(ClientTick t) {
+        return from.fuzzy && (t.word != 0L && from.others > 0
+                || client.resetUnsure && t.resetKeeps != 0 && Protocols.newerThan18(t.protocol));
     }
 
     /** The corrected tick ends where the client did. {@code maybeEdged}: it may have been held at an edge. */
