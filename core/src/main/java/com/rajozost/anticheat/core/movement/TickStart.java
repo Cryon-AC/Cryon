@@ -15,6 +15,8 @@ final class TickStart {
     boolean groundOpen;
     /** The last move may have ended in a cobweb the client may not have had ({@link ClientState#webUnsure}). */
     boolean webUnsure;
+    /** The last tick met blocks the client may have had as either of two states: where it ended may be inside one now. */
+    boolean blocksChanged;
     /** The motions against a wall the last tick may have left ({@link ClientState#otherStart}), and the lifted one. */
     int wallMotions;
     double liftedY;
