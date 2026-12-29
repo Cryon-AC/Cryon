@@ -163,6 +163,7 @@ class BlockChangesTest {
         "ice dig+place+click+refuse+others+late+jitter+mass+own+columns | 32",
         "ladders place+own | 59",
         "shapes own+use | 31082",
+        "shapes place+refuse+own | 31108",
         "slime dig+place+click+refuse+others+late+jitter+mass+own+columns | 9001 31029 31061",
         "ladders dig+place+click+refuse+others+late+jitter+mass+own | 31030 31060",
         "shapes jitter+mass+own | 31032",
