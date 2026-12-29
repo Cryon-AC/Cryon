@@ -14,6 +14,7 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Queue;
 
+import static com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader.constant;
 import static com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader.type;
 
 /**
@@ -84,6 +85,9 @@ final class ServerBlocks {
             type("net.minecraft.world.entity.player.Player"), type("net.minecraft.world.level.BlockGetter"),
             type("net.minecraft.core.BlockPos")).asType(MethodType.methodType(float.class, Object.class, Object.class,
             Object.class, Object.class));
+    private static final MethodHandle HAS_EYES_IN = find("net.minecraft.world.entity.Entity", "isEyeInFluid", "boolean",
+            type("net.minecraft.tags.TagKey")).asType(MethodType.methodType(boolean.class, Object.class, Object.class));
+    private static final Object WATER = constant("net.minecraft.tags.FluidTags", "WATER");
 
     /** What each of the server's block state ids is in {@link #TABLE}. */
     private static final short[] STATES;
@@ -212,6 +216,15 @@ final class ServerBlocks {
     static Object player(Player player) {
         try {
             return (Object) GET_PLAYER.invokeExact((Object) player);
+        } catch (Throwable e) {
+            throw failed(e);
+        }
+    }
+
+    /** True if {@link #digging} takes the player for one under water: its eyes were in the server's last tick. */
+    static boolean underWater(Player player) {
+        try {
+            return (boolean) HAS_EYES_IN.invokeExact(player(player), WATER);
         } catch (Throwable e) {
             throw failed(e);
         }

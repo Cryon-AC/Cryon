@@ -12,7 +12,7 @@ public final class ModernMover {
 
     /** The blocks the client sees. */
     public interface Blocks {
-        /** The collision boxes in the cell, six numbers each from 0 to 1 ({@code BlockTable.boxes}). */
+        /** The boxes of the block in the cell, six numbers each, from the cell's corner ({@code BlockTable.boxes}). */
         double[] boxes(int x, int y, int z);
     }
 
@@ -273,10 +273,11 @@ public final class ModernMover {
 
     private void collect(double[] b) {
         count = 0;
-        // Fences and walls reach half a block above their cell.
-        for (int bx = floor(b[0] - PLAY); bx <= floor(b[3] + PLAY); bx++) {
-            for (int by = floor(b[1] - PLAY) - 1; by <= floor(b[4] + PLAY); by++) {
-                for (int bz = floor(b[2] - PLAY); bz <= floor(b[5] + PLAY); bz++) {
+        // BlockCollisions looks a cell further to every side: fences and walls reach half a block above theirs, and the
+        // arm of a piston's head a quarter out of its back.
+        for (int bx = floor(b[0] - PLAY) - 1; bx <= floor(b[3] + PLAY) + 1; bx++) {
+            for (int by = floor(b[1] - PLAY) - 1; by <= floor(b[4] + PLAY) + 1; by++) {
+                for (int bz = floor(b[2] - PLAY) - 1; bz <= floor(b[5] + PLAY) + 1; bz++) {
                     double[] c = blocks.boxes(bx, by, bz);
                     for (int i = 0; i < c.length; i += 6) {
                         if (near.length < 6 * count + 6) {

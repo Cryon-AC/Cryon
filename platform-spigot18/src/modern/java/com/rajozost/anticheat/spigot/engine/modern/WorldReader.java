@@ -17,8 +17,12 @@ final class WorldReader implements WorldBlocks {
     private static final int CHUNKS = 64;
     /** The client may dig a little faster than the server knows: an effect that ends, a tool just taken. */
     private static final float AT_ONCE = 0.7F;
-    /** In the air a dig is this much slower. A move that the server refused leaves it with an older word on that. */
-    private static final float IN_AIR = 5.0F;
+    /**
+     * A dig is this much slower in the air, and as much again with the eyes under water. The server may take the player
+     * for either when its client no longer does, or not yet: after a move that it refused, and while water or packets are
+     * on their way.
+     */
+    private static final float SLOWER = 5.0F;
     private static final Object[] NONE = new Object[0];
 
     private final long[] keys = new long[CHUNKS];
@@ -83,7 +87,12 @@ final class WorldReader implements WorldBlocks {
     public boolean breaks(int x, int y, int z) {
         Object[] s = sections[chunk(x, z)];
         return s != NONE && (player.getGameMode() == GameMode.CREATIVE
-                || ServerBlocks.digging(player, level, s, minSection, x, y, z) >= (onGround() ? AT_ONCE : AT_ONCE / IN_AIR));
+                || ServerBlocks.digging(player, level, s, minSection, x, y, z) >= atOnce());
+    }
+
+    private float atOnce() {
+        float dry = onGround() ? AT_ONCE : AT_ONCE / SLOWER;
+        return ServerBlocks.underWater(player) ? dry / SLOWER : dry;
     }
 
     @Override
