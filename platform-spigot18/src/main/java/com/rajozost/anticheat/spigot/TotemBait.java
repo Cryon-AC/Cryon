@@ -170,7 +170,7 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
 
     private boolean allowed() {
         GameModeTracker mode = session.context().gameMode();
-        return config.get().get(CheckType.AUTOTOTEM_B).enabled && !watch.on()
+        return config.get().get(CheckType.AUTOTOTEM_B).enabled && !watch.on() && session.versionHold.settled()
                 && !mode.possibly(GameModeTracker.CREATIVE) && !mode.possibly(GameModeTracker.SPECTATOR);
     }
 

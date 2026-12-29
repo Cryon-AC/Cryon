@@ -523,6 +523,14 @@ public final class Protocols {
     }
 
     /**
+     * Whether ViaBackwards tells the server when the client sneaks on a timer of its own ({@code
+     * PlayerPacketsTickTask}): up to 50 ms late, and not at all when it stops again before that.
+     */
+    public static boolean sneaksLate(int client, int server) {
+        return server >= V1_21_6 && client < V1_21_2;
+    }
+
+    /**
      * 1.9+: a tick without movement or rotation sends no packet, so a flying packet does not end every tick. Not when
      * the translator turns the tick end into a flying packet for such a tick ({@code tickEnd}: ViaVersion 5.13+ on
      * this server for a 1.21.2+ client, {@code PlayerContext.clientTickEnd}).

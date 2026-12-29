@@ -35,8 +35,12 @@ public interface ServerEngine {
     /** {@code heldSlot} of the calls below for the item in the off hand (a modern server's {@code Inventory.SLOT_OFFHAND}). */
     int SLOT_OFFHAND = 40;
 
-    /** Main thread, once, as the plugin is enabled: builds what the calls on the network threads read. */
-    default void start() {
+    /**
+     * Main thread, once, as the plugin is enabled: builds what the calls on the network threads read.
+     *
+     * @param releases whether clients of another release than the server's can join
+     */
+    default void start(boolean releases) {
     }
 
     /**

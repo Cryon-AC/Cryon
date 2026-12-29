@@ -36,7 +36,7 @@ final class BlockFeed implements BlockRay.Cells {
     /** Longer than any crosshair reaches in vanilla: a hit too far is only a cell that may have changed. */
     private static final double REACH = 6.0D;
 
-    private final PacketBlocks server;
+    private volatile PacketBlocks server;
     private final BlockTable table;
     private final ClientBlocks client;
     private final DugCells dugCells;
@@ -78,6 +78,18 @@ final class BlockFeed implements BlockRay.Cells {
     static BlockFeed of(ServerEngine engine, PlayerContext player) {
         PacketBlocks blocks = engine.blocks() == null ? null : engine.blocks().seenBy(player.protocol());
         return blocks == null ? null : new BlockFeed(blocks, player);
+    }
+
+    /** For a client that turns out to be of another release; null as {@link #of}. */
+    BlockFeed seenBy(int protocol) {
+        PacketBlocks seen = server.seenBy(protocol);
+        if (seen == null) {
+            return null;
+        }
+        server = seen;
+        client.forget();
+        dugCells.newWorld();
+        return this;
     }
 
     /** The server's blocks as this client is shown them. */

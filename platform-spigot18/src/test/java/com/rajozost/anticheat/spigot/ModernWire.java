@@ -80,8 +80,14 @@ final class ModernWire {
         this(clientProtocol, serverProtocol, self, sink, null);
     }
 
-    /** @param blocks the server's blocks, null: the client's are not followed */
-    ModernWire(int clientProtocol, int serverProtocol, int self, ViolationSink sink, PacketBlocks blocks) {
+    /** {@code versions}: who is told of the client's release by a proxy, null for no proxy. */
+    ModernWire(int clientProtocol, int serverProtocol, int self, ViolationSink sink, ClientVersions versions) {
+        this(clientProtocol, serverProtocol, self, sink, versions, null);
+    }
+
+    /** {@code blocks}: the server's, null: what the client sees of them is not followed. */
+    ModernWire(int clientProtocol, int serverProtocol, int self, ViolationSink sink, ClientVersions versions,
+               PacketBlocks blocks) {
         this.serverProtocol = serverProtocol;
         this.serverVersion = ClientVersion.getById(serverProtocol).toServerVersion();
         Api.install(serverVersion);
@@ -111,10 +117,13 @@ final class ModernWire {
             @SuppressWarnings("unchecked")
             Map<User, Session> users = (Map<User, Session>) byUser.get(sessions);
             users.put(user, session);
+            if (versions != null) {
+                versions.onCreate(session);
+            }
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
-        this.inbound = new ModernInboundBridge(sessions, serverProtocol, failures);
+        this.inbound = new ModernInboundBridge(sessions, versions, serverProtocol, failures);
         this.outbound = new ModernOutboundBridge(sessions, serverProtocol, failures);
         session.sink().serverJoinGame(System.nanoTime(), self);
     }

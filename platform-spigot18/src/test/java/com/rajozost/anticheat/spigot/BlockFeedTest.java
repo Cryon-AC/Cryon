@@ -21,7 +21,7 @@ class BlockFeedTest {
     @Test
     void theServersAnswerToAClickEndsWhatTheClientFigured() {
         for (int release : new int[] {Protocols.V1_21, Protocols.V1_21_11}) {
-            ModernWire wire = new ModernWire(release, release, 7, violation -> { }, blocks());
+            ModernWire wire = new ModernWire(release, release, 7, violation -> { }, null, blocks());
             ClientBlocks client = wire.session.blocks().client();
             client.chunk(0, 0, 0L);
             client.act(ClientBlocks.GONE, 1, 64, 1, STONE, AIR, 3, 1L, 1L, 1L);

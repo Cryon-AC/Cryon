@@ -113,6 +113,12 @@ final class ContextListeners {
         }
     }
 
+    void removeAll(Object listener) {
+        for (Listeners<?> list : all) {
+            list.remove(listener);
+        }
+    }
+
     /** What every rule counted so far was judged by another release's rules. */
     void forget() {
         for (Listeners<?> list : all) {

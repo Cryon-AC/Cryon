@@ -137,4 +137,5 @@ for skipped ticks are not counted as the client's (`docs/CLIENT-1.9.md`). With V
 knows each client's version at login. With ViaVersion on the proxy, this server only sees 1.8; the version then comes
 from ViaVersion's player details (Velocity, `send-player-details: true`, the default), and a client's flags wait up to 2 s after it joins for it. The startup log line
 `Client versions: ...` names the setup, and `Client versions: ViaVersion runs on the proxy (first: ...)` appears when
-the first 1.9+ client is named by the proxy. Details in [`checks/client.md`](checks/client.md).
+the first 1.9+ client is named by the proxy. On a modern server it is the same for every client of another release than
+the server's. Details in [`checks/client.md`](checks/client.md).

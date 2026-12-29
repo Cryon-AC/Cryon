@@ -25,6 +25,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPluginMessage;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTeleportConfirm;
@@ -48,9 +49,11 @@ final class ModernInboundBridge implements PacketListener {
     private final SessionRegistry sessions;
     private final FailureLog failures;
     private final ModernWindows windows;
+    private final ClientVersions versions;
 
-    ModernInboundBridge(SessionRegistry sessions, int serverProtocol, FailureLog failures) {
+    ModernInboundBridge(SessionRegistry sessions, ClientVersions versions, int serverProtocol, FailureLog failures) {
         this.sessions = sessions;
+        this.versions = versions;
         this.failures = failures;
         this.windows = new ModernWindows(serverProtocol);
     }
@@ -78,12 +81,34 @@ final class ModernInboundBridge implements PacketListener {
         }
     }
 
+    /** The proxy's word on the client's release ({@link ClientVersions}); {@code session} null: not begun yet. */
+    private void proxy(PacketReceiveEvent event, Session session) {
+        if (session != null) {
+            versions.beforePacket(session);
+        }
+        if (event.getPacketType() != PacketType.Play.Client.PLUGIN_MESSAGE) {
+            return;
+        }
+        WrapperPlayClientPluginMessage message = new WrapperPlayClientPluginMessage(event);
+        if (!ClientVersions.VIA_DETAILS.equals(message.getChannelName())) {
+            return;
+        }
+        if (session == null) {
+            versions.beforeSession(event.getUser(), message.getData());
+        } else {
+            versions.onViaDetails(session, message.getData());
+        }
+    }
+
     private void handleReceive(PacketReceiveEvent event, long now) {
         Session session = sessions.get(event.getUser());
+        PacketTypeCommon type = event.getPacketType();
+        if (versions != null && (session == null || session.versionPending())) {
+            proxy(event, session);
+        }
         if (session == null) {
             return;
         }
-        PacketTypeCommon type = event.getPacketType();
         ConnectionEvents sink = session.sink();
         if (type == PacketType.Play.Client.USE_ITEM) {
             session.held.takeUse();

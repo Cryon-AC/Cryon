@@ -256,7 +256,7 @@ class LiveModernServerTest {
             throws InterruptedException {
         String played;
         try {
-            ModernClient client = new ModernClient("127.0.0.1", server.port, "Modern0");
+            ModernClient client = new ModernClient("127.0.0.1", server.joinPort(), "Modern0");
             Thread.sleep(SECONDS * 200L);
             played = client.closed() != null ? client.closed() : client.ticks() == 0 ? "no tick" : null;
             client.disconnect();
@@ -271,11 +271,11 @@ class LiveModernServerTest {
 
     private static void run(TestServer server, List<String> problems, StringBuilder report) throws Exception {
         List<ModernClient> clients = new ArrayList<>();
-        clients.add(new ModernClient("127.0.0.1", server.port, "Modern1"));
-        clients.add(new ModernClient("127.0.0.1", server.port, "Modern2"));
+        clients.add(new ModernClient("127.0.0.1", server.joinPort(), "Modern1"));
+        clients.add(new ModernClient("127.0.0.1", server.joinPort(), "Modern2"));
         List<ModernClient> cheats = new ArrayList<>();
         for (ModernClient.Cheat cheat : CHEATS.keySet()) {
-            cheats.add(new ModernClient("127.0.0.1", server.port, cheat.name()));
+            cheats.add(new ModernClient("127.0.0.1", server.joinPort(), cheat.name()));
         }
         Thread.sleep(SECONDS * 500L);
         // Teleports in play: absolute, and relative (the answer is then wherever the client stands).
@@ -310,7 +310,7 @@ class LiveModernServerTest {
         Thread.sleep(SECONDS * 500L);
         server.command("tick rate 10");
         Thread.sleep(1000L);
-        ModernClient late = new ModernClient("127.0.0.1", server.port, "Modern3");
+        ModernClient late = new ModernClient("127.0.0.1", server.joinPort(), "Modern3");
         Thread.sleep(SECONDS * 500L);
         if (late.closed() != null || late.ticks() == 0) {
             problems.add("Modern3 did not play: " + late.closed());

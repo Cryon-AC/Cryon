@@ -65,6 +65,6 @@ class InputKeysTest {
                 ViaSettings.differences(ctx.viaSettings()));
         assertEquals("defaults", ViaSettings.differences(ViaSettings.DEFAULTS));
         assertEquals(16, ViaSettings.count());
-        assertEquals(ViaSettings.ALL, (1 << ViaSettings.count()) - 1);
+        assertEquals(ViaSettings.ALL & ~ViaSettings.ON_PROXY, (1 << ViaSettings.count()) - 1);
     }
 }

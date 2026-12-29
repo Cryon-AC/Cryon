@@ -194,6 +194,7 @@ final class CrystalBait implements CrystalBaitChecks.Table, PlayerContext.Window
     private boolean allowed() {
         GameModeTracker mode = session.context().gameMode();
         return player != null && config.get().get(CheckType.CRYSTALAURA_B).enabled && !watch.on()
+                && session.versionHold.settled()
                 && !mode.possibly(GameModeTracker.CREATIVE) && !mode.possibly(GameModeTracker.SPECTATOR);
     }
 

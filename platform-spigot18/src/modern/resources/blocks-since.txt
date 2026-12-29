@@ -1,0 +1,78 @@
+# The blocks and tools that a release brought, for ClientsWithout: per protocol, names without "minecraft:".
+765
+    chiseled_copper chiseled_tuff chiseled_tuff_bricks copper_bulb copper_door copper_grate copper_trapdoor crafter
+    exposed_chiseled_copper exposed_copper_bulb exposed_copper_door exposed_copper_grate exposed_copper_trapdoor
+    oxidized_chiseled_copper oxidized_copper_bulb oxidized_copper_door oxidized_copper_grate
+    oxidized_copper_trapdoor polished_tuff polished_tuff_slab polished_tuff_stairs polished_tuff_wall trial_spawner
+    tuff_brick_slab tuff_brick_stairs tuff_brick_wall tuff_bricks tuff_slab tuff_stairs tuff_wall
+    waxed_chiseled_copper waxed_copper_bulb waxed_copper_door waxed_copper_grate waxed_copper_trapdoor
+    waxed_exposed_chiseled_copper waxed_exposed_copper_bulb waxed_exposed_copper_door waxed_exposed_copper_grate
+    waxed_exposed_copper_trapdoor waxed_oxidized_chiseled_copper waxed_oxidized_copper_bulb
+    waxed_oxidized_copper_door waxed_oxidized_copper_grate waxed_oxidized_copper_trapdoor
+    waxed_weathered_chiseled_copper waxed_weathered_copper_bulb waxed_weathered_copper_door
+    waxed_weathered_copper_grate waxed_weathered_copper_trapdoor weathered_chiseled_copper weathered_copper_bulb
+    weathered_copper_door weathered_copper_grate weathered_copper_trapdoor
+766
+    heavy_core vault mace
+768
+    creaking_heart pale_hanging_moss pale_moss_block pale_moss_carpet pale_oak_button pale_oak_door pale_oak_fence
+    pale_oak_fence_gate pale_oak_hanging_sign pale_oak_leaves pale_oak_log pale_oak_planks pale_oak_pressure_plate
+    pale_oak_sapling pale_oak_sign pale_oak_slab pale_oak_stairs pale_oak_trapdoor pale_oak_wall_hanging_sign
+    pale_oak_wall_sign pale_oak_wood potted_pale_oak_sapling stripped_pale_oak_log stripped_pale_oak_wood
+769
+    chiseled_resin_bricks closed_eyeblossom open_eyeblossom potted_closed_eyeblossom potted_open_eyeblossom
+    resin_block resin_brick_slab resin_brick_stairs resin_brick_wall resin_bricks resin_clump
+770
+    bush cactus_flower firefly_bush leaf_litter short_dry_grass tall_dry_grass test_block test_instance_block
+    wildflowers
+771
+    dried_ghast
+773
+    acacia_shelf bamboo_shelf birch_shelf cherry_shelf copper_bars copper_chain copper_chest copper_golem_statue
+    copper_lantern copper_torch copper_wall_torch crimson_shelf dark_oak_shelf exposed_copper_bars
+    exposed_copper_chain exposed_copper_chest exposed_copper_golem_statue exposed_copper_lantern
+    exposed_lightning_rod jungle_shelf mangrove_shelf oak_shelf oxidized_copper_bars oxidized_copper_chain
+    oxidized_copper_chest oxidized_copper_golem_statue oxidized_copper_lantern oxidized_lightning_rod pale_oak_shelf
+    spruce_shelf warped_shelf waxed_copper_bars waxed_copper_chain waxed_copper_chest waxed_copper_golem_statue
+    waxed_copper_lantern waxed_exposed_copper_bars waxed_exposed_copper_chain waxed_exposed_copper_chest
+    waxed_exposed_copper_golem_statue waxed_exposed_copper_lantern waxed_exposed_lightning_rod waxed_lightning_rod
+    waxed_oxidized_copper_bars waxed_oxidized_copper_chain waxed_oxidized_copper_chest
+    waxed_oxidized_copper_golem_statue waxed_oxidized_copper_lantern waxed_oxidized_lightning_rod
+    waxed_weathered_copper_bars waxed_weathered_copper_chain waxed_weathered_copper_chest
+    waxed_weathered_copper_golem_statue waxed_weathered_copper_lantern waxed_weathered_lightning_rod
+    weathered_copper_bars weathered_copper_chain weathered_copper_chest weathered_copper_golem_statue
+    weathered_copper_lantern weathered_lightning_rod copper_axe copper_hoe copper_pickaxe copper_shovel copper_sword
+774
+    copper_spear diamond_spear golden_spear iron_spear netherite_spear stone_spear wooden_spear
+775
+    golden_dandelion potted_golden_dandelion
+776
+    chiseled_cinnabar chiseled_sulfur cinnabar cinnabar_brick_slab cinnabar_brick_stairs cinnabar_brick_wall
+    cinnabar_bricks cinnabar_slab cinnabar_stairs cinnabar_wall polished_cinnabar polished_cinnabar_slab
+    polished_cinnabar_stairs polished_cinnabar_wall polished_sulfur polished_sulfur_slab polished_sulfur_stairs
+    polished_sulfur_wall potent_sulfur sulfur sulfur_brick_slab sulfur_brick_stairs sulfur_brick_wall sulfur_bricks
+    sulfur_slab sulfur_spike sulfur_stairs sulfur_wall
+777
+    black_concrete_slab black_concrete_stairs black_wool_slab black_wool_stairs blue_concrete_slab
+    blue_concrete_stairs blue_wool_slab blue_wool_stairs brown_concrete_slab brown_concrete_stairs brown_wool_slab
+    brown_wool_stairs cyan_concrete_slab cyan_concrete_stairs cyan_wool_slab cyan_wool_stairs gray_concrete_slab
+    gray_concrete_stairs gray_wool_slab gray_wool_stairs green_concrete_slab green_concrete_stairs green_wool_slab
+    green_wool_stairs light_blue_concrete_slab light_blue_concrete_stairs light_blue_wool_slab
+    light_blue_wool_stairs light_gray_concrete_slab light_gray_concrete_stairs light_gray_wool_slab
+    light_gray_wool_stairs lime_concrete_slab lime_concrete_stairs lime_wool_slab lime_wool_stairs
+    magenta_concrete_slab magenta_concrete_stairs magenta_wool_slab magenta_wool_stairs orange_concrete_slab
+    orange_concrete_stairs orange_poplar_leaves orange_wool_slab orange_wool_stairs pink_concrete_slab
+    pink_concrete_stairs pink_wool_slab pink_wool_stairs poplar_button poplar_door poplar_fence poplar_fence_gate
+    poplar_hanging_sign poplar_leaves poplar_log poplar_planks poplar_pressure_plate poplar_sapling poplar_shelf
+    poplar_sign poplar_slab poplar_stairs poplar_trapdoor poplar_wall_hanging_sign poplar_wall_sign poplar_wood
+    potted_poplar_sapling purple_concrete_slab purple_concrete_stairs purple_wool_slab purple_wool_stairs
+    red_concrete_slab red_concrete_stairs red_poplar_leaves red_shrub red_wool_slab red_wool_stairs shelf_mushroom
+    straw_bed stripped_poplar_log stripped_poplar_wood white_concrete_slab white_concrete_stairs white_wool_slab
+    white_wool_stairs yellow_concrete_slab yellow_concrete_stairs yellow_poplar_leaves yellow_wool_slab
+    yellow_wool_stairs
+778
+    brittle_ice calcite_pillar calcite_slab calcite_stairs calcite_wall chiseled_packed_ice chiseled_soulshale
+    ice_crystal icicle packed_ice_brick_slab packed_ice_brick_stairs packed_ice_brick_wall packed_ice_bricks
+    polished_calcite polished_calcite_brick_slab polished_calcite_brick_stairs polished_calcite_brick_wall
+    polished_calcite_bricks polished_calcite_slab polished_calcite_stairs polished_calcite_wall snow_brick_slab
+    snow_brick_stairs snow_brick_wall snow_bricks

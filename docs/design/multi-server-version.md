@@ -225,8 +225,16 @@ maps each server state (its global id) to the state the client in question colli
   sides in 1.20.2, the dragon head's outline in 26.3; honey's sides and the water in copper grates in 26.4), for which the table has both. `ClientView` puts the two together, and
   all that reads the server's packets or its world for a client goes through its view (`PacketBlocks.seenBy`). Checked
   with ViaVersion's own data in all 156 pairs of the releases from 1.20.6 to 26.4.1; `clientOracleTest` compares the
-  blocks of every release's client with the next one's, so a new release that changes one is found. Without ViaVersion on
-  the server (on a proxy) an older client's blocks are not known, and the checks that need them leave it out.
+  blocks of every release's client with the next one's, so a new release that changes one is found. With ViaVersion on a
+  proxy nothing here says what an older client is shown for a block it has not: those (`blocks-since.txt`, which the same
+  test holds to each client's own list) are not known to `ClientView` (`NewerBlocks`), all others are themselves.
+
+**ViaVersion on a proxy** (Velocity). The server sees every client as one of its own release until the proxy names
+the client's own a moment after the join (`ClientVersions`, `docs/checks/client.md`). The checks run from the join, since
+much of what they know the server says only once; their violations are held. When another release is named, the session
+takes its rules and its view of the blocks, the checks that do not judge that release are taken out (`ModernGates`),
+every buffer is emptied, and violations count again once the client has answered something sent after the naming, a
+second later at the earliest. Experimental; requires more testing.
 
 **Reading the world.** Bukkit's `getBlockData` allocates a wrapper per call. The modern reader binds
 `MethodHandle`s once at startup to the vanilla level (`ServerLevel.getChunkSource().getChunkNow`, the chunk sections,

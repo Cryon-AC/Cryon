@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 /**
  * The modern servers of the live tests, one release a run ({@code -Dlive.server=1.21.1}; without it 1.21.11, that of
  * the bots, which {@code -Dlive.client=1.21.3}, 1.21.1, 1.20.6 or 1.20.4 makes that). On another release ViaVersion and
- * ViaBackwards stand between the server and the bots, as they do for players of another release.
+ * ViaBackwards stand between the server and the bots, as they do for players of another release: on the server, or with
+ * {@code -Dlive.velocity=true} on a Velocity in front of it.
  */
 public enum ModernServer {
     /** Of bots only: Cryon runs on servers from 1.20.5 on. */
@@ -26,6 +27,7 @@ public enum ModernServer {
     V26_4_1("26.4.1", 93, "ba670a4a7c901911a4c54a5ac234c20428db3ea5c50bacb11ca2c5d614f12d5f");
 
     private static final String URL = "https://fill-data.papermc.io/v1/objects/";
+    private static final boolean VELOCITY = Boolean.getBoolean("live.velocity");
     private static final Pattern WRITTEN = Pattern.compile("LIVESTATES written");
 
     private final String release;
@@ -76,19 +78,21 @@ public enum ModernServer {
         return compareTo(V1_21_1) >= 0;
     }
 
+    /** Whether the bots dig with them: behind a Velocity they keep to the tools that every release has. */
     private boolean hasCopperTools() {
-        return compareTo(V1_21_11) >= 0;
+        return compareTo(V1_21_11) >= 0 && !VELOCITY;
     }
 
     @Override
     public String toString() {
-        return "Paper " + release + (ofTheBots() ? "" : " med " + bots().release + "-klienter gennem ViaVersion");
+        return "Paper " + release + (ofTheBots() ? "" : " med " + bots().release + "-klienter gennem ViaVersion"
+                + (VELOCITY ? " på Velocity" : ""));
     }
 
     /** What a report's name ends with. */
     public String suffix() {
         String clients = bots() == V1_21_11 ? "" : "-klient-" + bots().release;
-        return ofTheBots() ? clients : clients + "-" + release;
+        return ofTheBots() ? clients : clients + "-" + release + (VELOCITY ? "-velocity" : "");
     }
 
     /** In {@code live.dir}'s folder {@code name}, with Cryon and the helper. */
@@ -100,8 +104,15 @@ public enum ModernServer {
         TestServer server = plain(dir.resolve(name + suffix()), cache, java, Paths.get(System.getProperty("live.plugin")))
                 .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
                 .helper(Paths.get(System.getProperty("live.helper"))).dialect(this::command);
-        return ofTheBots() ? server : bots() == V1_21_3 && compareTo(V26_3) >= 0 ? server.nextVia(cache)
-                : server.via(cache).backwards(cache);
+        if (ofTheBots()) {
+            return server;
+        }
+        if (bots() == V1_21_3 && compareTo(V26_3) >= 0) {
+            server.nextVia(cache);
+        } else {
+            server.via(cache).backwards(cache);
+        }
+        return VELOCITY ? server.behindVelocity(cache) : server;
     }
 
     /** With the plugin alone, or without it if that is null. */
