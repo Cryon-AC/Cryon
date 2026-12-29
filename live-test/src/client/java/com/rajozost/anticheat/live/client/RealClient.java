@@ -286,6 +286,7 @@ final class RealClient {
         }, r);
         spawn(scene.startX, scene.startY, scene.startZ);
         dress(scene);
+        takeBow();
     }
 
     private void look(float yaw, float pitch) throws ReflectiveOperationException {
@@ -462,18 +463,21 @@ final class RealClient {
             return;
         }
         if (held) {
-            Object hand = reach.constant("world.InteractionHand", "MAIN_HAND");
-            Object bow = reach.constant("world.item.Items", "BOW");
-            Object holder = reach.call(bow, "builtInRegistryHolder");
-            if (reach.method(holder.getClass(), "bindComponents", 1) != null) {
-                // 26.x: an item's components come with the data packs; a bow is drawn without any.
-                reach.call(holder, "bindComponents", reach.constant("core.component.DataComponentMap", "EMPTY"));
-            }
-            call("setItemInHand", hand, reach.call(bow, "getDefaultInstance"));
-            call("startUsingItem", hand);
+            call("startUsingItem", reach.constant("world.InteractionHand", "MAIN_HAND"));
         } else {
             call("stopUsingItem");
         }
+    }
+
+    /** In the hand from the start: another item there begins the charge of its next attack again. */
+    private void takeBow() throws ReflectiveOperationException {
+        Object bow = reach.constant("world.item.Items", "BOW");
+        Object holder = reach.call(bow, "builtInRegistryHolder");
+        if (reach.method(holder.getClass(), "bindComponents", 1) != null) {
+            // 26.x: an item's components come with the data packs; a bow is drawn without any.
+            reach.call(holder, "bindComponents", reach.constant("core.component.DataComponentMap", "EMPTY"));
+        }
+        call("setItemInHand", reach.constant("world.InteractionHand", "MAIN_HAND"), reach.call(bow, "getDefaultInstance"));
     }
 
     double attribute(String name) throws ReflectiveOperationException {
