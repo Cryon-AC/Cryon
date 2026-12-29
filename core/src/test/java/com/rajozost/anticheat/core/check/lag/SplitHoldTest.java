@@ -107,7 +107,7 @@ class SplitHoldTest {
                     case 4:
                         ctx.serverTransaction(nanos, 0, (short) e[3], false);
                         if (told) {
-                            ctx.serverWindowFull(nanos);
+                            ctx.serverTransactionWaits(nanos);
                         }
                         break;
                     case 2:
@@ -249,7 +249,7 @@ class SplitHoldTest {
         }
     }
 
-    /** A hold where the window is full in every third tick: only those pairs are left out. */
+    /** A hold where the second transaction waits in every third tick: only those pairs are left out. */
     @Test
     void aHoldFailsWhileTheWindowIsFullNowAndThen() {
         for (double hold : new double[]{35, 40, 60, 100}) {

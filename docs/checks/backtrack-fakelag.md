@@ -1877,21 +1877,31 @@ the second one a round trip later. After lost packets it lets only so many segme
 congestion window), and the rest of a tick waits until the first of it is acknowledged. With CUBIC, what most servers use,
 the window stays that small for seconds, once for 84 s. A daily live test confirmed an honest Wi-Fi bot that way.
 
-`WireBytes` counts the segments it writes, and the socket samples ([pingspoof.md](pingspoof.md)) tell the window. An own
-transaction written while three quarters of it or more are on their way is reported (`serverWindowFull`), and such a pair
-does not count. 70 honest bots on Wi-Fi (20 ms each way, 0.5 % loss, silent for 60-300 ms every 4 s), real TCP with
-CUBIC, 38,000 pairs:
+`WireBytes` counts the segments it writes, and the socket samples ([pingspoof.md](pingspoof.md)) tell the window and the
+round trip. So it knows when each segment leaves: at once, or when the one a window before it is acknowledged. An own
+transaction that waits 5 ms longer than the one before it is reported (`serverTransactionWaits`), and its pair does not
+count. Nine tenths of the window count, as it may have shrunk since the sample.
 
-| Segments on their way, of the window | Late pairs |
-|---|---|
-| up to 0.70 | 4-6 % |
-| 0.75 / 0.80 / 0.85 | 8 / 19 / 30 % |
-| 0.90-1.15 | 26-39 % |
+Honest bots on a real server, real TCP with CUBIC. Wi-Fi: 20 ms each way, 0.5 % loss, silent for 60-300 ms every 4 s.
 
-| Highest evidence of a bot (fails at 15), 2 runs, 70 bots each | Before | Now | Now, if nobody tells |
+| Highest evidence of a bot (fails at 15) | Before | Now | If nobody tells |
 |---|---|---|---|
-| Seed 4 | 12 | 8 | 6 |
-| Seed 5 | 15 (3 failures) | 6 | 7 |
+| 70 bots on Wi-Fi, seed 5 | 15 (a failure) | 7 | 8 |
+| 70 bots on Wi-Fi, seed 4 | 11 | 6 | 4 |
+| 48 bots on the seven lines below | 11 | 7 | 5 |
+
+| Line | Pairs left out | Late among them | Late among the rest |
+|---|---|---|---|
+| Wi-Fi | 25 % | 33 % | 10 % |
+| Near (24 ms, no loss) | 0 % | - | 1 % |
+| Far (250 ms, 0.5 % loss) | 14 % | 23 % | 20 % |
+| Jitter (80 ms, 2 % loss) | 30 % | 29 % | 15 % |
+| Lossy (70 ms, 4.5 % loss) | 29 % | 28 % | 11 % |
+| Upload | 26 % | 35 % | 11 % |
+| Mobile | 7 % | 19 % | 15 % |
+
+Leaving out every pair written while the window was nearly full would do for Wi-Fi too, but on the far and lossy lines
+that is 92-100 % of them.
 
 The player's own window makes no difference: the few packets of a client's tick fit in it.
 

@@ -48,7 +48,7 @@ final class PlayerSocket {
         PlayerSocket socket = new PlayerSocket(session, ch, (InetSocketAddress) address);
         session.socket = socket;
         socket.onEventLoop(() -> socket.wire = WireBytes.add(ch, session.context().latency(),
-                nanos -> session.sink().serverWindowFull(nanos)));
+                nanos -> session.sink().serverTransactionWaits(nanos)));
     }
 
     /** The plugin disables. */

@@ -69,7 +69,7 @@ public final class SocketAcks {
     private final MinWindow recentRtt = new MinWindow(RECENT_NANOS);
     private long firstRead = Stamps.NEVER;
     private final TickDue ticks = new TickDue();
-    /** Per sequence (modulo {@link #PENDING}): itself if it may have waited in the server's own socket. */
+    /** Per sequence (modulo {@link #PENDING}): itself if it waited in the server's own socket. */
     private final long[] waited = new long[PENDING];
     private boolean legacy;
 
@@ -197,14 +197,14 @@ public final class SocketAcks {
         return receivedWritten;
     }
 
-    /** Own transaction {@code sequence} was written while the server's window was full. */
-    public void onWindowFull(long sequence) {
+    /** Own transaction {@code sequence} waits in the server's own socket, longer than the one before it. */
+    public void onWaits(long sequence) {
         waited[(int) (sequence & PENDING - 1)] = sequence;
     }
 
     /**
-     * True if own transaction {@code sequence} may have left the server a round trip after it was written, and after the
-     * one before it: the server's kernel sends the rest of a tick only when the first of it is acknowledged.
+     * True if own transaction {@code sequence} left the server well after it was written, and after the one before it: the
+     * server's kernel sends the rest of a tick only when the first of it is acknowledged.
      */
     public boolean waitedOnServer(long sequence) {
         return sequence > 0L && waited[(int) (sequence & PENDING - 1)] == sequence;

@@ -328,9 +328,9 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
-    public void serverWindowFull(long nanos) {
-        first.serverWindowFull(nanos);
-        second.serverWindowFull(nanos);
+    public void serverTransactionWaits(long nanos) {
+        first.serverTransactionWaits(nanos);
+        second.serverTransactionWaits(nanos);
     }
 
     @Override

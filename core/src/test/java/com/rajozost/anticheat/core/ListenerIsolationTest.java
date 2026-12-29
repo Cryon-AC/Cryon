@@ -123,7 +123,7 @@ class ListenerIsolationTest {
         ctx.clientTickEnd(t++);
         ctx.clientFlying(t++, true, 3.5, 64, 3.5, true, 0F, 0F, true);
         ctx.socketSample(t++, t, ConnectionEvents.PEER_PLAYER, Long.MIN_VALUE, Long.MAX_VALUE, -1, 0);
-        ctx.serverWindowFull(t++);
+        ctx.serverTransactionWaits(t++);
 
         assertEquals(reached, failed, "every failed call reached the next listener, in the same order");
         java.util.Set<String> interfaces = new java.util.TreeSet<>();

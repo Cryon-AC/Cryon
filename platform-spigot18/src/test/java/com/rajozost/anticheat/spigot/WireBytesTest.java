@@ -122,26 +122,29 @@ class WireBytesTest {
         awaitAcknowledged(400);
     }
 
-    /** The kernel lets eight segments be on their way for 40 ms: with six there an own transaction may wait. */
+    /** The kernel lets 40 segments be on their way for a second, nine of ten count: from the 37th on they wait. */
     @Test
-    void aTransactionBehindAFullWindowIsReported() throws Exception {
-        long ms = 1_000_000L;
-        for (int i = 1; i <= 10; i++) {
-            transaction(i * ms, 0);
+    void aTransactionThatWaitsLongerThanTheOneBeforeIsReported() throws Exception {
+        for (int i = 0; i < 20; i++) {
+            transaction(System.nanoTime(), 0);
         }
         assertEquals(Collections.emptyList(), waited, "nothing is known of the window yet");
-        server.eventLoop().submit(() -> wire.window(8, 40 * ms)).get();
-        for (int i = 0; i < 8; i++) {
-            transaction((100 + i) * ms, 0);
+        server.eventLoop().submit(() -> wire.window(40, 1_000_000_000L)).get();
+        for (int i = 0; i < 16; i++) {
+            transaction(System.nanoTime(), 0);
         }
-        // The one from before counts too: a transaction's place is known, not where its segment ends.
-        assertEquals(Arrays.asList(105 * ms, 106 * ms, 107 * ms), waited);
-        waited.clear();
-        // A round trip later all of it has arrived; a packet of six segments fills the window alone.
-        transaction(150 * ms, 6 * 1_448);
-        transaction(151 * ms, 0);
-        transaction(200 * ms, 0);
-        assertEquals(Arrays.asList(151 * ms), waited);
+        assertEquals(Collections.emptyList(), waited, "36 of 36");
+        long first = System.nanoTime();
+        transaction(first, 0);
+        assertEquals(Collections.singletonList(first), waited);
+        transaction(System.nanoTime(), 0);
+        assertEquals(Collections.singletonList(first), waited, "it leaves with the one before");
+        server.eventLoop().submit(() -> wire.window(100, 1_000_000_000L)).get();
+        // A packet of a hundred segments fills any window.
+        transaction(System.nanoTime(), 100 * 1_448);
+        long behind = System.nanoTime();
+        transaction(behind, 0);
+        assertEquals(Arrays.asList(first, behind), waited);
     }
 
     @Test

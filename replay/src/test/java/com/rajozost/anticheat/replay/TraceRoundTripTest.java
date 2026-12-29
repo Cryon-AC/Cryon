@@ -191,7 +191,7 @@ class TraceRoundTripTest {
             writer.serverSpawnHanging(11L, 79, -1, -1, 1, 0, -2, 0);
             writer.socketSample(12L, 11L, ConnectionEvents.PEER_PROXY, Long.MIN_VALUE, Long.MAX_VALUE, -1, -1);
             writer.socketSample(13L, 12L, ConnectionEvents.PEER_PLAYER, -5L, 7L, 31_000, 1_448);
-            writer.serverWindowFull(14L);
+            writer.serverTransactionWaits(14L);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -234,7 +234,7 @@ class TraceRoundTripTest {
             }
 
             @Override
-            public void serverWindowFull(long nanos) {
+            public void serverTransactionWaits(long nanos) {
                 seen.add(nanos + " window full");
             }
 

@@ -738,8 +738,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
-    public void serverWindowFull(long nanos) {
-        socket.onWindowFull(latency.sentSequence());
+    public void serverTransactionWaits(long nanos) {
+        socket.onWaits(latency.sentSequence());
     }
 
     /** What the machine at the other end of the socket has acknowledged. */

@@ -285,8 +285,8 @@ public final class TraceReader {
                 sink.socketSample(nanos, in.readLong(), in.readByte(), in.readLong(), in.readLong(), in.readInt(),
                         in.readInt());
                 break;
-            case TraceFormat.SERVER_WINDOW_FULL:
-                sink.serverWindowFull(nanos);
+            case TraceFormat.SERVER_TRANSACTION_WAITS:
+                sink.serverTransactionWaits(nanos);
                 break;
             case TraceFormat.CLIENT_TICK_END:
                 sink.clientTickEnd(nanos);
