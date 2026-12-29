@@ -323,6 +323,7 @@ final class IdleTicks {
                             // The key of the tick before the run counts in its first tick: that one is not slowed yet.
                             search.idleNow.crouched = n == 1 ? from.sneaking : sneak;
                             search.idleNow.airSprinting = n == 1 ? sprintBefore : sprint;
+                            search.idleNow.struck = n == 1 && run >= inputs;
                             search.idleNow.dry = !wet;
                             if (jump && !wet) {
                                 // A jump off the ground sends a position: only a key held on since the last one does

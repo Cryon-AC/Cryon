@@ -61,6 +61,7 @@ public final class ModernClient implements Connection.Listener {
     private static final int C_LOOK = 0x1F;
     private static final int C_ON_GROUND = 0x20;
     private static final int C_PLAYER_ACTION = 0x28;
+    private static final int C_PLAYER_COMMAND = 0x29;
     private static final int C_PLAYER_INPUT = 0x2A;
     private static final int C_PLAYER_LOADED = 0x2B;
     private static final int C_PONG = 0x2C;
@@ -80,6 +81,9 @@ public final class ModernClient implements Connection.Listener {
     private static final int DIG_ABORT = 1;
     private static final int RELEASE_USE_ITEM = 5;
     private static final int SWAP_HANDS = 6;
+    /** {@code ServerboundPlayerCommandPacket.Action}. */
+    private static final int START_SPRINTING = 1;
+    private static final int STOP_SPRINTING = 2;
     private static final int UP = 1;
     /** How much farther than the server allows {@link Cheat#REACH} hits, and how far {@link Cheat#HITBOX} grows boxes. */
     private static final double CHEAT_REACH = 1.2D;
@@ -154,6 +158,20 @@ public final class ModernClient implements Connection.Listener {
             return false;
         }
 
+        /** The keys of the tick's move ({@code Input}'s flags). */
+        default int heldKeys() {
+            return sneaks() ? SHIFT : 0;
+        }
+
+        /** Sprints after the move of the tick. */
+        default boolean sprints() {
+            return false;
+        }
+
+        /** Another player as it is shown, before the move of the tick. */
+        default void beside(Aabb box) {
+        }
+
         /** In a fight, before the clicks of a tick: where it sees the other player. */
         default void sees(double x, double y, double z) {
         }
@@ -215,6 +233,9 @@ public final class ModernClient implements Connection.Listener {
     private float scale = 1.0F;
     private float nextScale = 1.0F;
     private boolean sneaking;
+    /** {@code LocalPlayer.lastSentInput} and {@code wasSprinting}. */
+    private int sentKeys;
+    private boolean sentSprint;
     private float yaw;
     private float pitch;
     private float sentYaw;
@@ -439,6 +460,8 @@ public final class ModernClient implements Connection.Listener {
             sentPitch = 0.0F;
             positionReminder = 0;
             sentFlags = 0;
+            sentKeys = 0;
+            sentSprint = false;
         } else if (id == S_ADD_ENTITY) {
             int entity = in.readVarInt();
             UUID uuid = in.readUuid();
@@ -638,6 +661,7 @@ public final class ModernClient implements Connection.Listener {
         } else if (step == 15 || step == 20) {
             action(SWAP_HANDS, 0, 0, 0, 0);
         } else if (step == 25) {
+            aim(x, y, z);
             action(DIG_START, x, y, z, UP);
             swing(0);
         } else if (step > 25 && step < 30) {
@@ -707,10 +731,20 @@ public final class ModernClient implements Connection.Listener {
     }
 
     /** {@code LocalPlayer.tick}: the keys go out when they change, before the position. */
-    private void sneak(boolean key) throws IOException {
-        if (key != sneaking) {
-            sneaking = key;
-            connection.send(C_PLAYER_INPUT, new Buf().writeByte(key ? SHIFT : 0));
+    private void keys(int keys) throws IOException {
+        sneaking = (keys & SHIFT) != 0;
+        if (keys != sentKeys) {
+            sentKeys = keys;
+            connection.send(C_PLAYER_INPUT, new Buf().writeByte(keys));
+        }
+    }
+
+    /** {@code sendIsSprintingIfNeeded}, after the keys. */
+    private void sprint(boolean now) throws IOException {
+        if (now != sentSprint) {
+            sentSprint = now;
+            connection.send(C_PLAYER_COMMAND, new Buf().writeVarInt(selfId)
+                    .writeVarInt(now ? START_SPRINTING : STOP_SPRINTING).writeVarInt(0));
         }
     }
 
@@ -763,16 +797,20 @@ public final class ModernClient implements Connection.Listener {
         click(t);
         work(t, c);
         for (ModernPlayer p : players.values()) {
+            if (script != null) {
+                script.beside(p.box());
+            }
             p.tick();
         }
         scale = nextScale;
         if (script == null) {
-            sneak(opponent != null && t % 60 >= 40);
+            keys(opponent != null && t % 60 >= 40 ? SHIFT : 0);
         }
         if (script != null) {
             script.tick(t, connection);
             Move move = script.move(t);
-            sneak(script.sneaks());
+            keys(script.heldKeys());
+            sprint(script.sprints());
             position = c;
             yaw = script.yaw(t, yaw);
             pitch = script.pitch(t, pitch);

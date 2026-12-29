@@ -26,6 +26,8 @@ final class JudgeRun {
     private static final long TICK = 50_000_000L;
     private static final int SELF = 1;
     private static final int EXAMPLES = 3;
+    /** Attack speeds: a hand, a sword, an axe, a mace. */
+    private static final double[] WEAPONS = {4.0D, 1.6D, 1.0D, 0.6D};
     /** Of a tick on the line: the client answers what came before it ticks. */
     private static final long ANSWER = 5_000_000L;
 
@@ -47,6 +49,12 @@ final class JudgeRun {
     private record Turn(float yaw, float pitch) {
     }
 
+    private record AttackSpeed(double speed) {
+    }
+
+    private record Hit(int id) {
+    }
+
     /** The bits of a teleport's flags: the position, the look, and from 1.21.2 on the motion, kept and turned. */
     private static final int POSITION = 0x07;
     private static final int LOOK = 0x18;
@@ -59,7 +67,10 @@ final class JudgeRun {
     boolean takesNoPush;
     boolean alwaysGround;
     boolean alwaysSneaks;
+    /** Its hits neither slow it nor stop its sprint. */
+    boolean keepsSprint;
 
+    /** Without {@link Company}: a tick that somebody may have touched is not judged, so there only a failure counts. */
     int ticks;
     long judged;
     final Map<String, Integer> flags = new TreeMap<>();
@@ -69,6 +80,7 @@ final class JudgeRun {
     private final Deque<Sent> up = new ArrayDeque<>();
     private PlayerContext player;
     private Wire wire;
+    private Echoes echoes;
     private String now = "";
     private int teleports;
     /** Teleports and turns the client handled. */
@@ -97,17 +109,27 @@ final class JudgeRun {
         up.clear();
         answered = 0L;
         join();
+        echoes = new Echoes(client, player, SELF);
         JudgedWorld world = new JudgedWorld(client.blocks, scene.boots);
         client.packets = packet -> up.add(new Sent(at, packet));
+        Company company = seed % 4 >= 2 ? new Company(client, new Random(seed)) : null;
         boolean using = false;
         for (int t = 0; t < length; t++) {
             long begin = (t + 1) * TICK;
-            serve(server, t, begin, begin + delay * TICK / 2);
+            long arrives = begin + delay * TICK / 2;
+            serve(server, t, begin, arrives);
+            echoes.serve(begin, what -> down.add(new Sent(arrives, what)));
             if (seed % 2 == 1) {
-                move(server, begin, begin + delay * TICK / 2);
+                move(server, begin, arrives);
             }
-            at = begin + ANSWER + delay * TICK / 2;
-            receive(begin + ANSWER);
+            if (company != null) {
+                arm(server, begin, arrives);
+                for (Company.Place place : company.serve(player, begin, server)) {
+                    down.add(new Sent(arrives, place));
+                }
+            }
+            at = arrives + ANSWER;
+            receive(begin + ANSWER, company);
             Scene.Input in = keys.next(client.number("getX"), client.number("getZ"));
             now = "seed " + seed + " tick " + t + ": " + in;
             if (using != in.using) {
@@ -117,13 +139,23 @@ final class JudgeRun {
             }
             client.press(in);
             cheat.tick(client, t);
+            if (company != null) {
+                fight(company, server);
+                company.tick(true);
+            }
             client.tick();
+            if (company != null) {
+                company.tick(false);
+            }
+            up.add(new Sent(at, echoes.keep()));
             up.add(new Sent(at, "end"));
             deliver(begin + TICK - 1L);
             checks.drain(world, begin + TICK - 1L);
-            ticks++;
         }
-        judged += checks.judged();
+        if (company == null) {
+            ticks += length;
+            judged += checks.judged();
+        }
         deliver(Long.MAX_VALUE);
         if (player.packetAnswers() != answered || player.unansweredTeleports() != 0L) {
             throw new IllegalStateException("seed " + seed + ": " + player.packetAnswers() + " of " + answered
@@ -216,6 +248,31 @@ final class JudgeRun {
         }
     }
 
+    /** Now and then another weapon: how fast its attacks charge. */
+    private void arm(Random r, long begin, long arrives) {
+        if (r.nextInt(60) == 0) {
+            AttackSpeed weapon = new AttackSpeed(WEAPONS[r.nextInt(WEAPONS.length)]);
+            player.serverEntityAttribute(begin, SELF, ConnectionEvents.ATTRIBUTE_ATTACK_SPEED, weapon.speed);
+            down.add(new Sent(arrives, weapon));
+        }
+    }
+
+    private void fight(Company company, Random r) throws ReflectiveOperationException {
+        if (r.nextInt(6) != 0) {
+            return;
+        }
+        double[] motion = client.vector("getDeltaMovement");
+        boolean sprints = client.is("isSprinting");
+        int id = company.hit();
+        if (id >= 0) {
+            up.add(new Sent(at, new Hit(id)));
+            if (keepsSprint && sprints) {
+                client.push(motion[0], motion[1], motion[2]);
+                client.call("setSprinting", true);
+            }
+        }
+    }
+
     private void ping(long begin, long arrives, int number) {
         short id = (short) -(4 + number % 30000);
         player.serverTransaction(begin, 0, id, false);
@@ -223,7 +280,7 @@ final class JudgeRun {
     }
 
     /** What reached the client by {@code time}. */
-    private void receive(long time) throws ReflectiveOperationException {
+    private void receive(long time, Company company) throws ReflectiveOperationException {
         while (!down.isEmpty() && down.peek().at <= time) {
             Object what = down.poll().what;
             if (what instanceof Push push) {
@@ -236,7 +293,11 @@ final class JudgeRun {
             } else if (what instanceof Turn to) {
                 client.rotate(to.yaw, to.pitch);
                 answered++;
-            } else {
+            } else if (what instanceof AttackSpeed weapon) {
+                client.attribute("ATTACK_SPEED", weapon.speed);
+            } else if (what instanceof Company.Place place) {
+                company.told(place);
+            } else if (!echoes.handled(what)) {
                 up.add(new Sent(at, what));
             }
         }
@@ -249,6 +310,12 @@ final class JudgeRun {
             Object what = sent.what;
             if (what instanceof Short id) {
                 player.clientTransaction(sent.at, 0, id, true);
+            } else if (what instanceof Hit hit) {
+                player.clientAttack(sent.at, hit.id);
+                player.clientSwing(sent.at);
+                echoes.hit();
+            } else if (what instanceof Echoes.Kept state) {
+                echoes.arrives(state);
             } else if (what.equals("use")) {
                 player.traceItemUse(sent.at, ConnectionEvents.USE_BOW);
                 player.clientBlockPlace(sent.at, ConnectionEvents.PLACE_FACE_USE_ITEM);

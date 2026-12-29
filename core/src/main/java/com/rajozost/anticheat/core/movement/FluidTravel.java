@@ -34,7 +34,7 @@ final class FluidTravel {
      * 1.14+ {@code Entity.baseTick} and the start of {@code LocalPlayer.aiStep}, as far as no key of the tick matters:
      * the liquids at the box and their pushes, the eyes, swimming, the slow walk of the pose and the push out of
      * blocks. Reads {@link PlayerPhysics#body}, {@link PlayerPhysics#crouched} (the last tick's shift key) and {@link
-     * PlayerPhysics#airSprinting} (its sprint); {@link PlayerPhysics#tick} calls it unless the caller did, once for all
+     * PlayerPhysics#airSprinting} (its sprint, unless {@link PlayerPhysics#struck}); {@link PlayerPhysics#tick} calls it unless the caller did, once for all
      * inputs from this start.
      */
     void begin(BlockStates w) {
@@ -52,10 +52,11 @@ final class FluidTravel {
         boolean eyes = !p.dry && read(w, s);
         // Entity.updateSwimming (Player: never while flying). 1.16-26.3 LocalPlayer.isUnderWater is the last tick's.
         boolean under = p.protocol >= Protocols.V1_16 && p.protocol < Protocols.V26_4 ? (b & Body.EYES_WET) != 0 : eyes;
-        boolean swims = p.airSprinting && !flewBefore && ((b & Body.SWIMS) != 0 ? s.inWater
+        boolean sprinted = p.airSprinting && !p.struck;
+        boolean swims = sprinted && !flewBefore && ((b & Body.SWIMS) != 0 ? s.inWater
                 : under && (p.protocol < Protocols.V1_17_1 || waterAtFeet(w)));
         b = b & ~(Body.SWIMS | Body.EYES_WET) | (swims ? Body.SWIMS : 0) | (eyes ? Body.EYES_WET : 0);
-        if (!p.airSprinting || !s.inWater) {
+        if (!sprinted || !s.inWater) {
             b &= ~Body.SWIM_UNSEEN;
         }
         double room = poses.headroom(w);

@@ -485,6 +485,13 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityBody(long nanos, int entityId, double x, double y, double z, double halfWidth,
+                                 double height) {
+        record(TraceFormat.SERVER_ENTITY_BODY, nanos).i32(entityId).f64(x).f64(y).f64(z).f32((float) halfWidth)
+                .f32((float) height).end();
+    }
+
+    @Override
     public void serverBlockBait(long nanos, int action, int x, int y, int z, int state) {
         record(TraceFormat.SERVER_BLOCK_BAIT, nanos).i8(action).i32(x).i16(y).i32(z).i16(state).end();
     }

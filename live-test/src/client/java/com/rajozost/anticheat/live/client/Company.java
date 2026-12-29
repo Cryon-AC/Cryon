@@ -1,0 +1,179 @@
+package com.rajozost.anticheat.live.client;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Others around the real client: a player, a mob, a boat and a happy ghast that walk after it. The server tells of their
+ * places; the client shows each on its way there, and there they push its player ({@code LivingEntity.pushEntities},
+ * {@code AbstractBoat.tick}) or stand in its way ({@code Entity.canBeCollidedWith}).
+ */
+final class Company {
+
+    /** {@code VecDeltaCodec}. */
+    private static final double STEPS = 4096.0D;
+    private static final double SPEED = 0.35D;
+    private static final double REACH = 2.5D;
+
+    private enum Kind {
+        PLAYER(0.6D, 1.8D, false, 0.0D), MOB(1.4D, 2.7D, false, 0.0D), BOAT(1.375D, 0.5625D, true, 0.2D),
+        GHAST(4.0D, 4.0D, true, 0.0D);
+
+        final double half;
+        final double height;
+        final boolean solid;
+        final double reach;
+
+        Kind(double width, double height, boolean solid, double reach) {
+            this.half = width / 2.0D;
+            this.height = height;
+            this.solid = solid;
+            this.reach = reach;
+        }
+    }
+
+    private static final class Other {
+        final Kind kind;
+        final int id;
+        final Object body;
+        /** A player: whom the client's own can hit. */
+        final Object rival;
+        /** Where the server has it. */
+        final double[] at = new double[3];
+        /** Where the client shows it, what it is on its way to, and in how many ticks. */
+        final double[] shown = new double[3];
+        final double[] to = new double[3];
+        int left;
+        boolean here;
+
+        Other(Kind kind, RealClient client) throws ReflectiveOperationException {
+            this.kind = kind;
+            this.id = 100 + kind.ordinal();
+            this.body = client.stranger();
+            this.rival = kind == Kind.PLAYER ? client.rival() : null;
+        }
+
+        double[] box() {
+            return new double[] {shown[0] - kind.half, shown[1], shown[2] - kind.half, shown[0] + kind.half,
+                shown[1] + kind.height, shown[2] + kind.half};
+        }
+    }
+
+    /** One place on its way to the client; {@code first}: its spawn. */
+    record Place(int id, double x, double y, double z, boolean first) {
+    }
+
+    private final RealClient client;
+    private final List<Other> others = new ArrayList<>();
+    private final boolean ticksFirst;
+    private final int lerp;
+
+    Company(RealClient client, Random r) throws ReflectiveOperationException {
+        this.client = client;
+        ticksFirst = r.nextBoolean();
+        lerp = r.nextBoolean() ? 3 : 10;
+        Kind kind = Kind.values()[r.nextInt(Kind.values().length)];
+        others.add(new Other(kind, client));
+        others.add(new Other(Kind.values()[(kind.ordinal() + 1) % Kind.values().length], client));
+        client.solids = this::solids;
+    }
+
+    /** The server's tick: they walk after the player, now and then are put somewhere else near it, and rest. */
+    List<Place> serve(PlayerContext player, long now, Random r) throws ReflectiveOperationException {
+        List<Place> sent = new ArrayList<>();
+        double[] target = {client.number("getX"), client.number("getY"), client.number("getZ")};
+        for (Other o : others) {
+            if (r.nextInt(80) == 0 || !o.here) {
+                o.at[0] = target[0] + r.nextInt(7) - 3;
+                o.at[1] = target[1] - (o.kind.solid && r.nextBoolean() ? o.kind.height : 0.0D);
+                o.at[2] = target[2] + r.nextInt(7) - 3;
+                spawn(player, now, o);
+                sent.add(new Place(o.id, o.at[0], o.at[1], o.at[2], !o.here));
+                o.here = true;
+            } else if (r.nextInt(100) >= 60) {
+                int[] d = new int[3];
+                for (int i = 0; i < 3; i++) {
+                    double way = Math.max(-SPEED, Math.min(SPEED, (target[i] - o.at[i]) * r.nextDouble()));
+                    d[i] = i == 1 && o.kind.solid ? 0 : (int) Math.round(way * STEPS);
+                    o.at[i] = d[i] == 0 ? o.at[i] : (Math.round(o.at[i] * STEPS) + d[i]) / STEPS;
+                }
+                player.serverEntityDelta(now, o.id, d[0], d[1], d[2], true);
+                sent.add(new Place(o.id, o.at[0], o.at[1], o.at[2], false));
+            }
+        }
+        return sent;
+    }
+
+    private static void spawn(PlayerContext player, long now, Other o) {
+        if (o.here) {
+            player.serverEntityPosition(now, o.id, o.at[0], o.at[1], o.at[2], true, true);
+        } else if (o.kind == Kind.PLAYER) {
+            player.serverEntitySpawn(now, o.id, -1, o.at[0], o.at[1], o.at[2]);
+        } else {
+            player.serverEntitySpawn(now, o.id, ConnectionEvents.SPAWN_OTHER, o.at[0], o.at[1], o.at[2]);
+            player.serverEntityBody(now, o.id, o.at[0], o.at[1], o.at[2], o.kind.half + o.kind.reach + 0.01D, o.kind.height);
+        }
+    }
+
+    /** A place reached the client. */
+    void told(Place place) {
+        for (Other o : others) {
+            if (o.id == place.id) {
+                o.to[0] = place.x;
+                o.to[1] = place.y;
+                o.to[2] = place.z;
+                o.left = place.first ? 1 : o.kind == Kind.BOAT ? lerp : 3;
+            }
+        }
+    }
+
+    /** The client's player hits another that is near: its id, or -1 for none. */
+    int hit() throws ReflectiveOperationException {
+        double[] p = client.box();
+        for (Other o : others) {
+            double[] b = o.box();
+            if (o.rival != null && o.here && p[3] + REACH > b[0] && p[0] - REACH < b[3] && p[5] + REACH > b[2]
+                    && p[2] - REACH < b[5] && p[4] + 1.0D > b[1] && p[1] - 1.0D < b[4]) {
+                client.attack(o.rival);
+                return o.id;
+            }
+        }
+        return -1;
+    }
+
+    /** They tick in the client's level, before its player or after it. */
+    void tick(boolean before) throws ReflectiveOperationException {
+        if (before != ticksFirst) {
+            return;
+        }
+        for (Other o : others) {
+            for (int i = 0; i < 3 && o.left > 0; i++) {
+                o.shown[i] += (o.to[i] - o.shown[i]) / o.left;
+            }
+            o.left = Math.max(0, o.left - 1);
+            double[] b = o.box();
+            double[] p = client.box();
+            double r = o.kind.reach;
+            if (o.here && p[3] > b[0] - r && p[0] < b[3] + r && p[5] > b[2] - r && p[2] < b[5] + r && p[4] > b[1]
+                    && p[1] < b[4] && (o.kind != Kind.BOAT || p[1] <= b[1])) {
+                client.pushedBy(o.body, o.shown);
+            }
+        }
+    }
+
+    /** {@code EntityGetter.getEntityCollisions}. */
+    private List<double[]> solids(double[] box) {
+        List<double[]> met = new ArrayList<>();
+        for (Other o : others) {
+            double[] b = o.box();
+            if (o.kind.solid && o.here && box[3] > b[0] && box[0] < b[3] && box[4] > b[1] && box[1] < b[4]
+                    && box[5] > b[2] && box[2] < b[5]) {
+                met.add(b);
+            }
+        }
+        return met;
+    }
+}

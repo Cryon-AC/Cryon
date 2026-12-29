@@ -198,6 +198,7 @@ final class Keyframe {
             }
         });
         ctx.hangings().writeSpawns(w, now);
+        ctx.bodies().write(w, now, ctx.entities());
     }
 
     /**

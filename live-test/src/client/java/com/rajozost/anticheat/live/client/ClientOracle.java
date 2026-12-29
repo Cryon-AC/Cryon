@@ -64,7 +64,9 @@ public final class ClientOracle {
         if (only.isEmpty() || only.equals(CHEATS)) {
             wrongModels(client, out);
             for (Cheats cheat : Cheats.values()) {
-                out.println((cheat.caught(client, Scenes.all()) ? "caught " : MISSED) + cheat.text);
+                if (cheat.shows(client)) {
+                    out.println((cheat.caught(client, Scenes.all()) ? "caught " : MISSED) + cheat.text);
+                }
             }
         }
         out.println("unanswered " + client.unanswered);

@@ -136,17 +136,11 @@ public final class TraceReader {
                 int flags = in.readUnsignedByte();
                 boolean hasPos = (flags & 1) != 0;
                 boolean hasLook = (flags & 2) != 0;
-                double x = 0, y = 0, z = 0;
-                float yaw = 0, pitch = 0;
-                if (hasPos) {
-                    x = in.readDouble();
-                    y = in.readDouble();
-                    z = in.readDouble();
-                }
-                if (hasLook) {
-                    yaw = in.readFloat();
-                    pitch = in.readFloat();
-                }
+                double x = hasPos ? in.readDouble() : 0.0D;
+                double y = hasPos ? in.readDouble() : 0.0D;
+                double z = hasPos ? in.readDouble() : 0.0D;
+                float yaw = hasLook ? in.readFloat() : 0.0F;
+                float pitch = hasLook ? in.readFloat() : 0.0F;
                 sink.clientFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, (flags & 4) != 0);
                 break;
             }
@@ -440,6 +434,10 @@ public final class TraceReader {
                 break;
             case TraceFormat.SERVER_DECOY:
                 sink.serverDecoy(nanos, in.readByte(), in.readInt(), in.readInt(), in.readInt());
+                break;
+            case TraceFormat.SERVER_ENTITY_BODY:
+                sink.serverEntityBody(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readFloat(), in.readFloat());
                 break;
             case TraceFormat.SERVER_BLOCK_BAIT:
                 sink.serverBlockBait(nanos, in.readByte(), in.readInt(), in.readShort(), in.readInt(),

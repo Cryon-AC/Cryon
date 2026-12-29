@@ -15,6 +15,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Mojang's own {@code LocalPlayer}, as it ships, on {@link SharedBlocks} and with the keys a test holds down. What it
@@ -30,7 +31,8 @@ final class RealClient {
         "client/OptionInstance", "client/tutorial/Tutorial", "client/sounds/SoundManager",
         "client/multiplayer/ClientPacketListener", "client/multiplayer/ClientCommonPacketListenerImpl",
         "client/multiplayer/ClientLevel", "client/multiplayer/MultiPlayerGameMode", "client/multiplayer/PlayerInfo",
-        "client/player/FirstPersonHandsAndItems", "client/player/ItemActivation", "client/KeyMapping",
+        "client/player/FirstPersonHandsAndItems", "client/player/LocalPlayer.crit", "client/player/LocalPlayer.magicCrit",
+        "client/player/ItemActivation", "client/KeyMapping",
         "client/resources/sounds/UnderwaterAmbientSoundHandler",
         "client/resources/sounds/BubbleColumnAmbientSoundHandler",
         "client/resources/sounds/BiomeAmbientSoundsHandler", "client/ClientRecipeBook", "stats/StatsCounter",
@@ -52,6 +54,8 @@ final class RealClient {
     final SharedBlocks blocks;
     final int protocol;
     Consumer<Object> packets = packet -> { };
+    /** The boxes of entities that stop the player's moves within a box. */
+    Function<double[], List<double[]>> solids = box -> List.of();
 
     private final Object game;
     private final Object level;
@@ -192,7 +196,10 @@ final class RealClient {
             default:
                 break;
         }
-        if (question.endsWith("Entities") || question.endsWith("getEntityCollisions")) {
+        if (question.endsWith("getEntityCollisions")) {
+            return shapes(solids.apply(box(arguments[2])));
+        }
+        if (question.endsWith("Entities")) {
             return new ArrayList<>();
         }
         if (question.startsWith("EnvironmentAttributeSystem.get")) {
@@ -269,6 +276,7 @@ final class RealClient {
     /** A new player in the scene's world, dressed for it. */
     void enter(Scene scene, Random r) throws ReflectiveOperationException {
         blocks.clear();
+        solids = box -> List.of();
         scene.layout.build((x, y, z, block) -> {
             try {
                 blocks.put(x, y, z, Scene.choose(block, r));
@@ -288,6 +296,50 @@ final class RealClient {
     /** {@code ClientPacketListener.handleSetEntityMotion}. */
     void push(double x, double y, double z) throws ReflectiveOperationException {
         call("setDeltaMovement", x, y, z);
+    }
+
+    /** Another entity, of which only its place matters: {@link #pushedBy}. */
+    Object stranger() throws ReflectiveOperationException {
+        Object stranger = hollow("world.entity.item.ItemEntity");
+        Reach.set(stranger, "passengers", field("passengers"));
+        return stranger;
+    }
+
+    /** Another player, whom this one can hit. */
+    Object rival() throws ReflectiveOperationException {
+        Constructor<?> constructor = reach.type("client.player.RemotePlayer").getConstructors()[0];
+        return constructor.newInstance(level, answers.get("ClientPacketListener.getLocalGameProfile"));
+    }
+
+    /** {@code MultiPlayerGameMode.attack}, but for its packet. */
+    void attack(Object rival) throws ReflectiveOperationException {
+        call("attack", rival);
+        call("resetAttackStrengthTicker");
+    }
+
+    /** {@code Entity.push(Entity)}. */
+    void pushedBy(Object stranger, double[] at) throws ReflectiveOperationException {
+        Reach.set(stranger, "position", vector(at));
+        call("push", stranger);
+    }
+
+    private List<Object> shapes(List<double[]> boxes) throws ReflectiveOperationException {
+        List<Object> shapes = new ArrayList<>();
+        for (double[] b : boxes) {
+            shapes.add(reach.callStatic(reach.type("world.phys.shapes.Shapes"), "create", b[0], b[1], b[2], b[3], b[4],
+                    b[5]));
+        }
+        return shapes;
+    }
+
+    /** The player's: min x, y, z, max x, y, z. */
+    double[] box() throws ReflectiveOperationException {
+        return box(call("getBoundingBox"));
+    }
+
+    private static double[] box(Object box) throws ReflectiveOperationException {
+        return new double[] {(Double) Reach.get(box, "minX"), (Double) Reach.get(box, "minY"), (Double) Reach.get(box, "minZ"),
+            (Double) Reach.get(box, "maxX"), (Double) Reach.get(box, "maxY"), (Double) Reach.get(box, "maxZ")};
     }
 
     /** Out of the cobweb it was in. */
@@ -311,6 +363,27 @@ final class RealClient {
                     int.class).newInstance(to[0], to[1], to[2], yaw, pitch, axes, id);
         }
         reach.call(connection, "handleMovePlayer", packet);
+    }
+
+    /** {@code ClientboundSetEntityDataPacket} for its own player: its flag byte if not -1, its pose if not null. */
+    void told(int flags, Object pose) throws ReflectiveOperationException {
+        if (flags >= 0) {
+            reach.call(call("getEntityData"), "set", field("DATA_SHARED_FLAGS_ID"), (byte) flags);
+        }
+        if (pose != null) {
+            call("setPose", pose);
+        }
+    }
+
+    /** {@code ClientboundUpdateAttributesPacket} with the movement speed: the sprint's modifier in it, or not. */
+    void sprintSpeed(boolean sprints) throws ReflectiveOperationException {
+        Object speed = call("getAttribute", reach.constant("world.entity.ai.attributes.Attributes", "MOVEMENT_SPEED"));
+        Object modifier = field("SPEED_MODIFIER_SPRINTING");
+        // By its type: another method of the name takes the modifier's id.
+        speed.getClass().getMethod("removeModifier", modifier.getClass()).invoke(speed, modifier);
+        if (sprints) {
+            reach.call(speed, "addTransientModifier", modifier);
+        }
     }
 
     /** The server's {@code ClientboundPlayerRotationPacket}, 1.21.2+. */

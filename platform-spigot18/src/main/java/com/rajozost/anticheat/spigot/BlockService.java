@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -85,6 +86,8 @@ final class BlockService implements Listener {
     // This tick's sessions, for the lanes.
     private Session[] tickSessions = new Session[64];
     private Player[] tickPlayers = new Player[64];
+    /** When this tick's drain began. */
+    private long now;
     private final int[] again = new int[3 * ClientBlocks.AGAIN];
     /** For the digs, between two drains. */
     private final WorldBlocks dug;
@@ -188,6 +191,7 @@ final class BlockService implements Listener {
         for (Lane lane : lanes) {
             lane.world.begin();
         }
+        now = System.nanoTime();
         try {
             pool.run(job, n);
             for (int i = 0; i < n; i++) {
@@ -210,14 +214,19 @@ final class BlockService implements Listener {
         boolean whole = feed.line != null && feed.line.isCrossed() && feed.lineWorld == player.getWorld();
         feed.whole = whole;
         lane.world.enter(player);
-        feed.client().settle(lane.world, session.context().latency().ackedSequence(), whole);
+        PredictionChecks prediction = session.drained.prediction;
+        feed.client().settle(lane.world, session.context().latency().ackedSequence(), whole,
+                prediction == null ? Long.MAX_VALUE : prediction.answeredBefore());
         if (!whole) {
             return;
         }
-        lane.client.of(feed.client(), session.protocol());
+        lane.client.of(feed.client(), session.protocol(), session.context().border(), lane.world);
         PhaseChecks phase = session.drained.phase;
         if (phase != null && phase.hasQueued()) {
             phase.drain(lane.client, lane.client, false);
+        }
+        if (prediction != null && prediction.hasQueued()) {
+            prediction.drain(lane.client, now);
         }
         WallChecks walls = session.drained.walls;
         if (walls != null && walls.hasQueued()) {

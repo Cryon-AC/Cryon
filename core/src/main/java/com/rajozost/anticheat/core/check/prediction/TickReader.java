@@ -104,6 +104,7 @@ final class TickReader {
         t.ghosts = ring.ghosts[i] & 0xFF;
         t.ghostSneakEither = (ring.ghosts[i] & TickQueue.GHOST_SNEAK_EITHER) != 0;
         t.ghostSprintEither = (ring.ghosts[i] & TickQueue.GHOST_SPRINT_EITHER) != 0;
+        t.word = ring.word == null ? 0 : ring.word[i];
         rules.hungry = (flags & TickQueue.HUNGRY) != 0;
         state.fight = (flags & TickQueue.FIGHT) != 0;
         rules.blindStart = (flags & TickQueue.BLIND_START) != 0;
@@ -176,7 +177,7 @@ final class TickReader {
         ring.boats.load(i);
         t.solids = null;
         t.noJudge = (flags & (TickQueue.EFFECT_UNSURE | TickQueue.FLY_SPEED_UNSURE)) != 0;
-        meets(t, world);
+        meets(t, world, (flags & TickQueue.MET) != 0);
         velocities.receive();
         if (t.reset) {
             velocities.clear(i, answer);
@@ -249,9 +250,16 @@ final class TickReader {
                 || attribute && striderWorn != 1 ? -1 : strider;
     }
 
-    /** A move beside a vehicle, or (1.9+) through a player or a mob, is not judged: they push it. */
-    private void meets(ClientTick t, PredictionWorld world) {
-        t.besideVehicle = false;
+    /**
+     * A move beside a vehicle, or (1.9+) through a player or a mob, is not judged: they push it. {@code met}: on a modern
+     * server.
+     */
+    private void meets(ClientTick t, PredictionWorld world, boolean met) {
+        t.besideVehicle = met;
+        t.noJudge |= met;
+        if (world.table() != null) {
+            return; // the network thread asked (Meetings)
+        }
         if (!t.unknown && t.exact) {
             // A boat or minecart the move may have touched: the box swept from the last sent position to this one
             // (the platform grows each entity's box by how far the client's copy of it may be). Its box only matters

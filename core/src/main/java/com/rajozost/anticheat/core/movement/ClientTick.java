@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.core.self.SelfWord;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /** What the server knows about one client tick, for {@link MovementPredictor}; filled by the caller and reused. */
@@ -189,6 +190,8 @@ public final class ClientTick {
      */
     public boolean ghostSneakEither;
     public boolean ghostSprintEither;
+    /** What a modern server may have said right before it of its sprint, swim and pose ({@link SelfWord#tick}). */
+    public int word;
 
     /** {@link #keys} for a forward and a strafe input of -1, 0 or 1. */
     public static int reportedKeys(int forward, int strafe) {

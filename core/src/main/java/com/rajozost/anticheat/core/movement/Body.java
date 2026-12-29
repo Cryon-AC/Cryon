@@ -34,6 +34,8 @@ public final class Body {
     public static final int IN_SNOW = 256;
     /** {@link PlayerPhysics#body}: the move before that did, so 1.21.5+ in leather boots could climb in the last one. */
     public static final int WAS_IN_SNOW = 512;
+    /** {@link PlayerPhysics#body} of a start: with the other sprint than the last tick's ({@link WordStarts}). */
+    static final int OTHER_SPRINT = 1024;
 
     private Body() {
     }

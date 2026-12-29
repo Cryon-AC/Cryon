@@ -41,6 +41,8 @@ final class TickQueue {
     static final int GLIDES = 1 << 28;
     /** It let go of an item in this tick: with a Riptide trident it is thrown ({@link PredictionWorld#riptide}). */
     static final int LET_GO = 1 << 29;
+    /** On a modern server: an entity may have pushed the client's player in this tick, or stood in its way. */
+    static final int MET = 1 << 30;
     /** {@link ClientTick#resetDoubt}, two bits. */
     static final int RESET_DOUBT = 22;
     /** {@link ClientTick#back}, and {@link ClientTick#backLikely}. */
@@ -80,7 +82,7 @@ final class TickQueue {
      */
     static final int STOP_FREE = 1 << 17;
     /** The sprint started in this tick, and none of the reported keys starts one ({@link InputRule#START}). */
-    static final int KEYLESS_START = 1 << 28;
+    static final int KEYLESS_START = 1 << 31;
 
     final Object lock = new Object();
     /** The boats near the client in each tick. */
@@ -132,6 +134,8 @@ final class TickQueue {
     OwnTraits[] own;
     /** {@link ClientTick#resetMotionX}, Y and Z of each queued tick; null as {@link #own}. */
     double[] resetMotion;
+    /** {@link ClientTick#word} of each queued tick; null as {@link #own}. */
+    int[] word;
     /** {@link ClientTick#ghosts} of each queued tick. */
     final int[] ghosts = new int[MAX_QUEUED];
     /** Ticks written so far (the index the next one gets). */
@@ -154,6 +158,7 @@ final class TickQueue {
             traits[i] = new OwnTraits();
         }
         resetMotion = new double[3 * MAX_QUEUED];
+        word = new int[MAX_QUEUED];
         own = traits;
     }
 

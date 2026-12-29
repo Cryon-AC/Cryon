@@ -34,6 +34,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -211,6 +212,11 @@ final class ModernWire {
 
         Engine(int protocol) {
             this.protocol = protocol;
+        }
+
+        @Override
+        public Map<String, double[]> entitySizes() {
+            return Collections.singletonMap("minecraft:zombie", new double[]{0.6D, 1.95D});
         }
 
         @Override

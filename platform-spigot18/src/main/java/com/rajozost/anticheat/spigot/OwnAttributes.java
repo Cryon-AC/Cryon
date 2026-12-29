@@ -43,6 +43,7 @@ final class OwnAttributes {
         KNOWN[ConnectionEvents.ATTRIBUTE_AIR_DRAG] = Attributes.AIR_DRAG_MODIFIER;
         KNOWN[ConnectionEvents.ATTRIBUTE_FRICTION] = Attributes.FRICTION_MODIFIER;
         KNOWN[ConnectionEvents.ATTRIBUTE_BOUNCINESS] = Attributes.BOUNCINESS;
+        KNOWN[ConnectionEvents.ATTRIBUTE_ATTACK_SPEED] = Attributes.ATTACK_SPEED;
     }
 
     private final double[] values = new double[ConnectionEvents.ATTRIBUTES];

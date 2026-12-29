@@ -8,10 +8,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.fail;
@@ -38,7 +41,7 @@ class LiveModernPhaseTest {
     static final float DIG_SPEED = 4.0F;
     /** Of the times a cheater cheats: the server puts it back, or the block may have changed. */
     private static final double CAUGHT = 0.6D;
-    private static final String[] SHAPES = {
+    static final String[] SHAPES = {
         "oak_fence[east=true]", "oak_fence[north=true,south=true]", "cobblestone_wall[up=true]",
         "cobblestone_wall[up=false,north=low,south=low]", "cobblestone_wall[up=true,east=tall,west=low]",
         "oak_fence_gate[facing=north,open=false]", "oak_fence_gate[facing=east,open=true]",
@@ -162,6 +165,12 @@ class LiveModernPhaseTest {
         Thread.sleep(1000L);
     }
 
+    /**
+     * What a {@link ModernWalker} is rightly flagged for: it clicks the middle of a block's side without a look at it, and
+     * only its collisions and steps are the client's, not its speed ({@link LiveModernMoveTest} has those that move right).
+     */
+    static final Set<String> UNLIKE_A_PLAYER = new HashSet<>(Arrays.asList("InteractF", "PredictionA"));
+
     /** Survival, but nothing hurts them. */
     static void ready(TestServer server, List<ModernClient> clients) throws Exception {
         for (ModernClient c : clients) {
@@ -229,8 +238,7 @@ class LiveModernPhaseTest {
                 problems.add(e.getKey() + " cheated " + w.cheated() + " times, flagged " + phases);
             }
             for (Violations.Entry f : v.of(e.getKey())) {
-                // They dig and click without a look at the block, always at the middle of a side.
-                if (!cheats && !f.check.equals("InteractF")) {
+                if (!cheats && !UNLIKE_A_PLAYER.contains(f.check)) {
                     problems.add("legit client flagged: " + f.line);
                 }
             }

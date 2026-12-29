@@ -105,6 +105,13 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityBody(long nanos, int entityId, double x, double y, double z, double halfWidth,
+                                 double height) {
+        first.serverEntityBody(nanos, entityId, x, y, z, halfWidth, height);
+        second.serverEntityBody(nanos, entityId, x, y, z, halfWidth, height);
+    }
+
+    @Override
     public void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
         first.serverEntityStep(nanos, entityId, ticks, more);
         second.serverEntityStep(nanos, entityId, ticks, more);

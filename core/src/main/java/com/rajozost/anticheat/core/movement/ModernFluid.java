@@ -153,9 +153,9 @@ final class ModernFluid {
         return is(w.state(x, y + 1, z)) ? 1.0F : ownHeight(s);
     }
 
-    /** {@code getOwnHeight}: level 0 a source, 1-7 flowing, 8 and up falling. */
+    /** {@code getOwnHeight}: level 0 a source, 1-7 flowing, 8 and up falling. Of two states the one that {@link #is}. */
     private float ownHeight(int s) {
-        int level = BlockEffects.level(w, s);
+        int level = BlockEffects.level(w, BlockStates.first(s));
         return level == 0 || level >= 8 ? FULL : (float) (8 - level) / 9.0F;
     }
 
@@ -184,7 +184,7 @@ final class ModernFluid {
                 fz += (double) ((float) oz * drop);
             }
         }
-        if (BlockEffects.level(w, here) >= 8) {
+        if (BlockEffects.level(w, BlockStates.first(here)) >= 8) {
             for (int d = 0; d < 4; d++) {
                 int ox = d == 1 ? 1 : d == 3 ? -1 : 0;
                 int oz = d == 0 ? -1 : d == 2 ? 1 : 0;
@@ -218,7 +218,11 @@ final class ModernFluid {
     }
 
     private boolean anyLiquid(int s) {
-        return BlockEffects.liquid(w, BlockStates.first(s));
+        boolean first = BlockEffects.liquid(w, BlockStates.first(s));
+        if (BlockStates.twoStates(s) && first != BlockEffects.liquid(w, BlockStates.second(s))) {
+            uncertain = true;
+        }
+        return first;
     }
 
     private boolean blocksMotion(int s) {

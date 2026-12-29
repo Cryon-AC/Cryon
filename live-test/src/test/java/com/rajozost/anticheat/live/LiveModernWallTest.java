@@ -178,9 +178,9 @@ class LiveModernWallTest {
             }
             for (Violations.Entry flag : v.of(e.getKey())) {
                 boolean wall = flag.check.startsWith("Wall");
-                // One failure of another check says nothing of a player; no wall was between a legit one and its hits. Its
-                // clicks on blocks are not along its look, which InteractF rightly says.
-                if (wall ? !cheats : flag.line.contains("confirmed=true") && !flag.check.equals("InteractF")) {
+                // One failure of another check says nothing of a player; no wall was between a legit one and its hits.
+                if (wall ? !cheats : flag.line.contains("confirmed=true")
+                        && !LiveModernPhaseTest.UNLIKE_A_PLAYER.contains(flag.check)) {
                     problems.add((cheats ? "flagged for something else: " : "legit client flagged: ") + flag.line);
                 }
             }

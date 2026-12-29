@@ -26,6 +26,8 @@ final class TickWriter {
     private final SprintFacts sprints;
     private final HeldUse use;
 
+    private final Meetings meetings = new Meetings();
+
     private int ticksSinceAttack = Integer.MAX_VALUE;
     private long lastPutBacks;
     private long lastTeleportAnswers;
@@ -143,8 +145,9 @@ final class TickWriter {
         if (!usable || modern != null && !walks(modern)) {
             flags |= TickQueue.UNKNOWN;
         }
-        if (modern != null && modern.moves.glideStarted()) {
-            flags |= TickQueue.GLIDES;
+        if (modern != null) {
+            flags |= (modern.moves.glideStarted() ? TickQueue.GLIDES : 0)
+                    | (meetings.possible(player, teleported) ? TickQueue.MET : 0);
         }
         if (letGo) {
             letGo = false;

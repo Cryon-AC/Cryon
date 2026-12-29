@@ -12,6 +12,7 @@ position the client sent. `PredictionChecks` (`core/.../check/prediction/`) fill
 | Step | Class | What it does |
 |---|---|---|
 | 1 | `TeleportStart` | Where the tick starts after the server moved the client: the answer of a teleport, one that may have been, a setback. |
+| 1 | `WordStarts` | On a modern server: the sprint, swim and pose the server may just have told the client it has, as further starts. |
 | 2 | `StartSearch` | Goes through everything the tick may start from: each state the last tick may have left (`ClientState`), each place of a moving piston (`PistonHypotheses`), after idle ticks no packet told of (`IdleTicks`), and a start inside the slack left by a position the client did not send (`ShiftedStart`). |
 | 3 | `InputSearch` | From one start, plays every input the client may have made (`Input`: keys, jump, item, sprint hit, knockback, sine table) with `PlayerPhysics` (`InputRun`) and keeps the closest (`Choice`). `TieEnds`: other states that end in the same place; `FlightEnds`: flying or not both possible. `MoveReach`: how far the inputs get, and so whether the rest can matter. |
 | 4 | `TickJudge` | Whether the distance of the closest one proves anything, and how large a legit one may be. The result is the `Verdict`. |
