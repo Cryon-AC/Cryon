@@ -143,6 +143,7 @@ public class Fighter implements Bot.Script {
             b.strafe = 0;
             b.sprintKey = false;
             hn = 0;
+            nextClickMs = Math.max(nextClickMs, clockMs); // no clicks saved up for the player that comes back
             if (hand != null) {
                 hand.reset();
                 lastDirKnown = false;

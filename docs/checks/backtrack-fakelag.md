@@ -10,7 +10,7 @@ attack. Only native 1.8.x clients are checked.
 
 | Check | Cheats it targets | Fails when |
 |---|---|---|
-| BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, beyond what 3x the player's calm hold rate gives by chance |
+| BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, beyond what 3x the player's calm hold rate gives by chance (2x, more carefully, where every lost packet is a hold) |
 | BacktrackF | Smart Backtrack; Backtrack or an ack-only hold that delays only what comes after the other players' moves | the answers wait for the target's next move: later when it goes away than when it comes closer (t 3.5, 12 ms+); or the answer to the transaction written right after a tick's moves comes 28 ms+ later than the one written right before them, on more than two thirds of the ticks of a fight |
 | BacktrackH | Backtrack on lines where the others cannot judge: at a high ping, with lost packets, jitter or a full line | in fights, ticks run without packets that the client's machine had acknowledged (the kernel's TCP data), in more seconds than 3x the player's calm rate gives by chance |
 | BacktrackI | Backtrack of any kind that is on in fights or around own hits, from about 10 ms up | keep-alives or answers come later in the fights than in the calm play around them, right after own hits than between them, or among hits than in the breaks, by more than an honest player's computer adds (4, 2 and 4 ms), with a chance of one in a billion over all fights |
@@ -286,8 +286,9 @@ Human fights against a target that strafes, 7-50 ms to draw, 20-150 ms ping, 270
 | 1.12.2 | 56 | 2 | 156 | 4 | 37 | 0 | 162 | 0 |
 | 1.21.11 | 55 | 0 | 132 | 0 | 36 | 0 | 137 | 0 |
 
-What is left are the first seconds of a fight, before three such ticks have come. With a view at rest a computer that needs 46
-to 100 ms a tick still fails. Drip and Vape traces: every one is confirmed as before, two of them with one failure less.
+What is left are the first seconds of a fight, before three such ticks have come (from 2026-12-29 mostly not: see "The chance
+of a few holds"). With a view at rest a computer that needs 46 to 100 ms a tick still fails. Drip and Vape traces: every one
+is confirmed as before, two of them with one failure less.
 
 Tests: `InboundHoldsTest.ticksThatFillTheFramesAreNoBacktrack`, `.ticksThatNeedMoreTimeThanTheyHaveAreNoBacktrack`, `AnswerFramesTest`,
 `LagNetworkSimulationTest.backtrackACatchesShortHoldsAndSlowClients`.
@@ -393,6 +394,34 @@ Five-minute sessions with seven fights, seeds not used to choose the numbers, fa
 
 Every real cheat trace is still caught. Left: 1 of 600 legit sessions on lossy lines still fails FakeLagA. Requires more
 testing.
+
+**A calm that shows too little (BacktrackA, 2026-12-29, #813).** From about 35 ms of round trip every lost packet holds the
+answers for more than 50 ms, whichever packet it is: the server sends it again a round trip and a quarter after it
+(`LagLine.resendHolds`). A line that loses 0.5 % so holds once in four or five seconds, and has none in the ten or twenty
+seconds before a fight often enough. The Poisson chance above took that for its true rate: an honest bot of the live test
+was confirmed. On such a line, as `HoldChance` does for BacktrackB:
+
+- the count in a fight is negative binomial: a short calm proves less than a long one;
+- the rate is per packet, not per second: a server that sends more in a fight also loses more there;
+- the ratio is 2 instead of 3, as those two were part of what it was for.
+
+On a shorter line only the last packet of a tick holds the answers, and the rule stays as it was.
+
+**The first seconds of a fight on a slow computer.** Its ticks fill its frames, and that is known after five of them that ran
+while an answer was held (see "Ticks that fill the frames" above). Until then such a hold now counts, but does not fail.
+
+| Simulated sessions of 2-5 minutes, BacktrackA failed / confirmed | Before | Now |
+|---|---|---|
+| Legit, 0.2-2 % loss, 10-100 ms, eight kinds of line and fight | 18 / 6 of 32,000 | 8 / 2 |
+| Legit, a server that sends almost four times as much in fights, 60 ms, 0.5 % loss | 35 / 22 of 4,000 | 0 |
+| Legit, 20-46 ms a tick in fights | 85 / 49 of 2,240 | 19 / 10 |
+| Legit, 46-100 ms a tick in fights | 118 / 116 of 2,240 | 99 / 95 |
+| Backtrack of four kinds, 60-250 ms, 0-2 % loss: confirmed | 1,110 of 2,400 | 1,110 |
+
+Every real cheat trace is confirmed as before, three of them with one failure less.
+
+Tests: `FightHoldsTest`, `InboundHoldsTest.aLineThatLostNothingBeforeTheFightIsNoBacktrack` (confirmed before) and
+`.ticksThatFillTheFramesAreNoBacktrack`.
 
 ## BacktrackB
 

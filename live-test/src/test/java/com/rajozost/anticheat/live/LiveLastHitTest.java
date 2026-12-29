@@ -113,13 +113,17 @@ class LiveLastHitTest {
         return client == 47 ? new Bot(name, seed, script) : new ModernBot(name, seed, script, client);
     }
 
-    /** A guard that has just come back stands in front of its player again, who lets it be for three seconds. */
+    /**
+     * A guard that has just come back stands in front of its player again, who lets it be for three seconds. The player
+     * goes back too: a fight that ended more than 20 blocks away left it alone for the rest of the test.
+     */
     private static void place(TestServer server, Bot guard, int arena, int[] deaths, Bot player,
                               int[] waits) throws Exception {
         if (guard.respawns != deaths[arena]) {
             deaths[arena] = guard.respawns;
             waits[arena] = 12;
             player.go = false;
+            server.command("tp " + player.name + " " + (arena * 60 + 0.5) + " 4 0.5 0 0");
             server.command("tp " + guard.name + " " + (arena * 60 + 0.5) + " 4 3.5 180 0");
             server.command("replaceitem entity " + guard.name + " slot.armor.chest leather_chestplate");
         } else if (waits[arena] > 0) {
