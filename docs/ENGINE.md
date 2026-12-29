@@ -25,8 +25,9 @@ The checks read what came of it in `PredictedTick`, which `MovementPredictor` ex
 
 What is known for certain is judged to `Margins.EPSILON`; what is not is a list of starts or a slack, never a wider limit
 for everyone. Where a tick is not judged that exactly, `OpenJudge` still asks two things of it alone: its height
-(`OpenHeight`; `RiseEnd`: what may end a rise early) and its way sideways (`OpenWay`: every place and motion the client may
-have as ranges; `OpenPlace` and `OpenSide`: what the blocks do to them).
+(`OpenHeight`; `RiseEnd`: what may end a rise early; `OpenHang`: that gravity ends a time without positions) and its way
+sideways (`OpenWay`: every place and motion the client may have as ranges; `OpenPlace` and `OpenSide`: what the blocks do
+to them).
 
 ## One input
 

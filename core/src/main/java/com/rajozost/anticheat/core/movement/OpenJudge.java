@@ -11,6 +11,7 @@ final class OpenJudge {
     private final ClientState client;
     private final Verdict verdict;
     private final OpenHeight height = new OpenHeight();
+    private final OpenHang hang = new OpenHang();
     private final OpenWay way = new OpenWay();
     /** The client may have glided or spun in this tick. */
     private boolean flew;
@@ -24,6 +25,7 @@ final class OpenJudge {
 
     void forget() {
         height.forget();
+        hang.forget();
         way.forget();
     }
 
@@ -31,6 +33,7 @@ final class OpenJudge {
     void begin(ClientTick t) {
         if (t.unknown || t.reset || t.maybeAnswer) {
             height.forget();
+            hang.forget();
         }
         way.remember(client);
         flew = client.flies();
@@ -70,6 +73,9 @@ final class OpenJudge {
         if (miss == 0.0D) {
             miss = height.cut(dig, t, Margins.EPSILON, inside);
         }
+        double stayed = hang.miss(dig, t, !height.waits() && !t.noJudge && !t.besideVehicle,
+                client.known && client.state.onGround, client.omit, Margins.EPSILON, inside);
+        miss = miss == 0.0D ? stayed : miss;
         if (missed(Math.abs(miss))) {
             verdict.predictedY = t.y - miss;
         }

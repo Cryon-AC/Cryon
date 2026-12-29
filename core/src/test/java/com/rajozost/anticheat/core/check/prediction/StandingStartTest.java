@@ -31,17 +31,19 @@ class StandingStartTest {
     private static final double[][] HOPS = {
             {0.0625D, 0.0D}, {0.11D, 0.1100013579D, 0.0000013579D}, {0.031D, 0.0005D}, {0.2D, 0.1D},
             {0.02D, 0.01D}, {0.0005D, 0.0002D}, {-0.031D}};
+    private static final double JUMP = (double) 0.42F;
     private static final double GRAVITY = 0.08D;
     private static final double DRAG = (double) 0.98F;
 
-    /** Stone up to y=0, optionally a ceiling at y=2 or another height. */
+    /** Stone up to y=0, optionally a ceiling at y=2 or another height, or a wall from z=1. */
     private static final class World implements PredictionWorld {
+        boolean wall;
         boolean ceiling;
         int ceilingY = 2;
 
         @Override
         public int state(int x, int y, int z) {
-            return y < 0 || ceiling && y == ceilingY ? 1 << 4 : 0;
+            return y < 0 || wall && z >= 1 || ceiling && y == ceilingY ? 1 << 4 : 0;
         }
 
         @Override
@@ -305,5 +307,36 @@ class StandingStartTest {
 
     private static void knockUp(Client c, int y) {
         c.ctx.serverEntityVelocity(c.nanos + MS, 1, 0, y, 0);
+    }
+
+    /** A real jump from standing, whose top the client then never leaves: in the open and against a wall. */
+    @Test
+    void aJumpHasToComeDownOnEveryRelease() {
+        for (int[] client : CLIENTS) {
+            boolean told = !Protocols.skipsTicks(client[0], client[1] == 1);
+            for (int k = 0; k < 8; k++) {
+                World world = new World();
+                world.wall = (k & 1) != 0;
+                boolean look = (k & 2) != 0;
+                Client c = new Client(client[0], client[1] == 1, look, world);
+                c.z = world.wall ? 0.7D - 1.0E-8D : 0.5D;
+                double y = 0.0D;
+                double motion = JUMP;
+                for (int i = 0; i < 60 + 200; i++) {
+                    c.startTick();
+                    if (i >= 60 && motion > 0.0D) {
+                        y += motion;
+                        motion = (motion - GRAVITY) * DRAG;
+                    }
+                    c.endTick(y, i < 60 || (k & 4) != 0 && motion <= 0.0D, false);
+                }
+                String what = Protocols.name(client[0]) + (client[1] == 1 ? " tick end" : "")
+                        + (world.wall ? ", wall" : ", open") + (look ? ", turning" : ", still")
+                        + ((k & 4) != 0 ? ", on ground" : "");
+                // A client whose ticks nobody tells is only heard once a second when it stands still.
+                long violations = c.prediction.violations();
+                assertTrue(violations >= (look || told ? 80 : 3), what + ": " + violations);
+            }
+        }
     }
 }

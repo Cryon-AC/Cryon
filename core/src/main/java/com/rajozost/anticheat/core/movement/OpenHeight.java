@@ -94,6 +94,11 @@ final class OpenHeight {
         wait = Math.max(wait, ticks);
     }
 
+    /** Something else than its keys and gravity may move it in this tick. */
+    boolean waits() {
+        return wait > 0;
+    }
+
     /**
      * How far the tick's height is from the closest one a client in open air can reach, 0 if it is one of them (within
      * {@code limit}) or the rule does not hold here: a block, liquid, ladder, cobweb, slime, bed or piston near the

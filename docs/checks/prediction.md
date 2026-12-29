@@ -1536,6 +1536,12 @@ PredictionA flags, also with knockbacks, teleports, explosions, block changes an
   ceiling ends a rise early: a smaller one is a wall climbed at a speed of its own, a larger one a higher jump. A jump
   that steps up ends on a block's top or a boat's, off the ground (`CutRiseTest`, `FlightPredictionTest`).
   From 2026-12-27 a wall of slime or beds counts as any other: they only throw up what falls onto them (`SlimeWallTest`).
+- **The height while positions are left out** (`OpenHang`, every release). A client leaves its position out while it is
+  within its threshold of the last one it sent, and in the air gravity ends that within one to three ticks. The highest it
+  can be is followed through those ticks, with the most its last move can have risen; one that is above it, or stays
+  within the threshold longer, is a miss. A block beside the client only shortens its moves. Not judged with a floor, a
+  liquid, a cobweb, a ladder, slime, a boat or an unknown block near its feet, where it can stand. From 1.9 on, when
+  ViaVersion does not tell the ticks without a packet, only the position every 20 ticks shows it (`StandingStartTest`).
 - **Sneaking up two steps in a row** (`terrain-sneak jitter` 5019, a false flag): the closest input jumped where the
   client stepped, and the next tick started with the jump's motion. It is open there now.
 - **The way sideways after a position left out** (`OpenWay`, 1.8 and older). Beside blocks a small step after a left-out
