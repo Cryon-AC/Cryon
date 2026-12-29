@@ -14,13 +14,18 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Reads a 1.21.2+ client's {@code PLAYER_INPUT} (its keys) and {@code CLIENT_TICK_END} before ViaVersion on this server
- * cancels them for a server before 1.21.2 ({@code ConnectionEvents.clientInput}, {@code clientTickDone}), and an older
- * client's sneak on a 1.21.6+ server, which ViaBackwards tells it with the keys it makes up, on a timer. One per such
- * connection, right in front of ViaVersion's decoder, where each frame is one packet of the client's own protocol,
- * decompressed (ViaVersion moves its decoder behind the decompressor when compression starts, during the login, before
- * the session exists). Each frame is passed on unchanged; the handler looks at a few bytes of it: no copy, no
- * allocation.
+ * Reads what a client says and ViaVersion or ViaBackwards on this server keeps from it or tells it later:
+ * <ul>
+ * <li>a 1.21.2+ client's {@code PLAYER_INPUT} (its keys) and {@code CLIENT_TICK_END}, cancelled for a server before 1.21.2
+ * ({@code ConnectionEvents.clientInput}, {@code clientTickDone});
+ * <li>an older client's sneak on a 1.21.6+ server, told with the keys that ViaBackwards makes up, on a timer;
+ * <li>a 1.21.2/1.21.3 client's {@code ACCEPT_TELEPORTATION} and {@code MOVE_PLAYER_POS_ROT} on a 26.3+ server
+ * ({@link Protocols#answersApart}): ViaBackwards takes the position out of one of them and puts it into the other.
+ * </ul>
+ * One per such connection, right in front of ViaVersion's decoder, where each frame is one packet of the client's own
+ * protocol, decompressed (ViaVersion moves its decoder behind the decompressor when compression starts, during the
+ * login, before the session exists). Each frame is passed on unchanged; the handler looks at a few bytes of it: no copy,
+ * no allocation.
  * It runs on the connection's event loop before ViaVersion and PacketEvents handle the same frame, so the keys reach the
  * session in wire order; the end of a tick is told once they have handled it, after the flying packet ViaVersion 5.13+
  * may make of it.
@@ -31,6 +36,9 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
     /** ViaVersion's decoder ({@code ViaInjector.getDecoderName}). */
     static final String VIA_DECODER = "via-decoder";
 
+    /** 1.21.2 and 1.21.3: {@code ACCEPT_TELEPORTATION}. */
+    private static final int ACCEPT_ID = 0x00;
+
     /** Receives what the tap reads ({@link ClientTicks}). */
     interface Reader {
         /** The key byte of a {@code PLAYER_INPUT}. */
@@ -38,6 +46,9 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
 
         /** A {@code PLAYER_COMMAND} that starts or stops a sneak. */
         void clientSneak(long nanos, boolean sneaks);
+
+        /** An {@code ACCEPT_TELEPORTATION}. */
+        void clientAccepted(long nanos, int teleport);
 
         /** A {@code CLIENT_TICK_END}, once ViaVersion and the checks have handled its frame. */
         void clientTickDone(long nanos);
@@ -47,17 +58,22 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
     private final int inputId;
     private final int tickEndId;
     private final int sneakId;
+    private final boolean answersApart;
     private final Logger log;
     private final String name;
     /** False once the plugin disables: the handler then only passes frames on until it is removed. */
     private volatile boolean active = true;
     private boolean failed;
+    /** Where {@link #answersApart}: the client's move in the frame that is passed on now. */
+    private final OwnMove move = new OwnMove();
+    private boolean moves;
 
-    private ViaInputTap(Reader reader, int protocol, Logger log, String name) {
+    private ViaInputTap(Reader reader, int protocol, int server, Logger log, String name) {
         this.reader = reader;
         this.inputId = Protocols.playerInputPacketId(protocol);
         this.tickEndId = Protocols.tickEndPacketId(protocol);
         this.sneakId = Protocols.sneakPacketId(protocol);
+        this.answersApart = Protocols.answersApart(protocol, server);
         this.log = log;
         this.name = name;
     }
@@ -65,7 +81,9 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
         boolean tickEnd = false;
-        if (active && msg instanceof ByteBuf && sneakId >= 0) {
+        if (active && msg instanceof ByteBuf && answersApart) {
+            answer((ByteBuf) msg);
+        } else if (active && msg instanceof ByteBuf && sneakId >= 0) {
             sneak((ByteBuf) msg);
         } else if (active && msg instanceof ByteBuf) {
             ByteBuf frame = (ByteBuf) msg;
@@ -80,6 +98,7 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
             }
         }
         ctx.fireChannelRead(msg);
+        moves = false;
         if (tickEnd) {
             try {
                 reader.clientTickDone(System.nanoTime());
@@ -87,6 +106,40 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
                 failed("tick end", e);
             }
         }
+    }
+
+    private void answer(ByteBuf frame) {
+        int at = frame.readerIndex();
+        int length = frame.writerIndex() - at;
+        moves = move.read(frame);
+        if (length > 1 && length <= 6 && frame.getByte(at) == ACCEPT_ID) {
+            try {
+                reader.clientAccepted(System.nanoTime(), varInt(frame, at + 1));
+            } catch (RuntimeException e) {
+                failed("teleport's answer", e);
+            }
+        }
+    }
+
+    private static int varInt(ByteBuf frame, int from) {
+        int value = 0;
+        int at = from;
+        for (int shift = 0; at < frame.writerIndex(); shift += 7) {
+            int b = frame.getByte(at++);
+            value |= (b & 0x7F) << shift;
+            if (b >= 0) {
+                break;
+            }
+        }
+        return value;
+    }
+
+    /**
+     * While a frame of a client that {@link Protocols#answersApart} is handled: what it says if it is a {@code
+     * MOVE_PLAYER_POS_ROT}, otherwise null.
+     */
+    OwnMove move() {
+        return moves ? move : null;
     }
 
     private void sneak(ByteBuf frame) {
@@ -142,88 +195,40 @@ final class ViaInputTap extends ChannelInboundHandlerAdapter {
         return at + 1 < end ? frame.getByte(at + 1) : -1;
     }
 
-    /** Whether the server is told less than the client says: its keys and tick ends, or when it sneaks. */
+    /** Whether the server is told less than the client says: its keys and tick ends, when it sneaks or which answer. */
     static boolean wanted(int client, int server) {
-        return Protocols.sendsTickEnd(server) ? server >= Protocols.V1_21_6 && Protocols.sneakPacketId(client) >= 0
-                : Protocols.playerInputPacketId(client) >= 0;
+        if (Protocols.sendsTickEnd(server)) {
+            return Protocols.answersApart(client, server)
+                    || server >= Protocols.V1_21_6 && Protocols.sneakPacketId(client) >= 0;
+        }
+        return Protocols.playerInputPacketId(client) >= 0;
     }
 
-    /**
-     * Puts a tap in front of ViaVersion's decoder for a client that ViaVersion on this server translates and that is
-     * {@link #wanted} (none behind a proxy-side ViaVersion: the server sees its own protocol then). On the connection's
-     * event loop; from then on the session's context reports the keys, none held until the first packet (a new client
-     * starts with none and sends them when they change).
-     */
-    static void install(Session session, Logger log) {
-        boolean keys = Protocols.playerInputPacketId(session.protocol()) >= 0;
-        Object channel = session.user().getChannel();
-        if (!wanted(session.protocol(), session.engine().protocol()) || !(channel instanceof Channel)) {
-            return;
-        }
-        Channel ch = (Channel) channel;
-        String name = session.context().name();
-        try {
-            ch.eventLoop().execute(() -> {
-                ViaInputTap tap = add(ch, session.protocol(), session.clientTicks, log, name);
-                if (tap != null) {
-                    session.inputTap = tap;
-                    if (keys) {
-                        session.sink().clientInput(System.nanoTime(), InputKeys.STATE);
-                    }
-                }
-            });
-        } catch (RuntimeException e) {
-            // The event loop is shutting down (the server stops).
-        }
-    }
-
-    /**
-     * Event loop: adds a tap reading the packets of a client of {@code protocol} in front of ViaVersion's decoder, or
-     * returns null when the pipeline has no such decoder, already has a tap or the connection closed.
-     */
-    static ViaInputTap add(Channel ch, int protocol, Reader reader, Logger log, String name) {
-        ChannelPipeline pipeline = ch.pipeline();
-        if (!ch.isOpen() || pipeline.get(VIA_DECODER) == null || pipeline.get(NAME) != null) {
-            return null;
-        }
-        ViaInputTap tap = new ViaInputTap(reader, protocol, log, name);
-        try {
-            pipeline.addBefore(VIA_DECODER, NAME, tap);
-        } catch (RuntimeException e) {
-            // The decoder went away (the connection closed) between the check and the add.
-            return null;
-        }
-        return tap;
-    }
-
-    /** Takes the session's tap out of its pipeline (the plugin disables); it only passes frames on until then. */
-    static void remove(Session session) {
-        ViaInputTap tap = session.inputTap;
-        Object channel = session.user().getChannel();
-        if (tap == null || !(channel instanceof Channel)) {
-            return;
-        }
-        session.inputTap = null;
-        tap.active = false;
-        Channel ch = (Channel) channel;
-        try {
-            ch.eventLoop().execute(() -> remove(ch, tap));
-        } catch (RuntimeException e) {
-            // The event loop is shutting down (the server stops): the connection goes with it.
-        }
-    }
-
-    /** Event loop: removes {@code tap} if it is still in the pipeline. */
-    static void remove(Channel ch, ViaInputTap tap) {
-        tap.active = false;
-        ChannelPipeline pipeline = ch.pipeline();
-        ChannelHandler current = pipeline.get(NAME);
-        if (current == tap) {
-            try {
-                pipeline.remove(tap);
-            } catch (RuntimeException ignored) {
-                // Already gone with the connection.
+    /** Its own part of {@link ViaTaps#install}. */
+    static void add(Session session, Channel ch, Logger log) {
+        int server = session.engine().protocol();
+        ViaInputTap tap = add(ch, session.protocol(), server, session.clientTicks, log, session.context().name());
+        if (tap != null) {
+            session.inputTap = tap;
+            if (!Protocols.sendsTickEnd(server) && Protocols.playerInputPacketId(session.protocol()) >= 0) {
+                // None held until the first packet: a new client starts with none and sends them when they change.
+                session.sink().clientInput(System.nanoTime(), InputKeys.STATE);
             }
         }
+    }
+
+    /**
+     * Event loop: adds a tap reading the packets of a client of {@code protocol} to a server of {@code server} in front of
+     * ViaVersion's decoder, or returns null when the pipeline has no such decoder, already has a tap or the connection
+     * closed.
+     */
+    static ViaInputTap add(Channel ch, int protocol, int server, Reader reader, Logger log, String name) {
+        ViaInputTap tap = new ViaInputTap(reader, protocol, server, log, name);
+        return ViaTaps.add(ch, VIA_DECODER, NAME, tap) ? tap : null;
+    }
+
+    /** From now on it only passes frames on. */
+    void stop() {
+        active = false;
     }
 }

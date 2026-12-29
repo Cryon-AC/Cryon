@@ -206,7 +206,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         ClientVersions versions = new ClientVersions(this, checks, versionGate);
         sessions.onCreate(versions::onCreate);
         // 1.21.2+ keys, before this server's ViaVersion cancels them (none behind a proxy-side ViaVersion).
-        sessions.onCreate(session -> ViaInputTap.install(session, getLogger()));
+        sessions.onCreate(session -> ViaTaps.install(session, getLogger()));
         InboundBridge inboundBridge = new InboundBridge(sessions, checks, mainTick.failures());
         inboundBridge.setVersions(versions);
         inbound = PacketEvents.getAPI().getEventManager()
@@ -337,8 +337,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         sessions.engine().start();
         // CLIENT_TICK_END is read as the client sent it: from 1.21.2 on by ModernInboundBridge, before by the tap.
         sessions.viaTickEnd(Protocols.sendsTickEnd(sessions.engine().protocol()));
-        sessions.onCreate(session -> ViaInputTap.install(session, getLogger()));
-        sessions.onRemove(ViaInputTap::remove); // the connection may join again, after its configuration
+        sessions.onCreate(session -> ViaTaps.install(session, getLogger()));
+        sessions.onRemove(ViaTaps::remove); // the connection may join again, after its configuration
         for (Player p : getServer().getOnlinePlayers()) {
             sessions.alreadyOnline(p.getUniqueId());
         }
@@ -587,7 +587,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             }
         }
         for (Session session : sessions.all()) {
-            ViaInputTap.remove(session);
+            ViaTaps.remove(session);
         }
         sessions.clear();
         checks.close();

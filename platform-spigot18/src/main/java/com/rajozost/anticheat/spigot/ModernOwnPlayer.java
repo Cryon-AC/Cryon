@@ -22,6 +22,8 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.version.Protocols;
 
+import java.util.List;
+
 /**
  * What a modern server tells the client about its own player and what moves it: knockback, effects, attributes, health,
  * abilities, its flags and the item it uses, and the world border. Gets what {@link ModernOutboundBridge} does not read
@@ -212,19 +214,39 @@ final class ModernOwnPlayer {
         OutboundBridge.schedulePostTransaction(event, session);
     }
 
-    /** One of the client's own attributes. */
-    static void attribute(PacketSendEvent event, Session session, WrapperPlayServerUpdateAttributes.Property p, long now) {
-        if (p.getAttribute() == Attributes.MOVEMENT_SPEED) {
-            session.ownAttributes.speed(session.sink(), now, p);
-        } else {
-            int attribute = OwnAttributes.of(p.getAttribute());
-            if (attribute < 0) {
-                return;
-            }
-            double value = p.calcValue();
-            session.ownAttributes.set(attribute, value, p.getValue());
-            session.sink().serverEntityAttribute(now, session.context().selfEntityId(), attribute, value);
+    /** The client's own attributes in one of the server's packets. */
+    static void attributes(PacketSendEvent event, Session session, List<WrapperPlayServerUpdateAttributes.Property> told,
+                           long now) {
+        // With the tap in the pipeline it is what ViaVersion makes of the packet that counts.
+        if (session.attributeTap == null && tell(session, told, now)) {
+            OutboundBridge.schedulePostTransaction(event, session);
         }
-        OutboundBridge.schedulePostTransaction(event, session);
+    }
+
+    /** The same in a packet as the client gets it, just written ({@link ViaAttributeTap}). */
+    static void attributes(Session session, List<WrapperPlayServerUpdateAttributes.Property> told) {
+        if (tell(session, told, System.nanoTime())) {
+            session.packets.sendTransactionSoon();
+        }
+    }
+
+    /** Returns whether any of them matters. */
+    private static boolean tell(Session session, List<WrapperPlayServerUpdateAttributes.Property> told, long now) {
+        boolean any = false;
+        for (WrapperPlayServerUpdateAttributes.Property p : told) {
+            if (p.getAttribute() == Attributes.MOVEMENT_SPEED) {
+                session.ownAttributes.speed(session.sink(), now, p);
+                any = true;
+                continue;
+            }
+            int attribute = OwnAttributes.of(p.getAttribute());
+            if (attribute >= 0) {
+                double value = p.calcValue();
+                session.ownAttributes.set(attribute, value, p.getValue());
+                session.sink().serverEntityAttribute(now, session.context().selfEntityId(), attribute, value);
+                any = true;
+            }
+        }
+        return any;
     }
 }

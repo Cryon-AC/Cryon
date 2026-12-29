@@ -494,6 +494,20 @@ public final class Protocols {
     }
 
     /**
+     * The id of the clientbound {@code UPDATE_ATTRIBUTES} packet in the protocol of a 1.21+ client, or -1 before 1.21 and
+     * for a number not listed (ViaVersion's {@code ClientboundPackets1_21} to {@code 26_4}; the same packet in each).
+     */
+    public static int attributesPacketId(int protocol) {
+        if (protocol < V1_21 || protocol > V26_4) {
+            return -1;
+        }
+        if (protocol < V1_21_9) {
+            return protocol < V1_21_2 ? 0x75 : 0x7C;
+        }
+        return protocol < V26_1 ? 0x81 : protocol < V26_3 ? 0x83 : protocol < V26_4 ? 0x86 : 0x87;
+    }
+
+    /**
      * The id of the serverbound {@code PLAYER_COMMAND} packet in the protocol of a client that says there when it
      * sneaks, known for 1.20.5 to 1.21.1, whose word ViaBackwards passes on late ({@code ViaInputTap}); otherwise -1.
      */
@@ -895,6 +909,16 @@ public final class Protocols {
      */
     public static boolean confirmsWithPosition(int serverProtocol) {
         return serverProtocol >= V26_3;
+    }
+
+    /**
+     * A 1.21.2/1.21.3 client on such a server: it writes its position before {@code ACCEPT_TELEPORTATION}, where every
+     * later one writes it after. ViaBackwards 5.13.3+ keeps the position for the answer and makes a rotation of the first
+     * {@code MOVE_PLAYER_POS_ROT} after the teleport was sent, which may be a tick's own ({@code
+     * EntityPacketRewriter26_3}). Before that the server kicked such a client as it joined.
+     */
+    public static boolean answersApart(int client, int server) {
+        return client == V1_21_2 && confirmsWithPosition(server);
     }
 
     /** 26.3+ servers give every move and position sync of an entity as steps with their ticks ({@code VecDelta}). */

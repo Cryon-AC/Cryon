@@ -49,6 +49,14 @@ public final class TestServer implements Closeable {
     public static final String BACKWARDS_URL =
             "https://github.com/ViaVersion/ViaBackwards/releases/download/5.13.1/ViaBackwards-5.13.1.jar";
     public static final String BACKWARDS_SHA256 = "8dcec34eb9bb6bdd7cc474f0fe876f459538066694601372145108d041bf7739";
+    /** Builds of 5.13.3 (Modrinth): the first with which a server from 26.3 on keeps a 1.21.2/1.21.3 client. */
+    private static final String NEXT_VIA_URL =
+            "https://cdn.modrinth.com/data/P1OZGk5p/versions/s20TxdAl/ViaVersion-5.13.3-SNAPSHOT.jar";
+    private static final String NEXT_VIA_SHA256 = "ba9dfb25b4aa7f13301685efbf85572014bfa55ef561ca7d8f5f67650fbbb79a";
+    private static final String NEXT_BACKWARDS_URL =
+            "https://cdn.modrinth.com/data/NpvuJQoq/versions/CXaSpNeU/ViaBackwards-5.13.3-SNAPSHOT.jar";
+    private static final String NEXT_BACKWARDS_SHA256 =
+            "ad57873d3485f27ecb3140996d778baf0d4d65671246f2d79d7b156c6cc9fd98";
     public static final String REWIND_URL =
             "https://github.com/ViaVersion/ViaRewind/releases/download/4.2.1/ViaRewind-4.2.1.jar";
     public static final String REWIND_SHA256 = "6a3e948325025d521c881fc1be55aca4069ad58e1e8eca00aea90f0c2d4f74a6";
@@ -214,6 +222,13 @@ public final class TestServer implements Closeable {
     /** After {@link #via}: also installs ViaBackwards, for clients older than the server. */
     TestServer backwards(Path cache) throws IOException {
         via.add(download(BACKWARDS_URL, BACKWARDS_SHA256, cache.resolve("ViaBackwards-5.13.1.jar")));
+        return this;
+    }
+
+    /** Instead of {@link #via} and {@link #backwards}: both in their next release. */
+    TestServer nextVia(Path cache) throws IOException {
+        via.add(download(NEXT_VIA_URL, NEXT_VIA_SHA256, cache.resolve("ViaVersion-5.13.3+1186.jar")));
+        via.add(download(NEXT_BACKWARDS_URL, NEXT_BACKWARDS_SHA256, cache.resolve("ViaBackwards-5.13.3+698.jar")));
         return this;
     }
 

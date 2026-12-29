@@ -1,0 +1,231 @@
+package com.rajozost.anticheat.live.net;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Has the bots of {@code ModernClient}, which know the play packets of 1.21.11, speak those of an older release: each of
+ * its packets gets the id and the layout of the other one, and what a client of that release sends in another order goes
+ * out as it sends it. Only the packets that a walking bot reads and sends.
+ */
+abstract class Dialect {
+
+    /** Writes a packet of the older release. */
+    interface Wire {
+        void write(int id, Buf payload) throws IOException;
+    }
+
+    /** What the server sends, by its id in 1.21.11. */
+    static final int ADD_ENTITY = 0x01;
+    static final int EXPLODE = 0x24;
+    static final int CHUNK = 0x2C;
+    static final int LOGIN = 0x30;
+    static final int POSITION = 0x46;
+    static final int ROTATION = 0x47;
+    static final int SET_ENTITY_DATA = 0x61;
+    static final int SET_ENTITY_MOTION = 0x63;
+    static final int UPDATE_ATTRIBUTES = 0x81;
+
+    /** What the bots send. */
+    static final int TELEPORT_CONFIRM = 0x00;
+    static final int TICK_END = 0x0C;
+    static final int MOVE = 0x1D;
+    static final int MOVE_LOOK = 0x1E;
+    static final int LOOK = 0x1F;
+    static final int ON_GROUND = 0x20;
+    static final int PLAYER_COMMAND = 0x29;
+    static final int PLAYER_INPUT = 0x2A;
+    static final int PLAYER_LOADED = 0x2B;
+    static final int USE_ITEM_ON = 0x3F;
+    static final int USE_ITEM = 0x40;
+
+    private static final int SECTIONS = 24;
+    private static final int PLAYER_HERE = 155;
+    private static final int POSE = 21;
+    private static final int SHIFT = 32;
+
+    private final Map<Integer, Integer> reads = new HashMap<>();
+    private final Map<Integer, Integer> writes = new HashMap<>();
+    private final Set<Integer> players = new HashSet<>();
+    private final int playerType;
+    private int self = -1;
+    private boolean sneaks;
+    private boolean sentSneaks;
+
+    /** {@code reads}: the id there and here. {@code writes}: here and there. {@code playerType}: a player's entity type. */
+    Dialect(int[][] reads, int[][] writes, int playerType) {
+        for (int[] r : reads) {
+            this.reads.put(r[0], r[1]);
+        }
+        for (int[] w : writes) {
+            this.writes.put(w[0], w[1]);
+        }
+        this.playerType = playerType;
+    }
+
+    /** Of the bots' release, null for their own. */
+    static Dialect ofTheBots() {
+        return Connection.BOTS <= OlderClient.PROTOCOL ? new OlderClient()
+                : Connection.BOTS == EarlyMover.PROTOCOL ? new EarlyMover() : null;
+    }
+
+    // ---- What the server sends -------------------------------------------------------------------------------------
+
+    /** The id a 1.21.11 client knows the packet by, or -1 if the bots do not read it. */
+    final int id(int id) {
+        return reads.getOrDefault(id, -1);
+    }
+
+    /** The payload of the packet {@link #id} says, in the layout of 1.21.11. */
+    Buf read(int id, Buf in) {
+        switch (id) {
+            case ADD_ENTITY: {
+                int entity = in.readVarInt();
+                Buf out = new Buf().writeVarInt(entity).writeUuid(in.readUuid());
+                boolean player = in.readVarInt() == playerType;
+                if (player) {
+                    players.add(entity);
+                } else {
+                    players.remove(entity);
+                }
+                return doubles(in, out.writeVarInt(player ? PLAYER_HERE : 0), 3);
+            }
+            case LOGIN:
+                self = Buf.wrap(in.array(), in.readerIndex(), in.readable()).readInt();
+                players.clear();
+                players.add(self);
+                sneaks = false;
+                sentSneaks = false;
+                return in;
+            case CHUNK:
+                return chunk(in);
+            case SET_ENTITY_DATA:
+                return data(in);
+            case SET_ENTITY_MOTION: {
+                // As doubles (ModernRunner): 1.21.11's own packet is less exact.
+                Buf out = new Buf().writeVarInt(in.readVarInt());
+                for (int i = 0; i < 3; i++) {
+                    out.writeDouble(in.readShort() / 8000.0D);
+                }
+                return out;
+            }
+            default:
+                return in;
+        }
+    }
+
+    static Buf doubles(Buf in, Buf out, int count) {
+        for (int i = 0; i < count; i++) {
+            out.writeDouble(in.readDouble());
+        }
+        return out;
+    }
+
+    /** Those of one attribute, whose layout stayed. */
+    static void modifiers(Buf in, Buf out) {
+        int count = in.readVarInt();
+        out.writeVarInt(count);
+        for (int i = 0; i < count; i++) {
+            out.writeString(in.readString()).writeDouble(in.readDouble()).writeVarInt(in.readVarInt());
+        }
+    }
+
+    /** A player's fields up to the pose and the hands; of other entities the bots read none. */
+    private Buf data(Buf in) {
+        int entity = in.readVarInt();
+        Buf out = new Buf().writeVarInt(entity);
+        if (!players.contains(entity)) {
+            return out.writeByte(0xFF);
+        }
+        for (int field = in.readUnsignedByte(); field <= 8; field = in.readUnsignedByte()) {
+            int serializer = in.readVarInt();
+            out.writeByte(field).writeVarInt(serializer == POSE ? POSE - 1 : serializer);
+            if (serializer == 0 || serializer == 8) {
+                out.writeByte(in.readByte());
+            } else if (serializer == 1 || serializer == POSE) {
+                out.writeVarInt(in.readVarInt());
+            } else if (serializer == 6 && !in.readBoolean()) {
+                out.writeBoolean(false);
+            } else {
+                throw new IllegalStateException("entity data field " + field + " with serializer " + serializer);
+            }
+        }
+        return out.writeByte(0xFF);
+    }
+
+    /** Without its heightmaps, and without the lengths of the data. */
+    private static Buf chunk(Buf in) {
+        Buf out = new Buf(in.readable()).writeInt(in.readInt()).writeInt(in.readInt()).writeVarInt(0);
+        heightmaps(in);
+        out.writeVarInt(in.readVarInt());
+        for (int s = 0; s < SECTIONS; s++) {
+            out.writeShort(in.readShort());
+            container(in, out, 8);
+            container(in, out, 3);
+        }
+        return out;
+    }
+
+    /** A compound of long arrays. */
+    private static void heightmaps(Buf in) {
+        in.readByte();
+        for (int tag = in.readByte(); tag != 0; tag = in.readByte()) {
+            if (tag != 12) {
+                throw new IllegalStateException("a heightmap of type " + tag);
+            }
+            in.skip(in.readUnsignedShort());
+            in.skip(8 * in.readInt());
+        }
+    }
+
+    private static void container(Buf in, Buf out, int paletteBits) {
+        int bits = in.readUnsignedByte();
+        out.writeByte(bits);
+        if (bits == 0) {
+            out.writeVarInt(in.readVarInt());
+        } else if (bits <= paletteBits) {
+            int palette = in.readVarInt();
+            out.writeVarInt(palette);
+            for (int i = 0; i < palette; i++) {
+                out.writeVarInt(in.readVarInt());
+            }
+        }
+        for (int longs = in.readVarInt(); longs > 0; longs--) {
+            out.writeLong(in.readLong());
+        }
+    }
+
+    // ---- What the bot sends ----------------------------------------------------------------------------------------
+
+    abstract void write(int id, Buf payload, Wire to) throws IOException;
+
+    /** Its id there; an error for one that these bots do not send. */
+    final int there(int id) throws IOException {
+        Integer there = writes.get(id);
+        if (there == null) {
+            throw new IOException("a packet that bots of this release do not send: " + id);
+        }
+        return there;
+    }
+
+    /** The keys of a {@link #PLAYER_INPUT}. */
+    final void keys(int keys) {
+        sneaks = (keys & SHIFT) != 0;
+    }
+
+    /** {@code PRESS_SHIFT_KEY} and {@code RELEASE_SHIFT_KEY} were the first two actions up to 1.21.5. */
+    static Buf command(Buf in) {
+        return new Buf().writeVarInt(in.readVarInt()).writeVarInt(in.readVarInt() + 2).writeVarInt(in.readVarInt());
+    }
+
+    /** {@code LocalPlayer.wasShiftKeyDown}. */
+    final void sneak(Wire to) throws IOException {
+        if (sneaks != sentSneaks) {
+            sentSneaks = sneaks;
+            to.write(there(PLAYER_COMMAND), new Buf().writeVarInt(self).writeVarInt(sneaks ? 0 : 1).writeVarInt(0));
+        }
+    }
+}

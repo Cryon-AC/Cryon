@@ -141,7 +141,7 @@ jobs:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java
       # Their servers are not cached either: 26.3 needs Java 25.
-      - name: 1.21.11- og 1.21.1-spillere på moderne servere af en anden version, gennem ViaVersion (Paper 1.21.1 og 26.3)
+      - name: 1.20.6-, 1.21.1- og 1.21.11-spillere på moderne servere af en anden version, gennem ViaVersion (Paper 1.20.6-26.3)
         if: ${{ !cancelled() }}
         env:
           LIVE_TEST: '1'
@@ -151,7 +151,10 @@ jobs:
             set -- $server
             ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.server=$1 -Dlive.modernJava=$2/bin/java -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.blocks.seconds=30 -Dlive.phase.seconds=40 -Dlive.wall.seconds=40 --tests '*LiveModernBlocksTest' --tests '*LiveModernPhaseTest' --tests '*LiveModernWallTest' --tests '*LiveModernMoveTest' || failed=1
           done
-          ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.client=1.21.1 -Dlive.server=26.3 -Dlive.modernJava=$JAVA_HOME_25_X64/bin/java -Dlive.cache=$HOME/.cache/anticheat-live --tests '*LiveModernMoveTest' || failed=1
+          for pair in "1.21.11 1.20.6 $JAVA_HOME_21_X64" "1.20.6 1.21.11 $JAVA_HOME_21_X64" "1.21.1 26.3 $JAVA_HOME_25_X64"; do
+            set -- $pair
+            ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.client=$1 -Dlive.server=$2 -Dlive.modernJava=$3/bin/java -Dlive.cache=$HOME/.cache/anticheat-live --tests '*LiveModernMoveTest' || failed=1
+          done
           exit $failed
       - name: Ærlige 1.8.9-bots på dårlige linjer og langsomme computere (rigtig TCP med tab, Wi-Fi, upload; 70 bots, 120 s)
         if: ${{ !cancelled() }}

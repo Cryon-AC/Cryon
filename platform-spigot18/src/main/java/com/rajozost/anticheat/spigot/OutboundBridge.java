@@ -766,14 +766,10 @@ final class OutboundBridge implements PacketListener {
 
     /** Network thread: one own transaction after the burst of packets this one belongs to. */
     static void schedulePostTransaction(PacketSendEvent event, Session session) {
-        if (!session.packets.claimPostTransaction()) {
-            return;
+        if (session.packets.claimPostTransaction()) {
+            Object channel = event.getChannel();
+            event.getTasksAfterSend().add(() -> ChannelHelper.runInEventLoop(channel, session.packets::sendPostTransaction));
         }
-        Object channel = event.getChannel();
-        event.getTasksAfterSend().add(() -> ChannelHelper.runInEventLoop(channel, () -> {
-            session.packets.releasePostTransaction();
-            session.packets.sendTransaction();
-        }));
     }
 
     /** 1.8 sends velocity as shorts in 1/8000 block per tick; PacketEvents divides by 8000. */

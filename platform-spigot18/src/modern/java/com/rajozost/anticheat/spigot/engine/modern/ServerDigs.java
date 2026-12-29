@@ -68,12 +68,11 @@ final class ServerDigs {
     }
 
     /**
-     * Tells what a client of protocol {@code client}, to which {@code view} belongs, makes of it; {@code older}: of the
-     * two releases. Nothing if the block's chunk is not loaded, the client has another block or item there and which is
-     * not known, or the main thread was just changing what this reads.
+     * Tells what a client of protocol {@code client}, to which {@code view} belongs, makes of it. Nothing if the block's
+     * chunk is not loaded, the client has another block or item there and which is not known, or the main thread was
+     * just changing what this reads.
      */
-    static void tell(ConnectionEvents sink, long now, Player player, int slot, Vector3i at, ClientView view, int client,
-                     int older) {
+    static void tell(ConnectionEvents sink, long now, Player player, int slot, Vector3i at, ClientView view, int client) {
         World world = player.getWorld();
         int block;
         float speed;
@@ -101,7 +100,7 @@ final class ServerDigs {
                 speed = Math.max(speed, (float) GET_SPEED.invokeExact(item, own));
                 tool |= (boolean) IS_TOOL.invokeExact(item, own);
             }
-            if (older < Protocols.V1_21 && speed > 1.0F) {
+            if (client < Protocols.V1_21 && speed > 1.0F) {
                 speed += efficiency(player, slot); // from 1.21 on the attribute mining_efficiency
             }
             int since = FREE_SINCE[block];
