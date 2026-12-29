@@ -25,31 +25,34 @@ final class DigTargets {
 
     /**
      * Writes the record; returns the state ({@code id << 4 | data}) the server's world held at the block, -1 if not
-     * known (NukerB).
+     * known (NukerB). The record has no block unless the client is {@code sure} to have the same there.
      */
-    @SuppressWarnings("deprecation")
-    static int write(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
-        int x = p.getX();
-        int y = p.getY();
-        int z = p.getZ();
-        int blockId = -1;
-        int state = -1;
+    static int write(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p, boolean sure) {
+        int state = state(player, p);
         ItemStack item = null;
         try {
-            World world = player.getWorld();
-            if (y >= 0 && y <= 255 && world.isChunkLoaded(x >> 4, z >> 4)) {
-                org.bukkit.block.Block block = world.getBlockAt(x, y, z);
-                blockId = block.getTypeId();
-                state = blockId << 4 | (block.getData() & 0xF);
-            }
-            item = item(player, wireSlot, blockId);
+            item = item(player, wireSlot, state >> 4);
         } catch (RuntimeException e) {
             // A concurrent change on the main thread: unknown, never judged.
-            blockId = -1;
             state = -1;
         }
-        sink.digTarget(now, x, y, z, blockId, id(item), efficiency(item));
+        sink.digTarget(now, p.getX(), p.getY(), p.getZ(), sure ? state >> 4 : -1, id(item), efficiency(item));
         return state;
+    }
+
+    /** The state in the player's world, -1 if its chunk is not loaded or the main thread was just changing it. */
+    @SuppressWarnings("deprecation")
+    static int state(Player player, Vector3i p) {
+        try {
+            World world = player.getWorld();
+            if (p.getY() < 0 || p.getY() > 255 || !world.isChunkLoaded(p.getX() >> 4, p.getZ() >> 4)) {
+                return -1;
+            }
+            org.bukkit.block.Block block = world.getBlockAt(p.getX(), p.getY(), p.getZ());
+            return block.getTypeId() << 4 | (block.getData() & 0xF);
+        } catch (RuntimeException e) {
+            return -1;
+        }
     }
 
     /**

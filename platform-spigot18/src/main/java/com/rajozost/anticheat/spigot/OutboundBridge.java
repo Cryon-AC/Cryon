@@ -576,6 +576,7 @@ final class OutboundBridge implements PacketListener {
      * own record (a trace starts with the join).
      */
     private static int newWorld(Session session) {
+        session.dugCells.newWorld();
         session.newOwnWorld(session.followsBlocks());
         if (session.followsBlocks()) {
             session.blockSync().clear(session.context().latency().sentSequence());
@@ -589,6 +590,7 @@ final class OutboundBridge implements PacketListener {
     private static void blockSent(Session session, int x, int y, int z, int state, long now) {
         session.blockSync().blockSent(x, y, z, state, session.context().latency().sentSequence(), now,
                 session.context().latency().ackedSequence());
+        session.dugCells.sent(x, y, z, state >>> 4);
         PlayerBlocks own = session.ownBlocks();
         if (own != null) {
             own.sent(x, y, z, state, session.context().latency().sentSequence());
@@ -604,6 +606,7 @@ final class OutboundBridge implements PacketListener {
     }
 
     private static void columnSent(Session session, int x, int z, boolean load, long sequence, long now) {
+        session.dugCells.chunk(x, z);
         PlayerBlocks own = session.ownBlocks();
         if (own != null) {
             own.columnSent(x, z, load, sequence, now);
@@ -611,6 +614,7 @@ final class OutboundBridge implements PacketListener {
     }
 
     private static void sectionsSent(Session session, int x, int z, int mask, long sequence, long now) {
+        session.dugCells.chunk(x, z);
         PlayerBlocks own = session.ownBlocks();
         if (own != null) {
             own.sectionsSent(x, z, mask, sequence, now);

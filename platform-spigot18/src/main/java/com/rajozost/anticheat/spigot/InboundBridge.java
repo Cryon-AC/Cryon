@@ -602,8 +602,8 @@ final class InboundBridge implements PacketListener {
             if (action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING) {
                 Object player = event.getPlayer();
                 if (player instanceof org.bukkit.entity.Player) {
-                    state = engine.digTarget(sink, now, (org.bukkit.entity.Player) player,
-                            session.context().protocol(), session.context().hand().heldSlot(), digPos, true);
+                    state = digTarget(session, sink, now, (org.bukkit.entity.Player) player, digPos,
+                            action == DiggingAction.FINISHED_DIGGING);
                     mayBreak = action == DiggingAction.FINISHED_DIGGING
                             || session.context().gameMode().possibly(GameModeTracker.CREATIVE)
                             || engine.mayBreakAtOnce((org.bukkit.entity.Player) player,
@@ -633,6 +633,14 @@ final class InboundBridge implements PacketListener {
                 }
             }
         }
+    }
+
+    /** {@link ServerEngine#digTarget}, sure of the block by what the client was sent ({@link DugCells}). */
+    private int digTarget(Session session, ConnectionEvents sink, long now, org.bukkit.entity.Player player, Vector3i at,
+                          boolean finished) {
+        boolean sure = session.dugCells.dug(at, engine.blockAt(player, at), finished);
+        return engine.digTarget(sink, now, player, session.context().protocol(),
+                session.context().hand().heldSlot(), at, sure);
     }
 
     /** The most levels of Haste the client may have; without FastBreak's tracking, more than any it could. */

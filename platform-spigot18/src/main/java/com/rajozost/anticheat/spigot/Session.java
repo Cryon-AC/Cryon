@@ -81,6 +81,8 @@ public final class Session {
     /** The checks of {@link #checks} the main thread asks for every tick. */
     final DrainedChecks drained = new DrainedChecks();
     private final BlockSync blockSync = new BlockSync();
+    /** On a 1.8.8 server; a modern one's are in {@link #blocks}. */
+    final DugCells dugCells;
     /** {@code client-blocks} in config.yml. */
     private final boolean clientBlocks;
     /** For a 1.8 client, with {@link #clientBlocks} or {@link BlocksShadow#ON}. */
@@ -123,6 +125,7 @@ public final class Session {
         this.user = user;
         this.engine = engine;
         this.context = new PlayerContext(user.getUUID(), user.getName());
+        this.dugCells = new DugCells(0, context.latency());
         this.recorders = new SessionRecorders(user, context);
         this.packets = new OwnPackets(user, engine, context);
         if (engine.protocol() != Protocols.V1_8) {
