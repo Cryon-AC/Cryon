@@ -38,7 +38,12 @@ final class TieEnds {
 
     /** How different two ticks that ended in the same place leave the player: motion, or everything if on-ground. */
     static double divergence(PlayerPhysics a, PlayerPhysics b) {
-        if (a.onGround != b.onGround || a.inWeb != b.inWeb || !Body.same(a.body, b.body)) {
+        return divergence(a, b, b.body);
+    }
+
+    /** {@link #divergence} from {@code b} with {@code body}. */
+    static double divergence(PlayerPhysics a, PlayerPhysics b, int body) {
+        if (a.onGround != b.onGround || a.inWeb != b.inWeb || !Body.same(a.body, body)) {
             return Margins.MAX_SLACK;
         }
         double dx = a.motionX - b.motionX;

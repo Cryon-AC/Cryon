@@ -161,16 +161,20 @@ public final class SelfWord {
 
     /**
      * {@code body} of a client that has the first of {@code states} for certain, in what no tick of its own works out
-     * again: a glide the server ended, and a spin. {@code started}: it began a glide in its last tick, which may have
-     * been after that word.
+     * again: a glide, and a spin. {@code started}: it began a glide in its last tick, {@code ended}: it may have ended
+     * one there. Either may have been after that word.
      */
-    public static int settled(long states, int body, boolean started) {
+    public static int settled(long states, int body, boolean started, boolean ended) {
         if ((states & CERTAIN) == 0L) {
             return body;
         }
         int state = state(states);
         int b = (state & USED) != 0 ? body(state & ALL_USE, body) : body;
-        return flags(state) && (state & GLIDES) == 0 && (!started || (states & NEW) != 0L) ? b & ~Body.GLIDES : b;
+        if (!flags(state)) {
+            return b;
+        }
+        boolean glides = (state & GLIDES) != 0;
+        return (states & NEW) == 0L && (glides ? ended : started) ? b : glides ? b | Body.GLIDES : b & ~Body.GLIDES;
     }
 
     /** {@link #settled} of a tick that was not played: whether it glides is what the server said last. */

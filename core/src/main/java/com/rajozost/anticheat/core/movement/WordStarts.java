@@ -31,7 +31,12 @@ final class WordStarts {
             boolean exact = client.exact();
             for (int i = 0; i <= n; i++) {
                 PlayerPhysics p = client.start(i);
-                p.body = SelfWord.settled(t.word, p.body, startedGlide);
+                p.body = SelfWord.settled(t.word, p.body, startedGlide, p.onLadder);
+            }
+            n = join();
+            if (exact && n == 0) {
+                client.settle = Margins.SETTLED;
+                client.motionSlack = 0.0D;
             }
             for (long word = t.word; SelfWord.state(word) != 0; word = SelfWord.rest(word)) {
                 begin(SelfWord.state(word), n);
@@ -41,12 +46,37 @@ final class WordStarts {
         startedGlide = t.startsGlide;
     }
 
+    /** Leaves out the starts the word made alike; how many others are left. */
+    private int join() {
+        int kept = 0;
+        for (int i = 0; i < client.altStartCount; i++) {
+            PlayerPhysics p = client.altStarts[i];
+            if (!known(p, p.body, kept)) {
+                client.altStarts[i] = client.altStarts[kept];
+                client.altStarts[kept++] = p;
+            }
+        }
+        client.altStartCount = kept;
+        return kept;
+    }
+
+    /** Whether one of the starts up to the first {@code n} others is {@code p} with {@code body}. */
+    private boolean known(PlayerPhysics p, int body, int n) {
+        for (int i = 0; i <= n; i++) {
+            PlayerPhysics start = client.start(i);
+            if (start.body == body && start.y == p.y && TieEnds.divergence(start, p, body) == 0.0D) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void begin(int state, int n) {
         int sprint = SelfWord.flags(state) && SelfWord.sprints(state) != client.lastSprinting ? Body.OTHER_SPRINT : 0;
         for (int i = 0; i <= n; i++) {
             PlayerPhysics from = client.start(i);
             int body = SelfWord.body(state, from.body) | sprint;
-            PlayerPhysics p = body == from.body ? null : client.addStart(from);
+            PlayerPhysics p = known(from, body, client.altStartCount) ? null : client.addStart(from);
             if (p != null) {
                 p.body = body;
             }
