@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -151,6 +152,19 @@ class RespawnTest {
         ctx.clientDigging(t++, ConnectionEvents.DIG_START);
         tick();
         assertEquals(1, order.failures(CheckType.PACKETORDER_B), "a dig without its swing");
+    }
+
+    /** As above: a hit held back with its tick is not judged, but it slowed the player. */
+    @Test
+    void hitsAfterTheDeathStillSlowThePlayer() {
+        ctx.clientVersion(1, Protocols.V1_18_2);
+        List<Integer> slowing = new ArrayList<>();
+        fightOnAfterDeath(600);
+        ctx.addTickListener((p, nanos) -> slowing.add(p.clicks().movementAttacksThisTick()));
+        attack();
+        tick();
+        assertEquals(0, statuses.size());
+        assertEquals(Arrays.asList(1, 0), slowing);
     }
 
     @Test

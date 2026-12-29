@@ -55,7 +55,7 @@ public final class PlayerBlocks {
     private int firstTick;
     /** The last transaction noted; a client that has answered a later one may have handled packets that are not. */
     private long newest = Long.MIN_VALUE;
-    private final SentColumns columns = new SentColumns();
+    final SentColumns columns = new SentColumns();
     private final SentSections sentSections = new SentSections();
     private final LostSections lostSections = new LostSections();
     private boolean timed;

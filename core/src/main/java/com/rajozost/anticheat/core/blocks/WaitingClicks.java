@@ -95,8 +95,16 @@ final class WaitingClicks {
 
     /** {@link OwnClicks.Around} in the client tick of the click. */
     private int is(int what, int x, int y, int z) {
-        StateSet states = blocks.read(x, y, z, acked, nanos);
+        int column = blocks.columns.at(x, z, acked, nanos);
         int all = -2;
+        if (column != PlayerBlocks.LOADED) {
+            // Air, while the client does not have the column.
+            all = !blocks.columns.isBlank(x, y, z) ? -1 : OwnClicks.matches(what, 0) ? 1 : 0;
+            if (all == -1 || column == PlayerBlocks.EMPTY) {
+                return all;
+            }
+        }
+        StateSet states = blocks.read(x, y, z, acked, nanos);
         for (int i = 0; i < states.size; i++) {
             int s = states.states[i];
             if (s == BlockStates.UNKNOWN) {

@@ -169,7 +169,9 @@ final class CellHistory {
                 }
                 event = stamps[i];
             } else if (stamps[i] - nanos <= 0L) {
-                event = Long.MIN_VALUE / 2L + stamps[i];
+                // A used item changed one of the cells it may have met, not all of them.
+                event = kinds[i] == OwnClicks.POUR || kinds[i] == OwnClicks.SCOOP ? alone
+                        : Long.MIN_VALUE / 2L + stamps[i];
             } else {
                 continue;
             }

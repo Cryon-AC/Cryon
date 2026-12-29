@@ -154,18 +154,20 @@ class BlockChangesTest {
         "terrain mass+own | 251",
         "slime mass+own | 217",
         "slime dig+place+click+refuse+others+late+jitter+mass+own | 128 229",
-        "ladders dig+place+click+refuse+others+late+jitter+mass+own+columns | 705",
+        "ladders dig+place+click+refuse+others+late+jitter+mass+own+columns | 705 31021",
         "fences-panes-walls dig+place+click+refuse+others+late+jitter+mass+own+columns | 502 701",
         "shapes place+refuse+own+far | 14",
-        "shapes place+refuse+others+jitter+own+use | 13",
+        "shapes place+refuse+others+jitter+own+use | 13 31033",
         "stone dig+place+click+refuse+others+late+jitter+mass+own+columns | 16",
         "fences-panes-walls jitter+mass+own | 22",
         "ice dig+place+click+refuse+others+late+jitter+mass+own+columns | 32",
         "ladders place+own | 59",
-        "slime dig+place+click+refuse+others+late+jitter+mass+own+columns | 9001 31029",
-        "ladders dig+place+click+refuse+others+late+jitter+mass+own | 31030",
+        "slime dig+place+click+refuse+others+late+jitter+mass+own+columns | 9001 31029 31061",
+        "ladders dig+place+click+refuse+others+late+jitter+mass+own | 31030 31060",
         "shapes jitter+mass+own | 31032",
-        "stone place+refuse+others+jitter+own+use | 31031"
+        "stone place+refuse+others+jitter+own+use | 31031",
+        "ladders refuse+own+use | 31065",
+        "web dig+place+click+refuse+others+late+jitter+mass+own+columns | 31034"
     };
 
     @TestFactory

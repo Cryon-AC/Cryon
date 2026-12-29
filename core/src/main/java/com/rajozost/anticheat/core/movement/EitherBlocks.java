@@ -146,10 +146,13 @@ final class EitherBlocks {
 
     /**
      * After a tick followed to a sent position that it reached with none of the blocks: the correction fits each of the
-     * worlds, and each leaves another motion (water slows a move, air hardly), a start of the next tick too.
+     * worlds, and each leaves another motion (water slows a move, air hardly), a start of the next tick too. So it is
+     * after one that ended there with blocks that do not change together: a mix of them the search does not play may
+     * have as well.
      */
     void eitherMotion(ClientTick t, ClientState client, Verdict verdict, TickStart from) {
-        if (dig.touched == 0 || verdict.strict || from.pinned || verdict.offset <= Margins.LANDED
+        boolean mixed = dig.groups > 1 && verdict.offset <= Margins.EPSILON;
+        if (dig.touched == 0 || !mixed && (verdict.strict || from.pinned || verdict.offset <= Margins.LANDED)
                 || client.settle == 0 || client.altStartCount > 0) {
             return;
         }
