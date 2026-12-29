@@ -1,9 +1,11 @@
 package com.rajozost.anticheat.core.movement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.version.Protocols;
+import java.util.function.IntBinaryOperator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -18,20 +20,26 @@ class StepOffTest {
     private static final int MUD = BlockTable.FIRST;
     private static final int STONE = BlockTable.FIRST + 1;
     private static final int SOUL_SAND = BlockTable.FIRST + 2;
+    private static final int ICE = BlockTable.FIRST + 3;
 
     static {
         BlockTable.Builder b = new BlockTable.Builder();
         b.add(LOW, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.MOTION);
         b.add(CUBE, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.MOTION);
         b.add(LOW, CUBE, 0.6F, 0.4F, 1.0F, 0, BlockTable.MOTION);
+        b.add(CUBE, CUBE, 0.98F, 1.0F, 1.0F, 0, BlockTable.MOTION);
         TABLE = b.build();
     }
 
     private static BlockStates world(int protocol) {
+        return world(protocol, (x, z) -> x == -4 && z < -2 ? MUD : x == -5 && z >= -2 ? SOUL_SAND : STONE);
+    }
+
+    private static BlockStates world(int protocol, IntBinaryOperator floor) {
         return new BlockStates() {
             @Override
             public int state(int x, int y, int z) {
-                return y != 50 ? 0 : x == -4 && z < -2 ? MUD : x == -5 && z >= -2 ? SOUL_SAND : STONE;
+                return y != 50 ? 0 : floor.applyAsInt(x, z);
             }
 
             @Override
@@ -62,6 +70,31 @@ class StepOffTest {
             assertTrue(client.x + 0.3D < -4.0D, "off the stone: " + client.x);
             assertEquals(client.wantedX * 0.91D * 0.4D, client.motionX, 1.0E-6D, "" + protocol);
         }
+    }
+
+    /** Off the stone's end onto lower soul sand, along ice its box touched, which held it or not by a rounding. */
+    @Test
+    void iceItTouchedMayHaveHeldIt() {
+        BlockStates world = world(Protocols.V1_21_4, (x, z) -> x < 0 ? ICE : z < 3 ? STONE : SOUL_SAND);
+        for (int i = 1; i <= 200; i++) {
+            double motion = 2.0E-4D * i;
+            assertTrue(unsure(world, 0.30000001192092896D, motion), "touches it, x +" + motion);
+            assertFalse(unsure(world, 0.35D, motion), "beside it, x +" + motion);
+        }
+    }
+
+    private static boolean unsure(BlockStates world, double x, double motionX) {
+        PlayerPhysics client = new PlayerPhysics();
+        client.x = x;
+        client.y = 51.0D;
+        client.z = 3.25D;
+        client.onGround = true;
+        client.motionX = motionX;
+        client.motionY = -0.0784000015258789D;
+        client.motionZ = 0.1D;
+        client.tick(world, 0, 0, false, false);
+        assertTrue(client.onGround && client.z - 0.3D > 3.0D, "off the stone: " + client.z);
+        return client.uncertain;
     }
 
     @Test
