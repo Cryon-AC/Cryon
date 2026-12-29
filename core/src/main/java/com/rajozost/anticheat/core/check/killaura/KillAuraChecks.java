@@ -23,8 +23,8 @@ import java.util.function.Supplier;
  * {@link RightClickCheck} (J). The rotations, all on one {@link AimTick}: {@link RotationCheck} and
  * {@link YawStepCheck} (D),
  * {@link SilentAimCheck} (G), {@link TriggerCheck} and {@link CrystalRhythmCheck} (I), {@link MultiTargetCheck}
- * (M), {@link ShareCheck}, {@link TurnStartCheck} and {@link TurnSpeedCheck} (AimH), {@link CorrectionCheck} (AimM),
- * {@link FrozenPitchCheck} and {@link ReflexCheck} (AimP).
+ * (M), {@link FirstChanceCheck} (O), {@link ShareCheck}, {@link TurnStartCheck} and {@link TurnSpeedCheck} (AimH),
+ * {@link CorrectionCheck} (AimM), {@link FrozenPitchCheck} and {@link ReflexCheck} (AimP).
  *
  * <p>1.9+ clients (ViaVersion) take the same way: the rules read the client's release ({@link Protocols}) and how many
  * ticks its span may hold ({@link com.rajozost.anticheat.core.TickSpans#tickGap}).
@@ -46,7 +46,10 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private final RotationCheck rotation = new RotationCheck(sub(CheckType.KILLAURA_D));
     private final YawStepCheck yawStep = new YawStepCheck(checks[YAW_STEP]);
     private final SilentAimCheck silent = new SilentAimCheck(sub(CheckType.KILLAURA_G));
-    private final TriggerCheck trigger = new TriggerCheck(sub(CheckType.KILLAURA_I));
+    private final Crosshair crosshair = new Crosshair();
+    private final TriggerCheck trigger = new TriggerCheck(sub(CheckType.KILLAURA_I), crosshair);
+    /** Created for the first tick on a modern server. */
+    private FirstChanceCheck chance;
     /** Created for the first 1.9+ tick. */
     private CrystalRhythmCheck crystals;
     private final MultiTargetCheck multiTarget = new MultiTargetCheck(sub(CheckType.KILLAURA_M));
@@ -97,7 +100,8 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink, CameraWatch camera, int via) {
         super(config, sink, CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E,
                 CheckType.KILLAURA_G, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M,
-                CheckType.AIM_P, CheckType.AIM_H, CheckType.AIM_H, CheckType.AIM_H, CheckType.KILLAURA_D);
+                CheckType.AIM_P, CheckType.AIM_H, CheckType.AIM_H, CheckType.AIM_H, CheckType.KILLAURA_D,
+                CheckType.KILLAURA_O);
         this.camera = camera;
         this.uses = new UseCheck(sub(CheckType.KILLAURA_E), via);
     }
@@ -217,6 +221,13 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private void aim(AimTick t, boolean oneTick) {
         rotation.onTick(t);
         yawStep.onTick(t);
+        crosshair.version(t.player);
+        if (t.player.modernSelf() != null) {
+            if (chance == null) {
+                chance = new FirstChanceCheck(sub(CheckType.KILLAURA_O), crosshair);
+            }
+            chance.onTick(t, oneTick, digStarted, mobAttacks, uses.surely(t.player));
+        }
         trigger.onTick(t, oneTick, digStarted, rightClick, mobAttacks);
         multiTarget.onTick(t);
         share.onTick(t, rotation.step());

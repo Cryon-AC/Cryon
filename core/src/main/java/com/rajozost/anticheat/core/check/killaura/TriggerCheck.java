@@ -3,18 +3,6 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.Clicks;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.combat.AttackResult;
-import com.rajozost.anticheat.core.combat.ItemPick;
-import com.rajozost.anticheat.core.self.GameModeTracker;
-import com.rajozost.anticheat.core.self.ModernSelf;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
-import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.geometry.Aabb;
-import com.rajozost.anticheat.geometry.Intersections;
-import com.rajozost.anticheat.geometry.LookVector;
-import com.rajozost.anticheat.geometry.Vec3;
-
-import java.util.function.Consumer;
 
 /**
  * KillAuraI (triggerbot): a player who only clicks when the crosshair is on somebody. See
@@ -36,7 +24,7 @@ import java.util.function.Consumer;
  * starts again on the target paused. Not judged: a span that may hold ticks without a flying packet, whose clicks may
  * have come from any of them. O(players in range) per tick, no allocation.
  */
-final class TriggerCheck implements Consumer<TrackedPlayer> {
+final class TriggerCheck {
 
     static final int WINDOW = 50;
     /** Longest span of the window in ticks (20 s); older clicks belong to another fight. */
@@ -45,13 +33,8 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     static final int MIN_OFF_TICKS = 5;
     /** Clicks between two failures. */
     static final int FAIL_EVERY = 10;
-    static final double NEAR = 3.0D;
-    /** Players farther away than the reach and this (their width, a branch's radius) are not looked at. */
-    private static final double SCAN_MARGIN = 3.0D;
     /** Longest pause in ticks between the last click and the crosshair leaving, and between its return and the next. */
     static final int GAP = 3;
-    /** Candidate boxes kept from one tick's scan for the next tick's rays; more than this counts as on target. */
-    static final int MAX_BOXES = 32;
 
     /** Running totals, or what they were when a click was made. */
     private static final class Totals {
@@ -65,6 +48,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     }
 
     private final SubCheck check;
+    private final Crosshair crosshair;
 
     private final Totals total = new Totals();
     /** The totals just before each of the last clicks next to a player. */
@@ -88,38 +72,10 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private static final int COUNTED = 2;
     private static final int BACK = 3;
 
-    // The scan at the end of the previous tick: eyes, look and every candidate box (grown), for the next tick's rays.
-    private final Vec3 look = new Vec3();
-    private final Aabb grown = new Aabb();
-    private final Aabb[] boxes = new Aabb[MAX_BOXES];
-    /** Per scanned box: grown by nothing but the release's border, so the item pick's hit point is exact there. */
-    private final boolean[] boxExact = new boolean[MAX_BOXES];
-    private int boxCount;
-    private boolean boxOverflow;
-    private final double[] eyes = new double[3];
-    private int eyeCount;
-    private AimTick scan;
-    private double nearest;
-
-    // The client's release: 1.8.9's pick by default.
-    private boolean modern;
-    private double border = Aabb.COLLISION_BORDER;
-    private int formula = LookVector.FORMULA_LEGACY;
-    /** How far the client may be from where it said it is: it leaves out a small move, and may skip a tick. */
-    private double unsaid;
-    private double sneakEye;
-    private boolean swimEye;
-    private boolean itemPick;
-    /** How far the client may hit a player: {@link #NEAR}, more in creative, or what a modern server tells it. */
-    private double near = NEAR;
-    /** A modern server's scale of the player, times its eye heights; NaN while it is on its way. */
-    private double eyeScale = 1.0D;
-
-    TriggerCheck(SubCheck check) {
+    /** {@code crosshair}: scanned here at the end of every tick it can be. */
+    TriggerCheck(SubCheck check, Crosshair crosshair) {
         this.check = check;
-        for (int i = 0; i < MAX_BOXES; i++) {
-            boxes[i] = new Aabb();
-        }
+        this.crosshair = crosshair;
         for (int i = 0; i < WINDOW; i++) {
             before[i] = new Totals();
         }
@@ -131,8 +87,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
      */
     void onTick(AimTick t, boolean oneTick, boolean blockClick, boolean rightClick, int mobHits) {
         total.tick++;
-        version(t.player);
-        if (!t.usable || !oneTick || eyeScale != eyeScale) {
+        if (!t.usable || !oneTick || !crosshair.knowsEyes()) {
             prevKnown = false;
             prevOn = false;
             span = NONE;
@@ -140,8 +95,9 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             return;
         }
         if (prevKnown) {
-            boolean on = prevNear && (boxOverflow || on(scan.yaw, t.pitch, false) || on(t.yaw, t.pitch, false)
-                    || itemPick && on(scan.yaw, t.pitch, true));
+            float before = crosshair.scannedYaw();
+            boolean on = prevNear && (crosshair.overflowed() || crosshair.on(before, t.pitch)
+                    || crosshair.on(t.yaw, t.pitch) || crosshair.onWithItem(before, t.pitch));
             track(total.tick - 1, on);
             follow(t, on);
             if (prevNear) {
@@ -151,9 +107,9 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
                 quiet.onRightClick();
             }
         }
-        scan(t);
+        crosshair.scan(t);
         prevKnown = true;
-        prevNear = nearest <= near;
+        prevNear = crosshair.nearSomebody();
     }
 
     /** Tells {@link QuietSlips} where the crosshair is: on a player, just beside one or elsewhere. */
@@ -164,10 +120,8 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         }
         quiet.onTick(total.tick, on, t.player.hand().heldSlot());
         if (quiet.open()) {
-            for (int i = 0; i < boxCount; i++) {
-                boxes[i].expand(QuietSlips.BESIDE);
-            }
-            if (!on(scan.yaw, t.pitch, false) && !on(t.yaw, t.pitch, false)) {
+            crosshair.grow(QuietSlips.BESIDE);
+            if (!crosshair.on(crosshair.scannedYaw(), t.pitch) && !crosshair.on(t.yaw, t.pitch)) {
                 quiet.drop();
             }
         }
@@ -278,102 +232,5 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
 
     private boolean leftOften(Totals s) {
         return total.exits - s.exits >= check.settings().margin && total.offTicks - s.offTicks >= MIN_OFF_TICKS;
-    }
-
-    /**
-     * The release's pick ({@link Protocols}): border, look formula, eye heights, and the move the client leaves out.
-     * O(1), read every tick, as a proxy may name the version late.
-     */
-    private void version(PlayerContext player) {
-        int protocol = player.protocol();
-        modern = Protocols.newerThan18(protocol);
-        border = Protocols.pickBorder(protocol);
-        formula = Protocols.lookFormula(protocol);
-        sneakEye = Protocols.sneakEyeHeight(protocol);
-        swimEye = Protocols.swims(protocol);
-        near = player.gameMode().possibly(GameModeTracker.CREATIVE) ? AttackResult.CREATIVE_REACH : NEAR;
-        unsaid = player.skipsTicks() || !player.self().positionExact() ? Protocols.movementThreshold(protocol) : 0.0D;
-        itemPick = Protocols.picksWithItemRange(protocol);
-        ModernSelf self = player.modernSelf();
-        if (self != null) {
-            // Its own items have no attack range (ViaVersion gives 1.8's one).
-            itemPick = false;
-            near = self.entityRange(-1L);
-            eyeScale = self.eyeScale(player.self().sneaking(), player.latency());
-        }
-    }
-
-    /**
-     * True if this look from a scanned eye enters a scanned box within {@link #near}. {@code item}: if the 1.21.11+
-     * item pick sends an attack on one, its hit point within {@link ItemPick#LIMIT}; on a box that stands
-     * for several positions, the box's nearest point.
-     */
-    private boolean on(float yaw, float pitch, boolean item) {
-        LookVector.variant(formula, 0, yaw, pitch, look);
-        for (int i = 0; i < boxCount; i++) {
-            Aabb box = boxes[i];
-            for (int e = 0; e < eyeCount; e++) {
-                double d = item
-                        ? ItemPick.hitDistance(scan.x, eyes[e], scan.z, look.x, look.y, look.z, box, grown)
-                        : Intersections.rayEntryDistance(scan.x, eyes[e], scan.z, look.x, look.y, look.z, box);
-                if (item && d != Intersections.MISS && !boxExact[i]) {
-                    d = Intersections.pointDistance(scan.x, eyes[e], scan.z, box);
-                }
-                if (d <= (item ? ItemPick.LIMIT : near)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private void scan(AimTick t) {
-        scan = t;
-        eyeCount = 2;
-        if (modern) {
-            // The pose follows a tick late and a 1.14+ ceiling may keep a player crouched: every height is possible.
-            double feet = t.player.self().y();
-            eyes[0] = feet + (double) 1.62F * eyeScale;
-            eyes[1] = feet + sneakEye * eyeScale;
-            if (swimEye) {
-                eyes[eyeCount++] = feet + (double) 0.4F * eyeScale;
-            }
-        } else {
-            // The reported pose's eye, and the other sneak state's while the eye height is uncertain.
-            eyes[0] = t.player.self().eyeY();
-            eyes[1] = t.player.self().otherEyeY();
-            eyeCount = eyes[1] == eyes[0] ? 1 : 2;
-        }
-        nearest = Double.POSITIVE_INFINITY;
-        boxCount = 0;
-        boxOverflow = false;
-        t.player.entities().forEach(this);
-    }
-
-    /** Scans one tracked player during {@link #onTick}; no allocation. */
-    @Override
-    public void accept(TrackedPlayer target) {
-        if (!target.spawnedOnClient(scan.player.latency().ackedSequence()) || target.degraded()) {
-            return;
-        }
-        double range = near + SCAN_MARGIN;
-        for (int b = 0; b < target.branchCount(); b++) {
-            double dx = target.branchX(b) - scan.x;
-            double dz = target.branchZ(b) - scan.z;
-            if (dx * dx + dz * dz > range * range) {
-                continue;
-            }
-            boolean full = boxCount == MAX_BOXES;
-            Aabb box = target.branchBox(b, full ? grown : boxes[boxCount])
-                    .expand(border + unsaid + target.branchRadius(b));
-            for (int e = 0; e < eyeCount; e++) {
-                nearest = Math.min(nearest, Intersections.pointDistance(scan.x, eyes[e], scan.z, box));
-            }
-            if (full) {
-                boxOverflow = true;
-            } else {
-                boxExact[boxCount++] = unsaid == 0.0D && target.branchRadius(b) == 0.0D;
-            }
-        }
     }
 }

@@ -936,6 +936,16 @@ public enum CheckType {
             "Hit three different players within half a second, each hit with its own swing, and went on "
                     + "turning from one to the next faster than a hand keeps up (switch aura).",
             Rule.of(2.5D, 0.05D, 0.0D)),
+    /**
+     * Hits with a weapon that charges, the same number of ticks after the first one in which they can, or after the last
+     * hit, more often than a hand does (triggerbot, auto-mace). 1.9+ clients on a modern server.
+     *
+     * <p>KillAuraO: a failure is already evidence of a million to one; the second confirms.
+     */
+    KILLAURA_O("KillAura", "O", "hit the same number of ticks after it could, again and again (triggerbot)",
+            "Hits exactly as soon as it can, or always as many ticks later, more often than a hand does (triggerbot or "
+                    + "auto-mace with a weapon that charges, modern servers).",
+            Rule.of(2.5D, 0.05D, 0.0D)),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using",
             "Released an item (C07) it was not using (fake unblock, NoSlow spam).",
