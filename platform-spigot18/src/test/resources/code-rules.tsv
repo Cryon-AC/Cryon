@@ -34,7 +34,6 @@ method	core.alt.AltMatcher.compare	75
 method	core.blocks.PlayerBlocks.drain	75
 method	core.check.badpackets.ClickCounters.clicked	100
 method	core.check.cheststealer.ChestStealerChecks.onClientTick	75
-method	core.check.fastbreak.FastBreakChecks.onDigTarget	75
 method	core.check.hitselect.HitSelectChecks.onClientTick	75
 method	core.check.knockbackdisplace.KnockbackDisplaceChecks.judge	100
 method	core.check.phase.MoveReader.onClientTick	75

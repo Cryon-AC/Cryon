@@ -131,25 +131,30 @@ public final class FastBreakChecks extends CheckFamily
             // Back on the block from the next tick; a 26.3+ client's teleport ABORT comes before its tick's dig.
             damagePending = digging && modern && slot;
         } else if (action == ConnectionEvents.DIG_FINISH) {
-            // Swings ViaVersion dropped while a window the server opened was open do not bound the ticks: not judged.
-            awaitingFinish = digging && !awaitingStart && !player.clicks().swingMayBeDropped();
-            if (awaitingFinish) {
-                if (modern) {
-                    // The ticks since the last flying packet up to this one: its own and those it may have skipped;
-                    // the FINISH's tick swings after it.
-                    span(player, player.skipsTicks() ? skips.mostAt(player, nanos) : 0, 0);
-                } else if (damagePending) {
-                    damage(player, false);
-                }
-            }
-            if (!awaitingFinish) {
-                broken(0);
-            }
-            digging = false;
-            awaitingStart = false;
-            delay = BREAK_DELAY_TICKS;
-            slot = false;
+            stop(player, nanos);
         }
+    }
+
+    /** The FINISH: the ticks up to it are in, and its target decides. */
+    private void stop(PlayerContext player, long nanos) {
+        // Swings ViaVersion dropped while a window the server opened was open do not bound the ticks: not judged.
+        awaitingFinish = digging && !awaitingStart && !player.clicks().swingMayBeDropped();
+        if (awaitingFinish) {
+            if (modern) {
+                // The ticks since the last flying packet up to this one: its own and those it may have skipped;
+                // the FINISH's tick swings after it.
+                span(player, player.skipsTicks() ? skips.mostAt(player, nanos) : 0, 0);
+            } else if (damagePending) {
+                damage(player, false);
+            }
+        }
+        if (!awaitingFinish) {
+            broken(0);
+        }
+        digging = false;
+        awaitingStart = false;
+        delay = BREAK_DELAY_TICKS;
+        slot = false;
     }
 
     /** A break is over, and {@code needed} of the skipped ticks counted for it had to run: the next one starts there. */
@@ -224,33 +229,38 @@ public final class FastBreakChecks extends CheckFamily
             digging &= timed; // unknown or unbreakable: nothing to time
         } else if (awaitingFinish) {
             awaitingFinish = false;
-            if (x != this.x || y != this.y || z != this.z || blockId != this.blockId && !again) {
-                broken(0);
-                return;
-            }
-            double finish = damage.finish(player, blockId, itemId, efficiency, modern);
-            if (again) {
-                this.blockId = blockId;
-                this.itemId = itemId;
-                if (finish > 0.0D && !Double.isInfinite(finish)) {
-                    judge(player, damage.withFinish(player, finish), LATE_TOOL_EPSILON);
-                } else {
-                    broken(0);
-                }
-            } else if (finish > damage.base() && (slotAfterStart < 0 || slotAfterStart == player.hand().heldSlot())) {
-                // The START's tick changed the slot after it (clickBlock does not sync the slot, onPlayerDamageBlock
-                // does), or the main thread had not moved the item yet: the faster item counts for every tick. A slot
-                // changed later does not: isHittingPosition compares the held item, so the client starts over.
-                this.itemId = itemId;
+            finished(player, x, y, z, blockId, itemId, efficiency);
+        }
+    }
+
+    /** The block of the FINISH, as the START's: the last tick's damage is in. */
+    private void finished(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
+        if (x != this.x || y != this.y || z != this.z || blockId != this.blockId && !again) {
+            broken(0);
+            return;
+        }
+        double finish = damage.finish(player, blockId, itemId, efficiency, modern);
+        if (again) {
+            this.blockId = blockId;
+            this.itemId = itemId;
+            if (finish > 0.0D && !Double.isInfinite(finish)) {
                 judge(player, damage.withFinish(player, finish), LATE_TOOL_EPSILON);
             } else {
-                judge(player, damage.progress(), 0.0D);
+                broken(0);
             }
-            if (Protocols.keepsBrokenBlock(player.protocol())) {
-                restart(player);
-                again = true;
-                digging = true;
-            }
+        } else if (finish > damage.base() && (slotAfterStart < 0 || slotAfterStart == player.hand().heldSlot())) {
+            // The START's tick changed the slot after it (clickBlock does not sync the slot, onPlayerDamageBlock
+            // does), or the main thread had not moved the item yet: the faster item counts for every tick. A slot
+            // changed later does not: isHittingPosition compares the held item, so the client starts over.
+            this.itemId = itemId;
+            judge(player, damage.withFinish(player, finish), LATE_TOOL_EPSILON);
+        } else {
+            judge(player, damage.progress(), 0.0D);
+        }
+        if (Protocols.keepsBrokenBlock(player.protocol())) {
+            restart(player);
+            again = true;
+            digging = true;
         }
     }
 
