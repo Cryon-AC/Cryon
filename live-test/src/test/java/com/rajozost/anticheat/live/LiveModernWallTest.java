@@ -37,26 +37,18 @@ class LiveModernWallTest {
             return;
         }
         Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.modernJava",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        Path states = dir.resolve("modern-wall-states.tsv").toAbsolutePath();
+        ModernServer on = ModernServer.chosen();
         List<String> problems = new ArrayList<>();
-        StringBuilder report = new StringBuilder("## Wall på en moderne server (Paper 1.21.11)\n\n");
+        StringBuilder report = new StringBuilder("## Wall på en moderne server (" + on + ")\n\n");
         long seed = Long.getLong("live.wall.seed", 1L);
         Map<String, ModernFighter> fighters = new LinkedHashMap<>();
         fighters.put("LegitNear", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed, false));
         fighters.put("LegitFar", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed + 1, false));
         fighters.put("LegitHit", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed + 2, false));
         fighters.put("Walls", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed + 3, true));
-        try (TestServer server = TestServer.modern(dir.resolve("server-modern-wall"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))
-                .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
-                .helper(Paths.get(System.getProperty("live.helper")))) {
+        try (TestServer server = on.in("server-modern-wall")) {
             server.start(null);
-            server.command("livestates " + states);
-            server.waitFor(Pattern.compile("LIVESTATES written"), 30);
-            ModernWorld.States names = new ModernWorld.States(states);
+            ModernStates names = on.states(server, "modern-wall-states");
             try (LagProxy near = new LagProxy(server.port, new LagProxy.Profile("near", 25, 10, 0.0D), seed);
                  LagProxy far = new LagProxy(server.port, new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
                 fight(server, names, dir.resolve("modern-wall-blocks.txt").toAbsolutePath(), fighters,
@@ -76,14 +68,15 @@ class LiveModernWallTest {
         for (String p : problems) {
             report.append("- ").append(p).append('\n');
         }
-        Files.write(dir.resolve("live-modern-wall-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("live-modern-wall-report" + on.suffix() + ".md"),
+                report.toString().getBytes(StandardCharsets.UTF_8));
         System.out.println(report);
         if (!problems.isEmpty()) {
             fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
         }
     }
 
-    private static void fight(TestServer server, ModernWorld.States states, Path said, Map<String, ModernFighter> fighters,
+    private static void fight(TestServer server, ModernStates states, Path said, Map<String, ModernFighter> fighters,
                               LagProxy[] links, List<String> problems) throws Exception {
         Random random = new Random(1L);
         int[] from = LiveModernPhaseTest.FROM;

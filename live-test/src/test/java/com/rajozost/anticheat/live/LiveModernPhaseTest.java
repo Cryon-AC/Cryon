@@ -71,26 +71,18 @@ class LiveModernPhaseTest {
             return;
         }
         Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.modernJava",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        Path states = dir.resolve("modern-phase-states.tsv").toAbsolutePath();
+        ModernServer on = ModernServer.chosen();
         List<String> problems = new ArrayList<>();
-        StringBuilder report = new StringBuilder("## Phase på en moderne server (Paper 1.21.11)\n\n");
+        StringBuilder report = new StringBuilder("## Phase på en moderne server (" + on + ")\n\n");
         long seed = Long.getLong("live.phase.seed", 1L);
         Map<String, ModernWalker> walkers = new LinkedHashMap<>();
         walkers.put("LegitNear", new ModernWalker(FAST, seed, ModernWalker.Cheat.NONE));
         walkers.put("LegitFar", new ModernWalker(FAST, seed + 1, ModernWalker.Cheat.NONE));
         walkers.put("Walls", new ModernWalker(FAST, seed + 2, ModernWalker.Cheat.WALLS));
         walkers.put("Floors", new ModernWalker(FAST, seed + 3, ModernWalker.Cheat.FLOORS));
-        try (TestServer server = TestServer.modern(dir.resolve("server-modern-phase"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))
-                .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
-                .helper(Paths.get(System.getProperty("live.helper")))) {
+        try (TestServer server = on.in("server-modern-phase")) {
             server.start(null);
-            server.command("livestates " + states);
-            server.waitFor(Pattern.compile("LIVESTATES written"), 30);
-            ModernWorld.States names = new ModernWorld.States(states);
+            ModernStates names = on.states(server, "modern-phase-states");
             Path said = dir.resolve("modern-phase-blocks.txt").toAbsolutePath();
             try (LagProxy near = new LagProxy(server.port, new LagProxy.Profile("near", 25, 10, 0.0D), seed);
                  LagProxy far = new LagProxy(server.port, new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
@@ -112,14 +104,15 @@ class LiveModernPhaseTest {
         for (String p : problems) {
             report.append("- ").append(p).append('\n');
         }
-        Files.write(dir.resolve("live-modern-phase-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("live-modern-phase-report" + on.suffix() + ".md"),
+                report.toString().getBytes(StandardCharsets.UTF_8));
         System.out.println(report);
         if (!problems.isEmpty()) {
             fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
         }
     }
 
-    private static void walk(TestServer server, ModernWorld.States states, Path said, Map<String, ModernWalker> walkers,
+    private static void walk(TestServer server, ModernStates states, Path said, Map<String, ModernWalker> walkers,
                              LagProxy[] links, List<String> problems, StringBuilder report) throws Exception {
         Random random = new Random(1L);
         List<ModernClient> clients = new ArrayList<>();

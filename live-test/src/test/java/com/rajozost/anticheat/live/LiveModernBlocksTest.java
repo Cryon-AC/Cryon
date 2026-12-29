@@ -55,25 +55,17 @@ class LiveModernBlocksTest {
             return;
         }
         Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.modernJava",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        Path plugin = Paths.get(System.getProperty("live.plugin"));
-        Path states = dir.resolve("modern-states.tsv").toAbsolutePath();
+        ModernServer on = ModernServer.chosen();
         Path said = dir.resolve("modern-blocks.txt").toAbsolutePath();
         List<String> problems = new ArrayList<>();
-        StringBuilder report = new StringBuilder("## Hvad en 1.21.11-klient ser, blok for blok (Paper 1.21.11)\n\n");
+        StringBuilder report = new StringBuilder("## Hvad en 1.21.11-klient ser, blok for blok (" + on + ")\n\n");
         Map<String, ModernBuilder> builders = new LinkedHashMap<>();
         long seed = Long.getLong("live.blocks.seed", 1L);
         builders.put("Survival", new ModernBuilder(false, DIG_SPEED, seed));
         builders.put("Creative", new ModernBuilder(true, DIG_SPEED, seed + 1));
-        try (TestServer server = TestServer.modern(dir.resolve("server-modern-blocks"), cache, java, plugin)
-                .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
-                .helper(Paths.get(System.getProperty("live.helper")))) {
+        try (TestServer server = on.in("server-modern-blocks")) {
             server.start(null);
-            server.command("livestates " + states);
-            server.waitFor(Pattern.compile("LIVESTATES written"), 30);
-            ModernWorld.States names = new ModernWorld.States(states);
+            ModernStates names = on.states(server, "modern-states");
             try (LagProxy near = new LagProxy(server.port, new LagProxy.Profile("near", 25, 10, 0.0D), seed);
                  LagProxy far = new LagProxy(server.port, new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
                 play(server, names, said, builders, new LagProxy[] {near, far}, problems, report);
@@ -103,14 +95,15 @@ class LiveModernBlocksTest {
         for (String p : problems) {
             report.append("- ").append(p).append('\n');
         }
-        Files.write(dir.resolve("live-modern-blocks-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("live-modern-blocks-report" + on.suffix() + ".md"),
+                report.toString().getBytes(StandardCharsets.UTF_8));
         System.out.println(report);
         if (!problems.isEmpty()) {
             fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
         }
     }
 
-    private static void play(TestServer server, ModernWorld.States names, Path said, Map<String, ModernBuilder> builders,
+    private static void play(TestServer server, ModernStates names, Path said, Map<String, ModernBuilder> builders,
                              LagProxy[] links, List<String> problems, StringBuilder report) throws Exception {
         // Each stands in a column of its own, where nothing is built.
         int[] columns = {FROM[0] + 1, FROM[2] + 2, FROM[0] + 3, FROM[2] + 2};
@@ -180,7 +173,7 @@ class LiveModernBlocksTest {
     }
 
     /** Every cell that {@code liveblocks} wrote down against what the clients saw: the wrong ones are problems. */
-    static Map<String, Seen> compare(ModernWorld.States names, Path said, Map<String, ? extends ModernBuilder> builders,
+    static Map<String, Seen> compare(ModernStates names, Path said, Map<String, ? extends ModernBuilder> builders,
                                      List<String> problems, StringBuilder report) throws Exception {
         Map<String, Seen> all = new LinkedHashMap<>();
         for (String name : builders.keySet()) {

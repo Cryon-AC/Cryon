@@ -41,7 +41,8 @@ final class LiveBlocks implements Listener {
     private static final int SET_EVERY = 4;
     private static final int SHOW_EVERY = 25;
     private static final int REFRESH_EVERY = 80;
-    private static final String[] SETS = {"air", "air", "air", "stone", "slime_block", "oak_fence", "white_carpet", "sand"};
+    private static final String[] SETS = {"air", "air", "air", "stone", "slime_block", "oak_fence", "white_carpet", "sand",
+        "dragon_head", "honey_block"};
 
     /** A client whose ticks are written down: {id, answered transaction, nanos} per tick, from its network thread. */
     private static final class Client {
@@ -252,14 +253,13 @@ final class LiveBlocks implements Listener {
         int size = (Integer) call(registry, "size");
         Class<?> cryon = Class.forName("com.rajozost.anticheat.spigot.engine.modern.ServerBlocks", true,
                 org.bukkit.Bukkit.getPluginManager().getPlugin("Cryon").getClass().getClassLoader());
-        Method table = cryon.getDeclaredMethod("state", int.class);
-        table.setAccessible(true);
+        short[] states = (short[]) field(cryon, null, "STATES");
         Object nothing = Class.forName("net.minecraft.world.level.EmptyBlockGetter").getField("INSTANCE").get(null);
         Object origin = Class.forName("net.minecraft.core.BlockPos").getField("ZERO").get(null);
         try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(Paths.get(file)))) {
             for (int i = 0; i < size; i++) {
                 Object state = byId.invoke(registry, i);
-                out.print(i + "\t" + table.invoke(null, i) + "\t" + state + "\t");
+                out.print(i + "\t" + states[i] + "\t" + state + "\t");
                 for (String kind : new String[] {"getCollisionShape", "getShape", "getInteractionShape"}) {
                     Object shape = method(state, kind, 2).invoke(state, nothing, origin);
                     for (Object box : (List<?>) call(shape, "toAabbs")) {

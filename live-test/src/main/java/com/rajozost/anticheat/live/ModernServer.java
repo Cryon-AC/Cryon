@@ -1,0 +1,116 @@
+package com.rajozost.anticheat.live;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.regex.Pattern;
+
+/**
+ * The modern servers of the live tests, one release a run ({@code -Dlive.server=1.21.1}; without it 1.21.11, that of
+ * the bots). On another release ViaVersion and ViaBackwards stand between the server and the bots, as they do for
+ * players of another release.
+ */
+public enum ModernServer {
+    V1_21_1("1.21.1", 133, "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9"),
+    V1_21_4("1.21.4", 232, "5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc"),
+    V1_21_8("1.21.8", 60, "8de7c52c3b02403503d16fac58003f1efef7dd7a0256786843927fa92ee57f1e"),
+    V1_21_11("1.21.11", 133, "2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1"),
+    /** From here on the server needs Java 25. */
+    V26_2("26.2", 135, "ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1"),
+    V26_3("26.3", 278, "4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80"),
+    V26_4_1("26.4.1", 93, "ba670a4a7c901911a4c54a5ac234c20428db3ea5c50bacb11ca2c5d614f12d5f");
+
+    private static final String URL = "https://fill-data.papermc.io/v1/objects/";
+    private static final Pattern WRITTEN = Pattern.compile("LIVESTATES written");
+
+    private final String release;
+    private final int build;
+    private final String sha256;
+
+    ModernServer(String release, int build, String sha256) {
+        this.release = release;
+        this.build = build;
+        this.sha256 = sha256;
+    }
+
+    /** The one this run is on. */
+    public static ModernServer chosen() {
+        String wanted = System.getProperty("live.server", V1_21_11.release);
+        for (ModernServer s : values()) {
+            if (s.release.equals(wanted)) {
+                return s;
+            }
+        }
+        throw new IllegalArgumentException("no server " + wanted);
+    }
+
+    public boolean ofTheBots() {
+        return this == V1_21_11;
+    }
+
+    @Override
+    public String toString() {
+        return "Paper " + release + (ofTheBots() ? "" : " med ViaVersion");
+    }
+
+    /** What a report's name ends with. */
+    public String suffix() {
+        return ofTheBots() ? "" : "-" + release;
+    }
+
+    /** In {@code live.dir}'s folder {@code name}, with Cryon and the helper. */
+    public TestServer in(String name) throws IOException {
+        Path dir = Paths.get(System.getProperty("live.dir"));
+        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
+        Path java = Paths.get(System.getProperty("live.modernJava",
+                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
+        TestServer server = plain(dir.resolve(name + suffix()), cache, java, Paths.get(System.getProperty("live.plugin")))
+                .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
+                .helper(Paths.get(System.getProperty("live.helper"))).dialect(this::command);
+        return ofTheBots() ? server : server.via(cache).backwards(cache);
+    }
+
+    /** With the plugin alone, or without it if that is null. */
+    public TestServer plain(Path dir, Path cache, Path java, Path plugin) throws IOException {
+        // Paperclip keeps the vanilla server, its libraries and the patched jar in there.
+        Path repo = cache.resolve("paper-" + release);
+        Files.createDirectories(repo);
+        String file = "paper-" + release + "-" + build + ".jar";
+        Path jar = TestServer.download(URL + sha256 + "/" + file, sha256, cache.resolve(file));
+        return TestServer.modern(dir, java, plugin, jar, repo);
+    }
+
+    /** The bots' block states on {@code server}, which runs; {@code name} is of this test's files. */
+    public ModernStates states(TestServer server, String name) throws IOException, InterruptedException {
+        Path file = Paths.get(System.getProperty("live.dir")).resolve(name + suffix() + ".tsv").toAbsolutePath();
+        write(server, file);
+        if (ofTheBots()) {
+            return new ModernStates(file, file);
+        }
+        Path own = file.resolveSibling(name + ".tsv");
+        try (TestServer bots = V1_21_11.in("server-" + name)) {
+            bots.start(null);
+            write(bots, own);
+        }
+        return new ModernStates(own, file);
+    }
+
+    private static void write(TestServer server, Path file) throws IOException, InterruptedException {
+        server.command("livestates " + file);
+        server.waitFor(WRITTEN, 30);
+    }
+
+    /** A command of 1.21.11 as this release has it. */
+    private String command(String command) {
+        String c = command;
+        if (compareTo(V1_21_11) < 0) {
+            c = c.replace("gamerule block_drops", "gamerule doTileDrops").replace("gamerule spawn_mobs", "gamerule doMobSpawning");
+        }
+        if (compareTo(V1_21_4) <= 0) {
+            // A block set without "strict" takes the shape that fits the blocks beside it.
+            c = c.replaceFirst("^((?:setblock|fill) .*) strict$", "$1");
+        }
+        return this == V1_21_1 ? c.replace("minecraft:block_break_speed", "minecraft:player.block_break_speed") : c;
+    }
+}

@@ -109,15 +109,10 @@ class LiveModernPvpTest {
         totems("FastTotem", 8L, TotemFighter.Way.MODULE_KEYS, "AutoTotemA");
         totems("OpensInventory", 9L, TotemFighter.Way.MODULE_INVENTORY, "RefillB");
         Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.modernJava",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
+        ModernServer on = ModernServer.chosen();
         List<String> problems = new ArrayList<>();
-        StringBuilder report = new StringBuilder("## Crystals, ankre og totems (Paper 1.21.11)\n\n");
-        try (TestServer server = TestServer.modern(dir.resolve("server-modern-pvp"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))
-                .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
-                .helper(Paths.get(System.getProperty("live.helper")))) {
+        StringBuilder report = new StringBuilder("## Crystals, ankre og totems (" + on + ")\n\n");
+        try (TestServer server = on.in("server-modern-pvp")) {
             server.start(null);
             try (LagProxy near = new LagProxy(server.port, new LagProxy.Profile("near", 15, 4, 0.0D), 1L);
                  LagProxy far = new LagProxy(server.port, new LagProxy.Profile("far", 45, 10, 0.0D), 2L)) {
@@ -134,7 +129,8 @@ class LiveModernPvpTest {
         for (String p : problems) {
             report.append("- ").append(p).append('\n');
         }
-        Files.write(dir.resolve("live-modern-pvp-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("live-modern-pvp-report" + on.suffix() + ".md"),
+                report.toString().getBytes(StandardCharsets.UTF_8));
         System.out.println(report);
         if (!problems.isEmpty()) {
             fail(problems.size() + " problem(s):\n" + String.join("\n", problems));

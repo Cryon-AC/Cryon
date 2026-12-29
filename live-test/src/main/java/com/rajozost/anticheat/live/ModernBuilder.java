@@ -68,7 +68,7 @@ public class ModernBuilder implements ModernClient.Script {
     }
 
     /** {@code columns}: x and z of the players that stand in the region; nothing is built there. */
-    public void region(ModernWorld.States states, int x, int y, int z, int sizeX, int sizeY, int sizeZ, int... columns) {
+    public void region(ModernStates states, int x, int y, int z, int sizeX, int sizeY, int sizeZ, int... columns) {
         world.states(states);
         world.near(x + sizeX / 2, z + sizeZ / 2);
         x0 = x;
