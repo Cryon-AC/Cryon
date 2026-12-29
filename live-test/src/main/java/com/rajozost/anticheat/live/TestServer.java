@@ -19,6 +19,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -232,6 +233,17 @@ public final class TestServer implements Closeable {
         return this;
     }
 
+    /** Behind a Velocity, which gets the ViaVersion plugins instead. */
+    TestServer behindVelocity(Path cache) throws IOException {
+        proxy = new VelocityProxy(dir.resolve("velocity"), cache, java, freePort(), port);
+        return this;
+    }
+
+    /** Where a client joins. */
+    public int joinPort() {
+        return proxy == null ? port : proxy.port;
+    }
+
     /** Commands go through it. */
     TestServer dialect(UnaryOperator<String> dialect) {
         this.dialect = dialect;
@@ -245,6 +257,7 @@ public final class TestServer implements Closeable {
     private List<String> launcher = new ArrayList<>();
     private final List<Path> via = new ArrayList<>();
     private boolean mobs;
+    private VelocityProxy proxy;
 
     /** Also loads the LiveHelper plugin (a spawn plugin and slow join handlers, as on a real server). */
     public TestServer helper(Path jar) {
@@ -276,7 +289,10 @@ public final class TestServer implements Closeable {
         if (helper != null) {
             Files.copy(helper, plugins.resolve(helper.getFileName()));
         }
-        for (Path jar : via) {
+        if (proxy != null) {
+            write("config/paper-global.yml", VelocityProxy.paperConfig());
+        }
+        for (Path jar : proxy == null ? via : Collections.<Path>emptyList()) {
             Files.copy(jar, plugins.resolve(jar.getFileName()));
         }
         write("eula.txt", "eula=true\n");
@@ -343,7 +359,9 @@ public final class TestServer implements Closeable {
         reader.setDaemon(true);
         reader.start();
         waitFor(Pattern.compile("Done \\(.*\\)! For help"), 180);
-        if (!via.isEmpty()) {
+        if (proxy != null) {
+            proxy.start(via);
+        } else if (!via.isEmpty()) {
             // ViaVersion reads the server's version in the first tick after that; until then it refuses newer clients.
             waitFor(Pattern.compile("ViaVersion detected server version"), 60);
         }
@@ -418,6 +436,9 @@ public final class TestServer implements Closeable {
 
     @Override
     public void close() {
+        if (proxy != null) {
+            proxy.close();
+        }
         if (process == null) {
             return;
         }

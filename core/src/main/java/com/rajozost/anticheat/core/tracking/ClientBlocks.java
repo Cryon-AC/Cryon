@@ -216,18 +216,9 @@ public final class ClientBlocks {
 
     /** The join, a respawn, another dimension: every chunk is sent anew. */
     public synchronized void newWorld() {
-        for (int i = 0, n = cells.capacity(); i < n; i++) {
-            release(cells.valueAt(i));
-        }
-        cells.clear();
+        forget();
         columns.clear();
         unloads = 0;
-        reads.clear();
-        head = 0;
-        queued = 0;
-        actions = 0;
-        again = 0;
-        pistons.clear();
         oldest = Long.MIN_VALUE;
         older = Long.MIN_VALUE;
         kept = Long.MIN_VALUE;
@@ -235,6 +226,23 @@ public final class ClientBlocks {
         tickedThen = Long.MIN_VALUE;
         tickedBefore = Long.MIN_VALUE;
         followed = true;
+    }
+
+    /**
+     * The chunks stay, the blocks sent one by one are forgotten: they were kept as another release's client has them.
+     * Until the client has handled those, what it sees there is not known.
+     */
+    public synchronized void forget() {
+        for (int i = 0, n = cells.capacity(); i < n; i++) {
+            release(cells.valueAt(i));
+        }
+        cells.clear();
+        reads.clear();
+        head = 0;
+        queued = 0;
+        actions = 0;
+        again = 0;
+        pistons.clear();
     }
 
     /** Chunk data: the client gets the blocks as they were when it was built. */

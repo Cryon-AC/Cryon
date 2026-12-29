@@ -15,7 +15,7 @@ final class ClientView {
     final int protocol;
     /** {@link ServerBlocks#TABLE}'s state per block state id. */
     private final short[] states;
-    /** The id of the block that is shown instead, {@link ShownByVia}; null if every block is shown as it is. */
+    /** The id of the block that is shown instead ({@link ShownByVia}, {@link NewerBlocks}); null if none is. */
     private final int[] shown;
     /** The same of the items; empty if the two releases have the same. */
     private final int[] items;
@@ -32,11 +32,14 @@ final class ClientView {
         return new ClientView(server, ServerBlocks.STATES, null, null);
     }
 
-    /** Null for a client whose blocks are not known: before 1.20, or older than the server and no ViaVersion here. */
+    /** Null for a client whose blocks are not known: before 1.20. */
     static ClientView of(int client, int server) {
-        int[][] via = client < server ? ShownByVia.of(client, server, ServerBlocks.STATES.length) : null;
-        if (client < Protocols.V1_20 || client < server && via == null) {
+        if (client < Protocols.V1_20) {
             return null;
+        }
+        int[][] via = client < server ? ShownByVia.of(client, server, ServerBlocks.STATES.length) : null;
+        if (client < server && via == null) {
+            via = NewerBlocks.of(client, ServerBlocks.STATES.length); // it came through a proxy
         }
         short[] states = ServerBlocks.STATES.clone();
         for (ServerBlockReader.Changed c : ServerBlocks.CHANGED) {

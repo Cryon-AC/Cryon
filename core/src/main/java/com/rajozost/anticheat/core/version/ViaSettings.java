@@ -39,6 +39,8 @@ public final class ViaSettings {
     public static final int NMS_PLAYER_TICKING = 1 << 14;
     /** {@code use-1_15-instant-respawn}: 1.15+ clients respawn at once, without the death screen. */
     public static final int INSTANT_RESPAWN = 1 << 15;
+    /** Not an option: ViaVersion runs on the proxy that named the client, and nothing here reads what it drops. */
+    public static final int ON_PROXY = 1 << 16;
 
     /** The {@code config.yml} key of each bit, in bit order. */
     private static final String[] KEYS = {
@@ -51,8 +53,11 @@ public final class ViaSettings {
     public static final int DEFAULTS = HITBOX_MARGIN | SHIELD_BLOCKING | CANCEL_SWING_IN_INVENTORY | BLOCK_CONNECTIONS
             | PREVENT_COLLISION | NEGATIVE_JUMP_BOOST | PLACEMENT_ROTATION | SIMULATE_PT | NMS_PLAYER_TICKING;
 
+    /** On a proxy: no server's player to tick there. */
+    public static final int PROXIED = ON_PROXY | DEFAULTS & ~NMS_PLAYER_TICKING;
+
     /** Every bit. */
-    public static final int ALL = (1 << KEYS.length) - 1;
+    public static final int ALL = (1 << KEYS.length) - 1 | ON_PROXY;
 
     private ViaSettings() {
     }

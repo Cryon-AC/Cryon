@@ -14,16 +14,16 @@ class ClientProtocolTest {
         int newer = ClientVersion.getLatest().getProtocolVersion() + 1;
         ClientVersion named = ClientVersion.getById(newer);
         assertEquals(ClientVersion.getLatest(), named, "PacketEvents names it as its newest");
-        assertEquals(newer, Session.clientProtocol(named, () -> newer));
+        assertEquals(newer, ClientVersions.protocol(named, () -> newer));
     }
 
     @Test
     void everyOtherClientKeepsPacketEventsWord() {
-        assertEquals(-1, Session.clientProtocol(null, () -> 900));
-        assertEquals(47, Session.clientProtocol(ClientVersion.V_1_8, () -> 900));
-        assertEquals(Protocols.V1_21, Session.clientProtocol(ClientVersion.V_1_21, () -> -1));
+        assertEquals(-1, ClientVersions.protocol(null, () -> 900));
+        assertEquals(47, ClientVersions.protocol(ClientVersion.V_1_8, () -> 900));
+        assertEquals(Protocols.V1_21, ClientVersions.protocol(ClientVersion.V_1_21, () -> -1));
         ClientVersion latest = ClientVersion.getLatest();
-        assertEquals(latest.getProtocolVersion(), Session.clientProtocol(latest, () -> -1));
-        assertEquals(latest.getProtocolVersion(), Session.clientProtocol(latest, latest::getProtocolVersion));
+        assertEquals(latest.getProtocolVersion(), ClientVersions.protocol(latest, () -> -1));
+        assertEquals(latest.getProtocolVersion(), ClientVersions.protocol(latest, latest::getProtocolVersion));
     }
 }

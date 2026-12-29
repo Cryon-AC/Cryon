@@ -120,6 +120,17 @@ public final class KeyInput {
         }
     }
 
+    /** None were the client's: it is of a release that sends none, and a translator made them up. */
+    void forget() {
+        inputReported = false;
+        inputUnsure = false;
+        inputKeys = 0;
+        inputKeysThroughout = 0;
+        stray = 0;
+        sentInTick = false;
+        mayBeFirst = true;
+    }
+
     /** After the tick listeners. */
     void nextTick() {
         stray = 0;
