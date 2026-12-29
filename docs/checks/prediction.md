@@ -1510,6 +1510,17 @@ every 14-25 ticks): 78 of 3,000 runs failed PredictionA, 74 of them once. One fa
 `MovementSimulationTest.rareLegitStatesFailNothing` keeps 18 of those runs; 17 of them fail without these changes (#342
 fixed the other).
 
+**Blocks that change under the client, and two teleports at once (2026-12-29, #469).** From wide seeds of the physics
+oracle, one or two failures in a run each; the seeds are in the `RARE` tables of `BlockChangesTest` and `VanillaClientTest`.
+
+| Cause | Now |
+|---|---|
+| A tick at a block of which the client may have either state is followed with one of them. The other may have left another motion (a step, a stop, a web) | Both motions are starts of the next tick (`EitherBlocks.eitherMotion`) |
+| A start known to within 0.03 beside a block that came or went: a corner of the slack may be inside it, where the client cannot be, and the place against its side, on its top or under it was not tried | `StartsAround`: 26 directions; one that a block is in the way of slides along it or is put onto it |
+| Whether a cobweb still holds the client is not known when one came or went since its last move | The starts are tried with and without it |
+| The answer to a second teleport looks like the tick after the first one: the tick beside it is not the answer, but it reported its place | A position left out next is within 0.03 of that place (`SelfState.tickedAtAnswer`) |
+| A relative teleport keeps the motion. After such a pair it is not known whether the tick before or after it lost some | The first tick after it is not judged exactly (`TeleportStart`) |
+
 1.14+ clients on ladders and vines under a low ceiling with the jump key held: 38 of 680 runs failed. Within 10 ticks of
 the last jump the key does not jump (`noJumpDelay`) but still climbs, which no input tried on the ground. It is a third
 jump input there now (`InputSearch.HELD`); 1 of 2,040 runs fails since

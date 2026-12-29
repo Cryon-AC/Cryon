@@ -161,6 +161,29 @@ class BacktrackWindowSimulationTest {
         }
     }
 
+    /**
+     * The same behind a proxy: nothing but its late ticks shows that the line was full. They are later than its answers by
+     * the wait for a frame, and one that ran several after a hitch sends them at once. Hits are refused, but none reported.
+     */
+    @Test
+    void anUploadThatGoesOnBehindAProxyIsNoBacktrack() {
+        for (double hitches : new double[]{0, 1}) {
+            for (long seed = 1; seed <= 3; seed++) {
+                String name = hitches + " hitches a second, seed " + seed;
+                assertEquals(0, flags(proxied(fullUpload(seed, 0), hitches)), name);
+                assertTrue(flags(proxied(fullUpload(seed, 300), hitches)) > 20, name + ": 300 ms of Backtrack let through");
+            }
+        }
+    }
+
+    private static Config proxied(Config c, double hitches) {
+        c.socket.relayMs = 8;
+        c.longFramesPerSecond = hitches;
+        c.longFrameMinMs = 100;
+        c.longFrameMaxMs = 220;
+        return c;
+    }
+
     private static Config fullUpload(long seed, long backtrackMs) {
         Config c = upload(seed, 300, 300, backtrackMs);
         c.up.shareSaw = 0.8;

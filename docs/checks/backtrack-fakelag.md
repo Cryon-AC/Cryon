@@ -287,8 +287,19 @@ Human fights against a target that strafes, 7-50 ms to draw, 20-150 ms ping, 270
 | 1.21.11 | 55 | 0 | 132 | 0 | 36 | 0 | 137 | 0 |
 
 What is left are the first seconds of a fight, before three such ticks have come (from 2026-12-29 mostly not: see "The chance
-of a few holds"). With a view at rest a computer that needs 46 to 100 ms a tick still fails. Drip and Vape traces: every one
-is confirmed as before, two of them with one failure less.
+of a few holds"). Drip and Vape traces: every one is confirmed as before, two of them with one failure less.
+
+From 2026-12-29 ticks that need more time than they have count as well. They come over 53 ms apart, and a client that runs
+one every 50 ms leaves no such gaps while it holds an answer. A gap of up to 130 ms is one between two ticks then; on a
+client that skips idle ticks one over 75 ms is still an idle one. Sessions confirmed with a view at rest through every
+fight, 18 for each cost, BacktrackA / BacktrackB:
+
+| | 47-53 ms a tick | 54-56 ms | 60-85 ms |
+|---|---|---|---|
+| Before | 8-12 / 0-12 | 10-11 / 10-11 | 4-8 / 4-10 |
+| Now | 8-12 / 0-12 | 3-4 / 0 | 0 / 0 |
+
+Backtrack that holds when it pays, 60-250 ms, at 12-144 fps: confirmed as often as before.
 
 Tests: `InboundHoldsTest.ticksThatFillTheFramesAreNoBacktrack`, `.ticksThatNeedMoreTimeThanTheyHaveAreNoBacktrack`, `AnswerFramesTest`,
 `LagNetworkSimulationTest.backtrackACatchesShortHoldsAndSlowClients`.
@@ -870,7 +881,29 @@ client that leaves out ticks to look like that gains nothing: its hits are refus
 - *One upload is one pause.* The queue of an upload rises and falls, so the answers crossed the window again and again, and
   `HoldRate` counted one upload of 5 s as up to nine holds that came with the fight. While the ticks and the kernel's
   acknowledgements come as late as the answers, what follows within a second is the same pause. Two ticks at once are part
-  of an upload, three are not (`TickDue.steadyLateNanos`).
+  of an upload, three are not unless the line stays full (`TickDue.steadyLateNanos`).
+
+**A full upload behind a proxy (2026-12-29).** The live test's bots with uploads behind a VPN were confirmed now and then,
+and in the simulator every one whose uploads went on through long fights. Nothing but the ticks tells there, and they were
+not believed in five cases that a full line brings about by itself:
+
+- *A frame that ran several ticks after a hitch* sends them together. Three at once count as held packets let go only if one
+  of the last 400 ms came less than 100 ms late: a queue that never emptied let nothing go.
+- *The answers came just before the hit.* The view it shows is that of the ticks before, and so is the line.
+- *The next tick has not come yet.* At a hit, that one is at least as late as it is overdue.
+- *Ticks look later than the answers*: the last answer came up to a tick ago, and a tick waits for its frame. They may be 150
+  ms later now, not 50.
+- *One upload is one pause* also where the kernel cannot tell, or another machine acknowledges for the player's.
+
+| BacktrackE failures behind a proxy (network simulator, 5 s of upload every 9 s, 4 seeds, ~2,200 hits) | Before | Now |
+|---|---|---|
+| legit | 42 | 0 |
+| legit, a hitch of 100-220 ms every second | 45 | 0 |
+| legit, 14 fps | 37 | 1 |
+| Backtrack 100 / 200 / 300 ms | 107 / 81 / 220 | 70 / 34 / 203 |
+
+Four live runs of `rough` with uploads (200 fighting bots, 20,701 hits), replayed: 24 hits counted as a failure before, 6 now,
+and none of the bots has two. The hits are refused as before.
 
 What stays refused: a hit after more than 1.5 s without a packet (a retransmission lost three times), or the third long
 silence in 30 s. To the server that is a Blink, and the hit was aimed at where the target stood then. `/ac info <player>

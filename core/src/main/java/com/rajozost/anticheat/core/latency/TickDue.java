@@ -57,6 +57,8 @@ final class TickDue {
     static final long STEADY_MS = 400;
     private static final long STEADY_NANOS = STEADY_MS * MS;
     private static final long BURST_NANOS = TICK_NANOS / 2L;
+    /** Frames and jitter alone make a tick come later than the soonest one by up to about half of this. */
+    private static final long FULL_UPLOAD_NANOS = 100L * MS;
     private static final double LATE_SHARE = 1.5D;
     private static final double LATE_WEIGHT = 1.0D / 64.0D;
 
@@ -86,6 +88,8 @@ final class TickDue {
     /** The last tick: when it came and how late. */
     private long last = Stamps.NEVER;
     private long late;
+    /** The least of it in the last {@link #STEADY_MS} ms. */
+    private final MinWindow lates = new MinWindow(STEADY_NANOS);
     /** When the tick before it came. */
     private long previous = Stamps.NEVER;
     /** When three ticks last came together. */
@@ -129,6 +133,7 @@ final class TickDue {
         }
         previous = last;
         last = nanos;
+        lates.add(nanos, late);
         usuallyLate += (Math.min(late, MAX_BEHIND_NANOS) - usuallyLate) * LATE_WEIGHT;
         due = alone < MIN_TICKS || shown < MIN_FAST_TICKS || late > MAX_BEHIND_NANOS
                 || usuallyLate > (legacy ? MAX_GATHERED_LATE_NANOS : MAX_LATE_NANOS) ? Stamps.NEVER
@@ -155,12 +160,18 @@ final class TickDue {
     }
 
     /**
-     * How late the last tick came by that clock, 0 if nothing shows it or if three came at once in the last {@value
-     * #STEADY_MS} ms. A full upload keeps each waiting about as long as the one before, now and then two come together; a
-     * client or a line that holds them back lets several go.
+     * How late the last tick came by that clock, or the next one is that has not come at {@code nanos}, if a full upload
+     * can have kept it waiting; else 0, also if nothing shows the clock. If three came at once in the last {@value
+     * #STEADY_MS} ms, every one of them must have come late: an upload fills the line again before it is empty, and a frame
+     * that ran several ticks sends them behind it, while a client or a line that holds them back lets them all go.
      */
-    long steadyLateNanos() {
-        return burst != Stamps.NEVER && last - burst < STEADY_NANOS ? 0L : late;
+    long steadyLateNanos(long nanos) {
+        if (shown == 0) {
+            return 0L;
+        }
+        long overdue = Math.max(0L, nanos - last - TICK_NANOS);
+        long least = burst != Stamps.NEVER && last - burst < STEADY_NANOS ? lates.min(last) : late;
+        return least + overdue < FULL_UPLOAD_NANOS ? 0L : late + overdue;
     }
 
     /**

@@ -14,12 +14,14 @@ class TickDueTest {
     private static final long PING = 40 * MS;
 
     private final TickDue due = new TickDue();
+    private long now;
 
     /** Tick {@code n} of a client whose clock began at 0: it arrives {@code lateMs} after its turn. */
     private void tick(int n, double lateMs) {
         double at = n * 50 + lateMs;
         due.onAnswer((long) ((at - 1) * MS), PING);
-        due.onTick((long) (at * MS), true, false);
+        now = (long) (at * MS);
+        due.onTick(now, true, false);
     }
 
     private double errorMs(int n) {
@@ -110,11 +112,24 @@ class TickDueTest {
         }
         for (int n = 101; n <= 120; n++) {
             tick(n, 20 + 180 + (n % 2 == 0 ? 0 : 45));
-            assertEquals(n % 2 == 0 ? 180 : 225, due.steadyLateNanos() / (double) MS, 1.5);
+            assertEquals(n % 2 == 0 ? 180 : 225, due.steadyLateNanos(now) / (double) MS, 1.5);
         }
         for (int n = 121; n <= 123; n++) {
             tick(n, 20 + 180 + (123 - n) * 50);
+            assertEquals(180.0D, due.steadyLateNanos(now) / (double) MS, n < 123 ? 105.0D : 1.5D, "a hitch on a full line");
         }
-        assertEquals(0L, due.steadyLateNanos(), "three at once");
+        for (int n = 124; n <= 130; n++) {
+            tick(n, 20 + (130 - n) * 50);
+        }
+        assertEquals(0L, due.steadyLateNanos(now), "held and let go");
+        for (int n = 131; n <= 134; n++) {
+            tick(n, 20 + 180);
+        }
+        assertEquals(0L, due.steadyLateNanos(now), "right after it");
+        for (int n = 135; n <= 150; n++) {
+            tick(n, 20 + 180);
+        }
+        assertEquals(180.0D, due.steadyLateNanos(now + 40 * MS) / (double) MS, 1.5D);
+        assertEquals(230.0D, due.steadyLateNanos(now + 100 * MS) / (double) MS, 1.5D, "the next tick has not come");
     }
 }
