@@ -45,7 +45,7 @@ as the start's switch. A client that skips idle ticks may send a switch and a la
 packets: such a start is not judged and takes the skipped tick (`SkipClock`, `docs/CLIENT-1.9.md`); with none left the
 switch is the START's own.
 
-**Modern servers (2026-12-28, #307).** AutoToolA asks the server which item is a tool for the block (`DugBlock.tool`), as
+**Modern servers (2026-12-29, #307).** AutoToolA asks the server which item is a tool for the block (`DugBlock.tool`), as
 FastBreakA does ([fastbreak.md](fastbreak.md)). AutoToolB is off there: a mace or an axe is taken out for the hit by hand
 too, which is AutoToolC's. Experimental.
 

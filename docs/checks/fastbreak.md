@@ -75,7 +75,7 @@ with a flying packet every tick fails, hoe on hay and pickaxe on pistons follow 
 A 1.16+ dig during which ViaVersion may have dropped swings (a window the server opened is open in its view, before the
 client has it: `Clicks.swingMayBeDropped`) is not judged: the missing swings would bound its ticks too low.
 
-## Modern servers (2026-12-28, #307)
+## Modern servers (2026-12-29, #307)
 
 Experimental, 1.20.5+ clients of the server's own version. `BreakSpeed` holds 1.8's blocks and tools; here the server
 itself tells what the player digs with what (`ConnectionEvents.digSpeed`, `DugBlock`): the block's hardness, the item's
@@ -96,8 +96,7 @@ client's `Player.getDestroySpeed`: Efficiency, Haste and Conduit Power, Mining F
 | The same clients saying that a block is broken at 70 % of its damage | | every release fails |
 | Paper 1.21.11 (`LiveModernMoveTest`), runners that build and dig | | 0; the same cheat is confirmed |
 
-Not judged: a block or an item the server could not read. What slows a dig in water is left out, so the faster, dry
-speed counts there.
+Not judged: a block or an item the server could not read.
 
 ## Buffer
 

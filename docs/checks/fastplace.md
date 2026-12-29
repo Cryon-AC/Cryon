@@ -48,7 +48,7 @@ one if that makes it long enough. A skipped tick is taken once (`SkipClock`, `do
 left for fails. Before the version branches, a 1.9 client holding the button while standing still
 failed FastPlaceB (two targets "in one tick") and FastPlaceC (a 4-tick cadence counted as 2).
 
-**Modern servers (2026-12-28, #307).** The same rules for every 1.9+ client there, with the click's own point. Experimental.
+**Modern servers (2026-12-29, #307).** The same rules for every 1.9+ client there, with the click's own point. Experimental.
 
 ## Measured
 
