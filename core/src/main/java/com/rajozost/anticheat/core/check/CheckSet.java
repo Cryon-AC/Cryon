@@ -25,6 +25,7 @@ import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.killaura.LastHitChecks;
+import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -124,7 +125,7 @@ public final class CheckSet {
         // FakeLagD: stalls that end with the player's only attack, or during which the target comes into reach, more
         // often than chance; attacks behind the first tick of a frame.
         host.add(new FlushChecks(config, sink));
-        host.add(new KillAuraChecks(config, sink, host.camera()));
+        addKillAura(new KillAuraChecks(config, sink, host.camera()));
         host.add(new InventoryChecks(config, sink));
         // The 1.8.9 position-send rule (1.9+: the release's, below).
         host.add(new CriticalsChecks(config, sink));
@@ -136,6 +137,12 @@ public final class CheckSet {
         host.add(new EntityWallChecks(config, sink, host.camera(), host.occluders()));
         // KillAuraL: judges only while the last-hit trap shows this client a copy (LastHitService).
         host.add(new LastHitChecks(config, sink, host.occluders()));
+    }
+
+    private void addKillAura(KillAuraChecks checks) {
+        host.add(checks);
+        // KillAuraP: judges the clicks around the trap the platform shows (TriggerBait); O(players around) per tick.
+        host.add(new TriggerTrapChecks(config, sink, checks::triggerEvidence));
     }
 
     private void nativeMovement() {
@@ -284,7 +291,7 @@ public final class CheckSet {
         host.add(new BlockHitChecks(config, sink));
         host.add(new HitSelectChecks(config, sink));
         // KillAuraE and J: an item use counts from the packet that proves it (SureUse), like PredictionA's.
-        host.add(new KillAuraChecks(config, sink, host.camera(), swordBlocks));
+        addKillAura(new KillAuraChecks(config, sink, host.camera(), swordBlocks));
         host.add(new LagChecks(config, sink));
         host.lagChecksAdded();
         // WallA to WallE with the release's eye, look and pick border (AttackResult), its outlines of the blocks that

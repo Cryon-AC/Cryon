@@ -523,6 +523,11 @@ public final class AntiCheatPlugin extends JavaPlugin {
             // First of what players see: it puts staff back where they were.
             watching.stop();
         }
+        if (sessions != null) {
+            for (Session session : sessions.all()) {
+                session.triggerBait.stop();
+            }
+        }
         if (lastHits != null) {
             lastHits.stop();
         }

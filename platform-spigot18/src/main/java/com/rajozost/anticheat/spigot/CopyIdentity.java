@@ -103,7 +103,7 @@ final class CopyIdentity {
     }
 
     /** The constructors name Adventure's Component, which is not on the compile path. */
-    private static WrapperPlayServerPlayerInfo.PlayerData tabLine(UserProfile profile, int ping) {
+    static WrapperPlayServerPlayerInfo.PlayerData tabLine(UserProfile profile, int ping) {
         try {
             for (Constructor<?> k : WrapperPlayServerPlayerInfo.PlayerData.class.getConstructors()) {
                 Class<?>[] p = k.getParameterTypes();

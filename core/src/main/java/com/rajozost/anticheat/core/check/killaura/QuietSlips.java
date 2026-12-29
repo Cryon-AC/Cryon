@@ -1,43 +1,43 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.check.Evidence;
+
 /**
- * KillAuraI on a bot that only clicks on a player: how unlikely it is that a hand made no click beside its target since
- * the last one it made there.
+ * KillAuraI on a bot that only clicks on a player: how seldom the hand clicks beside its target, where a hand cannot help it.
  *
- * <p>A slip is a time the crosshair was just off a player in the middle of clicking: the last click hit at most {@link
- * #GAP} ticks before, the next came at most as many after it was back, and it was never more than {@link #BESIDE} blocks
- * from the player. A hand clicks on for its first {@link #REACTION} ticks, before it can react: how often it leaves so
- * long a gap after so long a wait is counted in its last {@link #KEPT} gaps between two clicks on a player. After that it
- * may have stopped, so the rest says nothing. The odds of slips in a row multiply, and one click beside a player starts
- * over. No allocation; a click after a slip reads the kept gaps once.
+ * <p>A slip is a time the crosshair was just off a player in the middle of its clicks: the last one hit at most {@value
+ * #GAP} ticks before, and it was never more than {@link #BESIDE} blocks from the player. For {@value #REACTION} ticks the
+ * hand cannot have seen that, and clicks on. How often a hand of this rhythm leaves so long a gap after so long a wait is
+ * counted in its last {@value #KEPT} gaps between two clicks on a player. It may also have stopped for a reason of its own:
+ * seldom when it hits again right after the slip ({@link #PAUSES}), often when it does not ({@link #STOPS}).
+ *
+ * <p>Each slip is a likelihood ratio of a bot to such a hand, so {@link Evidence} says when a hand is ruled out, and a click
+ * of the player's own beside its target does not wipe out all the bot has shown. No allocation; a slip reads the kept gaps
+ * once.
  */
 final class QuietSlips {
 
-    /** A failure at odds of e^10, 1 in 22,000. */
-    static final double ODDS = 10.0D;
-    /** The next one, which confirms, only when new slips make them e^3 longer: 1 in 440,000. */
-    static final double AGAIN = 3.0D;
-    /** The most one slip counts, e^2: a hand may have stopped for another reason. */
-    static final double MOST = 2.0D;
-    /** The ticks in which a hand cannot have reacted to a slip yet. */
-    static final int REACTION = 4;
-    /** Longest pause in ticks between the last click and the crosshair leaving, and between its return and the next. */
-    static final int GAP = 3;
-    /** Longest time between two clicks; after more the hand took a break. */
-    static final int BREAK = 20;
+    /** A hand sees its crosshair off after so many ticks. */
+    private static final int REACTION = 4;
+    /** Longest pause in ticks between the last click and the crosshair leaving, and between its return and the next hit. */
+    private static final int GAP = 3;
+    /** Longest time between two clicks that still belong to one rhythm, and off the player with the hand still at it. */
+    private static final int BREAK = 20;
     /** How far from a player's box, in blocks, a crosshair still follows it. */
     static final double BESIDE = 1.0D;
-    /** Gaps between clicks kept. */
-    static final int KEPT = 50;
-    /** Slowest hand judged: its kept gaps are this many ticks together (4 clicks a second). */
-    static final int SLOWEST = 250;
-    /** The oldest gap kept is of the last five minutes. */
-    static final int MAX_AGE = 6000;
+    /** Gaps between clicks kept, and as many as say something. */
+    private static final int KEPT = 50;
+    private static final int ENOUGH = 25;
+    /** Slowest hand judged: this many ticks between two clicks (4 clicks a second). */
+    private static final double SLOWEST = 5.0D;
+    /** How often a hand makes no click by itself, whatever its rhythm: more than any measured (docs/checks/killaura.md). */
+    private static final double PAUSES = 0.25D;
+    private static final double STOPS = 0.6D;
+    /** How often a bot makes no click there. */
+    private static final double BOT = 0.98D;
 
-    private static final long NONE = -1L;
-
+    private final Evidence evidence = new Evidence(1);
     private final int[] gaps = new int[KEPT];
-    private final long[] gapAt = new long[KEPT];
     private int gapCount;
     private int gapSum;
 
@@ -48,37 +48,66 @@ final class QuietSlips {
     private boolean steady;
     private boolean busy;
     private int slot = -1;
-    /** The slip since the last click: the tick it began and the tick the crosshair was back, or {@link #NONE}. */
-    private long left = NONE;
-    private long back = NONE;
 
-    private double odds;
-    private int slips;
-    private double next = ODDS;
+    /** The open slip: ticks off the player, 0 for none, and ticks on it again since. */
+    private int off;
+    private int back;
+    /** Ticks from the last click to it, a click beside the player in it, and one before the hand could see it. */
+    private int waited;
+    private boolean beside;
+    private boolean late;
 
-    /** The crosshair when {@code tick} began: on a player, or on none. Before the tick's clicks. */
-    void onTick(long tick, boolean on, int heldSlot) {
+    private boolean said;
+    private int quiet;
+    private int loud;
+
+    /**
+     * The crosshair when {@code tick} began: on a player, or on none but {@code near} one. Before the tick's clicks.
+     */
+    void onTick(long tick, boolean on, boolean near, int heldSlot) {
         busy |= heldSlot != slot;
         slot = heldSlot;
         if (on) {
-            back = left != NONE && back == NONE ? tick : back;
-        } else if (wasOn) {
-            left = lastHit && tick - 1L - lastClick <= GAP ? tick : NONE;
-            back = NONE;
+            if (off > 0 && ++back > GAP + 1) {
+                ends();
+            }
+        } else if (!near) {
+            // Elsewhere: a hand that turns away stops first.
+            if (off >= REACTION) {
+                ends();
+            }
+            drop();
+        } else {
+            if (back > 0) {
+                ends();
+            }
+            if (off > 0) {
+                off = Math.min(off, BREAK) + 1;
+            } else if (wasOn && lastHit && !busy && tick - 1L - lastClick <= GAP) {
+                off = 1;
+                waited = (int) (tick - lastClick);
+            }
         }
         steady &= on;
         wasOn = on;
     }
 
-    /** The crosshair is off, and so far it may be a slip. */
-    boolean open() {
-        return left != NONE && back == NONE;
+    /** No hit came soon after the slip. */
+    private void ends() {
+        judge(STOPS, !late);
+        close();
     }
 
-    /** It is no slip: the crosshair went elsewhere, or a click was not at a player. */
+    private void close() {
+        off = 0;
+        back = 0;
+        beside = false;
+        late = false;
+    }
+
+    /** The crosshair went elsewhere, or a click was not at a player. */
     void drop() {
-        left = NONE;
-        back = NONE;
+        close();
         steady = false;
     }
 
@@ -94,73 +123,87 @@ final class QuietSlips {
      */
     void onRightClick() {
         busy = true;
+        close();
     }
 
-    /** A click next to a player; {@code off}: with the crosshair on none. */
-    void onClick(long tick, boolean hit, boolean off) {
-        if (off) {
-            odds = 0.0D;
-            slips = 0;
-            next = ODDS;
-        } else if (!busy && tick - lastClick <= BREAK) {
-            if (steady && lastHit && tick > lastClick) {
-                keep((int) (tick - lastClick), tick);
-            } else if (back != NONE && tick - back <= GAP && gapCount >= KEPT && gapSum <= SLOWEST
-                    && tick - gapAt[gapCount % KEPT] <= MAX_AGE) {
-                odds += Math.min(MOST, odds((int) (left - lastClick), (int) (Math.min(back, left + REACTION) - lastClick)));
-                slips++;
+    /** A click next to a player; {@code miss}: with the crosshair on none. */
+    void onClick(long tick, boolean hit, boolean miss) {
+        if (miss) {
+            beside |= off > 0;
+            late |= off > 0 && off <= REACTION;
+        } else {
+            if (!busy && steady && lastHit && tick > lastClick && tick - lastClick <= BREAK) {
+                keep((int) (tick - lastClick));
             }
+            if (!busy && off > 0) {
+                if (hit && off <= BREAK) {
+                    judge(PAUSES, !beside);
+                } else {
+                    judge(STOPS, !late);
+                }
+            }
+            close();
         }
-        left = NONE;
-        back = NONE;
-        steady = !off;
+        steady = !miss;
         busy = false;
         lastClick = tick;
         lastHit = hit;
     }
 
-    private void keep(int gap, long tick) {
+    private void keep(int gap) {
         int i = gapCount % KEPT;
         gapSum += gap - gaps[i];
         gaps[i] = gap;
-        gapAt[i] = tick;
-        // Stays in range: only its remainder and "at least KEPT" are read.
+        // Stays in range: only its remainder and how many there are count.
         gapCount = gapCount + 1 < 2 * KEPT ? gapCount + 1 : KEPT;
     }
 
-    /** Minus the logarithm of the share of the gaps of {@code from} ticks or more that last {@code to} or more. */
-    private double odds(int from, int to) {
-        int waited = 1;
-        int quiet = 1;
-        for (int gap : gaps) {
-            waited += gap >= from ? 1 : 0;
-            quiet += gap >= to ? 1 : 0;
+    /** The slip is over; {@code none}: no click came in it. A hand makes none by itself with {@code own}. */
+    private void judge(double own, boolean none) {
+        int kept = Math.min(gapCount, KEPT);
+        if (kept < ENOUGH || gapSum > SLOWEST * kept) {
+            return;
         }
-        return Math.log((double) waited / quiet);
-    }
-
-    /** Whether this click fails; the next failure needs new slips. */
-    boolean fails(double margin) {
-        if (odds < next || slips < margin) {
-            return false;
+        double hand = own + (1.0D - own) * rhythm(kept);
+        if (hand >= BOT) {
+            return;
         }
-        next = odds + AGAIN;
-        return true;
+        quiet += none ? 1 : 0;
+        loud += none ? 0 : 1;
+        if (!evidence.add(0, none ? Math.log(BOT / hand) : Math.log((1.0D - BOT) / (1.0D - hand)))) {
+            quiet = 0;
+            loud = 0;
+        }
+        said = true;
     }
 
-    /** Nothing held against the player. */
-    boolean calm() {
-        return odds < ODDS;
+    /** The share of the kept gaps as long as the wait before the slip that go on until the hand can see it, or it ends. */
+    private double rhythm(int kept) {
+        int waiting = 1;
+        int silent = 1;
+        int until = waited + Math.min(off, REACTION);
+        for (int i = 0; i < kept; i++) {
+            waiting += gaps[i] >= waited ? 1 : 0;
+            silent += gaps[i] >= until ? 1 : 0;
+        }
+        return (double) silent / waiting;
     }
 
-    /** The odds against a hand, as a logarithm (research). */
-    double odds() {
-        return odds;
+    /** After a click: as {@link Evidence#settle()}. */
+    int settle() {
+        boolean now = said;
+        said = false;
+        return now ? evidence.settle() : 0;
+    }
+
+    /** The evidence against a hand. */
+    double evidence() {
+        return evidence.value();
     }
 
     @Override
     public String toString() {
-        return String.format("the crosshair slipped off a player %d times while clicking, and no click came beside it"
-                + " (1 in %.0f for a hand with this rhythm)", slips, Math.exp(odds));
+        return String.format("the crosshair slipped off a player %d times while clicking, and only %d times a click came"
+                + " beside it", quiet + loud, loud);
     }
 }

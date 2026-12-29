@@ -128,4 +128,9 @@ final class FirstChanceCheck {
                     : falling.text(kind - FirstChance.KINDS, "it first could on the way down"));
         }
     }
+
+    /** What the first chances say against a hand, in the units of {@link Evidence}. */
+    double evidence() {
+        return evidence.value();
+    }
 }

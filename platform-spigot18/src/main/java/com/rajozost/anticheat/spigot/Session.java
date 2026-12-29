@@ -469,6 +469,9 @@ public final class Session {
     private volatile LastHitCopy lastHitCopy;
     private volatile LastHitDummy lastHitDummy;
 
+    /** KillAuraP's trap on this client. */
+    final TriggerBait triggerBait = new TriggerBait(this);
+
     LastHitCopy lastHitCopy() {
         return lastHitCopy;
     }

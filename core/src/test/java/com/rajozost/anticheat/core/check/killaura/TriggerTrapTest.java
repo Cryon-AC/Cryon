@@ -1,0 +1,145 @@
+package com.rajozost.anticheat.core.check.killaura;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Evidence;
+import com.rajozost.anticheat.core.sim.HumanClicks;
+import com.rajozost.anticheat.core.sim.HumanHand;
+import com.rajozost.anticheat.core.sim.TrapServer;
+import com.rajozost.anticheat.core.version.Protocols;
+import org.junit.jupiter.api.Test;
+
+import java.util.Random;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** KillAuraP over ten-minute sessions of fitted hands and clicks, with a client that hits what the trap shows it. */
+class TriggerTrapTest {
+
+    private static final int SESSIONS = 16;
+    private static final double[][] LINES = {{40, 10}, {80, 20}, {150, 40}, {220, 60}};
+    private static final double[] FPS = {30, 60, 144, 240};
+
+    /** One session, and what it showed. */
+    private static final class Session {
+        final TriggerTrapChecks trap;
+        final TrapServer server;
+
+        Session(int seed, Consumer<KillAuraSimulation.Profile> tweak, Consumer<TrapServer> client) {
+            Random random = new Random(seed * 7919L + 3);
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+            p.human(HumanHand.CORPUS[seed % HumanHand.CORPUS.length],
+                    HumanClicks.CORPUS[random.nextInt(HumanClicks.CORPUS.length)]);
+            double[] line = LINES[random.nextInt(LINES.length)];
+            p.pingMs = line[0];
+            p.jitterMs = line[1];
+            p.fps = FPS[random.nextInt(FPS.length)];
+            p.fightMinMs = 2_000;
+            p.fightMaxMs = 12_000;
+            p.durationMs = 600_000;
+            tweak.accept(p);
+            PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+            KillAuraChecks others = new KillAuraChecks(CheckConfig::defaults, v -> { });
+            ctx.addListeners(others);
+            trap = new TriggerTrapChecks(CheckConfig::defaults, v -> { }, others::triggerEvidence);
+            ctx.addListeners(trap);
+            server = new TrapServer(ctx, trap, seed * 131L + 9);
+            client.accept(server);
+            new KillAuraSimulation(p, 5_000 + seed).run(server.events());
+        }
+
+        boolean confirmed() {
+            return trap.violations(CheckType.KILLAURA_P) > 0;
+        }
+    }
+
+    private static Session[] sessions(Consumer<KillAuraSimulation.Profile> tweak, Consumer<TrapServer> client) {
+        return IntStream.range(0, SESSIONS).parallel().mapToObj(seed -> new Session(seed, tweak, client))
+                .toArray(Session[]::new);
+    }
+
+    private static long count(Session[] sessions, Function<Session, Boolean> what) {
+        return IntStream.range(0, sessions.length).filter(i -> what.apply(sessions[i])).count();
+    }
+
+    private static void triggerbot(KillAuraSimulation.Profile p) {
+        p.aura(KillAuraSimulation.Aura.TRIGGER);
+    }
+
+    /** The hand hits a trap now and then, as it clicks at nothing: no more often than one stands there. */
+    @Test
+    void handsPass() {
+        Session[] hands = sessions(p -> { }, c -> { });
+        assertEquals(0, count(hands, s -> s.trap.failures(CheckType.KILLAURA_P) > 0));
+        assertEquals(SESSIONS, count(hands, s -> s.trap.shown() > 0), "each was shown one");
+        assertTrue(count(hands, s -> s.server.bites() > 0) > 0, "some hit one");
+    }
+
+    @Test
+    void triggerbotsFail() {
+        long caught = count(sessions(TriggerTrapTest::triggerbot, c -> c.triggerbot(0, 0)), Session::confirmed);
+        assertTrue(caught >= SESSIONS - 1, caught + " of " + SESSIONS);
+    }
+
+    /** A random wait of up to 150 ms before each click, which no rule about reaction times sees through. */
+    @Test
+    void triggerbotsWithARandomDelayFail() {
+        long caught = count(sessions(TriggerTrapTest::triggerbot, c -> c.triggerbot(0, 3)), Session::confirmed);
+        assertTrue(caught >= SESSIONS - 1, caught + " of " + SESSIONS);
+    }
+
+    /** A 1.21 client on a modern server, which hits when its weapon is charged. */
+    @Test
+    void modernClientsAreJudged() {
+        Consumer<KillAuraSimulation.Profile> modern = p -> {
+            p.protocol = Protocols.V1_21;
+            p.server = Protocols.V1_21;
+        };
+        long caught = count(sessions(modern.andThen(TriggerTrapTest::triggerbot), c -> c.triggerbot(0, 1)),
+                Session::confirmed);
+        assertTrue(caught >= SESSIONS * 3 / 4, caught + " of " + SESSIONS);
+        assertEquals(0, count(sessions(modern, c -> { }), s -> s.trap.failures(CheckType.KILLAURA_P) > 0));
+    }
+
+    /** It goes before the player can walk into it. */
+    @Test
+    void itNeverStandsInTheWay() {
+        int touches = 0;
+        for (Session s : sessions(p -> { }, c -> { })) {
+            touches += s.server.touches();
+        }
+        assertEquals(0, touches);
+    }
+
+    /**
+     * Whatever a hand does, its clicks fall on a trap no more often than the lots say: over 40 million ticks of a hand that
+     * clicks at every moment the lots can be drawn for, the evidence reaches x at most once in e^x clicks.
+     */
+    @Test
+    void lotsHoldWhateverTheHandDoes() {
+        Random random = new Random(5);
+        TrapDraws draws = new TrapDraws();
+        int reports = 0;
+        int shownAt = -1;
+        for (int tick = 1; tick <= 40_000_000; tick++) {
+            double chance = tick % 50 < 25 ? 1D / 15D : 1D / 40D;
+            draws.lot(tick, chance);
+            if (random.nextDouble() < chance) {
+                shownAt = tick;
+            }
+            draws.tick(tick);
+            if (tick % 5 == 0) {
+                int age = tick - shownAt;
+                reports += draws.click(age < TrapDraws.AGES ? age : -1, false) > 0 ? 1 : 0;
+            }
+        }
+        // Eight million clicks: about eight first reports if the bound were reached, and a second one after a tenth of them.
+        assertTrue(reports <= 9, reports + " reports, evidence " + Evidence.FIRST);
+    }
+}

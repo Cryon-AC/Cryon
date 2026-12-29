@@ -61,6 +61,8 @@ final class TriggerCheck {
     // Crosshair state at the end of the previous tick.
     private boolean prevKnown;
     private boolean prevNear;
+    /** ... or within a block of it. */
+    private boolean prevAbout;
     private boolean prevOn;
     /** The span off the crosshair since it last left a player: none, off, counted and off, back but no click yet. */
     private int span;
@@ -100,7 +102,7 @@ final class TriggerCheck {
                     || crosshair.on(t.yaw, t.pitch) || crosshair.onWithItem(before, t.pitch));
             track(total.tick - 1, on);
             follow(t, on);
-            if (prevNear) {
+            if (prevAbout) {
                 clicks(t.player, blockClick, !on, mobHits);
             }
             if (rightClick) {
@@ -110,21 +112,21 @@ final class TriggerCheck {
         crosshair.scan(t);
         prevKnown = true;
         prevNear = crosshair.nearSomebody();
+        prevAbout = crosshair.nearSomebody(QuietSlips.BESIDE);
     }
 
     /** Tells {@link QuietSlips} where the crosshair is: on a player, just beside one or elsewhere. */
     private void follow(AimTick t, boolean on) {
-        if (!prevNear) {
+        if (!prevAbout) {
             quiet.unknown();
             return;
         }
-        quiet.onTick(total.tick, on, t.player.hand().heldSlot());
-        if (quiet.open()) {
+        boolean beside = on;
+        if (!on) {
             crosshair.grow(QuietSlips.BESIDE);
-            if (!crosshair.on(crosshair.scannedYaw(), t.pitch) && !crosshair.on(t.yaw, t.pitch)) {
-                quiet.drop();
-            }
+            beside = crosshair.on(crosshair.scannedYaw(), t.pitch) || crosshair.on(t.yaw, t.pitch);
         }
+        quiet.onTick(total.tick, on, beside, t.player.hand().heldSlot());
     }
 
     /** A click that hit a mob says nothing about players: it is left out, and so is the span off them it came in. */
@@ -135,7 +137,7 @@ final class TriggerCheck {
             span = NONE;
             quiet.drop();
         }
-        if (c > 0 || blockClick) {
+        if (prevNear && (c > 0 || blockClick)) {
             settle();
         }
         int hits = Math.min(c, made.attacksThisTick() - mobHits);
@@ -190,6 +192,13 @@ final class TriggerCheck {
     }
 
     private void click(PlayerContext player, boolean miss, boolean off) {
+        quiet.onClick(total.tick, !miss, off);
+        if (quiet.settle() > 0) {
+            check.fail(player, 1.0D, quiet.toString());
+        }
+        if (!prevNear) {
+            return;
+        }
         Totals now = before[(int) (clicks % WINDOW)];
         now.tick = total.tick;
         now.exits = total.exits;
@@ -199,20 +208,17 @@ final class TriggerCheck {
         total.misses += miss ? 1L : 0L;
         total.offClicks += off ? 1L : 0L;
         clicks++;
-        quiet.onClick(total.tick, !miss, off);
         if (clicks < WINDOW) {
             return;
         }
         check.judged++;
         Totals since = before[(int) (clicks % WINDOW)];
-        if (quiet.fails(check.settings().margin)) {
-            check.fail(player, 1.0D, quiet.toString());
-        } else if (allHit(since)) {
+        if (allHit(since)) {
             if (clicks >= nextFail) {
                 nextFail = clicks + FAIL_EVERY;
                 check.fail(player, 1.0D, hits(since));
             }
-        } else if (quiet.calm()) {
+        } else if (quiet.evidence() == 0.0D) {
             check.pass();
         }
     }
@@ -232,5 +238,10 @@ final class TriggerCheck {
 
     private boolean leftOften(Totals s) {
         return total.exits - s.exits >= check.settings().margin && total.offTicks - s.offTicks >= MIN_OFF_TICKS;
+    }
+
+    /** What the edges say against a hand, in the units of {@link com.rajozost.anticheat.core.check.Evidence}. */
+    double evidence() {
+        return quiet.evidence();
     }
 }

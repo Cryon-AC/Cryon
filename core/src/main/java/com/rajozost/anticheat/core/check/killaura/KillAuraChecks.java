@@ -248,6 +248,11 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         return judged;
     }
 
+    /** What speaks for a triggerbot so far, in the units of {@link com.rajozost.anticheat.core.check.Evidence}. */
+    public double triggerEvidence() {
+        return chance == null ? trigger.evidence() : Math.max(trigger.evidence(), chance.evidence());
+    }
+
     /** KillAuraI: the current run of end crystals hit the same number of ticks after they appeared. */
     int crystalStreak() {
         return crystals == null ? 0 : crystals.streak();
