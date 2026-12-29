@@ -148,8 +148,8 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
 
     @Override
     public void onClientTick(PlayerContext context, long nanos) {
-        if (owed) {
-            putBack();
+        if (owed || fake && !allowed()) {
+            putBack(); // in creative mode the client would tell the server that it has the look-alike
         }
     }
 

@@ -253,6 +253,19 @@ class TotemBaitTest {
         nothing(client);
     }
 
+    /** A creative client writes its own items: the look-alike must be gone before it can. */
+    @Test
+    void comesBackWhenItMayNotBeThere() {
+        Client client = new Client(Protocols.V1_21_11);
+        client.untilFake();
+        client.bait.onClientTick(client.wire.session.context(), client.now);
+        assertEquals(0, client.own.size());
+        client.wire.session.sink().serverGameMode(client.now, 1);
+        client.bait.onClientTick(client.wire.session.context(), client.now);
+        assertEquals(1, client.own.size());
+        assertEquals(ItemTypes.TOTEM_OF_UNDYING, client.own.get(0).getType());
+    }
+
     private static void nothing(Client client) {
         for (int i = 0; i < 50; i++) {
             assertNull(client.given(SET_SLOT, ItemStack.EMPTY));
