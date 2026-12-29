@@ -408,6 +408,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         ends.nextTick();
         order.nextTick();
         abilities.nextTick();
+        if (modernSelf != null) {
+            modernSelf.nextTick();
+        }
         teleports.endTick();
         fireballHits.nextTick();
         window.endTick();
@@ -671,7 +674,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         gameMode.onAcked(latency.ackedSequence());
         if (modernSelf != null) {
-            modernSelf.onAcked(latency.ackedSequence(), latency.sentSequence());
+            modernSelf.onAcked(latency.ackedSequence());
             turns.onAcked(latency.ackedSequence(), protocol);
         }
         teleports.onAcked(latency.ackedSequence(), anomaly > 0,
@@ -1115,6 +1118,16 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         for (int id : entityIds) {
             endRides(nanos, id);
             world.destroy(id);
+            if (modernSelf != null) {
+                modernSelf.onDestroy(id, latency.sentSequence());
+            }
+        }
+    }
+
+    @Override
+    public void serverRocket(long nanos, int entityId) {
+        if (modernSelf != null) {
+            modernSelf.onRocket(entityId, latency.sentSequence());
         }
     }
 
@@ -1302,7 +1315,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             tickRate.newWorld(seq);
         }
         if (modernSelf != null) {
-            modernSelf.onRespawn(seq);
+            modernSelf.onRespawn((respawns.nextKeeps() & RESPAWN_KEEPS_DATA) != 0, seq);
         }
         respawns.written();
         teleports.markRespawn();

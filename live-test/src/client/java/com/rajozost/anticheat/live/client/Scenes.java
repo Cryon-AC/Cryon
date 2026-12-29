@@ -8,6 +8,7 @@ import java.util.Random;
 final class Scenes {
 
     private static final int SIZE = 12;
+    private static final int SKY = 28;
 
     private static final String SIDES = "facing={north|south|east|west}";
     private static final String HALF = "half={top|bottom}";
@@ -223,7 +224,62 @@ final class Scenes {
         s.add(new Scene("thrown", 0.5D, 67.0D, 0.5D, all(floor(50, SOLIDS), scatter(51, 30, 0.12D,
                 join(CLIMBS, SLOWING, WATER, SOLIDS)))).thrown(4.0D));
         worn(s, stone);
+        flown(s);
         return s;
+    }
+
+    /** Pillars and floating blocks around the start, over a floor that is far wider than the others. */
+    private static Scene.Layout sky(double part, String... palette) {
+        return (b, r) -> {
+            for (int x = -SKY; x <= SKY; x++) {
+                for (int z = -SKY; z <= SKY; z++) {
+                    b.put(x, 63, z, "stone");
+                    for (int y = 64; y <= 90; y++) {
+                        if (r.nextDouble() < part) {
+                            String block = Scene.choose(palette[r.nextInt(palette.length)], r);
+                            for (int k = r.nextInt(4); k >= 0; k--) {
+                                b.put(x, y + k, z, block);
+                            }
+                        }
+                    }
+                }
+            }
+        };
+    }
+
+    /** An elytra, with rockets and without, and a trident. */
+    private static void flown(List<Scene> s) {
+        Scene.Layout open = sky(0.0D, "stone");
+        Scene.Layout blocks = sky(0.02D, join(SOLIDS, STAIRS, SHAPES));
+        s.add(new Scene("glide", 0.5D, 110.0D, 0.5D, open).glider().keys(0.4D, 0.1D, 0.5D, 0.0D).radius(20.0D)
+                .pitch(80.0F));
+        s.add(new Scene("rockets", 0.5D, 90.0D, 0.5D, open).glider().rockets().keys(0.4D, 0.1D, 0.5D, 0.0D)
+                .radius(20.0D).pitch(80.0F));
+        s.add(new Scene("glide-blocks", 0.5D, 95.0D, 0.5D, blocks).glider().rockets().keys(0.4D, 0.2D, 0.5D, 0.0D)
+                .radius(15.0D).pitch(60.0F));
+        s.add(new Scene("glide-climbs", 0.5D, 95.0D, 0.5D, sky(0.05D, join(CLIMBS, SLOWING))).glider().rockets()
+                .keys(0.4D, 0.2D, 0.5D, 0.0D).radius(15.0D).pitch(60.0F));
+        s.add(new Scene("glide-water", 0.5D, 95.0D, 0.5D, sky(0.05D, WATER)).glider().rockets()
+                .keys(0.4D, 0.2D, 0.7D, 0.0D).radius(15.0D).pitch(80.0F));
+        s.add(new Scene("glide-low", 0.5D, 66.0D, 0.5D, all(sky(0.0D, "stone"), scatter(64, 2, 0.2D, STAIRS),
+                floor(67, "stone", "air", "air"))).glider().keys(0.5D, 0.3D, 0.5D, 0.0D));
+        s.add(new Scene("glide-slow", 0.5D, 95.0D, 0.5D, open).glider().rockets().effect("SLOW_FALLING", 0)
+                .keys(0.4D, 0.1D, 0.5D, 0.0D).radius(20.0D).pitch(80.0F));
+        s.add(new Scene("riptide", 0.5D, 66.0D, 0.5D, sky(0.01D, join(SOLIDS, WATER, STAIRS))).riptide(3)
+                .keys(0.3D, 0.2D, 0.5D, 0.0D).radius(15.0D).pitch(80.0F));
+        s.add(new Scene("riptide-low", 0.5D, 64.0D, 0.5D, all(sky(0.0D, "stone"), pool(63, 1, "water"),
+                scatter(64, 1, 0.2D, STAIRS), floor(66, "stone", "air"))).riptide(1).keys(0.3D, 0.2D, 0.5D, 0.0D)
+                .pitch(80.0F));
+        s.add(new Scene("riptide-held", 0.5D, 64.0D, 0.5D, all(sky(0.0D, "stone"),
+                scatter(64, 3, 0.15D, join(SLOWING, WATER, CLIMBS)))).riptide(2).keys(0.3D, 0.2D, 0.5D, 0.0D)
+                .pitch(80.0F));
+        s.add(new Scene("riptide-glide", 0.5D, 80.0D, 0.5D, blocks).riptide(3).glider().rockets()
+                .keys(0.4D, 0.2D, 0.5D, 0.0D).radius(15.0D).pitch(80.0F));
+        s.add(new Scene("blown", 0.5D, 67.0D, 0.5D, blocks).blown(2.0D));
+        s.add(new Scene("glide-blown", 0.5D, 95.0D, 0.5D, blocks).glider().rockets().blown(2.0D)
+                .keys(0.4D, 0.2D, 0.5D, 0.0D).radius(15.0D).pitch(60.0F));
+        s.add(new Scene("riptide-blown", 0.5D, 66.0D, 0.5D, blocks).riptide(2).blown(2.0D)
+                .keys(0.3D, 0.2D, 0.5D, 0.0D).radius(15.0D).pitch(80.0F));
     }
 
     /** What the player has of attributes, effects and boots, over blocks that make it matter. */

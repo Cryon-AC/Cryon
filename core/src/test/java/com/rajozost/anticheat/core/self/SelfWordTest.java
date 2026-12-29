@@ -20,10 +20,11 @@ class SelfWordTest {
     /** The states before the tick of a client that has answered {@code acked}, as sprint, swim and pose. */
     private List<String> tick(long acked) {
         List<String> states = new ArrayList<>();
-        for (int s = word.tick(acked); s != 0; s >>>= SelfWord.BITS) {
-            int one = s & (1 << SelfWord.BITS) - 1;
+        for (long s = word.tick(acked); SelfWord.state(s) != 0; s = SelfWord.rest(s)) {
+            int one = SelfWord.state(s);
             String flags = !SelfWord.flags(one) ? "-" : (SelfWord.sprints(one) ? "sprints" : "walks")
-                    + ((SelfWord.body(one, 0) & Body.SWIMS) != 0 ? " swims" : "");
+                    + ((SelfWord.body(one, 0) & Body.SWIMS) != 0 ? " swims" : "")
+                    + ((SelfWord.body(one, 0) & Body.GLIDES) != 0 ? " glides" : "");
             // The pose is only said if it takes the place of both others.
             int from = SelfWord.body(one, Body.CROUCHING) & Body.POSE;
             int to = SelfWord.body(one, Body.SWIMMING) & Body.POSE;
@@ -73,6 +74,46 @@ class SelfWordTest {
         word.tick(5L);
         word.onFlags(SPRINT, 6L);
         assertEquals(Arrays.asList("- pose " + Body.CROUCHING, "sprints", "sprints pose " + Body.CROUCHING), tick(6L));
+    }
+
+    /** What came for certain starts and ends a glide, unless the client did the other since. */
+    @Test
+    void aCertainWordSettlesTheGlide() {
+        word.tick(4L);
+        word.onFlags(ConnectionEvents.FLAG_GLIDING, 5L);
+        long maybe = word.tick(5L);
+        assertEquals(0, SelfWord.settled(maybe, 0, false, false), "it may still be on its way");
+        assertEquals(Body.GLIDES, SelfWord.body(SelfWord.state(maybe), 0));
+        long there = word.tick(6L);
+        assertEquals(Body.GLIDES, SelfWord.settled(there, 0, false, false));
+        assertEquals(0, SelfWord.settled(there, 0, false, true), "it may have come before the client ended it");
+        word.onFlags(0, 6L);
+        word.tick(7L);
+        word.onFlags(ConnectionEvents.FLAG_GLIDING, 8L);
+        word.onFlags(0, 9L);
+        long ended = word.tick(10L);
+        assertEquals(0, SelfWord.settled(ended, Body.GLIDES, false, false));
+        assertEquals(0, SelfWord.settled(ended, Body.GLIDES, true, false), "all of it came after the client's start");
+    }
+
+    /** Only the server ends the pose of a spin. */
+    @Test
+    void theSpinIsTheServers() {
+        word.tick(4L);
+        word.onUse(ConnectionEvents.USE_FLAG_SPIN, 5L);
+        long there = word.tick(6L);
+        assertEquals(Body.SPINS, SelfWord.settled(there, 0, false, false));
+        word.onUse(0, 6L);
+        assertEquals(0, SelfWord.settled(word.tick(8L), Body.SPINS, false, false));
+    }
+
+    /** A tick that was not played takes the glide over as the server said it last. */
+    @Test
+    void aGlideGoesOnThroughATickThatIsNotPlayed() {
+        assertEquals(Body.GLIDES, SelfWord.skipped(0L, Body.GLIDES));
+        word.tick(4L);
+        word.onFlags(0, 5L);
+        assertEquals(0, SelfWord.skipped(word.tick(6L), Body.GLIDES));
     }
 
     /** A server that says more than fits before the client answers: the oldest go, none of the others changes. */

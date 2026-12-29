@@ -145,18 +145,12 @@ final class ClientState {
             int other = p.body;
             p.body = body;
             if (!Body.same(body, other)) {
-                boolean exact = settle >= Margins.SETTLED || altStartCount > 0 && !altLearning;
+                boolean exact = exact();
                 if (!exact && settle == 0 || altStartCount == altStarts.length) {
                     p.body |= Body.UNSURE;
                 } else {
-                    PlayerPhysics a = altStart(altStartCount++);
-                    a.copyFrom(p);
-                    a.body = other;
-                    if (exact) {
-                        settle = 0;
-                    } else {
-                        altLearning = true;
-                    }
+                    addStart(p).body = other;
+                    opened(altStartCount - 1, exact);
                 }
             }
         }
@@ -169,6 +163,42 @@ final class ClientState {
             altStarts[i] = new PlayerPhysics();
         }
         return altStarts[i];
+    }
+
+    /** {@code from} once more as the last of {@link #altStarts}, null if there is no room. */
+    PlayerPhysics addStart(PlayerPhysics from) {
+        if (altStartCount == altStarts.length) {
+            return null;
+        }
+        PlayerPhysics a = altStart(altStartCount++);
+        a.copyFrom(from);
+        return a;
+    }
+
+    /** The client is in one of the starts to rounding. */
+    boolean exact() {
+        return settle >= Margins.SETTLED || altStartCount > 0 && !altLearning;
+    }
+
+    /** Starts were added to the first {@code n} of {@link #altStarts}, which were {@link #exact} or not. */
+    void opened(int n, boolean exact) {
+        if (altStartCount > n) {
+            if (exact) {
+                settle = 0;
+            } else {
+                altLearning = true;
+            }
+        }
+    }
+
+    /** The client may glide or spin, which the rules for a walk do not cover. */
+    boolean flies() {
+        for (int i = 0; i <= altStartCount; i++) {
+            if ((start(i).body & Body.GLIDES) != 0 || start(i).spin > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** {@code p} at the sent position as {@code altStarts[i]}. */

@@ -37,6 +37,7 @@ final class Digs {
     /** A block is broken at this much of its damage; less is a cheat's. */
     private final float needed;
 
+    private boolean busy;
     private int slot;
     private int sentSlot;
     private int serverSlot;
@@ -70,6 +71,11 @@ final class Digs {
         return checks.judged();
     }
 
+    /** Its hand is for something else in the whole scene (a trident). */
+    void busy() {
+        busy = true;
+    }
+
     /** The look stays while the button is down, and now and then the feet do. */
     void steady(Scene.Input in) throws ReflectiveOperationException {
         if (held > 0) {
@@ -89,6 +95,9 @@ final class Digs {
 
     /** {@code MultiPlayerGameMode.tick}, then the hotbar's keys: to the bow before it {@code draws} one. */
     void keys(boolean draws, Consumer<Object> sends) throws ReflectiveOperationException {
+        if (busy) {
+            return;
+        }
         sync(sends);
         if (draws) {
             slot = BOW;
@@ -101,17 +110,17 @@ final class Digs {
         }
     }
 
-    /** The attack button; {@code busy} with the bow or an entity. */
-    void tick(boolean busy, Consumer<Object> sends) throws ReflectiveOperationException {
-        if (busy) {
+    /** The attack button; or its click was for the bow or an entity. */
+    void tick(boolean other, Consumer<Object> sends) throws ReflectiveOperationException {
+        if (busy || other) {
             held = 0;
             stop(sends);
             return;
         }
         boolean pressed = held == 0 && random.nextInt(3) == 0;
         if (pressed) {
-            held = 1 + random.nextInt(120);
             still = random.nextInt(8) == 0;
+            held = 1 + random.nextInt(still ? 40 : 120);
         }
         RealClient.Pick at = held == 0 ? null : client.pick(RANGE);
         held = Math.max(0, held - 1);

@@ -45,6 +45,10 @@ final class TickWriter {
     private boolean oneTick;
     /** The client let go of the item it used since the last tick. */
     boolean letGo;
+    /** Client ticks since it began to use the item. */
+    private int usedTicks = DRAWN_TICKS;
+    /** {@code TridentItem.releaseUsing}: a trident is thrown after this many. */
+    private static final int DRAWN_TICKS = 10;
     /** The position last reported in a tick. */
     private double reportedX = Double.NaN;
     private double reportedY = Double.NaN;
@@ -58,6 +62,12 @@ final class TickWriter {
         this.given = given;
         this.sprints = sprints;
         this.use = use;
+    }
+
+    /** The client began to use an item. */
+    void useStarted() {
+        usedTicks = 0;
+        letGo = false;
     }
 
     void tick(PlayerContext player, long nanos) {
@@ -108,6 +118,8 @@ final class TickWriter {
         int item = use.possible() || Protocols.newerThan18(state.protocol) ? 2 : 0;
         flags |= use.tick(player, state.protocol, acked, oneTick);
         queue(player, nanos, flags, item, ghosts, teleported, back);
+        letGo = false;
+        usedTicks = Math.min(DRAWN_TICKS, usedTicks + 1 + (ghosts & 0xFF));
         reportedX = self.baseX();
         reportedY = self.baseY();
         reportedZ = self.baseZ();
@@ -142,16 +154,12 @@ final class TickWriter {
                 && !player.riding().possiblyRiding(player.selfEntityId(), acked)
                 && !player.possiblyDead(acked) && !player.loadingWorld();
         ModernSelf modern = player.modernSelf();
-        if (!usable || modern != null && !walks(modern)) {
+        if (!usable || modern != null && !sized(modern)) {
             flags |= TickQueue.UNKNOWN;
         }
         if (modern != null) {
-            flags |= (modern.moves.glideStarted() ? TickQueue.GLIDES : 0)
+            flags |= (modern.startedGlide() ? TickQueue.STARTS_GLIDE : 0)
                     | (meetings.possible(player, teleported) ? TickQueue.MET : 0);
-        }
-        if (letGo) {
-            letGo = false;
-            flags |= TickQueue.LET_GO;
         }
         if (teleported) {
             flags |= TickQueue.RESET | player.teleportAnswerDoubt() << TickQueue.RESET_DOUBT;
@@ -183,9 +191,9 @@ final class TickWriter {
         return flags;
     }
 
-    /** On a modern server: it is as large as a player and does not glide, spin or sleep, as far as the server knows. */
-    private static boolean walks(ModernSelf self) {
-        return !self.moves.possible() && !self.tinyPossible() && self.scale().sure() && self.scale().applied() == 1.0D;
+    /** On a modern server: it is as large as a player and does not sleep, as far as the server knows. */
+    private static boolean sized(ModernSelf self) {
+        return !self.tinyPossible() && self.scale().sure() && self.scale().applied() == 1.0D;
     }
 
     /** What the client said of itself. */
@@ -262,6 +270,10 @@ final class TickWriter {
             ring.keys[i] = sprints.reportedKeys();
             ring.attacks[i] = player.clicks().movementAttacksThisTick();
             given.write(ring, i, acked, player.modernSelf());
+            if (ring.draws != null) {
+                ring.draws[i] = (usedTicks == 0 ? TickQueue.DRAWN_STARTS : 0)
+                        | (letGo && usedTicks >= DRAWN_TICKS ? TickQueue.DRAWN_ENDS : 0);
+            }
             ring.ghosts[i] = ghosts;
             ring.boats.write(i, player.boats(), self.x(), self.y(), self.z());
             ring.written++;

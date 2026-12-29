@@ -40,8 +40,13 @@ public final class ModernSelf {
     /** The server's pose, applied when the client's tick ends: what is pending came to it since, or not yet. */
     private final SyncedValue told = new SyncedValue(ConnectionEvents.POSE_STANDING);
     private int pose;
-    /** Gliding and riptide. */
-    public final OtherMoves moves = new OtherMoves();
+    /** What carries its glide. */
+    public final Rockets rockets = new Rockets();
+    /** The client began to glide since its last tick ended. */
+    private boolean startedGlide;
+    /** The last of the server's flags and use, for a trace that starts here. */
+    private int flags;
+    private int use;
     /** What the server says that the client's player does. */
     public final SelfWord word = new SelfWord();
     /** Own pings sent when the client last started to glide. */
@@ -88,8 +93,13 @@ public final class ModernSelf {
         tiny.set(pose == ConnectionEvents.POSE_SLEEPING || pose == ConnectionEvents.POSE_DYING ? 1.0D : 0.0D, seqBefore);
     }
 
-    /** The client gets a new player entity, which stands. */
-    public void onRespawn(long seqBefore) {
+    /** The client gets a new player entity, which stands. {@code keepsData}: it glides and spins as the old one did. */
+    public void onRespawn(boolean keepsData, long seqBefore) {
+        rockets.allWent(seqBefore);
+        if (!keepsData) {
+            onFlags(0, seqBefore);
+            onUse(0, seqBefore);
+        }
         if (pose != ConnectionEvents.POSE_STANDING) {
             onPose(ConnectionEvents.POSE_STANDING, seqBefore);
         }
@@ -98,22 +108,41 @@ public final class ModernSelf {
     /** The client started to glide ({@link ConnectionEvents#ACTION_START_GLIDING}): it is in that pose from now on. */
     public void onGlide(long sentSeq) {
         glideSeq = sentSeq;
-        moves.onGlide(sentSeq);
+        startedGlide = true;
+    }
+
+    /** The client began to glide in the tick that ends now. */
+    public boolean startedGlide() {
+        return startedGlide;
+    }
+
+    /** Behind the tick's listeners. */
+    public void nextTick() {
+        startedGlide = false;
+    }
+
+    /** The client got a rocket that carries it, or lost the entity {@code id}. */
+    public void onRocket(int id, long seqBefore) {
+        rockets.came(id, seqBefore);
+    }
+
+    public void onDestroy(int id, long seqBefore) {
+        rockets.went(id, seqBefore);
     }
 
     /** {@link ConnectionEvents#serverSelfFlags}. */
     public void onFlags(int flags, long seqBefore) {
-        moves.onFlags(flags, seqBefore);
+        this.flags = flags;
         word.onFlags(flags, seqBefore);
     }
 
     /** {@link ConnectionEvents#serverSelfUse}. */
     public void onUse(int flags, long seqBefore) {
-        moves.onUse(flags, seqBefore);
+        use = flags;
+        word.onUse(flags, seqBefore);
     }
 
-    public void onAcked(long ackedSeq, long sentSeq) {
-        moves.onAcked(ackedSeq, sentSeq);
+    public void onAcked(long ackedSeq) {
         for (SyncedValue attribute : attributes) {
             if (attribute != scale) {
                 attribute.onAcked(ackedSeq);
@@ -203,6 +232,12 @@ public final class ModernSelf {
         }
         if (pose != ConnectionEvents.POSE_STANDING) {
             out.serverEntityPose(nanos, selfId, pose);
+        }
+        if (flags != 0) {
+            out.serverSelfFlags(nanos, flags);
+        }
+        if (use != 0) {
+            out.serverSelfUse(nanos, use);
         }
     }
 

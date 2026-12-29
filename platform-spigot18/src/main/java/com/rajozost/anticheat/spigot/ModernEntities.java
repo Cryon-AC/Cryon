@@ -28,6 +28,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * What a modern server tells the client of entities: the players it can hit with their moves, poses and scales, end
@@ -40,6 +41,8 @@ final class ModernEntities {
     private static final double DELTA_STEPS = 4096.0D;
     /** {@code Entity.DATA_POSE}. */
     private static final int POSE_INDEX = 6;
+    /** {@code FireworkRocketEntity.DATA_ATTACHED_TO_TARGET}. */
+    private static final int ROCKET_TARGET_INDEX = 9;
     /** The pose ids since 1.17, which {@link ConnectionEvents#serverEntityPose} uses. */
     private static final ClientVersion POSE_IDS = ClientVersion.V_1_20_5;
     private static final int RELATIVE_X = 1;
@@ -101,6 +104,8 @@ final class ModernEntities {
                     metadata(event, session, now);
                 } else if (session.bodySizes.changes(EspShield.peekEntityId(event))) {
                     size(event, session, now);
+                } else if (EspShield.peekEntityId(event) == session.lastRocket) {
+                    rocket(event, session, now);
                 }
                 break;
             case UPDATE_ATTRIBUTES:
@@ -153,6 +158,9 @@ final class ModernEntities {
         WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(event);
         int kind = kind(spawn.getEntityType());
         if (kind == 0) {
+            if (spawn.getEntityType() == EntityTypes.FIREWORK_ROCKET) {
+                session.lastRocket = spawn.getEntityId();
+            }
             return;
         }
         Vector3d at = spawn.getPosition();
@@ -375,6 +383,18 @@ final class ModernEntities {
                 OutboundBridge.schedulePostTransaction(event, session);
             } else if (self) {
                 ModernOwnPlayer.metadata(event, session, data, now);
+            }
+        }
+    }
+
+    /** Right behind the spawn of a rocket: whether it carries the client's own glide. */
+    private static void rocket(PacketSendEvent event, Session session, long now) {
+        WrapperPlayServerEntityMetadata metadata = new WrapperPlayServerEntityMetadata(event);
+        for (EntityData<?> data : metadata.getEntityMetadata()) {
+            if (data.getIndex() == ROCKET_TARGET_INDEX && data.getValue() instanceof Optional && ((Optional<?>) data.getValue())
+                    .filter(target -> target.equals(session.context().selfEntityId())).isPresent()) {
+                session.sink().serverRocket(now, metadata.getEntityId());
+                OutboundBridge.schedulePostTransaction(event, session);
             }
         }
     }

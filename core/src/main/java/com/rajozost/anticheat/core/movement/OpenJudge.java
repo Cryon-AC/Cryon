@@ -12,6 +12,8 @@ final class OpenJudge {
     private final Verdict verdict;
     private final OpenHeight height = new OpenHeight();
     private final OpenWay way = new OpenWay();
+    /** The client may have glided or spun in this tick. */
+    private boolean flew;
 
     OpenJudge(DigView dig, Choice chosen, ClientState client, Verdict verdict) {
         this.dig = dig;
@@ -31,6 +33,7 @@ final class OpenJudge {
             height.forget();
         }
         way.remember(client);
+        flew = client.flies();
     }
 
     /** After it. {@code inside}: {@link PlayerBox#overlaps()} before the tick or after it. */
@@ -41,10 +44,12 @@ final class OpenJudge {
             // Not this height nor the one that follows from it.
             height.calm(2);
         }
+        flew |= t.startsGlide || t.riptide > 0 || t.otherRiptide > 0 || client.flies();
         dig.either = true;
         height(t, pistons, inside);
         boolean calm = !t.unknown && !t.pending && !t.reset && !t.back && !t.maybeAnswer && t.setbackGround == 0
-                && t.fly == ClientFlight.WALKING && !t.noJudge && !t.besideVehicle && t.ghosts == 0 && !pistons;
+                && t.fly == ClientFlight.WALKING && !t.noJudge && !t.besideVehicle && t.ghosts == 0 && !pistons
+                && !flew;
         missed(way.miss(dig, t, client, calm));
         // The move out of a cobweb leaves no motion, whatever its height was.
         height.next(dig, t, client.state.onGround, client.known && (chosen.startWeb || client.mayBeHeld()), ladder);
@@ -53,7 +58,7 @@ final class OpenJudge {
 
     private void height(ClientTick t, boolean pistons, int inside) {
         if (t.unknown || t.velocity != 0 || t.setbackGround != 0 || t.fly != ClientFlight.WALKING || pistons
-                || !t.own.fallsPlainly()) {
+                || !t.own.fallsPlainly() || flew) {
             height.calm(OpenHeight.CALM_TICKS);
         } else if (t.noJudge) {
             height.calm(2);

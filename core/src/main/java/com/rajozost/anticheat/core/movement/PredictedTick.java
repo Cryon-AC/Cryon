@@ -237,6 +237,9 @@ public abstract class PredictedTick {
             // Allowed flight (/fly, double jump) moved faster or higher than its fly speed lets it.
             return up ? "FlyUp" : dh > 0.0D ? "FlySpeed" : "FlyMove";
         }
+        if (chosen.end.glided) {
+            return "ElytraFly";
+        }
         if (search.start.inWater || search.start.inLava || chosen.end.inWater || chosen.end.inLava) {
             return up ? "Jesus" : dh > 0.0D ? "WaterSpeed" : "Liquid";
         }

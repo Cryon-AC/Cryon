@@ -95,7 +95,7 @@ final class LeftOutStates {
         }
         for (int i = 0; i < count; i++) {
             PlayerPhysics e = ends[i];
-            if (InputSearch.within(e.x - p.x, e.y - p.y, e.z - p.z, Margins.LANDED)
+            if (MoveReach.within(e.x - p.x, e.y - p.y, e.z - p.z, Margins.LANDED)
                     && TieEnds.divergence(e, p) == 0.0D) {
                 return;
             }

@@ -150,6 +150,7 @@ final class InputSearch {
         p.jumpBoost = t.jumpBoost;
         p.own = t.own;
         p.trig = trig;
+        p.startsGlide = false;
         p.toldGround = client.lastReportedGround ? 1 : -1;
         p.corrX = 0.0D;
         p.corrY = 0.0D;
@@ -199,6 +200,7 @@ final class InputSearch {
         start.sneaking = t.sneaking;
         start.jumpBoost = t.jumpBoost;
         start.own = t.own;
+        start.startsGlide = t.startsGlide;
         start.flySpeed = t.flySpeed;
         start.flying = flyFirst;
         start.flyToggle = t.flyToggle;
@@ -208,11 +210,6 @@ final class InputSearch {
         start.corrX = 0.0D;
         start.corrY = 0.0D;
         start.corrZ = 0.0D;
-    }
-
-    /** Whether a move is at most {@code max} blocks long (not if it is not a number). */
-    static boolean within(double dx, double dy, double dz, double max) {
-        return dx * dx + dy * dy + dz * dz <= max * max;
     }
 
     /**
@@ -290,6 +287,10 @@ final class InputSearch {
                                 gaveUp = runs.spent();
                                 if (gaveUp || play(w, t, open)) {
                                     return true;
+                                }
+                                if (trial.glided) {
+                                    // Its look alone steers a glide.
+                                    break;
                                 }
                             }
                         }
@@ -520,7 +521,7 @@ final class InputSearch {
         }
         double d = client.fromSent(p.x, p.y, p.z);
         if (client.answerGap > 0.0D && d <= client.omit * client.omit
-                && !within(p.x - client.sentX, p.y - client.sentY, p.z - client.sentZ, client.omit)) {
+                && !MoveReach.within(p.x - client.sentX, p.y - client.sentY, p.z - client.sentZ, client.omit)) {
             // Only near the teleport's place: after one that ends near the last sent position.
             return ClientState.ANSWER_TIE + tie;
         }

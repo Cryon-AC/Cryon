@@ -235,4 +235,9 @@ final class MoveReach {
         }
         return false;
     }
+
+    /** Whether a move is at most {@code max} blocks long (not if it is not a number). */
+    static boolean within(double dx, double dy, double dz, double max) {
+        return dx * dx + dy * dy + dz * dz <= max * max;
+    }
 }

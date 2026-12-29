@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * A {@link RealClient} that plays a scene over a line with some delay, its packets judged by PredictionA: nothing it does
@@ -40,7 +41,7 @@ final class JudgeRun {
     private record Sent(long at, Object what) {
     }
 
-    private record Push(double x, double y, double z) {
+    private record Push(boolean adds, double x, double y, double z) {
     }
 
     private record Teleport(int id, double[] to, double[] motion, float yaw, float pitch, int relative) {
@@ -76,6 +77,10 @@ final class JudgeRun {
     boolean keepsSprint;
     /** Of a block's damage, what the client waits for before it says that the block is broken. */
     float digsUntil = 1.0F;
+    /** It throws itself with a trident that nothing wets, that it just drew, or farther than it does. */
+    boolean throwsDry;
+    boolean throwsEarly;
+    boolean throwsFar;
 
     /** Without {@link Company}: a tick that somebody may have touched is not judged, so there only a failure counts. */
     int ticks;
@@ -95,6 +100,10 @@ final class JudgeRun {
     private Wire wire;
     private Digs digs;
     private Echoes echoes;
+    private Flights flights;
+    /** Pings the server sent beside the one of each tick. */
+    private int extra;
+    private int ticksOf;
     private String now = "";
     private int teleports;
     /** Teleports and turns the client handled. */
@@ -118,15 +127,21 @@ final class JudgeRun {
         player.addListeners(checks);
         Clicks clicker = new Clicks(player, client.blocks, config, this::flagged, new Random(seed));
         digs = new Digs(client, player, config, this::flagged, new Random(~seed), digsUntil);
+        if (scene.riptide > 0) {
+            digs.busy();
+        }
         wire = new Wire(player, client.protocol);
         wire.alwaysGround = alwaysGround;
         wire.alwaysSneaks = alwaysSneaks;
+        extra = 0;
+        ticksOf = length;
         down.clear();
         up.clear();
         answered = 0L;
         join();
         echoes = new Echoes(client, player, SELF);
-        JudgedWorld world = new JudgedWorld(client.blocks, scene.boots);
+        flights = new Flights(client, player, scene, seed % 3 == 0);
+        JudgedWorld world = new JudgedWorld(client.blocks, scene, flights.rain);
         client.packets = packet -> up.add(new Sent(at, packet));
         Company company = seed % 4 >= 2 ? new Company(client, new Random(seed)) : null;
         boolean using = false;
@@ -134,8 +149,15 @@ final class JudgeRun {
             long begin = (t + 1) * TICK;
             long arrives = begin + delay * TICK / 2;
             serve(server, t, begin, arrives);
-            digs.serve(begin, SELF, what -> down.add(new Sent(arrives, what)));
-            echoes.serve(begin, what -> down.add(new Sent(arrives, what)));
+            Consumer<Object> tells = what -> down.add(new Sent(arrives, what));
+            digs.serve(begin, SELF, tells);
+            flights.serve(server, begin, echoes.glides(), what -> {
+                tells.accept(what);
+                ping(begin, arrives, 2 * ticksOf + extra++);
+            });
+            boolean again = echoes.glides(wire.startedGlide, server.nextInt(6) == 0 || !scene.glider);
+            wire.startedGlide = false;
+            echoes.serve(begin, again, tells);
             if (seed % 2 == 1) {
                 move(server, begin, arrives);
             }
@@ -157,9 +179,10 @@ final class JudgeRun {
                 up.add(new Sent(at, using ? "use" : "release"));
             }
             client.press(in);
+            flights.hands(server, this, this::sends);
             cheat.tick(client, t);
-            digs.tick(company != null && fight(company, server) || using, this::sends);
-            Clicks.Click click = using || digs.digging() ? null : clicker.click(client);
+            digs.tick(company != null && fight(company, server) || client.is("isUsingItem"), this::sends);
+            Clicks.Click click = client.is("isUsingItem") || digs.digging() ? null : clicker.click(client);
             if (click != null) {
                 up.add(new Sent(at, click));
             }
@@ -242,12 +265,22 @@ final class JudgeRun {
     private void serve(Random r, int t, long begin, long arrives) {
         ping(begin, arrives, 2 * t);
         if (scene.thrown > 0.0D && r.nextInt(25) == 0) {
-            Push push = new Push((r.nextDouble() - 0.5D) * scene.thrown, (r.nextDouble() - 0.4D) * 2.0D * scene.thrown,
-                    (r.nextDouble() - 0.5D) * scene.thrown);
-            player.serverOwnMotion(begin, false, push.x, push.y, push.z);
-            down.add(new Sent(arrives, push));
+            push(new Push(false, (r.nextDouble() - 0.5D) * scene.thrown,
+                    (r.nextDouble() - 0.4D) * 2.0D * scene.thrown, (r.nextDouble() - 0.5D) * scene.thrown), begin, arrives);
             ping(begin, arrives, 2 * t + 1);
         }
+        if (scene.blown > 0.0D && r.nextInt(12) == 0) {
+            for (int n = r.nextInt(3) == 0 ? 2 : 1; n > 0; n--) {
+                push(new Push(true, (r.nextDouble() - 0.5D) * scene.blown, r.nextDouble() * scene.blown,
+                        (r.nextDouble() - 0.5D) * scene.blown), begin, arrives);
+                ping(begin, arrives, 2 * ticksOf + extra++);
+            }
+        }
+    }
+
+    private void push(Push push, long begin, long arrives) {
+        player.serverOwnMotion(begin, push.adds, push.x, push.y, push.z);
+        down.add(new Sent(arrives, push));
     }
 
     /** A server that now and then teleports the client, and turns it. */
@@ -320,7 +353,8 @@ final class JudgeRun {
             Object what = down.poll().what;
             if (what instanceof Push push) {
                 if (!takesNoPush) {
-                    client.push(push.x, push.y, push.z);
+                    double[] motion = push.adds ? client.vector("getDeltaMovement") : new double[3];
+                    client.push(motion[0] + push.x, motion[1] + push.y, motion[2] + push.z);
                 }
             } else if (what instanceof Teleport to) {
                 client.teleport(to.id, to.to, to.motion, to.yaw, to.pitch, to.relative);
@@ -334,7 +368,7 @@ final class JudgeRun {
                 client.effect(given.name, given.amplifier);
             } else if (what instanceof Company.Place place) {
                 company.told(place);
-            } else if (!echoes.handled(what)) {
+            } else if (!echoes.handled(what) && !flights.handled(what)) {
                 up.add(new Sent(at, what));
             }
         }
@@ -362,6 +396,11 @@ final class JudgeRun {
             } else if (what.equals("use")) {
                 player.traceItemUse(sent.at, ConnectionEvents.USE_BOW);
                 player.clientBlockPlace(sent.at, ConnectionEvents.PLACE_FACE_USE_ITEM);
+            } else if (what instanceof Flights.Release release) {
+                flights.released(sent.at);
+                if (release.thrown()) {
+                    echoes.thrown();
+                }
             } else if (what.equals("release")) {
                 player.clientDigging(sent.at, ConnectionEvents.DIG_RELEASE_USE_ITEM);
             } else if (what.equals("end")) {

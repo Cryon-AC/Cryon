@@ -20,6 +20,8 @@ final class Wire {
     boolean alwaysGround;
     /** Says that it holds the shift key, whether it does or not: a player that sneaks at the speed it walks. */
     boolean alwaysSneaks;
+    /** It said that it began to glide, since the server's last tick. */
+    boolean startedGlide;
 
     Wire(PlayerContext player, int protocol) {
         this.player = player;
@@ -93,6 +95,10 @@ final class Wire {
                 break;
             case "STOP_SPRINTING":
                 player.clientEntityAction(now, ConnectionEvents.ACTION_STOP_SPRINTING);
+                break;
+            case "START_FALL_FLYING":
+                player.clientEntityAction(now, ConnectionEvents.ACTION_START_GLIDING);
+                startedGlide = true;
                 break;
             default:
                 throw new IllegalStateException(action);

@@ -95,7 +95,7 @@ final class InputJudge {
         // and so it does in the tick that leaves it (the client goes by the eyes of the tick before).
         swimRules = Protocols.modernCollision(t.protocol)
                 && (chosen.end.inWater || (chosen.startBody & (Body.SWIMS | Body.EYES_WET)) != 0);
-        if (from.idleSeen || from.pistons != 0) {
+        if (from.idleSeen || from.pistons != 0 || chosen.end.glided) {
             // After idle ticks that may have run, their unknown keys and this tick's can make up for each other. Beside
             // a moving piston only the chosen of its places would be tried again.
             return;

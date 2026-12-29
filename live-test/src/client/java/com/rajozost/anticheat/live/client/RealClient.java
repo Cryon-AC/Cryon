@@ -44,7 +44,11 @@ final class RealClient {
         "world/level/block/PowderSnowBlock.canEntityWalkOnPowderSnow",
         "world/entity/EntityFluidInteraction.hasFluidAndLoaded", "world/level/blockscan/BlockScanUtils.sectionBasedScan",
         "client/multiplayer/prediction/BlockStatePredictionHandler", "network/Connection.send",
-        "network/protocol/PacketUtils.ensureRunningOnSameThread"};
+        "network/protocol/PacketUtils.ensureRunningOnSameThread", "world/entity/LivingEntity.canGlideUsing",
+        "world/entity/projectile/ProjectileUtil.getHitResultOnMoveVector",
+        "world/item/enchantment/EnchantmentHelper.getTridentSpinAttackStrength",
+        "world/item/enchantment/EnchantmentHelper.getRiptide",
+        "world/item/enchantment/EnchantmentHelper.pickHighestLevel"};
     /** How it handles the server's packets that move it. */
     private static final String[] REAL = {"client/multiplayer/ClientPacketListener.handleMovePlayer",
         "client/multiplayer/ClientPacketListener.setValuesFromPositionPacket",
@@ -58,12 +62,14 @@ final class RealClient {
     Function<double[], List<double[]>> solids = box -> List.of();
 
     private final Object game;
-    private final Object level;
+    final Object level;
     private final Object connection;
     private final Object options;
     private final Map<Object, String> keys = new IdentityHashMap<>();
     private final Set<String> down = new HashSet<>();
-    private final Map<String, Object> answers = new HashMap<>();
+    final Map<String, Object> answers = new HashMap<>();
+    /** What it wears to glide, its rockets and its trident. */
+    final Gear gear = new Gear(this);
     /** What was asked that has no answer here (so null, 0 or false), once each. */
     final Set<String> unanswered = new HashSet<>();
     private final Object off;
@@ -71,7 +77,7 @@ final class RealClient {
     private final Object survival;
     /** {@code FluidTags.WATER}. */
     final Object water;
-    private Object player;
+    Object player;
 
     RealClient(ClientRelease release, Path dir) throws IOException, ReflectiveOperationException {
         List<Path> jars = ClientRelease.jars(dir);
@@ -286,7 +292,7 @@ final class RealClient {
         }, r);
         spawn(scene.startX, scene.startY, scene.startZ);
         dress(scene);
-        hold(item("BOW", 0));
+        gear.wear(scene);
     }
 
     private void look(float yaw, float pitch) throws ReflectiveOperationException {
@@ -369,11 +375,16 @@ final class RealClient {
     /** {@code ClientboundSetEntityDataPacket} for its own player: its flag byte if not -1, its pose if not null. */
     void told(int flags, Object pose) throws ReflectiveOperationException {
         if (flags >= 0) {
-            reach.call(call("getEntityData"), "set", field("DATA_SHARED_FLAGS_ID"), (byte) flags);
+            data("DATA_SHARED_FLAGS_ID", flags);
         }
         if (pose != null) {
             call("setPose", pose);
         }
+    }
+
+    /** One byte of its {@code SynchedEntityData}. */
+    void data(String name, int value) throws ReflectiveOperationException {
+        reach.call(call("getEntityData"), "set", field(name), (byte) value);
     }
 
     /** {@code ClientboundUpdateAttributesPacket} with the movement speed: the sprint's modifier in it, or not. */
@@ -406,6 +417,7 @@ final class RealClient {
         if (reach.method(player.getClass(), "sendChanges", 0) != null) {
             call("sendChanges");
         }
+        gear.tick();
     }
 
     /** Whether this release has {@code Attributes.<name>}. */
@@ -515,7 +527,7 @@ final class RealClient {
             return;
         }
         if (held) {
-            call("startUsingItem", reach.constant("world.InteractionHand", "MAIN_HAND"));
+            gear.use("BOW");
         } else {
             call("stopUsingItem");
         }

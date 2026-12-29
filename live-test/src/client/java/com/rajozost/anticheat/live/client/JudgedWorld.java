@@ -7,11 +7,28 @@ import com.rajozost.anticheat.core.movement.PredictionWorld;
 final class JudgedWorld implements PredictionWorld {
 
     private final SharedBlocks blocks;
-    private final boolean boots;
+    private final Scene scene;
+    private final boolean rain;
 
-    JudgedWorld(SharedBlocks blocks, boolean boots) {
+    JudgedWorld(SharedBlocks blocks, Scene scene, boolean rain) {
         this.blocks = blocks;
-        this.boots = boots;
+        this.scene = scene;
+        this.rain = rain;
+    }
+
+    @Override
+    public boolean glider() {
+        return scene.glider;
+    }
+
+    @Override
+    public int riptide() {
+        return scene.riptide;
+    }
+
+    @Override
+    public boolean rain(double x, double y, double z) {
+        return rain;
     }
 
     @Override
@@ -41,7 +58,7 @@ final class JudgedWorld implements PredictionWorld {
 
     @Override
     public boolean leatherBoots() {
-        return boots;
+        return scene.boots;
     }
 
     @Override
