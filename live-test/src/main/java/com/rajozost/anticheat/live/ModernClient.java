@@ -793,6 +793,9 @@ public final class ModernClient implements Connection.Listener {
             }
         } catch (IOException | InterruptedException e) {
             // disconnected
+        } catch (RuntimeException e) {
+            onClosed(e.toString()); // the script's mistake: the test names it
+            throw e;
         }
     }
 
