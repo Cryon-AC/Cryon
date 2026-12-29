@@ -136,7 +136,7 @@ final class PhysicsRun {
             float strength = SpecialMotion.riptideStrength(client.protocol, scene.riptide);
             client.gear.use("TRIDENT");
             client.gear.drawn();
-            if (client.gear.release(strength, r.nextBoolean())) {
+            if (client.gear.release(scene.riptide, false, r.nextBoolean())) {
                 p.yaw = in.yaw;
                 p.pitch = in.pitch;
                 p.riptide(client.blocks, strength);

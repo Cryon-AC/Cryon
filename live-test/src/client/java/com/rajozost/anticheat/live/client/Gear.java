@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.live.client;
 
+import com.rajozost.anticheat.core.movement.SpecialMotion;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.List;
@@ -64,11 +65,14 @@ final class Gear {
     }
 
     /**
-     * {@code MultiPlayerGameMode.releaseUsingItem} with a trident in the hand whose spin attack is {@code strength}
-     * strong, in the rain or not. True if it threw the player.
+     * {@code MultiPlayerGameMode.releaseUsingItem} with a trident of this level of Riptide in the hand, in the rain or
+     * not. {@code far}: the client throws it farther than the level does. True if it threw the player.
      */
-    boolean release(float strength, boolean rain) throws ReflectiveOperationException {
-        client.answers.put("EnchantmentHelper.getTridentSpinAttackStrength", strength);
+    boolean release(int level, boolean far, boolean rain) throws ReflectiveOperationException {
+        float strength = SpecialMotion.riptideStrength(client.protocol, level);
+        client.answers.put("EnchantmentHelper.getTridentSpinAttackStrength", far ? strength * 1.1F : strength);
+        // Up to 1.20.6 the trident asks for the level and works out the strength itself.
+        client.answers.put("EnchantmentHelper.getRiptide", far ? level + 1 : level);
         client.answers.put("Level.isRainingAt", rain);
         int before = (Integer) client.field("autoSpinAttackTicks");
         Reach.field(client.player.getClass(), "autoSpinAttackTicks").set(client.player, 0);

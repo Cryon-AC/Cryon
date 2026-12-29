@@ -2,7 +2,6 @@ package com.rajozost.anticheat.live.client;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.movement.SpecialMotion;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -92,9 +91,7 @@ final class Flights {
                 client.gear.drawn();
             }
             drawn = -1;
-            float strength = SpecialMotion.riptideStrength(client.protocol, scene.riptide);
-            up.accept(new Release(client.gear.release(how.throwsFar ? strength * 1.1F : strength,
-                    rain || how.throwsDry)));
+            up.accept(new Release(client.gear.release(scene.riptide, how.throwsFar, rain || how.throwsDry)));
         }
     }
 

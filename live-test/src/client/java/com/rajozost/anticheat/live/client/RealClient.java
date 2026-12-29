@@ -47,6 +47,7 @@ final class RealClient {
         "network/protocol/PacketUtils.ensureRunningOnSameThread", "world/entity/LivingEntity.canGlideUsing",
         "world/entity/projectile/ProjectileUtil.getHitResultOnMoveVector",
         "world/item/enchantment/EnchantmentHelper.getTridentSpinAttackStrength",
+        "world/item/enchantment/EnchantmentHelper.getRiptide",
         "world/item/enchantment/EnchantmentHelper.pickHighestLevel"};
     /** How it handles the server's packets that move it. */
     private static final String[] REAL = {"client/multiplayer/ClientPacketListener.handleMovePlayer",
