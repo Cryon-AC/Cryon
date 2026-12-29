@@ -57,8 +57,8 @@ final class JudgedWorld implements PredictionWorld {
     }
 
     @Override
-    public boolean leatherBoots() {
-        return scene.boots;
+    public int worn() {
+        return scene.worn;
     }
 
     @Override

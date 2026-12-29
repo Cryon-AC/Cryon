@@ -237,7 +237,12 @@ abstract class ModernLooker extends ModernBuilder {
             }
             int number = world.predict();
             world.predicted();
-            out.send(C_USE_ITEM, new Buf().writeVarInt(h).writeVarInt(number).writeFloat(yaw).writeFloat(pitch));
+            Buf use = new Buf().writeVarInt(h).writeVarInt(number).writeFloat(yaw).writeFloat(pitch);
+            if (Connection.BOTS < Protocols.V1_21) {
+                double[] stands = at(); // for OldItems
+                use.writeDouble(stands[0]).writeDouble(stands[1]).writeDouble(stands[2]).writeBoolean(grounded());
+            }
+            out.send(C_USE_ITEM, use);
         }
         return true;
     }

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.movement;
 
 import com.rajozost.anticheat.core.version.Protocols;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -124,17 +125,21 @@ public final class PhysicsPlayer {
         }
     }
 
-    /** {@code AttributeInstance.calculateValue}. */
-    private double speed() {
-        double base = baseSpeed;
-        for (double[] m : speeds.values()) {
-            base += m[1] == 0 ? m[0] : 0.0D;
+    /** {@code AttributeInstance.calculateValue}, of an attribute between 0 and 1. */
+    public static double value(double base, Collection<double[]> modifiers) {
+        return Math.min(1.0D, sum(base, modifiers));
+    }
+
+    private static double sum(double base, Collection<double[]> modifiers) {
+        double added = base;
+        for (double[] m : modifiers) {
+            added += m[1] == 0 ? m[0] : 0.0D;
         }
-        double value = base;
-        for (double[] m : speeds.values()) {
-            value += m[1] == 1 ? base * m[0] : 0.0D;
+        double value = added;
+        for (double[] m : modifiers) {
+            value += m[1] == 1 ? added * m[0] : 0.0D;
         }
-        for (double[] m : speeds.values()) {
+        for (double[] m : modifiers) {
             value *= m[1] == 2 ? 1.0D + m[0] : 1.0D;
         }
         return Math.max(0.0D, Math.min(1024.0D, value));
@@ -191,7 +196,7 @@ public final class PhysicsPlayer {
         }
         p.sprinting = sprinting;
         p.sneaking = (keys & SHIFT) != 0;
-        p.moveSpeed = (float) speed() * boost;
+        p.moveSpeed = (float) sum(baseSpeed, speeds.values()) * boost;
         double x = p.x;
         double z = p.z;
         int strafe = strafe(keys);

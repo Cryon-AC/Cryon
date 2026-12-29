@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Has the bots of {@code ModernClient}, which know the play packets of 1.21.11, speak those of 1.21.1: each of its
+ * Has the bots of {@code ModernClient}, which know the play packets of 1.21.11, speak those of 1.21.1 or 1.20.6: each of its
  * packets gets the id and the layout of the other one, and what a client of 1.21.1 never sends or sends in another
  * order goes out as it sends it. Only the packets that a walking bot reads and sends.
  */
@@ -15,6 +15,9 @@ final class OlderClient {
 
     /** The protocol of 1.21 and 1.21.1. */
     static final int PROTOCOL = 767;
+    /** The protocol of 1.20.5 and 1.20.6, whose play packets are 1.21.1's but for {@link OldItems}. */
+    static final int PROTOCOL_1_20_6 = 766;
+    private static final boolean OLDEST = Connection.BOTS == PROTOCOL_1_20_6;
 
     /** Writes a packet of 1.21.1. */
     interface Wire {
@@ -35,7 +38,8 @@ final class OlderClient {
             {0x2F, 0x34}, {0x30, 0x36}, {0x35, 0x3B}, {0x3F, 0x45}, {0x40, POSITION}, {0x42, 0x4B}, {0x43, 0x4C},
             {0x47, 0x50}, {0x49, 0x52}, {0x58, SET_ENTITY_DATA}, {0x5A, SET_ENTITY_MOTION}, {0x5D, 0x66}, {0x69, 0x74},
             // ClientboundTeleportEntityPacket: from 1.21.2 on ClientboundEntityPositionSyncPacket has its part.
-            {0x70, 0x23}, {0x71, 0x7D}, {0x75, UPDATE_ATTRIBUTES}, {0x76, 0x82}};
+            {0x70, 0x23}, {0x71, 0x7D}, {0x75, UPDATE_ATTRIBUTES}, {0x76, 0x82}, {0x13, OldItems.CONTENT},
+            {0x15, OldItems.SLOT}};
 
     private static final int TELEPORT_CONFIRM = 0x00;
     private static final int TICK_END = 0x0C;
@@ -47,10 +51,11 @@ final class OlderClient {
     private static final int PLAYER_INPUT = 0x2A;
     private static final int PLAYER_LOADED = 0x2B;
     private static final int USE_ITEM_ON = 0x3F;
+    private static final int USE_ITEM = 0x40;
     /** What the bots send: the id here and there. */
     private static final int[][] WRITES = {{TELEPORT_CONFIRM, 0x00}, {0x0A, 0x08}, {0x19, 0x16}, {0x1B, 0x18},
             {MOVE, 0x1A}, {MOVE_LOOK, 0x1B}, {LOOK, 0x1C}, {ON_GROUND, 0x1D}, {0x28, 0x24}, {PLAYER_COMMAND, 0x25},
-            {0x2C, 0x27}, {0x34, 0x2F}, {0x3C, 0x36}, {USE_ITEM_ON, 0x38}, {0x40, 0x39}};
+            {0x2C, 0x27}, {0x34, 0x2F}, {0x3C, 0x36}, {USE_ITEM_ON, 0x38}, {USE_ITEM, 0x39}};
 
     private static final int SECTIONS = 24;
     private static final int PLAYER = 128;
@@ -123,7 +128,10 @@ final class OlderClient {
                 return out;
             }
             case UPDATE_ATTRIBUTES:
-                return attributes(in);
+                return attributes(OLDEST ? OldItems.attributes(in) : in);
+            case OldItems.CONTENT:
+            case OldItems.SLOT:
+                return OLDEST ? OldItems.armor(id == OldItems.CONTENT, in) : in;
             default:
                 return in;
         }
@@ -275,6 +283,8 @@ final class OlderClient {
                     .writeBoolean(in.readBoolean());
             in.readBoolean();
             in = out.writeVarInt(in.readVarInt());
+        } else if (id == USE_ITEM && OLDEST) {
+            in = OldItems.use(in, to);
         }
         if (in != null) {
             to.write(there, in);

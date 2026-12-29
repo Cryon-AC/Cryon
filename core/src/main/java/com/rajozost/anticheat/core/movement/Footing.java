@@ -75,6 +75,7 @@ final class Footing {
         if (f == 1.0F) {
             return 1.0D;
         }
+        p.uncertain |= p.own.unsure(Worn.SOUL_SPEED) && onSoulSand(w);
         return p.own.soulSpeed && onSoulSand(w) ? 1.0D : (double) (f + p.own.movementEfficiency * (1.0F - f));
     }
 
