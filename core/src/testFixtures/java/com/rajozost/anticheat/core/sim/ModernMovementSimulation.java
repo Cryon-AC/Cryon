@@ -490,7 +490,7 @@ public final class ModernMovementSimulation {
                     double vy = p[3] / 8000.0D;
                     double vz = p[4] / 8000.0D;
                     if (Protocols.lowPrecisionVelocity(protocol)) {
-                        double[] v = rounded(p[2], p[3], p[4]);
+                        double[] v = rounded(vx, vy, vz);
                         vx = v[0];
                         vy = v[1];
                         vz = v[2];
@@ -540,6 +540,12 @@ public final class ModernMovementSimulation {
                     double ex = Float.intBitsToFloat((int) p[2]);
                     double ey = Float.intBitsToFloat((int) p[3]);
                     double ez = Float.intBitsToFloat((int) p[4]);
+                    if (protocol >= Protocols.V26_4 && server < Protocols.V26_4) {
+                        double[] v = rounded(ex, ey, ez); // ViaVersion's ADD_ENTITY_MOTION
+                        ex = v[0];
+                        ey = v[1];
+                        ez = v[2];
+                    }
                     boolean cut = cheatsVelocity && velocityExplosions
                             && (velocityChance >= 1.0D || vr.nextDouble() < velocityChance)
                             && (!velocityGroundOnly || client.onGround);
@@ -1418,17 +1424,14 @@ public final class ModernMovementSimulation {
     /** A 1.21.9+ server writes it rounded, as the client reads it. */
     private void writeVelocity(long t, int vx, int vy, int vz) {
         if (Protocols.lowPrecisionVelocity(server)) {
-            double[] v = rounded(vx, vy, vz);
+            double[] v = rounded(vx / 8000.0D, vy / 8000.0D, vz / 8000.0D);
             sink.serverOwnMotion(t, false, v[0], v[1], v[2]);
         } else {
             sink.serverEntityVelocity(t, SELF, vx, vy, vz);
         }
     }
 
-    private static double[] rounded(long vx, long vy, long vz) {
-        double x = vx / 8000.0D;
-        double y = vy / 8000.0D;
-        double z = vz / 8000.0D;
+    private static double[] rounded(double x, double y, double z) {
         double scale = LowPrecisionVelocity.scale(x, y, z);
         return new double[] {LowPrecisionVelocity.component(x, scale), LowPrecisionVelocity.component(y, scale),
             LowPrecisionVelocity.component(z, scale)};

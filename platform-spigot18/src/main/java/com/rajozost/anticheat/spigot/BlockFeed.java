@@ -208,14 +208,26 @@ final class BlockFeed implements BlockRay.Cells {
             }
             case EXPLOSION:
                 if (player.serverProtocol() < Protocols.V1_21_2) {
-                    // The client takes these blocks away itself; the server's changes follow.
-                    for (Vector3i at : new WrapperPlayServerExplosion(event).getRecords()) {
-                        client.sent(at.getX(), at.getY(), at.getZ(), 0, sequence);
-                    }
+                    exploded(new WrapperPlayServerExplosion(event), sequence);
                 }
                 break;
             default:
                 break;
+        }
+    }
+
+    /**
+     * The client takes the blocks away itself, and the server's changes follow. The packet also names those of an
+     * explosion that breaks none: a wind charge's, or any without the gamerule {@code mobGriefing}.
+     */
+    private void exploded(WrapperPlayServerExplosion explosion, long sequence) {
+        WrapperPlayServerExplosion.BlockInteraction does = explosion.getBlockInteraction();
+        if (does != WrapperPlayServerExplosion.BlockInteraction.DESTROY_BLOCKS
+                && does != WrapperPlayServerExplosion.BlockInteraction.DECAY_DESTROYED_BLOCKS) {
+            return;
+        }
+        for (Vector3i at : explosion.getRecords()) {
+            client.sent(at.getX(), at.getY(), at.getZ(), 0, sequence);
         }
     }
 

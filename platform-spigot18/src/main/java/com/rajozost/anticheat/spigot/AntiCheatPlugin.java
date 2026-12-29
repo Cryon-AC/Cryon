@@ -335,9 +335,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
         checks.history().start();
         checks.startServices();
         sessions.engine().start();
-        // CLIENT_TICK_END is read as the client sent it (ModernInboundBridge); a server before 1.21.2 does not have it, and
-        // ViaVersion drops a newer client's.
+        // CLIENT_TICK_END is read as the client sent it: from 1.21.2 on by ModernInboundBridge, before by the tap.
         sessions.viaTickEnd(Protocols.sendsTickEnd(sessions.engine().protocol()));
+        sessions.onCreate(session -> ViaInputTap.install(session, getLogger()));
+        sessions.onRemove(ViaInputTap::remove); // the connection may join again, after its configuration
         for (Player p : getServer().getOnlinePlayers()) {
             sessions.alreadyOnline(p.getUniqueId());
         }

@@ -93,7 +93,7 @@ The rules follow the release (`docs/CLIENT-1.9.md`).
   input that ends there left a minor one.
 - 1.9 dropped the 600-tick timer. 1.21.4 stops for the crouching pose and an item too, 1.21.9+ for Blindness.
 - WrongKeys and AutoSprint need the keys, which only 1.21.2+ clients send, read on a 1.8.8 server with ViaVersion on it
-  and on 1.21.2+ servers; not behind a proxy's ViaVersion, nor yet on 1.20.5-1.21.1 servers.
+  and on modern servers; not behind a proxy's ViaVersion.
 - After idle ticks a client may have run without a packet neither walls nor stops are judged, and each of them counts as a
   tick of the jump delay.
 

@@ -23,9 +23,12 @@ final class ServerTurns {
     private int count;
     private long answers;
     private long unanswered;
+    /** The next packet may be ViaBackwards' own. */
+    private boolean answeredForIt;
 
     /** Written after transaction {@code seq}; NaN for an axis that is relative. */
-    void add(long seq, float yaw, float pitch) {
+    void add(int protocol, long seq, float yaw, float pitch) {
+        answeredForIt = protocol < Protocols.V1_21_2;
         if (count == CAPACITY) {
             removeFirst();
         }
@@ -33,6 +36,20 @@ final class ServerTurns {
         yaws[count] = yaw;
         pitches[count] = pitch;
         count++;
+    }
+
+    /**
+     * Whether this packet, a rotation in the air alone if {@code turn}, is ViaBackwards': a client before 1.21.2, which
+     * is told to look at a place, does not answer, so ViaBackwards answers the server at once, before the client has it.
+     */
+    boolean madeUp(boolean turn, float yaw, float pitch) {
+        boolean first = answeredForIt;
+        answeredForIt = false;
+        if (!first || !turn || count == 0 || !same(yaws[count - 1], yaw) || !same(pitches[count - 1], pitch)) {
+            return false;
+        }
+        count--;
+        return true;
     }
 
     /** Whether this flying packet answers the oldest rotation, the client having answered {@code acked}. */

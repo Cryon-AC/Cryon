@@ -607,7 +607,7 @@ public final class ModernClient implements Connection.Listener {
     }
 
     private Vec3 look() {
-        return LookVector.variant(Protocols.lookFormula(Connection.PROTOCOL_1_21_11), 0, yaw, pitch, new Vec3());
+        return LookVector.variant(Protocols.lookFormula(Connection.BOTS), 0, yaw, pitch, new Vec3());
     }
 
     /** How many blocks along the look the box begins, grown for {@link Cheat#HITBOX}. */
@@ -710,7 +710,7 @@ public final class ModernClient implements Connection.Listener {
         double dz = z + 0.53D - position[2];
         yaw = (float) -Math.toDegrees(Math.atan2(dx, dz));
         pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
-        Vec3 look = LookVector.variant(Protocols.lookFormula(Connection.PROTOCOL_1_21_11), 0, yaw, pitch, new Vec3());
+        Vec3 look = LookVector.variant(Protocols.lookFormula(Connection.BOTS), 0, yaw, pitch, new Vec3());
         double t = dy / look.y;
         cursor[0] = (float) (position[0] + look.x * t - x);
         cursor[1] = (float) (position[1] + eye() + look.y * t - y);

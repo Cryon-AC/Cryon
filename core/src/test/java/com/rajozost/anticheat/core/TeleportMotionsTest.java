@@ -20,7 +20,7 @@ class TeleportMotionsTest {
 
     /** The answer to one teleport that was the only one. */
     private int answered(boolean own, int flags, float yaw, double vx, double vy, double vz) {
-        motions.put(0, own, flags, yaw, 0.0F, vx, vy, vz);
+        motions.put(0, own, false, flags, yaw, 0.0F, vx, vy, vz);
         return motions.answered();
     }
 
@@ -65,8 +65,8 @@ class TeleportMotionsTest {
 
     @Test
     void theNextTeleportMovesUp() {
-        motions.put(0, true, 0, 0.0F, 0.0F, 1.0D, 0.0D, 0.0D);
-        motions.put(1, true, KEEP_X, 0.0F, 0.0F, 0.0D, 2.0D, 0.0D);
+        motions.put(0, true, false, 0, 0.0F, 0.0F, 1.0D, 0.0D, 0.0D);
+        motions.put(1, true, false, KEEP_X, 0.0F, 0.0F, 0.0D, 2.0D, 0.0D);
         motions.answered();
         motions.removeFirst(2);
         assertEquals(X, motions.answered());

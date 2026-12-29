@@ -35,6 +35,7 @@ import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.Translation;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -178,9 +179,9 @@ final class CheckRegistry {
             + " KillAuraA, E, F, G, I, J and M, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
             + " CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolA and C, FastPlaceA-C,"
-            + " InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC, and for clients of"
-            + " the server's own version InteractA, D and E, ScaffoldF and H, NukerB, FastBreakA, and from 1.21 on"
-            + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
+            + " InteractF, ScaffoldD and I, RefillA/B and InventoryWalkC, on 1.21+ servers"
+            + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md), and for"
+            + " clients of the server's own version InteractA, D and E, ScaffoldF and H, NukerB and FastBreakA";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -222,13 +223,13 @@ final class CheckRegistry {
         if (blocks) {
             PhaseChecks phase = new PhaseChecks(cfg, sink);
             session.register(phase);
-            // What ViaVersion makes of the other packets for a client of another release is not followed yet.
+            // What ViaVersion makes of clicks and digs for a client of another release is not followed yet.
             boolean same = session.protocol() == session.engine().protocol();
             if (same && session.protocol() >= Protocols.V1_20_5) {
                 // Every click and dig picked again among the blocks the client had, with the release's own pick.
                 session.register(new BlockClickChecks(cfg, sink));
             }
-            if (same && entities && session.protocol() >= Protocols.V1_21) {
+            if (entities && Translation.follows(session.protocol(), session.engine().protocol())) {
                 // Every move by the release's own movement code, from what the server told the client: its blocks, motion,
                 // effects and attributes, and who may push it. A server before 1.21 tells no attribute of the boots.
                 PredictionChecks prediction = new PredictionChecks(cfg, sink);

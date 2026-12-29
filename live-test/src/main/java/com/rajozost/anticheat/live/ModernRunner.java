@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.movement.PhysicsPlayer;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.live.net.Buf;
 import com.rajozost.anticheat.live.net.Connection;
@@ -42,7 +43,12 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
         /** Five blocks up in one tick and back in the next, a fall for a mace (MaceKill). */
         FAKE_FALL,
         /** In the air by its word in the tick it lands, so that its falls add up. */
-        KEEP_FALL
+        KEEP_FALL;
+
+        /** Told by its clicks and digs, not by its moves. */
+        public boolean clicks() {
+            return this == DIG_THROUGH || this == CLICK_AIR || this == FAST_BREAK;
+        }
     }
 
     private static final int S_LOGIN = 0x30;
@@ -177,7 +183,8 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
             note("teleport, relative " + relative);
         } else if (id == S_SET_ENTITY_MOTION) {
             if (in.readVarInt() == self) {
-                double[] m = motion(in);
+                double[] m = Protocols.lowPrecisionVelocity(Connection.BOTS) ? in.readMotion()
+                        : new double[] {in.readDouble(), in.readDouble(), in.readDouble()}; // OlderClient's
                 note("motion " + m[0] + " " + m[1] + " " + m[2]);
                 knocked++;
                 if (cheat != Cheat.NO_KNOCKBACK) {
@@ -214,24 +221,6 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
                 data(in);
             }
         }
-    }
-
-    /** {@code LpVec3.read}. */
-    private static double[] motion(Buf in) {
-        int first = in.readUnsignedByte();
-        if (first == 0) {
-            return new double[3];
-        }
-        long bits = first | (long) in.readUnsignedByte() << 8 | (in.readInt() & 0xFFFFFFFFL) << 16;
-        long scale = first & 3;
-        if ((first & 4) != 0) {
-            scale |= (in.readVarInt() & 0xFFFFFFFFL) << 2;
-        }
-        double[] m = new double[3];
-        for (int i = 0; i < 3; i++) {
-            m[i] = (Math.min((double) (bits >> 3 + 15 * i & 32767L), 32766.0D) * 2.0D / 32766.0D - 1.0D) * (double) scale;
-        }
-        return m;
     }
 
     private void attributes(Buf in) {

@@ -365,7 +365,7 @@ final class ModernInboundBridge implements PacketListener {
 
     /**
      * The keys of a 1.21.2+ client's tick. On a 1.21.6+ server they alone say that it sneaks: the action packets for it
-     * are gone.
+     * are gone. An older client's come late then, so {@link ViaInputTap} tells when it sneaks.
      */
     private static void input(Session session, WrapperPlayClientPlayerInput input, long now) {
         int keys = (input.isForward() ? InputKeys.FORWARD : 0) | (input.isBackward() ? InputKeys.BACKWARD : 0)
@@ -376,7 +376,7 @@ final class ModernInboundBridge implements PacketListener {
         if (Protocols.sendsTickEnd(session.protocol())) {
             session.sink().clientInput(now, keys); // an older client's are ViaBackwards' guess from its movement
         }
-        if (session.engine().protocol() >= Protocols.V1_21_6 && input.isShift() != sneaks) {
+        if (session.engine().protocol() >= Protocols.V1_21_6 && session.inputTap == null && input.isShift() != sneaks) {
             session.sink().clientEntityAction(now, input.isShift() ? ConnectionEvents.ACTION_START_SNEAKING
                     : ConnectionEvents.ACTION_STOP_SNEAKING);
         }

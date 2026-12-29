@@ -223,6 +223,25 @@ public final class Buf {
         return writeLong(((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (long) (y & 0xFFF));
     }
 
+    /** {@code LpVec3.read} (1.21.9+). */
+    public double[] readMotion() {
+        int first = readUnsignedByte();
+        if (first == 0) {
+            return new double[3];
+        }
+        long bits = first | (long) readUnsignedByte() << 8 | (readInt() & 0xFFFFFFFFL) << 16;
+        long scale = first & 3;
+        if ((first & 4) != 0) {
+            scale |= (readVarInt() & 0xFFFFFFFFL) << 2;
+        }
+        double[] m = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double part = Math.min((double) (bits >> 3 + 15 * i & 32767L), 32766.0D);
+            m[i] = (part * 2.0D / 32766.0D - 1.0D) * (double) scale;
+        }
+        return m;
+    }
+
     public UUID readUuid() {
         return new UUID(readLong(), readLong());
     }

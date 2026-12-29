@@ -28,8 +28,8 @@ import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
-import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.Translation;
 import com.rajozost.anticheat.core.version.UseRotations;
 import com.rajozost.anticheat.core.version.ViaSettings;
 
@@ -92,6 +92,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** Own transaction written before the last respawn: until a later one is answered, the client may still ride. */
     private long ridingResetSeq = -1;
     private final ServerRotations serverRotations = new ServerRotations();
+    private final Translation translation = new Translation();
 
     /** PingSpoofE: the server-list ping before the join; -1 when unknown. */
     private long statusRttNanos = -1L;
@@ -282,6 +283,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
                              boolean hasLook, float yaw, float pitch, boolean onGround) {
         if (!hasPos && !hasLook && idlePacket(onGround)) {
             listeners.onIdlePacket(nanos, onGround);
+            return;
+        }
+        if (turns != null && turns.madeUp(!hasPos && hasLook && !onGround, yaw, pitch)) {
             return;
         }
         clientPackets++;
@@ -814,7 +818,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
         if (entityId == selfEntityId) {
-            if (modernSelf != null) {
+            if (modernSelf != null && Protocols.hasAttribute(protocol, attribute)) {
                 modernSelf.onAttribute(attribute, value, latency.sentSequence());
             }
             return;
@@ -831,6 +835,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverVersion(long nanos, int protocol) {
         this.serverProtocol = protocol;
+        translation.between(this.protocol, protocol);
         modernSelf = protocol == Protocols.V1_8 ? null : new ModernSelf();
         turns = protocol == Protocols.V1_8 ? null : new ServerTurns();
         if (protocol != Protocols.V1_8) {
@@ -880,6 +885,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
+        translation.between(protocol, serverProtocol);
         respawns.versionNamed();
         if (!Protocols.putsBack(protocol)) {
             putBacks = null;
@@ -1159,14 +1165,28 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         recordServerRotation();
         // Until its answer the client is where it said last, also after a relative one.
         int entry = teleports.addWithId(latency.sentSequence(), id, x, y, z, relativeFlags, serverMotions);
-        teleports.motions().put(entry, serverProtocol >= Protocols.V1_21_2, relativeFlags, yaw, pitch, vx, vy, vz);
+        boolean apart = translation.motionApart();
+        boolean says = serverProtocol >= Protocols.V1_21_2;
+        teleports.motions().put(entry, says, apart, relativeFlags, yaw, pitch, vx, vy, vz);
+        int kept = TeleportMotions.kept(relativeFlags);
+        if (apart && kept == RELATIVE_POSITION) {
+            ownPush(nanos, vx, vy, vz);
+        } else if (apart && kept == 0) {
+            translation.teleportVelocity(vx, vy, vz);
+            ownVelocity(nanos);
+        }
+    }
+
+    /** What stands between a server and a client of two releases, and makes of the packets that move the player. */
+    public Translation translation() {
+        return translation;
     }
 
     @Override
     public void serverRotation(long nanos, float yaw, float pitch, int flags) {
         recordServerRotation();
         if (turns != null && (flags & ROTATION_LOOK_AT) == 0) {
-            turns.add(latency.sentSequence(), (flags & RELATIVE_YAW) != 0 ? Float.NaN : yaw,
+            turns.add(protocol, latency.sentSequence(), (flags & RELATIVE_YAW) != 0 ? Float.NaN : yaw,
                     (flags & RELATIVE_PITCH) != 0 ? Float.NaN : pitch);
         }
     }
@@ -1409,7 +1429,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             return;
         }
         // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
-        ownVelocity(nanos, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
+        translation.velocity(velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
+        ownVelocity(nanos);
     }
 
     @Override
@@ -1417,22 +1438,16 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         if (adds) {
             ownPush(nanos, x, y, z);
         } else {
-            ownVelocity(nanos, x, y, z);
+            translation.velocity(x, y, z);
+            ownVelocity(nanos);
         }
     }
 
-    private void ownVelocity(long nanos, double x, double y, double z) {
+    private void ownVelocity(long nanos) {
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
         serverMotions++;
-        if (Protocols.lowPrecisionVelocity(protocol) && !Protocols.lowPrecisionVelocity(serverProtocol)) {
-            // The translator sends it on in the client's rounding; a 1.21.9+ server's has it already.
-            double scale = LowPrecisionVelocity.scale(x, y, z);
-            x = LowPrecisionVelocity.component(x, scale);
-            y = LowPrecisionVelocity.component(y, scale);
-            z = LowPrecisionVelocity.component(z, scale);
-        }
-        listeners.onServerVelocity(x, y, z);
+        listeners.onServerVelocity(translation.x(), translation.y(), translation.z());
     }
 
     @Override
@@ -1448,7 +1463,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
         serverMotions++;
-        listeners.onServerExplosion(x, y, z);
+        translation.push(x, y, z);
+        listeners.onServerExplosion(translation.x(), translation.y(), translation.z());
     }
 
     @Override

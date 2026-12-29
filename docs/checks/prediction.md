@@ -306,8 +306,8 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 ## Modern servers (1.20.5+, 2026-12-28)
 
-Experimental. Registered from 1.21 on, for clients of the server's own version (`CheckRegistry.attachModern`), and only
-flags. The engine is the same one (`docs/ENGINE.md`), told by the server itself what it used to know of a 1.8 server:
+Experimental. Registered on servers from 1.21 on, for every client from 1.21 on (`Translation.follows`), and only flags.
+The engine is the same one (`docs/ENGINE.md`), told by the server itself what it used to know of a 1.8 server:
 
 | What | From |
 |---|---|
@@ -321,6 +321,24 @@ flags. The engine is the same one (`docs/ENGINE.md`), told by the server itself 
 | Its own hits | a hit on a player slows it only at a charge above 0.9, by the attack speed the server told (`AttackCharge`): 11 ticks with a sword |
 
 A teleport's answer in another order (1.21.2/3) or in one packet (26.x) reaches the checks in the usual one (`EarlyAnswer`).
+
+### Clients of another release (2026-12-29)
+
+A client moves by its own release's rules, as on 1.8.8. ViaVersion (newer clients) and ViaBackwards (older ones) also
+change what it is told, and `Translation` does the same to the server's packets:
+
+| Between | What changes |
+|---|---|
+| 1.21.8 and 1.21.9 | knockback: shorts before, a rounded vector from then on, whichever of the two is less exact |
+| 26.3 and 26.4 | an explosion's push reaches a 26.4 client in a rounded vector of its own (also from a 1.8.8 server) |
+| 1.21.1 and 1.21.2, older client | an explosion's push as floats. A teleport's motion comes in a packet of its own after it: a push if every axis keeps its motion, a knockback if none does, nothing if some do. Told to turn its head by a place to look at, it does not answer; ViaBackwards does, and that is no tick |
+| 1.21.1 and 1.21.2, newer client | the server has no packet for the keys and the end of a tick: `ViaInputTap` reads them in front of ViaVersion, as on 1.8.8 |
+| 1.21.5 and 1.21.6, client up to 1.21.1 | the server learns of a sneak from the keys, which ViaBackwards makes up on a timer: `ViaInputTap` reads the client's own packet |
+| 26.1 and 26.2 | air drag, friction and bounciness are attributes from 26.2 on; an older client never gets them |
+
+An explosion that breaks no block (a wind charge's, or without `mobGriefing`) still names them up to 1.21.1: they stay.
+A 1.21.2/3 client on a 26.3+ server is left out. `LiveModernMoveTest` runs with 1.21.11 clients on Paper 1.21.1, 1.21.4,
+1.21.8, 26.2 and 26.3, and with 1.21.1 clients on newer servers. Requires more testing.
 
 ### Elytra, rockets, Riptide and wind charges (2026-12-29)
 
