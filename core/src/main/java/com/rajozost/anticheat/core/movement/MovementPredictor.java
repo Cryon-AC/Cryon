@@ -324,7 +324,9 @@ public final class MovementPredictor extends PredictedTick {
             client.settle = 0;
             client.motionSlack = Math.max(client.motionSlack, Math.min(Margins.MAX_SLACK, 2.0D * client.omit));
         }
-        if (t.ghosts > 0 && (chosen.end.onLadder || blocks.endsOnLadder(chosen.end))) {
+        // On a modern server a tick that lands with no idle one possible before it: the ties hold what it may leave.
+        boolean noneIdle = w.table() != null && from.idleTried && !from.idleSeen && verdict.offset <= Margins.LANDED;
+        if (t.ghosts > 0 && !noneIdle && (chosen.end.onLadder || blocks.endsOnLadder(chosen.end))) {
             // On a ladder or vine after ticks that may have been skipped: the lift after the move (0.2) depends on a
             // wall or the jump key in each of them, so runs that end alike may leave a climb or a slide.
             client.settle = 0;

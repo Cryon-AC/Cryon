@@ -411,7 +411,8 @@ stands and then sets off is slowed in its first step already (1.14+, `IdleKeysTe
 the states kept (from #263; before, a tick after a tie was not tried after skipped ticks). The client sends its sneak and sprint changes in skipped ticks too: two or more since the last
 flying packet mean a skipped tick may have run with the other state, which the runs then try (from #230); the tick
 after a run takes the run's sprint as the one before it (the air speed reads it up to 1.18.1). On a ladder or vine the
-lift after each skipped tick depends on a wall or the jump key, so the motion after such a tick is followed loosely. A tick the search explained directly is followed loosely when one idle tick could have run
+lift after each skipped tick depends on a wall or the jump key, so the motion after such a tick is followed loosely (on a modern server
+only if one could have run before it, so that a client that climbs is judged tick by tick). A tick the search explained directly is followed loosely when one idle tick could have run
 before it (held at an edge, or at rest), since its motion may be another. Idle ticks are tried with each sine table when
 the tick is as near as those differ, and one that touched an unknown block leaves the motion unknown. A velocity is never put into an idle run: a
 knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is

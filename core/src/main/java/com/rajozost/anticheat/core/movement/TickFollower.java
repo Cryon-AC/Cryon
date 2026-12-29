@@ -102,7 +102,7 @@ final class TickFollower {
             client.groundUnsure = true;
         }
         ties.besideWalls(w, t, slack, plainLanded);
-        ties.keep(t, plainLanded, exactStart);
+        ties.keep(w, t, plainLanded, exactStart);
         webs.settle(w, client, t, search.start, chosen.end);
         ties.boots(w, t, plainLanded, exactStart);
         ties.eitherPlace(w, t, plainLanded && exactStart);

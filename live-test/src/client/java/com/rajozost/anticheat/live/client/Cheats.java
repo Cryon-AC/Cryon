@@ -29,6 +29,12 @@ enum Cheats {
             c.push(motion[0], 0.2D, motion[2]);
         }
     }),
+    FAST_CLIMB("climbs half as fast again", "shaft", (c, t) -> {
+        double[] motion = c.vector("getDeltaMovement");
+        if (c.is("onClimbable") && motion[1] > 0.1D && motion[1] < 0.2D) {
+            c.push(motion[0], 0.1764D, motion[2]);
+        }
+    }),
     NO_KNOCKBACK("takes no knockback", "thrown", (c, t) -> { }),
     NO_FALL("says it is on the ground all the time", "stone", (c, t) -> { }),
     KEEP_SPRINT("is not slowed by its own hits", "stone", (c, t) -> { }),
