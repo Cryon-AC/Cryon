@@ -86,27 +86,34 @@ final class FightHolds {
         return 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS);
     }
 
-    boolean tooOften(int recent) {
-        return tooOften(recent, 0.0D);
-    }
-
     /**
      * True after {@code recent} combat holds if this player holds packets clearly more often while fighting than out of
      * combat: more than chance would give a line that held {@link #ratio} times as often as in calm play.
-     *
-     * <p>{@code badLine}: the holds a second a line known to be bad makes at least, or 0. What a short calm showed of such
-     * a line is chance too, so the count in a fight is negative binomial there (Poisson with a gamma rate).
      */
-    boolean tooOften(int recent, double badLine) {
-        if (recent < HOLDS_TO_FAIL || calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
-            return false;
-        }
-        double known = calmSeconds + CALM_PRIOR_SECONDS;
-        double usual = calmHolds + CALM_PRIOR_HOLDS;
-        long holds = Math.round(combatHolds);
-        double time = ratio * combatSeconds;
-        double chance = badLine == 0.0D ? Chance.poisson(holds, usual / known * time)
-                : Chance.negativeBinomial((int) holds, Math.max(usual, badLine * known), known / (known + time));
-        return chance < CHANCE;
+    boolean tooOften(int recent) {
+        return enough(recent)
+                && Chance.poisson(Math.round(combatHolds), usual() / known() * (ratio * combatSeconds)) < CHANCE;
+    }
+
+    /**
+     * The same on a line known to stall by itself, {@code least} times a second or more. What a short calm showed of it is
+     * chance too, so the count in a fight is negative binomial (Poisson with a gamma rate).
+     */
+    boolean tooOftenOnBadLine(int recent, double ratio, double least) {
+        double known = known();
+        return enough(recent) && Chance.negativeBinomial((int) Math.round(combatHolds), Math.max(usual(), least * known),
+                known / (known + ratio * combatSeconds)) < CHANCE;
+    }
+
+    private boolean enough(int recent) {
+        return recent >= HOLDS_TO_FAIL && calmSeconds >= MIN_CALM_SECONDS && combatSeconds > 0.0D;
+    }
+
+    private double known() {
+        return calmSeconds + CALM_PRIOR_SECONDS;
+    }
+
+    private double usual() {
+        return calmHolds + CALM_PRIOR_HOLDS;
     }
 }

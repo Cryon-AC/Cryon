@@ -5,6 +5,7 @@ import static com.rajozost.anticheat.core.check.lag.LagLine.MS;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.util.Stamps;
 
 /**
  * FakeLagA: the client's own packets held back while fighting. A stall is a gap in the flying packets of
@@ -17,7 +18,11 @@ import com.rajozost.anticheat.core.check.SubCheck;
  * answers come in {@value #HELD_ROWS}+ rows with a flying packet between them.
  *
  * <p>A line with jitter and lost packets stalls like that by itself, and a short calm may not show how often ({@link
- * #badLine}). There every stall in calm play counts, also one whose answers came in one row.
+ * #jittery}). There every stall in calm play counts, also one whose answers came in one row.
+ *
+ * <p>So does a line that died: the player's machine acknowledged nothing until the stall was over ({@link
+ * com.rajozost.anticheat.core.latency.SocketAcks#silent}). Behind a client that holds its own packets it still does.
+ * What dies on the way down in calm play counts there as well.
  */
 final class OutboundStalls {
 
@@ -30,6 +35,20 @@ final class OutboundStalls {
     static final int JITTER_MS = 20;
     /** Stalls a second a bad line makes at least: one of its ten calm seconds is that late. */
     static final double BAD_LINE_RATE = 0.1D;
+    /** The kernel is asked every 20 ms at best, so its silence ends up to this long before a dead line's stall does. */
+    static final long KERNEL_LATE_NANOS = 40_000_000L;
+    /**
+     * A machine on a line that lives has acknowledged something a round trip and this long after the stall began: the
+     * server writes within a tick, an acknowledgement waits up to 40 ms, and the kernel is asked 20 ms later.
+     */
+    static final long ACKNOWLEDGED_NANOS = 110_000_000L;
+    /** How long a line that died once is a bad one: what the player's baseline remembers. */
+    static final long DIED_NANOS = FightHolds.BASELINE_TAU_SECONDS * LagLine.SECOND;
+    /**
+     * {@link #FAKELAG_RATIO} on such a line. Lower, as the chance there already allows for a calm that showed too little: a
+     * lag switch, used in fights only, is as silent as the line.
+     */
+    static final double DIED_RATIO = 1.25D;
     /** How long after a stall its late answers are read, at most: a flush may reach the server in several parts. */
     static final long LATE_READ_NANOS = 250_000_000L;
 
@@ -53,6 +72,8 @@ final class OutboundStalls {
     /** Rows of late answers with a flying packet between them, and whether one came since the last flying packet. */
     private int rows;
     private boolean lateSinceFlying;
+    /** When something came again after the line was dead, or {@link Stamps#NEVER}. */
+    private long died = Stamps.NEVER;
 
     OutboundStalls(SubCheck check, LagLine line, FightHolds rate) {
         this.check = check;
@@ -67,6 +88,28 @@ final class OutboundStalls {
         if (!stall) {
             lateSinceFlying |= late(rttNanos - lineFloor);
         }
+        long before = line.answers.size() > 1 ? line.answers.get(2) : nanos;
+        if (nanos - before >= STALL_GAP_MS * MS && nanos - line.lastFlying < STALL_GAP_MS * MS
+                && line.judged() && dead(player, before, nanos, lineFloor)) {
+            diedOnTheWayDown(before, nanos);
+        }
+    }
+
+    /**
+     * The ticks went on and no answers came. A line that dies in calm play so dies on the way up as often, which a short
+     * calm may not show; a lag switch that waits for a fight does neither.
+     */
+    private void diedOnTheWayDown(long from, long to) {
+        died = to;
+        if (!rate.inCombat(from)) {
+            rate.addCalm();
+        }
+    }
+
+    /** True if the kernel shows that the line was dead. Ask when something comes again: acknowledgements come with it. */
+    private static boolean dead(PlayerContext player, long from, long to, long lineFloor) {
+        long silence = to - KERNEL_LATE_NANOS;
+        return silence - from >= lineFloor + ACKNOWLEDGED_NANOS && player.socket().silent(from, silence);
     }
 
     /** Before {@link LagLine#onTick}. */
@@ -89,6 +132,9 @@ final class OutboundStalls {
             // Answers that arrived in the same burst just before this flying packet.
             maxRtt = line.recentRtt(nanos - MS);
             rows = lateSinceFlying ? 1 : 0;
+            if (dead(player, start, end, lineFloor)) {
+                died = end;
+            }
         }
         lateSinceFlying = false;
     }
@@ -123,7 +169,8 @@ final class OutboundStalls {
         if (skips && ticks < 2 || excess <= OUTBOUND_EXCESS_MS * MS + Math.round(check.settings().margin * MS)) {
             return;
         }
-        boolean badLine = badLine(player);
+        boolean jittery = jittery(player);
+        boolean badLine = jittery || diedLately();
         // All late answers in one frame: a freeze, which never fails and says nothing about a good line.
         boolean proven = rows >= HELD_ROWS;
         if (!rate.inCombat(start)) {
@@ -137,7 +184,8 @@ final class OutboundStalls {
             return;
         }
         int recent = rate.addCombat(end);
-        if (rate.tooOften(recent, badLine ? BAD_LINE_RATE : 0.0D)) {
+        if (jittery ? rate.tooOftenOnBadLine(recent, FAKELAG_RATIO, BAD_LINE_RATE)
+                : badLine ? rate.tooOftenOnBadLine(recent, DIED_RATIO, 0.0D) : rate.tooOften(recent)) {
             // Every failed hold is reported; only confirmed ones count as violations for punishment.
             check.failWeighted(player, FightHolds.weight(excess), excess / 1e6, String.format(
                     "%.0fms without ticks, then a burst with answers %.0fms above the %.0fms floor, %d combat holds in"
@@ -149,7 +197,11 @@ final class OutboundStalls {
      * The line has jitter, and one of ten calm seconds has an answer as late as a stall's. A FakeLag that also holds in
      * calm play makes such seconds too, but on its good line the answers between its holds are on time.
      */
-    private boolean badLine(PlayerContext player) {
+    private boolean jittery(PlayerContext player) {
         return line.meanExcess > JITTER_MS * MS && player.calmAllowanceNanos(end, floor) > OUTBOUND_EXCESS_MS * MS;
+    }
+
+    private boolean diedLately() {
+        return died != Stamps.NEVER && end - died <= DIED_NANOS;
     }
 }

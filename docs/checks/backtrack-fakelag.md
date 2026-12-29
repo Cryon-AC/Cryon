@@ -342,8 +342,28 @@ between the holds are on time (`fakelag-drip-static200-legit-flush`: 22 failures
 Each of 28 simulated lag cheats is caught by some rule in as many sessions as before. `BadLineStallsTest`,
 `LagChecksTest.aFakeLagThatAlsoHoldsInCalmPlayFails`.
 
-A LagRange that puts the client to sleep (`sim-bypass-lagrange-sleep`, `-aura`) is judged by FakeLagD, with as many
-flags as before.
+**A line that dies (2026-12-29, #798).** Wi-Fi with little jitter that is silent for 60-300 ms now and then was no bad line
+by the rule above: its everyday answers are on time. An honest bot on such a line was confirmed in the live test. The
+server's kernel tells a dead line from a client that holds its packets: behind the client the player's machine goes on
+acknowledging (`SocketAcks.silent`; Linux and the player's own connection only). A line is dead if nothing was acknowledged
+until 40 ms before something came again, and a machine on a line that lives would have. For two minutes after it:
+
+- the chance is negative binomial here too, with a ratio of 1.25 instead of 2.5 and no least number of stalls: a lag switch
+  used in fights only is as silent as the line, and only its calm tells them apart;
+- a line that dies on the way down in calm play, while the ticks go on, counts as a calm stall.
+
+| Stalls | Dead by the kernel |
+|---|---|
+| Wi-Fi bots of the live test (real TCP) | 541 of 965 |
+| FakeLag 170, 200 and 300 ms at 40 and 80 ms ping (simulated) | 0 of 26,612 |
+
+| Two to five minutes, line silent every 4-20 s, confirmed sessions | Before | Now |
+|---|---|---|
+| Legit, each way for itself | 79 of 25,000 | 7 |
+| Legit, both ways at once | 4 of 5,000 | 0 |
+| Legit, only on the way up | 9 of 5,000 | 2 |
+| FakeLag 200 and 300 ms, also on such Wi-Fi | 1,000 of 1,000 | 1,000 |
+| Line cut in fights only, every 1-2 s | 1,190 of 1,200 | 1,179 |
 
 ## The chance of a few holds (2026-12-23, #469)
 
