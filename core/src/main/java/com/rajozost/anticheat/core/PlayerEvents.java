@@ -404,11 +404,18 @@ public interface PlayerEvents {
      */
     interface OffhandListener {
         /** Written after transaction {@code latency().sentSequence()}. */
-        void onTotemPop(PlayerContext player, long nanos);
+        default void onTotemPop(PlayerContext player, long nanos) {
+        }
 
-        void onOffhandSwap(PlayerContext player, long nanos);
+        /** {@code item}: the main hand's before the swap ({@link ConnectionEvents#traceUsedItem}), -1 if not known. */
+        void onOffhandSwap(PlayerContext player, int item, long nanos);
 
-        void onTotemHeld(PlayerContext player, long nanos);
+        default void onTotemHeld(PlayerContext player, long nanos) {
+        }
+
+        /** {@link ConnectionEvents#serverOffhandTotem}: written after transaction {@code latency().sentSequence()}. */
+        default void onOffhandTotem(PlayerContext player, int flags, long nanos) {
+        }
     }
 
     /** Raw packet fields ({@link ConnectionEvents#clientRawFields}) and attacks on players the client has removed. */

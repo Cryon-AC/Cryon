@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 class LiveModernPvpTest {
 
-    private static final long SECONDS = Long.getLong("live.pvp.seconds", 75L);
+    private static final long SECONDS = Long.getLong("live.pvp.seconds", 90L);
     private static final int Y = -60;
     private static final int X = 300;
     /** Between two fighters. */
@@ -84,7 +84,8 @@ class LiveModernPvpTest {
         totemNames.add(name);
         StringBuilder items = new StringBuilder("weapon.offhand with totem_of_undying");
         for (int i = 0; i < 9; i++) {
-            items.append(",hotbar.").append(i).append(" with totem_of_undying");
+            items.append(",hotbar.").append(i).append(way == TotemFighter.Way.MODULE_LOOKS && i == 0
+                    ? " with diamond_sword" : " with totem_of_undying");
         }
         for (int i = 0; i < 27; i++) {
             items.append(",inventory.").append(i).append(" with totem_of_undying");
@@ -108,6 +109,7 @@ class LiveModernPvpTest {
         anchors("ExactAnchor", new AnchorFighter(10L, 3, 9, true), "AnchorAuraA", "BadPacketsK");
         totems("FastTotem", 8L, TotemFighter.Way.MODULE_KEYS, "AutoTotemA");
         totems("OpensInventory", 9L, TotemFighter.Way.MODULE_INVENTORY, "RefillB");
+        totems("SlowTotem", 11L, TotemFighter.Way.MODULE_LOOKS, "AutoTotemB");
         Path dir = Paths.get(System.getProperty("live.dir"));
         ModernServer on = ModernServer.chosen();
         List<String> problems = new ArrayList<>();

@@ -61,6 +61,8 @@ final class ModernWire {
     final ServerVersion serverVersion;
     final Session session;
     final Engine engine;
+    CheckConfig config = CheckConfig.defaults();
+    boolean watching;
     private final User user;
     private final Player player;
     /** What {@link #receiveListed} and {@link #sendListed} failed to read. */
@@ -93,8 +95,7 @@ final class ModernWire {
         SessionRegistry sessions = new SessionRegistry(null);
         sessions.engine(engine);
         try {
-            CheckConfig config = CheckConfig.defaults();
-            CheckRegistry.attachModern(session, () -> config, sink);
+            CheckRegistry.attachModern(session, () -> config, sink, new WatchOnly(() -> watching));
             Field byUser = SessionRegistry.class.getDeclaredField("byUser");
             byUser.setAccessible(true);
             @SuppressWarnings("unchecked")
@@ -209,6 +210,8 @@ final class ModernWire {
         int mainHand;
         int offHand;
         int use;
+        boolean plainTotems;
+        int resent;
 
         Engine(int protocol) {
             this.protocol = protocol;
@@ -259,6 +262,16 @@ final class ModernWire {
         }
 
         @Override
+        public boolean plainTotem(Object bukkitPlayer, int slot) {
+            return plainTotems && heldItemId(bukkitPlayer, slot) == ConnectionEvents.ITEM_TOTEM;
+        }
+
+        @Override
+        public void resendInventory(Object bukkitPlayer) {
+            resent++;
+        }
+
+        @Override
         public int itemUse(Object bukkitPlayer, int heldSlot) {
             return use;
         }
@@ -277,8 +290,15 @@ final class ModernWire {
         private static final Api INSTANCE = new Api();
         private final NettyManager netty = new NettyManagerImpl();
         private ServerVersion version;
+        /** Where the plugin's own packets go: nowhere, unless a test takes them. */
+        static Consumer<PacketWrapper<?>> own = packet -> { };
         private final ProtocolManager protocols = (ProtocolManager) Proxy.newProxyInstance(
-                ProtocolManager.class.getClassLoader(), new Class<?>[]{ProtocolManager.class}, (p, m, a) -> null);
+                ProtocolManager.class.getClassLoader(), new Class<?>[]{ProtocolManager.class}, (p, m, a) -> {
+                    if (m.getName().equals("sendPacket") && a[1] instanceof PacketWrapper) {
+                        own.accept((PacketWrapper<?>) a[1]);
+                    }
+                    return null;
+                });
 
         static void install(ServerVersion version) {
             INSTANCE.version = version;

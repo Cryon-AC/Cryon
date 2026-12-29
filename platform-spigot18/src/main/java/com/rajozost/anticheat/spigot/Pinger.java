@@ -88,7 +88,11 @@ final class Pinger implements Runnable {
         }
         try {
             engine.send(session.user(), packet);
-            PlayerBlocks own = tick == 0 ? null : session.ownBlocks();
+            if (tick == 0) {
+                return;
+            }
+            session.packets.tickBegan(tick);
+            PlayerBlocks own = session.ownBlocks();
             if (own != null) {
                 own.tickBegins(tick, session.context().latency().sentSequence());
             }

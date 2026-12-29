@@ -709,7 +709,11 @@ final class ModernEncoder implements InvocationHandler {
     }
 
     private void offhand(long t, int kind, int item, int use, int x, int y, int z, int face) {
-        wire.engine.offHand = item;
+        if (kind == ConnectionEvents.OFFHAND_SWAP) {
+            wire.engine.mainHand = item;
+        } else {
+            wire.engine.offHand = item;
+        }
         wire.engine.use = use;
         switch (kind) {
             case ConnectionEvents.OFFHAND_SWING:

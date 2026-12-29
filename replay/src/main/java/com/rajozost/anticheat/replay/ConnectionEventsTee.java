@@ -285,6 +285,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverOffhandTotem(long nanos, int flags) {
+        first.serverOffhandTotem(nanos, flags);
+        second.serverOffhandTotem(nanos, flags);
+    }
+
+    @Override
     public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
         first.clientOffhand(nanos, kind, item, use, x, y, z, face);
         second.clientOffhand(nanos, kind, item, use, x, y, z, face);

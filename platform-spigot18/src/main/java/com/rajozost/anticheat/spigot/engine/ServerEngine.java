@@ -67,6 +67,15 @@ public interface ServerEngine {
     /** The held item's 1.8 id (0 for an empty hand), -1 if not known; as {@link #heldItem}. */
     int heldItemId(Object bukkitPlayer, int heldSlot);
 
+    /** A single totem of undying with nothing of its own (name, enchantment) in the slot; as {@link #heldItem}. */
+    default boolean plainTotem(Object bukkitPlayer, int slot) {
+        return false;
+    }
+
+    /** Has the server write the player's whole inventory to the client, from the main thread. Network thread. */
+    default void resendInventory(Object bukkitPlayer) {
+    }
+
     /** What using the held item does ({@code ConnectionEvents.USE_*}); as {@link #heldItem}. */
     int itemUse(Object bukkitPlayer, int heldSlot);
 

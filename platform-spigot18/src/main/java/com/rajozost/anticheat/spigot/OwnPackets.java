@@ -46,6 +46,7 @@ final class OwnPackets implements Unanswered.Answer {
     private int canaryCountdown = CANARY_MIN_TICKS;
     private final AtomicBoolean postTransactionScheduled = new AtomicBoolean();
     private volatile boolean inWorld;
+    private volatile int tick;
     private volatile long lastFlyingNanos = -1;
     // Keep-alive probes (BlinkB) written and not yet answered; main thread writes, network thread takes.
     private final long[] probes = new long[PROBE_CAPACITY];
@@ -60,6 +61,16 @@ final class OwnPackets implements Unanswered.Answer {
         this.user = user;
         this.engine = engine;
         this.context = context;
+    }
+
+    /** The first packet of the server's tick {@code number} was just written. */
+    void tickBegan(int number) {
+        tick = number;
+    }
+
+    /** The last server tick whose first packet was written. */
+    int tick() {
+        return tick;
     }
 
     /**

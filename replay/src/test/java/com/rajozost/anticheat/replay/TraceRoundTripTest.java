@@ -271,6 +271,8 @@ class TraceRoundTripTest {
             writer.clientBlockSequence(2L, 70_000);
             writer.clientClickPoint(2L, true, -30_000_000, -64, 30_000_000, 5, 1.0F, 0.123456F, 0.5F);
             writer.clientOffhand(3L, ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
+            writer.serverOffhandTotem(4L, ConnectionEvents.TOTEM_SHOWN | ConnectionEvents.TOTEM_ASKED);
+            writer.serverOffhandTotem(5L, 0);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -282,6 +284,11 @@ class TraceRoundTripTest {
             @Override
             public void serverTotemPop(long nanos) {
                 seen.add(nanos + " pop");
+            }
+
+            @Override
+            public void serverOffhandTotem(long nanos, int flags) {
+                seen.add(nanos + " totem " + flags);
             }
 
             @Override
@@ -298,7 +305,7 @@ class TraceRoundTripTest {
         });
         assertEquals(java.util.Arrays.asList("1 2 2001 0 -30000000 -64 30000000 5", "2 1 -1 -1 0 0 0 0", "2 pop",
                 "2 number 70000", "2 true -30000000 -64 30000000 5 1.0 0.123456 0.5",
-                "3 4 -1 0 0 0 0 0"), seen);
+                "3 4 -1 0 0 0 0 0", "4 totem 9", "5 totem 0"), seen);
     }
 
     @Test

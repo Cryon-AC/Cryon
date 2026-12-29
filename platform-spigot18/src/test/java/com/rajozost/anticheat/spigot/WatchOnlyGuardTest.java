@@ -110,6 +110,8 @@ class WatchOnlyGuardTest {
         known("Setbacks.askedSetback", 1, "Setbacks.guard");
         known("Setbacks.blinkSetback", 1, "Setbacks.guard");
         known("Setbacks.predictionSetback", 1, "Setbacks.guard");
+        known("TotemBait.rewrite", 1, "TotemBait.allowed");
+        known("TotemBait.write", 1, "TotemBait.allowed");
         known("VelocityProbe.force", 1, "VelocityProbe.force");
         known("VelocityProbe.tick", 1, "VelocityProbe.tick");
         known("VersionGate.kick", 1, "VersionGate.kick");

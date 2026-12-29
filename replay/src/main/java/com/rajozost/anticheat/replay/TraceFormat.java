@@ -362,6 +362,8 @@ public final class TraceFormat {
     public static final byte DIG_SPEED = 117;
     /** No payload (from 2026-12-29). See {@code ConnectionEvents.serverTransactionWaits}. */
     public static final byte SERVER_TRANSACTION_WAITS = 118;
+    /** {@code byte flags} (from 2026-12-29). See {@code ConnectionEvents.serverOffhandTotem}. */
+    public static final byte SERVER_OFFHAND_TOTEM = 119;
 
     private TraceFormat() {
     }

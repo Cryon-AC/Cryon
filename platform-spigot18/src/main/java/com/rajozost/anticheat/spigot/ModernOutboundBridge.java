@@ -2,8 +2,10 @@ package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
@@ -42,6 +44,8 @@ final class ModernOutboundBridge implements PacketListener {
     private final ModernEntities others;
     private final boolean entities;
     private final boolean blocks;
+    /** The totem of undying in the server's registry. */
+    private final int totem;
 
     ModernOutboundBridge(SessionRegistry sessions, int serverProtocol, FailureLog failures) {
         this.sessions = sessions;
@@ -51,6 +55,7 @@ final class ModernOutboundBridge implements PacketListener {
         this.others = new ModernEntities(serverProtocol, new EntityBoxes(serverProtocol, sessions.engine().entitySizes()));
         this.entities = tracksEntities(serverProtocol);
         this.blocks = sessions.engine().blocks() != null;
+        this.totem = ItemTypes.TOTEM_OF_UNDYING.getId(ClientVersion.getById(serverProtocol));
     }
 
     /** Whether the bridge follows other players on such a server, so that attacks can be judged. */
@@ -183,13 +188,13 @@ final class ModernOutboundBridge implements PacketListener {
                 break;
             }
             case SET_SLOT:
-                windows.setSlot(event.getByteBuf(), sink, now);
-                break;
             case SET_PLAYER_INVENTORY:
-                windows.setPlayerInventory(event.getByteBuf(), sink, now);
+                setSlot(event, session, now);
                 break;
             case WINDOW_ITEMS:
-                windows.windowItems(event.getByteBuf(), sink, now);
+                if (windows.windowItems(event.getByteBuf(), sink, now) == 0) {
+                    offHandUnknown(session, now);
+                }
                 break;
             case ENTITY_STATUS: {
                 WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
@@ -211,6 +216,23 @@ final class ModernOutboundBridge implements PacketListener {
                     session.blocks().sent(event, type, now); // an explosion is of both
                 }
                 break;
+        }
+    }
+
+    private void setSlot(PacketSendEvent event, Session session, long now) {
+        boolean inventory = event.getPacketType() == PacketType.Play.Server.SET_PLAYER_INVENTORY;
+        Object buf = event.getByteBuf();
+        int slot = inventory ? windows.setPlayerInventory(buf, session.sink(), now) : windows.setSlot(buf, session.sink(), now);
+        TotemBait bait = slot == TotemBait.OFFHAND ? session.check(TotemBait.class) : null;
+        if (bait != null) {
+            bait.sent(event, ModernWindows.plain(buf, inventory, totem), now);
+        }
+    }
+
+    private static void offHandUnknown(Session session, long now) {
+        TotemBait bait = session.check(TotemBait.class);
+        if (bait != null) {
+            bait.allSent(now);
         }
     }
 
