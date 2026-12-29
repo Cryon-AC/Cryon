@@ -33,12 +33,12 @@ public final class Translation {
     }
 
     /**
-     * Whether everything that moves a client's player is followed for it on a modern server: both from 1.21 on, whose
-     * servers tell the attributes of what the player wears. Requires more testing: ViaBackwards' answers of a 1.21.2
+     * Whether everything that moves a client's player is followed for it on a modern server. Not yet: the attributes
+     * that ViaVersion makes for a 1.21+ client of what it wears on an older server; ViaBackwards' answers of a 1.21.2
      * client to a server that wants the position in them.
      */
     public static boolean follows(int client, int server) {
-        return Math.min(client, server) >= Protocols.V1_21
+        return client >= Protocols.V1_20_5 && (server >= Protocols.V1_21 || server == client)
                 && !(client == Protocols.V1_21_2 && Protocols.confirmsWithPosition(server));
     }
 

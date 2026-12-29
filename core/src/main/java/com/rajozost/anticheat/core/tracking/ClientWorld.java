@@ -30,8 +30,8 @@ public final class ClientWorld implements PredictionWorld, BlockView {
         /** {@link PredictionWorld#rain}. */
         boolean rain(double x, double y, double z);
 
-        /** It wears leather boots. */
-        boolean leatherBoots();
+        /** {@link PredictionWorld#worn}. */
+        int worn();
 
         /** {@link PredictionWorld#ultraWarm}. */
         boolean ultraWarm();
@@ -226,8 +226,8 @@ public final class ClientWorld implements PredictionWorld, BlockView {
     }
 
     @Override
-    public boolean leatherBoots() {
-        return owner != null && owner.leatherBoots();
+    public int worn() {
+        return owner == null ? 0 : owner.worn();
     }
 
     @Override

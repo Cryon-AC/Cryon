@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot.engine.modern;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.WorldBlocks;
 import org.bukkit.GameMode;
@@ -34,6 +35,7 @@ final class WorldReader implements WorldBlocks {
     private Object level;
     private int minSection;
     private Player player;
+    private final Armor armor = new Armor();
     /** What the player's client is shown. */
     private ClientView view;
 
@@ -134,8 +136,8 @@ final class WorldReader implements WorldBlocks {
     }
 
     @Override
-    public boolean leatherBoots() {
-        return ServerEntities.leatherBoots(player);
+    public int worn() {
+        return armor.worn(player, view.protocol < Protocols.V1_21);
     }
 
     /** The attribute that makes lava run faster there is the nether's alone in vanilla. */

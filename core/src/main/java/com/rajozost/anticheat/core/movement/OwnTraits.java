@@ -33,8 +33,24 @@ public final class OwnTraits {
     public boolean weaving;
     /** It walks on powder snow. */
     public boolean leatherBoots;
-    /** It may have put them on or taken them off since: {@link #leatherBoots} or not. */
-    public boolean bootsUnsure;
+    /** What of {@link Worn} it may have put on or taken off since. */
+    private int unsure;
+
+    /** What the client's armor gives it: {@code worn} ({@link Worn}), or less or more by the bits of {@code unsure}. */
+    public void wears(int protocol, int worn, int unsure) {
+        this.unsure = unsure;
+        leatherBoots = (worn & Worn.LEATHER) != 0;
+        soulSpeed = (worn & Worn.SOUL_SPEED) != 0;
+        if (protocol < Protocols.V1_21) {
+            sneakSpeed = Worn.sneakSpeed(worn);
+            waterEfficiency = Float.NaN;
+        }
+    }
+
+    /** Whether it may or may not have the {@link Worn} {@code thing} on. */
+    boolean unsure(int thing) {
+        return (unsure & thing) != 0;
+    }
 
     /** Whether it jumps and falls as a player nobody gave anything. */
     boolean fallsPlainly() {

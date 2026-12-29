@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.movement.Body;
 import com.rajozost.anticheat.core.movement.OwnTraits;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.SpecialMotion;
+import com.rajozost.anticheat.core.movement.Worn;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -52,6 +53,7 @@ final class PhysicsRun {
         PlayerPhysics p = new PlayerPhysics();
         p.protocol = client.protocol;
         p.own = traits();
+        p.depthStrider = Worn.depthStrider(scene.worn);
         copy(p);
         String last = "";
         client.packets = packet -> startsGlide |= starts(packet);
@@ -177,7 +179,7 @@ final class PhysicsRun {
         own.slowFalling = scene.effects.containsKey("SLOW_FALLING");
         own.dolphinsGrace = scene.effects.containsKey("DOLPHINS_GRACE");
         own.weaving = scene.effects.containsKey("WEAVING");
-        own.leatherBoots = scene.boots;
+        own.wears(client.protocol, scene.worn, 0);
         return own;
     }
 

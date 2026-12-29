@@ -298,6 +298,13 @@ final class Scenes {
         s.add(new Scene("soul-speed", 0.5D, 67.0D, 0.5D, steps).attribute("MOVEMENT_EFFICIENCY", 0.6D));
         s.add(new Scene("strider", 0.5D, 64.0D, 0.5D, water).attribute("WATER_MOVEMENT_EFFICIENCY", 0.7D)
                 .keys(0.4D, 0.15D, 0.7D, 0.05D).pitch(70.0F));
+        s.add(new Scene("soul-speed-boots", 0.5D, 67.0D, 0.5D, steps).enchanted(2, 0, 0));
+        s.add(new Scene("strider-boots", 0.5D, 64.0D, 0.5D, water).enchanted(0, 2, 0)
+                .keys(0.4D, 0.15D, 0.7D, 0.05D).pitch(70.0F));
+        s.add(new Scene("strider-boots-10", 0.5D, 64.0D, 0.5D, water).enchanted(0, 10, 0)
+                .keys(0.4D, 0.15D, 0.7D, 0.05D).pitch(70.0F));
+        s.add(new Scene("swift-sneak-leggings", 0.5D, 67.0D, 0.5D, steps).enchanted(0, 0, 3)
+                .keys(0.2D, 0.8D, 0.3D, 0.05D));
         s.add(new Scene("dolphin", 0.5D, 64.0D, 0.5D, water).effect("DOLPHINS_GRACE", 0)
                 .keys(0.4D, 0.15D, 0.7D, 0.05D).pitch(70.0F));
         s.add(new Scene("slow-falling", 0.5D, 80.0D, 0.5D, all(floor(61, "slime_block"), scatter(62, 3, 0.5D,
