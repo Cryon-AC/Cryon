@@ -252,6 +252,9 @@ one again, and up to 5 status packets so the server takes the long move. Fights 
 | 1.20.5-1.21.1, standing still: ticks without a packet hide some | TimerA, third to sixth hit |
 | The same fights without the module | 0 flags |
 
+Spread over more ticks, one move in each, it is PredictionA's and GroundSpoofB's on a modern server
+([prediction.md](prediction.md), "A fall made up for a mace").
+
 ## Modern servers (from 2026-12-22)
 
 A, B and C also judge clients on a modern server (only flags): the client's own packets arrive untranslated, so B needs no

@@ -34,7 +34,11 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
         /** Takes no motion from the server. */
         NO_KNOCKBACK,
         /** Goes up a wall it runs into. */
-        CLIMB
+        CLIMB,
+        /** Five blocks up in one tick and back in the next, a fall for a mace (MaceKill). */
+        FAKE_FALL,
+        /** In the air by its word in the tick it lands, so that its falls add up. */
+        KEEP_FALL
     }
 
     private static final int S_LOGIN = 0x30;
@@ -50,6 +54,8 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
     private static final int C_USE_ITEM = 0x40;
     private static final int RELEASE_USE_ITEM = 5;
     private static final int OFF_HAND = 1;
+    /** Yaw and pitch in a teleport's relative flags. */
+    private static final int ROTATION = 1 << 3 | 1 << 4;
     private static final int JUMP_BOOST = 7;
     private static final int MOVEMENT_EFFICIENCY = 21;
     private static final int MOVEMENT_SPEED = 22;
@@ -68,6 +74,8 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
     /** {@code BLOCK_INTERACTION_RANGE}, to the middle of the block. */
     private static final double REACH = 4.0D;
     private static final int HOVER_TICKS = 10;
+    private static final int FALL_EVERY = 20;
+    private static final double FALL_HEIGHT = 5.0D;
     private static final int KEPT = 400;
 
     private final PhysicsPlayer player = new PhysicsPlayer();
@@ -153,9 +161,10 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
             double x = in.readDouble();
             double y = in.readDouble();
             double z = in.readDouble();
-            in.skip(2 * 4);
+            boolean turned = in.readFloat() != 0.0F | in.readFloat() != 0.0F;
             int relative = in.readInt();
-            if ((relative & 1 << 8) != 0) {
+            // A block that grows under the player lifts it with everything relative, turned by nothing.
+            if ((relative & 1 << 8) != 0 && (turned || (relative & ROTATION) != ROTATION)) {
                 throw new IllegalStateException("a teleport that turns the motion");
             }
             teleportX = ((relative & 1 << 5) != 0 ? p.motionX : 0.0D) + x;
@@ -371,6 +380,12 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
             p.motionY = 0.2D;
             cheated++;
         }
+        boolean falls = moves && cheat == Cheat.FAKE_FALL && tick % FALL_EVERY < 2;
+        boolean up = falls && tick % FALL_EVERY == 0;
+        boolean keeps = cheat == Cheat.KEEP_FALL && p.onGround && !ground;
+        if (up || keeps) {
+            cheated++;
+        }
         for (Aabb box : beside) {
             if (!p.onLadder && box.minX < p.x + 0.3D && box.maxX > p.x - 0.3D && box.minZ < p.z + 0.3D
                     && box.maxZ > p.z - 0.3D && box.minY < p.y + player.height() && box.maxY > p.y) {
@@ -386,7 +401,8 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
                 + " at " + p.x + " " + p.y + " " + p.z + " motion " + p.motionX + " " + p.motionY + " " + p.motionZ
                 + (p.onGround ? " ground" : "") + (p.collidedHorizontally ? " wall" : "") + (p.inWater ? " water" : "")
                 + " speed " + p.moveSpeed + " body " + p.body + (player.unsure() ? " UNSURE" : ""));
-        return new ModernClient.Move(p.x, p.y, p.z, p.onGround, p.collidedHorizontally);
+        return new ModernClient.Move(p.x, up ? p.y + FALL_HEIGHT : p.y, p.z, p.onGround && !keeps && !falls,
+                p.collidedHorizontally);
     }
 
     @Override
