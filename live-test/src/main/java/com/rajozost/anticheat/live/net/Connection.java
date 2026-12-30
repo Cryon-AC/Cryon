@@ -41,7 +41,10 @@ public final class Connection implements Closeable {
 
     public static final int PROTOCOL_1_8 = 47;
     public static final int PROTOCOL_1_21_11 = 774;
-    /** The release of the modern bots: 1.21.11, or an older one with {@code -Dlive.client=1.21.3}, 1.21.1, 1.20.6, 1.20.4, 1.19.4 or 1.19.2. */
+    /**
+     * The release of the modern bots: 1.21.11, or an older one with {@code -Dlive.client=1.21.3}, 1.21.1, 1.20.6,
+     * 1.20.4, 1.19.4, 1.19.2, 1.18.2 or 1.17.1.
+     */
     public static final int BOTS = bots(System.getProperty("live.client", "1.21.11"));
 
     private final Socket socket;
@@ -77,6 +80,10 @@ public final class Connection implements Closeable {
                 return EarlierClient.PROTOCOL;
             case "1.19.2":
                 return EarlierClient.PROTOCOL_1_19_2;
+            case "1.18.2":
+                return UncountedClient.PROTOCOL;
+            case "1.17.1":
+                return UncountedClient.PROTOCOL_1_17_1;
             default:
                 return PROTOCOL_1_21_11;
         }
@@ -199,11 +206,8 @@ public final class Connection implements Closeable {
         s.setSoTimeout(30_000);
         Connection c = new Connection(s);
         c.send(0x00, new Buf().writeVarInt(BOTS).writeString(host).writeShort(port).writeVarInt(2));
-        Buf start = new Buf().writeString(name);
-        if (BOTS < PROTOCOL_1_20_2) {
-            EarlierClient.start(start);
-        }
-        c.send(0x00, start.writeUuid(uuid));
+        c.send(0x00, BOTS < PROTOCOL_1_20_2 ? EarlierClient.start(name, uuid)
+                : new Buf().writeString(name).writeUuid(uuid));
         for (boolean login = true; login; ) {
             Buf p = c.readPacket();
             int id = p.readVarInt();
@@ -292,6 +296,8 @@ public final class Connection implements Closeable {
             } catch (Exception e) {
                 if (!closed) {
                     reason = e.toString();
+                    e.printStackTrace(System.out);
+                    close(); // as a client does whose packet cannot be read
                 }
             }
             closed = true;

@@ -36,7 +36,7 @@ public enum ModernServer {
     public static final String NO_SETBACKS = "mitigation:\n  setback: false\n";
 
     private static final String URL = "https://fill-data.papermc.io/v1/objects/";
-    /** The release of the bots, that of a server here or 1.19.4 or 1.19.2. */
+    /** The release of the bots, that of a server here, 1.19.4, 1.19.2, 1.18.2 or 1.17.1. */
     private static final String CLIENT = System.getProperty("live.client", V1_21_11.release);
     private static final boolean VELOCITY = Boolean.getBoolean("live.velocity");
     private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
@@ -60,7 +60,7 @@ public enum ModernServer {
 
     /** The one of the bots' own release ({@code Connection.BOTS}), or the first after it. */
     private static ModernServer bots() {
-        return CLIENT.startsWith("1.19") ? V1_20_1 : named(CLIENT);
+        return CLIENT.startsWith("1.1") ? V1_20_1 : named(CLIENT);
     }
 
     private static ModernServer named(String wanted) {

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.Vec3;
@@ -14,6 +15,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The blocks as a 1.21.11 client shows them: the server's packets, its own changes before the server has answered
@@ -49,7 +51,7 @@ public final class ModernWorld {
     }
 
     /** Each chunk's sections: a state for each block, or one for all of them. */
-    private final Map<Long, int[][]> columns = new HashMap<>();
+    private final Map<Long, int[][]> columns = new ConcurrentHashMap<>();
     /** What the server last sent of the cells the client has changed itself: {x, y, z, state, sequence}. */
     private final Map<String, int[]> kept = new HashMap<>();
     /** Where the player stood when it began to keep them. */
@@ -132,6 +134,18 @@ public final class ModernWorld {
         return columns.containsKey(column(x >> 4, z >> 4));
     }
 
+    /** Whether the client has every chunk between the two. */
+    boolean loaded(int x0, int z0, int x1, int z1) {
+        for (int x = x0 >> 4; x <= x1 >> 4; x++) {
+            for (int z = z0 >> 4; z <= z1 >> 4; z++) {
+                if (!columns.containsKey(column(x, z))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** The state's id; 0 where the client has no chunk. */
     int state(int x, int y, int z) {
         int[][] c = columns.get(column(x >> 4, z >> 4));
@@ -189,7 +203,7 @@ public final class ModernWorld {
                 set(bx, y, bz, states.joined(beside, i ^ 1, states.joins(state)), true);
             }
         }
-        if (predicting) {
+        if (predicting && Connection.BOTS >= Protocols.V1_19) {
             int[] k = kept.get(x + " " + y + " " + z);
             if (k == null) {
                 kept.put(x + " " + y + " " + z, new int[] {x, y, z, old, sequence});

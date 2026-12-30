@@ -36,6 +36,7 @@ class LiveModernMoveTest {
     private static final long SECONDS = Long.getLong("live.move.seconds", 60L);
     private static final int[] FROM = {-262, -60, -270};
     private static final int WIDTH = 26;
+    private static final long SEEN_NANOS = 120_000_000_000L;
     /** Rows of single blocks, of pools and floors, and those the players build in. */
     private static final int SHAPES = 13;
     private static final int POOLS = 19;
@@ -176,6 +177,7 @@ class LiveModernMoveTest {
             inside(server, c, random);
         }
         Thread.sleep(2000L);
+        untilSeen(runners);
         for (Map.Entry<String, ModernRunner> e : runners.entrySet()) {
             e.getValue().moves(true);
             e.getValue().on(true);
@@ -211,6 +213,19 @@ class LiveModernMoveTest {
                 judged.put(m.group(1), Integer.parseInt(m.group(2)));
             }
         }
+    }
+
+    /** Under load a server takes its time to send the lane, and nobody judges what a client does where it sees nothing. */
+    private static void untilSeen(Map<String, ModernRunner> runners) throws InterruptedException {
+        long from = System.nanoTime();
+        while (!runners.values().stream()
+                .allMatch(r -> r.sees(FROM[0], FROM[2], FROM[0] + WIDTH - 1, FROM[2] + LENGTH - 1))) {
+            if (System.nanoTime() - from > SEEN_NANOS) {
+                throw new IllegalStateException("the server did not send everybody the lane");
+            }
+            Thread.sleep(200L);
+        }
+        System.out.println("the lane came after " + (System.nanoTime() - from) / 1_000_000L + " ms");
     }
 
     /** The server puts who moves as no client can back, and no one else. */

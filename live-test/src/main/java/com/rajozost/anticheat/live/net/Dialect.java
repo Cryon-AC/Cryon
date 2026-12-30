@@ -45,9 +45,9 @@ abstract class Dialect {
     static final int USE_ITEM_ON = 0x3F;
     static final int USE_ITEM = 0x40;
 
-    private static final int SECTIONS = 24;
+    static final int SECTIONS = 24;
     static final int PLAYER_HERE = 155;
-    private static final int ROCKET_HERE = 53;
+    static final int ROCKET_HERE = 53;
     private static final int POSE = 20;
     private static final int SHIFT = 32;
 
@@ -202,7 +202,7 @@ abstract class Dialect {
     }
 
     /** Without its heightmaps, and without the lengths of the data. */
-    private Buf chunk(Buf in) {
+    Buf chunk(Buf in) {
         Buf out = new Buf(in.readable()).writeInt(in.readInt()).writeInt(in.readInt()).writeVarInt(0);
         heightmaps(in);
         out.writeVarInt(in.readVarInt());
@@ -215,7 +215,7 @@ abstract class Dialect {
     }
 
     /** A compound of long arrays. */
-    private void heightmaps(Buf in) {
+    final void heightmaps(Buf in) {
         in.readByte();
         if (namedRoots()) {
             in.skip(in.readUnsignedShort());
@@ -229,7 +229,7 @@ abstract class Dialect {
         }
     }
 
-    private static void container(Buf in, Buf out, int paletteBits) {
+    static void container(Buf in, Buf out, int paletteBits) {
         int bits = in.readUnsignedByte();
         out.writeByte(bits);
         if (bits == 0) {

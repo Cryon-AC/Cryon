@@ -341,10 +341,10 @@ a model without the wall and one with the wall's stone to every query are caught
   are not judged; the oracle only has still borders.
 - Riding (not judged by PredictionA), and boats of 1.7 and 1.9+ clients.
 
-## Real 1.18.2 to 26.4 clients
+## Real 1.17.1 to 26.4 clients
 
 `ClientOracleTest` holds the engine to the clients themselves on the blocks of a modern server: Mojang's own client jar of
-20 releases (every one that changed how a player moves), its `LocalPlayer` ticking without a window.
+21 releases (every one that changed how a player moves), its `LocalPlayer` ticking without a window.
 
 ```
 ./gradlew :live-test:clientOracleTest -Doracle.java21=<java 21> -Doracle.java25=<java 25> [-Doracle.releases='1\.21\..*']
@@ -377,7 +377,8 @@ a model without the wall and one with the wall's stone to every query are caught
   is under the crosshair and can be hit as any other, and nothing of it is drawn for the player.
 
 It runs once a day (`daily.yml`), every night on four seeds it has not played before; the report is `live-test/build/oracle/client-oracle-report.md`. A tick the engine does not
-vouch for (inside a block made of parts, a motion of 1E-7 in a liquid) counts as not judged, at most 5 % of a scene.
+vouch for (inside a block made of parts, a motion of 1E-7 in a liquid) counts as not judged, at most 5 % of a scene (25 % up to 1.17.1, whose
+player keeps a motion in a corner that shows nowhere: `Protocols.cornerKeepsX`).
 
 ### The same clients through PredictionA (`JudgeRun`)
 

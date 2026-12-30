@@ -90,6 +90,11 @@ public class ModernBuilder implements ModernClient.Script {
         this.on = on;
     }
 
+    /** Whether the server has sent it all of the ground between the two. */
+    public boolean sees(int fromX, int fromZ, int toX, int toZ) {
+        return world.loaded(fromX, fromZ, toX, toZ);
+    }
+
     public Map<Integer, int[]> seen() {
         return seen;
     }
@@ -128,8 +133,7 @@ public class ModernBuilder implements ModernClient.Script {
             digging = null;
             return;
         }
-        if (!world.loaded(x0, z0) || !world.loaded(x0 + sizeX - 1, z0) || !world.loaded(x0, z0 + sizeZ - 1)
-                || !world.loaded(x0 + sizeX - 1, z0 + sizeZ - 1)) {
+        if (!world.loaded(x0, z0, x0 + sizeX - 1, z0 + sizeZ - 1)) {
             return;
         }
         placeDelay -= placeDelay > 0 ? 1 : 0;
