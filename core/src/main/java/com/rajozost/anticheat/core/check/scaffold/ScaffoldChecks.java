@@ -170,10 +170,8 @@ public final class ScaffoldChecks extends ClickFamily
         c.eye[1] = eyeZ[i];
         c.eye[2] = eyeX[i];
         c.slack = slack[i];
-        c.lookFormula = pick.lookFormula();
-        c.yaw = hitYaw;
-        c.pitch = hitPitch;
-        c.trig = hitTrig;
+        c.look(pick.lookFormula(), hitTrig, hitYaw, hitPitch);
+        c.namesCell();
         return c;
     }
 

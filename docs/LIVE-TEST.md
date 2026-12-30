@@ -569,15 +569,15 @@ half is compared with what the four saw, as above.
 
 ### Movement (`LiveModernMoveTest`)
 
-Fifteen 1.21.11 clients with 50 and 180 ms ping run, jump, sneak, sprint, swim, climb and raise a shield over some 80 shapes,
+Sixteen 1.21.11 clients with 50 and 180 ms ping run, jump, sneak, sprint, swim, climb and raise a shield over some 80 shapes,
 through a pool with bubble columns, flowing water and lava, cobwebs, berry bushes, ladders and vines, on soul sand, honey,
 slime and ice (`ModernRunner`: `PhysicsPlayer`, the keys and sprint rules of `LocalPlayer.aiStep` on the engine that equals
 the real client in `clientOracleTest`). They run into each other, build and dig with what their own crosshair is on
 (`ModernLooker`, `BlockHit`), while the server teleports and throws them, sets off wind charges and changes their effects,
 speed and sneaking speed. Four are legit and may not be flagged nor set back; seven change their own move (8 % faster,
 hovering, a jump a tenth higher, no knockback, up a wall, five blocks up and back for a mace, a landing not told) and must
-be both, one digs through a block, one builds in the air, one breaks blocks too early and one says "ground" in the air, and
-they must be flagged. The last is then dropped from 10 blocks three times and has to lose the health it denies. Four in ten ticks have to be judged (none are while
+be both, one digs through a block, one builds in the air, one breaks blocks too early, one builds with its
+crosshair in the middle of every side (ScaffoldE) and one says "ground" in the air, and they must be flagged. The last is then dropped from 10 blocks three times and has to lose the health it denies. Four in ten ticks have to be judged (none are while
 somebody may push the player). From 1.21.9 on they dig with a copper pickaxe, which an older client sees as an iron one.
 `-Dlive.move.seconds` (60) and `-Dlive.move.seed` (1). Report:
 `live-modern-move-report.md`, with the releases at the end of its name if they are others than 1.21.11.

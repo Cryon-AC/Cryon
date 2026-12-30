@@ -36,6 +36,16 @@ final class BlockHit {
         return new BlockHit(x, y, z, face, new double[] {0.5D + 0.5D * d[0], 0.5D + 0.5D * d[1], 0.5D + 0.5D * d[2]}, false);
     }
 
+    /** The middle of the cell's side. */
+    boolean middle() {
+        for (int axis = 0; axis < 3; axis++) {
+            if (FACES[face][axis] == 0 && Math.abs(at[axis] - 0.5D) > 0.01D) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** {@code BlockGetter.clip} over the outlines, or null. It goes on through the first {@code through} blocks. */
     static BlockHit pick(ModernWorld world, double[] eye, Vec3 look, double range, int through) {
         double[] way = {look.x * range, look.y * range, look.z * range};

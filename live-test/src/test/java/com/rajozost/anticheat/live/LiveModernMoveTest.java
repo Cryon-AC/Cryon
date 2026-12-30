@@ -53,7 +53,7 @@ class LiveModernMoveTest {
     private static final int DROP_DAMAGE = DROP - 3;
     private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
-    private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR");
+    private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR", "MIDDLE");
     /** The floor's strips, two blocks wide. */
     private static final String[] FLOORS = {"soul_sand", "honey_block", "slime_block", "ice", "blue_ice", "mud", "magma_block"};
 
@@ -366,8 +366,10 @@ class LiveModernMoveTest {
             if (cheats && r.cheated() < MIN_CHEATED) {
                 problems.add(e.getKey() + " hardly cheated: " + r.cheated() + " ticks");
             }
-            int flags = seen.values().stream().mapToInt(Integer::intValue).sum();
-            if (cheats && flags < MIN_FLAGS) {
+            boolean middle = e.getKey().equals("MIDDLE"); // ScaffoldE confirms at the second click in a row
+            int flags = middle ? seen.getOrDefault("ScaffoldE", 0)
+                    : seen.values().stream().mapToInt(Integer::intValue).sum();
+            if (cheats && flags < (middle ? 1 : MIN_FLAGS)) {
                 problems.add(e.getKey() + " cheated " + r.cheated() + " ticks, flagged " + flags);
             }
             for (Violations.Entry f : v.of(e.getKey())) {

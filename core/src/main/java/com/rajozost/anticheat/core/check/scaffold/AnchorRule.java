@@ -9,7 +9,8 @@ import com.rajozost.anticheat.core.check.SubCheck;
  * ScaffoldE: the same point of every new block. Compares a click with the previous one on the same face: if the previous
  * look, cast from this click's eye, misses this click's 1/16 cell by {@link #SHIFT} or more, the aim had to move to hit
  * the point it hit. A human lands on another point; aim computed to a fixed point of the block (centre, corner, edge)
- * lands on the same, to {@link #EXACT} (the hit point of the candidate ray ScaffoldB found, on the face's plane). The
+ * lands on the same, to {@link #EXACT} (the hit point of the candidate ray ScaffoldB found, on the face's plane; from
+ * 1.11 on the one the click names, {@link PointClicks}). The
  * cell alone is not enough: a hand aiming at a face's centre (a cell corner) or held in a narrow band by the sneak edge
  * and a steep pitch lands on a few cells only. O(1), no allocation.
  */
@@ -29,9 +30,7 @@ final class AnchorRule {
     private boolean valid;
     private int face;
     private long tick;
-    private float yaw;
-    private float pitch;
-    private int trig;
+    private final double[] look = new double[3];
     private final double[] point = new double[3];
     /** Judged clicks in a row (aim moved) that landed on the previous click's point. */
     private int run;
@@ -52,7 +51,7 @@ final class AnchorRule {
         CheckSettings s = rule.settings();
         boolean chained = valid && face == click.face && now - tick <= GAP;
         boolean same = chained && samePoint(click);
-        double shift = chained ? click.miss(yaw, pitch, trig) - click.slack - s.margin : 0.0D;
+        double shift = chained ? click.miss(look) - click.slack - s.margin : 0.0D;
         keep(click, now);
         if (!chained || !s.enabled) {
             run = 0;
@@ -92,9 +91,7 @@ final class AnchorRule {
         valid = true;
         tick = now;
         face = click.face;
-        yaw = click.yaw;
-        pitch = click.pitch;
-        trig = click.trig;
+        System.arraycopy(click.look, 0, look, 0, 3);
         System.arraycopy(click.point, 0, point, 0, 3);
     }
 }
