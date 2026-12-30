@@ -2,7 +2,7 @@
 
 Packets that only exist to lag or crash the server. Unlike the other families every failing packet is **dropped**
 before the server handles it when `mitigate` is on (default), because the damage is done the moment the server
-processes it. No kick and no ban (ban-vl 0); alerts are rate-limited (a flood reports at most once a second).
+processes it; CrasherH closes the connection. No ban (ban-vl 0); alerts are rate-limited (a flood reports at most once a second).
 Checked in `InboundBridge` on the network thread, O(1) per packet, no allocation unless a failure is reported. Only
 native 1.8 clients (like every other check except Reach/Hitbox).
 
@@ -107,6 +107,40 @@ New check: **alert only** (`noMitigation`, ban-vl 0). Not judged for 1.9+ client
 large items against a 1.8.8 server, with the honest bots' packet-handling time before and after. **Requires more
 testing.**
 
+## CrasherH: more than the network thread has time for (2026-12-30, #845)
+
+A dropped packet has already been unpacked, so dropping does not help against packets that are expensive to unpack: they
+hold the network thread, and every other player on it waits. CrasherH **closes the connection** instead (no ban).
+`PacketGuard` puts a handler right after the server has cut the stream into packets, before the server, ViaVersion or
+PacketEvents unpack one, from the connection's first packet on (also before the login). It reads the unpacked size each
+packet names in front and takes it from a budget (`UnpackBudget`): 2 MB at once, 512 KB a second, and at least 64 bytes a
+packet, so a flood of tiny packets runs it out too. `margin` adds kilobytes a second.
+
+- Four times CrasherG's budget. The largest book of the 1.8.9 editor (39 KB) placed ten times a second for ten minutes
+  passes, and so do 30 s of held packets at 150 a second that arrive at once (`UnpackBudgetTest`).
+- Alert only: `checks.Crasher.rules.H.mitigate: false`. In watch-only mode nothing is closed.
+- 1.8.8 servers, every client version. Modern servers are left to Paper's own packet limiter, on by default.
+
+`LiveCrashTest` (`-Dlive.scenario=crash`): one attacker at a time beside eight bystanders on a real server, the longest any
+of them waited for an answer from the main thread (without an attack about 95 ms, two server ticks):
+
+| Attack | PaperSpigot 1.8.8 alone | Cryon before | Cryon with CrasherH |
+|---|---|---|---|
+| large items, placed | 1,051 ms | 3,098 ms | 119 ms, closed |
+| large items, in window clicks | 914 ms | 2,118 ms | 92 ms, closed |
+| large items that are cheap to read | 99 ms | 96 ms | 98 ms, closed |
+| 60,000 tiny packets a second | 926 ms | 98 ms | 111 ms, closed |
+| nested items, books, 190 clicks a second, tab completions | 96 ms | 95 ms | 100 ms |
+
+Paper 1.21.11 with its default settings, with Cryon: large creative items, the largest plugin messages and command
+suggestions kept nobody waiting over 40 ms, and Paper kicked the flood itself (256 ms). Nothing to add there.
+
+## What Crasher does not do
+
+Connection floods before the login (bots, DDoS) belong at the proxy or the host. Lag machines, book bans and chunk bans are
+built in the world with legal packets, and belong in the server's own limits. Commands of other plugins that take long are
+only slowed down by CrasherE.
+
 ## Before the join (2026-12-22)
 
 The session starts in `PlayerJoinEvent`, but the server's PLAY handler takes packets as soon as the login ends, and a
@@ -125,5 +159,4 @@ and D. `CrasherChecksTest`: 150 packets a second for 10 minutes and a 25 s stall
 fails (one report), every vanilla click shape passes, out-of-range buttons/slots/modes fail, book and sign spam and
 oversized books fail, anvil typing passes, NaN/infinite/out-of-world numbers fail.
 
-No crasher traces exist (a trace of a crash client would need a test server that may go down). Wanted: live test with
-a known crasher (book, window click, payload flood) on a test server.
+No crasher traces exist; `LiveCrashTest` runs the attacks on a real server.

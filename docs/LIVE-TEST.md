@@ -22,6 +22,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...    
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=trigger -Dlive.java=...       # the triggerbot trap (KillAuraP): a hand and a triggerbot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=crash -Dlive.java=...         # crash clients beside bystanders (CrasherH)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=rough -Dlive.java=...         # legit, bad lines, slow computers (root)
@@ -59,6 +60,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.trigger.client`, `live.trigger.seconds` | 47, 90 | trigger scenario: the players' protocol (763 and 769 join through ViaVersion on `live.java17`), play time |
 | `live.lasthit.client` | 47 | lasthit scenario: the players' protocol; 340, 754, 763, 769 join through ViaVersion on `live.java17` |
+| `live.crash.plain`, `live.crash.modern` | false | crash scenario: without Cryon (only measured); on the modern server |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
 | `live.humans.seconds` | 120 | play time of the `humans`, `via`, `pvp`, `rough`, `viapvp` and `versions` scenarios (CI: 100 for the last three) |
 | `live.humans.seed` | 0 | the same scenarios with other hands and choices; `rough`: other lines and computers meet |

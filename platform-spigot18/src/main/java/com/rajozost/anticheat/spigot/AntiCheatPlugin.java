@@ -185,10 +185,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
         sessions.onCreate(versions::onCreate);
         // 1.21.2+ keys, before this server's ViaVersion cancels them (none behind a proxy-side ViaVersion).
         sessions.onCreate(session -> ViaTaps.install(session, getLogger()));
+        PacketGuard.start(sessions, checks);
         InboundBridge inboundBridge = new InboundBridge(sessions, checks, mainTick.failures());
         inboundBridge.setVersions(versions);
-        inbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(inboundBridge, PacketListenerPriority.LOWEST);
+        inbound = PacketEvents.getAPI().getEventManager().registerListener(inboundBridge, PacketListenerPriority.LOWEST);
         // Last, so every other plugin has seen an attack before it is held for its verdict.
         hitHold = PacketEvents.getAPI().getEventManager().registerListener(
                 new HitHoldBridge(sessions, checks.settings()::validateHits, checks.watch()), PacketListenerPriority.MONITOR);

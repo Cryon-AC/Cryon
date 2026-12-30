@@ -119,6 +119,9 @@ final class Reloads {
                 groups.add(server.eventLoop().parent());
             }
         }
+        for (User user : api.getProtocolManager().getUsers()) {
+            PacketGuard.remove(user);
+        }
         api.terminate();
         forgetHandlers();
         for (EventLoopGroup group : groups) {

@@ -370,7 +370,30 @@ public final class Connection implements Closeable {
         }
     }
 
+    /** The bytes of one packet on this connection, to send many times with {@link #sendFrame}. */
+    public byte[] frame(int id, Buf payload) {
+        synchronized (out) {
+            Buf frame = encode(id, payload);
+            return frame.toArray();
+        }
+    }
+
+    /** Sends a frame made with {@link #frame} {@code count} times. */
+    public void sendFrame(byte[] frame, int count) throws IOException {
+        synchronized (out) {
+            for (int i = 0; i < count; i++) {
+                out.write(frame);
+            }
+            out.flush();
+        }
+    }
+
     private void write(int id, Buf payload) throws IOException {
+        Buf frame = encode(id, payload);
+        out.write(frame.array(), 0, frame.readable());
+    }
+
+    private Buf encode(int id, Buf payload) {
         Buf packet = new Buf(payload.readable() + 5);
         packet.writeVarInt(id);
         packet.writeBytes(payload.array(), payload.readerIndex(), payload.readable());
@@ -396,7 +419,7 @@ public final class Connection implements Closeable {
             frame.writeVarInt(body.readable());
             frame.writeBytes(body.array(), 0, body.readable());
         }
-        out.write(frame.array(), 0, frame.readable());
+        return frame;
     }
 
     @Override
