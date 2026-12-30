@@ -85,7 +85,7 @@ public final class IdleSkips {
     }
 
     /** Whether a block's collision box can end exactly at height {@code feet}: all do at a sixteenth. */
-    static boolean floorAtFeet(double feet) {
+    public static boolean floorAtFeet(double feet) {
         double sixteenths = feet * 16.0D;
         return Math.abs(sixteenths - Math.rint(sixteenths)) < 1.0E-5D;
     }

@@ -28,15 +28,17 @@ class TimerModernClientTest {
 
     private static final long MS = 1_000_000L;
 
-    /** Protocol, ViaVersion's idle filler seen, 1.21.2+ tick end. */
+    /** Protocol, ViaVersion's idle filler seen, 1.21.2+ tick end, on a server of its own version. */
     private static final int[][] CLIENTS = {
-            {110, 0, 0}, {340, 0, 0}, {340, 1, 0}, {765, 0, 0}, {767, 0, 0}, {767, 1, 0}, {774, 0, 0}, {774, 0, 1}};
+            {110, 0, 0, 0}, {340, 0, 0, 0}, {340, 1, 0, 0}, {765, 0, 0, 0}, {767, 0, 0, 0}, {767, 1, 0, 0},
+            {774, 0, 0, 0}, {774, 0, 1, 0}, {763, 0, 0, 1}, {765, 0, 0, 1}, {766, 0, 0, 1}, {767, 0, 0, 1}};
 
     private static Config client(int[] kind) {
         Config c = new Config();
         c.protocol = kind[0];
         c.filler = kind[1] == 1;
         c.tickEnd = kind[2] == 1;
+        c.ownServer = kind[3] == 1;
         return c;
     }
 
@@ -109,7 +111,7 @@ class TimerModernClientTest {
     }
 
     private static Config behindProxy(int protocol, long seed) {
-        Config c = client(new int[]{protocol, 1, 0});
+        Config c = client(new int[]{protocol, 1, 0, 0});
         c.namedAfterMs = 100 + seed * 997 % 1900;
         c.pingMs = 20 + seed * 37 % 200;
         return c;
@@ -132,6 +134,9 @@ class TimerModernClientTest {
         for (int[] kind : CLIENTS) {
             Config c = client(kind);
             with.accept(c);
+            if (c.ownServer && c.statusSpam > 0.0D) {
+                continue; // it ticks no player for a packet
+            }
             for (long seed = 1; seed <= 2; seed++) {
                 Result r = ModernTimerSimulation.run(c, seed);
                 assertTrue(r.caughtAfter >= 0 && r.caughtAfter <= withinSeconds, cheat + ", " + c + ": " + r);
@@ -204,13 +209,13 @@ class TimerModernClientTest {
         });
     }
 
-    /** Packets that are no tick of the client still tick the player on the server. */
+    /** Packets that are no tick of the client still tick the player on a 1.8 server. */
     @Test
     void extraPlayerTicksAreCaught() {
         caught("one status-only packet more per tick", 5, c -> c.statusSpam = 1.0D);
         caught("4 status-only packets more a second", 10, c -> c.statusSpam = 0.2D);
         for (int[] kind : CLIENTS) {
-            if (kind[0] < 756) {
+            if (kind[0] < 756 || kind[3] == 1) {
                 continue;
             }
             for (boolean uses : new boolean[]{true, false}) {

@@ -30,6 +30,8 @@ final class Wire {
     private boolean sneaks;
     /** It said that it began to glide, since the server's last tick. */
     boolean startedGlide;
+    /** The client's ticks that ended since the server last heard of one. */
+    int ended;
 
     Wire(PlayerContext player, int protocol) {
         this.player = player;
@@ -137,6 +139,7 @@ final class Wire {
     /** {@code ServerboundClientTickEndPacket}, 1.21.2+, as {@code ClientTicks} tells of it. */
     void tickEnd(long now) {
         release();
+        ended++;
         if (Protocols.sendsTickEnd(protocol)) {
             if (player.ends().moves() == 0 && !player.ticksMissing(now)) {
                 player.clientFlying(now, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, player.self().onGround());

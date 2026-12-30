@@ -262,6 +262,9 @@ public final class TraceReader {
             case TraceFormat.SERVER_TOTEM_POP:
                 sink.serverTotemPop(nanos);
                 break;
+            case TraceFormat.SERVER_PISTON:
+                sink.serverPiston(nanos, in.readInt(), in.readInt(), in.readInt());
+                break;
             case TraceFormat.SERVER_OFFHAND_TOTEM:
                 sink.serverOffhandTotem(nanos, in.readUnsignedByte());
                 break;

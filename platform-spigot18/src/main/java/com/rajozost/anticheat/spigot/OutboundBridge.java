@@ -221,9 +221,7 @@ final class OutboundBridge implements PacketListener {
                     PistonMove move = facing >= 0 && facing <= 5 && action.getActionId() <= 1
                             ? pistonMoves.find(p.getX(), p.getY(), p.getZ(), action.getActionId() == 0, facing, now)
                             : null;
-                    // Up to 12 blocks and the head: it pushes the boats beside them on the client as well.
-                    session.context().boats().onPiston(p.getX(), p.getY(), p.getZ(), 16.0D,
-                            session.context().latency().sentSequence());
+                    session.sink().serverPiston(now, p.getX(), p.getY(), p.getZ());
                     session.blockSync().pistonSent(p.getX(), p.getY(), p.getZ(),
                             session.context().latency().sentSequence(), move, now);
                 }

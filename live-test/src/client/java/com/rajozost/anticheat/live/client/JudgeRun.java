@@ -91,6 +91,9 @@ final class JudgeRun {
      * {@link Company}: a tick that somebody may have touched is not judged, so there only a failure counts.
      */
     long ticks;
+    /** Ticks whose move proves that the client left none out before them ({@code MoveProof}), and those of them it did. */
+    long proofs;
+    int falseProofs;
     long judged;
     /** Clicks and digs, and those {@link Clicks} judged. */
     long clicks;
@@ -141,7 +144,12 @@ final class JudgeRun {
         player = new PlayerContext(new UUID(client.protocol, seed), "client");
         player.addListeners(checks);
         long[] told = new long[1];
-        player.addTickListener((p, nanos) -> told[0]++);
+        player.addTickListener((p, nanos) -> {
+            told[0]++;
+            proofs += p.spans().movedEveryTick() ? 1 : 0;
+            falseProofs += p.spans().movedEveryTick() && wire.ended > 1 ? 1 : 0;
+            wire.ended = 0;
+        });
         Clicks clicker = new Clicks(player, client.blocks, config, this::flagged, new Random(seed));
         digs = new Digs(client, player, checks, config, this::flagged, new Random(~seed));
         digs.needed = digsUntil;

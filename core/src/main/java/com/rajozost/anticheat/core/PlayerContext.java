@@ -25,7 +25,6 @@ import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
-import com.rajozost.anticheat.core.tracking.IdleSkips;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -179,6 +178,12 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverTotemPop(long nanos) {
         listeners.onTotemPop(nanos);
+    }
+
+    @Override
+    public void serverPiston(long nanos, int x, int y, int z) {
+        boats().onPiston(x, y, z, latency.sentSequence());
+        moveProof.onPiston(x, y, z);
     }
 
     @Override
@@ -357,8 +362,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
      */
     private void startTick(long nanos, boolean hasPos, double x, double y, double z, boolean hasLook, float yaw,
                            float pitch, boolean onGround) {
-        boolean moved = hasPos && (skipsTicks() || uses.inThisTick())
-                && moveProof.movedTooFarForSkip(x, y, z, onGround);
+        boolean moved = (skipsTicks() || uses.inThisTick())
+                && moveProof.noTickBefore(nanos, hasPos, x, y, z, onGround);
         double skipAllowance = spans.onTick(nanos, moved, hasLook, yaw, pitch);
         // The flying packet proves the camera is back on the player; the span since the previous one may have
         // been spent looking through another entity if such a camera packet was not certainly processed then.
@@ -1552,7 +1557,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                     int[] operations) {
         charge.ownAttributes(latency.sentSequence());
-        moveProof.speedAttribute(IdleSkips.attributeValue(base, amounts, operations));
+        moveProof.speedAttribute(base, uuidMost, uuidLeast, amounts, operations);
         listeners.onServerMovementSpeed(base, uuidMost, uuidLeast, amounts, operations);
     }
 

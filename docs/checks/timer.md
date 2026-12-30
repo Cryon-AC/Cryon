@@ -657,9 +657,10 @@ bridge itself. A tick without a movement packet becomes a status-only flying pac
 - Nothing is given back to TimerB for teleport answers: ViaVersion counts one as its tick's movement, the client's own
   tick end does not.
 - The client's timer is the one of every 1.12.2+ client (`Protocols.steadyTimer`, above): no dip, no freeze allowance.
-- The server ticks no player for a packet, so a status-only packet or a use rotation is no extra tick for TimerA, and a
-  move that proves "no tick skipped" (`movedEveryTick`) is not used there: riptide, wind charges and elytra move a player
-  in ways that are not followed yet. Both matter to 1.20.5-1.21.1 clients only.
+- The server ticks no player for a packet, so a status-only packet or a use rotation is no extra tick for TimerA.
+- A move that proves "no tick skipped" (`movedEveryTick`) counts from 2026-12-30: `ModernMoveProof` knows what else moves
+  a player there (`docs/CLIENT-1.9.md`, "When a span is proven one tick"). It matters to 1.20-1.21.1 clients only;
+  `TimerModernClientTest` plays them on a server of their own version.
 - A relative teleport under way does not change where the client last reported to be: until 2026-12-28 it was forgotten, and
   a 1.17-1.20.6 client's use packet sent before the answer counted as a tick (1 of 400 simulated fights, never confirmed).
 - `/tick rate`, `freeze` and `step` (`ClientboundTickingStatePacket`, `TickingStepPacket`): the client ticks every

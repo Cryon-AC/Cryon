@@ -723,7 +723,8 @@ server has no attack cooldown, and the hit is measured the same.
     the jump leaves it), water flow (0.02) and 0.0708 per entity close enough to push, no tick was skipped. Only while
     nothing but its own movement moved it (not riding or flying, every velocity, explosion and teleport processed
     before the last sent position).
-    Not sound for a piston pushing an idle player right after a skipped tick.
+    A piston that moves within 16 blocks proves nothing until a second after the client knew of it (from 2026-12-30).
+    On a modern server `ModernMoveProof` has its own bound (`docs/CLIENT-1.9.md`).
   - **Beyond 16 attacks** before the next flying packet (`UNAIMED`): judged when they arrive, on the nearest point in
     any direction (ReachB only), after the entities took the ticks the client may have skipped.
   - Merged branches are the smallest ball holding both (the centre moves), also for 1.8 clients.

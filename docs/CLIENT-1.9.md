@@ -707,7 +707,11 @@ Reach and Hitbox and others judge only a span that held one (`TickSpans.tickGap(
 
 - **The move** (`TickSpans.tickCertain`, `IdleSkips`): the tick moved the player further than one after a skipped
   tick can. It holds whatever the network does. In the legit corpus 22 % of the attacks come in such a tick (median
-  trace 24 %).
+  trace 24 %). On a modern server from 2026-12-30 (`ModernMoveProof`), for 1.20-1.21.1 clients: a step of its own speed
+  attribute, 0.071 per player beside it, and a sprint jump only where it may have jumped; nothing in the tick of a
+  riptide, a glide, a swim, a sneak or a push, near other entities, or after a second of silence. So KeepSprint, the
+  exact reach and TimerB judge them there too. Mojang's own 1.20.6 and 1.21.1 clients: 35,699 of 131,226 ticks proven,
+  none behind one that was left out (`:live-test:clientOracleTest`).
 - **The timing** (`SkippedTicks`): the packets of the last second leave no room for another tick. That holds as long as
   one of them came in time. After an uplink stall of more than a second none is left in the window: what the stall held
   up arrives at once, and until 2026-12-22 every packet of that burst read as one tick, however many the client skipped.

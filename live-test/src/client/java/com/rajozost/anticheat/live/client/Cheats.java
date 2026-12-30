@@ -72,8 +72,8 @@ enum Cheats {
 
     private static final int TICKS = 600;
     private static final int RUNS = 3;
-    /** A seed whose {@link Company} has a player. */
-    private static final int WITH_RIVAL = 2;
+    /** Seeds whose {@link Company} has a player; before 1.21.2 the server hears late of the sneaking in the first. */
+    private static final int[] WITH_RIVAL = {2, 6, 7};
     /** One whose {@link Flights} has none. */
     private static final int WITHOUT_RAIN = 1;
 
@@ -88,8 +88,7 @@ enum Cheats {
     }
 
     /**
-     * Whether the release shows it: before 1.21.2 a client does not tell of each tick, so the hit may have been in one
-     * the server never heard of. Before 1.20.5 there is no such attribute to cheat with. Where the server hears late
+     * Whether the release shows it: before 1.20.5 there is no such attribute to cheat with. Where the server hears late
      * that it sneaks, one that walks may have stopped.
      */
     boolean shows(RealClient client) {
@@ -99,7 +98,7 @@ enum Cheats {
         if (this == GRAVITY || this == JUMP || this == STEP) {
             return client.protocol >= Protocols.V1_20_5;
         }
-        return this != KEEP_SPRINT || Protocols.sendsTickEnd(client.protocol);
+        return true;
     }
 
     /** Whether it is caught by any rule: one run may give it no occasion (no step in its way, no block to break). */
@@ -117,8 +116,13 @@ enum Cheats {
                 run.throwsDry = this == THROW_DRY;
                 run.throwsEarly = this == THROW_EARLY;
                 run.throwsFar = this == THROW_FAR;
-                if (this == KEEP_SPRINT || this == BESIDE || this == THROW_DRY) {
-                    run.run(this == THROW_DRY ? WITHOUT_RAIN : WITH_RIVAL, TICKS);
+                if (this == THROW_DRY) {
+                    run.run(WITHOUT_RAIN, TICKS);
+                }
+                for (int i = 0; (this == KEEP_SPRINT || this == BESIDE) && i < WITH_RIVAL.length; i++) {
+                    if (run.flags.isEmpty()) {
+                        run.run(WITH_RIVAL[i], TICKS);
+                    }
                 }
                 for (int seed = 0; seed < RUNS && run.flags.isEmpty(); seed++) {
                     run.run(seed, TICKS);
