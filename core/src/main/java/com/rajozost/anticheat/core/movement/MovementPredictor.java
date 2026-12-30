@@ -357,6 +357,7 @@ public final class MovementPredictor extends PredictedTick {
             client.endPose(w, client.start(i));
         }
         client.state.body |= from.eitherSwim && client.altStartCount == 0 ? Body.UNSURE : 0;
+        eitherSwim(w, t);
         flights.end(t);
         if (client.altLearning && client.settle == 0) {
             client.altLearning = false;
@@ -369,6 +370,29 @@ public final class MovementPredictor extends PredictedTick {
         client.lastReportedGround = t.onGround;
         client.lastSprinting = t.sprinting;
         client.lastSneaking = t.sneaking;
+    }
+
+    /**
+     * After a tick not known well enough, of which some that end near swim, or have the eyes in the water a swim begins
+     * from, and others do not: that stays open ({@link Body#SWIM_UNSEEN}) until a tick shows it, which none does before
+     * the client jumps or looks down.
+     */
+    private void eitherSwim(BlockStates w, ClientTick t) {
+        PlayerPhysics p = client.state;
+        if (from.swimShown) {
+            p.body &= ~Body.SWIM_UNSEEN;
+            return;
+        }
+        int differ = search.ties.any & ~search.ties.all;
+        boolean open = from.fuzzy && t.sprinting && p.inWater && verdict.offset > Margins.LANDED
+                && Protocols.modernCollision(t.protocol);
+        if (open && ((p.body & Body.SWIMS) != 0
+                // One that swam before the tick swims on.
+                ? (differ & ~chosen.startBody & Body.SWIMS) != 0
+                : (differ & Body.SWIMS) != 0 || (differ & Body.EYES_WET) != 0 && p.fluids.maySwim(w))) {
+            p.body |= Body.SWIM_UNSEEN;
+        }
+        p.body = (differ & Body.EYES_WET) != 0 ? Body.dry(p.body) : p.body;
     }
 
     /**

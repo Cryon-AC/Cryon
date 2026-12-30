@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class LiveModernLineTest {
 
     private static ModernDuels.Player player(long seed, LineModule.Way way, LagProxy.Profile line, String... flags) {
-        ModernFighter fighter = new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed, false);
+        ModernFighter fighter = new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed, false, false);
         return new ModernDuels.Player(fighter, fighter::open, way == null ? null : new LineModule(way, seed), line, flags);
     }
 

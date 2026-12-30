@@ -39,6 +39,16 @@ class SelfWordTest {
         assertEquals(Body.SWIMMING | Body.EYES_WET, SelfWord.body(0, Body.SWIMMING | Body.EYES_WET));
     }
 
+    /** Who may swim or not is then one that does not, also in this tick: its eyes were dry. The swim is the other start. */
+    @Test
+    void aWordThatStopsASwimLeavesNoneToBegin() {
+        word.onFlags(SPRINT, 5L);
+        int walks = SelfWord.state(word.tick(5L));
+        int swims = Body.SWIMMING | Body.SWIMS | Body.EYES_WET;
+        assertEquals(Body.SWIMMING | Body.EYES_WET, SelfWord.body(walks, swims));
+        assertEquals(Body.SWIMMING | Body.SWIM_UNSEEN, SelfWord.body(walks, swims | Body.SWIM_UNSEEN));
+    }
+
     /** Written after ping 5: with the answer to 5 it may be there, with the one to 6 it is, in that tick or before. */
     @Test
     void aWordMayComeWithTheAnswerBeforeItAndIsThereWithTheNext() {

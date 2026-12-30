@@ -280,9 +280,9 @@ class LiveModernServerTest {
         }
     }
 
-    /** Hits from too far away never reach the server, nor do those after a confirmed one; a legit client's all do. */
+    /** Impossible hits never reach the server, nor do those after a confirmed one; a legit client's all do. */
     private static void refusedHits(TestServer server, List<String> problems, StringBuilder report) throws Exception {
-        for (String name : new String[]{"REACH", "MULTI", "Modern1", "Modern2"}) {
+        for (String name : new String[]{"REACH", "HITBOX", "MULTI", "Modern1", "Modern2"}) {
             int from = server.lines();
             server.command("cryon info " + name);
             Thread.sleep(300L);
@@ -302,8 +302,10 @@ class LiveModernServerTest {
                 problems.add(name + ": " + refused + " hits refused, " + after + " after a confirmed flag, "
                         + m.group(2) + " passed");
             }
-            if (name.equals("REACH") && judged == 0) {
-                problems.add("no hit of REACH was refused for its reach");
+            // Beside the player only the rotation of the tick shows that it misses; a hit from too far away is mostly
+            // impossible in any direction, and refused as it arrives.
+            if (name.equals("HITBOX") && judged == 0) {
+                problems.add("no hit of HITBOX was refused with the rotation of its tick");
             }
         }
     }

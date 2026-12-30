@@ -42,10 +42,10 @@ class LiveModernWallTest {
         StringBuilder report = new StringBuilder("## Wall på en moderne server (" + on + ")\n\n");
         long seed = Long.getLong("live.wall.seed", 1L);
         Map<String, ModernFighter> fighters = new LinkedHashMap<>();
-        fighters.put("LegitNear", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed, false));
-        fighters.put("LegitFar", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed + 1, false));
-        fighters.put("LegitHit", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed + 2, false));
-        fighters.put("Walls", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed + 3, true));
+        fighters.put("LegitNear", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed, false, true));
+        fighters.put("LegitFar", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed + 1, false, true));
+        fighters.put("LegitHit", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed + 2, false, true));
+        fighters.put("Walls", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed + 3, true, true));
         try (TestServer server = on.in("server-modern-wall")) {
             server.start(ModernServer.NO_SETBACKS);
             ModernStates names = on.states(server, "modern-wall-states");

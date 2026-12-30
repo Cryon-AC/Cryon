@@ -134,7 +134,7 @@ final class StartSearch {
 
     /**
      * Whether a client that sneaks and one that does not may end alike and go on apart: held at an edge, with the eyes
-     * in the water or over it, or thrown by its trident under a low roof.
+     * in the water or over it, or under a low roof (thrown by its trident, or within the slack of what is not known).
      */
     private boolean tellsLater(BlockStates w, ClientTick t) {
         for (int i = 0; i <= from.others; i++) {
@@ -147,7 +147,8 @@ final class StartSearch {
         }
         search.prepareStart(client.start(0), t);
         search.start.sneaking = true;
-        return search.reach.edgeMayHold(w, t);
+        return search.reach.edgeMayHold(w, t) || search.bestScore > Margins.LANDED && !search.start.walls.sweepFree(w, t.x,
+                Math.max(t.y, search.start.y + search.start.motionY), t.z, 0.0D);
     }
 
     /**
@@ -197,6 +198,7 @@ final class StartSearch {
         from.others = client.altStartCount;
         from.eitherBody = client.eitherBody();
         from.eitherSwim = false;
+        from.swimShown = false;
         from.pinned = client.altStartCount > 0 && !client.altLearning;
         client.altStartCount = 0;
         client.altLearning = false;
@@ -274,12 +276,7 @@ final class StartSearch {
             searchFlights(w, t);
             search.start.inWeb = web;
         }
-        if (!landed && Body.other(search.start.body) != search.start.body) {
-            int body = search.start.body;
-            search.start.body = Body.other(body);
-            landed |= search.search(w, t, from.options);
-            search.start.body = body;
-        }
+        otherBodies(w, t);
         if (from.wallMotions != 0 && search.curStart == 0 && search.bestScore > search.looseSlack) {
             wallMotions(w, t);
             if (eitherWeb && !landed) {
@@ -294,6 +291,25 @@ final class StartSearch {
         if (dig.shared != 0 && search.bestScore > Margins.LANDED) {
             sharedBounds(w, t);
         }
+    }
+
+    /** {@link Body#other}, and a swim that begins in this tick: the box is that of its pose until the next one. */
+    private void otherBodies(BlockStates w, ClientTick t) {
+        int body = search.start.body;
+        int other = Body.other(body);
+        if (!landed && other != body) {
+            otherBody(w, t, other);
+        }
+        if (!landed && (other & ~body & Body.SWIMS) != 0) {
+            otherBody(w, t, other & ~Body.POSE | body & Body.POSE);
+        }
+        search.start.body = body;
+    }
+
+    private void otherBody(BlockStates w, ClientTick t, int body) {
+        search.start.body = body;
+        from.swimShown |= search.search(w, t, from.options);
+        landed |= from.swimShown;
     }
 
     /** Every input from {@link InputSearch#start}, walking and flying if the client may have done either. */

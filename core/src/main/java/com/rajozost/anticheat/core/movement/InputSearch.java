@@ -371,8 +371,7 @@ final class InputSearch {
         flights.note(trial, score);
         if (trial.uncertain && (faces != 0 || trial.unsureMotion || trial.edged)) {
             unsureInput |= trial.unsureMotion;
-            // It may have ended there, free of walls or with the other on-ground (a jump under a ceiling steps back
-            // down).
+            // It may have ended there, free of walls or with the other on-ground (a jump under a ceiling steps down).
             double may = t.exact ? reach.leastFrom(trial, t.x, t.y, t.z, faces)
                     : Math.max(0.0D, reach.leastFromSent(trial, faces) - client.omit);
             uncertainScore = Math.min(uncertainScore, may);
@@ -389,6 +388,7 @@ final class InputSearch {
 
     /** {@link #trial} against the closest input so far: the same place, maybe not the same state. */
     private void ties(BlockStates w, ClientTick t, double score, boolean surer) {
+        ties.near(trial, score <= looseSlack);
         if (trial.uncertain && score <= bestScore + Margins.LANDED) {
             tieUncertain = true;
         } else if (score < bestScore - Margins.LANDED) {

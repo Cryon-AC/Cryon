@@ -20,6 +20,8 @@ public final class ModernFighter extends ModernWalker {
     private static final int AROUND = 20;
 
     private final boolean through;
+    /** Digs and builds as it fights; the blocks may part the two for a minute. */
+    private final boolean builds;
     private final Random random;
     /** Ticks since its last hit. */
     private int since;
@@ -33,9 +35,10 @@ public final class ModernFighter extends ModernWalker {
     /** Between two fights it walks about, as players do. */
     private volatile boolean resting;
 
-    public ModernFighter(float speed, long seed, boolean through) {
+    public ModernFighter(float speed, long seed, boolean through, boolean builds) {
         super(speed, seed, Cheat.NONE);
         this.through = through;
+        this.builds = builds;
         random = new Random(seed + 2000L);
     }
 
@@ -56,7 +59,7 @@ public final class ModernFighter extends ModernWalker {
 
     @Override
     public void on(boolean on) {
-        super.on(on);
+        super.on(on && builds);
         still &= !on;
         resting = !on;
     }

@@ -191,6 +191,7 @@ public final class SelfWord {
     public static int body(int state, int body) {
         int b = flags(state) ? body & ~(Body.SWIMS | Body.GLIDES) | ((state & SWIMS) != 0 ? Body.SWIMS : 0)
                 | ((state & GLIDES) != 0 ? Body.GLIDES : 0) : body;
+        b = flags(state) ? Body.dry(b) : b;
         b = (state & USED) != 0 ? b & ~Body.SPINS | ((state & SPINS) != 0 ? Body.SPINS : 0) : b;
         return (state & POSED) != 0 ? b & ~(Body.POSE | Body.SPUN) | state >> POSE & Body.POSE
                 | ((state & SPUN) != 0 ? Body.SPUN : 0) : b;
