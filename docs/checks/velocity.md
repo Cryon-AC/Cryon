@@ -29,7 +29,8 @@ the air), others too late (no jump at all).
 - **Placing the knockback**: the plugin writes a transaction right before and right after every `S12`, so a knockback is placed in a
   tick only when the transaction before it was not answered before that tick and the one after it was answered by the
   end of it. Knockbacks whose window spans more than one tick, ticks that are not usable (teleport, riding, creative,
-  death) and knockbacks whose vertical motion equals a jump's (0.42 + 0.1 per jump boost level) are left out.
+  death) and knockbacks whose vertical motion equals a jump's (0.42 + 0.1 per jump boost level) are left out. Also when the server gives
+  that Jump Boost right after the knockback (`JumpBoostLaunchTest`).
 - **Outcome** per knockback: *reset* when the player was on the ground before the tick and the tick's move rose by
   exactly a jump (both positions sent, not omitted); *early* when it jumped 1-3 ticks before; *none* when it stood on
   the ground and did not jump. Knockbacks in the air without an early jump say nothing and are not recorded, and one in

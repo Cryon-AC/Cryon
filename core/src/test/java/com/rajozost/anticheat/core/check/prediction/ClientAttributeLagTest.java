@@ -156,6 +156,7 @@ class ClientAttributeLagTest {
         final PlayerPhysics p = new PlayerPhysics();
         Attribute attr = new Attribute();
         int jumpBoost;
+        boolean boosted;
         boolean sprint;
         boolean serverSprintState;
 
@@ -306,7 +307,11 @@ class ClientAttributeLagTest {
         ctx.serverEntityEffect(nanos, 1, effect, amplifier);
         if (effect == 8) {
             // The client holds the S1D amplifier as a signed byte; isPotionActive(jump) adds (amplifier + 1) * 0.1.
-            send(c -> c.jumpBoost = amplifier + 1);
+            // PotionEffect.combine: the stronger one stays.
+            send(c -> {
+                c.jumpBoost = c.boosted ? Math.max(c.jumpBoost, amplifier + 1) : amplifier + 1;
+                c.boosted = true;
+            });
         }
         if (effect == 1) {
             server.potion(SPEED_MOST, SPEED_LEAST, SPEED_AMOUNT, amplifier);
@@ -318,7 +323,10 @@ class ClientAttributeLagTest {
     private void removePotion(int effect) {
         ctx.serverRemoveEntityEffect(nanos, 1, effect);
         if (effect == 8) {
-            send(c -> c.jumpBoost = 0);
+            send(c -> {
+                c.jumpBoost = 0;
+                c.boosted = false;
+            });
         } else if (effect == 1) {
             server.potion(SPEED_MOST, SPEED_LEAST, SPEED_AMOUNT, -1);
         } else if (effect == 2) {
@@ -333,6 +341,7 @@ class ClientAttributeLagTest {
         send(c -> {
             c.attr = new Attribute();
             c.jumpBoost = 0;
+            c.boosted = false;
             // setDimensionAndSpawnPlayer copies the DataWatcher (the flag), not the modifier.
             c.serverSprintState = false;
         });
@@ -410,8 +419,12 @@ class ClientAttributeLagTest {
                 if (i == 50) {
                     t.potion(8, 1);
                 } else if (i == 200) {
-                    t.potion(8, (byte) 250); // "no jump": a signed byte, -6
+                    t.potion(8, (byte) 250); // a signed byte, -6: weaker than II
+                } else if (i == 260) {
+                    t.removePotion(8);
+                    t.potion(8, (byte) 250); // "no jump"
                 } else if (i == 350) {
+                    t.removePotion(8);
                     t.potion(8, (byte) 128);
                 } else if (i == 450) {
                     t.removePotion(8);

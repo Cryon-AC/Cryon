@@ -229,7 +229,7 @@ final class MoveReach {
     private boolean anyMeetsUnknown(BlockStates w, ClientTick t, double reach, StartOptions open) {
         for (int v = t.velocity == 2 ? 1 : 0; v <= (t.velocity == 0 ? 0 : 1 + t.velAlts); v++) {
             search.runs.velCand = Math.max(0, v - 1);
-            for (int k = 0; k <= Math.min(t.attacks, InputRun.MAX_SLOWDOWNS); k++) {
+            for (int k = 0; k <= InputRun.slowdowns(t); k++) {
                 for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
                     for (int e = 0; e < t.effects(); e++) {
                         search.runs.effCombo = e;

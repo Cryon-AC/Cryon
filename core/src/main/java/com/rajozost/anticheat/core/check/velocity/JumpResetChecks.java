@@ -98,6 +98,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
     private final long[] resetTick = new long[MAX_PENDING];
     private final boolean[] resetUnclear = new boolean[MAX_PENDING];
     private final double[] resetX = new double[MAX_PENDING];
+    private final double[] resetY = new double[MAX_PENDING];
     private final double[] resetZ = new double[MAX_PENDING];
     private int resetPending;
     private final byte[] outcomes = new byte[RESET_HISTORY];
@@ -142,9 +143,9 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
 
     @Override
     public void onServerVelocity(PlayerContext player, double x, double y, double z) {
-        if (jumpReplaced(y, 0.01D, Math.max(JUMP_BOOST_LEVELS, jump.max()))) {
-            // It looks like a jump, also in the tick of another knockback.
-            hideJumps(player);
+        if (likeAJump(y)) {
+            // Also in the tick of another knockback.
+            hideJumps(player.latency().sentSequence());
             return;
         }
         if (x * x + z * z < MIN_HORIZONTAL * MIN_HORIZONTAL) {
@@ -157,6 +158,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         resetTick[resetPending] = -1;
         resetUnclear[resetPending] = false;
         resetX[resetPending] = x;
+        resetY[resetPending] = y;
         resetZ[resetPending] = z;
         resetPending++;
     }
@@ -168,21 +170,31 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
 
     @Override
     public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-        hideJumps(player);
+        hideJumps(player.latency().sentSequence());
     }
 
-    private void hideJumps(PlayerContext player) {
-        long seq = player.latency().sentSequence();
-        if (hidingTo < 0) {
-            hidingFrom = seq;
-        }
-        hidingTo = seq;
+    /** Whether a velocity lifts as a jump of a level the client may have does. */
+    private boolean likeAJump(double y) {
+        return jumpReplaced(y, 0.01D, Math.max(JUMP_BOOST_LEVELS, jump.max()));
+    }
+
+    /** {@code seq}: the transaction written before what hides them. */
+    private void hideJumps(long seq) {
+        hidingFrom = hidingTo < 0 ? seq : Math.min(hidingFrom, seq);
+        hidingTo = Math.max(hidingTo, seq);
     }
 
     @Override
     public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
         if (effectId == JUMP_BOOST) {
             jump.set(amplifier + 1, player.latency().sentSequence());
+            // A knockback on its way may lift as a jump of the new level does.
+            for (int i = resetPending - 1; i >= 0; i--) {
+                if (likeAJump(resetY[i])) {
+                    hideJumps(resetSeq[i]);
+                    removeReset(i);
+                }
+            }
         }
     }
 
@@ -416,6 +428,7 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
             resetTick[k] = resetTick[k + 1];
             resetUnclear[k] = resetUnclear[k + 1];
             resetX[k] = resetX[k + 1];
+            resetY[k] = resetY[k + 1];
             resetZ[k] = resetZ[k + 1];
         }
     }

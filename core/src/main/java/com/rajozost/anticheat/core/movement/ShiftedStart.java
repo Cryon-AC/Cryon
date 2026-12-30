@@ -245,7 +245,7 @@ final class ShiftedStart {
                 continue;
             }
             search.runs.velCand = vel ? v - 1 : 0;
-            for (int k = 0; k <= Math.min(t.attacks, InputRun.MAX_SLOWDOWNS); k++) {
+            for (int k = 0; k <= InputRun.slowdowns(t); k++) {
                 for (int sp = 0; sp <= (t.speedEither ? 1 : 0); sp++) {
                     boolean sprintSpeed = sp == 0 ? t.sprinting : !t.sprinting;
                     for (int e = 0; e < t.effects(); e++) {

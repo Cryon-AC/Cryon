@@ -7,9 +7,13 @@ final class InputRun {
 
     /**
      * Hits in one tick that may each have cut the motion: every hit with knockback (sprint or a Knockback sword) runs
-     * {@code motion *= 0.6}, and the client handles all clicks counted since the last tick before it moves.
+     * {@code motion *= 0.6}, and the client handles all clicks counted since the last tick before it moves. The last
+     * number stands for every hit of the tick, however many: after eight of them a knockback is still as fast as what
+     * the client takes for standing still, so one more may stop it.
      */
-    static final int MAX_SLOWDOWNS = 8;
+    private static final int MAX_SLOWDOWNS = 9;
+    /** More of them leave no speed at all. */
+    private static final int MOST_HITS = 64;
 
     static final int[] FORWARD = {0, 1, 1, 1, 0, 0, -1, -1, -1};
     static final int[] STRAFE = {0, 0, 1, -1, 1, -1, 0, 1, -1};
@@ -36,6 +40,11 @@ final class InputRun {
     private int begunIn;
     /** An input was played to its end and kept in this tick: the first one is played whatever the tick cost. */
     boolean found;
+
+    /** The most slowdowns to try in the tick; {@link #run} takes each number from 0 to it. */
+    static int slowdowns(ClientTick t) {
+        return Math.min(t.attacks, MAX_SLOWDOWNS);
+    }
 
     InputRun(DigView dig) {
         this.dig = dig;
@@ -148,7 +157,8 @@ final class InputRun {
             p.motionY *= scaleV;
             p.motionZ *= scaleH;
         }
-        for (int i = 0; i < slowdowns; i++) {
+        int hits = slowdowns == MAX_SLOWDOWNS ? Math.min(t.attacks, MOST_HITS) : slowdowns;
+        for (int i = 0; i < hits; i++) {
             p.motionX *= KnockbackShare.HIT_SLOWDOWN;
             p.motionZ *= KnockbackShare.HIT_SLOWDOWN;
         }

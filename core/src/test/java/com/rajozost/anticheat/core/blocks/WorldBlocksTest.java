@@ -129,6 +129,41 @@ class WorldBlocksTest {
         assertEquals(0, world.sections());
     }
 
+    /** Section 0, 0, 0 has the map's own key 0, outside its slots. */
+    @Test
+    void theSectionAtTheOriginIsDroppedToo() {
+        WorldBlocks world = new WorldBlocks(server, 0);
+        world.near(8, 16, 8);
+        assertTrue(world.sections() > 0);
+        server.loaded = false;
+        for (int t = 1; t <= 200; t++) {
+            world.harvest(t);
+        }
+        assertEquals(0, world.sections());
+        assertTrue(world.left());
+    }
+
+    /** Players who travel leave several sections a tick behind. */
+    @Test
+    void whatTravellersLeaveDoesNotPileUp() {
+        WorldBlocks world = new WorldBlocks(server, 0);
+        int settled = 0;
+        for (int t = 1; t <= 1_800; t++) {
+            world.harvest(t);
+            for (int i = 0; i < 32; i++) {
+                world.near(1_000 + t / 4, 64, 64 * i);
+            }
+            if (t == 600) {
+                settled = world.sections();
+            }
+        }
+        assertTrue(world.sections() <= settled * 5 / 4, settled + " sections became " + world.sections());
+        for (int t = 1_801; t <= 2_000; t++) {
+            world.harvest(t);
+        }
+        assertEquals(0, world.sections());
+    }
+
     @Test
     void theCopyStaysWhileAPlayerWaitsForItsChunk() {
         WorldBlocks world = server.copy(0);
