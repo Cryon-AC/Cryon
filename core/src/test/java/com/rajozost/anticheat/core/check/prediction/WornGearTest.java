@@ -36,8 +36,13 @@ class WornGearTest {
 
     @Test
     void aLaterClientGetsThemAsAttributes() {
-        wears(Protocols.V1_21, Worn.of(false, 0, 0, 0), 1L, 0L);
-        assertFalse(own.leatherBoots);
+        wears(Protocols.V1_21, Worn.of(true, 2, 3, 2) | Worn.AQUA_AFFINITY, 1L, 0L);
+        assertTrue(own.leatherBoots);
+        assertTrue(own.unsure(Worn.LEATHER));
+        // Not from its boots: on an older server ViaVersion tells it of the speed, and soul sand still slows it.
+        assertFalse(own.soulSpeed);
+        assertFalse(own.unsure(Worn.SOUL_SPEED));
+        assertFalse(own.aquaAffinity);
         assertEquals(0.5F, own.sneakSpeed);
         assertEquals(0.25F, own.waterEfficiency);
     }

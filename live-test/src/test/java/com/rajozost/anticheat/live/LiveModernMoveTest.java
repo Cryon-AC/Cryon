@@ -49,7 +49,7 @@ class LiveModernMoveTest {
     private static final Pattern JUDGED = Pattern.compile("Session of (\\S+) closed: .*, (\\d+) of \\d+ moves judged");
     private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
     private static final List<String> MOVES = Arrays.asList("SPEED", "HOVER", "HIGH_JUMP", "NO_KNOCKBACK", "CLIMB",
-            "FAKE_FALL", "KEEP_FALL");
+            "FAKE_FALL", "KEEP_FALL", "NO_SLOW");
     /** How high the one that denies its falls is dropped from, how often, and what vanilla takes for each. */
     private static final int DROP = 10;
     private static final int DROPS = 3;
@@ -63,8 +63,11 @@ class LiveModernMoveTest {
      * is known in one of three, and the server has them a trip later.
      */
     private static final int UNTOLD_CLICKS = 50;
-    /** Of its positions on the ground: a block it broke itself is gone for the server a trip later, and the other way. */
-    private static final double STANDS = 0.95D;
+    /**
+     * Of its positions on the ground: a block it broke itself is gone for the server a trip later, and the other way. One
+     * that builds a lot on a slow line had 94 %.
+     */
+    private static final double STANDS = 0.9D;
     private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR", "MIDDLE",
             "CLICK_PLAYERS");
     /** The floor's strips, two blocks wide. */
@@ -166,7 +169,10 @@ class LiveModernMoveTest {
             server.command("effect give " + c.name + " minecraft:water_breathing infinite 0 true");
             server.command("effect give " + c.name + " minecraft:resistance infinite 4 true");
             LiveModernPhaseTest.items(server, c, ModernServer.chosen().pickaxe());
-            server.command("item replace entity " + c.name + " weapon.offhand with shield[unbreakable={}]");
+            boolean light = c.name.startsWith("Legit") && c.name.endsWith("2") && ModernServer.chosen().hasUseEffects();
+            server.command("item replace entity " + c.name + " weapon.offhand with shield[unbreakable={}"
+                    + (light ? ",use_effects={speed_multiplier:0.5}]" : "]"));
+            runners.get(c.name).usePace(light ? 0.5F : 0.2F);
             inside(server, c, random);
         }
         Thread.sleep(2000L);

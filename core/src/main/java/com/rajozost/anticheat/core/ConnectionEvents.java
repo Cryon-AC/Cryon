@@ -64,6 +64,17 @@ public interface ConnectionEvents {
     int USE_CONSUME = 3;
     /** Food at a hunger level where client and server may disagree whether it can be eaten. */
     int USE_UNCLEAR = 4;
+    /**
+     * Modern servers (from 2026-12-30): used until released or done, with the slowdown of any use, if the client starts
+     * to: a shield, a crossbow, food at such a level, an item on cooldown. Sure once the server says so ({@link
+     * #serverSelfUse}).
+     */
+    int USE_HELD = 5;
+    /**
+     * Modern servers (from 2026-12-30): as {@link #USE_UNCLEAR}, for an item whose {@code use_effects} (1.21.11+) slow
+     * its player to another share of the keys than a fifth: this plus the share in percent.
+     */
+    int USE_PACE = 10;
 
     /** {@code C03}-{@code C06}. Position is feet position; {@code hasPos}/{@code hasLook} say which fields were sent. */
     void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
@@ -468,7 +479,7 @@ public interface ConnectionEvents {
     void serverHeldItemChange(long nanos, int slot);
 
     /**
-     * Not a packet: what the held item does when used ({@link #USE_NONE} ... {@link #USE_UNCLEAR}), from the server's
+     * Not a packet: what the held item does when used ({@link #USE_NONE} ... {@link #USE_PACE}), from the server's
      * inventory, food level and game mode. The platform calls it directly before every {@code clientBlockPlace} with
      * {@link #PLACE_FACE_USE_ITEM}; it applies to that packet only.
      */
@@ -1033,7 +1044,7 @@ public interface ConnectionEvents {
      * per hotbar slot (from 2026-12-22). {@code item} is {@code id << 16 | data} of the 1.8 stack, with data 0 for an
      * item with durability, or {@link #ITEM_EMPTY}: two stacks with the same value are the same item to every client
      * ({@code ItemStack.isSameItem}, which ignores the durability), so a 1.9+ client's attack charge survives the
-     * change ({@code AttackCharge}).
+     * change ({@code AttackCharge}). On a modern server also the off hand's (slot 45, from 2026-12-30).
      */
     default void serverSlotItem(long nanos, int windowId, int slot, int item) {
     }

@@ -61,6 +61,7 @@ final class ModernOwnPlayer {
             case REMOVE_ENTITY_EFFECT:
             case UPDATE_HEALTH:
             case PLAYER_ABILITIES:
+            case SET_COOLDOWN:
             case INITIALIZE_WORLD_BORDER:
             case WORLD_BORDER_CENTER:
             case WORLD_BORDER_SIZE:
@@ -104,6 +105,9 @@ final class ModernOwnPlayer {
                 session.sink().serverAbilities(now, flags, abilities.getFlySpeed(), abilities.getFOVModifier());
                 break;
             }
+            case SET_COOLDOWN:
+                session.used.cooldowns.sent(event, session.context().latency().sentSequence());
+                break;
             default:
                 border(event, type, session.sink(), now);
                 break;

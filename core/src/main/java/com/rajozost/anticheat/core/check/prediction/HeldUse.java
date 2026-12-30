@@ -89,7 +89,7 @@ final class HeldUse {
 
     /** A held-item packet: true if the use of the last queued tick had ended before its move. */
     boolean switched(PlayerContext player) {
-        if (player.hand().reportedSlot() == sureSlot) {
+        if (player.hand().reportedSlot() == sureSlot || player.hand().usesOffhand()) {
             return false;
         }
         // A number key or the wheel stopped the use before the last tick's move; its C09 follows that flying packet.

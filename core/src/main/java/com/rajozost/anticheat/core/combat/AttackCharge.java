@@ -309,6 +309,7 @@ public final class AttackCharge {
                 return;
             case ConnectionEvents.USE_CONSUME:
             case ConnectionEvents.USE_UNCLEAR:
+            case ConnectionEvents.USE_HELD:
                 useOpen = true;
                 return;
             case ConnectionEvents.USE_NONE:

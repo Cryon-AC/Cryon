@@ -86,7 +86,7 @@ class ModernWindowsTest {
             seen.clear();
             windows.setPlayerInventory(bytes(slot[0], 0), sink, 1L);
             assertEquals("slot 0 " + slot[1], seen.get(seen.size() - 1));
-            assertEquals(slot[0] < 9 ? 2 : 1, seen.size());
+            assertEquals(slot[0] < 9 || slot[0] == 40 ? 2 : 1, seen.size());
         }
         seen.clear();
         windows.windowItems(bytes(0xC8, 0x01, 5, 0), sink, 1L);

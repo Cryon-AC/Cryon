@@ -15,9 +15,11 @@ public final class OwnTraits {
     public float stepHeight = 0.6F;
     /** {@code sneaking_speed}, also with Swift Sneak. */
     public float sneakSpeed = 0.3F;
+    /** What an item in use leaves of the keys ({@code use_effects}, 1.21.11+). */
+    public float usePace = 0.2F;
     /** {@code movement_efficiency}: how much of a slowing block it does not feel (Soul Speed, 1.21+). */
     public float movementEfficiency;
-    /** 1.20.5 and 1.20.6: Soul Speed on the boots, which soul sand does not slow. */
+    /** 1.20 to 1.20.6: Soul Speed on the boots, which soul sand does not slow. */
     public boolean soulSpeed;
     /** 1.20 to 1.20.6: Aqua Affinity on the helmet, so water does not slow its digs. */
     public boolean aquaAffinity;
@@ -38,13 +40,18 @@ public final class OwnTraits {
     /** What of {@link Worn} it may have put on or taken off since. */
     private int unsure;
 
-    /** What the client's armor gives it: {@code worn} ({@link Worn}), or less or more by the bits of {@code unsure}. */
+    /**
+     * What the client's armor gives it: {@code worn} ({@link Worn}), or less or more by the bits of {@code unsure}. From
+     * 1.21 it asks its armor for the leather alone and is told the rest as attributes: on an older server ViaVersion
+     * makes some of them, and none for Soul Speed on soul sand, which then slows it as without.
+     */
     public void wears(int protocol, int worn, int unsure) {
-        this.unsure = unsure;
+        boolean readsArmor = protocol < Protocols.V1_21;
+        this.unsure = readsArmor ? unsure : unsure & Worn.LEATHER;
         leatherBoots = (worn & Worn.LEATHER) != 0;
-        soulSpeed = (worn & Worn.SOUL_SPEED) != 0;
-        aquaAffinity = (worn & Worn.AQUA_AFFINITY) != 0;
-        if (protocol < Protocols.V1_21) {
+        soulSpeed = readsArmor && (worn & Worn.SOUL_SPEED) != 0;
+        aquaAffinity = readsArmor && (worn & Worn.AQUA_AFFINITY) != 0;
+        if (readsArmor) {
             sneakSpeed = Worn.sneakSpeed(worn);
             waterEfficiency = Float.NaN;
         }

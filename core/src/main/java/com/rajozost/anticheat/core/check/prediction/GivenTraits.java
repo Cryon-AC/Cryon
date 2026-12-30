@@ -62,6 +62,7 @@ final class GivenTraits {
         out.weaving = weaving.applied() > 0.0D;
         out.stepHeight = value(self, ConnectionEvents.ATTRIBUTE_STEP_HEIGHT);
         out.sneakSpeed = value(self, ConnectionEvents.ATTRIBUTE_SNEAKING_SPEED);
+        out.usePace = self.usePace();
         out.waterEfficiency = value(self, ConnectionEvents.ATTRIBUTE_WATER_EFFICIENCY);
         out.movementEfficiency = value(self, ConnectionEvents.ATTRIBUTE_MOVEMENT_EFFICIENCY);
         out.gravity = self.attribute(ConnectionEvents.ATTRIBUTE_GRAVITY).applied();

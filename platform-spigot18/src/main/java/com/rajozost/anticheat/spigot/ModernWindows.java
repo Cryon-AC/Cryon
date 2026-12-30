@@ -170,7 +170,7 @@ final class ModernWindows {
 
     /** The reader stands at the stack: its count (0 for none), then the item's id in the server's own registry. */
     private static void replaced(Object buf, ConnectionEvents sink, long now, int window, int slot) {
-        if (window == 0 && slot >= HOTBAR && slot < OFFHAND) {
+        if (window == 0 && slot >= HOTBAR && slot <= OFFHAND) {
             sink.serverSlotItem(now, window, slot, ByteBufHelper.readVarInt(buf) <= 0 ? ConnectionEvents.ITEM_EMPTY
                     : ByteBufHelper.readVarInt(buf) << 16);
         }

@@ -3,6 +3,8 @@ package com.rajozost.anticheat.core.self;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.SyncedValue;
+import com.rajozost.anticheat.core.movement.OwnTraits;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * What only a modern server tells its client about itself: the attributes an attack or a move depends on, among them how
@@ -53,6 +55,8 @@ public final class ModernSelf {
     private int use;
     /** What the server says that the client's player does. */
     public final SelfWord word = new SelfWord();
+    /** How much of the keys is left while it uses its item. */
+    private float usePace = OwnTraits.PLAIN.usePace;
     /** Own pings sent when the client last started to glide. */
     private long glideSeq = Long.MIN_VALUE;
 
@@ -107,6 +111,20 @@ public final class ModernSelf {
         if (pose != ConnectionEvents.POSE_STANDING) {
             onPose(ConnectionEvents.POSE_STANDING, seqBefore);
         }
+    }
+
+    /**
+     * It uses an item: the {@code USE_*} it is but for {@link ConnectionEvents#USE_PACE}, which only a client of a
+     * release that has it goes by.
+     */
+    public int uses(int kind, int protocol) {
+        boolean own = kind >= ConnectionEvents.USE_PACE;
+        usePace = own && protocol >= Protocols.V1_21_11 ? (kind - ConnectionEvents.USE_PACE) / 100.0F : OwnTraits.PLAIN.usePace;
+        return own ? ConnectionEvents.USE_UNCLEAR : kind;
+    }
+
+    public float usePace() {
+        return usePace;
     }
 
     /** The client started to glide ({@link ConnectionEvents#ACTION_START_GLIDING}): it is in that pose from now on. */

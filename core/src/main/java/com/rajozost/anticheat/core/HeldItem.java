@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.HandProof;
 import com.rajozost.anticheat.core.self.KnockbackSlots;
+import com.rajozost.anticheat.core.self.SlotItems;
 import com.rajozost.anticheat.core.self.StaleUse;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -32,15 +33,12 @@ public final class HeldItem {
     private final ContextListeners listeners;
     private final AttackCharge charge;
 
-    /**
-     * What the next C08 item use does ({@link PlayerContext#traceItemUse}), or {@link ConnectionEvents#USE_UNKNOWN}.
-     */
+    /** What the next C08 item use does ({@link PlayerContext#traceItemUse}), or {@code USE_UNKNOWN}. */
     private int nextUseKind = ConnectionEvents.USE_UNKNOWN;
+    private final SlotItems slotItems = new SlotItems();
     /** The item last used is the off hand's ({@link PlayerContext#clientOffhand}). */
     private boolean offhandUse;
-    /**
-     * The held item of the next and of the current C08 item use ({@link PlayerContext#traceUsedItem}), -1 if not known.
-     */
+    /** The held item of the next and the current C08 item use ({@link PlayerContext#traceUsedItem}), -1 if not known. */
     private int nextUsedItem = -1;
     private int nextUsedData;
     private int usedItem = -1;
@@ -208,6 +206,10 @@ public final class HeldItem {
         if (windowId == 0 && slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT) {
             slotChange(slot - HOTBAR_FIRST_SLOT);
         }
+        if (windowId == 0 && player.modernSelf() != null && slotItems.again(slot)
+                && player.protocol() >= Protocols.V1_20) {
+            return;
+        }
         if (offhandUse && slot == OFFHAND_SLOT || windowId == 0 && heldSlot >= 0
                 && slot == HOTBAR_FIRST_SLOT + heldSlot) {
             proof.ended(heldSlot);
@@ -223,12 +225,14 @@ public final class HeldItem {
     void serverWindowItems(int windowId) {
         knockback.windowItems(windowId, latency.sentSequence());
         proof.windowItems(windowId, latency.sentSequence(), latency.ackedSequence());
+        slotItems.forget();
         useEnded(true);
     }
 
     /** The item of {@code slot}'s stack in the next slot packet. */
     void slotItem(int windowId, int slot, int item) {
         proof.item(windowId, slot, item);
+        slotItems.item(windowId, item);
     }
 
     /** The next slot packet's stack for {@code slot} has Knockback. */
@@ -238,6 +242,7 @@ public final class HeldItem {
 
     /** {@code C0E}: the client moves its stacks itself. */
     void windowClicked() {
+        slotItems.forget();
         knockback.forget();
         proof.forget();
     }
@@ -285,6 +290,7 @@ public final class HeldItem {
     /** A drop of the stack in hand or a part of it ({@code C07}). */
     void dropped() {
         dropSeq = latency.sentSequence();
+        slotItems.forget();
         knockback.forget(lastSlotPacket);
         ownStackChange();
     }
@@ -397,6 +403,11 @@ public final class HeldItem {
     /** Modern servers: the last tick ({@code SelfState.tick}) in which it used a spear or took one out of the hand, or -1. */
     public long spearTick() {
         return spearTick;
+    }
+
+    /** The item last used is in the off hand: it stays there when the client takes another slot. */
+    public boolean usesOffhand() {
+        return offhandUse;
     }
 
     /**

@@ -42,8 +42,8 @@ final class KeyMotion {
             this.forward = (float) ((double) this.forward * 0.3D);
         }
         if (usingItem) {
-            this.strafe *= 0.2F;
-            this.forward *= 0.2F;
+            this.strafe *= p.own.usePace;
+            this.forward *= p.own.usePace;
         }
     }
 
@@ -148,8 +148,8 @@ final class KeyMotion {
         sx *= 0.98F;
         sz *= 0.98F;
         if (usingItem) {
-            sx *= 0.2F;
-            sz *= 0.2F;
+            sx *= p.own.usePace;
+            sz *= p.own.usePace;
         }
         if (slow) {
             sx *= p.own.sneakSpeed;

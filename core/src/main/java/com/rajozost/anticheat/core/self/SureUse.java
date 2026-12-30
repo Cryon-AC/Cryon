@@ -62,6 +62,13 @@ public final class SureUse {
     /** {@code SelfState.tick} at the last {@code C08}, and at the last pick block click taken after one. */
     private long startTick = -2;
     private long pickTick = -PICK_TICKS;
+    /**
+     * Modern servers: a {@link ConnectionEvents#USE_HELD} that the client has not ended, and the transaction before the
+     * last byte that says that it uses its item, or -1. From that byte on it surely does, also if it did not start by
+     * itself, and until it is told otherwise: one that uses its item sends no other use.
+     */
+    private boolean holds;
+    private long heldSeq = -1;
     /** 1.9+: a sure use that a server packet under way ends, its {@link #useSeq} and the transaction before that packet, or -1. */
     private int endingKind;
     private long endingUse;
@@ -77,6 +84,13 @@ public final class SureUse {
                 || UsableItems.needsHunger(player.hand().usedItemId()) && player.hand().mayBeFull())) {
             // The kind is that of the server's item and hunger: the client still holds another item, or is full.
             itemKind = ConnectionEvents.USE_UNCLEAR;
+        }
+        if (held(player.latency().ackedSequence())) {
+            return false;
+        }
+        if (itemKind != ConnectionEvents.USE_NONE) {
+            holds = itemKind == ConnectionEvents.USE_HELD;
+            heldSeq = holds ? heldSeq : -1;
         }
         sent = judged(itemKind) ? itemKind : ConnectionEvents.USE_NONE;
         restartSeq = -1;
@@ -119,6 +133,7 @@ public final class SureUse {
         } else {
             endingSeq = -1;
         }
+        letGo();
         untilSeq = -1;
         kind = ConnectionEvents.USE_NONE;
         sent = ConnectionEvents.USE_NONE;
@@ -132,6 +147,16 @@ public final class SureUse {
     public void slotSet() {
         kind = judged(kind) ? ConnectionEvents.USE_UNCLEAR : kind;
         untilSeq = -1;
+        letGo();
+    }
+
+    private void letGo() {
+        holds = false;
+        heldSeq = -1;
+    }
+
+    private boolean held(long acked) {
+        return heldSeq >= 0 && acked > heldSeq;
     }
 
     /**
@@ -157,7 +182,10 @@ public final class SureUse {
             ending(player);
             kind = ConnectionEvents.USE_NONE;
             restartSeq = -1;
+            heldSeq = -1; // the client may have clicked again since: the next byte says so
             serverEndSeq = player.latency().sentSequence();
+        } else if (holds) {
+            heldSeq = heldSeq < 0 ? player.latency().sentSequence() : heldSeq;
         } else if (!flagged && judged(sent) && !judged(kind)) {
             // ViaVersion's shield packet for the C08 may come after the byte and end a block with the shield before it.
             restartSeq = player.latency().sentSequence()
@@ -180,6 +208,9 @@ public final class SureUse {
             untilSeq = -1;
             kind = ConnectionEvents.USE_NONE;
         }
+        if (held(acked)) {
+            return true;
+        }
         if (kind == ConnectionEvents.USE_CONSUME) {
             return acked <= useSeq + CONSUME_TRANSACTIONS;
         }
@@ -190,7 +221,7 @@ public final class SureUse {
     private void ending(PlayerContext player) {
         long acked = player.latency().ackedSequence();
         if (surely(player, acked) && (endingSeq < 0 || acked >= endingSeq)) {
-            endingKind = kind;
+            endingKind = held(acked) ? ConnectionEvents.USE_HELD : kind;
             endingUse = useSeq;
             endingSeq = player.latency().sentSequence();
         }
@@ -208,7 +239,7 @@ public final class SureUse {
 
     /** What the client uses while {@link #goesOn}. */
     public int sureKind() {
-        return judged(kind) ? kind : endingKind;
+        return heldSeq >= 0 ? ConnectionEvents.USE_HELD : judged(kind) ? kind : endingKind;
     }
 
     /** An item whose use lasts: a sword block, a bow, food or a potion. */

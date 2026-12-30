@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.sim;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
+import com.rajozost.anticheat.core.movement.OwnTraits;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
 import com.rajozost.anticheat.core.self.InputKeys;
@@ -109,6 +110,11 @@ public final class ModernMovementSimulation {
     private static final int KIND_EXPLOSION = 7;
     /** What a fishing rod reeled in adds to the motion of the client it holds. */
     private static final int KIND_PULL = 8;
+    /** The shield's cooldown, in ticks; 0 ends it. */
+    private static final int KIND_COOLDOWN = 9;
+    private static final int COOLDOWN = 20;
+    private static final int SHIELD = 442;
+    private static final int OFFHAND_SLOT = 45;
     private static final int HOVER_TICKS = 8;
     /** Ticks from hit to hit of {@link #fights}. */
     private static final int HIT_EVERY = 10;
@@ -127,6 +133,17 @@ public final class ModernMovementSimulation {
      * the server answers with its flag byte. Otherwise an item only slows the movement, without a packet.
      */
     public boolean itemUse;
+    /**
+     * With {@link #itemUse}, on a modern server: a sword in the hand and a shield in the other, which hits wear and an
+     * axe puts on cooldown ({@code ItemCooldowns}): its use is sent all the same, and starts at neither side.
+     */
+    public boolean guards;
+    /** What the shield leaves of the keys, in percent: a data pack's {@code use_effects}. */
+    public int usePace = 20;
+    /** Uses of the shield that the client did not start, for it was on cooldown. */
+    public int refused;
+    private int clientCooldown;
+    private int serverCooldown;
     /**
      * With {@link #itemUse}: the left button and right clicks on a player ({@code Minecraft.handleKeybinds}: no click
      * while an item is in use, else the attacks before the uses, then {@code continueAttack}, which aborts a dig in the
@@ -396,6 +413,7 @@ public final class ModernMovementSimulation {
         sink.serverJoinGame(nanos, SELF);
         sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
         sink.serverHealth(nanos, 20.0F, 12);
+        shield = guards;
         if (itemUse) {
             sink.clientHeldItemChange(nanos, slot);
             sink.serverSelfFlags(nanos, -1);
@@ -405,6 +423,10 @@ public final class ModernMovementSimulation {
         }
         ModernBlocks w = new ModernBlocks().of(arena, protocol, via);
         PlayerPhysics client = new PlayerPhysics();
+        if (usePace != 20) {
+            client.own = new OwnTraits();
+            client.own.usePace = usePace / 100.0F;
+        }
         client.x = 12.0;
         client.y = 1.0;
         client.z = 12.0;
@@ -534,12 +556,15 @@ public final class ModernMovementSimulation {
                     }
                     if ((p[3] & FLAG_USE) != 0) {
                         handState((p[2] & FLAG_USE) != 0);
+                        usingShield |= guards;
                     }
                 } else if (p[1] == KIND_EATEN) {
                     using = false;
                 } else if (p[1] == KIND_STACK) {
                     // The use goes on with the same item from 1.13, only with the same stack before.
                     handReplaced |= protocol < Protocols.V1_13 && p[2] == slot;
+                } else if (p[1] == KIND_COOLDOWN) {
+                    clientCooldown = (int) p[2];
                 } else if (p[1] == KIND_SHIELD) {
                     shield = p[2] == 1;
                     using &= shield || !usingShield;
@@ -680,7 +705,7 @@ public final class ModernMovementSimulation {
                 fast = false;
             }
             if (item) {
-                impulse *= 0.2F;
+                impulse *= usePace / 100.0F;
             }
             if (slow) {
                 impulse *= 0.3F;
@@ -974,6 +999,9 @@ public final class ModernMovementSimulation {
         if (useDelay > 0) {
             useDelay--;
         }
+        if (clientCooldown > 0) {
+            clientCooldown--;
+        }
         if (screens) {
             if (screenLeft > 0) {
                 screen(at);
@@ -1009,7 +1037,9 @@ public final class ModernMovementSimulation {
                 sendSlot(at, slot);
                 sink.clientDigging(at, ConnectionEvents.DIG_RELEASE_USE_ITEM);
                 toServer.add(new long[] {at, IN_END, 0});
-                deliver(at, KIND_SHIELD, 0, 0, 0);
+                if (!guards) {
+                    deliver(at, KIND_SHIELD, 0, 0, 0);
+                }
                 using = false;
             }
         } else {
@@ -1058,8 +1088,11 @@ public final class ModernMovementSimulation {
                 break;
             case 2:
                 // ViaVersion: a throw outside the window instead of the off-hand slot.
-                shield = false;
-                sink.clientWindowClick(at, 0, -999, 0, 0);
+                shield = guards && !shield;
+                sink.clientWindowClick(at, 0, guards ? OFFHAND_SLOT : -999, 0, 0);
+                if (guards) {
+                    toServer.add(new long[] {at, IN_END, 0});
+                }
                 break;
             case 3:
                 sink.clientWindowClick(at, 0, 36 + slot, 2, 3);
@@ -1096,6 +1129,10 @@ public final class ModernMovementSimulation {
             }
         }
         uses++;
+        if (guards) {
+            guard(at);
+            return;
+        }
         sink.traceItemUse(at, item);
         sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
         toServer.add(new long[] {at, IN_USE, item});
@@ -1107,6 +1144,21 @@ public final class ModernMovementSimulation {
         if (usingShield && !shield) {
             deliver(at, KIND_SHIELD, 1, 0, 0);
         }
+    }
+
+    /** {@code Minecraft.startUseItem}: the sword has no use, so the other hand gets the click. */
+    private void guard(long at) {
+        sink.traceItemUse(at, ConnectionEvents.USE_NONE);
+        sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        if (!shield) {
+            return;
+        }
+        sink.clientOffhand(at, ConnectionEvents.OFFHAND_USE, SHIELD, usePace == 20 ? ConnectionEvents.USE_HELD
+                : ConnectionEvents.USE_PACE + usePace, 0, 0, 0, 0);
+        toServer.add(new long[] {at, IN_USE, ConnectionEvents.USE_HELD});
+        using = clientCooldown == 0;
+        refused += using ? 0 : 1;
+        usingShield = using;
     }
 
     private static final int ON_PLAYER = 1;
@@ -1131,8 +1183,7 @@ public final class ModernMovementSimulation {
             return false;
         }
         sink.clientDigging(at, ConnectionEvents.DIG_DROP_STACK);
-        toServer.add(new long[] {at, IN_END, 0});
-        deliver(at, KIND_SHIELD, 0, 0, 0);
+        handChanged(at);
         return true;
     }
 
@@ -1205,6 +1256,13 @@ public final class ModernMovementSimulation {
         if (sentSlot != selected) {
             sentSlot = selected;
             sink.clientHeldItemChange(at, selected);
+            handChanged(at);
+        }
+    }
+
+    /** Which ends the server's use of what is in that hand, and with it ViaVersion's shield in the other. */
+    private void handChanged(long at) {
+        if (!guards) {
             toServer.add(new long[] {at, IN_END, 0});
             deliver(at, KIND_SHIELD, 0, 0, 0);
         }
@@ -1390,10 +1448,13 @@ public final class ModernMovementSimulation {
             } else if (p[1] == IN_HIT) {
                 sink.serverSetSlot(t, 0, 36 + (int) p[2]);
                 deliver(t, KIND_STACK, p[2], 0, 0);
-            } else {
+            } else if (!guards || p[1] == IN_END || serverCooldown == 0) {
                 serverUse = p[1] == IN_USE ? (int) p[2] : ConnectionEvents.USE_NONE;
                 serverEating = EAT_TICKS;
             }
+        }
+        if (guards) {
+            wearShield(t);
         }
         if (serverUse == ConnectionEvents.USE_CONSUME && --serverEating < 0) {
             serverUse = ConnectionEvents.USE_NONE;
@@ -1411,6 +1472,23 @@ public final class ModernMovementSimulation {
                 sink.serverSelfUse(t, (flags & FLAG_USE) != 0 ? ConnectionEvents.USE_FLAG_USING : 0);
             }
             deliver(t, KIND_FLAGS, flags, told, 0);
+        }
+    }
+
+    /** The shield takes a hit now and then, some of them with an axe. */
+    private void wearShield(long t) {
+        if (serverCooldown > 0 && --serverCooldown == 0) {
+            deliver(t, KIND_COOLDOWN, 0, 0, 0);
+        }
+        if (serverUse != ConnectionEvents.USE_HELD || cl.nextInt(20) != 0) {
+            return;
+        }
+        sink.serverSlotItem(t, 0, OFFHAND_SLOT, SHIELD << 16);
+        sink.serverSetSlot(t, 0, OFFHAND_SLOT);
+        if (cl.nextInt(4) == 0) {
+            serverUse = ConnectionEvents.USE_NONE;
+            serverCooldown = COOLDOWN;
+            deliver(t, KIND_COOLDOWN, COOLDOWN, 0, 0);
         }
     }
 

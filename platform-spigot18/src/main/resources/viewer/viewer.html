@@ -263,7 +263,8 @@ function lastAtOrBefore(arr, x) {
 
 const ACTIONS = ["sneak on", "sneak off", "leave bed", "sprint on", "sprint off", "horse jump", "open inventory"];
 const DIGS = ["dig start", "dig abort", "dig finish", "drop stack", "drop item", "release use item", "cancel use item"];
-const USES = ["use: nothing", "use: sword block", "use: bow", "use: eat/drink", "use: eat (unclear)"];
+const USES = ["use: nothing", "use: sword block", "use: bow", "use: eat/drink", "use: eat (unclear)",
+  "use: shield, crossbow or an item on cooldown"];
 const MODES = ["survival", "creative", "adventure", "spectator"];
 
 /**
@@ -475,7 +476,7 @@ function parseTrace(buf, fileName) {
           break;
         }
         case REC.DIG_TARGET: { const bx = r.i32(), by = r.i32(), bz = r.i32(), id = r.i16(); r.i16(); r.i16(); ev(t, "dig", "block " + id + " at " + bx + " " + by + " " + bz); break; }
-        case REC.TRACE_ITEM_USE: { const k = r.i8(); ev(t, "use", USES[k] || "use item"); break; }
+        case REC.TRACE_ITEM_USE: { const k = r.i8(); ev(t, "use", USES[k] || (k >= 10 ? "use: slowed to " + (k - 10) + " %" : "use item")); break; }
         case REC.SERVER_WINDOW_ITEMS: r.u8(); break;
         case REC.PLACE_TARGET: { const bx = r.i32(), by = r.i32(), bz = r.i32(); r.u8(); r.u8(); r.u8(); ev(t, "place", "clicked block " + bx + " " + by + " " + bz); break; }
         case REC.SERVER_SELF_DEATH: ev(t, "death", "died"); break;
