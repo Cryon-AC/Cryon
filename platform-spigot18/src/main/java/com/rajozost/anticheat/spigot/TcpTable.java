@@ -20,6 +20,7 @@ final class TcpTable implements Closeable {
 
     static final String[] FILES = {"/proc/net/tcp", "/proc/net/tcp6"};
     /** Columns, split on spaces. */
+    private static final int LOCAL = 1;
     private static final int REMOTE = 2;
     private static final int STATE = 3;
     private static final int QUEUES = 4;
@@ -29,7 +30,10 @@ final class TcpTable implements Closeable {
     private static final long HASH_SEED = 0xCBF29CE484222325L;
     private static final long HASH_PRIME = 0x100000001B3L;
 
-    /** One connection, by the address and port at its other end, and what the last read said about it. */
+    /**
+     * One connection, by the addresses and ports of both ends, and what the last read said about it. The other end alone
+     * is not enough: one computer may use the same port for connections to two servers on this machine.
+     */
     static final class Row {
         private final long[] keys;
         /** Bytes written to the socket that the other end has not acknowledged, or -1 if the last read did not find it. */
@@ -39,16 +43,21 @@ final class TcpTable implements Closeable {
         /** Segments the kernel lets be on their way at a time (the congestion window), or -1. */
         long window = -1L;
 
-        Row(InetSocketAddress peer) {
-            String[] columns = columns(peer);
-            keys = new long[columns.length];
-            for (int i = 0; i < columns.length; i++) {
-                long hash = HASH_SEED;
-                for (int c = 0; c < columns[i].length(); c++) {
-                    hash = (hash ^ columns[i].charAt(c)) * HASH_PRIME;
-                }
-                keys[i] = hash;
+        Row(InetSocketAddress own, InetSocketAddress peer) {
+            String[] locals = columns(own);
+            String[] remotes = columns(peer);
+            // Both ends are of one kind; if not, no line of the kernel's has them and the row is never found.
+            keys = new long[Math.min(locals.length, remotes.length)];
+            for (int i = 0; i < keys.length; i++) {
+                keys[i] = hash(hash(HASH_SEED, locals[i]), remotes[i]);
             }
+        }
+
+        private static long hash(long hash, String column) {
+            for (int c = 0; c < column.length(); c++) {
+                hash = (hash ^ column.charAt(c)) * HASH_PRIME;
+            }
+            return hash;
         }
     }
 
@@ -59,7 +68,8 @@ final class TcpTable implements Closeable {
     // The line being read.
     private int column;
     private boolean inColumn;
-    private long remote;
+    /** Of the local and the remote address. */
+    private long ends;
     private long state;
     private long queued;
     private boolean queuedRead;
@@ -107,7 +117,7 @@ final class TcpTable implements Closeable {
     private void newLine() {
         column = -1;
         inColumn = false;
-        remote = HASH_SEED;
+        ends = HASH_SEED;
         state = 0L;
         queued = 0L;
         queuedRead = false;
@@ -129,8 +139,8 @@ final class TcpTable implements Closeable {
             inColumn = true;
             column++;
         }
-        if (column == REMOTE) {
-            remote = (remote ^ c) * HASH_PRIME;
+        if (column == LOCAL || column == REMOTE) {
+            ends = (ends ^ c) * HASH_PRIME;
         } else if (column == STATE) {
             state = state << 4 | hex(c);
         } else if (column == QUEUES) {
@@ -151,7 +161,7 @@ final class TcpTable implements Closeable {
         if (column < QUEUES || state != ESTABLISHED) {
             return;
         }
-        int i = wanted.get(remote, -1);
+        int i = wanted.get(ends, -1);
         if (i >= 0) {
             Row row = rows.get(i);
             row.queuedBytes = queued;
@@ -164,7 +174,7 @@ final class TcpTable implements Closeable {
         return c <= '9' ? c - '0' : (c & 0xDF) - 'A' + 10;
     }
 
-    /** The remote address column for {@code peer}: IPv4 and IPv4 on an IPv6 listener, or IPv6. */
+    /** The address column for {@code peer}, or for this end: IPv4 and IPv4 on an IPv6 listener, or IPv6. */
     static String[] columns(InetSocketAddress peer) {
         byte[] b = peer.getAddress().getAddress();
         String port = String.format(Locale.ROOT, ":%04X", peer.getPort());

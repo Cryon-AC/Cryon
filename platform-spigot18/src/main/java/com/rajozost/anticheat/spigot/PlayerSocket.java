@@ -28,10 +28,10 @@ final class PlayerSocket {
     boolean late;
     long sentBytes;
 
-    private PlayerSocket(Session session, Channel channel, InetSocketAddress address) {
+    private PlayerSocket(Session session, Channel channel, InetSocketAddress own, InetSocketAddress peer) {
         this.session = session;
         this.channel = channel;
-        this.row = new TcpTable.Row(address);
+        this.row = new TcpTable.Row(own, peer);
     }
 
     /** Follows the connection's bytes from now on. */
@@ -41,14 +41,19 @@ final class PlayerSocket {
             return;
         }
         Channel ch = (Channel) channel;
-        SocketAddress address = ch.remoteAddress();
-        if (!(address instanceof InetSocketAddress) || ((InetSocketAddress) address).getAddress() == null) {
+        SocketAddress own = ch.localAddress();
+        SocketAddress peer = ch.remoteAddress();
+        if (!resolved(own) || !resolved(peer)) {
             return;
         }
-        PlayerSocket socket = new PlayerSocket(session, ch, (InetSocketAddress) address);
+        PlayerSocket socket = new PlayerSocket(session, ch, (InetSocketAddress) own, (InetSocketAddress) peer);
         session.socket = socket;
         socket.onEventLoop(() -> socket.wire = WireBytes.add(ch, session.context().latency(),
                 nanos -> session.sink().serverTransactionWaits(nanos)));
+    }
+
+    private static boolean resolved(SocketAddress address) {
+        return address instanceof InetSocketAddress && ((InetSocketAddress) address).getAddress() != null;
     }
 
     /** The plugin disables. */
