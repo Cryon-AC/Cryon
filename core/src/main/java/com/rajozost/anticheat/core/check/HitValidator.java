@@ -78,6 +78,11 @@ public final class HitValidator implements AttackListener {
         }
     }
 
+    /** No verdict refuses {@code a}, and nothing that comes after it changes that; false for null. */
+    public boolean passes(AttackResult a) {
+        return a != null && verdict(config.get(), a) == ALLOW;
+    }
+
     /**
      * The verdict on attack {@code serial} ({@link AttackResult#serial}), or {@link #UNKNOWN}. Read on the connection's
      * network thread (the platform's hit hold releases a tick's attacks right after its flying packet resolved them),

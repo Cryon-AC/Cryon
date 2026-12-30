@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,8 @@ class HitHoldBridgeTest {
     /** Client and server. */
     private static final int[][] PAIRS = {{Protocols.V1_21_2, Protocols.V1_21_2}, {Protocols.V1_21_11, Protocols.V1_21_11},
             {Protocols.V1_21_11, Protocols.V1_21_2}, {Protocols.V26_1, Protocols.V26_1},
-            {Protocols.V1_20_5, Protocols.V1_20_5}};
+            {Protocols.V1_20, Protocols.V1_20}, {Protocols.V1_20_5, Protocols.V1_20_5}, {Protocols.V1_21, Protocols.V1_21},
+            {Protocols.V1_21, Protocols.V1_21_11}};
     private static final int TICKS = 3000;
 
     private final List<byte[]> passed = new ArrayList<>();
@@ -34,7 +36,7 @@ class HitHoldBridgeTest {
         return wire;
     }
 
-    private ModernWire fight(int[] pair, double reach, double least, long seed) {
+    private ModernWire fight(int[] pair, double reach, double least, double idle, long seed) {
         VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
         cfg.protocol = pair[0];
         cfg.serverProtocol = pair[1];
@@ -45,6 +47,7 @@ class HitHoldBridgeTest {
         cfg.ticks = TICKS;
         cfg.reach = reach;
         cfg.minHitDistance = least;
+        cfg.idleChance = idle;
         ModernWire wire = record(pair);
         ModernEncoder encoder = new ModernEncoder(wire, pair[0], seed, false);
         new VanillaCombatSimulation(cfg).run(encoder.events());
@@ -62,14 +65,17 @@ class HitHoldBridgeTest {
     void honestHitsAllGetThereInOrder() {
         for (int[] pair : PAIRS) {
             for (long seed = 1; seed <= 4; seed++) {
-                ModernWire wire = fight(pair, 3.0D, 0.0D, seed);
+                ModernWire wire = fight(pair, 3.0D, 0.0D, seed % 2 == 0 ? 0.1D : 0.0D, seed);
                 String at = Arrays.toString(pair) + " seed " + seed + ": ";
                 inOrder(at);
                 int held = passed.size() - reached.size();
                 assertTrue(reached.size() > TICKS && held < HitHold.MAX_HELD, at + held + " held at the end");
                 HitHold hold = wire.session.hitHold();
                 assertEquals(0L, hold.refusedReach + hold.refusedHitbox + hold.refusedBacktrack + hold.refusedOverflow, at);
-                assertEquals(Protocols.sendsTickEnd(pair[0]), hold.passed > 100L, at + hold.passed);
+                // One that skips idle ticks only waits where it missed as it last aimed.
+                int attacks = attacks(pair, reached);
+                assertTrue(attacks > 1000 && (Protocols.sendsTickEnd(pair[0]) ? hold.passed == attacks
+                        : hold.passed > 0L && hold.passed * 10L < attacks), at + hold.passed + " of " + attacks + " waited");
             }
         }
     }
@@ -77,12 +83,26 @@ class HitHoldBridgeTest {
     @Test
     void hitsFromTooFarAwayNeverGetThere() {
         for (int[] pair : PAIRS) {
-            if (Protocols.sendsTickEnd(pair[0])) {
-                HitHold hold = fight(pair, 3.6D, 3.2D, 7L).session.hitHold();
-                assertTrue(hold.refusedReach > 20L && hold.passed * 5L < hold.refusedReach,
-                        Arrays.toString(pair) + ": " + hold.refusedReach + " refused, " + hold.passed + " passed");
+            for (double idle : new double[]{0.0D, 0.1D}) {
+                HitHold hold = fight(pair, 3.6D, 3.2D, idle, 7L).session.hitHold();
+                String at = Arrays.toString(pair) + " idle " + idle + ": ";
+                int attacks = attacks(pair, reached);
+                assertTrue(hold.refusedReach > 20L, at + hold.refusedReach + " refused");
+                // Where its target is after ticks it may have skipped is less sure.
+                assertTrue(attacks <= (idle > 0.0D && !Protocols.sendsTickEnd(pair[0]) ? hold.refusedReach : 0L),
+                        at + attacks + " got there");
             }
         }
+    }
+
+    private static int attacks(int[] pair, List<byte[]> packets) {
+        int id = (pair[1] >= Protocols.V26_1 ? PacketType.Play.Client.ATTACK : PacketType.Play.Client.INTERACT_ENTITY)
+                .getId(ClientVersion.getById(pair[1]));
+        int n = 0;
+        for (byte[] packet : packets) {
+            n += packet[0] == id ? 1 : 0;
+        }
+        return n;
     }
 
     /** A client that leaves the world in the middle of a tick: what waits goes before its word on that. */

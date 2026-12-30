@@ -307,8 +307,8 @@ An attack is refused when no legitimate interpretation connects (every eye, rota
 transaction-tracked target position already tried by `AttackGeometry`): nearest point beyond reach (ReachB), every
 ray entering the box only beyond reach (ReachA / HitboxB), or no ray entering it (HitboxA). Each rule uses its
 check's margin and is off while the check is disabled. One failed attack is enough, no buffer, no flag. Attacks that
-cannot be evaluated (status not OK, spectator) pass. Via-translated clients on a 1.8.8 server are not held (1.9+ skip idle flying
-packets); for them only `cancel-impossible-hits` applies. A packet another plugin rewrote (`markForReEncode`) is not
+cannot be evaluated (status not OK, spectator) pass. A 1.9+ client is held too, on every server ("Clients that skip idle
+ticks" below). A packet another plugin rewrote (`markForReEncode`) is not
 copied: what is held goes on first and that packet passes unchanged. More than 64 packets without a flying packet
 release the hold and drop attacks without a verdict. `/ac info <player>` shows passed and refused hits.
 
@@ -323,8 +323,7 @@ no live-tested legit traces with blocks yet.
 
 A 1.21.2+ client says when each of its ticks ends (`CLIENT_TICK_END`, or `ViaInputTap` on a server before 1.21.2), also a
 tick in which it neither moved nor turned. `ClientTicks` makes the flying packet of 1.8 of that, the attacks of the tick
-have their verdict, and `HitHoldBridge.tickDone` lets go of what was held before the server gets the tick's end. Clients
-up to 1.21.1 say nothing of an idle tick and are not held: `cancel-hits` takes the hits after a confirmed check. A client
+have their verdict, and `HitHoldBridge.tickDone` lets go of what was held before the server gets the tick's end. A client
 that leaves the world to be configured again (`CONFIGURATION_ACK`) gets what is held before that.
 
 - `HitHoldBridgeTest` (1.21.2, 1.21.11 and 26.1 clients, from the bytes up): all 5,343 honest hits of each, and every
@@ -334,6 +333,23 @@ that leaves the world to be configured again (`CONFIGURATION_ACK`) gets what is 
 - `LiveModernServerTest` and `LiveModernDuelTest` on Paper 1.21.11, `LiveModernLineTest` on 1.20.6 with 1.21.11 clients:
   1,690 honest hits, on lines of up to 180 ms, with loss, uploads and hangs, all reached the server; of a reach and a
   multi-target bot none did.
+
+### Clients that skip idle ticks (1.9 to 1.21.1, 2026-12-30)
+
+They send nothing in a tick in which they neither move nor turn, so the end of such a tick is never told. But they answer a
+transaction between two ticks (`Minecraft.runTick`: the server's packets first, then the ticks), and one comes every
+tick. So an attack that still waits when an answer comes was made in an idle tick, aimed as the client last said
+(`PlayerContext.idleTickOver`), and has its verdict then, up to 50 ms after the click.
+
+An honest hit does not wait for that: one that connects as the client last aimed (`AttackQueue.ifIdle`) goes on at once,
+so does one on something no rule judges (a crystal, a boat), and only a miss is held. If its tick turned the client, the
+flying packet right behind it lets it go. Keep-alives never wait (the network thread answers them while the game hangs).
+
+- `HitHoldBridgeTest` (1.20, 1.20.5, 1.21; from the bytes up): all of some 5,000 honest hits of each reach the server in
+  their order, about 2 % of them held for a moment; none of 232 hits from 3.2 to 3.6 blocks does. With idle ticks between
+  the hits half of such hits do, because the target may be ticks further than the client's last packet tells.
+- 88 recorded legit runs of 1.12.2, 1.16.5 and 1.20.1 clients (up to 300 ms, with loss): 1 of 4,427 hits refused, the
+  same one as without this (a lost packet held its answers).
 
 ## The aim reading a player's hits narrow to (was HitboxC, removed 2026-12-22; MisplaceB judges on it)
 

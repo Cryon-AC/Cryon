@@ -207,6 +207,8 @@ public final class AttackResult {
     public byte charge = AttackCharge.UNKNOWN;
     /** {@code LatencyTracker.ackedSequence()} when the attack arrived. */
     public long ackedSequenceAtArrival;
+    /** The client answered the server between the attack and the flying packet after it, as it does between two ticks. */
+    public boolean answeredSince;
     /** {@code PlayerContext.teleportAnswers()} when the attack arrived. */
     public long teleportAnswersAtArrival;
 
@@ -397,6 +399,7 @@ public final class AttackResult {
         afterMovement = a.afterMovement;
         charge = a.charge;
         ackedSequenceAtArrival = a.ackedSequenceAtArrival;
+        answeredSince = a.answeredSince;
         teleportAnswersAtArrival = a.teleportAnswersAtArrival;
         heldNanos = a.heldNanos;
         answersStalled = a.answersStalled;

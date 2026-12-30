@@ -32,7 +32,7 @@ Reach, Hitbox and Misplace only flagged. Requires more testing with real 1.9+ cl
 - Nothing acts before a proxy has named the client's version (at most a few seconds after the join).
 - On a modern server (from 2026-12-30, `docs/design/multi-server-version.md`) the same classes act: `HitMitigation` refuses
   hits, `Setbacks` sets back and pays the skipped fall. No tick is dropped there, because the server's own tick moves the
-  player, not the packet: TimerA sets back instead. A 1.21.2+ client's hit waits for the verdict of its own tick
+  player, not the packet: TimerA sets back instead. A hit waits for the verdict of its own tick
   (`HitHoldBridge`, `docs/checks/reach-hitbox.md`), and a setback sends no blocks along: from 1.19 on the client takes
   back its own wrong blocks when the server answers its click.
 

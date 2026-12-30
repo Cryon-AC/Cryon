@@ -125,7 +125,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         if (firstCrystal < 0 && mob != null && HitCrystals.opensUp(player, a.targetId)) {
             firstCrystal = a.targetId;
         }
-        order.onAttack(player, a, count);
+        order.onAttack(a, count);
         targets[count++] = a.targetId;
     }
 

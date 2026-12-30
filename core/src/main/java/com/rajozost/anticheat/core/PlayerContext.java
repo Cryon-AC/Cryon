@@ -351,11 +351,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     private void teleportAnswered(long nanos, boolean onGround) {
-        if (skipsTicks() && attacks.waiting()) {
-            // Their ticks were idle (no packet ended them) and over before the client handled the S08: aimed from where
-            // and as it last reported itself, not from where the S08 put it.
-            resolveBeforeTickEnd(nanos, self.yaw(), self.pitch());
-        }
+        idleTickOver(nanos); // before the S08: from where the client last reported itself, not where it put it
         spans.onAnswer(nanos);
         if (respawns.pending() > 0 && teleports.takeRespawnAnswer()) {
             // The answer to an S08 written after the S07 comes from the new player entity.
@@ -707,6 +703,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             listeners.onImpossibleAnswer(ANSWER_CANARY, windowId, actionId, nanos);
             return;
         }
+        idleTickOver(nanos);
         long ackedBefore = latency.ackedSequence();
         int anomaly = latency.onTransactionAck(actionId, nanos);
         spans.skippedTicks().frame(nanos);
@@ -1010,6 +1007,18 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         self.setSneakLate((settings & ViaSettings.ON_PROXY) != 0 && Protocols.sneaksLate(protocol, serverProtocol));
     }
 
+    /**
+     * The client answers between its ticks, so every attack that still waits was made in an idle one (no packet ended
+     * it): aimed as the client last said, and over before it handled what it answers now.
+     */
+    private void idleTickOver(long nanos) {
+        if (skipsTicks() && attacks.waiting()) {
+            attacks.answering = true;
+            resolveBeforeTickEnd(nanos, self.yaw(), self.pitch());
+            attacks.answering = false;
+        }
+    }
+
     /** Resolves the attacks that wait, aimed with this look, at a packet that does not end their tick. */
     private void resolveBeforeTickEnd(long nanos, float yaw, float pitch) {
         camera.latch();
@@ -1020,6 +1029,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             skipped = spans.mostTicksSince(nanos, 0L);
             skipAllowance = spans.allowance(nanos);
             spans.coverSkippedTicks(skipped, skipAllowance);
+            spans.beforeTickEnd(nanos);
         } else if (spans.hiddenTicks() > 0) {
             skipped = spans.hiddenTicks();
             skipAllowance = Double.POSITIVE_INFINITY;
@@ -2029,6 +2039,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
      */
     public double lastAttackPointExcess() {
         return lastAttackPointExcess;
+    }
+
+    /** Right after an attack: {@link AttackQueue#ifIdle}. */
+    public AttackResult attackIfIdle() {
+        return attacks.ifIdle();
     }
 
     /** Attacks dropped because more than 16 arrived in one client tick (a client that skips ticks has them judged). */
