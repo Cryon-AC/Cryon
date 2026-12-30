@@ -569,6 +569,13 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         listeners.onDigTarget(x, y, z, blockId, itemId, efficiency);
     }
 
+    /** A door, gate or trapdoor it may have opened (a door changes both halves), or a block it placed beside it. */
+    private void clicked(int x, int y, int z) {
+        if (putBacks != null) {
+            putBacks.changed(x, y, z, 1, 1.5D, false, self, changeRange(), latency.sentSequence());
+        }
+    }
+
     /** How far from its eyes the client may change a block. */
     private double changeRange() {
         return modernSelf == null ? PutBacks.RANGE : Math.max(PutBacks.RANGE, modernSelf.blockRange());
@@ -586,10 +593,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
-        if (putBacks != null) {
-            // A door, gate or trapdoor it may have opened; a door changes both halves.
-            putBacks.changed(x, y, z, 1, 1.5D, false, self, changeRange(), latency.sentSequence());
-        }
+        clicked(x, y, z);
         listeners.onPlaceTarget(x, y, z, cursorX, cursorY, cursorZ);
     }
 
@@ -619,7 +623,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         order.action(ActionOrder.ORDER_PLACE);
         order.worldAction(WORLD_USE);
-        if (kind == OFFHAND_USE && use != USE_NONE) {
+        if (kind == OFFHAND_USE_ON) {
+            clicked(x, y, z);
+        } else if (kind == OFFHAND_USE && use != USE_NONE) {
             hand.usedOffhand(item, use);
         }
     }
@@ -1903,7 +1909,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     /** Where the client may have been put back; null for one that never is. */
-    PutBacks putBacks() {
+    public PutBacks putBacks() {
         return putBacks;
     }
 

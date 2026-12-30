@@ -595,7 +595,7 @@ final class ModernTimerSimulation {
                 ctx.clientBlockPlace(now[0], ConnectionEvents.PLACE_FACE_USE_ITEM);
                 continue;
             }
-            if (e.kind == FLYING && e.pos && e.look && uses.offer(ctx.protocol(), ctx.self(), ctx.pendingTeleports(),
+            if (e.kind == FLYING && e.pos && e.look && uses.offer(ctx, ctx.pendingTeleports(),
                     now[0], e.x, e.y, e.z, e.yaw, e.pitch, e.ground, ctx)) {
                 continue;
             }

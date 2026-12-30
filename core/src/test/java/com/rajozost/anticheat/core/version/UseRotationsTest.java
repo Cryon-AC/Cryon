@@ -71,11 +71,33 @@ class UseRotationsTest {
         ConnectionEvents log = log(ctx, kinds);
         UseRotations uses = new UseRotations();
         // Sword with ViaVersion's shield blocking: the main hand's use is cancelled, the off hand's (shield) passes.
-        assertTrue(uses.offer(V1_20_4, ctx.self(), 0, 2, 0.5D, 64.0D, 0.5D, 40F, 5F, true, log));
-        assertTrue(uses.offer(V1_20_4, ctx.self(), 0, 3, 0.5D, 64.0D, 0.5D, 40F, 5F, true, log));
+        assertTrue(uses.offer(ctx, 0, 2, 0.5D, 64.0D, 0.5D, 40F, 5F, true, log));
+        assertTrue(uses.offer(ctx, 0, 3, 0.5D, 64.0D, 0.5D, 40F, 5F, true, log));
         uses.take(log);
         assertEquals("UU", kinds.toString());
         assertEquals(10F, ctx.self().yaw(), "a use rotation is not the rotation last sent");
+    }
+
+    @Test
+    void aUseWhereTheServerPutTheClientBackIsNoTick() {
+        for (boolean used : new boolean[]{true, false}) {
+            PlayerContext ctx = player(V1_20_4);
+            StringBuilder kinds = new StringBuilder();
+            ConnectionEvents log = log(ctx, kinds);
+            UseRotations uses = new UseRotations();
+            // It dug the block below, fell into the hole, and got the block back: up again to where it dug.
+            ctx.clientDigging(2, ConnectionEvents.DIG_START);
+            ctx.digTarget(2, 0, 63, 0, 1, 0, 0);
+            ctx.clientFlying(3, true, 0.5D, 63.9D, 0.5D, false, 0F, 0F, false);
+            assertFalse(uses.offer(ctx, 0, 4, 0.5D, 64.2D, 0.5D, 40F, 5F, false, log));
+            assertTrue(uses.offer(ctx, 0, 4, 0.5D, 64.0D, 0.5D, 40F, 5F, false, log));
+            if (used) {
+                uses.take(log);
+            } else {
+                uses.flush(ctx.self(), log);
+            }
+            assertEquals(used ? "U" : "F", kinds.toString());
+        }
     }
 
     @Test
@@ -84,7 +106,7 @@ class UseRotationsTest {
         StringBuilder kinds = new StringBuilder();
         ConnectionEvents log = log(ctx, kinds);
         UseRotations uses = new UseRotations();
-        assertTrue(uses.offer(V1_20_4, ctx.self(), 0, 2, 0.5D, 64.0D, 0.5D, 10F, 5F, true, log));
+        assertTrue(uses.offer(ctx, 0, 2, 0.5D, 64.0D, 0.5D, 10F, 5F, true, log));
         uses.release(log);
         assertEquals("F", kinds.toString());
         assertEquals(0, uses.held());
@@ -97,16 +119,16 @@ class UseRotationsTest {
         ConnectionEvents log = log(ctx, kinds);
         UseRotations uses = new UseRotations();
         // A cancelled use with the rotation last sent: never a tick (a tick's position-and-look has turned).
-        assertTrue(uses.offer(V1_20_4, ctx.self(), 0, 2, 0.5D, 64.0D, 0.5D, 10F, 5F, true, log));
+        assertTrue(uses.offer(ctx, 0, 2, 0.5D, 64.0D, 0.5D, 10F, 5F, true, log));
         uses.flush(ctx.self(), log);
         assertEquals("U", kinds.toString());
         // Turned: maybe the client's 20-tick position refresh, which turned: passed on as a flying packet.
-        assertTrue(uses.offer(V1_20_4, ctx.self(), 0, 3, 0.5D, 64.0D, 0.5D, 20F, 5F, true, log));
+        assertTrue(uses.offer(ctx, 0, 3, 0.5D, 64.0D, 0.5D, 20F, 5F, true, log));
         uses.flush(ctx.self(), log);
         assertEquals("UF", kinds.toString());
         // Not a candidate: the held ones go first, then the caller passes it on.
-        assertTrue(uses.offer(V1_20_4, ctx.self(), 0, 4, 0.5D, 64.0D, 0.5D, 30F, 5F, true, log));
-        assertFalse(uses.offer(V1_20_4, ctx.self(), 0, 5, 1.0D, 64.0D, 0.5D, 30F, 5F, true, log));
+        assertTrue(uses.offer(ctx, 0, 4, 0.5D, 64.0D, 0.5D, 30F, 5F, true, log));
+        assertFalse(uses.offer(ctx, 0, 5, 1.0D, 64.0D, 0.5D, 30F, 5F, true, log));
         assertEquals("UFF", kinds.toString());
         assertEquals(0, uses.held());
     }
@@ -119,19 +141,19 @@ class UseRotationsTest {
             ConnectionEvents log = log(ctx, kinds);
             UseRotations uses = new UseRotations();
             ctx.serverPlayerPosLook(2, 100.5D, 64.0D, 0.5D, 90F, 0F, 0);
-            assertFalse(uses.offer(protocol, ctx.self(), ctx.pendingTeleports(), 3, 100.5D, 64.0D, 0.5D, 90F, 0F, false,
+            assertFalse(uses.offer(ctx, ctx.pendingTeleports(), 3, 100.5D, 64.0D, 0.5D, 90F, 0F, false,
                     log));
             ctx.clientFlying(3, true, 100.5D, 64.0D, 0.5D, true, 90F, 0F, false);
             assertEquals(0, ctx.pendingTeleports());
             // The tick after the answer: the client still compares with what its last tick sent, so it sends both. Up to
             // 1.20.6 it is no candidate at all here: a use's packet carries the last tick's onGround.
-            if (!uses.offer(protocol, ctx.self(), ctx.pendingTeleports(), 4, 100.5D, 64.0D, 0.5D, 90F, 0F, false, log)) {
+            if (!uses.offer(ctx, ctx.pendingTeleports(), 4, 100.5D, 64.0D, 0.5D, 90F, 0F, false, log)) {
                 log.clientFlying(4, true, 100.5D, 64.0D, 0.5D, true, 90F, 0F, false);
             }
             uses.flush(ctx.self(), log);
             assertEquals("F", kinds.toString(), "protocol " + protocol);
             // From there on the same packet is a use rotation again.
-            assertTrue(uses.offer(protocol, ctx.self(), ctx.pendingTeleports(), 5, 100.5D, 64.0D, 0.5D, 90F, 0F, false,
+            assertTrue(uses.offer(ctx, ctx.pendingTeleports(), 5, 100.5D, 64.0D, 0.5D, 90F, 0F, false,
                     log));
             uses.flush(ctx.self(), log);
             assertEquals("FU", kinds.toString(), "protocol " + protocol);
@@ -151,19 +173,19 @@ class UseRotationsTest {
             UseRotations uses = new UseRotations();
             ctx.serverPlayerPosLook(2, 3.5D, 70.0D, 0.5D, 10F, 5F, 0);
             // The use comes before the teleport reached the client.
-            assertTrue(uses.offer(protocol, ctx.self(), 1, 3, 0.5D, 64.0D, 0.5D, 10F, 5F, true, log));
+            assertTrue(uses.offer(ctx, 1, 3, 0.5D, 64.0D, 0.5D, 10F, 5F, true, log));
             uses.take(log);
             assertEquals("U", kinds.toString());
             assertEquals(0, ctx.teleportAnswers());
             // The answer, and a use in the first tick after it: where the teleport put the client, not on ground.
             float yaw = 10F;
-            if (!uses.offer(protocol, ctx.self(), 1, 4, 3.5D, 70.0D, 0.5D, yaw, 5F, false, log)) {
+            if (!uses.offer(ctx, 1, 4, 3.5D, 70.0D, 0.5D, yaw, 5F, false, log)) {
                 uses.flush(ctx.self(), log);
                 log.clientFlying(4, true, 3.5D, 70.0D, 0.5D, true, yaw, 5F, false);
             }
             assertEquals(1, ctx.teleportAnswers());
             // The client keeps the ground it reported last (here true) until its next tick.
-            assertTrue(uses.offer(protocol, ctx.self(), 0, 5, 3.5D, 70.0D, 0.5D, yaw, 5F, true, log));
+            assertTrue(uses.offer(ctx, 0, 5, 3.5D, 70.0D, 0.5D, yaw, 5F, true, log));
             uses.take(log);
             assertEquals("UFU", kinds.toString());
         }
@@ -184,7 +206,7 @@ class UseRotationsTest {
             ctx.serverPlayerPosLook(2, 3.5D, 70.0D, 0.5D, 20F, 5F, 0);
             log.clientFlying(4, true, 3.5D, 70.0D, 0.5D, true, 20F, 5F, false);
             assertEquals(1, ctx.teleportAnswers());
-            if (uses.offer(protocol, ctx.self(), 0, 5, 3.5D, 70.0D, 0.5D, 20F, 5F, false, log)) {
+            if (uses.offer(ctx, 0, 5, 3.5D, 70.0D, 0.5D, 20F, 5F, false, log)) {
                 uses.flush(ctx.self(), log);
             } else {
                 log.clientFlying(5, true, 3.5D, 70.0D, 0.5D, true, 20F, 5F, false);
@@ -203,8 +225,8 @@ class UseRotationsTest {
         StringBuilder kinds = new StringBuilder();
         ConnectionEvents log = log(ctx, kinds);
         UseRotations uses = new UseRotations();
-        assertTrue(uses.offer(V1_20_4, ctx.self(), 1, 4, 0.5D, 66.0D, 0.5D, 10F, 5F, false, log));
-        assertTrue(uses.offer(V1_20_4, ctx.self(), 1, 5, 0.5D, 66.0D, 0.5D, 10F, 5F, false, log));
+        assertTrue(uses.offer(ctx, 1, 4, 0.5D, 66.0D, 0.5D, 10F, 5F, false, log));
+        assertTrue(uses.offer(ctx, 1, 5, 0.5D, 66.0D, 0.5D, 10F, 5F, false, log));
         uses.take(log);
         assertEquals("FU", kinds.toString());
         assertEquals(1, ctx.teleportAnswers());
@@ -238,7 +260,7 @@ class UseRotationsTest {
             if (t % 4 == 0) {
                 // The use comes before the tick's movement: the position at the end of the last tick.
                 if (filter) {
-                    assertTrue(uses.offer(protocol, ctx.self(), ctx.pendingTeleports(), now - 2_000_000L, x, 64.0D,
+                    assertTrue(uses.offer(ctx, ctx.pendingTeleports(), now - 2_000_000L, x, 64.0D,
                             0.5D, yaw, 0F, true, ctx));
                     uses.take(ctx);
                 } else {
