@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.blocks;
 
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
 
 /** The few states a block may have. More than {@link #MAX} are one: {@link BlockStates#UNKNOWN}. */
@@ -40,5 +41,26 @@ final class StateSet {
     void copyFrom(StateSet o) {
         size = o.size;
         System.arraycopy(o.states, 0, states, 0, size);
+    }
+
+    /**
+     * As {@link BlockStates#state} gives it: one state or two, the older first, {@link BlockStates#UNKNOWN} if more. The
+     * data is 0 where the movement does not read it.
+     */
+    int either() {
+        int first = shape(states[0]);
+        int second = first;
+        for (int i = 0; i < size; i++) {
+            int s = shape(states[i]);
+            if (s == BlockStates.UNKNOWN || s != first && second != first && s != second) {
+                return BlockStates.UNKNOWN;
+            }
+            second = s == first ? second : s;
+        }
+        return first == second ? first : second == 0 ? first | BlockStates.OR_AIR : first | BlockStates.OR_STATE | second << 16;
+    }
+
+    private static int shape(int state) {
+        return state < 0 || BlockShapes.dataMatters(state >>> 4) ? state : state & ~15;
     }
 }
