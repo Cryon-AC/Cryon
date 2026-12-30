@@ -21,13 +21,14 @@ final class NbtClient extends OlderClient {
             {0x2C, 0x24}, {0x34, 0x2C}, {0x3C, 0x33}, {USE_ITEM_ON, 0x35}, {USE_ITEM, 0x36}};
 
     private static final int PLAYER = 124;
+    private static final int ROCKET = 38;
     private static final String SPEED = "generic.movement_speed";
     /** 1.21.1's numbers of that and of armor, which the bots do not read. */
     private static final int SPEED_THERE = 21;
     private static final int ARMOR_THERE = 0;
 
     NbtClient() {
-        super(READS, WRITES, PLAYER);
+        super(READS, WRITES, PLAYER, ROCKET);
     }
 
     @Override
@@ -50,7 +51,7 @@ final class NbtClient extends OlderClient {
     @Override
     int[] enchantments(Buf in) {
         if (!in.readBoolean()) {
-            return new int[3];
+            return null;
         }
         in.readVarInt();
         in.readByte();

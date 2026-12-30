@@ -26,6 +26,9 @@ class GlidePredictionTest {
         private final BlockStates air;
         private final Cheat cheat;
         private int rockets;
+        private boolean sprints;
+        private boolean elytra = true;
+        private boolean unseen;
         private int judged;
         private int failed;
 
@@ -60,7 +63,7 @@ class GlidePredictionTest {
         }
 
         private void tick(int i) {
-            t.startsGlide = i == 10;
+            t.startsGlide = i == 10 && elytra;
             client.startsGlide = t.startsGlide;
             t.riptide = 0;
             client.yaw += (float) (r.nextGaussian() * 10.0D);
@@ -73,6 +76,17 @@ class GlidePredictionTest {
             }
             t.otherRiptide = t.riptide;
             cheats(i);
+            t.noJudge = unseen && i > 20 && (throwsItself || r.nextInt(6) == 0);
+            if (t.noJudge) {
+                // Hard enough with a throw to end where none would have led.
+                double push = throwsItself ? 1.5D : 0.2D;
+                client.motionX += r.nextGaussian() * push;
+                client.motionY += r.nextGaussian() * push;
+                client.motionZ += r.nextGaussian() * push;
+            }
+            client.airSprinting = sprints;
+            sprints ^= r.nextInt(20) == 0;
+            client.sprinting = sprints;
             client.tick(air, 1, 0, false, false);
             rebound();
             rockets();
@@ -80,7 +94,7 @@ class GlidePredictionTest {
             predictor.tick(air, t);
             if (i > 20 && predictor.judged()) {
                 judged++;
-                failed += predictor.offset() > predictor.tolerance() ? 1 : 0;
+                failed += predictor.offset() > predictor.tolerance() || predictor.broken() != null ? 1 : 0;
             }
         }
 
@@ -111,10 +125,17 @@ class GlidePredictionTest {
             rockets = t.rockets;
         }
 
-        /** Somebody is near now and then, whom it may have hit or not. */
+        /** Somebody is near now and then, whom it may have hit or not, as a sprinter with a charged weapon or not. */
         private void rebound() {
-            t.besideVehicle = client.spin > 0 && r.nextInt(15) == 0;
-            if (t.besideVehicle && r.nextBoolean()) {
+            t.passed = client.spin > 0 && r.nextInt(15) == 0;
+            t.stopJudged = false;
+            if (t.passed && r.nextBoolean()) {
+                if (sprints && r.nextBoolean()) {
+                    client.motionX *= 0.6D;
+                    client.motionZ *= 0.6D;
+                    sprints = false;
+                    t.stopJudged = true; // it tells the server, with the forward key still down
+                }
                 client.motionX *= -0.2D;
                 client.motionY *= -0.2D;
                 client.motionZ *= -0.2D;
@@ -131,6 +152,8 @@ class GlidePredictionTest {
             t.yaw = client.yaw;
             t.pitch = client.pitch;
             t.onGround = client.onGround;
+            t.sprinting = sprints;
+            t.nextStop = true;
         }
     }
 
@@ -144,6 +167,31 @@ class GlidePredictionTest {
                 assertTrue(flight.judged > TICKS * 0.7D, name + ": judged " + flight.judged);
             }
         }
+    }
+
+    @Test
+    void aThrowIntoSomebodyEndsASprint() {
+        for (long seed = 1; seed <= 12; seed++) {
+            thrown(seed, false, 0.7D);
+        }
+    }
+
+    /** What pushed it is not known, so its motion is learned again, also while it is thrown into somebody. */
+    @Test
+    void aThrowIsFollowedWhileItsMotionIsLearned() {
+        for (long seed = 1; seed <= 12; seed++) {
+            thrown(seed, true, 0.3D);
+        }
+    }
+
+    /** One that is thrown and never glides. */
+    private static void thrown(long seed, boolean unseen, double judged) {
+        Flight flight = new Flight(Protocols.V1_21_11, seed, Cheat.NONE);
+        flight.elytra = false;
+        flight.unseen = unseen;
+        flight.run();
+        assertEquals(0, flight.failed, "seed " + seed + ": failed");
+        assertTrue(flight.judged > TICKS * judged, "seed " + seed + ": judged " + flight.judged);
     }
 
     @Test

@@ -143,18 +143,7 @@ final class TickReader {
         t.stopJudged = (flags & TickQueue.STOP_FREE) != 0;
         // The next tick is always queued here (drain keeps LOOKAHEAD ticks back).
         t.nextStop = (ring.flags[(int) ((ring.read + 1) % TickQueue.MAX_QUEUED)] & TickQueue.STOP_FREE) != 0;
-        t.attacks = ring.attacks[i];
-        if (t.attacks > 0) {
-            // Every attack of the tick slows only with a Knockback item; else the first (which stops the sprint).
-            // Seen on the hotbar at any attack, it counts for KNOCKBACK_SETTLE ticks (the client may have dropped or
-            // moved it after the attack, before the server read its hotbar).
-            if (world.knockbackItem()) {
-                knockbackSeen = ring.read;
-            }
-            if (t.attacks > 1 && ring.read - knockbackSeen >= KNOCKBACK_SETTLE) {
-                t.attacks = 1;
-            }
-        }
+        attacks(t, world, i);
         t.walkSpeed = ring.walk[i];
         t.sprintSpeed = ring.sprint[i];
         t.speedEither = (flags & TickQueue.SPEED_EITHER) != 0;
@@ -174,6 +163,7 @@ final class TickReader {
         ring.boats.load(i);
         t.solids = null;
         t.noJudge = (flags & (TickQueue.EFFECT_UNSURE | TickQueue.FLY_SPEED_UNSURE)) != 0;
+        t.passed = (flags & TickQueue.PASSED) != 0;
         meets(t, world, (flags & TickQueue.MET) != 0);
         velocities.receive();
         if (t.reset) {
@@ -181,6 +171,21 @@ final class TickReader {
         }
         velocities.offer(t, acked, ring.later[i]);
         pushed(t, i);
+    }
+
+    private void attacks(ClientTick t, PredictionWorld world, int i) {
+        t.attacks = ring.attacks[i];
+        if (t.attacks > 0) {
+            // Every attack of the tick slows only with a Knockback item; else the first (which stops the sprint).
+            // Seen on the hotbar at any attack, it counts for KNOCKBACK_SETTLE ticks (the client may have dropped or
+            // moved it after the attack, before the server read its hotbar).
+            if (world.knockbackItem()) {
+                knockbackSeen = ring.read;
+            }
+            if (t.attacks > 1 && ring.read - knockbackSeen >= KNOCKBACK_SETTLE) {
+                t.attacks = 1;
+            }
+        }
     }
 
     /**

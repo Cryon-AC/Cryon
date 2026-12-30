@@ -43,6 +43,32 @@ class GivenTraitsTest {
     }
 
     @Test
+    void anEffectOnItsWayIsNotThereYet() {
+        given.effect(LEVITATION, 1, 9L);
+        assertTrue(given.write(self, 8L, out));
+        assertFalse(out.changing);
+        assertEquals(0, out.levitation);
+        assertFalse(given.write(self, 9L, out));
+        assertTrue(out.changing);
+        assertTrue(given.write(self, 10L, out));
+        assertFalse(out.changing);
+        assertEquals(2, out.levitation);
+    }
+
+    @Test
+    void whoBeginsToGlideLevitatesNoMore() {
+        given.effect(LEVITATION, 1, 1L);
+        given.write(self, 2L, out);
+        given.effect(LEVITATION, -1, 5L);
+        self.onGlide(5L);
+        assertTrue(given.write(self, 4L, out), "too early: it may not have come");
+        assertEquals(2, out.levitation);
+        assertTrue(given.write(self, 5L, out));
+        assertEquals(0, out.levitation);
+        assertFalse(out.changing);
+    }
+
+    @Test
     void aNewPlayerHasNoEffects() {
         given.effect(SLOW_FALLING, 0, 1L);
         given.newEntity(4L);

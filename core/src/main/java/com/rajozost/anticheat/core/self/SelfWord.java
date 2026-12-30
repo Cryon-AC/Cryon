@@ -28,7 +28,10 @@ public final class SelfWord {
     /** Where {@link Body#POSE} is. */
     private static final int POSE = 8;
     private static final int ALL_POSE = POSED | SPUN | Body.POSE << POSE;
-    /** The first state came before this tick for certain, before the last one or after it; or it all came after it. */
+    /**
+     * The first state came before this tick for certain; and none of them can have come before the last one. A word that
+     * waits for its proof is new only in the first tick that may have it.
+     */
     private static final long CERTAIN = 1L << 62;
     private static final long NEW = 1L << 61;
     private static final long STATES = (1L << 4 * BITS) - 1L;
@@ -110,10 +113,17 @@ public final class SelfWord {
             head = (head + 1) % MAX;
             count--;
         }
+        // The same answer as in the last tick: what waits for the next one may have come before that tick already.
+        boolean fresh = first == 0 && (last == 0 || before != acked);
         before = acked;
         int certain = then(first, sure);
         long states = with(with(with(with(0L, certain), sure), then(sure, last)), then(certain, last));
-        return states | (certain != 0 ? CERTAIN : 0L) | (first == 0 ? NEW : 0L) & (states != 0L ? -1L : 0L);
+        return states | (certain != 0 ? CERTAIN : 0L) | (fresh ? NEW : 0L) & (states != 0L ? -1L : 0L);
+    }
+
+    /** Whether {@code states} wait for their proof, as in the last tick: they may have come before it. */
+    public static boolean waits(long states) {
+        return states != 0L && (states & (CERTAIN | NEW)) == 0L;
     }
 
     /** Whether the first of {@code states}, which came for certain, says if it glides. */
@@ -176,8 +186,8 @@ public final class SelfWord {
 
     /**
      * {@code body} of a client that has the first of {@code states} for certain, in what no tick of its own works out
-     * again: a glide, and a spin. {@code started}: it began a glide in its last tick, {@code ended}: it may have ended
-     * one there. Either may have been after that word.
+     * again: a glide, and a spin. {@code started}: it began a glide since the word may have come, {@code ended}: it may
+     * have ended one since.
      */
     public static int settled(long states, int body, boolean started, boolean ended) {
         if ((states & CERTAIN) == 0L) {

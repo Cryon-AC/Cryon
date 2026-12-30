@@ -35,6 +35,8 @@ final class Choice {
     boolean startWeb;
     int startBody;
     boolean startSprint;
+    /** It sprinted in the move, which a hit after it may have ended ({@link StartSearch}). */
+    boolean startSprinting;
     boolean startCrouched;
     boolean startSneaking;
     /** Its pose slowed the keys, as far as it is known: 1.14+ do not crouch inside a block. */
@@ -70,6 +72,7 @@ final class Choice {
         startWeb = start.inWeb;
         startBody = start.body;
         startSprint = start.airSprinting;
+        startSprinting = start.sprinting;
         startCrouched = start.crouched;
         startSneaking = start.sneaking;
         startSlow = start.start == null || start.start.slow;
@@ -88,6 +91,7 @@ final class Choice {
         start.body = startBody;
         start.start = null;
         start.airSprinting = startSprint;
+        start.sprinting = startSprinting;
         start.crouched = startCrouched;
         start.sneaking = startSneaking;
         start.motionX = startMotionX;

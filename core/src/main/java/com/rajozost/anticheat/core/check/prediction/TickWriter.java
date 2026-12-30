@@ -163,6 +163,7 @@ final class TickWriter {
         if (modern != null) {
             flags |= (modern.startedGlide() ? TickQueue.STARTS_GLIDE : 0)
                     | (meetings.possible(player, teleported, back != null) ? TickQueue.MET : 0)
+                    | (meetings.pushers.passed ? TickQueue.PASSED : 0)
                     | (modern.pulled(acked) ? TickQueue.FORGET : 0);
         }
         if (teleported) {

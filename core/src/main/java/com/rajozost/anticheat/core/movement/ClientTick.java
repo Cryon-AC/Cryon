@@ -86,6 +86,11 @@ public final class ClientTick {
     /** Without a position: a boat or minecart may have pushed the client. */
     public boolean besideVehicle;
     /**
+     * On a modern server: the tick's way may have led through another player, which ends the spin of a Riptide throw
+     * ({@code LivingEntity.checkAutoSpinAttack}).
+     */
+    public boolean passed;
+    /**
      * Other players pushed the client by this much right before the tick, within {@link #pushSlack} (a radius; 0:
      * nobody did).
      */

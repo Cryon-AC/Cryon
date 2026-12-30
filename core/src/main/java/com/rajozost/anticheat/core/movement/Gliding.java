@@ -9,7 +9,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 final class Gliding {
 
     /** {@code TridentItem.releaseUsing}. */
-    private static final int SPIN_TICKS = 20;
+    static final int SPIN_TICKS = 20;
 
     private final PlayerPhysics p;
     private final StartScan around;

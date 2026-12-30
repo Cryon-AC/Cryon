@@ -48,7 +48,6 @@ class LiveModernMoveTest {
     /** Of those of all of them. */
     private static final double MIN_JUDGED_TOGETHER = 0.5D;
     private static final Pattern JUDGED = Pattern.compile("Session of (\\S+) closed: .*, (\\d+) of \\d+ moves judged");
-    private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
     private static final List<String> MOVES = Arrays.asList("SPEED", "HOVER", "HIGH_JUMP", "NO_KNOCKBACK", "CLIMB",
             "FAKE_FALL", "KEEP_FALL", "NO_SLOW");
     /** How high the one that denies its falls is dropped from, how often, and what vanilla takes for each. */
@@ -218,13 +217,9 @@ class LiveModernMoveTest {
     private static void setBacks(TestServer server, Map<String, ModernRunner> runners, List<String> problems)
             throws Exception {
         for (String name : runners.keySet()) {
-            int from = server.lines();
-            server.command("cryon info " + name);
-            Thread.sleep(300L);
-            Matcher m = SETBACKS.matcher(String.join("\n", server.output(from)));
-            int setbacks = m.find() ? Integer.parseInt(m.group(1)) : -1;
-            System.out.println(name + " setbacks " + (setbacks < 0 ? "unknown" : m.group()));
-            if (setbacks < 0 || MOVES.contains(name) && setbacks == 0 || name.startsWith("Legit") && setbacks > 0) {
+            int setbacks = ModernServer.setBacks(server, name);
+            System.out.println(name + " setbacks " + setbacks);
+            if (MOVES.contains(name) && setbacks == 0 || name.startsWith("Legit") && setbacks > 0) {
                 problems.add(name + " was set back " + setbacks + " times");
             }
         }
@@ -233,6 +228,8 @@ class LiveModernMoveTest {
     /** Falls that a client denies hurt all the same, but for the tick after the teleport where that is not sure. */
     private static void noFall(TestServer server, ModernRunner runner, List<String> problems) throws Exception {
         server.command("effect clear NO_FALL");
+        server.command("livehurts NO_FALL");
+        int from = server.lines();
         float before = runner.hurt();
         for (int i = 0; i < DROPS; i++) {
             server.command("effect give NO_FALL minecraft:instant_health 1 4 true");
@@ -242,7 +239,11 @@ class LiveModernMoveTest {
         float hurt = runner.hurt() - before;
         System.out.println("NO_FALL lost " + hurt + " health in " + DROPS + " falls");
         if (hurt < DROPS * (DROP_DAMAGE - 1) || hurt > DROPS * DROP_DAMAGE + 1) {
-            problems.add("NO_FALL lost " + hurt + " health in " + DROPS + " falls of " + DROP + " blocks");
+            StringBuilder by = new StringBuilder();
+            for (String l : server.output(from)) {
+                by.append(l.contains("LIVEHURT") ? l.substring(l.indexOf("LIVEHURT") + 8) + ";" : "");
+            }
+            problems.add("NO_FALL lost " + hurt + " health in " + DROPS + " falls of " + DROP + " blocks:" + by);
         }
     }
 

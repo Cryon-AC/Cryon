@@ -48,14 +48,18 @@ final class GivenTraits {
      * something else may have reached it, or it is given what the engine does not play.
      */
     boolean write(ModernSelf self, long acked, OwnTraits out) {
+        if (self.startedGlide()) {
+            levitation.proven(0.0D, acked); // no client begins to glide while it has it
+        }
         boolean sure = true;
         for (SyncedValue effect : effects) {
             effect.onAcked(acked);
-            sure &= effect.sure();
+            sure &= effect.sure(acked);
         }
         for (int i = ConnectionEvents.ATTRIBUTE_STEP_HEIGHT; i <= ConnectionEvents.ATTRIBUTE_BOUNCINESS; i++) {
-            sure &= self.attribute(i).sure();
+            sure &= self.attribute(i).sure(acked);
         }
+        out.changing = !sure;
         out.levitation = (int) levitation.applied();
         out.slowFalling = slowFalling.applied() > 0.0D;
         out.dolphinsGrace = dolphinsGrace.applied() > 0.0D;

@@ -138,7 +138,7 @@ public final class ModernClient implements Connection.Listener {
         }
 
         /** The player's move of the tick, after the clicks: null if it stands still. */
-        default Move move(int tick) {
+        default Move move(int tick) throws IOException {
             return null;
         }
 

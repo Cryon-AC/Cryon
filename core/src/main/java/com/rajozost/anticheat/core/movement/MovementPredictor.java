@@ -88,8 +88,8 @@ public final class MovementPredictor extends PredictedTick {
         }
         // A miss in both worlds is one, unless the client may have a mix of them.
         boolean missed = dig.groups < 2 && verdict.judged && verdict.offset > verdict.tolerance;
-        // A boat that may have been there was: what the client kept of its motion is not known.
-        boolean stopped = t.besideVehicle && verdict.offset > Margins.LANDED;
+        // A boat that may have been there was, or an effect may have come: what the client kept of its motion is not known.
+        boolean stopped = t.besideVehicle && verdict.offset > Margins.LANDED || t.own.changing;
         if (search.runs.capped || blocksUnsure && !missed || stopped) {
             double slack = search.runs.capped || stopped ? Margins.MAX_SLACK
                     : Math.max(client.motionSlack, blocks.wrongBy());
@@ -209,6 +209,7 @@ public final class MovementPredictor extends PredictedTick {
 
     /** Before a tick: nothing came out of it yet. */
     private void begin(ClientTick t) {
+        flights.next(t);
         verdict.judged = false;
         verdict.offset = 0.0D;
         chosen.usedVelocity = false;

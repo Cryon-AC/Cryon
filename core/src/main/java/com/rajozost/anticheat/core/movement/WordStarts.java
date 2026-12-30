@@ -10,8 +10,10 @@ import com.rajozost.anticheat.core.self.SelfWord;
 final class WordStarts {
 
     private final ClientState client;
-    /** The client began a glide in the last tick. */
+    /** The client began a glide in the last tick, or since the word that still waits for its proof may have come. */
     private boolean startedGlide;
+    /** And a ladder may have ended one in such a tick. */
+    private boolean endedGlide;
 
     WordStarts(ClientState client) {
         this.client = client;
@@ -29,10 +31,15 @@ final class WordStarts {
         int n = client.altStartCount;
         if (t.word != 0L) {
             boolean exact = client.exact();
+            boolean waits = SelfWord.waits(t.word);
+            boolean ladder = false;
             for (int i = 0; i <= n; i++) {
                 PlayerPhysics p = client.start(i);
-                p.body = SelfWord.settled(t.word, p.body, startedGlide, p.onLadder);
+                ladder |= p.onLadder;
+                p.body = SelfWord.settled(t.word, p.body, startedGlide, p.onLadder || endedGlide);
             }
+            startedGlide &= waits;
+            endedGlide = waits && (endedGlide || ladder);
             n = join();
             if (exact && n == 0) {
                 client.settle = Margins.SETTLED;
@@ -42,9 +49,12 @@ final class WordStarts {
                 begin(SelfWord.state(word), n);
             }
             client.opened(n, exact);
+        } else {
+            startedGlide = false;
+            endedGlide = false;
         }
         glides(t);
-        startedGlide = t.startsGlide;
+        startedGlide |= t.startsGlide;
     }
 
     /** Whether it glides: which of its starts do, and what a tick followed by nearness alone left open. */
@@ -130,6 +140,6 @@ final class WordStarts {
     void skipped(ClientTick t) {
         client.state.body = SelfWord.skipped(t.word, client.state.body) | (t.startsGlide ? Body.GLIDES : 0);
         client.glideUnsure &= !SelfWord.tellsGlide(t.word);
-        startedGlide = t.startsGlide;
+        startedGlide = t.startsGlide || startedGlide && SelfWord.waits(t.word);
     }
 }

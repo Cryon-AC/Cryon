@@ -37,6 +37,7 @@ public enum ModernServer {
 
     private static final String URL = "https://fill-data.papermc.io/v1/objects/";
     private static final boolean VELOCITY = Boolean.getBoolean("live.velocity");
+    private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
     private static final Pattern BREAK_SPEED = Pattern.compile("attribute (\\S+) minecraft:block_break_speed base set (\\S+)");
     private static final Pattern WRITTEN = Pattern.compile("LIVESTATES written");
 
@@ -186,6 +187,14 @@ public enum ModernServer {
         return new ModernStates(own, file);
     }
 
+    /** How often Cryon has set a player back, as {@code /cryon info} says. */
+    public static int setBacks(TestServer server, String name) throws IOException, InterruptedException {
+        int from = server.lines();
+        server.command("cryon info " + name);
+        Matcher m = SETBACKS.matcher(server.output(server.waitFor(SETBACKS, 10, from)).get(0));
+        return m.find() ? Integer.parseInt(m.group(1)) : -1;
+    }
+
     private static void write(TestServer server, Path file) throws IOException, InterruptedException {
         server.command("livestates " + file);
         server.waitFor(WRITTEN, 30);
@@ -195,8 +204,9 @@ public enum ModernServer {
     private static String before1205(String command) {
         Matcher speed = BREAK_SPEED.matcher(command);
         if (speed.matches()) {
-            return "effect give " + speed.group(1) + " minecraft:haste infinite "
-                    + (Math.round((Float.parseFloat(speed.group(2)) - 1.0F) / 0.2F) - 1) + " true";
+            int haste = Math.round((Float.parseFloat(speed.group(2)) - 1.0F) / 0.2F);
+            return haste == 0 ? "effect clear " + speed.group(1) + " minecraft:haste"
+                    : "effect give " + speed.group(1) + " minecraft:haste infinite " + (haste - 1) + " true";
         }
         return command.replace("[unbreakable={}", "{Unbreakable:1b").replace("[enchantments", "{enchantments")
                 .replaceAll("enchantments=\\{(\"[a-z_:]+\"):(\\d+)}]", "Enchantments:[{id:$1,lvl:$2s}]}")

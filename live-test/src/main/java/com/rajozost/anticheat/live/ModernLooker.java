@@ -206,7 +206,7 @@ abstract class ModernLooker extends ModernBuilder {
      * {@code Entity.pick} from where the last tick ended, through the first {@code through} blocks; null too if the
      * crosshair is on another player.
      */
-    private BlockHit looksAt(int through) {
+    final BlockHit looksAt(int through) {
         LookVector.variant(Protocols.lookFormula(Connection.BOTS), 0, yaw, pitch, look);
         BlockHit at = BlockHit.pick(world, eyes(), look, RANGE, through);
         this.through = at != null && someoneBefore(eyes(), look, distance(at.point()));
@@ -291,15 +291,20 @@ abstract class ModernLooker extends ModernBuilder {
                 useOn(out, h, at, number);
                 uses++;
             }
-            int number = world.predict();
-            world.predicted();
-            Buf use = new Buf().writeVarInt(h).writeVarInt(number).writeFloat(yaw).writeFloat(pitch);
-            if (Connection.BOTS < Protocols.V1_21) {
-                double[] stands = at(); // for OldItems
-                use.writeDouble(stands[0]).writeDouble(stands[1]).writeDouble(stands[2]).writeBoolean(grounded());
-            }
-            out.send(C_USE_ITEM, use);
+            useItem(out, h);
         }
         return true;
+    }
+
+    /** {@code MultiPlayerGameMode.useItem}. */
+    final void useItem(Connection out, int inHand) throws IOException {
+        int number = world.predict();
+        world.predicted();
+        Buf use = new Buf().writeVarInt(inHand).writeVarInt(number).writeFloat(yaw).writeFloat(pitch);
+        if (Connection.BOTS < Protocols.V1_21) {
+            double[] stands = at(); // for OldItems
+            use.writeDouble(stands[0]).writeDouble(stands[1]).writeDouble(stands[2]).writeBoolean(grounded());
+        }
+        out.send(C_USE_ITEM, use);
     }
 }
