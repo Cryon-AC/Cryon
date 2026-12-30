@@ -5,10 +5,11 @@ import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
- * On a modern server: how far other players may have pushed the client's own since its last move ({@code Entity.push}).
- * Each does so once a tick, when the client's player has moved ({@code LivingEntity.pushEntities}), from where it is
- * shown then: in that tick if the client ticks it first, else in the one before. The push is given as a range, which
- * always holds none at all: teams may turn it off. Network thread.
+ * On a modern server: how far other players and mobs may have pushed the client's own since its last move ({@code
+ * Entity.push}). Each does so once in a tick of its own ({@code LivingEntity.pushEntities}, whose client only pushes its
+ * own player), from where that tick shows it: right after the client's player, or before it once a respawn put the
+ * player behind the others in the same world. The push is given as a range, which always holds none at all: teams may
+ * turn it off. Network thread.
  */
 final class Pushers {
 
@@ -57,15 +58,17 @@ final class Pushers {
             }
             for (int k = 0; k < count; k++) {
                 TrackedPlayer other = player.entities().get(ids[k]);
-                if (other == null || player.riding().unplaced(ids[k])) {
+                if (player.riding().unplaced(ids[k]) || other == null && !player.bodies().feet(ids[k], place)) {
                     count = -1;
                     return;
                 }
-                other.positionBox(false, place);
+                if (other != null) {
+                    other.positionBox(false, place);
+                }
                 System.arraycopy(place, 0, box, 6 * k, 6);
                 // While it changes its size the larger of both, which pushes wherever the smaller does.
-                halfWidth[k] = other.halfWidth();
-                height[k] = other.height();
+                halfWidth[k] = other != null ? other.halfWidth() : player.bodies().halfWidth(ids[k]);
+                height[k] = other != null ? other.height() : player.bodies().height(ids[k]);
             }
         }
 
@@ -85,6 +88,15 @@ final class Pushers {
                 }
             }
             return count < 0;
+        }
+
+        boolean has(int id) {
+            for (int k = 0; k < count; k++) {
+                if (ids[k] == id) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /**
@@ -114,7 +126,6 @@ final class Pushers {
 
     private Near now;
     private Near last;
-    private Near older;
     private final double[] box = new double[6];
 
     double minX;
@@ -131,17 +142,15 @@ final class Pushers {
 
     /**
      * After the client's tick, whose way lies in the given box: what others may have pushed it by before that tick,
-     * when it stood within {@code v} of {@code at}. {@code every}: no tick of the client is hidden. False if it is not
-     * known.
+     * when it stood within {@code v} of {@code at}, or of {@code put}, where the server has put it since (or null).
+     * False if it is not known.
      */
-    boolean tick(PlayerContext player, double[] at, double v, double[] way, boolean every) {
+    boolean tick(PlayerContext player, double[] at, double[] put, double v, double[] way) {
         if (now == null) {
             now = new Near();
             last = new Near();
-            older = new Near();
         }
-        Near n = older;
-        older = last;
+        Near n = last;
         last = now;
         now = n;
         now.read(player, way);
@@ -150,12 +159,26 @@ final class Pushers {
         maxX = 0.0D;
         minZ = 0.0D;
         maxZ = 0.0D;
-        boolean known = last.count >= 0;
+        boolean known = last.count >= 0 && now.count >= 0;
         for (int k = 0; k < last.count; k++) {
-            System.arraycopy(last.box, 6 * k, box, 0, 6);
-            known &= older.add(last.ids[k], at, last.height[k], box)
-                    && (every || now.add(last.ids[k], at, last.height[k], box));
-            push(last.halfWidth[k], last.height[k], at[0], at[1], at[2], v);
+            known &= pushes(last, k, now, at, put, v);
+        }
+        for (int k = 0; k < now.count; k++) {
+            if (!last.has(now.ids[k])) {
+                known &= pushes(now, k, last, at, put, v);
+            }
+        }
+        return known;
+    }
+
+    /** One of {@code shown}, from there or from where the {@code other} tick showed it. False if that is not known. */
+    private boolean pushes(Near shown, int k, Near other, double[] at, double[] put, double v) {
+        System.arraycopy(shown.box, 6 * k, box, 0, 6);
+        double height = shown.height[k];
+        boolean known = other.add(shown.ids[k], at, height, box);
+        push(shown.halfWidth[k], height, at[0], at[1], at[2], v);
+        if (put != null) {
+            push(shown.halfWidth[k], height, put[0], put[1], put[2], v);
         }
         return known;
     }

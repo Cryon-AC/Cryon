@@ -21,6 +21,8 @@ final class Meetings {
     /** Who only pushes. */
     final Pushers pushers = new Pushers();
     private final double[] way = new double[6];
+    /** Where a teleport put it after that. */
+    private final double[] put = new double[3];
 
     /**
      * The tick went from the last one's end, or from where a teleport or a block ({@code back}) put it, to where the
@@ -35,9 +37,14 @@ final class Meetings {
             ends(x, y, z);
             return true;
         }
-        double fromX = teleported ? player.teleportAnswerX() : last[0];
-        double fromY = teleported ? player.teleportAnswerY() : last[1];
-        double fromZ = teleported ? player.teleportAnswerZ() : last[2];
+        if (teleported) {
+            put[0] = player.teleportAnswerX();
+            put[1] = player.teleportAnswerY();
+            put[2] = player.teleportAnswerZ();
+        }
+        double fromX = teleported ? put[0] : last[0];
+        double fromY = teleported ? put[1] : last[1];
+        double fromZ = teleported ? put[2] : last[2];
         ModernSelf own = player.modernSelf();
         // A position the client left out is this far from the one it gave.
         double v = Protocols.movementThreshold(player.protocol());
@@ -50,7 +57,7 @@ final class Meetings {
         way[3] = Math.max(fromX, x) + h;
         way[4] = Math.max(fromY, y) + up;
         way[5] = Math.max(fromZ, z) + h;
-        boolean known = pushers.tick(player, last, v, way, player.ends().read());
+        boolean known = pushers.tick(player, last, teleported ? put : null, v, way);
         ends(x, y, z);
         return !known || (teleported || back) && pushers.any() || !player.bodies().free(way[0], way[1], way[2], way[3],
                 way[4], way[5], player.latency().sentSequence());

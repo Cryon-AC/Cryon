@@ -37,6 +37,7 @@ class LiveModernMoveTest {
     private static final int[] FROM = {-262, -60, -270};
     private static final int WIDTH = 26;
     private static final long SEEN_NANOS = 120_000_000_000L;
+    private static final int COWS = 16;
     /** Rows of single blocks, of pools and floors, and those the players build in. */
     private static final int SHAPES = 13;
     private static final int POOLS = 19;
@@ -164,6 +165,7 @@ class LiveModernMoveTest {
         server.command("tp @a " + (FROM[0] - 8) + " " + FROM[1] + " " + (FROM[2] - 8));
         Thread.sleep(2000L);
         arena(server);
+        cows(server, random);
         LiveModernPhaseTest.ready(server, clients, DIG_SPEED);
         for (ModernClient c : clients) {
             server.command("effect give " + c.name + " minecraft:fire_resistance infinite 0 true");
@@ -276,6 +278,14 @@ class LiveModernMoveTest {
                 }
             }
             Thread.sleep(all ? 0L : 2000L);
+        }
+    }
+
+    /** They walk about among the runners, who push through them. */
+    private static void cows(TestServer server, Random random) throws Exception {
+        for (int i = 0; i < COWS; i++) {
+            server.command("summon minecraft:cow " + (FROM[0] + 1 + random.nextInt(WIDTH - 2) + 0.5D) + " " + (FROM[1] + 3) + " "
+                    + (FROM[2] + 1 + random.nextInt(LENGTH - 2) + 0.5D) + " {PersistenceRequired:1b,Invulnerable:1b}");
         }
     }
 

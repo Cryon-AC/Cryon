@@ -191,6 +191,10 @@ public interface ConnectionEvents {
                                   double height) {
     }
 
+    /** Right after its {@link #serverEntityBody}: it only pushes, as another player does (from 2026-12-30). */
+    default void serverEntityPushes(long nanos, int entityId) {
+    }
+
     /**
      * A fireball that a modern server shows the client ({@code ClientboundAddEntityPacket}; from 2026-12-30), instead of
      * a {@link #serverEntitySpawn}. {@code type} as in {@link #serverSpawnObject}: 63 large, 64 small, 66 wither skull.

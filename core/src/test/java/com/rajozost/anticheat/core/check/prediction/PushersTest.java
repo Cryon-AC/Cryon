@@ -29,6 +29,7 @@ class PushersTest {
     private short transaction = -1;
     private double lastX = 0.5D;
     private double lastZ = 0.5D;
+    private double[] put;
 
     private void joins(int protocol) {
         player.serverVersion(0L, Math.max(protocol, Protocols.V1_20_5));
@@ -43,7 +44,7 @@ class PushersTest {
             way[3] = Math.max(lastX, x) + 0.3D;
             way[4] = 65.8D;
             way[5] = Math.max(lastZ, z) + 0.3D;
-            known = pushers.tick(p, new double[] {lastX, 64.0D, lastZ}, 2.0e-4D, way, true);
+            known = pushers.tick(p, new double[] {lastX, 64.0D, lastZ}, put, 2.0e-4D, way);
             lastX = x;
             lastZ = z;
         });
@@ -87,6 +88,20 @@ class PushersTest {
     }
 
     @Test
+    void alsoFromWhereATeleportPutTheClient() {
+        joins(Protocols.V1_21_11);
+        player.serverEntitySpawn(nanos, 1, -1, 0.9D, 64.0D, 0.5D);
+        for (int i = 0; i < 10; i++) {
+            moves(ping(), 3.5D, 0.5D);
+        }
+        range(NOBODY);
+        put = new double[] {0.5D, 64.0D, 0.5D};
+        moves(ping(), 0.5D, 0.5D);
+        assertTrue(known);
+        assertEquals(-0.05D * Math.sqrt(0.4D), pushers.minX, 1.0e-4D);
+    }
+
+    @Test
     void notKnownWithACrowd() {
         joins(Protocols.V1_21_11);
         for (int i = 0; i < Pushers.MOST; i++) {
@@ -126,20 +141,44 @@ class PushersTest {
     void theClientsOwnPushIsAlwaysInTheRange() {
         for (int protocol : new int[] {763, Protocols.V1_21, Protocols.V1_21_11}) {
             for (int seed = 0; seed < 12; seed++) {
-                new PushersTest().fight(protocol, new Random(seed), "protocol " + protocol + " seed " + seed);
+                new PushersTest().fight(protocol, new Random(seed), false, "protocol " + protocol + " seed " + seed);
+                new PushersTest().fight(protocol, new Random(seed), true, "mob, protocol " + protocol + " seed " + seed);
             }
         }
     }
 
-    /** Two others, who grow and shrink, walk after the client on a line that holds everything back some ticks. */
-    private void fight(int protocol, Random r, String what) {
+    private void spawns(int id, boolean mob, double x, double z) {
+        player.serverEntitySpawn(nanos, id, mob ? ConnectionEvents.SPAWN_OTHER : -1, x, 64.0D, z);
+        if (mob) {
+            player.serverEntityBody(nanos, id, x, 64.0D, z, 0.3D, 1.8D);
+            player.serverEntityPushes(nanos, id);
+        }
+    }
+
+    @Test
+    void whatMayStandInTheWayIsNoPusher() {
+        joins(Protocols.V1_21_11);
+        spawns(1, true, 0.9D, 0.5D);
+        player.serverEntityBody(nanos, 1, 0.9D, 64.0D, 0.5D, 0.5D, 1.0D);
+        for (int i = 0; i < 10; i++) {
+            moves(ping(), 0.5D, 0.5D);
+        }
+        range(NOBODY);
+        assertFalse(player.bodies().free(0.2D, 64.0D, 0.2D, 0.8D, 65.8D, 0.8D, player.latency().sentSequence()));
+    }
+
+    /**
+     * Two others, who grow and shrink, walk after the client on a line that holds everything back some ticks. {@code mob}:
+     * one of them is no player.
+     */
+    private void fight(int protocol, Random r, boolean mob, String what) {
         joins(protocol);
         double[][] at = {{1.5D, 0.5D}, {0.5D, 1.5D}};
         double[][] shown = {{1.5D, 0.5D}, {0.5D, 1.5D}};
         double[][] goal = {{1.5D, 0.5D}, {0.5D, 1.5D}};
         int[] left = new int[2];
         for (int i = 0; i < 2; i++) {
-            player.serverEntitySpawn(nanos, i + 1, -1, at[i][0], 64.0D, at[i][1]);
+            spawns(i + 1, mob && i == 1, at[i][0], at[i][1]);
         }
         double[] scale = {1.0D, 1.0D};
         Deque<double[]> scales = new ArrayDeque<>();
@@ -185,14 +224,15 @@ class PushersTest {
             }
             if (first) {
                 show(shown, goal, left);
+                push(shown, sizes, x, z, motion);
             }
             double[] took = motion;
             motion = new double[2];
             x += took[0] + (r.nextDouble() - 0.5D) * 0.4D;
             z += took[1] + (r.nextDouble() - 0.5D) * 0.4D;
-            push(shown, sizes, x, z, motion);
             if (!first) {
                 show(shown, goal, left);
+                push(shown, sizes, x, z, motion);
             }
             moves(pings.poll(), x, z);
             if (t < delay + 3) {
@@ -223,7 +263,7 @@ class PushersTest {
         }
     }
 
-    /** The client's player at {@code x, z} has moved, and pushes the others and itself ({@code Entity.push}). */
+    /** The others push the client's player at {@code x, z} ({@code Entity.push}). */
     private static void push(double[][] shown, double[] sizes, double x, double z, double[] motion) {
         for (int i = 0; i < shown.length; i++) {
             double dx = x - shown[i][0];
