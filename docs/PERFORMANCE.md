@@ -365,14 +365,22 @@ drain families include about 100 B/tick of the test's block world, which `none` 
 `TrackedPlayerBench`: 2.1 µs per entity tick at the branch limit (31.6 branches), 28 ns settled, 133 ns coarse at the
 limit; 0 B in every case.
 
-## Modern server, 60 clients in combat (Paper 1.21.11, 2026-12-22)
-`LivePerfTest.modernPerf` (`-Dlive.scenario=modernperf -Dlive.perf.bots=60`): pairs of 1.21.11 clients that hit each
-other, plain Paper against Paper with the modern engine. One run, CPU ms per second over all threads: 1,371 without,
-1,918 with. The network threads take 343 of the difference and garbage collection 90. The main thread's 45 are within
-what two runs differ by. A CPU profile finds no hot spot in Cryon's code: its listeners are 38 % of what the network
-threads take extra (about 90 us per player and tick, a third of it `PlayerContext.clientFlying`). The rest is
-PacketEvents around every outgoing packet, the ping per tick and its answer. Limits: a flat world, clients without
-physics, and only the checks of `CheckRegistry.attachModern`.
+## Modern server, 40 clients (`LiveModernPerfTest`, Paper 1.21.11, 2026-12-30)
+Plain Paper against Paper with Cryon, 30 s each on 4 cores shared with the clients
+([LIVE-TEST.md](LIVE-TEST.md), `-Dlive.scenario=modernperf`). The clients move by the game's own physics; 30 fight in pairs,
+10 run, dig and build, and every check of `ModernCheckSet` runs. CPU in ms per second:
+
+| Threads | Without | With | Difference |
+|---|---:|---:|---:|
+| Server thread | 345 | 371 | +27 (1.3 ms per tick) |
+| Network | 714 | 1001 | +288 |
+| Garbage collection | 87 | 142 | +55 |
+| All | 1286 | 1742 | +457 |
+
+Memory: 1,653 MB without, 1,768 MB with. `/ac perf` shows 3.8 ms of each tick, waiting for a free core included; it
+allocates 13 KB per tick. A profile (JFR) finds no hot spot: on the server thread PredictionA is four fifths of Cryon's
+part, spread over the engine's steps, and on the network threads the checks of a client's tick are 18 % of all, PacketEvents
+around every outgoing packet most of the rest.
 
 ## A whole server for a long time (`LiveSoakTest`, 2026-12-28)
 

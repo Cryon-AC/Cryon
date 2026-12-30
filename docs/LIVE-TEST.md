@@ -30,7 +30,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=versions -Dlive.java17=...
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arena -Dlive.humans.seconds=40 -Dlive.java=...  # blocks set by commands
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modern -Dlive.modernJava=...  # Paper 1.21.11 (Java 21)
-LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modernperf -Dlive.modernJava=... -Dlive.perf.bots=60  # its CPU
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modernperf -Dlive.modernJava=... -Dlive.perf.bots=40  # its CPU
 ```
 
 The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`) lives in the same module (source set
@@ -413,6 +413,10 @@ The same load (40 bots fighting in pairs, most within tracking range of each oth
 PacketEvents + plugin; server CPU per thread group from `/proc/<pid>/task` over the window, `/ac perf` and
 `/ac perf detail` from the same window, and the main thread's measured extra next to what `/ac perf` shows. See
 `docs/PERFORMANCE.md`.
+
+`LiveModernPerfTest` (`-Dlive.scenario=modernperf`, `-Dlive.server`) does the same on a modern server: of `live.perf.bots`
+players three quarters fight in pairs (`ModernDuelist`) and the rest run, dig and build (`ModernRunner`), all with the
+client's own physics. Report: `live-modernperf-report.md`.
 
 Profiling the server: async-profiler (`asprof -d 28 -e itimer -i 1ms -t -o collapsed -f out.txt <pid>`) attached once
 `Perf measurement reset.` is in `perf-on/console.log`, or a flight recording through `live.serverArgs`.
