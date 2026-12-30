@@ -396,8 +396,8 @@ ViaVersion on a proxy (`Wire.late`).
 
 On half of the seeds others walk after the player (`Company`): on two thirds of these one or two players, as in a fight,
 else two of a player, a mob, a boat and a happy ghast. They push it or stand in its way, and it hits the players with
-weapons of four attack speeds. A tick that a mob, a boat or a ghast may have touched is not judged; one in which players
-push it is. About 70 % of these ticks are judged, and the share above leaves them out.
+weapons of four attack speeds. A tick that a boat on its way or a ghast may have touched is not judged; one in which
+players or mobs push it, or in which it walks against a boat at rest or on it, is. About 70 % of these ticks are judged, and the share above leaves them out.
 
 2026-12-28, 13 releases, 6 seeds of 600 ticks for each of 40 scenes (1.9 million ticks): 0 failures. Judged: 90 % on 1.20.6 and
 1.21.1, 94 % from 1.21.2 on, whose clients say when a tick ends.

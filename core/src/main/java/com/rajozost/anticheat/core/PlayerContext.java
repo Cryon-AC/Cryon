@@ -196,6 +196,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverPiston(long nanos, int x, int y, int z) {
         boats().onPiston(x, y, z, latency.sentSequence());
+        bodies().piston(x, y, z);
         moveProof.onPiston(x, y, z);
     }
 
@@ -860,6 +861,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverEntityPushes(long nanos, int entityId) {
         bodies().onlyPushes(entityId, !Protocols.statesSteps(protocol));
+    }
+
+    @Override
+    public void serverEntityBoat(long nanos, int entityId, double halfWidth) {
+        bodies().boat(entityId, halfWidth);
     }
 
     @Override

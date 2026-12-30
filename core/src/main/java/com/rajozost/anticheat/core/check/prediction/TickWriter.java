@@ -287,7 +287,8 @@ final class TickWriter {
                         | (letGo && usedTicks >= DRAWN_TICKS ? TickQueue.DRAWN_ENDS : 0);
             }
             ring.ghosts[i] = self.sneakLate() ? ghosts | TickQueue.GHOST_SNEAK_LATE : ghosts;
-            ring.boats.write(i, player.boats(), self.x(), self.y(), self.z());
+            ring.boats.write(i, player.modernSelf() == null ? player.boats() : player.bodies().restingBoats(), self.x(),
+                    self.y(), self.z());
             ring.written++;
         }
     }

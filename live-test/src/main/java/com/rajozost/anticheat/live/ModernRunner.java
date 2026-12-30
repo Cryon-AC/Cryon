@@ -120,6 +120,8 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     volatile int walked;
     volatile int unsure;
     volatile int cheated;
+    /** Its ticks on a boat. */
+    volatile int onBoats;
     private float health = 20.0F;
     /** Health it lost. */
     private volatile float hurt;
@@ -163,6 +165,10 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     public final Hooked hooked = new Hooked();
 
     /** Motions and explosions the server sent it. */
+    public int onBoats() {
+        return onBoats;
+    }
+
     public int knocked() {
         return knocked;
     }
@@ -516,6 +522,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         }
         pushes.clear();
         beside.clear();
+        world.boats.clear();
     }
 
     /** What the tick did. */
@@ -540,6 +547,16 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     @Override
     public void beside(Aabb box) {
         beside.add(new Aabb().set(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ));
+    }
+
+    @Override
+    public void stands(Aabb box) {
+        world.boats.add(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+        PlayerPhysics p = player.body;
+        if (p.onGround && p.y == box.maxY && Math.abs(p.x - (box.minX + box.maxX) / 2.0D) < 0.9D
+                && Math.abs(p.z - (box.minZ + box.maxZ) / 2.0D) < 0.9D) {
+            onBoats++;
+        }
     }
 
     @Override

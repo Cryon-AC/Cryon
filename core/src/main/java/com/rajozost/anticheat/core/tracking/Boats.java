@@ -15,7 +15,7 @@ package com.rajozost.anticheat.core.tracking;
  * Water that flows pushes it on the client too: {@link #copyPath} is where that has to be ruled out. Bounded, without
  * allocation after a slot's first use. Owned by the connection's thread.
  */
-public final class Boats {
+public final class Boats implements SolidBoxes {
 
     /** {@code S0E} object type. */
     public static final int TYPE = 1;
@@ -27,7 +27,7 @@ public final class Boats {
     private int allocated;
     private int size;
 
-    /** True while any boat is followed. */
+    @Override
     public boolean any() {
         return size > 0;
     }
@@ -162,7 +162,7 @@ public final class Boats {
 
     // ---- where they are, between packets() and tick() ----------------------------------------------------------
 
-    /** The slot of the first boat from {@code slot} on that may be within {@code reach} of a place, or -1. */
+    @Override
     public int next(int slot, double x, double y, double z, double reach) {
         for (int i = slot; i < allocated && size > 0; i++) {
             Boat b = slots[i];
@@ -173,31 +173,32 @@ public final class Boats {
         return -1;
     }
 
+    @Override
     public int id(int slot) {
         return slots[slot].id;
     }
 
-    /** The client certainly has it, and in one place: {@link #copyBox} is its collision box. */
+    @Override
     public boolean exact(int slot) {
         return slots[slot].exact();
     }
 
-    /** It is on its way: its place is only known but for rounding. */
+    @Override
     public boolean moves(int slot) {
         return slots[slot].moves();
     }
 
-    /** Its place is not known to within a box: {@link #copyBox} is only where the server has it. */
+    @Override
     public boolean lost(int slot) {
         return !slots[slot].kept();
     }
 
-    /** Where its box may be, as min and max x, y and z from {@code at} on. */
+    @Override
     public void copyBox(int slot, double[] out, int at) {
         slots[slot].bounds(out, at, false);
     }
 
-    /** Every place its box may have been pushed at by a flow, for it to be where {@link #copyBox} has it. */
+    @Override
     public void copyPath(int slot, double[] out, int at) {
         slots[slot].bounds(out, at, true);
     }

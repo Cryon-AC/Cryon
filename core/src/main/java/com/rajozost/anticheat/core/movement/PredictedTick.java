@@ -59,7 +59,7 @@ public abstract class PredictedTick {
 
     /** Whether the last tick's pose slowed the keys of a 1.14+ client, or that is not known. */
     public boolean maybeSlowed() {
-        return !client.known || !search.runs.found || chosen.startSlow;
+        return !client.known || !search.runs.found || chosen.startSlow || (client.state.body & Body.UNSURE) != 0;
     }
 
     /** States kept for the next tick besides the followed one (a tie that left different states), for tests. */

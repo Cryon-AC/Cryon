@@ -14,7 +14,7 @@ import java.util.Map;
 final class EntityBoxes {
 
     /** A boat pushes what comes within 0.2 of it ({@code AbstractBoat.tick}); this much more on each side. */
-    private static final double BOAT_REACH = 0.21D;
+    static final double BOAT_REACH = 0.21D;
     /** Opened, a shulker is two blocks long, to any side. */
     private static final double SHULKER_REACH = 1.0D;
     /** Half the width and the height of one the server does not tell of: as large as most. */

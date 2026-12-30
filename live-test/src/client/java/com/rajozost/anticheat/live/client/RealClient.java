@@ -39,7 +39,8 @@ final class RealClient {
         "client/resources/sounds/UnderwaterAmbientSoundHandler",
         "client/resources/sounds/BubbleColumnAmbientSoundHandler",
         "client/resources/sounds/BiomeAmbientSoundsHandler", "client/ClientRecipeBook", "stats/StatsCounter",
-        "world/level/Level", "world/damagesource/DamageSources", "world/attribute/EnvironmentAttributeSystem",
+        "world/level/Level", "world/level/EntityGetter.getEntityCollisions", "world/damagesource/DamageSources",
+        "world/attribute/EnvironmentAttributeSystem",
         // 26.x reads a block's sounds from data packs.
         "world/entity/player/Player.playStepSound", "world/entity/Entity.playMuffledStepSound",
         "world/entity/LivingEntity.playBlockFallSound", "world/level/block/HoneyBlock.fallOn",
@@ -237,7 +238,8 @@ final class RealClient {
                 break;
         }
         if (question.endsWith("getEntityCollisions")) {
-            return shapes(solids.apply(box(arguments[2])));
+            List<Object> met = shapes(solids.apply(box(arguments[2])));
+            return protocol <= Protocols.V1_17_1 ? met.stream() : met;
         }
         if (question.endsWith(".hasEntities")) {
             return !entities.apply(box(arguments[2])).isEmpty();

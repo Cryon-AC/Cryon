@@ -178,6 +178,10 @@ public final class ModernClient implements Connection.Listener {
         default void beside(Aabb box) {
         }
 
+        /** A boat, which stands in the way of the move of the tick. */
+        default void stands(Aabb box) {
+        }
+
         /** The same once it has ticked, after the player: from there it pushes it. */
         default void pushes(Aabb box) {
         }
@@ -570,7 +574,11 @@ public final class ModernClient implements Connection.Listener {
             if (in.readVarInt() == PLAYER_TYPE) {
                 players.put(entity, new ModernPlayer(uuid, in.readDouble(), in.readDouble(), in.readDouble()));
             } else {
-                strangers.put(entity, ModernPlayer.cow(uuid, in.readDouble(), in.readDouble(), in.readDouble()));
+                ModernPlayer other = ModernPlayer.other(uuid, in.readDouble(), in.readDouble(), in.readDouble());
+                strangers.put(entity, other);
+                if (other.boat()) {
+                    mobs.put(entity, other);
+                }
             }
         } else if (id == S_REMOVE_ENTITIES) {
             for (int n = in.readVarInt(); n > 0; n--) {
@@ -997,10 +1005,13 @@ public final class ModernClient implements Connection.Listener {
     private void ticks(ModernPlayer other) {
         if (script != null) {
             script.beside(other.box());
+            if (other.boat()) {
+                script.stands(other.box());
+            }
         }
         other.tick();
         if (script != null) {
-            script.pushes(other.box());
+            script.pushes(other.pushing());
         }
     }
 

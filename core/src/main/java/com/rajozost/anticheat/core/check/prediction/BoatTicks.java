@@ -5,10 +5,12 @@ import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.movement.StillWater;
 import com.rajozost.anticheat.core.tracking.Boats;
+import com.rajozost.anticheat.core.tracking.SolidBoxes;
 
 /**
- * The boats near a 1.8 client in each of its queued ticks ({@link TickQueue}), as {@link Boats} had them then: written on
- * the network thread, read on the main thread, both under the ring's lock. Storage only once a boat came near.
+ * The boats near a client in each of its queued ticks ({@link TickQueue}), as {@link Boats} had them then, or on a
+ * modern server those at rest: written on the network thread, read on the main thread, both under the ring's lock.
+ * Storage only once a boat came near.
  */
 final class BoatTicks {
 
@@ -46,7 +48,7 @@ final class BoatTicks {
     private BoxList solids;
 
     /** Notes the boats near {@code x, y, z} for the tick in slot {@code i}. */
-    void write(int i, Boats boats, double x, double y, double z) {
+    void write(int i, SolidBoxes boats, double x, double y, double z) {
         if (count == null) {
             if (!boats.any()) {
                 return;
@@ -127,11 +129,7 @@ final class BoatTicks {
                 continue;
             }
             if (nearKind[k] == EXACT || nearKind[k] == MOVING) {
-                if (t.solids == null) {
-                    t.solids = solids != null ? solids : (solids = new BoxList());
-                    t.solids.clear();
-                }
-                t.solids.add(v[b], v[b + 1], v[b + 2], v[b + 3], v[b + 4], v[b + 5]);
+                stands(t, b);
                 if (nearKind[k] == MOVING) {
                     t.solids.markMoving();
                 }
@@ -142,6 +140,23 @@ final class BoatTicks {
         }
         world.knownBoats(placed, known);
         return meets;
+    }
+
+    /** Gives the tick a modern client's boats at rest. True if there were too many to know them all. */
+    boolean resting(ClientTick t) {
+        for (int k = 0; k < read; k++) {
+            stands(t, k * BOX);
+        }
+        return read > 0 && nearOther < Double.POSITIVE_INFINITY;
+    }
+
+    private void stands(ClientTick t, int b) {
+        if (t.solids == null) {
+            t.solids = solids != null ? solids : (solids = new BoxList());
+            t.solids.clear();
+        }
+        double[] v = nearBox;
+        t.solids.add(v[b], v[b + 1], v[b + 2], v[b + 3], v[b + 4], v[b + 5]);
     }
 
     private static boolean in(double[] v, int b, double grow, double minX, double minY, double minZ, double maxX,

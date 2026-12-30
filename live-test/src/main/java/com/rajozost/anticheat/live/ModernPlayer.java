@@ -24,6 +24,9 @@ final class ModernPlayer {
     static final int SPIN_ATTACK = 4;
     static final int SWIMMING = 3;
 
+    /** The upper half of the UUID of every boat the tests summon. */
+    static final long BOAT = 0xB0A7L;
+
     final UUID uuid;
     final ClientEntityView view;
     private int pose;
@@ -32,6 +35,8 @@ final class ModernPlayer {
     /** {@code EntityType}'s, of a mob; 0: a player. */
     private float width;
     private float height;
+    /** A boat: it stands in the way as well. */
+    private boolean boat;
 
     ModernPlayer(UUID uuid, double x, double y, double z) {
         this(uuid, false, x, y, z);
@@ -49,6 +54,31 @@ final class ModernPlayer {
         cow.width = 0.9F;
         cow.height = 1.4F;
         return cow;
+    }
+
+    /** What else is spawned: a cow, or by its {@link #BOAT} a boat. */
+    static ModernPlayer other(UUID uuid, double x, double y, double z) {
+        ModernPlayer other = cow(uuid, x, y, z);
+        if (uuid.getMostSignificantBits() == BOAT) {
+            other.width = 1.375F;
+            other.height = 0.5625F;
+            other.boat = true;
+        }
+        return other;
+    }
+
+    boolean boat() {
+        return boat;
+    }
+
+    /**
+     * The box that a player it meets is pushed out of: a boat's is wider, and it pushes nobody whose feet are above its
+     * own ({@code AbstractBoat.tick} and {@code push}).
+     */
+    Aabb pushing() {
+        Aabb b = box();
+        return boat ? b.set(b.minX - 0.2D, b.minY + 0.01D, b.minZ - 0.2D, b.maxX + 0.2D, Math.nextUp(b.minY), b.maxZ + 0.2D)
+                : b;
     }
 
     void scale(double value) {

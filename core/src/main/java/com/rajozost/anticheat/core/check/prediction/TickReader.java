@@ -280,7 +280,10 @@ final class TickReader {
         t.besideVehicle = met;
         t.noJudge |= met;
         if (world.table() != null) {
-            return; // the network thread asked (Meetings)
+            // The network thread asked (Meetings).
+            t.besideVehicle |= ring.boats.resting(t);
+            t.noJudge |= t.besideVehicle;
+            return;
         }
         if (!t.unknown && t.exact) {
             // A boat or minecart the move may have touched: the box swept from the last sent position to this one

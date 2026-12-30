@@ -71,6 +71,8 @@ final class BodySizes {
         sink.serverEntityBody(now, id, x, y, z, halfWidth, height);
         if (EntityBoxes.onlyPushes(type)) {
             sink.serverEntityPushes(now, id);
+        } else if (type.isInstanceOf(EntityTypes.BOAT)) {
+            sink.serverEntityBoat(now, id, (float) (halfWidth - EntityBoxes.BOAT_REACH));
         }
     }
 

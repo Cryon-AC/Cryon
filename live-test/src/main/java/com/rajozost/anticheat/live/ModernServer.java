@@ -120,6 +120,11 @@ public enum ModernServer {
         return compareTo(V1_21_3) >= 0 && bots().compareTo(V1_21_3) >= 0;
     }
 
+    /** The name of a boat: from 1.21.2 on every wood has its own. */
+    public String boat() {
+        return compareTo(V1_21_3) >= 0 ? "minecraft:oak_boat" : "minecraft:boat";
+    }
+
     /** The command that keeps an explosion from moving {@code player}. */
     public String unmovedByExplosions(String player) {
         return hasGearAttributes() ? "attribute " + player + " minecraft:explosion_knockback_resistance base set 1"

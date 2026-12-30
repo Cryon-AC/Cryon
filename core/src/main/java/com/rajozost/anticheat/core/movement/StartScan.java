@@ -230,7 +230,7 @@ final class StartScan {
         double hair = p.protocol >= Protocols.V1_16 ? 1.0E-7D : 0.0D;
         double minY = p.y + hair;
         double maxY = p.y + box.height() - hair;
-        clip.collide(w, x0 + 1.0E-7D, minY, z0 + 1.0E-7D, x1 + 1.0D - 1.0E-7D, maxY, z1 + 1.0D - 1.0E-7D);
+        clip.blocks(w, x0 + 1.0E-7D, minY, z0 + 1.0E-7D, x1 + 1.0D - 1.0E-7D, maxY, z1 + 1.0D - 1.0E-7D);
         if (p.uncertain) {
             return;
         }

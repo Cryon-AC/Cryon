@@ -179,7 +179,7 @@ class PushersTest {
             moves(ping(), 0.5D, 0.5D);
         }
         range(NOBODY);
-        assertFalse(player.bodies().free(0.2D, 64.0D, 0.2D, 0.8D, 65.8D, 0.8D, player.latency().sentSequence()));
+        assertFalse(player.bodies().free(0.2D, 64.0D, 0.2D, 0.8D, 65.8D, 0.8D, 65.8D, player.latency().sentSequence()));
     }
 
     /**
