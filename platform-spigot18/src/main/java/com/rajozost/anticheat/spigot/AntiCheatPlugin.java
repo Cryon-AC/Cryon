@@ -357,7 +357,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                         PacketListenerPriority.MONITOR);
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks, new WorldCopies(sessions.engine())));
         if (sessions.engine().blocks() != null) {
-            new BlockService(this, sessions).start(mainTick);
+            new BlockService(this, sessions, checks.registry().obstacles()).start(mainTick);
         }
         tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();

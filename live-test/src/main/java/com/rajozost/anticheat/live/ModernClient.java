@@ -197,6 +197,11 @@ public final class ModernClient implements Connection.Listener {
         default boolean hits(double x, double y, double z, Vec3 look, double distance, double reach) {
             return distance <= reach;
         }
+
+        /** Another player's box comes before the other player's along the look: true if the click hits that one, as the game's. */
+        default boolean hitsFirst() {
+            return true;
+        }
     }
 
     /** Where a move ended. */
@@ -603,7 +608,8 @@ public final class ModernClient implements Connection.Listener {
             double distance = distance(box);
             if (script == null ? distance <= range + (cheat == Cheat.REACH ? CHEAT_REACH : 0.0D)
                     : script.hits(position[0], position[1] + eye(), position[2], look(), distance, range)) {
-                attack(target);
+                int first = script == null ? target : first(target, distance);
+                attack(first == target || script.hitsFirst() ? first : target);
                 if (distance > 3.0D) {
                     farHits++;
                 }
@@ -615,6 +621,19 @@ public final class ModernClient implements Connection.Listener {
             }
             swing(0);
         }
+    }
+
+    /** {@code GameRenderer.pick}: who comes first along the look, {@code target} being {@code distance} away. */
+    private int first(int target, double distance) {
+        int first = target;
+        for (Map.Entry<Integer, ModernPlayer> e : players.entrySet()) {
+            double d = e.getKey() == target ? distance : distance(e.getValue().box());
+            if (d < distance) {
+                distance = d;
+                first = e.getKey();
+            }
+        }
+        return first;
     }
 
     /** {@link Cheat#SNAP}: straight at its target for the tick of a hit, 60 degrees beside it in all others. */

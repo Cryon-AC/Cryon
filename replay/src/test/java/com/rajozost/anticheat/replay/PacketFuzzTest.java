@@ -27,6 +27,7 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
@@ -562,6 +563,7 @@ class PacketFuzzTest {
         ctx.addListeners(combat);
         ctx.addListeners(new KillAuraChecks(cfg, sink));
         CheckSet.modernFights(ctx::addListeners, cfg, sink, true);
+        ctx.addListeners(new EntityWallChecks(cfg, sink));
         ctx.addListeners(new AutoClickerChecks(cfg, sink));
         ctx.addListeners(new PacketOrderChecks(cfg, sink));
         ctx.addListeners(new CrystalAuraChecks(cfg, sink));

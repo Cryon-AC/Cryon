@@ -23,8 +23,8 @@ import java.util.List;
  * ({@link #setBorder}), as high as the client certainly shows them ({@link TrackedPlayer#certainHeight}: newer releases
  * shrink a sneaking player), shrunk by each candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. Players the
  * client may not have, may have removed, or may show elsewhere do not count: spawn not certainly processed, a destroy
- * written, degraded tracking, possibly ridden by the eye's owner, or reported by the platform as unreliable (dead,
- * spectator, sleeping). The ray must enter the cover at least {@link #GAP} before the target ({@link #setPick}). Not
+ * written, degraded tracking, a pose or scale of a modern server that may not have arrived, possibly riding, or
+ * reported by the platform as unreliable (dead, spectator, sleeping). The ray must enter the cover at least {@link #GAP} before the target ({@link #setPick}). Not
  * thread-safe; one per check, on the network thread.
  *
  * <p>For a 1.9+ client the end crystals it surely shows are covers too: pickable like a player, 2 x 2 blocks, and never
@@ -314,7 +314,7 @@ public final class PlayerCovers {
         }
         int id = p.entityId();
         if (id == visitExclude || p.branchCount() == 0 || !p.spawnedOnClient(visitAcked) || p.destroyWritten()
-                || p.degraded() || visitPlayer.riding().possiblyRiding(id, visitAcked)
+                || p.degraded() || p.sizeChanging() || visitPlayer.riding().possiblyRiding(id, visitAcked)
                 || visitOccluders.unreliable(id)) {
             return;
         }

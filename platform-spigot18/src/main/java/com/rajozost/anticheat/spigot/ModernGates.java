@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
+import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.Translation;
@@ -62,7 +63,7 @@ final class ModernGates {
         if (check == PhaseChecks.class) {
             return blocks;
         }
-        if (check == WallChecks.class) {
+        if (check == WallChecks.class || check == EntityWallChecks.class) {
             return blocks && entities && client >= Protocols.V1_20;
         }
         if (check == BlockClickChecks.class) {

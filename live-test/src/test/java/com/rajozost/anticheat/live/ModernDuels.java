@@ -15,10 +15,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
 
-/** Pairs of players that fight in pens of their own on a real modern server, each on a line of its own. */
+/** Pairs of players, or larger groups, that fight in pens of their own on a real modern server, each on a line of its own. */
 final class ModernDuels {
 
-    /** A pair's pen, inside its walls. */
+    /** The longest side of a group's pen, inside its walls. */
     private static final int SIZE = 13;
 
     /** What a test is called, on which server, and what it may ask of its players. */
@@ -33,11 +33,15 @@ final class ModernDuels {
         long seconds;
         /** Hits that make a fight. */
         int hits;
+        /** Players in a pen, each fighting the one after it. */
+        int group = 2;
+        /** Blocks from side to side of a pen: 1 for a lane where nobody gets past another. */
+        int wide = SIZE;
         /** The start of the names of the rules that may not flag a legit player: "" for all. */
         List<String> judged = Arrays.asList("");
     }
 
-    /** One of a pair. */
+    /** One of a group. */
     static final class Player {
         final ModernBuilder fighter;
         final IntSupplier hits;
@@ -60,7 +64,6 @@ final class ModernDuels {
     private final Plan plan;
     private final List<String> problems = new ArrayList<>();
     private final List<LagProxy> lines = new ArrayList<>();
-    /** Each fights the one after it. */
     private final Map<String, Player> players = new LinkedHashMap<>();
     private final List<ModernClient> clients = new ArrayList<>();
 
@@ -118,7 +121,7 @@ final class ModernDuels {
                 lines.add(new LagProxy(port, p.line, lines.size() + 1L));
                 port = lines.get(lines.size() - 1).port;
             }
-            int[] pen = pen(clients.size() / 2);
+            int[] pen = pen(clients.size());
             p.fighter.region(states, pen[0], pen[1], pen[2], SIZE, LiveModernPhaseTest.HEIGHT, SIZE);
             server.command("cryon trace " + e.getKey()); // for whoever reads why the test failed
             p.client = new ModernClient("127.0.0.1", port, e.getKey(), p.fighter);
@@ -131,28 +134,28 @@ final class ModernDuels {
         LiveModernPhaseTest.ready(server, clients, LiveModernPhaseTest.DIG_SPEED);
         server.command("gamerule block_drops false");
         for (int i = 0; i < clients.size(); i++) {
-            int[] pen = pen(i / 2);
-            if (i % 2 == 0) {
+            int[] pen = pen(i);
+            if (i % plan.group == 0) {
                 walls(pen);
             }
-            server.command("tp " + clients.get(i).name + " " + (pen[0] + 4 + 4 * (i % 2) + 0.5D) + " " + pen[1] + " "
-                    + (pen[2] + SIZE / 2 + 0.5D));
+            server.command("tp " + clients.get(i).name + " " + (pen[0] + 4 + 4 * (i % plan.group) + 0.5D) + " " + pen[1] + " "
+                    + (pen[2] + plan.wide / 2.0D));
             LiveModernPhaseTest.items(server, clients.get(i), plan.item);
         }
         Thread.sleep(3000L);
     }
 
     private void walls(int[] pen) throws Exception {
-        int[] far = {pen[0] + SIZE, pen[1] + LiveModernPhaseTest.WALL, pen[2] + SIZE};
+        int[] far = {pen[0] + SIZE, pen[1] + LiveModernPhaseTest.WALL, pen[2] + plan.wide};
         server.command("forceload add " + pen[0] + " " + pen[2] + " " + far[0] + " " + far[2]);
         Thread.sleep(500L);
         server.command("fill " + (pen[0] - 1) + " " + (pen[1] - 1) + " " + (pen[2] - 1) + " " + far[0] + " " + far[1] + " "
                 + far[2] + " stone outline");
     }
 
-    private static int[] pen(int pair) {
+    private int[] pen(int player) {
         int[] from = LiveModernPhaseTest.FROM;
-        return new int[] {from[0] + 64 * pair, from[1], from[2]};
+        return new int[] {from[0] + 64 * (player / plan.group), from[1], from[2]};
     }
 
     /** Fights and rests by turns: a line shows what it is while nobody fights. */
@@ -180,7 +183,7 @@ final class ModernDuels {
     private void on(boolean fight) {
         int i = 0;
         for (Player p : players.values()) {
-            p.client.fight(fight ? clients.get(i ^ 1).name : null);
+            p.client.fight(fight ? clients.get(i - i % plan.group + (i + 1) % plan.group).name : null);
             p.fighter.on(fight);
             if (p.module != null) {
                 p.module.on(fight || p.flags.isEmpty());

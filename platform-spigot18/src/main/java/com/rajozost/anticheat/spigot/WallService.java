@@ -49,6 +49,7 @@ final class WallService implements Listener {
     private final PistonCells pistonCells = new PistonCells();
     private final BlockChangeListener blockChanges;
     private final PlacementListener placements;
+    private final ObstacleListener marks;
     private final Setbacks setbacks;
     private final BukkitBlockView view = new BukkitBlockView(recent);
     /** When each player was last outside the world border (shared by every lane's {@link BukkitPredictionWorld}). */
@@ -94,7 +95,8 @@ final class WallService implements Listener {
         this.watch = watch;
         this.punishments = punishments;
         this.blockChanges = new BlockChangeListener(sessions, recent, pistonCells, pistonMoves);
-        this.placements = new PlacementListener(sessions, obstacles);
+        this.placements = new PlacementListener(sessions);
+        this.marks = new ObstacleListener(obstacles);
         this.failures = failures;
         this.sessions = sessions;
         this.obstacles = obstacles;
@@ -187,6 +189,7 @@ final class WallService implements Listener {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getPluginManager().registerEvents(blockChanges, plugin);
         plugin.getServer().getPluginManager().registerEvents(placements, plugin);
+        plugin.getServer().getPluginManager().registerEvents(marks, plugin);
         main.add(Perf.Part.DRAINS, this::drainAll);
         Runnable timed = MainTick.timed(Perf.Part.DRAINS, sentMarks::tickEnd);
         endOfTickEnd = sessions.engine().atTickEnd(() -> {
@@ -206,6 +209,7 @@ final class WallService implements Listener {
         HandlerList.unregisterAll(this);
         HandlerList.unregisterAll(blockChanges);
         HandlerList.unregisterAll(placements);
+        HandlerList.unregisterAll(marks);
     }
 
     /** Main tick: every session's drains, in parallel on the lanes, then the setbacks on the main thread. */

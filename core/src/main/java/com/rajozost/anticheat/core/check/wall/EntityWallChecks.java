@@ -18,6 +18,7 @@ import com.rajozost.anticheat.core.sight.AttackBoxes;
 import com.rajozost.anticheat.core.sight.AttackLooks;
 import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.sight.PlayerCovers;
+import com.rajozost.anticheat.core.sight.Stance;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -73,32 +74,21 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         final int targetId;
         final int exactOutcome;
         final int outcome;
-        final double x;
-        final double y;
-        final double z;
+        final Stance from;
         final long tick;
         /** A lower eye than the packets tell sees past the exact outcome's cover: what the blocks around it say counts. */
         final boolean lowerSees;
         /** What the exact outcome's cover is ({@link PlayerCovers#name}). */
         final int kind;
-        final double slack;
-        final boolean maySwim;
-        final long acked;
 
-        Pending(AttackResult a, int exactOutcome, int outcome, double x, double y, double z, long tick,
-                boolean lowerSees, int kind) {
+        Pending(AttackResult a, int exactOutcome, int outcome, long tick, boolean lowerSees, int kind) {
             this.targetId = a.targetId;
             this.exactOutcome = exactOutcome;
             this.outcome = outcome;
-            this.x = x;
-            this.y = y;
-            this.z = z;
+            this.from = new Stance(a);
             this.tick = tick;
             this.lowerSees = lowerSees;
             this.kind = kind;
-            this.slack = a.eyeSlack;
-            this.maySwim = a.maySwim;
-            this.acked = a.ackedSequenceAtArrival;
         }
     }
 
@@ -154,7 +144,6 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         if (target == null) {
             return;
         }
-        SelfState self = player.self();
         double[][] targets = AttackBoxes.targetBoxes(target, box, a.targetBorder(), targetsBySize);
         covers.setPick(a);
         int outcome = hidden(player, a, a.eyeSlack, targets);
@@ -171,14 +160,12 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             // the exact eye decides.
             int exact = hidden(player, a, 0.0D, targets);
             if (exact >= 0 && pending.size() < MAX_PENDING) {
-                pending.add(new Pending(a, exact, outcome, self.x(), self.y(), self.z(), self.tick(), lowerSees,
-                        covers.kind(exact)));
+                pending.add(new Pending(a, exact, outcome, player.self().tick(), lowerSees, covers.kind(exact)));
                 return;
             }
         }
         if (ask) {
-            ask(0, a.targetId, outcome, covers.kind(outcome), a.eyeX, a.eyeY, a.eyeZ, a.eyeSlack, a.maySwim,
-                    a.ackedSequenceAtArrival);
+            ask(0, a.targetId, outcome, covers.kind(outcome), new Stance(a));
         } else {
             apply(player, s, a.targetId, outcome, covers.kind(outcome));
         }
@@ -197,16 +184,15 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
     }
 
     /**
-     * Failure of {@code check} (0 WallB, 1 WallE) with {@code cover} in between, from feet at {@code x, y, z}: counts once
-     * the main thread has found room to stand there. One too many is neither a pass nor a failure.
+     * Failure of {@code check} (0 WallB, 1 WallE) with {@code cover} in between: counts once the main thread has found
+     * room to stand there. One too many is neither a pass nor a failure.
      */
-    private void ask(int check, int targetId, int cover, int kind, double x, double y, double z, double slack,
-                     boolean maySwim, long acked) {
+    private void ask(int check, int targetId, int cover, int kind, Stance from) {
         PoseClicks waiting = lower;
         if (waiting == null) {
             lower = waiting = new PoseClicks();
         }
-        int slot = waiting.add(x, y, z, slack, SwimPose.CROUCHED, maySwim, acked);
+        int slot = waiting.add(from, SwimPose.CROUCHED);
         if (slot >= 0) {
             waiting.check[slot] = check;
             waiting.blockX[slot] = targetId;
@@ -279,12 +265,12 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             Pending p = it.next();
             if (self.positionExact()) {
                 it.remove();
-                boolean still = self.x() == p.x && self.y() == p.y && self.z() == p.z;
+                boolean still = self.x() == p.from.x && self.y() == p.from.y && self.z() == p.from.z;
                 if (still) {
                     stillHeld++;
                 }
                 if (still && p.lowerSees) {
-                    ask(0, p.targetId, p.exactOutcome, p.kind, p.x, p.y, p.z, p.slack, p.maySwim, p.acked);
+                    ask(0, p.targetId, p.exactOutcome, p.kind, p.from);
                 } else {
                     apply(player, s, p.targetId, still ? p.exactOutcome : p.outcome, still ? p.kind : 0);
                 }
@@ -333,7 +319,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         if (outcome >= 0 && lowerEye(a)
                 && (covers.hiddenBehind(player, a.targetId, eye, targets, occluders, true) != PASS
                 || looks.coveredAlong(covers, eye, targets, a.lookLimit() + AttackGeometry.NUMERIC_SLACK) < 0)) {
-            ask(1, a.targetId, outcome, kind, a.eyeX, a.eyeY, a.eyeZ, a.eyeSlack, a.maySwim, a.ackedSequenceAtArrival);
+            ask(1, a.targetId, outcome, kind, new Stance(a));
             return;
         }
         if (outcome == PASS) {

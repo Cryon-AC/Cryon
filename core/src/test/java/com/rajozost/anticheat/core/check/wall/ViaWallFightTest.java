@@ -138,6 +138,57 @@ class ViaWallFightTest {
         return r;
     }
 
+    /** On a modern server: the target and the bystander in every pose and scale, and the player with every reach. */
+    private static Run modern(int protocol, int server, double[] net, long seed, boolean cheat) {
+        VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+        cfg.protocol = protocol;
+        cfg.serverProtocol = server;
+        cfg.tickEnd = Protocols.sendsTickEnd(protocol);
+        cfg.postTransaction = true;
+        cfg.seed = seed * 6151 + (long) net[0] + 31L * protocol;
+        cfg.baseLatencyMs = net[0];
+        cfg.jitterMs = net[1];
+        cfg.ticks = 1500;
+        cfg.throughWalls = cheat;
+        cfg.poseChance = seed % 2 == 0 ? 0.03 : 0.0;
+        cfg.attributeChance = seed % 2 == 0 ? 0.03 : 0.0;
+        cfg.moveAccel = 0;
+        cfg.bystander = new double[]{0.9, 0.6};
+        Run r = new Run();
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        r.players = new EntityWallChecks(CheckConfig::defaults, r.raised::add);
+        ctx.addListeners(r.players);
+        VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+        sim.run(ctx);
+        r.attacks = sim.attacks().size();
+        return r;
+    }
+
+    @Test
+    void onAModernServerOnlyAttacksThroughPlayersFail() {
+        for (int[] on : new int[][]{{Protocols.V1_20_5, Protocols.V1_20_5}, {Protocols.V1_21_11, Protocols.V1_20_5},
+                {Protocols.V1_20_5, Protocols.V1_21_11}, {Protocols.V1_21_11, Protocols.V1_21_11},
+                {Protocols.V26_4, Protocols.V26_4}}) {
+            String where = Protocols.name(on[0]) + " on " + Protocols.name(on[1]);
+            long judged = 0;
+            int caught = 0;
+            int runs = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                for (long seed = 1; seed <= 6; seed++) {
+                    Run r = modern(on[0], on[1], net, seed, false);
+                    judged += r.players.judged() + r.players.aimedJudged();
+                    assertEquals(0L, r.players.failures() + r.players.aimedFailures(), where + " at " + net[0] + "/"
+                            + net[1] + " ms, seed " + seed + ": " + r.raised);
+                    caught += confirmed(modern(on[0], on[1], net, seed, true)) ? 1 : 0;
+                    runs++;
+                }
+            }
+            System.out.printf("%s: WallB/E judged %d, caught %d of %d%n", where, judged, caught, runs);
+            assertTrue(judged > 1500 && caught >= runs * 3 / 4, where + ": judged " + judged + ", caught " + caught
+                    + " of " + runs);
+        }
+    }
+
     private static int[] links(int protocol) {
         return protocol >= Protocols.V1_13
                 ? new int[]{RayShapes.LINKS_ALL, RayShapes.LINKS_DOORS, RayShapes.LINKS_NONE}
