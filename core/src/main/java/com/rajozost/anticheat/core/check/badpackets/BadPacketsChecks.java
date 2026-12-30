@@ -6,8 +6,9 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.version.TickSpans;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
@@ -18,7 +19,8 @@ import java.util.function.Supplier;
 public final class BadPacketsChecks extends CheckFamily implements PlayerContext.TransactionListener,
         PlayerContext.TickListener, PlayerContext.FlagListener, PlayerContext.ItemUseListener,
         PlayerContext.TeleportAnswerListener, PlayerContext.VehicleListener, PlayerContext.WindowListener,
-        PlayerContext.PacketFieldListener, PlayerContext.InteractListener {
+        PlayerContext.PacketFieldListener, PlayerContext.InteractListener, PlayerContext.OffhandListener,
+        PlayerContext.PlaceListener {
 
     private static final String[] DEAD_NAMES = {"", "attacked", "swung its arm", "started digging",
         "clicked a block or item", "right-clicked an entity"};
@@ -87,8 +89,24 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     /** 1.9+: transaction written before the last flag byte that may start a use on the client, or -1 (none left). */
     private long useFlagSeq = -1;
 
+    /** U and C: the entities the client was sent are known from the start. */
+    private boolean entitiesKnown = true;
+
     public BadPacketsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, TYPES);
+    }
+
+    /** For a session that began after its player joined. */
+    public void entitiesUnknown() {
+        entitiesKnown = false;
+    }
+
+    /**
+     * On a modern server the client's own packets are not modelled for one before 1.20, which ViaBackwards translates:
+     * there it is held to its answers (A, B, M), the order of its tick (K), its yaw (V) and the entities it has (C, U).
+     */
+    private static boolean translatedUp(PlayerContext player) {
+        return player.serverProtocol() != Protocols.V1_8 && player.protocol() < Protocols.V1_20;
     }
 
     private PacketRule rule(CheckType type) {
@@ -142,6 +160,9 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
      * isUsingItem(); itemInUse is set only by sendUseItem, right after its C08, and cleared by the release.
      */
     private void judgeRelease(PlayerContext player) {
+        if (translatedUp(player)) {
+            return;
+        }
         boolean byFlag = useFlagSeq >= 0;
         if (byFlag && player.latency().ackedSequence() > useFlagSeq) {
             useFlagSeq = -1; // the client had processed the byte: this release ended what it started
@@ -158,6 +179,9 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     }
 
     private void judgeSlot(PlayerContext player) {
+        if (translatedUp(player)) {
+            return;
+        }
         int slot = player.hand().slotPacket();
         if (slot < 0 || slot > 8) {
             values.fail(player, "held item slot " + slot + " (the hotbar is 0-8)");
@@ -165,6 +189,20 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             repeats.fail(player, "held item change to slot " + slot + ", the slot it already sent");
         } else {
             repeats.pass();
+        }
+    }
+
+    /** I: the off hand starts a use too. A 1.8.8 server gets no click of it. */
+    @Override
+    public void onOffhandClick(PlayerContext player) {
+        useState = USE_SENT;
+    }
+
+    /** I: a brush (1.20+) is in use from the click on the block, without a use-item packet. */
+    @Override
+    public void onBlockPlace(PlayerContext player, int face, long nanos) {
+        if (player.serverProtocol() != Protocols.V1_8) {
+            useState = USE_SENT;
         }
     }
 
@@ -187,10 +225,20 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        fields.onTick(player);
         boolean oneTick = spans.next(player);
         boolean maybeUse = maybeUse(player);
         gaps.tick(nanos);
+        if (translatedUp(player)) {
+            boolean forced = player.rotationForcedThisTick();
+            boolean mayRide = player.selfPossiblyRiding();
+            if (oneTick) {
+                judgePost(player, forced || mayRide);
+            }
+            looks.onTick(player, maybeUse, forced, mayRide, false);
+            answers.onTick(player, nanos);
+            return;
+        }
+        fields.onTick(player);
         values.count();
         swordBlock.onTick(player);
         judgeWindowActions(player);
@@ -200,7 +248,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         judgeActions(player, oneTick, forced);
         judgeSelfClicks(player);
         positions.onTick(player, oneTick, maybeUse, forced || mayRide);
-        looks.onTick(player, maybeUse, forced, mayRide);
+        looks.onTick(player, maybeUse, forced, mayRide, true);
         silence.onTick(player);
         judgeStates(player);
         answers.onTick(player, nanos);
@@ -238,50 +286,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             abilities.fail(player, String.format("sent abilities (flying %b, may fly %b) without being allowed to fly",
                     (sent & 2) != 0, (sent & 4) != 0));
         }
-    }
-
-    /** BadPacketsA, B and M alone, whose rules every client since 1.8 shares: for a modern server's clients. */
-    public void addAnswerListeners(PlayerContext player) {
-        player.addListeners(new PlayerContext.TransactionListener() {
-            @Override
-            public void onTransactionAck(PlayerContext p, long sequence, long rttNanos, long nanos) {
-                answers.onAnswer();
-            }
-
-            @Override
-            public void onTransactionAnomaly(PlayerContext p, int skipped, short actionId, long nanos) {
-                answers.onAnomaly(p, skipped, actionId);
-            }
-        });
-        player.addTickListener(answers::onTick);
-    }
-
-    /** Only K, for a modern server: a 1.21.2+ client that rides sends its sprint actions after the packet of its look. */
-    public void addPostListener(PlayerContext player) {
-        player.addTickListener((p, nanos) -> {
-            if (spans.next(p)) {
-                judgePost(p, p.rotationForcedThisTick() || p.selfPossiblyRiding());
-            }
-        });
-    }
-
-    /** Only C's and U's clicks on entities the client cannot have, for a modern server. */
-    public void addTargetListeners(PlayerContext player) {
-        player.addListeners(new PlayerContext.PacketFieldListener() {
-            @Override
-            public void onRawFields(PlayerContext p, int kind, int a, int b, int c, int d, int e, long nanos) {
-            }
-
-            @Override
-            public void onRemovedTarget(PlayerContext p, int entityId, boolean attack, long nanos) {
-                BadPacketsChecks.this.onRemovedTarget(p, entityId, attack, nanos);
-            }
-
-            @Override
-            public void onUnspawnedTarget(PlayerContext p, int entityId, boolean spawnWritten, long nanos) {
-                BadPacketsChecks.this.onUnspawnedTarget(p, entityId, spawnWritten, nanos);
-            }
-        });
     }
 
     /** H: world actions while a window was certainly open; a failure waits for a new proof of the window. */
@@ -367,7 +371,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         teleports.pass();
         silence.onTeleport();
         looks.onTeleport(pitch);
-        if (judged) {
+        if (judged && !translatedUp(player)) {
             teleportLooks.judge(player, matched ? null : String.format("answered a teleport to yaw %.2f pitch %.2f with "
                     + "yaw %.2f pitch %.2f", expectedYaw, expectedPitch, yaw, pitch));
         }
@@ -411,19 +415,25 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     @Override
     public void onRawFields(PlayerContext player, int kind, int a, int b, int c, int d, int e, long nanos) {
-        fields.onFields(player, kind, a, b, c, d, e);
+        if (!translatedUp(player)) {
+            fields.onFields(player, kind, a, b, c, d, e);
+        }
     }
 
     @Override
     public void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
-        removedTargets.fail(player, (attack ? "attacked" : "right-clicked") + " entity " + entityId
-                + ", which its client had already removed from the world (S13 processed)");
+        if (entitiesKnown) {
+            removedTargets.fail(player, (attack ? "attacked" : "right-clicked") + " entity " + entityId
+                    + ", which its client had already removed from the world (S13 processed)");
+        }
     }
 
     @Override
     public void onUnspawnedTarget(PlayerContext player, int entityId, boolean spawnWritten, long nanos) {
-        values.fail(player, "clicked entity " + entityId + (spawnWritten
-                ? " before its client processed the spawn" : " before it was spawned to its client"));
+        if (entitiesKnown) {
+            values.fail(player, "clicked entity " + entityId + (spawnWritten
+                    ? " before its client processed the spawn" : " before it was spawned to its client"));
+        }
     }
 
     @Override

@@ -630,3 +630,11 @@ Seven clients throw healing potions or shoot. A hand that turns down and back, o
 damage and an archer may not be confirmed by any rule. A throw with a rotation of its own and a look
 turned away for two ticks must be by AutoPotB, heals in the tick after the damage by AutoPotC and a shot aimed for one tick
 by FastBowB. `-Dlive.throw.hurts` (60): how often the server hurts them. Report: `live-modern-throw-report.md`.
+
+### Packets no client sends (`LiveModernPacketsTest`)
+
+Five clients on a flat floor. One presses what a hand presses, round after round: a bow, a shield in the other hand with
+nothing in the main one, a brush on the floor, the hotbar, the jump key and shift: no rule may fail it once. The others start to
+dig three blocks in one tick (NukerA), let go of an item they do not use (BadPacketsI), tell their slot again and again
+(BadPacketsD) or jump without the jump key (JumpB). `-Dlive.packets.rounds` (4) of ten seconds. Report:
+`live-modern-packets-report.md`.

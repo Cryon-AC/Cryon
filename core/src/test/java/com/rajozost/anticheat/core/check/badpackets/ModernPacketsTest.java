@@ -31,8 +31,7 @@ class ModernPacketsTest {
 
     private static BadPacketsChecks attach(PlayerContext player) {
         BadPacketsChecks checks = new BadPacketsChecks(CheckConfig::defaults, v -> { });
-        checks.addTargetListeners(player);
-        checks.addPostListener(player);
+        player.addListeners(checks);
         player.addListeners(new PlayerContext.CrystalListener() { // as CrystalAuraA, always there on such a server
             @Override
             public void onCrystalSpawn(PlayerContext p, int entityId, int fixedX, int fixedY, int fixedZ) {

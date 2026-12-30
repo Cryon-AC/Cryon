@@ -77,9 +77,23 @@ pending ring, nothing allocated unless a failure is reported.
 A, B and M also judge clients on a modern server (only flags): pings (`ClientboundPingPacket`, 1.17+) are answered on
 the main thread in the order they came, and each teleport is confirmed by its id, so the rules are the same. From
 2026-12-28 C (clicks on an entity not sent yet), U (clicks on one that is gone) and K (post) too; their facts hold on every
-release. The other letters are 1.8.9 rules and not registered there yet. `LiveModernServerTest` on Paper 1.21.11: 0 flags for legit
+release. `LiveModernServerTest` on Paper 1.21.11: 0 flags for legit
 clients through teleports, a second configuration phase and `/tick`; a client that leaves every 20th ping out gives
 BadPacketsA, one that ignores a teleport BadPacketsM, and neither gives anything else.
+
+From 2026-12-30 every letter that has its packets there, for a 1.20+ client; one before that, which ViaBackwards
+translates, is held to A, B, C, K, M, U and V. The bridge tells the raw fields of a dig, an entity action and a spectate
+as the 1.8 one does. What differs:
+
+- **I**: a brush is in use from the click on the block, and an off hand's use alone starts one too. Both count.
+- **T**: only digs and entity actions. The exact point of a click is ClickPointChecks'.
+- **W**: also a spectator's click on an entity, a packet of its own from 26.1 on.
+- **Y**: not while the server's `/tick` may have slowed the client's ticks.
+- **P, Q and S** have no packet there: 1.21.2+ sends its keys, 1.17+ neither window transactions nor click numbers.
+
+Measured: 0 failures in the packet fuzzer's modern servers (1.20.6 to 26.4 clients and servers, world changes and `/tick`).
+`LiveModernPacketsTest` on Paper 1.20.6, 1.21.11 and 26.4.1: a hand with a bow, a shield in the other hand, a brush, the hotbar and the jump
+key 0 flags; a release every tick is BadPacketsI's, the same slot every tick BadPacketsD's.
 
 ## Known false positives and gaps
 

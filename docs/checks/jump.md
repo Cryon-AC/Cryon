@@ -53,4 +53,8 @@ explosions, 0 in the packet fuzzer, 0 for legit 1.21.4 bots on a real 1.8.8 serv
 A jump reset module that calls the jump on one knockback in ten is confirmed in 29 of 30 fights of five minutes; on the
 real server a bot with it was confirmed at its second jump. Requires more testing with a real 1.21.x client.
 
+**On a modern server (2026-12-30)** both judge a 1.21.2+ client. A server from 1.21.2 on gets its keys itself; on an older
+one `ViaInputTap` reads them. A plugin that changes `jump_strength` gives another rise: such a jump is not counted.
+`LiveModernPacketsTest`: a client that holds the key 0 flags, one that jumps without it is confirmed.
+
 A module that presses the key is VelocityE's and I's ([velocity.md](velocity.md)).

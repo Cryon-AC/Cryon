@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -242,5 +243,34 @@ class NukerChecksTest {
         }
         assertEquals(20, checks.judgedTicks());
         assertEquals(0, count(CheckType.NUKER_A));
+    }
+
+    /** A modern server's world goes on below y 0. */
+    @Test
+    void digsBelowZeroOnAModernServer() {
+        ctx.serverVersion(t, Protocols.V1_21_11);
+        ctx.clientVersion(t, Protocols.V1_21_11);
+        ctx.clientTickEnd(t);
+        for (int y = -60; y < -50; y++) {
+            dig(ConnectionEvents.DIG_START, 4, y, 2);
+            endOfTick();
+            dig(ConnectionEvents.DIG_ABORT, 4, y, 2);
+            dig(ConnectionEvents.DIG_START, 5, y, 2);
+            endOfTick();
+            dig(ConnectionEvents.DIG_FINISH, 5, y, 2);
+            endOfTick();
+        }
+        assertEquals(0, checks.failures(CheckType.NUKER_A));
+        assertEquals(0, checks.failures(CheckType.NUKER_C));
+        dig(ConnectionEvents.DIG_FINISH, 6, -50, 2);
+        assertEquals(1, checks.failures(CheckType.NUKER_C));
+        dig(ConnectionEvents.DIG_START, 7, -50, 2);
+        endOfTick();
+        assertEquals(1, checks.failures(CheckType.NUKER_A));
+    }
+
+    private void endOfTick() {
+        tick();
+        ctx.clientTickDone(t);
     }
 }

@@ -35,6 +35,8 @@ class LiveModernPvpTest {
     /** Between two fighters. */
     private static final int APART = 40;
     private static final long POP_MS = 100L;
+    /** No pop this long after a hit could have come: the server refused it. */
+    private static final long REFUSED_MS = 2500L;
 
     /** One of the fighters: what it does, how often it did it, how often it must have, and the rules that may name it. */
     private static final class Fighter {
@@ -201,10 +203,14 @@ class LiveModernPvpTest {
         fighters.values().forEach(f -> f.start.run());
         long end = System.currentTimeMillis() + SECONDS * 1000L;
         long[] nextHit = new long[totems.size()];
+        int[] popped = new int[totems.size()];
         for (int round = 0; System.currentTimeMillis() < end; round++) {
             long now = System.currentTimeMillis();
             for (int i = 0; i < totems.size(); i++) {
-                if (totems.get(i).ready() && now >= nextHit[i]) {
+                // A server behind on its ticks still shields it from the last pop, and refuses the hit: then once more.
+                boolean refused = totems.get(i).pops == popped[i] && now >= nextHit[i] + REFUSED_MS;
+                if (refused || totems.get(i).ready() && now >= nextHit[i]) {
+                    popped[i] = totems.get(i).pops;
                     totems.get(i).hit();
                     // Half a second in which nothing hurts the player it popped for.
                     nextHit[i] = now + 850L + (long) (400L * Math.random());

@@ -231,6 +231,23 @@ class JumpChecksTest {
         assertEquals((double) 0.42F, JumpChecks.power(0));
     }
 
+    /** On a modern server the client's packets come as they are. */
+    @Test
+    void aModernServerJudgesTheSameJumps() {
+        start();
+        ctx.serverVersion(1L, 774);
+        hold(600, false, 0.7D);
+        assertTrue(jump.jumps() >= 55, "jumps " + jump.jumps());
+        assertTrue(flags.isEmpty(), flags.toString());
+        hold(600, true, 0.7D);
+        assertTrue(confirmed() > 0L, flags.toString());
+        callsJump = true;
+        for (int i = 0; i < 40; i++) {
+            tick(false, false, 100.0D, false);
+        }
+        assertTrue(confirmed(CheckType.JUMP_B) > 0L, flags.toString());
+    }
+
     @Test
     void nothingIsJudgedWithoutKeysOrTickEnd() {
         start(774, true, false);

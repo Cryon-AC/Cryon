@@ -52,14 +52,14 @@ final class ModernEncoder implements InvocationHandler {
     /** Facts of the connection and events that no packet the bridges read carries. */
     private static final Set<String> NOT_ON_THE_WIRE = new HashSet<>(Arrays.asList("serverVersion", "clientVersion",
             "clientTickEnd", "serverJoinGame", "traceBlock", "traceChunk", "serverEntityVelocity", "serverExplosion",
-            "clientSteerVehicle", "clientRidingJump", "clientRawFields", "serverSpawnPlayer", "serverSpawnMob",
-            "serverSpawnObject", "serverSpawnHanging", "serverEntityRelativeMove", "serverEntityTeleport",
+            "clientSteerVehicle", "clientRidingJump", "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject",
+            "serverSpawnHanging", "serverEntityRelativeMove", "serverEntityTeleport",
             "serverPlayerPosLook", "serverFishSignal", "serverSlotItem", "socketSample", "serverSlimeSize", "serverMobBaby",
             "serverChestSlots", "serverEntityLook", "serverEntityCue", "serverTransactionWaits",
             "serverUseDone"));
 
     private static final Set<String> WAITS_FOR_THE_NEXT = new HashSet<>(Arrays.asList("traceUsedItem", "traceItemUse",
-            "clientBlockPlace", "clientUseRotation", "clientClickPoint", "clientBlockSequence"));
+            "clientBlockPlace", "clientUseRotation", "clientClickPoint", "clientBlockSequence", "clientRawFields"));
 
     /** What the simulation sent and what the core got, in order, with their times. */
     final List<String> sent = new ArrayList<>();
@@ -73,6 +73,8 @@ final class ModernEncoder implements InvocationHandler {
     /** Whether the next use has the rotation of the event before it. */
     private final boolean useNamesRotation;
     private float useYaw;
+    /** The fields of the dig or entity action told next; null in a stream that tells none. */
+    private Object[] raw;
     private float usePitch;
     /** The steps of the packet of a 26.3+ server that is not whole yet, and what the last step event said of the next. */
     private final List<int[]> path = new ArrayList<>();
@@ -146,7 +148,7 @@ final class ModernEncoder implements InvocationHandler {
     public Object invoke(Object proxy, Method method, Object[] a) {
         String name = method.getName();
         if (NOT_ON_THE_WIRE.contains(name) || name.equals("clientInput") && (int) a[1] > 0x7F
-                || name.equals("serverSelfFlags") && (int) a[1] < 0
+                || name.equals("serverSelfFlags") && (int) a[1] < 0 || name.equals("clientRawFields") && !written(a)
                 || name.endsWith("EntityEffect") && ((int) a[1] != SimSelf.ID || (int) a[2] < 1)) {
             return null;
         }
@@ -162,7 +164,7 @@ final class ModernEncoder implements InvocationHandler {
         long t = (Long) a[0] + offset;
         if (diggingPending && !name.equals("digTarget")) {
             // No block looked up: still a START or FINISH on the wire.
-            dig(t, digAction, 0, 0, 0);
+            dig(t);
         }
         if (idleAt >= 0L && !(name.equals("clientTickDone") && idleAt == t)) {
             // Another time than the tick end's: the client's own (the contact with a wall changed).
@@ -191,7 +193,7 @@ final class ModernEncoder implements InvocationHandler {
     /** The packets still waiting for the rest of their event. */
     void finish() {
         if (diggingPending) {
-            dig(System.nanoTime(), digAction, 0, 0, 0);
+            dig(System.nanoTime());
         }
         wire.session.held.flushUse();
         wire.session.held.flushAnswer();
@@ -243,17 +245,25 @@ final class ModernEncoder implements InvocationHandler {
             case "clientOffhand":
                 offhand(t, (int) a[1], (int) a[2], (int) a[3], (int) a[4], (int) a[5], (int) a[6], (int) a[7]);
                 break;
+            case "clientRawFields":
+                raw = a;
+                break;
             case "clientDigging":
                 digAction = (int) a[1];
                 if (digAction == ConnectionEvents.DIG_START || digAction == ConnectionEvents.DIG_FINISH) {
                     diggingPending = true;
                 } else {
-                    dig(t, digAction, 0, 0, 0);
+                    dig(t);
                 }
                 break;
             case "digTarget":
                 wire.engine.mainHand = (int) a[5];
-                dig(t, digAction, (int) a[1], (int) a[2], (int) a[3]);
+                if (raw == null) {
+                    diggingPending = false;
+                    dig(t, digAction, (int) a[1], (int) a[2], (int) a[3], 1);
+                } else {
+                    dig(t);
+                }
                 break;
             case "traceUsedItem":
                 wire.engine.mainHand = (int) a[1];
@@ -759,7 +769,7 @@ final class ModernEncoder implements InvocationHandler {
                 interact(t, x, false, 0.0F, 0.0F, 0.0F, 1);
                 break;
             default:
-                dig(t, SWAP_WITH_OFFHAND, 0, 0, 0);
+                dig(t, SWAP_WITH_OFFHAND, 0, 0, 0, 0);
         }
     }
 
@@ -793,14 +803,30 @@ final class ModernEncoder implements InvocationHandler {
         sequence = 0;
     }
 
-    private void dig(long t, int action, int x, int y, int z) {
+    /** Whether a packet carries the fields: a click on a block has none of them, sneaking none from 1.21.6 on. */
+    private boolean written(Object[] a) {
+        int kind = (int) a[1];
+        int action = (int) a[2];
+        return kind == ConnectionEvents.RAW_DIG || kind == ConnectionEvents.RAW_ENTITY_ACTION && action != 2
+                && action != 5 && (action > 2 || wire.serverProtocol < Protocols.V1_21_6);
+    }
+
+    private void dig(long t) {
         diggingPending = false;
+        if (digAction > ConnectionEvents.DIG_RELEASE_USE_ITEM || raw == null) {
+            dig(t, digAction, 0, 0, 0, 0);
+        } else {
+            dig(t, digAction, (int) raw[3], (int) raw[4], (int) raw[5], (int) raw[6]);
+        }
+    }
+
+    private void dig(long t, int action, int x, int y, int z, int face) {
         in(PacketType.Play.Client.PLAYER_DIGGING, t, b -> {
             // 26.3 has a CHANGE_DESTROY_DIRECTION right after START_DESTROY_BLOCK, 26.4 a CANCEL_USE_ITEM.
             varInt(b, action + (wire.serverProtocol >= Protocols.V26_3 && action > 0 ? 1 : 0)
                     - (wire.serverProtocol < Protocols.V26_4 && action == SWAP_WITH_OFFHAND ? 1 : 0));
             block(b, x, y, z);
-            b.writeByte(1);
+            b.writeByte(face);
             varInt(b, sequence);
         });
         sequence = 0;

@@ -41,7 +41,8 @@ final class LookRules {
         teleportPitch = pitch;
     }
 
-    void onTick(PlayerContext player, boolean maybeUse, boolean forced, boolean riding) {
+    /** {@code all}: also C and D, not V alone. */
+    void onTick(PlayerContext player, boolean maybeUse, boolean forced, boolean riding, boolean all) {
         boolean still = forced || riding;
         if (!player.tickHadLook()) {
             if (forced) {
@@ -54,7 +55,7 @@ final class LookRules {
         }
         float yaw = player.self().yaw();
         float pitch = player.self().pitch();
-        if (known && !still) {
+        if (all && known && !still) {
             judgeLook(player, yaw, pitch);
         }
         // The mouse adds to rotationYaw without bound and nothing in 1.8.9 wraps it outside a teleport, so a whole-turn

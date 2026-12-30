@@ -167,23 +167,14 @@ final class ModernInboundBridge implements PacketListener {
                 sink.clientStatus(now, ConnectionEvents.STATUS_PERFORM_RESPAWN);
             }
         } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
-            int action = action(new WrapperPlayClientEntityAction(event).getAction());
-            if (action != -1) {
-                sink.clientEntityAction(now, action);
-            }
+            entityAction(sink, new WrapperPlayClientEntityAction(event), now);
         } else if (type == PacketType.Play.Client.PLAYER_INPUT) {
             input(session, new WrapperPlayClientPlayerInput(event), now);
         } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
-            int slot = new WrapperPlayClientHeldItemChange(event).getSlot();
-            if (slot < 0 || slot > 8) {
-                return; // the server keeps the slot it had
-            }
-            if (session.engine().heldItemId(event.getPlayer(), session.heldSlot()) == ConnectionEvents.ITEM_SPEAR) {
-                sink.traceUsedItem(now, ConnectionEvents.ITEM_SPEAR, 0);
-            }
-            session.setHeldSlot(slot);
-            sink.traceUsedItem(now, session.engine().heldItemId(event.getPlayer(), slot), 0);
-            sink.clientHeldItemChange(now, slot);
+            heldSlot(session, new WrapperPlayClientHeldItemChange(event).getSlot(), event.getPlayer(), now);
+        } else if (type == PacketType.Play.Client.SPECTATE || type == PacketType.Play.Client.SPECTATE_ENTITY) {
+            // BadPacketsW: the spectator menu, and from 26.1 a spectator's click.
+            sink.clientRawFields(now, ConnectionEvents.RAW_SPECTATE, 0, 0, 0, 0, 0);
         } else if (type == PacketType.Play.Client.PLAYER_ABILITIES) {
             // Only whether it flies (from 1.16 on the packet says nothing else).
             sink.clientAbilities(now, new WrapperPlayClientPlayerAbilities(event).isFlying() ? 2 : 0);
@@ -392,16 +383,40 @@ final class ModernInboundBridge implements PacketListener {
         if (id < ConnectionEvents.DIG_START || id > ConnectionEvents.DIG_RELEASE_USE_ITEM) {
             return;
         }
+        Vector3i at = dig.getBlockPosition();
         if (action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING) {
             sequence(session, dig.getSequence(), now);
         }
+        sink.clientRawFields(now, ConnectionEvents.RAW_DIG, id, at.getX(), at.getY(), at.getZ(), dig.getBlockFaceId());
         sink.clientDigging(now, id);
         if ((action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING)
                 && player instanceof Player) {
-            boolean sure = session.blocks() != null && session.blocks().dug(player, dig.getBlockPosition(),
+            boolean sure = session.blocks() != null && session.blocks().dug(player, at,
                     action == DiggingAction.FINISHED_DIGGING, dig.getSequence(), now);
-            session.engine().digTarget(sink, now, (Player) player, session.protocol(), session.heldSlot(),
-                    dig.getBlockPosition(), sure);
+            session.engine().digTarget(sink, now, (Player) player, session.protocol(), session.heldSlot(), at, sure);
+        }
+    }
+
+    private static void heldSlot(Session session, int slot, Object player, long now) {
+        ConnectionEvents sink = session.sink();
+        if (slot < 0 || slot > 8) {
+            sink.clientHeldItemChange(now, slot); // BadPacketsC; the server keeps the slot it had
+            return;
+        }
+        if (session.engine().heldItemId(player, session.heldSlot()) == ConnectionEvents.ITEM_SPEAR) {
+            sink.traceUsedItem(now, ConnectionEvents.ITEM_SPEAR, 0);
+        }
+        session.setHeldSlot(slot);
+        sink.traceUsedItem(now, session.engine().heldItemId(player, slot), 0);
+        sink.clientHeldItemChange(now, slot);
+    }
+
+    private static void entityAction(ConnectionEvents sink, WrapperPlayClientEntityAction packet, long now) {
+        sink.clientRawFields(now, ConnectionEvents.RAW_ENTITY_ACTION, InboundBridge.legacyActionId(packet.getAction()),
+                packet.getEntityId(), packet.getJumpBoost(), 0, 0);
+        int action = action(packet.getAction());
+        if (action != -1) {
+            sink.clientEntityAction(now, action);
         }
     }
 

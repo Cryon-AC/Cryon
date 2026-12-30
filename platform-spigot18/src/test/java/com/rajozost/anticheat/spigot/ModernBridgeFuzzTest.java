@@ -90,7 +90,7 @@ class ModernBridgeFuzzTest {
     /**
      * Between a player's own packets: ones no client sends, of numbers at every edge, cut short, or of random bytes.
      * What PacketEvents cannot read may throw there (the vanilla decoder kicks for it), the bridge and the core never,
-     * and no number outside the world and no slot outside the hotbar gets into the core.
+     * no number outside the world gets into the core, and no slot outside the hotbar into the hand.
      */
     @Test
     void hostilePacketsNeitherThrowNorGetNumbersOutsideTheWorldIntoTheCore() {
@@ -118,6 +118,11 @@ class ModernBridgeFuzzTest {
                             if (frame != null) {
                                 problems.putIfAbsent(type + " " + frame, at + e);
                             }
+                        }
+                        // A change to a slot outside the hotbar is told (BadPacketsC) and changes nothing.
+                        int slot = wire.session.context().hand().heldSlot();
+                        if (slot < -1 || slot > 8) {
+                            problems.putIfAbsent("slot in hand", at + slot);
                         }
                     }
                 }
@@ -234,7 +239,7 @@ class ModernBridgeFuzzTest {
         return e.getStackTrace().length == 0 ? null : e.toString(); // the JIT leaves out a frequent throw's stack
     }
 
-    /** What the core may be told: {@code CrasherD}'s numbers for a flying packet, and a slot of the hotbar. */
+    /** What the core may be told: {@code CrasherD}'s numbers for a flying packet. */
     private static ConnectionEvents guard(String at, Map<String, String> problems) {
         return (ConnectionEvents) Proxy.newProxyInstance(ConnectionEvents.class.getClassLoader(),
                 new Class<?>[]{ConnectionEvents.class}, (proxy, method, a) -> {
@@ -249,11 +254,6 @@ class ModernBridgeFuzzTest {
                             if (outside((double) a[1], (double) a[2], (double) a[3])
                                     || !(finite((float) a[4]) && finite((float) a[5]))) {
                                 problems.putIfAbsent("clientUseRotation", at + Arrays.toString(a));
-                            }
-                            break;
-                        case "clientHeldItemChange":
-                            if ((int) a[1] < 0 || (int) a[1] > 8) {
-                                problems.putIfAbsent("clientHeldItemChange", at + Arrays.toString(a));
                             }
                             break;
                         default:

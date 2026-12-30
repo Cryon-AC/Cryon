@@ -3758,6 +3758,8 @@ final class PacketFuzzer {
         boolean via = keySneaks && server < Protocols.V1_21_6 && shift != viaSneaking;
         viaSneaking = shift;
         if (via && onModern) {
+            sink.clientRawFields(t, ConnectionEvents.RAW_ENTITY_ACTION, shift ? ConnectionEvents.ACTION_START_SNEAKING
+                    : ConnectionEvents.ACTION_STOP_SNEAKING, SELF, 0, 0, 0);
             sneakAction(shift, t);
         }
         boolean bridge = server >= Protocols.V1_21_6 && shift != core.self().sneaking();
@@ -3848,6 +3850,9 @@ final class PacketFuzzer {
                 count(K_USE);
                 return true;
             case Pk.DIG:
+                if (k.a <= ConnectionEvents.DIG_RELEASE_USE_ITEM) {
+                    sink.clientRawFields(t, ConnectionEvents.RAW_DIG, (int) k.a, k.b, k.c, k.d, k.e);
+                }
                 sink.clientDigging(t, (int) k.a);
                 if (k.b1 && (k.a == ConnectionEvents.DIG_START || k.a == ConnectionEvents.DIG_FINISH)) {
                     sink.digTarget(t, k.b, k.c, k.d, -1, Math.max(0, k.itemId), 0);
@@ -3855,6 +3860,9 @@ final class PacketFuzzer {
                 count(K_DIG);
                 return true;
             case Pk.ACTION:
+                if (k.a > 1 || server < Protocols.V1_21_6) { // from there the keys alone tell that it sneaks
+                    sink.clientRawFields(t, ConnectionEvents.RAW_ENTITY_ACTION, (int) k.a, k.b, k.c, 0, 0);
+                }
                 if (k.a != 2 && k.a != 5) {
                     sink.clientEntityAction(t, (int) k.a);
                 }

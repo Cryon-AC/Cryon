@@ -611,6 +611,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             return;
         }
         clicks.offhandUsed();
+        listeners.onOffhandClick();
         if (kind == OFFHAND_INTERACT) {
             order.action(ActionOrder.ORDER_INTERACT);
             order.worldAction(WORLD_INTERACT);

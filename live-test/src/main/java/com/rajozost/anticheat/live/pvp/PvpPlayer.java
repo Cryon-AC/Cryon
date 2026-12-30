@@ -24,6 +24,7 @@ abstract class PvpPlayer implements ModernClient.Script {
     static final int DIG_START = 0;
     static final int DIG_ABORT = 1;
     static final int SWAP_HANDS = 6;
+    static final int DOWN = 0;
     static final int UP = 1;
     static final double EYE = 1.62F;
     static final double TICK = 50D;

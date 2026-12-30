@@ -24,6 +24,10 @@ FastBreakA judges non-instant blocks.
 incl. FastMine, Haste, Efficiency V, tool switches, Clumsy lag). Unit tests: grass per tick, ABORT+START, FINISH.
 No Nuker cheat traces yet. Alerts only (ban-vl 0).
 
+**On a modern server (2026-12-30)** A and C judge every 1.20+ client: `MultiPlayerGameMode` digs as 1.8's
+`PlayerControllerMP` does (read in 26.4.1). B is BlockClickChecks' there. Packet fuzzer 0 failures; three STARTs a tick on
+Paper are confirmed as NukerA (`LiveModernPacketsTest`).
+
 ## NukerB: digging air or a liquid (2026-12-19)
 
 **Rule.** `clickMouse` and `sendClickBlockToController` only dig the picked block when its material is not air, and the
