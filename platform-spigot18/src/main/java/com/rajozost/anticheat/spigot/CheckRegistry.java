@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
@@ -23,6 +24,7 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryTurnChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.killaura.LateViaKillAura;
@@ -32,6 +34,7 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
+import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
 import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
@@ -185,7 +188,7 @@ final class CheckRegistry {
             + " Criticals, WTap, HitSelect, KnockbackDisplaceC,"
             + " PhaseA-D, BadPacketsA-C, K, M and U,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
-            + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA/B and InventoryWalkC,"
+            + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA-C, ChestStealer, InventoryWalkB/C,"
             + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
     /**
@@ -302,6 +305,10 @@ final class CheckRegistry {
         if (gates.judges(InventoryWalkChecks.class)) {
             session.register(new InventoryWalkChecks(cfg, sink));
         }
+        // Walking behind a window is PredictionA's, which knows every surface, wing and current. Turning is not.
+        session.register(new InventoryTurnChecks(cfg, sink));
+        session.register(new ChestStealerChecks(cfg, sink));
+        session.register(new RefillPaceChecks(cfg, sink));
     }
 
     /**

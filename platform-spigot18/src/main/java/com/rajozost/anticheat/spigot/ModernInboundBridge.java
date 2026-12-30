@@ -157,7 +157,7 @@ final class ModernInboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
             dig(session, new WrapperPlayClientPlayerDigging(event), event.getPlayer(), now);
         } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
-            windows.click(event.getByteBuf(), sink, now);
+            windows.click(event.getByteBuf(), session.protocol(), sink, now);
         } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
             sink.clientCloseWindow(now, new WrapperPlayClientCloseWindow(event).getWindowId());
         } else if (type == PacketType.Play.Client.CLIENT_STATUS) {

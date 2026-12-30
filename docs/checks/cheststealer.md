@@ -158,8 +158,19 @@ click by the `S2D`'s send time only (at most 50 ms after the send less the faste
 one tick, and C moves its second on by the most ticks each span may hold, so the window never covers more than a
 second.
 D counts the ticks of a client that skips idle ones by its clock (`TickGrid`). Clients from 1.17 on do not
-say which stack they clicked on; D does not judge them.
+say which stack they clicked on; on a 1.8 server D does not judge them.
 Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks".
+
+## On a modern server (2026-12-30)
+
+A to D judge every client. A 1.17+ click names the slots it changed and what they hold now. A shift-click moves one item,
+so whatever those slots hold is what it moved, and one that changed no slot was on an empty slot (`ModernWindows.click`).
+That is what 1.8 says in the click itself: B and C tell a double-click release by it, D an empty slot. ViaVersion says
+of a client up to 1.16.5 that its click changed nothing: there B falls back to the double click itself and D does not judge. The size of a
+chest comes from the menu's type: the six chests, plugin menus included, and shulker boxes.
+
+Measured on Paper 1.20.6, 1.21.11 and 26.4.1 (`LiveModernChestTest`, 1.21.11 clients, 12 chests with 22 stacks each): the
+two hands 0 flags of any rule in 264 slots; the instant stealer 12 A and 12 B, the slow one 11 D, on every server.
 
 ## False positives and traces
 

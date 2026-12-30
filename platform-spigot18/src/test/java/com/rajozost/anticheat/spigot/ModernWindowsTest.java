@@ -3,6 +3,9 @@ package com.rajozost.anticheat.spigot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
+import com.github.retrooper.packetevents.protocol.item.type.ItemType;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.replay.NoOpConnectionEvents;
@@ -34,6 +37,21 @@ class ModernWindowsTest {
         }
 
         @Override
+        public void serverChestSlots(long nanos, int slots) {
+            seen.add("chest " + slots);
+        }
+
+        @Override
+        public void serverOpenWindow(long nanos, int windowId) {
+            seen.add("open " + windowId);
+        }
+
+        @Override
+        public void clientClickedItem(long nanos, int itemId) {
+            seen.add("clicked " + itemId);
+        }
+
+        @Override
         public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
             seen.add("click " + windowId + " " + slot + " " + button + " " + mode);
         }
@@ -54,7 +72,7 @@ class ModernWindowsTest {
         // -2: the inventory's own slot 8, emptied
         setSlot(windows, bytes(-2, 5, 0, 8, 0));
         ByteBuf click = bytes(200, 5, 0xFC, 0x19, 1, 4);
-        windows.click(click, sink, 1L);
+        windows.click(click, 767, sink, 1L);
         assertEquals(0, click.readerIndex());
         assertEquals(Arrays.asList("item 0 37 " + (936 << 16), "slot 0 37", "slot -1 -1", "item 0 44 -1", "slot 0 44",
                 "click 200 -999 1 4"), seen);
@@ -72,8 +90,50 @@ class ModernWindowsTest {
         }
         seen.clear();
         windows.windowItems(bytes(0xC8, 0x01, 5, 0), sink, 1L);
-        windows.click(bytes(0xC8, 0x01, 5, 0, 40, 0, 1), sink, 1L);
-        assertEquals(Arrays.asList("items 200", "click 200 40 0 1"), seen);
+        windows.click(bytes(0xC8, 0x01, 5, 0, 40, 0, 0), Protocols.V1_21_2, sink, 1L);
+        assertEquals(Arrays.asList("items 200", "click 200 40 0 0"), seen);
+    }
+
+    /** Two slots changed: the clicked one is empty now, the other holds what was in it. */
+    @Test
+    void aShiftClickNamesWhatItMoved() {
+        int[] versions = {Protocols.V1_20_5, Protocols.V1_21_2, Protocols.V1_21_5, Protocols.V1_21_11, Protocols.V26_4};
+        for (int protocol : versions) {
+            boolean hashed = protocol >= Protocols.V1_21_5;
+            for (ItemType type : new ItemType[]{ItemTypes.DIAMOND_SWORD, ItemTypes.NETHERITE_SWORD}) {
+                int id = type.getId(ClientVersion.getById(protocol));
+                ByteBuf buf = bytes(7, 5, 0, 12, 0, 1, 2, 0, 12, 0, 0, 40, hashed ? 1 : 3, id & 0x7F | 0x80, id >> 7);
+                seen.clear();
+                new ModernWindows(protocol).click(buf, protocol, sink, 1L);
+                assertEquals(0, buf.readerIndex());
+                int named = type == ItemTypes.DIAMOND_SWORD ? 276 : id << 16;
+                assertEquals(Arrays.asList("clicked " + named, "click 7 12 0 1"), seen, Protocols.name(protocol));
+            }
+            seen.clear();
+            new ModernWindows(protocol).click(bytes(7, 5, 0, 12, 0, 1, 0, 0), protocol, sink, 1L);
+            assertEquals(Arrays.asList("clicked -1", "click 7 12 0 1"), seen);
+            // ViaVersion says that the click of a client up to 1.16.5 changed nothing.
+            seen.clear();
+            new ModernWindows(protocol).click(bytes(7, 5, 0, 12, 0, 1, 0, 0), Protocols.V1_17 - 1, sink, 1L);
+            assertEquals(Arrays.asList("click 7 12 0 1"), seen);
+        }
+    }
+
+    @Test
+    void chestsTellTheirSize() {
+        for (int[] menu : new int[][]{{0, 9}, {2, 27}, {5, 54}, {6, 0}, {19, 0}, {20, 27}}) {
+            assertOpens(new ModernWindows(Protocols.V1_21_11), menu[0], menu[1]);
+        }
+        assertOpens(new ModernWindows(Protocols.V26_4), 20, 0); // the merchant, one after 26.3's
+        assertOpens(new ModernWindows(Protocols.V26_4), 21, 27);
+    }
+
+    private void assertOpens(ModernWindows windows, int menu, int slots) {
+        seen.clear();
+        ByteBuf buf = bytes(0xC8, 0x01, menu, 8, 0, 0);
+        windows.open(buf, sink, 1L);
+        assertEquals(0, buf.readerIndex());
+        assertEquals(slots == 0 ? Arrays.asList("open 200") : Arrays.asList("chest " + slots, "open 200"), seen);
     }
 
     private void setSlot(ModernWindows windows, ByteBuf buf) {

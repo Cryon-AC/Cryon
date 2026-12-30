@@ -65,6 +65,11 @@ without input. For every version, B no
 longer judges a tick with a client close (`C0D`): a 1.13+ client closes, turns and reopens between two ticks.
 Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks".
 
+**On a modern server (2026-12-30)** B judges every client (`InventoryTurnChecks`). Walking behind a window is PredictionA's
+there, which knows what else keeps a player moving (wings, currents, ice, attributes): A does not run, and D needs a
+client up to 1.12.2. A dialog the server shows (1.21.6+) takes the place of the open window like a book, so it counts
+as a close. In a portal a 1.20+ client closes its window with a packet.
+
 ## InventoryWalkC (1.21.2+)
 
 Every other client is held to the same rule by PredictionA: a tick with a proven window on the screen can only coast
