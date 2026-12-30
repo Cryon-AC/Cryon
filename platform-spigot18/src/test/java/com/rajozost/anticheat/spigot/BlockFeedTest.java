@@ -1,9 +1,15 @@
 package com.rajozost.anticheat.spigot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
 import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -32,11 +38,30 @@ class BlockFeedTest {
         }
     }
 
+    /** A plugin's block for one player: that one breaks as fast as what it sees there, not as what the server has. */
+    @Test
+    void aDigOfABlockThatOnlyThisClientHasIsNotTimed() {
+        for (int around : new int[] {0, 1000}) {
+            ModernWire wire = new ModernWire(Protocols.V1_21_11, Protocols.V1_21_11, 7, violation -> { }, null, blocks());
+            BlockFeed feed = wire.session.blocks();
+            feed.client().chunk(0, 0, 0L);
+            for (int n = 0; n <= around; n++) {
+                wire.send(new WrapperPlayServerBlockChange(new Vector3i(n % 16, n == 0 ? 64 : 80, n / 16 % 16), 1), 1L);
+            }
+            wire.send(new WrapperPlayServerPing(-1), 1L);
+            wire.receive(PacketType.Play.Client.PONG, 2L, b -> b.writeInt(-1));
+            wire.send(new WrapperPlayServerPing(-2), 2L);
+            wire.receive(PacketType.Play.Client.PONG, 2L, b -> b.writeInt(-2));
+            assertFalse(feed.dug(null, new Vector3i(0, 64, 0), false, 1, 3L), around + " changes since");
+            assertTrue(feed.dug(null, new Vector3i(3, 64, 3), false, 2, 3L), "air is what both have there");
+        }
+    }
+
     private static int seen(ClientBlocks client) {
         return client.state(1, 64, 1, STONE, false, 5L, 4L);
     }
 
-    /** A server with one block. */
+    /** A server with one block, and none of it in the world. */
     private static PacketBlocks blocks() {
         BlockTable.Builder table = new BlockTable.Builder();
         double[] cube = {0, 0, 0, 1, 1, 1};
@@ -50,7 +75,14 @@ class BlockFeedTest {
                         case "seenBy":
                             return proxy;
                         case "stateOfBlock":
+                        case "state":
+                            return (int) args[0] == 0 ? AIR : STONE;
+                        case "at":
+                        case "stateOfBlockAt":
+                        case "remains":
                             return AIR;
+                        case "unsent":
+                            return false;
                         default:
                             throw new UnsupportedOperationException(method.toString());
                     }

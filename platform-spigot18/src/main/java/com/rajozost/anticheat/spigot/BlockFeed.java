@@ -287,8 +287,11 @@ final class BlockFeed implements BlockRay.Cells {
             act(ClientBlocks.LATE, x, y, z, prior, BlockStates.UNKNOWN, number, now);
         }
         int block = server.stateOfBlockAt(bukkitPlayer, x, y, z);
-        return finished ? dugCells.finish(x, y, z, block)
+        boolean sure = finished ? dugCells.finish(x, y, z, block)
                 : dugCells.start(x, y, z, block, server.unsent(bukkitPlayer, x, y, z));
+        // Or another block that a plugin showed this client alone, longer ago than those cells go back.
+        return sure && (saw == BlockStates.UNKNOWN || BlockStates.first(saw) == prior
+                || BlockStates.twoStates(saw) && BlockStates.second(saw) == prior);
     }
 
     /** {@code USE_ITEM_ON}: what the click may do to the clicked block and to the one before it. */
