@@ -83,7 +83,7 @@ class LiveModernMiningTest {
             miners.put(name, miner);
             clients.add(new ModernClient("127.0.0.1", server.joinPort(), name, miner));
         }
-        Thread.sleep(5000L);
+        server.awaitJoined(clients);
         server.command("gamerule block_drops false");
         server.command("gamerule spawn_mobs false");
         for (int i = 0; i < clients.size(); i++) {

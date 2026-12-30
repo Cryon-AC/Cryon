@@ -88,7 +88,7 @@ class LiveModernWallTest {
             server.command("cryon trace " + e.getKey()); // for whoever reads why the test failed
             clients.add(new ModernClient("127.0.0.1", links[clients.size()].port, e.getKey(), e.getValue()));
         }
-        Thread.sleep(5000L);
+        server.awaitJoined(clients);
         server.command("gamerule block_drops false");
         server.command("tp @a " + from[0] + " " + (from[1] + 20) + " " + from[2]);
         Thread.sleep(2000L);

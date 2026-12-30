@@ -112,7 +112,7 @@ class LiveModernBlocksTest {
             e.getValue().region(names, FROM[0], FROM[1], FROM[2], SIZE[0], SIZE[1], SIZE[2], columns);
             clients.add(new ModernClient("127.0.0.1", links[clients.size()].port, e.getKey(), e.getValue()));
         }
-        Thread.sleep(5000L);
+        server.awaitJoined(clients);
         server.command("gamerule block_drops false");
         for (int i = 0; i < clients.size(); i++) {
             String name = clients.get(i).name;

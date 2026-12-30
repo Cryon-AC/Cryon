@@ -79,7 +79,7 @@ class LiveModernThrowTest {
             throwers.put(way, thrower);
             clients.put(way, new ModernClient("127.0.0.1", server.joinPort(), way.name(), thrower));
         }
-        Thread.sleep(5000L);
+        server.awaitJoined(clients.values());
         for (ModernThrower.Way way : ModernThrower.Way.values()) {
             int x = from[0] + APART * way.ordinal();
             server.command("gamemode survival " + way);

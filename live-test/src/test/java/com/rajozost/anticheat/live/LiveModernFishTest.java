@@ -77,7 +77,7 @@ class LiveModernFishTest {
             anglers.put(way, angler);
             clients.put(way, new ModernClient("127.0.0.1", server.joinPort(), way.name(), angler));
         }
-        Thread.sleep(5000L);
+        server.awaitJoined(clients.values());
         server.command("gamerule spawn_mobs false");
         for (ModernAngler.Way way : ModernAngler.Way.values()) {
             int x = from[0] + APART * way.ordinal();

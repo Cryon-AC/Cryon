@@ -86,7 +86,7 @@ class LiveModernChestTest {
             looters.put(way, looter);
             clients.put(way, new ModernClient("127.0.0.1", server.joinPort(), way.name(), looter));
         }
-        Thread.sleep(5000L);
+        server.awaitJoined(clients.values());
         for (ModernLooter.Way way : ModernLooter.Way.values()) {
             server.command("gamemode survival " + way);
             server.command("forceload add " + (from[0] + APART * way.ordinal()) + " " + from[2]);
