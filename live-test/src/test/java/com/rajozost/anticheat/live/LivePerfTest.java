@@ -35,94 +35,6 @@ class LivePerfTest {
     /** And its extra main-thread CPU per server tick, in ms. */
     private static final double MAX_EXTRA_MAIN_MS_PER_TICK = 5.0D;
 
-    /**
-     * The same on a modern server (Paper 1.21.11): pairs of 1.21.11 clients that walk and hit each other, on plain Paper
-     * (no plugin) and with the engine. Runs with
-     * {@code -Dlive.scenario=modernperf -Dlive.modernJava=<Java 21>}.
-     */
-    @Test
-    void modernPerf() throws Exception {
-        if (!"modernperf".equals(System.getProperty("live.scenario"))) {
-            return;
-        }
-        Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.modernJava",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        Path plugin = Paths.get(System.getProperty("live.plugin"));
-        int bots = Integer.getInteger("live.perf.bots", 40);
-        int seconds = Integer.getInteger("live.perf.seconds", 30);
-        Run off = Boolean.parseBoolean(System.getProperty("live.perf.baseline", "true"))
-                ? modernRun(ModernServer.V1_21_11.plain(dir.resolve("perf-off"), cache, java, null), bots, seconds)
-                : new Run();
-        Run on = modernRun(ModernServer.V1_21_11.plain(dir.resolve("perf-on"), cache, java, plugin)
-                .jvmArg("-Dcryon.modernServer=true"), bots, seconds);
-        StringBuilder r = new StringBuilder(String.format(Locale.ROOT, "## Live-ydelse, Paper 1.21.11: %d klienter i "
-                + "kamp, %d s målt%n%n| Tråde | Uden | Med | Forskel |%n|---|---:|---:|---:|%n", bots, seconds));
-        for (String g : on.cpu.keySet()) {
-            double a = off.cpu.getOrDefault(g, 0.0D);
-            r.append(String.format(Locale.ROOT, "| %s | %.0f | %.0f | %+.0f |%n", g, a, on.cpu.get(g),
-                    on.cpu.get(g) - a));
-        }
-        r.append(String.format(Locale.ROOT, "%nRSS: uden %d MB, med %d MB%n", off.rssMb, on.rssMb));
-        Files.write(dir.resolve("live-modernperf-report.md"), r.toString().getBytes(StandardCharsets.UTF_8));
-        System.out.println(r);
-    }
-
-    private static Run modernRun(TestServer server, int bots, int seconds) throws Exception {
-        Run run = new Run();
-        List<ModernClient> list = new ArrayList<>();
-        try {
-            server.jvmArg("-Dlive.spawn.y=-60");
-            server.helper(Paths.get(System.getProperty("live.helper")));
-            server.start(null);
-            for (int i = 0; i < bots; i++) {
-                list.add(new ModernClient("127.0.0.1", server.port, "ModernPerf" + i));
-                Thread.sleep(150);
-            }
-            Thread.sleep(5000);
-            for (int i = 0; i < bots; i++) {
-                int pair = i / 2;
-                server.command("effect give ModernPerf" + i + " minecraft:resistance infinite 255 true");
-                server.command(String.format(Locale.ROOT, "tp ModernPerf%d %.1f -60 %.1f", i,
-                        pair % 6 * 16 + 0.5 + i % 2 * 2, pair / 6 * 16 + 0.5));
-            }
-            Thread.sleep(3000);
-            for (ModernClient c : list) {
-                int n = Integer.parseInt(c.name.substring("ModernPerf".length()));
-                c.fight("ModernPerf" + (n ^ 1));
-            }
-            Thread.sleep(20_000);
-            Map<String, Long> t0 = ServerCpu.threads(server.pid());
-            long n0 = System.nanoTime();
-            Thread.sleep(seconds * 1000L);
-            Map<String, Long> t1 = ServerCpu.threads(server.pid());
-            double wall = (System.nanoTime() - n0) / 1e9;
-            run.rssMb = ServerCpu.rssMb(server.pid());
-            double total = 0.0D;
-            for (Map.Entry<String, Long> e : t1.entrySet()) {
-                double ms = (e.getValue() - t0.getOrDefault(e.getKey(), 0L)) * 1000.0D / ServerCpu.CLOCK_TICKS / wall;
-                run.cpu.put(e.getKey(), ms);
-                total += ms;
-            }
-            run.cpu.put("I alt", total);
-            int hits = 0;
-            for (ModernClient c : list) {
-                hits += c.hits();
-                if (c.closed() != null) {
-                    System.out.println(c.name + " closed: " + c.closed());
-                }
-            }
-            System.out.println("hits " + hits);
-        } finally {
-            for (ModernClient c : list) {
-                c.disconnect();
-            }
-            server.close();
-        }
-        return run;
-    }
-
     @Test
     void perf() throws Exception {
         if (!"perf".equals(System.getProperty("live.scenario"))) {
@@ -225,7 +137,6 @@ class LivePerfTest {
 
     /** Fighter/target pairs 16 blocks apart (most see each other: tracking, Anti-ESP), then a measured window. */
     private static Run run(TestServer server, int bots, int[] clients, int seconds, boolean plugin) throws Exception {
-        Run run = new Run();
         List<Bot> list = new ArrayList<>();
         try {
             server.start(null);
@@ -265,39 +176,46 @@ class LivePerfTest {
                 b.go = true;
             }
             Thread.sleep(15_000); // warm-up: JIT, chunk sending, first fights
-            int from = server.lines();
-            if (plugin) {
-                server.command("ac perf reset");
-                server.command("ac perf detail"); // measures every check for 30 s, inside the window
-            }
-            Map<String, Long> t0 = ServerCpu.threads(server.pid());
-            long n0 = System.nanoTime();
-            Thread.sleep(seconds * 1000L);
-            Map<String, Long> t1 = ServerCpu.threads(server.pid());
-            double wall = (System.nanoTime() - n0) / 1e9;
-            run.rssMb = ServerCpu.rssMb(server.pid());
-            if (plugin) {
-                server.command("ac perf");
-                Thread.sleep(Math.max(1500L, 33_000L - seconds * 1000L));
-                for (String line : server.output(from)) {
-                    run.perf.add(line.replaceAll("\u00a7.", "").replaceFirst("^\\[\\d\\d:\\d\\d:\\d\\d INFO\\]: ", ""));
-                }
-            }
-            if (!t0.isEmpty()) {
-                double total = 0.0D;
-                for (Map.Entry<String, Long> e : t1.entrySet()) {
-                    double ms = (e.getValue() - t0.getOrDefault(e.getKey(), 0L)) * 1000.0D / ServerCpu.CLOCK_TICKS / wall;
-                    run.cpu.put(e.getKey(), ms);
-                    total += ms;
-                }
-                run.cpu.put("I alt", total);
-            }
+            return measure(server, seconds, plugin);
         } finally {
             for (Bot b : list) {
                 b.go = false;
                 b.disconnect();
             }
             server.close();
+        }
+    }
+
+    /** What the server does now, for so long; {@code plugin}: with what Cryon says of itself. */
+    static Run measure(TestServer server, int seconds, boolean plugin) throws Exception {
+        Run run = new Run();
+        int from = server.lines();
+        if (plugin) {
+            server.command("ac perf reset");
+            server.command("ac perf detail"); // measures every check for 30 s, inside the window
+        }
+        Map<String, Long> t0 = ServerCpu.threads(server.pid());
+        long n0 = System.nanoTime();
+        Thread.sleep(seconds * 1000L);
+        Map<String, Long> t1 = ServerCpu.threads(server.pid());
+        double wall = (System.nanoTime() - n0) / 1e9;
+        run.rssMb = ServerCpu.rssMb(server.pid());
+        if (plugin) {
+            server.command("ac perf");
+            Thread.sleep(Math.max(1500L, 33_000L - seconds * 1000L));
+            for (String line : server.output(from)) {
+                run.perf.add(line.replaceAll("\u00a7.", "")
+                        .replaceFirst("^\\[\\d\\d:\\d\\d:\\d\\d( INFO\\]|\\] \\[[^]]*\\]): ", ""));
+            }
+        }
+        if (!t0.isEmpty()) {
+            double total = 0.0D;
+            for (Map.Entry<String, Long> e : t1.entrySet()) {
+                double ms = (e.getValue() - t0.getOrDefault(e.getKey(), 0L)) * 1000.0D / ServerCpu.CLOCK_TICKS / wall;
+                run.cpu.put(e.getKey(), ms);
+                total += ms;
+            }
+            run.cpu.put("I alt", total);
         }
         return run;
     }
