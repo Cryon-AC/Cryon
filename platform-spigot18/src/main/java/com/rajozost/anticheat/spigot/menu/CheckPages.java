@@ -22,10 +22,10 @@ import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.spigot.CheckService;
 import com.rajozost.anticheat.spigot.RuleSettings;
 import org.bukkit.ChatColor;
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -57,7 +57,7 @@ final class CheckPages {
     }
 
     void renderDetections(Inventory inv) {
-        inv.setItem(inv.getSize() - 1, button(Material.BOOK, 0, "Detections", "All detections split into"
+        inv.setItem(inv.getSize() - 1, button(Icon.BOOK, "Detections", "All detections split into"
                 + " categories. Green status"
                 + " is fully on, yellow partly, red off.", null));
         for (Category category : Category.CATEGORIES) {
@@ -78,7 +78,7 @@ final class CheckPages {
             extra.add("");
             extra.add(bullet("Click to open"));
             extra.add(bullet("Right-click: turn the whole category " + (on > 0 ? "off" : "on")));
-            inv.setItem(category.slot, glow(button(category.icon, category.data, category.name, category.text, null,
+            inv.setItem(category.slot, glow(button(category.icon, category.name, category.text, null,
                     extra.toArray(new String[0])), on > 0));
         }
     }
@@ -107,7 +107,7 @@ final class CheckPages {
     }
 
     void renderCategory(Inventory inv, Category category) {
-        inv.setItem(inv.getSize() - 1, button(category.icon, category.data, category.name, category.text, null));
+        inv.setItem(inv.getSize() - 1, button(category.icon, category.name, category.text, null));
         for (Map.Entry<Integer, Category.Tile> e : category.tiles.entrySet()) {
             Category.Tile tile = e.getValue();
             if (tile.check == null) {
@@ -115,7 +115,7 @@ final class CheckPages {
                 for (ShieldOption option : ShieldOption.values()) {
                     on += checks.settings().shield().get(option) ? 1 : 0;
                 }
-                inv.setItem(e.getKey(), glow(button(tile.icon, tile.data, Category.SHIELD_TILE, "Hides other"
+                inv.setItem(e.getKey(), glow(button(tile.icon, Category.SHIELD_TILE, "Hides other"
                         + " players' health,"
                         + " effects, equipment and names from cheats.", "Click to open",
                         stat("Status", on + "/" + ShieldOption.values().length + " on")), on > 0));
@@ -125,7 +125,7 @@ final class CheckPages {
             extra.add("");
             extra.add(bullet("Click to open"));
             extra.add(bullet("Right-click: turn it " + (checks.rules().enabled(tile.check) ? "off" : "on")));
-            inv.setItem(e.getKey(), glow(button(tile.icon, tile.data, tile.check.label(), tile.check.text(), null,
+            inv.setItem(e.getKey(), glow(button(tile.icon, tile.check.label(), tile.check.text(), null,
                     extra.toArray(new String[0])), checks.rules().enabled(tile.check)));
         }
     }
@@ -193,22 +193,25 @@ final class CheckPages {
                 + checks.confirmedCount(type) + ChatColor.GRAY + " confirmed";
     }
 
+    private static ItemStack turn(String name, int page, int pages, CheckType first) {
+        return nav(Icon.BLUE_STAINED_GLASS, name, "Page " + page + " of " + pages + ": " + Check.rule(first) + " ...");
+    }
+
     void renderCheck(Inventory inv, Page page) {
         List<CheckType> all = page.check.rules();
         List<CheckType> types = rulePage(page);
         CheckConfig cfg = checks.rules().config();
         renderWhole(inv, page.check);
-        inv.setItem(inv.getSize() - 1, button(Category.icon(page.check), 0, page.check.label(), page.check.text()
+        inv.setItem(inv.getSize() - 1, button(Category.icon(page.check), page.check.label(), page.check.text()
                 + " Its rules, one per column, judge on their own; an alert names the rule in brackets.", null));
         int pages = (all.size() + RULES_PER_PAGE - 1) / RULES_PER_PAGE;
         int current = page.offset / RULES_PER_PAGE + 1;
         if (current > 1) {
-            inv.setItem(RULES_PREVIOUS, nav(11, "Previous page", "Page " + (current - 1) + " of " + pages + ": "
-                    + Check.rule(all.get(page.offset - RULES_PER_PAGE)) + " ..."));
+            inv.setItem(RULES_PREVIOUS, turn("Previous page", current - 1, pages,
+                    all.get(page.offset - RULES_PER_PAGE)));
         }
         if (current < pages) {
-            inv.setItem(RULES_NEXT, nav(11, "Next page", "Page " + (current + 1) + " of " + pages + ": "
-                    + Check.rule(all.get(page.offset + RULES_PER_PAGE)) + " ..."));
+            inv.setItem(RULES_NEXT, turn("Next page", current + 1, pages, all.get(page.offset + RULES_PER_PAGE)));
         }
         int[] columns = columns(types.size());
         for (int i = 0; i < columns.length; i++) {
@@ -216,7 +219,7 @@ final class CheckPages {
             CheckSettings s = cfg.get(type);
             Preset preset = Preset.of(type, s);
             Preset next = Preset.next(type, s);
-            inv.setItem(9 + columns[i], glow(button(Material.STAINED_CLAY, s.enabled ? 5 : 14, Check.label(type),
+            inv.setItem(9 + columns[i], glow(button(Icon.block(s.enabled), Check.label(type),
                     MenuTexts.ruleText(type), null,
                     stat("Status", onOff(s.enabled)),
                     stat("Strictness", strictness(preset) + ChatColor.WHITE + " " + (preset != null ? preset.label
@@ -235,11 +238,11 @@ final class CheckPages {
             inv.setItem(18 + columns[i], toggle("Alerts", s.alerts, Check.label(type)));
             Mitigation kind = type.rule().mitigation;
             if (kind == Mitigation.NONE) {
-                inv.setItem(27 + columns[i], button(Material.INK_SACK, 8, "Mitigation", "Nothing to cancel for"
+                inv.setItem(27 + columns[i], button(Icon.GRAY_DYE, "Mitigation", "Nothing to cancel for"
                         + " this check; only alerts and auto-ban.", null, ChatColor.GRAY + Check.label(type)));
             } else {
                 boolean on = checks.rules().punishments().mitigate(type);
-                inv.setItem(27 + columns[i], glow(button(Material.INK_SACK, on ? 10 : 1,
+                inv.setItem(27 + columns[i], glow(button(Icon.toggle(on),
                         kind == Mitigation.HITS ? "Cancel hits"
                                 : kind == Mitigation.FALL_DAMAGE ? "Give fall damage" : "Setback",
                         kind == Mitigation.HITS ? "On confirmed cheating, the player's hits are dropped for "
@@ -318,7 +321,7 @@ final class CheckPages {
     /** The four buttons that act on every rule of the check. */
     private void renderWhole(Inventory inv, Check check) {
         boolean on = checks.rules().enabled(check);
-        inv.setItem(CHECK_ENABLED, glow(button(Material.STAINED_CLAY, on ? 5 : 14, check.label(), "The whole check. A"
+        inv.setItem(CHECK_ENABLED, glow(button(Icon.block(on), check.label(), "The whole check. A"
                         + " rule turned off below stays off when the check is on.", "Click to turn "
                                 + (on ? "off" : "on"),
                 stat("Status", onOff(on)), stat("Rules on", rulesOn(check) + "/" + check.rules().size())), on));
@@ -330,10 +333,10 @@ final class CheckPages {
         }
         int vl = sharedBanVl(check);
         inv.setItem(CHECK_BAN_VL, vl == -2
-                ? button(Material.BARRIER, 0, "Ban VL", "No rule of this check bans by default. Set one per"
+                ? button(Icon.BARRIER, "Ban VL", "No rule of this check bans by default. Set one per"
                         + " rule below.",
                         null)
-                : button(Material.BARRIER, 0, "Ban VL", "Confirmed flags before auto-ban, for every rule of this check"
+                : button(Icon.BARRIER, "Ban VL", "Confirmed flags before auto-ban, for every rule of this check"
                         + " that can ban.", null, stat("Now", vl == -1 ? "set per rule" : banVl(vl)), "",
                         bullet("Click: " + banVl(nextBanVl(Math.max(0, vl)))),
                         bullet("Shift-click: default per rule")));

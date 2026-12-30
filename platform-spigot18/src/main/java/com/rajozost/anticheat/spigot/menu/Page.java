@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.check.Check;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 
-/** One open page: what it shows. The inventory's holder, so a click finds it again. */
+/** One open page: what it shows. The inventory's holder, so no other plugin takes it for a chest. */
 final class Page implements InventoryHolder {
 
     enum Kind { MAIN, DETECTIONS, CATEGORY, BULK, CHECK, SETTINGS, SECTION, SHIELD }

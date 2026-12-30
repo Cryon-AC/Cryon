@@ -25,6 +25,11 @@ final class PlaybackCommand {
 
     /** {@code /cryon play <nr> [seconds before the flag]} or {@code /cryon play pause|slow|again|eyes|stop}. */
     void play(CommandSender sender, String[] args) {
+        if (watching == null) {
+            sender.sendMessage(ChatColor.RED + "/cryon play works only on a 1.8.8 server. /cryon view <nr> makes a web"
+                    + " page of a replay.");
+            return;
+        }
         if (!(sender instanceof Player)) {
             sender.sendMessage(ChatColor.RED + "Only players can watch a replay in the game. /cryon view <nr> makes a web"
                     + " page of it.");

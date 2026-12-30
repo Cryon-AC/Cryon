@@ -219,7 +219,7 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
 
     /** Main thread, every tick while anyone records: new or changed blocks around reporters (at most 16). */
     private void sampleBlocks() {
-        if (reporters == 0 || !settings.blocks) {
+        if (reporters == 0 || !settings.blocks || !sessions.engine().fullPlatform()) {
             blocks.clear();
             return;
         }

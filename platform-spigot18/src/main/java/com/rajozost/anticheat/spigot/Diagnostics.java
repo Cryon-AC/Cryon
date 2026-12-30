@@ -141,7 +141,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 }
                 return true;
             case "version":
-                sender.sendMessage(ChatColor.WHITE + plugin.getName() + " " + plugin.getDescription().getVersion());
+                sender.sendMessage(ChatColor.WHITE + plugin.getName() + " " + plugin.getDescription().getVersion()
+                        + ", Minecraft " + sessions.engine().describe());
                 return true;
             case "reload":
                 if (checks.load()) {

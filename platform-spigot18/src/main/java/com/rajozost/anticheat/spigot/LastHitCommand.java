@@ -17,6 +17,7 @@ final class LastHitCommand {
     private static final String USAGE = "/cryon lasthit [add <player> | remove <player> | clear]";
 
     private final CheckService checks;
+    /** Null on a modern server. */
     private LastHitService service;
 
     LastHitCommand(CheckService checks) {
@@ -29,7 +30,9 @@ final class LastHitCommand {
 
     void run(CommandSender sender, String[] args) {
         String sub = args.length < 2 ? "list" : args[1].toLowerCase(Locale.ROOT);
-        if (sub.equals("list")) {
+        if (service == null) {
+            sender.sendMessage(ChatColor.RED + "/cryon lasthit works only on a 1.8.8 server.");
+        } else if (sub.equals("list")) {
             list(sender);
         } else if (sub.equals("clear")) {
             service.players().clear();
@@ -108,7 +111,7 @@ final class LastHitCommand {
         if (args.length == 2) {
             return StaffCommands.matching(args[1], Arrays.asList("add", "remove", "list", "clear"));
         }
-        if (args.length == 3 && args[1].equalsIgnoreCase("remove")) {
+        if (args.length == 3 && args[1].equalsIgnoreCase("remove") && service != null) {
             return StaffCommands.matching(args[2], new ArrayList<>(service.players().all().values()));
         }
         return args.length == 3 && args[1].equalsIgnoreCase("add") ? null : new ArrayList<>();

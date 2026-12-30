@@ -2,7 +2,6 @@ package com.rajozost.anticheat.spigot.menu;
 
 import com.rajozost.anticheat.spigot.ChatTheme;
 import org.bukkit.ChatColor;
-import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -30,14 +29,14 @@ final class MenuItems {
     }
 
     static ItemStack toggle(String what, boolean on, String id) {
-        return glow(button(Material.INK_SACK, on ? 10 : 1, what, null, "Click to turn " + (on ? "off" : "on"),
+        return glow(button(Icon.toggle(on), what, null, "Click to turn " + (on ? "off" : "on"),
                 stat("Status", onOff(on)), ChatColor.GRAY + id), on);
     }
 
     /** Enchantment glint on items that are on; the enchantment itself is hidden by the item flags. */
     static ItemStack glow(ItemStack stack, boolean on) {
         if (on) {
-            stack.addUnsafeEnchantment(Enchantment.DURABILITY, 1);
+            stack.addUnsafeEnchantment(Enchantment.THORNS, 1);
             ItemMeta meta = stack.getItemMeta();
             meta.addItemFlags(ItemFlag.values());
             stack.setItemMeta(meta);
@@ -45,13 +44,13 @@ final class MenuItems {
         return stack;
     }
 
-    static ItemStack pane(int color) {
-        return item(Material.STAINED_GLASS_PANE, color, " ", new ArrayList<String>());
+    static ItemStack pane(Icon color) {
+        return item(color, " ", new ArrayList<String>());
     }
 
     /** Navigation in the bottom row: a glass block (cyan back, blue page turning). */
-    static ItemStack nav(int color, String name, String text) {
-        return item(Material.STAINED_GLASS, color, ChatColor.DARK_AQUA.toString() + ChatColor.BOLD + name,
+    static ItemStack nav(Icon color, String name, String text) {
+        return item(color, ChatColor.DARK_AQUA.toString() + ChatColor.BOLD + name,
                 lore(text, null));
     }
 
@@ -65,9 +64,8 @@ final class MenuItems {
      * Item in the menu style: bold Cryon-blue name, grey description, extra lines, then "» action".
      * {@code text} and {@code action} may be null.
      */
-    static ItemStack button(Material material, int data, String name, String text, String action,
-                                    String... extra) {
-        return item(material, data, ChatColor.AQUA.toString() + ChatColor.BOLD + name, lore(text, action, extra));
+    static ItemStack button(Icon icon, String name, String text, String action, String... extra) {
+        return item(icon, ChatColor.AQUA.toString() + ChatColor.BOLD + name, lore(text, action, extra));
     }
 
     static List<String> lore(String text, String action, String... extra) {
@@ -97,8 +95,8 @@ final class MenuItems {
         return ChatColor.GRAY + label + ": " + ChatColor.WHITE + value;
     }
 
-    static ItemStack item(Material material, int data, String name, List<String> lore) {
-        ItemStack stack = new ItemStack(material, 1, (short) data);
+    static ItemStack item(Icon icon, String name, List<String> lore) {
+        ItemStack stack = icon.stack();
         ItemMeta meta = stack.getItemMeta();
         meta.setDisplayName(name);
         meta.setLore(lore);

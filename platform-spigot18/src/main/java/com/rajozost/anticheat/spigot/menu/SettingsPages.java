@@ -16,7 +16,6 @@ import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.spigot.CheckService;
 import com.rajozost.anticheat.spigot.ServerSettings;
 import org.bukkit.ChatColor;
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
@@ -58,29 +57,29 @@ final class SettingsPages {
 
     /** A group on the settings page, with its settings (SETTINGS_* ids) in the order they are shown. */
     enum Section {
-        COMBAT("Combat", Material.IRON_SWORD, 18, "What happens to hits: the server's own hit check, cancelling"
+        COMBAT("Combat", Icon.IRON_SWORD, 18, "What happens to hits: the server's own hit check, cancelling"
                 + " hits from cheaters, the CPS limit and the knockback probe.", SETTINGS_VALIDATE_HITS,
                 SETTINGS_CANCEL_HITS, SETTINGS_CANCEL_LAGGED_HITS, SETTINGS_MITIGATE_HITS, SETTINGS_CANCEL_HITS_MS,
                 SETTINGS_CPS_CAP, SETTINGS_VELOCITY_PROBE),
-        SETBACKS("Setbacks", Material.FEATHER, 20, "Pulling cheaters back: setbacks for movement cheats, Blink and"
+        SETBACKS("Setbacks", Icon.FEATHER, 20, "Pulling cheaters back: setbacks for movement cheats, Blink and"
                 + " Timer.", SETTINGS_SETBACK, SETTINGS_SETBACK_FIRST, SETTINGS_BLINK_SETBACK, SETTINGS_TIMER_DROP),
-        ALERTS("Alerts", Material.PAPER, 22, "Who hears about a flag and when: chat cooldown and"
+        ALERTS("Alerts", Icon.PAPER, 22, "Who hears about a flag and when: chat cooldown and"
                 + " replays. Every flag is always written to violations.log.", SETTINGS_COOLDOWN,
                 SETTINGS_REPLAY),
-        PUNISHMENT("Punishment", Material.IRON_AXE, 24, "Auto-ban, ban length, ban command and ban waves. With"
+        PUNISHMENT("Punishment", Icon.IRON_AXE, 24, "Auto-ban, ban length, ban command and ban waves. With"
                 + " auto-ban on, a player is banned when a check reaches its ban VL (simple) or the points reach the"
                 + " limit (advanced).", SETTINGS_AUTOBAN, SETTINGS_BAN_MODE, SETTINGS_COUNT_FLAGS,
                 SETTINGS_BAN_MINUTES, SETTINGS_BAN_COMMAND, SETTINGS_BAN_WAVE);
 
         final String name;
-        final Material icon;
+        final Icon icon;
         final int hubSlot;
         final String text;
         final int[] settings;
         /** Slot of each setting: up to four spaced in the middle row, more split over rows 1 and 3. */
         final int[] slots;
 
-        Section(String name, Material icon, int hubSlot, String text, int... settings) {
+        Section(String name, Icon icon, int hubSlot, String text, int... settings) {
             this.name = name;
             this.icon = icon;
             this.hubSlot = hubSlot;
@@ -126,7 +125,7 @@ final class SettingsPages {
     }
 
     void renderSettingsHub(Inventory inv) {
-        inv.setItem(inv.getSize() - 1, button(Material.BOOK, 0, "Settings", "Pick a group. Changes are saved to"
+        inv.setItem(inv.getSize() - 1, button(Icon.BOOK, "Settings", "Pick a group. Changes are saved to"
                 + " config.yml at once.", null));
         Map<Integer, ItemStack> all = new HashMap<>();
         renderSettings(all);
@@ -157,14 +156,14 @@ final class SettingsPages {
                             : ChatColor.GRAY + ": " + ChatColor.WHITE + now));
                 }
             }
-            inv.setItem(section.hubSlot, glow(button(section.icon, 0, section.name, section.text, "Click to open",
+            inv.setItem(section.hubSlot, glow(button(section.icon, section.name, section.text, "Click to open",
                     extra.toArray(new String[0])), on > 0 && toggles > 0));
         }
         int strict = 0;
         for (CheckType type : CheckType.values()) {
             strict += Preset.of(type, checks.rules().config().get(type)) == Preset.STRICT ? 1 : 0;
         }
-        inv.setItem(HUB_STRICTNESS, button(Material.DIAMOND, 0, "Strictness", "Strictness for all checks at once,"
+        inv.setItem(HUB_STRICTNESS, button(Icon.DIAMOND, "Strictness", "Strictness for all checks at once,"
                 + " all checks or alerts on/off, " + ClaudeConfig.NAME + " and reset to default. Single checks are"
                 + " set under Detections.", "Click to open",
                 stat("Strict", strict + "/" + CheckType.values().length + " checks")));
@@ -186,7 +185,7 @@ final class SettingsPages {
     }
 
     void renderSection(Inventory inv, Section section) {
-        inv.setItem(inv.getSize() - 1, button(section.icon, 0, section.name, section.text, null));
+        inv.setItem(inv.getSize() - 1, button(section.icon, section.name, section.text, null));
         Map<Integer, ItemStack> all = new HashMap<>();
         renderSettings(all);
         for (int i = 0; i < section.settings.length; i++) {
@@ -197,56 +196,56 @@ final class SettingsPages {
     /** Every setting's item by its SETTINGS_* id; a section page places its own. */
     private void renderSettings(Map<Integer, ItemStack> out) {
         boolean mitigateHits = checks.settings().cancelHits();
-        out.put(SETTINGS_MITIGATE_HITS, glow(button(Material.INK_SACK, mitigateHits ? 10 : 1,
+        out.put(SETTINGS_MITIGATE_HITS, glow(button(Icon.toggle(mitigateHits),
                 "Cancel hits on cheating", "When a combat check (Reach, KillAura, Velocity ...) confirms cheating, the"
                         + " player's hits are dropped for " + checks.settings().cancelHitsMillis() + " ms."
                         + " Can be turned off per check.",
                 "Click to turn " + (mitigateHits ? "off" : "on"), stat("Status", onOff(mitigateHits))),
                 mitigateHits));
         boolean setback = checks.settings().setback();
-        out.put(SETTINGS_SETBACK, glow(button(Material.INK_SACK, setback ? 10 : 1, "Setback on cheating",
+        out.put(SETTINGS_SETBACK, glow(button(Icon.toggle(setback), "Setback on cheating",
                 "When PredictionA, Speed, Fly, NoSlow, TimerA, InventoryWalk or Blink confirms cheating, the"
                         + " player is set back (PredictionA: where 1.8.9 would have moved them; otherwise the last"
                         + " position on the ground without failures). Can be turned off per check.",
                 "Click to turn " + (setback ? "off" : "on"), stat("Status", onOff(setback))), setback));
         boolean first = checks.settings().setbackFirstFail();
-        out.put(SETTINGS_SETBACK_FIRST, glow(button(Material.FEATHER, 0, "Setback on first failure",
+        out.put(SETTINGS_SETBACK_FIRST, glow(button(Icon.FEATHER, "Setback on first failure",
                 "PredictionA sets back on every failure, not only once confirmed: the player ends up where"
                         + " 1.8.9 would have moved them and keeps their velocity (fall, knockback). Requires"
                         + " Setback on cheating and PredictionA's setback.",
                 "Click to turn " + (first ? "off" : "on"), stat("Status", onOff(first))), first));
         boolean blinkBack = checks.settings().blinkSetback();
-        out.put(SETTINGS_BLINK_SETBACK, glow(button(Material.ENDER_PEARL, 0, "Teleport back on Blink",
+        out.put(SETTINGS_BLINK_SETBACK, glow(button(Icon.ENDER_PEARL, "Teleport back on Blink",
                 "Every time BlinkB-F flags, the player is set back to where the blink started,"
                         + " so the blink does not move them. Frozen and lagging clients are not flagged.",
                 "Click to turn " + (blinkBack ? "off" : "on"), stat("Status", onOff(blinkBack))), blinkBack));
         long hitsMs = checks.settings().cancelHitsMillis();
-        out.put(SETTINGS_CANCEL_HITS_MS, button(Material.WATCH, 0, "Hit cancelling", "How long hits"
+        out.put(SETTINGS_CANCEL_HITS_MS, button(Icon.CLOCK, "Hit cancelling", "How long hits"
                         + " are dropped after a confirmed combat check.",
                 "Click: " + nextCancelHits(hitsMs) + " ms", stat("Now", hitsMs + " ms")));
         boolean cancelHits = checks.settings().cancelImpossibleHits();
-        out.put(SETTINGS_CANCEL_HITS, glow(button(Material.INK_SACK, cancelHits ? 10 : 1, "Cancel impossible hits",
+        out.put(SETTINGS_CANCEL_HITS, glow(button(Icon.toggle(cancelHits), "Cancel impossible hits",
                 "Drops a hit when even the closest point on the target was out of reach (requires ReachB), or when"
                         + " the client held it back during a blink (requires BlinkB).",
                 "Click to turn " + (cancelHits ? "off" : "on"), stat("Status", onOff(cancelHits))), cancelHits));
         boolean validate = checks.settings().validateHits();
-        out.put(SETTINGS_VALIDATE_HITS, glow(button(Material.IRON_SWORD, 0, "Server decides hits",
+        out.put(SETTINGS_VALIDATE_HITS, glow(button(Icon.IRON_SWORD, "Server decides hits",
                 "Every hit of a 1.8 client is computed again on the server. One that misses, reaches too far or goes"
                         + " through full blocks never lands. Experimental.",
                 "Click to turn " + (validate ? "off" : "on"), stat("Status", onOff(validate))), validate));
         boolean laggedHits = checks.settings().cancelLaggedHits();
-        out.put(SETTINGS_CANCEL_LAGGED_HITS, glow(button(Material.INK_SACK, laggedHits ? 10 : 1,
+        out.put(SETTINGS_CANCEL_LAGGED_HITS, glow(button(Icon.toggle(laggedHits),
                 "Cancel lag hits", "Drops a hit from a player with confirmed Backtrack or FakeLag while"
                         + " the client is holding packets back right now. Never hits a legit player with a lag spike.",
                 "Click to turn " + (laggedHits ? "off" : "on"), stat("Status", onOff(laggedHits))), laggedHits));
         boolean timerDrop = checks.settings().timerDrop();
-        out.put(SETTINGS_TIMER_DROP, glow(button(Material.WATCH, 0, "Timer: drop extra packets",
+        out.put(SETTINGS_TIMER_DROP, glow(button(Icon.CLOCK, "Timer: drop extra packets",
                 "Movement packets beyond 20 per second (TimerA) are thrown away before the server sees them,"
                         + " so timer gives"
                         + " no extra speed, faster eating or bow. Lag spikes are never hit.",
                 "Click to turn " + (timerDrop ? "off" : "on"), stat("Status", onOff(timerDrop))), timerDrop));
         boolean probe = checks.settings().velocityProbe();
-        out.put(SETTINGS_VELOCITY_PROBE, glow(button(Material.SLIME_BALL, 0, "Velocity probe",
+        out.put(SETTINGS_VELOCITY_PROBE, glow(button(Icon.SLIME_BALL, "Velocity probe",
                 "Every ~" + checks.settings().velocityProbeIntervalSeconds() + " seconds a player out of"
                         + " combat gets a small"
                         + " push upwards (about 0.2 block). PredictionA judges it as knockback, so AntiKB is"
@@ -255,7 +254,7 @@ final class SettingsPages {
                 "Click to turn " + (probe ? "off" : "on"), stat("Status", onOff(probe))), probe));
         boolean replay = checks.settings().replayEnabled();
         boolean testMode = checks.settings().testMode();
-        out.put(SETTINGS_REPLAY, glow(button(Material.PAINTING, 0, "Auto-replay on flag",
+        out.put(SETTINGS_REPLAY, glow(button(Icon.PAINTING, "Auto-replay on flag",
                 "When someone flags confirmed, the time before and after is saved as a trace in replays/. See them with"
                         + " /cryon replays. Test mode: every flag from every player (also unconfirmed) is saved in"
                         + " replays/test/ (/cryon test).",
@@ -264,7 +263,7 @@ final class SettingsPages {
                 bullet("Right-click: test mode " + (testMode ? "off" : "on"))), replay || testMode));
         boolean cpsCap = checks.settings().cpsCap();
         int cps = checks.settings().cpsCapLimit();
-        out.put(SETTINGS_CPS_CAP, glow(button(Material.FEATHER, 0, "CPS limit", "Hits above " + cps
+        out.put(SETTINGS_CPS_CAP, glow(button(Icon.FEATHER, "CPS limit", "Hits above " + cps
                         + " clicks per second do not count, and the player is told in chat. 1.8 clients only.",
                 null, stat("Status", onOff(cpsCap)), stat("Limit", cps + " CPS"), "",
                 bullet("Click: turn " + (cpsCap ? "off" : "on")),
@@ -273,7 +272,7 @@ final class SettingsPages {
         boolean autoBan = checks.settings().autoBan();
         BanRules rules = checks.rules().banRules();
         boolean advanced = rules.mode == BanRules.Mode.ADVANCED;
-        out.put(SETTINGS_BAN_MODE, glow(button(advanced ? Material.DIAMOND : Material.IRON_INGOT, 0,
+        out.put(SETTINGS_BAN_MODE, glow(button(advanced ? Icon.DIAMOND : Icon.IRON_INGOT,
                 "Auto-ban: " + (advanced ? "Advanced" : "Simple"), advanced
                         ? "Every confirmed check gives points (ban points per check), points halve every "
                         + num(rules.halfLifeMinutes) + " min, several different checks give a bonus. Ban at "
@@ -282,15 +281,15 @@ final class SettingsPages {
                 "Click: " + (advanced ? "Simple" : "Advanced"), stat("Now", advanced ? "Advanced" : "Simple")),
                 advanced));
         boolean flags = rules.countFlags;
-        out.put(SETTINGS_COUNT_FLAGS, glow(button(Material.INK_SACK, flags ? 10 : 1, "Simple: count all flags",
+        out.put(SETTINGS_COUNT_FLAGS, glow(button(Icon.toggle(flags), "Simple: count all flags",
                 "On: ban VL counts every flag (every alert). Off: only confirmed (red !). Simple mode only.",
                 "Click to turn " + (flags ? "off" : "on"), stat("Status", onOff(flags))), flags));
-        out.put(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 1, "Auto-ban", "Ban automatically"
+        out.put(SETTINGS_AUTOBAN, glow(button(Icon.toggle(autoBan), "Auto-ban", "Ban automatically"
                         + " (simple: ban VL per check; advanced: points). Players with cryon.bypass are never banned.",
                 "Click to turn " + (autoBan ? "off" : "on"), stat("Status", onOff(autoBan))), autoBan));
         long banMinutes = checks.settings().banMinutes();
         long[] steps = checks.settings().escalation();
-        out.put(SETTINGS_BAN_MINUTES, button(Material.WATCH, 0, "Ban length", steps.length > 0
+        out.put(SETTINGS_BAN_MINUTES, button(Icon.CLOCK, "Ban length", steps.length > 0
                         ? "Escalation is set in config.yml (punishment.escalation): " + escalationText(steps)
                         + ". This length is only used without escalation."
                         : "How long an auto-ban lasts. Afterwards the player can join again. Permanent uses"
@@ -306,11 +305,11 @@ final class SettingsPages {
         command.add("");
         command.add(bullet("Click: type a new command in chat"));
         command.add(bullet("Right-click: reset to default"));
-        out.put(SETTINGS_BAN_COMMAND, button(Material.BOOK_AND_QUILL, 0, "Ban command", "Run from the console"
+        out.put(SETTINGS_BAN_COMMAND, button(Icon.WRITABLE_BOOK, "Ban command", "Run from the console"
                 + " on a permanent auto-ban (ban length permanent).", null, command.toArray(new String[0])));
         boolean wave = checks.banWaveEnabled();
         int queued = checks.banWave().size();
-        out.put(SETTINGS_BAN_WAVE, glow(button(Material.TNT, 0, "Ban waves", "Auto-bans are queued and"
+        out.put(SETTINGS_BAN_WAVE, glow(button(Icon.TNT, "Ban waves", "Auto-bans are queued and"
                         + " run together at the next wave (fixed interval + random delay), so the cheater cannot"
                         + " see which check caught them. The queue is kept across restarts. See /cryon banwave.", null,
                 stat("Status", onOff(wave)), stat("Queued", String.valueOf(queued)),
@@ -319,7 +318,7 @@ final class SettingsPages {
                 bullet("Click: turn " + (wave ? "off" : "on")),
                 bullet("Shift-click: run wave now (" + queued + ")")), wave));
         long cooldown = checks.settings().alertCooldownMillis();
-        out.put(SETTINGS_COOLDOWN, button(Material.WATCH, 0, "Alert cooldown", "Shortest time between two"
+        out.put(SETTINGS_COOLDOWN, button(Icon.CLOCK, "Alert cooldown", "Shortest time between two"
                         + " chat alerts for the same player and check. Everything is still logged.",
                 "Click: " + nextCooldown(cooldown) + " ms", stat("Now", cooldown + " ms")));
     }
