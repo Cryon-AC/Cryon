@@ -101,24 +101,24 @@ class TimerBusyClientTest {
     }
 
     /**
-     * The real 1.21.11 client five seconds after its join, at ten frames a second on a computer with too much to do: 64 ms
-     * passed in a frame between two packets that take no time, and TimerA failed once.
+     * The real 1.21.11 and 26.4.1 clients three and five seconds after their join: at ten to thirty frames a second, 64 ms
+     * and more passed in a frame between two packets that take no time later on, and TimerA failed once.
      */
     @Test
-    void aSlowComputerIsNotAFastTimer() {
+    void theFirstSecondsOfAGameAreNotAFastTimer() {
         for (int protocol : CLIENTS) {
             for (double ping : new double[]{5, 60}) {
-                long failed = LongStream.range(0, 12).parallel().map(seed -> {
+                long failed = LongStream.range(0, 60).parallel().map(seed -> {
                     TimerSimulation.Profile p = new TimerSimulation.Profile();
                     p.pingMs = ping;
                     p.jitterMs = 3;
-                    p.fps = seed % 2 == 0 ? 10 : 20;
+                    p.fps = 10 + 10 * (seed % 3);
                     p.loadsPerSecond = 1;
                     p.loadsUntold = true;
                     p.loadPackets = 1;
                     p.loadMs = 35; // up to 70
                     p.tickMs = 5;
-                    Result r = run(protocol, p, seed, 1.0D, 120);
+                    Result r = run(protocol, p, seed, 1.0D, 9);
                     return r.fast + r.slow;
                 }).sum();
                 assertEquals(0, failed, protocol + " at " + ping + " ms");

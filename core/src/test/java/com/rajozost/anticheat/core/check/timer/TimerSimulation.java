@@ -124,7 +124,7 @@ public final class TimerSimulation {
         public double loadMs = 5;
         /** Windows instead of chunks. */
         boolean loadsWindows;
-        /** Something that no client takes long over but one on a slow computer: nobody is told of it. */
+        /** Something that a client takes long over only in the first seconds of a game: nobody is told of it. */
         boolean loadsUntold;
         /** How long a tick takes the client, up to twice as long, and while it is busy (chance per second, for up to). */
         double tickMs = 0;

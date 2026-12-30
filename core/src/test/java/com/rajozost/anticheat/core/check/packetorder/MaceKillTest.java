@@ -95,7 +95,8 @@ class MaceKillTest {
             c.fakeFall = 5;
             c.still = true;
         });
-        assertTrue(still <= 6, "hit " + still);
+        // Six, but the first hits here are in the first ten seconds of the game (FastTicks.WARM_UP_NANOS).
+        assertTrue(still <= 7, "hit " + still);
     }
 
     @Test

@@ -27,8 +27,6 @@ final class FrameLengths {
      */
     private static final long TICK_FRAME_NANOS = 2_000_000_000L;
     private static final int TICK_FRAME_ANSWERS = 10;
-    /** Of the last 32 frames that answered, so many ran a tick right away: at 60 fps about a third does. */
-    private static final int SLOW_FRAMES = 24;
     /** How much later than its interval a frame may come. */
     private static final long JITTER_NANOS = 10_000_000L;
     /** Answers looked back for the frame that catches up. */
@@ -52,8 +50,6 @@ final class FrameLengths {
     /** The latest answer-to-tick gaps over {@link #SAME_FRAME_NANOS} (ring). */
     private final long[] gaps = new long[GAPS];
     private int gapsSeen;
-    /** One bit for each of the last answer-to-tick gaps, set if it was at most {@link #SAME_FRAME_NANOS}. */
-    private int sameFrame;
     /** Start of the current run of answers right before a tick, and its length. */
     private long tickFrameSince;
     private int tickFrameAnswers;
@@ -79,7 +75,6 @@ final class FrameLengths {
 
     void restart() {
         gapsSeen = 0;
-        sameFrame = 0;
         tickFrameAnswers = 0;
         rooms.restart(length.scaled(WINDOW_NANOS));
     }
@@ -92,15 +87,12 @@ final class FrameLengths {
     void onFirstTick(long nanos, long gap, long tickGap) {
         busy = 0L;
         if (gap > SAME_FRAME_NANOS) {
-            sameFrame <<= 1;
             gaps[gapsSeen++ % GAPS] = gap;
             tickFrameSince = nanos;
             tickFrameAnswers = 0;
         } else if (tickGap < SAME_FRAME_NANOS) {
             return;
-        }
-        sameFrame = sameFrame << 1 | 1;
-        if (tickGap > STALL_NANOS) {
+        } else if (tickGap > STALL_NANOS) {
             // The run has to show itself again after a stall.
             tickFrameSince = nanos;
             tickFrameAnswers = 0;
@@ -124,11 +116,6 @@ final class FrameLengths {
     long floor(long nanos) {
         long lowest = rooms.min(nanos);
         return lowest >= 0L ? length.longest : Math.min(length.longest, JITTER_NANOS - lowest);
-    }
-
-    /** Whether the client's frames take about a tick or longer: most ran their ticks right after they answered. */
-    boolean slow() {
-        return Integer.bitCount(sameFrame) >= SLOW_FRAMES;
     }
 
     /**

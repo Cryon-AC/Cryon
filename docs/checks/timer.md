@@ -584,11 +584,10 @@ A client handles packets and runs ticks on one thread, and what its answers prov
 (`Protocols.handlesPacketsAsTheyCome`). On 1.14+ the frame's ticks may also catch up what the frame before worked on
 its packets, at most ten ticks, and only if a chunk, a new world or a window was written since the last tick's answer
 (`PlayerContext.hadToLoad`): the real 1.21.11 client (`LiveGameTest`) needed 100 ms and more for the screen of its first
-chest. On a slow computer, where 24 of the last 32 answers had their tick within 15 ms (`FrameLengths.slow`: about 20 frames
-a second or less; at 60 it is a third of them), any packet gets up to two ticks: that client took 64 ms between two packets
-that are no work, at ten frames a second (`TimerBusyClientTest.aSlowComputerIsNotAFastTimer`). For every client, or without
-the two ticks' limit, a cheat that saves its ticks up got away with more (`MaceKillTest`, `IdlePacketTest`). A timer of 1.05
-is confirmed as fast as before. Nothing changes on 1.8-1.13.
+chest. In the first ten seconds of a game any packet gets up to two ticks: there the real 1.21.11 and 26.4.1 clients took
+64 ms and more between two packets that are no work, and TimerA failed once each
+(`TimerBusyClientTest.theFirstSecondsOfAGameAreNotAFastTimer`). For the whole game it cost detection (`MaceKillTest`,
+`IdlePacketTest`), and an hour of real clients never needed it later. Nothing changes on 1.8-1.13.
 On modern servers the core hears of chunks (`traceChunk`, by `BlockFeed`) from 2026-12-30.
 
 On **1.7** all that a tick does can take that time, so no answer counts for the frame it came in (`TurnedFrames`). The
