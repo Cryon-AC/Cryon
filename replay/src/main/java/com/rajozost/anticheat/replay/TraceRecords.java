@@ -284,6 +284,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverRodPull(long nanos) {
+        record(TraceFormat.SERVER_ROD_PULL, nanos).end();
+    }
+
+    @Override
     public void serverPiston(long nanos, int x, int y, int z) {
         record(TraceFormat.SERVER_PISTON, nanos).i32(x).i32(y).i32(z).end();
     }

@@ -11,6 +11,8 @@ commands:
     description: Live test only - sends every player back to the configuration phase for two seconds (Paper 1.21.7+).
   livekb:
     description: Live test only - sends the same velocity to the named players every few ticks.
+  liverod:
+    description: Live test only - the hooks an angler casts hold the named players (1.20+).
   liveticks:
     description: Live test only - how long the server's ticks took since liveticks reset (1.8.8).
   livestates:

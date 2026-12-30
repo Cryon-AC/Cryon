@@ -262,6 +262,9 @@ public final class TraceReader {
             case TraceFormat.SERVER_TOTEM_POP:
                 sink.serverTotemPop(nanos);
                 break;
+            case TraceFormat.SERVER_ROD_PULL:
+                sink.serverRodPull(nanos);
+                break;
             case TraceFormat.SERVER_PISTON:
                 sink.serverPiston(nanos, in.readInt(), in.readInt(), in.readInt());
                 break;

@@ -162,7 +162,8 @@ final class TickWriter {
         }
         if (modern != null) {
             flags |= (modern.startedGlide() ? TickQueue.STARTS_GLIDE : 0)
-                    | (meetings.possible(player, teleported, back != null) ? TickQueue.MET : 0);
+                    | (meetings.possible(player, teleported, back != null) ? TickQueue.MET : 0)
+                    | (modern.pulled(acked) ? TickQueue.FORGET : 0);
         }
         if (teleported) {
             flags |= TickQueue.RESET | player.teleportAnswerDoubt() << TickQueue.RESET_DOUBT;

@@ -145,6 +145,9 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         return cheated + misclicks() + brokenEarly();
     }
 
+    /** The rod that holds it now and then. */
+    public final Hooked hooked = new Hooked();
+
     /** Motions and explosions the server sent it. */
     public int knocked() {
         return knocked;
@@ -239,9 +242,14 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         } else if ((id == OldItems.SLOT || id == OldItems.CONTENT) && Connection.BOTS < Protocols.V1_21) {
             armor(in);
         } else if (id == S_SET_ENTITY_DATA) {
-            if (in.readVarInt() == self) {
+            int entity = in.readVarInt();
+            if (entity == self) {
                 data(in);
+            } else {
+                hooked.data(entity, in, self);
             }
+        } else if (id == Hooked.ENTITY_EVENT && hooked.event(in, p)) {
+            note("pulled");
         }
     }
 

@@ -358,6 +358,7 @@ decide it, and one that is still on its way makes two starts, never a wider limi
 | Rockets that carry it | the server's rockets with this player as their target (`Rockets`): as many as it surely has, up to as many as it may have |
 | A Riptide throw | the release of an item used for 10 ticks, with a Riptide trident at hand when it was drawn or now, in water or rain: with the throw and without. The spin's end on somebody it ran into is another start |
 | A wind charge | its push (`serverOwnMotion`) is added to the motion, as any explosion's is |
+| A fishing rod | reeled in while its hook holds the player (entity status 31, `RodHooks`), the client adds a tenth of the way to the angler to its own motion (`FishingHook.pullEntity`), and the server sends nothing of it. By how much depends on where the client sees both, so the ticks it may have come in start over (`ModernSelf.pulled`) (2026-12-30) |
 
 Caught by it: gliding level or a thousandth too fast, a boost without a rocket, a glide without an elytra or after the server
 ended it, a throw on dry land, from a trident just drawn or farther than its level gives, and a wind charge's push not taken.

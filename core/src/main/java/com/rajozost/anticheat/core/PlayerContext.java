@@ -181,6 +181,14 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverRodPull(long nanos) {
+        serverMotionSeq = latency.sentSequence();
+        if (modernSelf != null) {
+            modernSelf.onRodPull(serverMotionSeq);
+        }
+    }
+
+    @Override
     public void serverPiston(long nanos, int x, int y, int z) {
         boats().onPiston(x, y, z, latency.sentSequence());
         moveProof.onPiston(x, y, z);
@@ -438,7 +446,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         order.nextTick();
         abilities.nextTick();
         if (modernSelf != null) {
-            modernSelf.nextTick();
+            modernSelf.nextTick(latency.ackedSequence());
         }
         teleports.endTick();
         fireballHits.nextTick();
