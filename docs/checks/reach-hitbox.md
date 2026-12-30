@@ -622,6 +622,11 @@ clients are judged by the same model, fed by the server's own packets instead of
 - **No item pick**: ViaVersion's 1.8 `attack_range` component (0.1 more box) does not exist here, so nothing is added.
   Except in the tick a spear leaves the hand (below).
 - **Riders** sit where a vehicle that is not followed puts them: not judged until their first position sync after it.
+- **Mobs** (2026-12-30) that walk on their own feet are judged on one box around every place the client may show them at
+  (`Bodies.mob`, which PredictionA keeps for their pushes): the places sent that it may not have reached yet, with the
+  server's own size for the type. A mob that stands has its exact box five ticks later. Reach, Hitbox and the hit
+  validation judge it as a player; no lag check looks at its earlier places. Not judged: one that rides, boats,
+  minecarts, armor stands, shulkers, ravagers and the ender dragon.
 - **Room around the player.** A client under a low ceiling crouches (eye 1.27) or lies (0.4) without a key, up to a round
   trip before the server says so; one that is inside a block keeps the pose it had; one that sprints may swim if there is
   water. A hit that only those eyes explain waits for the next drain (`SwimHits`, as for 1.9+ clients on 1.8.8), which
@@ -640,6 +645,7 @@ clients are judged by the same model, fed by the server's own packets instead of
 | 1.21.11 player among blocks that it, the server and others change (`ModernWallTest`, 9,300 fights of 60 s, 0-300 ms) | 733,000 hits, 0 failures |
 | The same with a reach of 3.3, or up to 0.3 beside the box | 94 % and 73 % of the cheated hits fail (the margin hides most of the rest beside the box) |
 | A client that reaches 1.2 farther | 23 of 25 hits fail ReachA, nothing but ReachA/B |
+| Three honest players who chase cows on Paper 1.21.11, 3-180 ms ping, loss (`LiveModernHuntTest`) | HUNT |
 | A client with boxes grown by 0.3 | 55 of 62 hits fail HitboxA, nothing but HitboxA |
 
 Not judged yet: hits on mobs, clients before 1.17 and sessions that began after their player joined

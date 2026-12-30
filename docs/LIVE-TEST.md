@@ -679,6 +679,12 @@ and one for its bite flag, and must take a bait (AutoFishB). Report: `live-moder
 them and hits those under its crosshair, and may not be flagged. One module hits what is within 4.5 blocks wherever it looks
 (AntiFireballA), one looks right at them and hits the small ones too (AntiFireballB). Report: `live-modern-fireball-report.md`.
 
+### Hits on mobs (`LiveModernHuntTest`)
+
+Five clients, each in a pen with three cows that walk about, for `-Dlive.hunt.seconds` (60). Three honest ones on good and
+bad lines may not be flagged by a combat or lag rule; one reaches 1.2 farther (Reach), one hits also when its crosshair is
+beside the cow (Hitbox). Report: `live-modern-hunt-report.md`.
+
 ### What clients say of themselves (`LiveModernClientTest`)
 
 Six clients join with their own words: the game without mods and one with Fabric, which may not be flagged, a cheat's brand
