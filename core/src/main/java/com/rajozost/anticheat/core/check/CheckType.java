@@ -1233,6 +1233,10 @@ public enum CheckType {
     CRASHER_G("Crasher", "G", "more item data a second than a hand sends",
             "Sent more item data (in block places, window clicks or creative actions) a second than a hand does.",
             Rule.standard().noMitigation()),
+    /** More data to unpack a second than the server has time for: the connection is closed ({@code UnpackBudget}). */
+    CRASHER_H("Crasher", "H", "overloaded the server's network thread",
+            "Packets that unpack to far more data than a client sends. With mitigate on the connection is closed.",
+            Rule.standard().cancelsItself()),
     BADPACKETS_W("BadPackets", "W", "spectated (C18) outside spectator mode",
             "Sent a spectate packet outside spectator mode (only the spectator menu sends it).",
             Rule.standard()),

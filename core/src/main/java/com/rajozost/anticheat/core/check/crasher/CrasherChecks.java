@@ -12,7 +12,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import java.util.function.Supplier;
 
 /**
- * CrasherA-F: packets that only exist to lag or crash the server. Each method answers whether the packet failed, so the
+ * CrasherA-H: packets that only exist to lag or crash the server. Each method answers whether the packet failed, so the
  * platform can drop it first (per-check {@code mitigate}). Limits and their sources: {@code docs/checks/crasher.md}.
  * <ul>
  *   <li>A: more than {@value #FLOOD_RATE} packets a second after a burst of {@value #FLOOD_BURST}</li>
@@ -21,6 +21,8 @@ import java.util.function.Supplier;
  *   <li>D: a position or rotation that is not finite, or beyond the world</li>
  *   <li>E: chat, commands or tab completions faster than keys give</li>
  *   <li>F: creative packets outside creative, a tab completion longer than the chat field</li>
+ *   <li>G: more item data a second than a hand sends</li>
+ *   <li>H: more data to unpack a second than the server has time for ({@link UnpackBudget})</li>
  * </ul>
  */
 public final class CrasherChecks extends CheckFamily {
@@ -54,6 +56,7 @@ public final class CrasherChecks extends CheckFamily {
      */
     static final double BYTE_RATE = 131_072.0D;
     static final double BYTE_BURST = 524_288.0D;
+    private static final double OVERLOAD_WEIGHT = 3.0D;
     /**
      * Packets a connection may send before its session exists (before {@code PlayerJoinEvent}). A 1.8.9 client sends a
      * handful there (settings, brand, a Forge handshake of a few dozen, a keep-alive a second in the terrain screen).
@@ -80,8 +83,6 @@ public final class CrasherChecks extends CheckFamily {
     /** {@link #onChat}: a {@code C14} tab completion. */
     public static final int CHAT_TAB = 2;
 
-    private static final long SECOND = 1_000_000_000L;
-
     private final SubCheck flood = sub(CheckType.CRASHER_A);
     private final SubCheck click = sub(CheckType.CRASHER_B);
     private final SubCheck payload = sub(CheckType.CRASHER_C);
@@ -89,6 +90,7 @@ public final class CrasherChecks extends CheckFamily {
     private final SubCheck chat = sub(CheckType.CRASHER_E);
     private final SubCheck screen = sub(CheckType.CRASHER_F);
     private final SubCheck itemSize = sub(CheckType.CRASHER_G);
+    private final SubCheck overload = sub(CheckType.CRASHER_H);
 
     private final Bucket packets = new Bucket(FLOOD_BURST);
     private final Bucket edits = new Bucket(EDIT_BURST);
@@ -107,7 +109,8 @@ public final class CrasherChecks extends CheckFamily {
 
     public CrasherChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C, CheckType.CRASHER_D,
-                CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.CRASHER_G);
+                CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.CRASHER_G,
+                CheckType.CRASHER_H);
     }
 
     /** CrasherA: one client packet arrived. True if it failed (no token left). */
@@ -411,50 +414,14 @@ public final class CrasherChecks extends CheckFamily {
         return true;
     }
 
-    /** Token bucket; also counts failures per second so a flood reports once a second. */
-    private static final class Bucket {
-        private final double capacity;
-        private double tokens;
-        private long last = Long.MIN_VALUE;
-        private long reportedAt = Long.MIN_VALUE;
-        private int failed;
-
-        Bucket(double capacity) {
-            this.capacity = capacity;
-            this.tokens = capacity;
-        }
-
-        boolean take(long nanos, double rate) {
-            return take(nanos, rate, 1.0D);
-        }
-
-        /** Refills by {@code rate} per second and takes {@code cost} tokens; false (a failure) if too few are left. */
-        boolean take(long nanos, double rate, double cost) {
-            if (last != Long.MIN_VALUE && nanos > last) {
-                tokens = Math.min(capacity, tokens + (nanos - last) * rate / SECOND);
-            }
-            last = Math.max(last, nanos);
-            if (tokens >= cost) {
-                tokens -= cost;
-                return true;
-            }
-            failed++;
-            return false;
-        }
-
-        boolean report(long nanos) {
-            if (reportedAt != Long.MIN_VALUE && nanos - reportedAt < SECOND) {
-                return false;
-            }
-            reportedAt = nanos;
-            return true;
-        }
-
-        int takeFailed() {
-            int f = failed;
-            failed = 0;
-            return f;
-        }
+    /**
+     * CrasherH: the connection's packets unpack to more than {@link UnpackBudget} allows. {@code closes}: the platform
+     * closes the connection for it, before the server unpacks the packet. One failure confirms: the budget is several
+     * times what CrasherG calls more than a hand sends.
+     */
+    public void onOverload(PlayerContext player, String detail, boolean closes) {
+        overload.failWeighted(player, OVERLOAD_WEIGHT, SubCheck.FULL_WEIGHT_AT,
+                detail + (closes ? " (connection closed)" : ""));
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------

@@ -335,6 +335,11 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=trigger -Dlive.trigger.seconds=60 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Live-test af crash-klienter (CrasherH)
+        if: ${{ !cancelled() && matrix.part == 'snyd' }}
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=crash -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Fysik-orakel (vanilla 1.8.8 mod PlayerPhysics)
         if: ${{ !cancelled() && matrix.part == 'orakler' }}
         run: ./gradlew :live-test:oracleTest --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live -Doracle.modernJava=$JAVA_HOME_21_X64/bin/java
