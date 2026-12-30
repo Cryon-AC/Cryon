@@ -284,9 +284,9 @@ Paper 1.21.11, 1.21.1 and 26.3, the last two through ViaVersion (`LiveModernBloc
 
 ### 3.6 Entities
 
-Players and mobs keep their tracking (#280), in 1/4096 units. Mob types map to canonical types (the 1.8 id where it
-exists, new ids after 255) with their box per release, including `scale` (1.20.5+). Object entities are added for
-crystals and collisions.
+Players keep their tracking (#280), in 1/4096 units. Mobs, boats and what others ride have one box each around every place
+the client may show them at (`Bodies`), with the server's own size for the type, including `scale` (1.20.5+): enough for
+their pushes and for hits on them, at one look-up an update. End crystals are tracked as mobs.
 
 ### 3.7 Items, effects, enchantments, attributes
 
@@ -376,6 +376,7 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-30): the packets themselves: BadPackets with every letter that has its packets, NukerA and C, JumpA and B for 1.20+ clients (`docs/checks/badpackets.md`, "Modern servers") | Packet fuzzer 0 flags; Paper: a hand 0 flags, four made up packets caught (`LiveModernPacketsTest`) |
 | | Built (2026-12-30): digging by software: AutoMineA-C, with the bait in the server's own blocks (`docs/checks/automine.md`, "On a modern server") | Packet fuzzer 0 flags; Paper: a hand 0 flags, a mining bot takes the baits (`LiveModernMiningTest`) |
 | | Built (2026-12-30): fishing: AutoFishA by the splash at the own hook, AutoFishB with a second bait, the hook's own bite flag (`docs/checks/autofish.md`, "On a modern server") | Paper: a hand 0 flags, three kinds of AutoFish caught (`LiveModernFishTest`) |
+| | Built (2026-12-30): Reach, Hitbox and hit validation on mobs, on the box around every place the client may show them at (`Bodies.mob`; `docs/checks/reach-hitbox.md`, "Modern servers") | Paper: honest hunters 0 flags on good and bad lines, two cheats caught (`LiveModernHuntTest`) |
 | | Built (2026-12-30): fireballs: AntiFireballA and B, with the motion and the power the server sends (`serverSpawnFireball`, `serverFireballMotion`; `docs/checks/antifireball.md`, "On a modern server") | Paper: a hand 0 flags, two modules caught (`LiveModernFireballTest`) |
 | | Built (2026-12-30): what the client says of itself, most of it in the configuration phase: ClientA, C, D, G and I (`ClientMessages`; `docs/checks/client.md`, "On a modern server") | Paper: two honest clients 0 flags, four others reported (`LiveModernClientTest`) |
 | | Built (2026-12-30): `/cryon` and the menu, replays, recordings, margins, telemetry and reports (`StaffTools`) | Paper 1.20.6, 1.21.11 and 26.4.1: an operator opens all 22 checks in the menu and switches one, and every console command answers (`LiveModernStaffTest`) |

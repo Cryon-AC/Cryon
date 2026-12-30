@@ -93,7 +93,7 @@ final class EntityUpdates {
             return;
         }
         if (type != -1) {
-            // Only players so far: a modern server's mobs have other boxes than MobSizes.
+            // The mobs of a modern server are in Bodies: other boxes than MobSizes.
             return;
         }
         entities.onSpawnAt(entityId, x, y, z, latency.sentSequence());

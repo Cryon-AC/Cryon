@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.AttackResult.Status;
 import com.rajozost.anticheat.core.combat.PickView;
 import com.rajozost.anticheat.core.tracking.ClientBlocks;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.tracking.PickTarget;
 
 /**
  * A client puts its own player back to where it stood when it broke or placed a block that the server then refused, and no
@@ -24,7 +24,7 @@ final class ReturnedEyes {
     }
 
     /** Fills {@link AttackResult#returns}, and measures {@code r} from there where it needs it. */
-    void judge(AttackResult r, PendingAttack a, TrackedPlayer target, ClientBlocks blocks) {
+    void judge(AttackResult r, PendingAttack a, PickTarget target, ClientBlocks blocks) {
         if (r.returns == null) {
             r.returns = new double[3 * USUAL];
         }
@@ -43,7 +43,7 @@ final class ReturnedEyes {
             for (int i = 0; i < r.returnCount; i++) {
                 // The place is the last one sent, which the player may have left by less than it sends.
                 PickView eye = attacker.eye(a).at(r.returns[3 * i], r.returns[3 * i + 1], r.returns[3 * i + 2], false);
-                attacker.geometry.evaluate(attacker.look(eye), target, r.reachLimit, again);
+                attacker.geometry.evaluate(attacker.look(eye), target, attacker.geometry.border(), r.reachLimit, again);
                 r.alsoFrom(again);
             }
         }

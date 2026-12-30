@@ -10,9 +10,8 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
-import com.rajozost.anticheat.core.tracking.Fireball;
-import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
+import com.rajozost.anticheat.core.tracking.PickTarget;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.SwimPose;
 
@@ -37,6 +36,7 @@ final class AttackQueue {
     final RidingReach riding;
     /** Where a modern server's client may stand besides. */
     private final ReturnedEyes returned;
+    private final OtherHits others;
 
     private final PlayerContext owner;
     private final LatencyTracker latency;
@@ -53,8 +53,6 @@ final class AttackQueue {
     /** The hit on what a client that answers within its window shows (BacktrackE). */
     private final AttackResult freshResult = new AttackResult();
     private final AttackResult idleResult = new AttackResult();
-    /** The geometry of a hit on a fireball (AntiFireball), kept apart: other listeners see it as UNKNOWN_TARGET. */
-    private final AttackResult fireballResult = new AttackResult();
 
     // The last target evaluated in this tick and what came of it: the attacker, the rotations and the target's branches
     // do not change within a tick, and listeners change no field but the status, so a repeat keeps the geometry.
@@ -91,6 +89,7 @@ final class AttackQueue {
         riding = new RidingReach(owner, self, entities, mobs, geometry);
         bounds = new PickBounds(owner, attacker, self, entities, mobs, riding);
         returned = new ReturnedEyes(attacker);
+        others = new OtherHits(owner, latency, attacker);
         hitPoints = new HitPointQueue(owner, attacker, self, entities, gameMode, listeners);
         decoys = new DecoyHits(owner, attacker, bounds, listeners);
     }
@@ -207,8 +206,9 @@ final class AttackQueue {
         AttackResult r = idleResult;
         TrackedPlayer target = tracked(a.target);
         Status status = status(a, target, owner.mobHulls().get(a.target), true);
-        if (status == Status.OK) {
-            aimIfIdle(a, target, r);
+        PickTarget mob = status == Status.UNKNOWN_TARGET ? others.mob(a) : null;
+        if (status == Status.OK || mob != null) {
+            aimIfIdle(a, mob == null ? target : mob, r);
         } else if (status == Status.UNKNOWN_TARGET) {
             r.reset();
             r.status = status;
@@ -221,12 +221,12 @@ final class AttackQueue {
         return r;
     }
 
-    private void aimIfIdle(PendingAttack a, TrackedPlayer target, AttackResult r) {
+    private void aimIfIdle(PendingAttack a, PickTarget target, AttackResult r) {
         double reach = attacker.reach(-1L);
         attacker.startSpan(self.yaw(), self.pitch(), false);
         attacker.pose();
         geometry.setSpear(attacker.spearExtra(reach, a.freshSeq));
-        geometry.evaluate(look(a), target, reach, r);
+        geometry.evaluate(look(a), target, geometry.border(), reach, r);
         r.reachLimit = reach;
         attacker.noSpear();
         attacker.endSpan();
@@ -251,8 +251,14 @@ final class AttackQueue {
         MobHulls.Hull hull = target == null ? owner.mobHulls().get(a.target) : null;
         r.mob = hull != null || target != null && entities.get(a.target) == null;
         Status status = status(a, target, hull, aimed);
+        PickTarget mob = status == Status.UNKNOWN_TARGET && aimed ? others.mob(a) : null;
         if (status == Status.OK) {
             status = evaluate(a, target, reach, r);
+        } else if (mob != null) {
+            evaluated = null;
+            r.mob = true;
+            geometry.evaluate(look(a), mob, geometry.border(), reach, r);
+            status = r.status;
         } else {
             evaluated = null;
             r.reset();
@@ -260,7 +266,7 @@ final class AttackQueue {
                 // A client within the window shows what the branches show: the hit is judged on them.
                 geometry.evaluate(look(a), target, reach, r);
             } else if (status == Status.UNKNOWN_TARGET && aimed) {
-                judgeFireball(a, reach);
+                others.fireball(a, reach);
             } else {
                 // No check asks the blocks about such a hit: on a modern server it may have had any pose.
                 geometry.eyes().lowEyes(owner.modernSelf() == null ? SwimPose.OWN : SwimPose.LYING);
@@ -282,7 +288,7 @@ final class AttackQueue {
         r.tickAcked = tickAcked;
         r.answeredSince = answering || latency.ackedSequence() != a.acked || owner.teleportAnswers() != a.teleportAnswers;
         if (owner.clientBlocks() != null) {
-            returned.judge(r, a, target, owner.clientBlocks());
+            returned.judge(r, a, mob == null ? target : mob, owner.clientBlocks());
         }
         listeners.onAttack(r);
     }
@@ -363,7 +369,7 @@ final class AttackQueue {
             r.freshAsShown();
             return;
         }
-        if (r.status != Status.OK && r.status != Status.HELD) {
+        if (target == null || r.status != Status.OK && r.status != Status.HELD) {
             return;
         }
         measureFreshView(r, a, target);
@@ -425,39 +431,6 @@ final class AttackQueue {
     private double freshPoint(PendingAttack a, TrackedPlayer target) {
         return geometry.pointDistanceToPoints(attacker.eye(a), a.fresh, a.freshCount, target.halfWidth(),
                 target.height());
-    }
-
-    /**
-     * A hit on a fireball: one that cannot be picked at all (small fireball, wither skull) is recorded as such, a large
-     * one judged like a hit on a player with the fireball's branches and pick border 1.0. Not judged while the eye or
-     * the client's view is uncertain (no position or look yet, a teleport in flight, riding, another camera, idle
-     * ticks that no window of flying packets bounds yet, answers held beyond the window), nor for a 1.7 client (its
-     * fireball positions are not modelled).
-     */
-    private void judgeFireball(PendingAttack a, double reach) {
-        Fireball fireball = owner.fireballs().get(a.target);
-        if (fireball == null || !fireball.possiblySpawned(latency.ackedSequence())) {
-            return;
-        }
-        if (!fireball.pickable()) {
-            owner.fireballHits().fireballHit(fireball.type(), Double.NaN, Double.NaN, reach);
-            return;
-        }
-        // A second hit in a span of several ticks: the client's own copy may have flown off since the first.
-        boolean movedByHit = fireball.ownHit() && owner.skipsTicks();
-        fireball.onOwnHit();
-        if (movedByHit || !fireball.possiblyShown() || owner.legacyClient() || !attacker.placed()
-                || owner.teleportedAfterPick(a.teleportAnswers) || owner.pendingTeleports() > 0
-                || owner.anyRiding(a.target) || owner.camera().cameraAwayThisTick()
-                || !owner.spans().skippedTicksBounded() || a.stalled || a.freshSeq > latency.ackedSequence()) {
-            return;
-        }
-        AttackResult f = fireballResult;
-        // On a modern server the player may lie or crouch for want of room, which no packet of its own says.
-        geometry.eyes().lowEyes(owner.modernSelf() == null ? SwimPose.OWN : SwimPose.LYING);
-        geometry.evaluate(look(a), fireball, Fireballs.PICK_BORDER, reach, f);
-        geometry.eyes().lowEyes(SwimPose.OWN);
-        owner.fireballHits().fireballHit(fireball.type(), f.reachExpansion, f.minRayDistance, reach);
     }
 
     /** Attacks seen so far. */

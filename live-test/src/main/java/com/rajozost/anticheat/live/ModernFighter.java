@@ -9,7 +9,7 @@ import java.util.Random;
  * crosshair is on it, with no block before ({@code GameRenderer.pick}), or also through what is between. A click of the
  * fight is the tick's only one.
  */
-public final class ModernFighter extends ModernWalker {
+public class ModernFighter extends ModernWalker {
 
     /** {@code BLOCK_INTERACTION_RANGE}. */
     private static final double BLOCKS = 4.5D;

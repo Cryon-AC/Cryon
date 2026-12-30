@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.tracking;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.util.IntObjectMap;
+import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.Arrays;
 
@@ -36,6 +37,8 @@ public final class Bodies {
     static final int MOST = 4096;
     private static final int NONE = -1;
     private static final long NOT = Long.MIN_VALUE;
+    /** Where it is on its way to is not known before it is sent anywhere again. */
+    private static final long UNKNOWN_PLACE = Long.MAX_VALUE;
 
     private static final class Body {
         final int id;
@@ -65,6 +68,10 @@ public final class Bodies {
         final double[] box = new double[12];
         /** The transaction last sent when the first box began. */
         long since;
+        /** And when it was last sent to where it is now, or {@link #UNKNOWN_PLACE}. */
+        long changed;
+        /** The transaction last sent before its spawn. */
+        long spawned;
         long destroyed = NOT;
 
         Body(int id, boolean player) {
@@ -76,8 +83,9 @@ public final class Bodies {
             clear(box, 6);
         }
 
-        /** The client may show it at a place, as large as it is now. */
-        void at(double px, double py, double pz) {
+        /** Written after transaction {@code sent}: the client may show it at a place, as large as it is now. */
+        void at(double px, double py, double pz, long sent) {
+            changed = sent;
             double half = halfWidth * scale + MARGIN;
             double top = height * scale + MARGIN;
             leastHalf = Math.min(leastHalf, half);
@@ -92,16 +100,25 @@ public final class Bodies {
             box[5] = Math.max(box[5], pz + half);
         }
 
-        /** The boxes start over once the client has surely been on its way to the newer one's places for long enough. */
+        /**
+         * Once the client surely shows it at its place the boxes are that one, and they start over once the client has
+         * surely been on its way to the newer one's places for long enough.
+         */
         void settle(long settled, long sent) {
-            if (settled > since) {
+            if (settled > changed) {
+                // It got there.
+                clear(box, 0);
+                at(x, y, z, changed);
+                System.arraycopy(box, 0, box, 6, 6);
+                since = sent;
+            } else if (settled > since) {
                 double left = quick ? LEFT_PLAYER : LEFT_OTHER;
                 for (int i = 0; i < 6; i++) {
                     double behind = box[i + 6] - box[i];
                     box[i + 6] = box[i] + left * (i < 3 ? Math.min(0.0D, behind) : Math.max(0.0D, behind));
                 }
                 clear(box, 0);
-                at(x, y, z);
+                at(x, y, z, changed);
                 since = sent;
             }
         }
@@ -145,6 +162,7 @@ public final class Bodies {
             }
             b = new Body(id, player);
             b.since = sent;
+            b.spawned = sent;
             b.index = size;
             if (size == list.length) {
                 list = Arrays.copyOf(list, size * 2);
@@ -153,6 +171,7 @@ public final class Bodies {
             bodies.put(id, b);
         } else if (b.destroyed != NOT) {
             b.destroyed = NOT;
+            b.spawned = sent;
             leaving--;
             b.scale = 1.0D;
             b.vehicle = NONE;
@@ -164,7 +183,7 @@ public final class Bodies {
         b.height = height;
         b.pushes = player;
         b.quick = player;
-        b.at(x, y, z);
+        b.at(x, y, z, sent);
     }
 
     /** {@link ConnectionEvents#serverEntityPushes}. {@code quick}: the client shows a mob's moves in three ticks. */
@@ -219,11 +238,11 @@ public final class Bodies {
     }
 
     /** {@code generic.scale}: its size at once when the client reads it. */
-    public void scale(int id, double scale) {
+    public void scale(int id, double scale, long sent) {
         Body b = bodies.get(id);
         if (b != null && scale > 0.0D) {
             b.scale = scale;
-            b.at(b.x, b.y, b.z);
+            b.at(b.x, b.y, b.z, sent);
         }
     }
 
@@ -235,7 +254,7 @@ public final class Bodies {
             b.x = step(b.x, dx);
             b.y = step(b.y, dy);
             b.z = step(b.z, dz);
-            b.at(b.x, b.y, b.z);
+            b.at(b.x, b.y, b.z, sent);
         }
     }
 
@@ -250,11 +269,13 @@ public final class Bodies {
             return;
         }
         settle(b, sent);
-        b.at(x, y, z);
+        b.at(x, y, z, sent);
         if (base) {
             b.x = x;
             b.y = y;
             b.z = z;
+        } else {
+            b.changed = UNKNOWN_PLACE;
         }
     }
 
@@ -274,6 +295,7 @@ public final class Bodies {
             }
         }
         b.vehicle = vehicle;
+        b.changed = UNKNOWN_PLACE;
     }
 
     /** {@code b} may be on or beside a vehicle that {@code box} holds. */
@@ -286,6 +308,50 @@ public final class Bodies {
         b.box[4] = Math.max(b.box[4], box[i + 4] + top);
         b.box[5] = Math.max(b.box[5], box[i + 5] + SEAT);
     }
+
+    /**
+     * The box around every place the client, which has answered {@code acked}, may show a mob at, for a hit on it. Null
+     * if it may not show it, or if this is none of the {@link #walkers}, or a player ({@link EntityTracker}).
+     */
+    public PickTarget mob(int id, long acked, long sent) {
+        Body b = bodies.get(id);
+        if (b == null || b.player || !b.pushes || b.vehicle != NONE || acked <= b.spawned
+                || b.destroyed != NOT && acked > b.destroyed) {
+            return null;
+        }
+        settle(b, sent);
+        picked.body = b;
+        return picked;
+    }
+
+    /** {@link #mob}: one branch, which no place is outside of. */
+    private static final class Picked implements PickTarget {
+        private Body body;
+
+        @Override
+        public int branchCount() {
+            return 1;
+        }
+
+        @Override
+        public Aabb branchBox(int index, Aabb out) {
+            double[] b = body.box;
+            return out.set(Math.min(b[0], b[6]), Math.min(b[1], b[7]), Math.min(b[2], b[8]), Math.max(b[3], b[9]),
+                    Math.max(b[4], b[10]), Math.max(b[5], b[11]));
+        }
+
+        @Override
+        public double branchRadius(int index) {
+            return 0.0D;
+        }
+
+        @Override
+        public boolean lowResolution() {
+            return false;
+        }
+    }
+
+    private final Picked picked = new Picked();
 
     /** Removed after transaction {@code sent}: the client may show it until it has read that. */
     public void destroyed(int id, long sent) {
