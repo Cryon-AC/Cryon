@@ -10,9 +10,9 @@ import com.rajozost.anticheat.core.tracking.SkipClock;
 import java.util.function.Supplier;
 
 /**
- * ScaffoldD and ScaffoldI on a modern server, for every right click on a block and either hand: a look turned to the
- * block for the click only ({@link LookBack}). They need nothing but the looks and the ticks of the clicks. Network
- * thread only, no allocation.
+ * ScaffoldD, E and I on a modern server, for every right click on a block and either hand: a look turned to the block
+ * for the click only ({@link LookBack}), and the same point of every block ({@link PointClicks}). They need nothing but
+ * the client's eye, its looks and the ticks of the clicks. Network thread only, no allocation.
  */
 public final class SilentClickChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.PlaceListener, PlayerContext.BlockClickListener {
@@ -24,13 +24,15 @@ public final class SilentClickChecks extends CheckFamily implements PlayerContex
 
     private final LookBack looks = new LookBack(sub(CheckType.SCAFFOLD_D), sub(CheckType.SCAFFOLD_I),
             LONGEST, WEIGHT);
+    private final AnchorRule anchor = new AnchorRule(sub(CheckType.SCAFFOLD_E));
+    private final PointClicks points = new PointClicks(anchor);
     private final SkipClock skips = new SkipClock();
     /** The most client ticks so far: one per flying packet plus the ticks each span may have skipped. */
     private long mostTicks;
     private boolean clicked;
 
     public SilentClickChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_I);
+        super(config, sink, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_I);
     }
 
     @Override
@@ -42,6 +44,7 @@ public final class SilentClickChecks extends CheckFamily implements PlayerContex
     public void onClickPoint(PlayerContext player, boolean offHand, int x, int y, int z, int face, float cursorX,
                              float cursorY, float cursorZ, long nanos) {
         click();
+        points.click(player, x, y, z, face, cursorX, cursorY, cursorZ);
     }
 
     @Override
@@ -68,12 +71,14 @@ public final class SilentClickChecks extends CheckFamily implements PlayerContex
         looks.judgeSnaps(player);
         looks.judgeReturn(player, clicked && !blind);
         clicked = false;
+        points.tick(player, mostTicks, blind);
     }
 
     // ---- for tests -------------------------------------------------------------------------------------------------
 
-    /** Clicks whose looks around them were judged by ScaffoldD, and by ScaffoldI. */
+    /** Clicks whose looks around them were judged by ScaffoldD and ScaffoldI, and those whose aim moved (ScaffoldE). */
     public long judged(CheckType type) {
-        return type == CheckType.SCAFFOLD_D ? looks.snapsJudged : looks.returnsJudged;
+        return type == CheckType.SCAFFOLD_D ? looks.snapsJudged
+                : type == CheckType.SCAFFOLD_E ? anchor.judged : looks.returnsJudged;
     }
 }

@@ -26,7 +26,9 @@ abstract class ModernLooker extends ModernBuilder {
         /** Clicks a block in the air. */
         AIR,
         /** Says that a block is broken at 70 % of its damage, which is what a server takes. */
-        FAST
+        FAST,
+        /** Clicks what its look is on, but always looks at the middle of that side. */
+        MIDDLE
     }
 
     private static final int C_USE_ITEM = 0x40;
@@ -52,6 +54,8 @@ abstract class ModernLooker extends ModernBuilder {
     /** The point it turns to, for so many ticks. */
     private double[] target;
     private int targetTicks;
+    /** The side that {@link Hand#MIDDLE} placed at last. */
+    private int side = -1;
     private volatile int misclicks;
     private volatile int uses;
 
@@ -99,10 +103,10 @@ abstract class ModernLooker extends ModernBuilder {
     /** The mouse, before the clicks of the tick. False while it does not turn to a block. */
     final boolean turns() {
         if (targetTicks == 0) {
-            if (!digsWrong() && hand != Hand.AIR && random.nextInt(4) > 0) {
+            if (hand == Hand.HONEST && random.nextInt(4) > 0) {
                 return false;
             }
-            target = aim();
+            target = hand == Hand.MIDDLE ? middle() : aim();
             if (target == null) {
                 return false;
             }
@@ -115,6 +119,11 @@ abstract class ModernLooker extends ModernBuilder {
         double z = target[2] - eye[2];
         float turn = (float) (Math.toDegrees(Math.atan2(z, x)) - 90.0D - yaw) % 360.0F;
         turn = turn > 180.0F ? turn - 360.0F : turn < -180.0F ? turn + 360.0F : turn;
+        if (hand == Hand.MIDDLE) {
+            yaw += turn;
+            pitch = (float) -Math.toDegrees(Math.atan2(y, Math.hypot(x, z)));
+            return true;
+        }
         yaw += limit(turn, TURN) + (float) random.nextGaussian();
         pitch = limit(pitch + limit((float) -Math.toDegrees(Math.atan2(y, Math.hypot(x, z))) - pitch, TURN)
                 + (float) random.nextGaussian(), 90.0F);
@@ -138,6 +147,24 @@ abstract class ModernLooker extends ModernBuilder {
             }
         }
         return aim;
+    }
+
+    /** The middle of a side it sees, of the side it clicked last if it can: a scaffold places block after block so. */
+    private double[] middle() {
+        double[] middle = null;
+        for (int tries = 4 * TRIES; tries > 0; tries--) {
+            int[] cell = aims();
+            if (reaches(cell[0], cell[1], cell[2]) && meets(new double[] {cell[0] + random.nextDouble(),
+                    cell[1] + random.nextDouble(), cell[2] + random.nextDouble()}, 0)) {
+                BlockHit at = BlockHit.pick(world, eyes(), look, RANGE, 0);
+                int[] out = BlockHit.FACES[at.face];
+                middle = new double[] {at.x + 0.5D + 0.5D * out[0], at.y + 0.5D + 0.5D * out[1], at.z + 0.5D + 0.5D * out[2]};
+                if (at.face == side) {
+                    break;
+                }
+            }
+        }
+        return middle;
     }
 
     /** Whether who looks there has a block of the region under the crosshair, behind so many others. */
@@ -189,14 +216,21 @@ abstract class ModernLooker extends ModernBuilder {
             return;
         }
         BlockHit at = looksAt(0);
-        if (at == null) {
+        if (at == null || hand == Hand.MIDDLE && !at.middle()) {
+            targetTicks = hand == Hand.MIDDLE ? 0 : targetTicks; // another block is in front of it
             return;
         }
-        if (inRegion(at.x, at.y, at.z) && (hand == Hand.FAST || random.nextInt(2) == 0)) {
+        int digs = hand == Hand.FAST ? 1 : hand == Hand.MIDDLE ? 4 : 2;
+        if (inRegion(at.x, at.y, at.z) && random.nextInt(digs) == 0) {
             dig(out, at);
         } else if (inRegion(at.besideX(), at.besideY(), at.besideZ()) && !answers(at)
                 && world.open(world.state(at.besideX(), at.besideY(), at.besideZ()))) {
             place(out, at, at.besideX(), at.besideY(), at.besideZ());
+            if (hand == Hand.MIDDLE && targetTicks > 0) {
+                misclicks++;
+                side = at.face;
+                targetTicks = 0; // on to the next block
+            }
         }
     }
 

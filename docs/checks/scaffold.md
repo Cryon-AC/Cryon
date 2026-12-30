@@ -93,7 +93,7 @@ the exit point moves along the face, and two clicks failed ScaffoldB by 0.01-0.0
 the eye may be inside the clicked block, as ScaffoldA already did. A scaffold module never clicks the block its head
 is in, so nothing is lost.
 
-**Modern servers (2026-12-28).** `SilentClickChecks` judges D and I for every click on a block, with either hand: crystal
+**Modern servers (2026-12-28).** `SilentClickChecks` judges D and I (from 2026-12-30 also E) for every click on a block, with either hand: crystal
 and anchor auras, surrounds and scaffolds turn the same way. Three differences:
 
 - The look may be held for 1-6 ticks (many modules keep it for 4 after their click), and four clicks confirm instead of
@@ -121,6 +121,12 @@ straight down, bridging with a fixed look at the same step) nothing is judged, s
 
 **Measured.** 20 clicks judged on real traces, 0 failures. A human landing on the same of about 256 cells after moving
 the aim has a chance of a few percent per click; five in a row is the confirmation.
+
+**On a modern server (from 2026-12-30)** for 1.11+ clients (`PointClicks`, `SilentClickChecks`): their clicks name the
+point itself to a float, on any shape of block, so no ray has to be found for it. The look and the eye height whose ray
+passes within 0.01 of the point are the click's own; a point on no ray of its look is InteractF's and ends the chain.
+`PointClicksTest`: a bridge aimed at the middle of every block is confirmed on every release from 1.12 to 1.21.11,
+standing and sneaking; the same bridge by a hand a fifth of a degree off (300 bridges): 0 failures.
 
 **Fixed 2026-12-19 (live test, PR 331 run 778).** The legit bot LegitBuilder (aims at a random point of the middle
 8x8 cells of the top face, ~27 chained clicks per run) once hit cell 8,16,8 twice in a row, 2 blocks apart: one

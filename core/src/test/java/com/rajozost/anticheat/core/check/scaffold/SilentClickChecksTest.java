@@ -69,6 +69,9 @@ class SilentClickChecksTest {
         assertTrue(judged > 10_000L, "judged " + judged);
         assertTrue(failed < judged / 3_000L, failed + " of " + judged);
         assertEquals(0L, fights.stream().mapToLong(f -> f.failures(CheckType.SCAFFOLD_I)).sum());
+        assertEquals(0L, fights.stream().mapToLong(f -> f.failures(CheckType.SCAFFOLD_E)).sum());
+        long moved = fights.stream().mapToLong(f -> f.judged(CheckType.SCAFFOLD_E)).sum();
+        assertTrue(moved > 1_000L, "aim moved for " + moved);
     }
 
     /** Slower than a hand and never at the middle, but turned to each block for the click only (held: see below). */

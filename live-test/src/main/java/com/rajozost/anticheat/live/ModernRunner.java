@@ -42,6 +42,8 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         CLIMB,
         /** {@link Hand#FAST}. */
         FAST_BREAK,
+        /** {@link Hand#MIDDLE}. */
+        MIDDLE,
         /** Five blocks up in one tick and back in the next, a fall for a mace (MaceKill). */
         FAKE_FALL,
         /** In the air by its word in the tick it lands, so that its falls add up. */
@@ -115,7 +117,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
 
     public ModernRunner(float speed, long seed, Cheat cheat) {
         super(speed, seed, cheat == Cheat.DIG_THROUGH ? Hand.THROUGH : cheat == Cheat.CLICK_AIR ? Hand.AIR
-                : cheat == Cheat.FAST_BREAK ? Hand.FAST : Hand.HONEST);
+                : cheat == Cheat.FAST_BREAK ? Hand.FAST : cheat == Cheat.MIDDLE ? Hand.MIDDLE : Hand.HONEST);
         random = new Random(seed + 2000L);
         this.cheat = cheat;
         world.body(this);
