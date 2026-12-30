@@ -1,16 +1,20 @@
 package com.rajozost.anticheat.core.check.antifireball;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.sim.AutomationSimulation;
 import com.rajozost.anticheat.core.tracking.Fireballs;
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.geometry.Aabb;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -135,36 +139,116 @@ class AntiFireballVersionTest {
         assertEquals(1, checks.failures(CheckType.ANTIFIREBALL_A), "five ticks do not bring it that far");
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {Protocols.V1_21_4, Protocols.V1_21_9})
+    void itFliesWithTheSpeedItsReleaseReads(int protocol) {
+        join(protocol);
+        player.serverSpawnObject(t, 10, Fireballs.LARGE, 16, 2048, 16, 8000, 3080, 0);
+        exchange();
+        tick();
+        player.fireballs().beforePick(Long.MAX_VALUE, 0, 0.0D);
+        double x = protocol == Protocols.V1_21_4 ? 1.0D : LowPrecisionVelocity.component(1.0D, 1.0D);
+        double y = protocol == Protocols.V1_21_4 ? 0.385D : LowPrecisionVelocity.component(0.385D, 1.0D);
+        double grown = (1.0D + 0.1D / Math.sqrt(x * x + y * y)) * (double) 0.95F;
+        assertEquals(65.0D + y * grown, player.fireballs().get(10).branchBox(0, new Aabb()).maxY, 1.0E-12);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {Protocols.V1_20_5, Protocols.V1_21_11, V26_4})
+    void aModernServersFireballsAreJudged(int protocol) {
+        player.serverVersion(0, protocol);
+        join(protocol);
+        player.serverSpawnFireball(t, 10, Fireballs.LARGE, 0.5D, 65.12D, 9.0D, 0.0D, 0.0D, -0.1D);
+        exchange();
+        hit(10);
+        assertEquals(1, checks.failures(CheckType.ANTIFIREBALL_A));
+        player.serverSpawnFireball(t, 11, Fireballs.LARGE, 0.5D, 65.12D, 9.0D, 0.0D, 0.0D, -0.1D);
+        player.serverEntityDelta(t, 11, 0, 0, -5 * 4096, false);
+        exchange();
+        hit(11);
+        assertEquals(2, checks.judged());
+        assertEquals(1, checks.failures(CheckType.ANTIFIREBALL_A));
+        player.serverSpawnFireball(t, 12, Fireballs.WITHER_SKULL, 0.5D, 65.12D, 3.0D, 0.0D, 0.0D, -0.1D);
+        exchange();
+        hit(12);
+        assertEquals(1, checks.failures(CheckType.ANTIFIREBALL_B));
+    }
+
+    /** What a 1.8 server's fireballs are in a modern server's packets: the same places and motions. */
+    private static ConnectionEvents modern(PlayerContext viewer) {
+        return (ConnectionEvents) Proxy.newProxyInstance(PlayerContext.class.getClassLoader(),
+                new Class<?>[]{ConnectionEvents.class}, (proxy, method, a) -> {
+                    switch (method.getName()) {
+                        case "clientVersion":
+                            viewer.serverVersion((long) a[0], Protocols.V1_21);
+                            break;
+                        case "serverSpawnObject":
+                            viewer.serverSpawnFireball((long) a[0], (int) a[1], (int) a[2], (int) a[3] / 32.0D,
+                                    (int) a[4] / 32.0D, (int) a[5] / 32.0D, (int) a[6] / 8000.0D, (int) a[7] / 8000.0D,
+                                    (int) a[8] / 8000.0D);
+                            return null;
+                        case "serverEntityRelativeMove":
+                            viewer.serverEntityDelta((long) a[0], (int) a[1], (int) a[2] * 128, (int) a[3] * 128,
+                                    (int) a[4] * 128, (boolean) a[5]);
+                            return null;
+                        case "serverEntityTeleport":
+                            viewer.serverEntityPosition((long) a[0], (int) a[1], (int) a[2] / 32.0D, (int) a[3] / 32.0D,
+                                    (int) a[4] / 32.0D, true, (boolean) a[5]);
+                            return null;
+                        case "serverEntityVelocity":
+                            viewer.serverFireballMotion((long) a[0], (int) a[1], false, (int) a[2] / 8000.0D,
+                                    (int) a[3] / 8000.0D, (int) a[4] / 8000.0D);
+                            return null;
+                        default:
+                            break;
+                    }
+                    return method.invoke(viewer, a);
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {Protocols.V1_20_5, Protocols.V1_21, Protocols.V1_21_11, V26_4})
+    void aModernServersFireballsInFiveMinutes(int protocol) {
+        for (AutomationSimulation.Module module : MODULES) {
+            fiveMinutes(protocol, true, module, true);
+        }
+    }
+
     /** Players and modules against 5 minutes of fireballs, per flight and with ticks left out. */
     @ParameterizedTest
     @ValueSource(ints = {Protocols.V1_12, Protocols.V1_20_5, Protocols.V1_21, Protocols.V1_21_4, Protocols.V1_21_11,
             V26_4})
     void byHandNothingAndAModuleIsConfirmed(int protocol) {
-        for (AutomationSimulation.Module module : new AutomationSimulation.Module[]{AutomationSimulation.Module.NONE,
-                AutomationSimulation.Module.ANTIFIREBALL, AutomationSimulation.Module.ANTIFIREBALL_NO_ROTATE}) {
-            for (boolean tickEnd : new boolean[]{true, false}) {
-                AutomationSimulation.Config c = new AutomationSimulation.Config();
-                c.seed = 11;
-                c.protocol = protocol;
-                c.tickEnd = tickEnd;
-                c.mouseShare = 0.85D;
-                c.pingMs = 120;
-                c.jitterMs = 30;
-                c.durationMs = 300_000;
-                c.activity = AutomationSimulation.Activity.FIREBALLS;
-                c.module = module;
-                List<Violation> found = new ArrayList<>();
-                PlayerContext viewer = new PlayerContext(UUID.randomUUID(), "t");
-                AntiFireballChecks judge = new AntiFireballChecks(CheckConfig::defaults, found::add);
-                viewer.addTickListener(judge);
-                new AutomationSimulation(c, viewer).run();
-                assertTrue(judge.judged() > 30, protocol + " " + module + ": " + judge.judged());
-                if (module == AutomationSimulation.Module.NONE) {
-                    assertTrue(found.isEmpty(), protocol + ": " + found);
-                } else {
-                    assertTrue(found.stream().anyMatch(v -> v.confirmed), protocol + " " + module);
-                }
-            }
+        for (AutomationSimulation.Module module : MODULES) {
+            fiveMinutes(protocol, true, module, false);
+            fiveMinutes(protocol, false, module, false);
+        }
+    }
+
+    private static final AutomationSimulation.Module[] MODULES = {AutomationSimulation.Module.NONE,
+            AutomationSimulation.Module.ANTIFIREBALL, AutomationSimulation.Module.ANTIFIREBALL_NO_ROTATE};
+
+    private static void fiveMinutes(int protocol, boolean tickEnd, AutomationSimulation.Module module, boolean modern) {
+        AutomationSimulation.Config c = new AutomationSimulation.Config();
+        c.seed = 11;
+        c.protocol = protocol;
+        c.tickEnd = tickEnd;
+        c.mouseShare = 0.85D;
+        c.pingMs = 120;
+        c.jitterMs = 30;
+        c.durationMs = 300_000;
+        c.activity = AutomationSimulation.Activity.FIREBALLS;
+        c.module = module;
+        List<Violation> found = new ArrayList<>();
+        PlayerContext viewer = new PlayerContext(UUID.randomUUID(), "t");
+        AntiFireballChecks judge = new AntiFireballChecks(CheckConfig::defaults, found::add);
+        viewer.addTickListener(judge);
+        new AutomationSimulation(c, modern ? modern(viewer) : viewer).run();
+        assertTrue(judge.judged() > 30, protocol + " " + module + ": " + judge.judged());
+        if (module == AutomationSimulation.Module.NONE) {
+            assertTrue(found.isEmpty(), protocol + ": " + found);
+        } else {
+            assertTrue(found.stream().anyMatch(v -> v.confirmed), protocol + " " + module);
         }
     }
 }

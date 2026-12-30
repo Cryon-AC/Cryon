@@ -370,6 +370,13 @@ public final class TraceFormat {
     public static final byte SERVER_USE_DONE = 121;
     /** {@code int id} (from 2026-12-29). See {@code ConnectionEvents.serverEntityStartsAtOnce}. */
     public static final byte SERVER_ENTITY_STARTS_AT_ONCE = 122;
+    /**
+     * {@code int id, byte type, double x, y, z, double speedX, speedY, speedZ} (from 2026-12-30). See {@code
+     * ConnectionEvents.serverSpawnFireball}.
+     */
+    public static final byte SERVER_SPAWN_FIREBALL = 123;
+    /** {@code int id, bool power, double x, y, z} (from 2026-12-30). See {@code ConnectionEvents.serverFireballMotion}. */
+    public static final byte SERVER_FIREBALL_MOTION = 124;
 
     private TraceFormat() {
     }

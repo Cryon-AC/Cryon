@@ -1,8 +1,8 @@
 # AntiFireballA and AntiFireballB
 
 Code: `core/.../check/antifireball/AntiFireballChecks` (`PlayerContext.TickListener`), the fireballs in
-`core/.../tracking/Fireballs`, the hits in `AttackQueue.judgeFireball`. New checks: alerts and `violations.log` only,
-nothing is punished (ban-vl 0).
+`core/.../tracking/Fireballs` (one: `Fireball`, one order its packets may have come in: `FireballState`), the hits in
+`AttackQueue.judgeFireball`. New checks: alerts and `violations.log` only, nothing is punished (ban-vl 0).
 
 | Check | Fails | Targets |
 |---|---|---|
@@ -45,6 +45,18 @@ proxy) sends nothing for a tick it stood still in, so the box reaches from the f
 have flown. A session whose release is only known later (ViaVersion on a proxy) has its violations held until then. Only
 flags.
 
+## On a modern server (2026-12-30)
+
+Servers from 1.20.5 on, 1.20+ clients. The places come in 1/4096 block or as doubles, the motion as the client's release
+reads it, and `PROJECTILE_POWER` says what a tick adds, also after somebody sent the fireball back. Which ones can be picked
+is the server's own tag `redirectable_projectile`: a data pack that changes it for a fireball takes that one out of the
+check (`ServerEngine.picksProjectile`). The eye may also be that of a player who swims or crawls.
+
+Measured on Paper 1.20.6, 1.21.11 and 26.4.1 (`LiveModernFireballTest`, 1.21.11 clients), 45 fireballs past each: a hand that
+hits what is under its crosshair 0 flags in 33 hits, a module that hits what is near confirmed by AntiFireballA at its
+second failed one, one that hits small ones too by AntiFireballB. `AntiFireballVersionTest` flies them behind a
+ping of 120 +- 30 ms, 5 minutes for each release: 0 failures by hand.
+
 ## Not judged
 
 A hit is skipped while the view is uncertain: no position or look yet, a teleport in flight, riding, spectating through
@@ -82,4 +94,4 @@ A failure adds 2 to a buffer with threshold 2.5 (decay 0.25 per legit hit): the 
 ## Known false positives
 
 None in the model or the simulator. Servers that send a fireball's motion only once, or a plugin that moves fireballs
-with teleports every tick, follow the same packets and are covered by the branches; not yet confirmed on a live server.
+with teleports every tick, follow the same packets and are covered by the branches.

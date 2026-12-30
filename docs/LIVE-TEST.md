@@ -651,3 +651,9 @@ it must take a bait (AutoMineA) and be confirmed by AutoMineB. No bait may stay 
 Four clients at a pond each, `-Dlive.fish.seconds` (100). A hand reels in 200-600 ms after it hears the splash and may not be
 flagged. One AutoFish reels in on the splash's packet (AutoFishA); two wait as long as a hand, one for the hook's motion
 and one for its bite flag, and must take a bait (AutoFishB). Report: `live-modern-fish-report.md`.
+
+### Fireballs by hand and by a module (`LiveModernFireballTest`)
+
+`-Dlive.fireballs` (45) fireballs fly past three clients that fly them as the game does, one in four a small one. A hand turns to
+them and hits those under its crosshair, and may not be flagged. One module hits what is within 4.5 blocks wherever it looks
+(AntiFireballA), one looks right at them and hits the small ones too (AntiFireballB). Report: `live-modern-fireball-report.md`.

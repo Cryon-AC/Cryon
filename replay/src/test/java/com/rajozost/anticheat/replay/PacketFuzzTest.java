@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
+import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
@@ -569,6 +570,7 @@ class PacketFuzzTest {
         ctx.addListeners(new NukerChecks(cfg, sink));
         ctx.addListeners(new AutoMineChecks(cfg, sink));
         ctx.addListeners(new AutoFishChecks(cfg, sink));
+        ctx.addListeners(new AntiFireballChecks(cfg, sink));
         ctx.addListeners(new JumpChecks(cfg, sink));
         CombatChecks combat = new CombatChecks(cfg, sink);
         ctx.addListeners(combat);

@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.Fireball;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
@@ -392,7 +393,7 @@ final class AttackQueue {
      * fireball positions are not modelled).
      */
     private void judgeFireball(PendingAttack a, double reach) {
-        Fireballs.Fireball fireball = owner.fireballs().get(a.target);
+        Fireball fireball = owner.fireballs().get(a.target);
         if (fireball == null || !fireball.possiblySpawned(latency.ackedSequence())) {
             return;
         }
@@ -410,7 +411,10 @@ final class AttackQueue {
             return;
         }
         AttackResult f = fireballResult;
+        // On a modern server the player may lie or crouch for want of room, which no packet of its own says.
+        geometry.eyes().lowEyes(owner.modernSelf() == null ? SwimPose.OWN : SwimPose.LYING);
         geometry.evaluate(look(a), fireball, Fireballs.PICK_BORDER, reach, f);
+        geometry.eyes().lowEyes(SwimPose.OWN);
         owner.fireballHits().fireballHit(fireball.type(), f.reachExpansion, f.minRayDistance, reach);
     }
 
