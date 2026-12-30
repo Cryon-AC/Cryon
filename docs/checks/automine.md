@@ -3,7 +3,7 @@
 Mining bots and macros that dig as fast as vanilla, in reach and with their look turned to the block, so that FastBreak,
 Nuker and Interact have nothing to say. Code: `core/.../check/automine/` (`AutoMineChecks`; `BlockBait`, `BaitCell`,
 `MiddleAim`, `TurnRoute`), the bait in `platform-spigot18/.../MineBaitService`. Alerts only, ban-vl 0, nothing cancelled.
-1.8, 1.7 and 1.9+ clients on a 1.8 server; not on modern servers yet.
+1.8, 1.7 and 1.9+ clients on a 1.8 server, 1.20+ clients on a modern one.
 
 | Rule | Fails | Targets |
 |---|---|---|
@@ -53,7 +53,9 @@ shade darker.
 seven points: the middle of the block and of its six faces, from the eye before and after the tick's movement. Within 0.005
 degrees on both axes is exact (weight 2), within 0.1 close (weight 1; a rotation rounded to mouse steps), anything else
 takes 0.5 off. A lone one counts only once another comes with it (a close one at the next block, an exact one within three),
-since a hand has one now and then. Threshold 4.5: three exact ones, or five close ones in a row.
+since a hand has one now and then. From 2026-12-30 the next one must also fit in the same way (which eye height, before or
+after the movement, sent before or after the dig): a bot works every look out alike, and a hand's second one by chance does
+so in 1 of up to 9 ways (the packet fuzzer had two in a row). Threshold 4.5: three exact ones, or five close ones in a row.
 
 **By hand** (all bundled traces, 734 newly dug blocks): 70 within half a degree, 0 within 0.1. That spread leaves about 1 in
 250 within 0.1 degrees and 1 in 100,000 within 0.005 (the packet fuzzer had one in 300 sessions), and five close ones in a
@@ -67,6 +69,19 @@ threshold 3.5: the fourth in a row.
 
 **By hand** (all bundled traces): 264 turns, 0 came back even to an earlier yaw. A mouse adds whole steps to wherever the
 look was, on both axes. Rotations set by the server are no turns, so a mine reset that teleports players does not count.
+
+## On a modern server (2026-12-30)
+
+- **B and C** judge as on 1.8.8, from the client's own eyes.
+- **A** shows one more of the block last dug as the server itself numbers it (`ServerEngine.baitState`): any block that fills
+  its cell and does not fall. It goes into plain, cave and void air down to the world's lowest layer.
+- A dig at the bait is not stopped on its way in: the server owes every dig an answer, and finds air there.
+- Only for eyes 1.2-1.7 blocks above the feet: a player of another scale, or one who swims or crawls, has the bait elsewhere
+  on its screen.
+
+Measured on Paper 1.20.6, 1.21.11 and 26.4.1 (`LiveModernMiningTest`, 1.21.11 clients): a hand that digs every block it
+turns to, 89-107 blocks a run, 0 flags; a module that digs the ores in reach is confirmed by its second hidden block
+every time (AutoMineA), and AutoMineB sees its rotations.
 
 ## Tests
 

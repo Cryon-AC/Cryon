@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.automine;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.DugBlock;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
@@ -39,6 +40,8 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
     private int action = -1;
     /** The weight of a lone look at the middle, which waits for another. */
     private double lone;
+    /** How the look could be worked out at every one in the middle since the lone one ({@link MiddleAim#ways}). */
+    private int ways;
     private volatile long lastDig;
     private volatile int digsInRow;
     private volatile int lastBlock;
@@ -65,8 +68,10 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
         if (bait.dug(x, y, z)) {
             return;
         }
-        if (blockId > 0) {
-            lastBlock = blockId;
+        DugBlock own = player.digs().dug();
+        int block = own == null ? blockId : own.block();
+        if (block > 0) {
+            lastBlock = block;
         }
         aim.dug(player, x, y, z);
     }
@@ -119,10 +124,13 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
             return;
         }
         double weight = looked == MiddleAim.EXACT ? EXACT_WEIGHT : CLOSE_WEIGHT;
-        if (lone == 0.0D && aimCheck.buffer() == 0.0D) {
+        int same = lone == 0.0D && aimCheck.buffer() == 0.0D ? 0 : ways & aim.ways();
+        if (same == 0) {
+            ways = aim.ways();
             lone = weight;
             return;
         }
+        ways = same;
         aimCheck.failWeighted(player, lone + weight, 0.0D, String.format(
                 "looked %.3f degrees from the exact middle of the block it dug, %d of %d blocks", aim.off(),
                 aimCheck.failures() + 1, aim.judged()));
@@ -136,7 +144,7 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
         return digsInRow >= STEADY_DIGS && nanos - lastDig < PAUSE_NANOS;
     }
 
-    /** Any thread: the 1.8 id of the last block it started to dig, 0 before the first. */
+    /** Any thread: the last block it started to dig, its 1.8 id or a modern server's own number; 0 before the first. */
     public int lastBlock() {
         return lastBlock;
     }

@@ -159,11 +159,16 @@ final class ServerBlockReader {
         return (Integer) method(BLOCKS + "Block", "getId", type(BLOCKS + "state.BlockState")).invoke(null, state);
     }
 
+    /** The id of the state a block has when nothing says otherwise. */
+    static int usual(Object block) throws ReflectiveOperationException {
+        return id(method(BLOCKS + "Block", "defaultBlockState").invoke(block));
+    }
+
     /** The table's state for a source of a fluid, or for a block that has only one. */
     static int onlyState(String name, ClientView view) throws ReflectiveOperationException {
         Object block = constant(BLOCKS + "Blocks", name.toUpperCase(Locale.ROOT));
         return name.equals("water") || name.equals("lava")
-                ? view.state(id(method(BLOCKS + "Block", "defaultBlockState").invoke(block))) : onlyState(block, view);
+                ? view.state(usual(block)) : onlyState(block, view);
     }
 
     /** Which block each state id is of, counted from 0: a block's ids follow each other. */
@@ -188,12 +193,12 @@ final class ServerBlockReader {
 
     /** {@link ServerBlocks#block} of a block. */
     static int blockOf(Object block) throws ReflectiveOperationException {
-        return ServerBlocks.block(id(method(BLOCKS + "Block", "defaultBlockState").invoke(block)));
+        return ServerBlocks.block(usual(block));
     }
 
     /** Whether a client that is shown others for some blocks has this one itself. */
     static boolean known(Object block, ClientView view) throws ReflectiveOperationException {
-        int id = id(method(BLOCKS + "Block", "defaultBlockState").invoke(block));
+        int id = usual(block);
         return view.shown(id) == id;
     }
 

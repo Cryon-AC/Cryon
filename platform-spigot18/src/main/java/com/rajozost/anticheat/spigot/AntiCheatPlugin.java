@@ -359,6 +359,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (sessions.engine().blocks() != null) {
             new BlockService(this, sessions, checks.registry().obstacles()).start(mainTick);
         }
+        mineBaits = new MineBaitService(this, sessions, checks);
+        mineBaits.start();
         tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();
         startApi();

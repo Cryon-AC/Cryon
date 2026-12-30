@@ -13,6 +13,7 @@ import com.rajozost.anticheat.spigot.MainTick;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import org.bukkit.Bukkit;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -34,6 +35,7 @@ public final class ModernEngine implements ServerEngine {
     /** How fast its items break its blocks can be read. */
     private boolean digs;
     private Map<String, double[]> entitySizes = Collections.emptyMap();
+    private BaitBlocks baits;
 
     public ModernEngine(int protocol, String release) {
         this.protocol = protocol;
@@ -76,9 +78,20 @@ public final class ModernEngine implements ServerEngine {
         }
         try {
             entitySizes = ServerEntities.sizes();
+            baits = blocks == null ? null : new BaitBlocks();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read how large this server's entities are.", e);
+            Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read how large this server's entities or blocks are.", e);
         }
+    }
+
+    @Override
+    public int baitState(int block) {
+        return baits == null ? -1 : baits.usual(block);
+    }
+
+    @Override
+    public int air(World world, int x, int y, int z) {
+        return baits == null ? -1 : baits.air(world, x, y, z);
     }
 
     @Override

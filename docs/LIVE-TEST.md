@@ -638,3 +638,10 @@ nothing in the main one, a brush on the floor, the hotbar, the jump key and shif
 dig three blocks in one tick (NukerA), let go of an item they do not use (BadPacketsI), tell their slot again and again
 (BadPacketsD) or jump without the jump key (JumpB). `-Dlive.packets.rounds` (4) of ten seconds. Report:
 `live-modern-packets-report.md`.
+
+### Mining by hand and by a bot (`LiveModernMiningTest`)
+
+Two clients empty a stone wall that grows again, until each was shown two baits (`-Dlive.mining.baits`). The one with a hand
+turns to any block in front and may not be flagged; the bot turns to the exact middle of the nearest stone in its world, so
+it must take a bait (AutoMineA) and be confirmed by AutoMineB. No bait may stay on a client. Report:
+`live-modern-mining-report.md`.
