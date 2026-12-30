@@ -63,8 +63,9 @@ public interface ServerEngine {
 
     /**
      * The held item as {@code id << 16 | damage} in 1.8 ids (0 for an empty hand; newer items: {@code
-     * ConnectionEvents.ITEM_MODERN}, always with damage 0), -1 if not known; {@code heldSlot}
-     * the hotbar slot from the client's last {@code C09} or the server's last {@code S09}, or -1. Network thread.
+     * ConnectionEvents.ITEM_MODERN}), -1 if not known. A modern server's damage is 0, but for a potion of Instant Health
+     * and a player's head, which have 1.8's. {@code heldSlot} is the hotbar slot from the client's last {@code C09} or
+     * the server's last {@code S09}, or -1. Network thread.
      */
     int heldItem(Object bukkitPlayer, int heldSlot);
 

@@ -1997,7 +1997,7 @@ final class PacketFuzzer {
             placeHit(at, SWORD);
         }
         useRotation(at);
-        send(at, Pk.use(SWORD, ConnectionEvents.USE_NONE));
+        send(at, named(Pk.use(SWORD, ConnectionEvents.USE_NONE)));
         if (hit.type == Hit.ENTITY) {
             send(at, Pk.offhand(ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE, TARGET));
             send(at, Pk.offhand(ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE, TARGET));
@@ -2009,7 +2009,7 @@ final class PacketFuzzer {
             send(at, second.point(hit));
         }
         useRotation(at);
-        send(at, Pk.offhand(ConnectionEvents.OFFHAND_USE, SHIELD, ConnectionEvents.USE_BLOCK, 0));
+        send(at, named(Pk.offhand(ConnectionEvents.OFFHAND_USE, SHIELD, ConnectionEvents.USE_BLOCK, 0)));
         using = true;
         shieldUp = true;
         useLeft = 5 + n.nextInt(35);
@@ -2026,6 +2026,20 @@ final class PacketFuzzer {
             send(at, Pk.useRotation(viaX, viaY, viaZ, yaw, pitch, viaGround));
             viaPair = true;
         }
+    }
+
+    /** On a 1.21+ server the use itself has it. */
+    private Pk named(Pk use) {
+        if (Protocols.useNamesRotation(protocol, server)) {
+            use.named = true;
+            use.x = viaX;
+            use.y = viaY;
+            use.z = viaZ;
+            use.f1 = yaw;
+            use.f2 = pitch;
+            use.b3 = viaGround;
+        }
+        return use;
     }
 
     /** ViaVersion's PlayerPositionStorage: the client's last position and ground, a teleport answer's too. */
@@ -3245,6 +3259,8 @@ final class PacketFuzzer {
         static final int TICK_END = 21;
 
         final int type;
+        /** A use that has its rotation: {@code x}-{@code z}, {@code f1}, {@code f2} and {@code b3} as USE_ROTATION's. */
+        boolean named;
         boolean b1;
         boolean b2;
         boolean b3;
@@ -3783,6 +3799,9 @@ final class PacketFuzzer {
 
     /** The packets the modern bridge writes otherwise than the 1.8 one ({@code ModernInboundBridge}). */
     private boolean writeModern(Pk k, long t) {
+        if (k.named) {
+            sink.clientUseRotation(t, k.x, k.y, k.z, k.f1, k.f2, k.b3);
+        }
         if (k.sequence != 0 && Math.min(protocol, server) >= Protocols.V1_19) {
             sink.clientBlockSequence(t, k.sequence);
         }

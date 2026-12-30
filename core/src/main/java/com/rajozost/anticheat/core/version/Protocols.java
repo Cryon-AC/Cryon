@@ -247,6 +247,11 @@ public final class Protocols {
         return protocol >= V1_21;
     }
 
+    /** The server gets that rotation as the client sent it: no movement packet stands in for it. */
+    public static boolean useNamesRotation(int client, int server) {
+        return Math.min(client, server) >= V1_21;
+    }
+
     /**
      * 1.17-1.20.6: {@code MultiPlayerGameMode.useItem} sends a position-and-look packet (the current position, rotation
      * and onGround) before every use-item packet, also for a use that ViaVersion cancels (an off hand, a sword with

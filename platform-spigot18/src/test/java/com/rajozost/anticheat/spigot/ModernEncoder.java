@@ -70,6 +70,10 @@ final class ModernEncoder implements InvocationHandler {
     private final long offset;
     /** Whether the client ends each tick with a packet the server has. */
     private final boolean tickEnds;
+    /** Whether the next use has the rotation of the event before it. */
+    private final boolean useNamesRotation;
+    private float useYaw;
+    private float usePitch;
     /** The steps of the packet of a 26.3+ server that is not whole yet, and what the last step event said of the next. */
     private final List<int[]> path = new ArrayList<>();
     private final List<SteppedPositionPath.Step> places = new ArrayList<>();
@@ -106,6 +110,7 @@ final class ModernEncoder implements InvocationHandler {
         // The checks read the system clock when a session begins; the simulation's starts at 0.
         this.offset = System.nanoTime();
         this.tickEnds = clientProtocol >= Protocols.V1_21_2 && wire.serverProtocol >= Protocols.V1_21_2;
+        this.useNamesRotation = Protocols.useNamesRotation(clientProtocol, wire.serverProtocol);
         if (record) {
             wire.session.recorders.setTraceSink(events((proxy, method, args) -> {
                 note(got, method, args, 0L);
@@ -199,6 +204,11 @@ final class ModernEncoder implements InvocationHandler {
                         (float) a[7], (boolean) a[8]);
                 break;
             case "clientUseRotation":
+                if (useNamesRotation) {
+                    useYaw = (float) a[4];
+                    usePitch = (float) a[5];
+                    break;
+                }
                 position(PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION, t, true, (double) a[1], (double) a[2],
                         (double) a[3], true, (float) a[4], (float) a[5], (boolean) a[6]);
                 break;
@@ -758,8 +768,8 @@ final class ModernEncoder implements InvocationHandler {
             varInt(b, hand);
             varInt(b, sequence);
             if (wire.serverProtocol >= Protocols.V1_21) {
-                b.writeFloat(1.0F);
-                b.writeFloat(2.0F);
+                b.writeFloat(useYaw);
+                b.writeFloat(usePitch);
             }
         });
         sequence = 0;

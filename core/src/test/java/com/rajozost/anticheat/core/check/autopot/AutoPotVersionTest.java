@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.version.UseRotations;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -144,7 +145,8 @@ class AutoPotVersionTest {
      * sends it (threshold, changed rotation only, a position every 20 ticks) and through {@link UseRotations} as the
      * platform hands it on.
      *
-     * @param translated 1.21+: ViaVersion's {@code fix-1_21-placement-rotation}
+     * @param translated 1.21+: ViaVersion's {@code fix-1_21-placement-rotation}, or a 1.21+ server, which gets the
+     *                   use's rotation in the use itself
      * @param silent     degrees the use's rotation is away from the camera
      */
     private long[] usesOwnRotation(int protocol, boolean tickEnd, boolean translated, float silent, int ticks,
@@ -156,6 +158,7 @@ class AutoPotVersionTest {
         Random random = new Random(seed);
         UseRotations uses = new UseRotations();
         boolean own = Protocols.useSendsPosition(protocol);
+        boolean named = Protocols.useNamesRotation(protocol, ctx.serverProtocol());
         double x = 0.5D;
         double sentX = x;
         float sentYaw = yaw;
@@ -177,7 +180,9 @@ class AutoPotVersionTest {
             }
             if (random.nextInt(5) == 0) {
                 used++;
-                if (own || translated) {
+                if (named) {
+                    ctx.clientUseRotation(t, sentX, 64, 0.5, yaw + silent, pitch, true);
+                } else if (own || translated) {
                     double useX = own ? x : sentX;
                     if (!uses.offer(protocol, ctx.self(), 0, t, useX, 64, 0.5, yaw + silent, pitch, true, ctx)) {
                         ctx.clientFlying(t, true, useX, 64, 0.5, true, yaw + silent, pitch, true);
@@ -185,7 +190,7 @@ class AutoPotVersionTest {
                 }
                 uses.take(ctx);
                 use();
-                if (!tickEnd && random.nextInt(20) == 0) {
+                if (!tickEnd && !named && random.nextInt(20) == 0) {
                     // ViaVersion's idle filler, from a task of its own.
                     ctx.clientFlying(t, false, 0, 0, 0, false, 0, 0, true);
                 }
@@ -206,6 +211,9 @@ class AutoPotVersionTest {
             }
             sentYaw = yaw;
             sentPitch = pitch;
+            if (tickEnd) {
+                ctx.clientTickDone(t);
+            }
             t += 50 * MS;
         }
         return new long[] {checks.failures(CheckType.AUTOPOT_B), checks.usesJudged(), used};
@@ -228,6 +236,65 @@ class AutoPotVersionTest {
         long[] result = usesOwnRotation(protocol, tickEnd, true, 3F, 4_000, protocol);
         assertTrue(result[0] > result[2] / 2, result[0] + " of " + result[2] + " uses failed");
         assertTrue(failures(CheckType.AUTOPOT_B) > 0);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"767,false", "769,true", "774,true"})
+    void aModernServerReadsTheRotationInTheUseB(int protocol, boolean tickEnd) {
+        ctx.serverVersion(0, 774);
+        long[] legit = usesOwnRotation(protocol, tickEnd, true, 0F, 40_000, 7L * protocol);
+        assertEquals(0, legit[0]);
+        assertTrue(legit[1] > legit[2] / 4, legit[1] + " of " + legit[2] + " uses judged");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"767,false", "769,true", "774,true"})
+    void aRotationOnlyTheUseHasFailsOnAModernServerB(int protocol, boolean tickEnd) {
+        ctx.serverVersion(0, 774);
+        long[] silent = usesOwnRotation(protocol, tickEnd, true, 3F, 4_000, protocol);
+        assertTrue(silent[0] > silent[2] / 2, silent[0] + " of " + silent[2] + " uses failed");
+    }
+
+    /** The tick before showed the throw's rotation; the use has it too, but its own tick already looks elsewhere. */
+    @ParameterizedTest
+    @ValueSource(ints = {774, 766, 47})
+    void aUseWithTheRotationOfTheTickBeforeFailsB(int server) {
+        ctx.serverVersion(0, server);
+        join(774);
+        ctx.clientTickDone(t);
+        for (int i = 0; i < 10; i++) {
+            pitch = 40F;
+            tick();
+            ctx.clientTickDone(t);
+            pitch = 80F;
+            tick();
+            ctx.clientTickDone(t);
+            ctx.clientUseRotation(t, 0.5, 64, 0.5, yaw, 80F, true);
+            use();
+            pitch = 10F;
+            tick();
+            ctx.clientTickDone(t);
+        }
+        // ViaVersion has to show first that it writes the rotation of every use.
+        assertEquals(server == 774 ? 10 : 11 - AutoPotChecks.ROTATED_USES, checks.failures(CheckType.AUTOPOT_B));
+    }
+
+    /** Both hands use in one tick: vanilla gives both the tick's one rotation. */
+    @Test
+    void twoRotationsInOneTickFailB() {
+        ctx.serverVersion(0, 774);
+        join(774);
+        ctx.clientTickEnd(t);
+        yaw += 5F;
+        ctx.clientUseRotation(t, 0.5, 64, 0.5, yaw, pitch, true);
+        ctx.clientUseRotation(t, 0.5, 64, 0.5, yaw, pitch, true);
+        tick();
+        assertEquals(0, checks.failures(CheckType.AUTOPOT_B));
+        yaw += 5F;
+        ctx.clientUseRotation(t, 0.5, 64, 0.5, yaw, 70F, true);
+        ctx.clientUseRotation(t, 0.5, 64, 0.5, yaw, pitch, true);
+        tick();
+        assertEquals(1, checks.failures(CheckType.AUTOPOT_B));
     }
 
     @Test

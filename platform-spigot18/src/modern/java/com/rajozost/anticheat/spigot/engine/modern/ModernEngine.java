@@ -112,8 +112,7 @@ public final class ModernEngine implements ServerEngine {
 
     @Override
     public int heldItem(Object bukkitPlayer, int heldSlot) {
-        int id = ModernItems.id(bukkitPlayer, heldSlot);
-        return id < 0 ? -1 : id << 16;
+        return ModernItems.held(bukkitPlayer, heldSlot);
     }
 
     @Override

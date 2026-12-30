@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import java.util.Random;
 
 /**
- * A 1.8.9 player who throws potions at the ground again and again, by hand or with a module that turns for the throw only
+ * A player who throws potions at the ground again and again, by hand or with a module that turns for the throw only
  * on the server's side. The mouse moves in continuous time and is read once a frame in whole counts; the look adds them up
  * in floats as {@code Entity.setAngles} does, so a hand that comes back lands on a look of its own mouse.
  */
@@ -41,6 +41,8 @@ public final class ThrowSimulation {
         public boolean moduleShakes = false;
         public int item = 373;
         public int data = 16421;
+        /** The use has its rotation (1.21+ client and server): a module's is the one it looks at the ground with. */
+        public boolean named;
     }
 
     private static final long MS = 1_000_000L;
@@ -199,7 +201,7 @@ public final class ThrowSimulation {
         }
         long nanos = (long) (now * MS) + tick;
         if (use) {
-            use(nanos);
+            use(nanos, pitch);
         }
         float p = pitch;
         if (module > 0) {
@@ -215,7 +217,7 @@ public final class ThrowSimulation {
         sentPitch = p;
         if (module > 0 && p == modulePitch) {
             if (module == throwAt) {
-                use(nanos + 1);
+                use(nanos + 1, modulePitch);
             }
             module--;
         }
@@ -225,8 +227,11 @@ public final class ThrowSimulation {
         return Math.abs(to - from) <= cfg.moduleSpeed ? to : from + (float) (Math.signum(to - from) * cfg.moduleSpeed);
     }
 
-    private void use(long nanos) {
+    private void use(long nanos, float itsPitch) {
         use = false;
+        if (cfg.named) {
+            out.clientUseRotation(nanos, 0, 0, 0, yaw, itsPitch, true);
+        }
         out.traceUsedItem(nanos, cfg.item, cfg.data);
         out.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
     }

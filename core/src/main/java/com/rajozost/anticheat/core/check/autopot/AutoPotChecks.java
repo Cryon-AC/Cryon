@@ -27,6 +27,7 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     /**
      * AutoPotB, 1.21+: uses in a row that came with a rotation before one is judged. ViaVersion writes it before every
      * use unless {@code fix-1_21-placement-rotation} is off; then only a turn sent at an unchanged position looks like it.
+     * A 1.21+ server reads it in the use itself, of either hand.
      */
     static final int ROTATED_USES = 4;
 
@@ -82,7 +83,11 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     private float lastPitch;
     /** A use rotation came and its use has not yet. */
     private boolean useRotated;
-    private boolean useTurned;
+    /**
+     * The tick must end with that rotation: it turned, so the tick has to send it, or the client reports the end of each
+     * tick, so the next flying packet is the tick's own.
+     */
+    private boolean useBinds;
     private float useYaw;
     private float usePitch;
     /** The rotation sent before the use's. */
@@ -90,6 +95,8 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     private float fromPitch;
     /** The next rotation must be {@link #useYaw}/{@link #usePitch}. */
     private boolean useOpen;
+    /** Two uses of one tick turned to different rotations. */
+    private boolean useSplit;
     private int rotatedUses;
     private int ticksSinceForced;
 
@@ -127,7 +134,12 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
 
     @Override
     public void onUseRotation(PlayerContext player, long nanos, float yaw, float pitch) {
-        useTurned = rotationKnown && (yaw != lastYaw || pitch != lastPitch);
+        boolean turned = rotationKnown && (yaw != lastYaw || pitch != lastPitch);
+        useBinds = turned || rotationKnown && player.ends().read();
+        if (Protocols.useNamesRotation(player.protocol(), player.serverProtocol())) {
+            namedRotation(yaw, pitch, turned);
+            return;
+        }
         fromYaw = lastYaw;
         fromPitch = lastPitch;
         useRotated = true;
@@ -138,7 +150,23 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
         rotationKnown = true;
     }
 
+    /** One of a use-item packet's own: nothing else may stand for it, and all of one tick are the same. */
+    private void namedRotation(float yaw, float pitch, boolean turned) {
+        if (!useOpen) {
+            fromYaw = lastYaw;
+            fromPitch = lastPitch;
+        }
+        useSplit |= useOpen && turned;
+        useOpen |= useBinds;
+        lastYaw = useYaw = yaw;
+        lastPitch = usePitch = pitch;
+        rotationKnown = true;
+    }
+
     private void useWithRotation(PlayerContext player) {
+        if (Protocols.useNamesRotation(player.protocol(), player.serverProtocol())) {
+            return;
+        }
         if (!useRotated) {
             rotatedUses = 0;
             useOpen = false;
@@ -146,7 +174,7 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
         }
         useRotated = false;
         rotatedUses = Math.min(ROTATED_USES, rotatedUses + 1);
-        useOpen = useTurned && (rotatedUses == ROTATED_USES || !Protocols.useCarriesRotation(player.protocol()));
+        useOpen = useBinds && (rotatedUses == ROTATED_USES || !Protocols.useCarriesRotation(player.protocol()));
     }
 
     /** The first flying packet after a use that turned: in vanilla it has the use's rotation. */
@@ -156,6 +184,8 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
             // The translator's idle filler, which may come between any two packets: the client's own is still to come.
             return;
         }
+        boolean split = useSplit;
+        useSplit = false;
         boolean judged = useOpen && !skip && ticksSinceForced == FORCED_GRACE_TICKS && !player.selfPossiblyRiding();
         if (useOpen && !player.tickHadLook()) {
             // The tick kept the rotation from before the use.
@@ -175,7 +205,7 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
             return;
         }
         usesJudged++;
-        if (yaw != useYaw || pitch != usePitch) {
+        if (split || yaw != useYaw || pitch != usePitch) {
             rotation.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format("used an item at %.1f/%.1f, but the"
                     + " tick ended at %.1f/%.1f (%.2f degrees away)", useYaw, usePitch, yaw, pitch,
                     Angles.distance(useYaw, usePitch, yaw, pitch)));
@@ -185,7 +215,7 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     // ---- AutoPotC: heal reaction over all sessions ------------------------------------------------------------------
 
     static boolean heal(int itemId, int data) {
-        return itemId == SOUP || itemId == POTION && (data & 0xF) == HEALING_TYPE;
+        return itemId == SOUP || (itemId == POTION || itemId == SPLASH_POTION) && (data & 0xF) == HEALING_TYPE;
     }
 
     static boolean meal(int itemId, int data) {

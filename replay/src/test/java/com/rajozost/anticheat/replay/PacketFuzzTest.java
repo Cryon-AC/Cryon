@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -18,6 +19,7 @@ import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
+import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryTurnChecks;
@@ -578,6 +580,8 @@ class PacketFuzzTest {
         ctx.addListeners(new InventoryTurnChecks(cfg, sink));
         ctx.addListeners(new ChestStealerChecks(cfg, sink));
         ctx.addListeners(new RefillPaceChecks(cfg, sink));
+        ctx.addListeners(new FastBowChecks(cfg, sink));
+        ctx.addListeners(new AutoPotChecks(cfg, sink));
         if (tickEnd) {
             ctx.addListeners(new ModernRefillChecks(cfg, sink));
             ctx.addListeners(new InventoryWalkChecks(cfg, sink));

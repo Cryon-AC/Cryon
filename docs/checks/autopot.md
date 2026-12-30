@@ -35,6 +35,21 @@ with ViaVersion's idle filler and the fix off: 0 failures.
 
 Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks".
 
+## On a modern server (2026-12-30)
+
+From 1.20.5 on all three judge 1.20+ clients.
+
+- **B**: a 1.21+ server gets the rotation in the use itself, so nothing else can stand for it (`Protocols.useNamesRotation`).
+  A 1.21.2+ client also reports the end of each tick: then every use is held to the look its own tick ends with, also
+  one that repeats the look of the tick before. Two uses of one tick with different rotations fail.
+- **C** knows a potion of Instant Health by its base potion (a plugin's potion of its own effects is not counted) and a
+  player's head by its type.
+- **D** is as it was.
+
+Measured on Paper 1.20.6, 1.21.11 and 26.4.1 (`LiveModernThrowTest`, 1.21.11 clients): a hand that throws, one that heals
+two to nine ticks after the damage and an archer 0 flags of any rule. A throw with a rotation of its own fails B every
+time, a look turned away for two ticks in 10 of 16 throws, and heals in the tick after the damage confirm C at the 50th.
+
 ## False positives and traces
 
 None known. Run against all corpus traces (`CorpusTest`, ping 0-300 ms, jitter and packet loss from the existing legit

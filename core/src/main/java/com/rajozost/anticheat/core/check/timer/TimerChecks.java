@@ -191,7 +191,9 @@ public final class TimerChecks extends CheckFamily implements PlayerContext.Tick
 
     @Override
     public void onUseRotation(PlayerContext player, long nanos, float yaw, float pitch) {
-        extra.onUseRotation(player, nanos);
+        if (!Protocols.useNamesRotation(player.protocol(), player.serverProtocol())) {
+            extra.onUseRotation(player, nanos);
+        }
     }
 
     @Override

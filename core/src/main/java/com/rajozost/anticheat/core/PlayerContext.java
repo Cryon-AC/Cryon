@@ -1000,6 +1000,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        if (Protocols.useNamesRotation(protocol, serverProtocol)) {
+            // No packet of its own: it proves nothing about the client's ticks.
+            listeners.onUseRotation(nanos, yaw, pitch);
+            return;
+        }
         // The use comes from the tick's key handling, after its attacks and before its own movement packet, with the
         // tick's rotation: those attacks were aimed with it, whether or not a flying packet of its own follows.
         resolveBeforeTickEnd(nanos, yaw, pitch);
