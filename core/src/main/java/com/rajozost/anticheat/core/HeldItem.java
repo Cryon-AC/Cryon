@@ -207,7 +207,7 @@ public final class HeldItem {
             slotChange(slot - HOTBAR_FIRST_SLOT);
         }
         if (windowId == 0 && player.modernSelf() != null && slotItems.again(slot)
-                && player.protocol() >= Protocols.V1_20) {
+                && Protocols.followedOnModern(player.protocol())) {
             return;
         }
         if (offhandUse && slot == OFFHAND_SLOT || windowId == 0 && heldSlot >= 0

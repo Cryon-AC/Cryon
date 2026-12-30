@@ -361,7 +361,7 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Sneak slowdown | the shift key this tick | 1.14+: the crouching pose of the end of the last tick |
 | Ground acceleration | `0.16277136F / (f * 0.91F)^3` | 1.13 `0.16277137F`; 1.14+ `0.21600002F / f^3` |
 | Air speed | 0.02, +0.006 after a sprinting tick | the same up to 1.18.1; 1.18.2 `0.02F + 0.006F`; 1.19.4+ `0.025999999F` while sprinting now |
-| Jump | `0.42F` (+ `0.1F` per Jump Boost level, in double) | 1.14+ in float; 1.20.5+ none below `1.0E-5F`; 1.21.2+ `max(power, motionY)`; sprint push `x0.2F`, 1.20.5+ `x0.2` (double) |
+| Jump | `0.42F` (+ `0.1F` per Jump Boost level, in double) | 1.14+ in float, the boost in 1.17-1.19.4 as a double; 1.20.5+ none below `1.0E-5F`; 1.21.2+ `max(power, motionY)`; sprint push `x0.2F`, 1.20.5+ `x0.2` (double) |
 | Sneak edge | box 1.0 down, on the ground | 1.11+ 0.6 down; 1.16.2+ also in the air within 0.6 minus the fall distance of ground; 1.20.5+ only the space under the feet |
 | Collision | y, x, z | 1.14+ y first, then z before x if `abs(x) < abs(z)`; `abs(d) < 1.0E-7` is 0 once a box is in the list; a move of `lengthSqr <= 1.0E-7` is not applied (1.21.2+ unless it lost less than that) |
 | Step | lift, across, down by the lift | 1.14-1.20.6: three tries (up and across, up from the box grown along the move then across), down by the requested y; 1.21+: each height of the boxes met (`collectCandidateStepUpHeights`), lowest first |
@@ -534,8 +534,8 @@ Mojang's own code bit by bit on 1.20.6, 1.21.1, 1.21.4, 1.21.11 and 26.4.1 (`Spe
 | Glide start | jump pressed in the air, chest elytra usable (damage below max - 1), not in water, not flying, not a passenger, not on a ladder; by 1.16.5 also not under Levitation | 1.9-1.14 only send `START_FALL_FLYING` and glide once the server's flag 7 arrives; from 1.15 the client sets the flag itself. Only the server clears it (landing, levitation, broken elytra) |
 | Firework | each attached rocket, in its own tick, while the player glides: `m += 0.1·look + 0.5(1.5·look - m)` | same 1.11.1-26.x |
 | Riptide (1.13+) | key released after 10+ ticks in water or rain: push of strength `3(1 + level)/4` along the trident's float look; on the ground first a move of `1.1999999` up; spin pose 20 ticks, a hit reverses the motion `×(-0.2)` | 1.21+: the enchantment's `trident_spin_attack_strength` (the same values); 1.21.x refuses a trident about to break |
-| Levitation (1.9+) | in the air instead of gravity: `y += (0.05(amp + 1) - y) · 0.2`, then `×0.98F` | same in every release |
-| Slow falling (1.13+) | gravity 0.01 while the tick starts without rising (air, glide, water, lava) | 1.20.5+: `min(gravity attribute, 0.01)` |
+| Levitation (1.9+) | in the air instead of gravity: `y += (0.05(amp + 1) - y) · 0.2`, then `×0.98F` | same in every release; from 1.20 it ends the fall before the move, until 1.19.4 only in the air and after it |
+| Slow falling (1.13+) | gravity 0.01 while the tick starts without rising (air, glide, water, lava) | 1.20.5+: `min(gravity attribute, 0.01)`; from 1.20 it ends the fall in every tick, until 1.19.4 only in one that starts without rising |
 | Bubble column (1.13+) | above the top: down `max(-0.9, y - 0.03)`, up `min(1.8, y + 0.1)`; inside: `max(-0.3, y - 0.03)`, `min(0.7, y + 0.06)` | "top" = air above, from 1.21.5 a block with no collision and no fluid |
 | Honey block (1.15+) | box inset 1/16, 15/16 high; speed factor 0.4, jump factor 0.5; falling faster than 0.08 beside it: down at 0.05, sideways scaled `-0.05/y` below -0.13 | 1.21.2+ converts to and from the motion before gravity and drag |
 | Powder snow (1.17+) | motion inside `×(0.9, 1.5, 0.9)`; solid only with leather boots, feet above it and sneak up; a box 0.9 high after a fall over 2.5; with leather boots it climbs like a ladder | 1.21.5: fall distance is a double |
@@ -551,7 +551,7 @@ The fall distance decides whether a sneaking player still holds an edge and whet
 
 | Releases | How the client counts it |
 |---|---|
-| 1.14-1.21.3 | a float, at the end of each move; a move of a block or more that crosses water, a climbable block, a cobweb or a berry bush starts it again |
+| 1.14-1.21.3 | a float, at the end of each move; from 1.18.2 a move of a block or more that crosses water, a climbable block, a cobweb or a berry bush starts it again; a glide that falls slower than 0.5 a tick sets it to 1.0 until 1.19.2, and keeps it from growing past 1.0 from 1.19.3 on |
 | 1.21.4 | not at all: it stays 0 (`Entity.move` leaves it to the server for a player) |
 | 1.21.5-26.3 | a double, not while in water |
 | 26.4+ | behind the whole travel; water met on the way ends the fall, lava halves it, a climbable block ends it where the middle of the feet goes through it |

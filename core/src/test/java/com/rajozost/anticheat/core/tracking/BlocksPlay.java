@@ -123,6 +123,8 @@ class BlocksPlay implements ClientBlocks.World {
     /** When the packet that arrives did. */
     long arrival;
 
+    boolean hangs;
+
     BlocksPlay(int seed) {
         random = new Random(seed);
         blocks = new ClientBlocks(TABLE);
@@ -274,7 +276,9 @@ class BlocksPlay implements ClientBlocks.World {
                 behind = 1 + random.nextInt(3);
             }
             int until = behind > 0 ? 100 : random.nextInt(8) == 0 ? random.nextInt(50) : 0;
-            for (int ms = 0; ms < 50; ms++) {
+            // Now and then the server hangs.
+            int length = hangs && random.nextInt(100) == 0 ? 50 * (5 + random.nextInt(40)) : 50;
+            for (int ms = 0; ms < length; ms++) {
                 if (ms == until) {
                     write();
                 }
