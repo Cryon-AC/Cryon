@@ -94,7 +94,7 @@ class GlidePredictionTest {
             predictor.tick(air, t);
             if (i > 20 && predictor.judged()) {
                 judged++;
-                failed += predictor.offset() > predictor.tolerance() ? 1 : 0;
+                failed += predictor.offset() > predictor.tolerance() || predictor.broken() != null ? 1 : 0;
             }
         }
 
@@ -128,11 +128,13 @@ class GlidePredictionTest {
         /** Somebody is near now and then, whom it may have hit or not, as a sprinter with a charged weapon or not. */
         private void rebound() {
             t.passed = client.spin > 0 && r.nextInt(15) == 0;
+            t.stopJudged = false;
             if (t.passed && r.nextBoolean()) {
                 if (sprints && r.nextBoolean()) {
                     client.motionX *= 0.6D;
                     client.motionZ *= 0.6D;
                     sprints = false;
+                    t.stopJudged = true; // it tells the server, with the forward key still down
                 }
                 client.motionX *= -0.2D;
                 client.motionY *= -0.2D;
@@ -151,6 +153,7 @@ class GlidePredictionTest {
             t.pitch = client.pitch;
             t.onGround = client.onGround;
             t.sprinting = sprints;
+            t.nextStop = true;
         }
     }
 

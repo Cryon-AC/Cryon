@@ -23,6 +23,8 @@ final class FlightStarts {
     /** Before every tick, also one that is not played. */
     void next(ClientTick t) {
         spins = t.riptide > 0 || t.otherRiptide > 0 ? Gliding.SPIN_TICKS : Math.max(0, spins - 1);
+        // Whom the spin meets ends a sprint as well: that one says nothing of the forward key.
+        t.stopJudged &= spins == 0 || !t.passed && !t.besideVehicle;
     }
 
     /** Before a tick in which the client may have thrown itself: each start with the throw and without. */
