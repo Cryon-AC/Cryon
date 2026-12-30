@@ -195,8 +195,9 @@ public enum ModernServer {
     private static String before1205(String command) {
         Matcher speed = BREAK_SPEED.matcher(command);
         if (speed.matches()) {
-            return "effect give " + speed.group(1) + " minecraft:haste infinite "
-                    + (Math.round((Float.parseFloat(speed.group(2)) - 1.0F) / 0.2F) - 1) + " true";
+            int haste = Math.round((Float.parseFloat(speed.group(2)) - 1.0F) / 0.2F);
+            return haste == 0 ? "effect clear " + speed.group(1) + " minecraft:haste"
+                    : "effect give " + speed.group(1) + " minecraft:haste infinite " + (haste - 1) + " true";
         }
         return command.replace("[unbreakable={}", "{Unbreakable:1b").replace("[enchantments", "{enchantments")
                 .replaceAll("enchantments=\\{(\"[a-z_:]+\"):(\\d+)}]", "Enchantments:[{id:$1,lvl:$2s}]}")
