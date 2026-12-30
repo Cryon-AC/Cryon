@@ -900,7 +900,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             if (player != null) {
                 player.onScale(value, latency.sentSequence());
             }
-            bodies().scale(entityId, value);
+            bodies().scale(entityId, value, latency.sentSequence());
         }
     }
 

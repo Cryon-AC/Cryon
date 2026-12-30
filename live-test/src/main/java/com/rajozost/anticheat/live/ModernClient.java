@@ -262,6 +262,11 @@ public final class ModernClient implements Connection.Listener {
     private final Map<Integer, ModernPlayer> mobs = new HashMap<>();
     private final ModernHand hand;
     private int selfId;
+    /** {@link #fight}: the nearest cow, and after some seconds the one that is nearest then. */
+    public static final String COWS = "cows";
+    private static final int HUNT_TICKS = 200;
+    private volatile boolean hunts;
+    private int prey = -1;
     /** The player it fights, or null. */
     private volatile UUID opponent;
     private double range = 3.0D;
@@ -353,8 +358,9 @@ public final class ModernClient implements Connection.Listener {
         this.cheat = cheat;
     }
 
-    /** From now on it fights the player of that name (null: nobody), and sneaks now and then. */
+    /** From now on it fights the player of that name, or {@link #COWS} (null: nobody), and sneaks now and then. */
     public void fight(String name) {
+        hunts = COWS.equals(name);
         opponent = name == null ? null : uuid(name);
     }
 
@@ -629,17 +635,12 @@ public final class ModernClient implements Connection.Listener {
      * eye at the players as they are shown, and {@code startAttack} hits what it found before anything moves.
      */
     private void click(int tick) throws IOException {
-        int target = -1;
-        for (Map.Entry<Integer, ModernPlayer> e : players.entrySet()) {
-            if (e.getValue().uuid.equals(opponent)) {
-                target = e.getKey();
-            }
-        }
+        int target = target(tick);
         if (target == -1) {
             hand.reset();
             return;
         }
-        ModernPlayer player = players.get(target);
+        ModernPlayer player = foes().get(target);
         Aabb box = player.box();
         if (cheat == Cheat.SNAP) {
             snap(tick, target, box);
@@ -687,10 +688,32 @@ public final class ModernClient implements Connection.Listener {
         }
     }
 
+    private Map<Integer, ModernPlayer> foes() {
+        return hunts ? mobs : players;
+    }
+
+    /** Whom it fights, or -1 if it is not shown any. */
+    private int target(int tick) {
+        if (hunts && mobs.containsKey(prey) && tick % HUNT_TICKS != 0) {
+            return prey;
+        }
+        int target = -1;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (Map.Entry<Integer, ModernPlayer> e : foes().entrySet()) {
+            double far = hunts ? nearest(e.getValue().box()) : e.getValue().uuid.equals(opponent) ? 0.0D : nearest;
+            if (far < nearest) {
+                target = e.getKey();
+                nearest = far;
+            }
+        }
+        prey = target;
+        return target;
+    }
+
     /** {@code GameRenderer.pick}: who comes first along the look, {@code target} being {@code distance} away. */
     private int first(int target, double distance) {
         int first = target;
-        for (Map.Entry<Integer, ModernPlayer> e : players.entrySet()) {
+        for (Map.Entry<Integer, ModernPlayer> e : foes().entrySet()) {
             double d = e.getKey() == target ? distance : distance(e.getValue().box());
             if (d < distance) {
                 distance = d;

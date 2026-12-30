@@ -2,11 +2,14 @@ package com.rajozost.anticheat.core.tracking;
 
 import org.junit.jupiter.api.Test;
 
+import com.rajozost.anticheat.geometry.Aabb;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BodiesTest {
@@ -32,7 +35,7 @@ class BodiesTest {
         assertTrue(free(5.7D, 64.0D, 5.0D));
         assertTrue(free(5.0D, 65.9D, 5.0D));
         assertTrue(free(5.0D, 62.1D, 5.0D));
-        bodies.scale(1, 2.0D);
+        bodies.scale(1, 2.0D, sent);
         assertFalse(free(5.7D, 64.0D, 5.0D));
         assertFalse(free(5.0D, 65.9D, 5.0D));
     }
@@ -91,7 +94,7 @@ class BodiesTest {
         assertArrayEquals(new double[] {5.0D, 64.0D, 5.0D, 5.0D, 64.0D, 5.0D}, feet, 1.0e-9D);
         // Half as large, a place it had while it was larger is still one of its feet.
         bodies.moved(1, 4096, 0, 0, sent);
-        bodies.scale(1, 0.5D);
+        bodies.scale(1, 0.5D, sent);
         assertTrue(bodies.feet(1, feet));
         assertTrue(feet[0] <= 5.0D && feet[3] >= 6.0D && feet[1] <= 64.0D && feet[4] >= 64.0D);
         assertTrue(bodies.halfWidth(1) >= 0.7D && bodies.height(1) >= 2.7D);
@@ -145,6 +148,77 @@ class BodiesTest {
     void neverFreeWhereAClientStillShowsItAfterAFarMove() {
         shownByAClient(new Random(8L), 1, 25);
         shownByAClient(new Random(9L), 2, 60);
+    }
+
+    /**
+     * What a client picks at the start of a tick is where the last one left the mob, in the box around it; that is its own
+     * once it has stood still for five ticks.
+     */
+    @Test
+    void aHitOnAMobMeetsItsBox() {
+        Random random = new Random(10L);
+        Aabb box = new Aabb();
+        for (int round = 0; round < 400; round++) {
+            Bodies told = new Bodies();
+            boolean quick = round % 2 == 0;
+            told.put(1, false, 0.0D, 64.0D, 0.0D, 0.7D, 1.4D, 0L);
+            told.onlyPushes(1, quick);
+            int delay = random.nextInt(8);
+            double[] at = new double[200];
+            double shown = 0.0D;
+            double goal = 0.0D;
+            int steps = 0;
+            int still = 0;
+            for (int t = 1; t < 200; t++) {
+                at[t] = at[t - 1];
+                boolean rests = t % 60 > 30;
+                if (!rests && random.nextInt(3) > 0) {
+                    int dx = random.nextInt(4096) - 2048;
+                    at[t] += dx / 4096.0D;
+                    told.moved(1, dx, 0, 0, t - 1);
+                }
+                int read = t - delay;
+                if (read < 1) {
+                    assertNull(told.mob(1, 0L, t));
+                    told.tick(-1L);
+                    continue;
+                }
+                PickTarget mob = told.mob(1, read, t);
+                mob.branchBox(0, box);
+                String name = "round " + round + " tick " + t + " shown " + shown + " in " + box;
+                assertTrue(box.minX <= shown - 0.7D && box.maxX >= shown + 0.7D, name);
+                assertTrue(box.minY <= 64.0D && box.maxY >= 65.4D && box.minZ <= -0.7D && box.maxZ >= 0.7D, name);
+                if (at[read] != goal) {
+                    goal = at[read];
+                    steps = quick ? 3 : 10;
+                }
+                still = at[t] == at[t - 1] ? still + 1 : 0;
+                if (still > delay + (quick ? 6 : 13)) {
+                    assertEquals(1.4D + 2.0D / 64.0D, box.maxX - box.minX, 1.0e-9D, name);
+                }
+                told.tick(read);
+                if (steps > 0) {
+                    shown += (goal - shown) / steps--;
+                }
+            }
+        }
+    }
+
+    @Test
+    void aHitOnWhatIsNoMobOfItsOwn() {
+        bodies.put(1, true, 5.0D, 64.0D, 5.0D, 0.3D, 1.8D, sent);
+        bodies.put(2, false, 5.0D, 64.0D, 5.0D, 0.7D, 1.4D, sent);
+        assertNull(bodies.mob(1, sent + 1, sent)); // a player
+        assertNull(bodies.mob(2, sent + 1, sent)); // a boat
+        bodies.onlyPushes(2, true);
+        assertNull(bodies.mob(2, sent, sent)); // maybe not there yet
+        assertNotNull(bodies.mob(2, sent + 1, sent));
+        bodies.rides(2, 9);
+        assertNull(bodies.mob(2, sent + 1, sent));
+        bodies.rides(2, -1);
+        bodies.destroyed(2, sent + 1);
+        assertNotNull(bodies.mob(2, sent + 1, sent + 1));
+        assertNull(bodies.mob(2, sent + 2, sent + 2));
     }
 
     /** Each moves in one of {@code every} ticks, and with {@code far} in one of so many moves 20 blocks away or back. */

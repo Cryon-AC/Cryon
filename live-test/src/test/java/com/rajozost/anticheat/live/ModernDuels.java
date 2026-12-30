@@ -37,6 +37,8 @@ final class ModernDuels {
         int hits;
         /** Players in a pen, each fighting the one after it. */
         int group = 2;
+        /** Cows in each pen; with some the players fight those. */
+        int cows;
         /** Blocks from side to side of a pen: 1 for a lane where nobody gets past another. */
         int wide = SIZE;
         /** The start of the names of the rules that may not flag a legit player: "" for all. */
@@ -154,6 +156,10 @@ final class ModernDuels {
         Thread.sleep(500L);
         server.command("fill " + (pen[0] - 1) + " " + (pen[1] - 1) + " " + (pen[2] - 1) + " " + far[0] + " " + far[1] + " "
                 + far[2] + " stone outline");
+        for (int i = 0; i < plan.cows; i++) {
+            server.command("summon minecraft:cow " + (pen[0] + 2 + 4 * i) + " " + pen[1] + " " + (pen[2] + 3)
+                    + " {PersistenceRequired:1b,Invulnerable:1b}");
+        }
     }
 
     private int[] pen(int player) {
@@ -202,7 +208,8 @@ final class ModernDuels {
     private void on(boolean fight) {
         int i = 0;
         for (Player p : players.values()) {
-            p.client.fight(fight ? clients.get(i - i % plan.group + (i + 1) % plan.group).name : null);
+            p.client.fight(!fight ? null : plan.cows > 0 ? ModernClient.COWS
+                    : clients.get(i - i % plan.group + (i + 1) % plan.group).name);
             p.fighter.on(fight);
             if (p.module != null) {
                 p.module.on(fight || p.flags.isEmpty());
