@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -88,9 +89,15 @@ class PushersTest {
     @Test
     void notKnownWithACrowd() {
         joins(Protocols.V1_21_11);
-        for (int i = 21; i < 34; i++) {
-            player.serverEntitySpawn(nanos, i, -1, 0.9D, 64.0D, 0.5D);
+        for (int i = 0; i < Pushers.MOST; i++) {
+            player.serverEntitySpawn(nanos, 21 + i, -1, 0.9D, 64.0D, 0.5D);
         }
+        for (int i = 0; i < 10; i++) {
+            moves(ping(), 0.5D, 0.5D);
+        }
+        assertTrue(known);
+        assertEquals(Pushers.MOST * -0.05D * Math.sqrt(0.4D), pushers.minX, 1.0e-2D);
+        player.serverEntitySpawn(nanos, 20, -1, 0.9D, 64.0D, 0.5D);
         for (int i = 0; i < 10; i++) {
             moves(ping(), 0.5D, 0.5D);
         }
@@ -124,7 +131,7 @@ class PushersTest {
         }
     }
 
-    /** Two others walk after the client on a line that holds everything back some ticks. */
+    /** Two others, who grow and shrink, walk after the client on a line that holds everything back some ticks. */
     private void fight(int protocol, Random r, String what) {
         joins(protocol);
         double[][] at = {{1.5D, 0.5D}, {0.5D, 1.5D}};
@@ -134,6 +141,8 @@ class PushersTest {
         for (int i = 0; i < 2; i++) {
             player.serverEntitySpawn(nanos, i + 1, -1, at[i][0], 64.0D, at[i][1]);
         }
+        double[] scale = {1.0D, 1.0D};
+        Deque<double[]> scales = new ArrayDeque<>();
         Deque<double[][]> line = new ArrayDeque<>();
         Deque<Short> pings = new ArrayDeque<>();
         int delay = 1 + r.nextInt(5);
@@ -154,14 +163,20 @@ class PushersTest {
                     player.serverEntityDelta(nanos, i + 1, dx, 0, dz, true);
                     sent[i] = at[i].clone();
                 }
+                if (protocol >= Protocols.V1_20_5 && r.nextInt(10) == 0) {
+                    scale[i] = scale[i] == 1.0D ? 0.5D + r.nextDouble() : 1.0D;
+                    player.serverEntityAttribute(nanos, i + 1, ConnectionEvents.ATTRIBUTE_SCALE, scale[i]);
+                }
             }
             line.add(sent);
+            scales.add(scale.clone());
             pings.add(ping());
             if (t < delay) {
                 nanos += 50_000_000L;
                 continue;
             }
             double[][] read = line.poll();
+            double[] sizes = scales.poll();
             for (int i = 0; i < 2; i++) {
                 if (read[i] != null) {
                     goal[i] = read[i];
@@ -175,7 +190,7 @@ class PushersTest {
             motion = new double[2];
             x += took[0] + (r.nextDouble() - 0.5D) * 0.4D;
             z += took[1] + (r.nextDouble() - 0.5D) * 0.4D;
-            push(shown, x, z, motion);
+            push(shown, sizes, x, z, motion);
             if (!first) {
                 show(shown, goal, left);
             }
@@ -209,12 +224,12 @@ class PushersTest {
     }
 
     /** The client's player at {@code x, z} has moved, and pushes the others and itself ({@code Entity.push}). */
-    private static void push(double[][] shown, double x, double z, double[] motion) {
-        for (double[] other : shown) {
-            double dx = x - other[0];
-            double dz = z - other[1];
+    private static void push(double[][] shown, double[] sizes, double x, double z, double[] motion) {
+        for (int i = 0; i < shown.length; i++) {
+            double dx = x - shown[i][0];
+            double dz = z - shown[i][1];
             double d = Math.max(Math.abs(dx), Math.abs(dz));
-            if (d >= 0.6D || d < 0.01F) {
+            if (d >= 0.3D + 0.3D * sizes[i] || d < 0.01F) {
                 continue;
             }
             double root = Math.sqrt(d);
