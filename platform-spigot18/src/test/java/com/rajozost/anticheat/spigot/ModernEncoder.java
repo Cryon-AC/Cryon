@@ -26,6 +26,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.lang.reflect.InvocationHandler;
@@ -849,6 +850,8 @@ final class ModernEncoder implements InvocationHandler {
     }
 
     private void use(long t, int hand) {
+        // What the item does is told only here; the server's own item did the same when it was used on a block.
+        wire.session.used.onBlock(wire.engine, null, hand == 1 ? ServerEngine.SLOT_OFFHAND : wire.session.heldSlot(), t);
         in(PacketType.Play.Client.USE_ITEM, t, b -> {
             varInt(b, hand);
             varInt(b, sequence);

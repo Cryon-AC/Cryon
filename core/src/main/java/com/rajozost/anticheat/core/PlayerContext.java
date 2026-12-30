@@ -639,7 +639,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         if (kind == OFFHAND_USE_ON) {
             clicked(x, y, z);
         } else if (kind == OFFHAND_USE && use != USE_NONE) {
-            hand.usedOffhand(item, use);
+            hand.usedOffhand(item, modernSelf == null ? use : modernSelf.uses(use, protocol));
         }
     }
 
@@ -1717,7 +1717,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void traceItemUse(long nanos, int kind) {
-        hand.nextUse(kind);
+        hand.nextUse(modernSelf == null ? kind : modernSelf.uses(kind, protocol));
     }
 
     @Override

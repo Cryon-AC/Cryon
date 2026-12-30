@@ -32,7 +32,7 @@ final class ModernItems {
      * Used for another time than {@code USE_CONSUME} means, or only in a state that the inventory does not show (a
      * loaded crossbow, a shield on cooldown, a riptide trident out of the water).
      */
-    private static final byte UNCLEAR = 4;
+    private static final byte HELD = 4;
 
     /** {@code FoodData.needsFood} is true below 20; at 19 the client may not yet know the server's level. */
     private static final int SURELY_HUNGRY = 18;
@@ -87,9 +87,9 @@ final class ModernItems {
             case "spyglass":
             case "goat_horn":
             case "brush":
-                return UNCLEAR;
+                return HELD;
             default:
-                return name.endsWith("_spear") || name.endsWith("bundle") ? UNCLEAR : type.isEdible() ? FOOD : NONE;
+                return name.endsWith("_spear") || name.endsWith("bundle") ? HELD : type.isEdible() ? FOOD : NONE;
         }
     }
 
@@ -185,10 +185,7 @@ final class ModernItems {
         }
     }
 
-    /**
-     * What using that item does. By its type alone: a plugin's item whose components change its use ({@code
-     * consumable}, {@code blocks_attacks}) is judged by its type, until NoSlow comes to modern servers.
-     */
+    /** What using that item does: by its type, unless its components make another use of it ({@link UseComponents}). */
     static int use(Object bukkitPlayer, int slot) {
         if (!(bukkitPlayer instanceof Player)) {
             return ConnectionEvents.USE_UNKNOWN;
@@ -200,7 +197,12 @@ final class ModernItems {
             if (item == null) {
                 return ConnectionEvents.USE_NONE;
             }
-            switch (USES[item.getType().ordinal()]) {
+            Object own = UseComponents.stack(player, slot >= 0 ? slot : inventory.getHeldItemSlot());
+            int pace = UseComponents.ownPace(own);
+            if (pace != UseComponents.NOT_OWN) {
+                return pace;
+            }
+            switch (UseComponents.ownUse(own) ? HELD : USES[item.getType().ordinal()]) {
                 case BOW:
                     return player.getGameMode() == GameMode.CREATIVE || hasArrow(inventory)
                             ? ConnectionEvents.USE_BOW : ConnectionEvents.USE_NONE;
@@ -210,10 +212,10 @@ final class ModernItems {
                     int food = player.getFoodLevel();
                     // Creative eats whatever the hunger; servers may give a food its own cooldown or time.
                     return food <= SURELY_HUNGRY ? ConnectionEvents.USE_CONSUME
-                            : food < FULL || player.getGameMode() == GameMode.CREATIVE ? ConnectionEvents.USE_UNCLEAR
+                            : food < FULL || player.getGameMode() == GameMode.CREATIVE ? ConnectionEvents.USE_HELD
                             : ConnectionEvents.USE_NONE;
-                case UNCLEAR:
-                    return ConnectionEvents.USE_UNCLEAR;
+                case HELD:
+                    return ConnectionEvents.USE_HELD;
                 default:
                     return ConnectionEvents.USE_NONE;
             }

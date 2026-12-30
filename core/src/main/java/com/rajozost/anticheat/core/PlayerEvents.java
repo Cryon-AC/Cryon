@@ -188,7 +188,7 @@ public interface PlayerEvents {
      * says they are finished ({@code S19} status 9), which is not reported here.
      */
     interface ItemUseListener {
-        /** {@code C08} with face 255; {@code kind} is one of {@link ConnectionEvents#USE_UNKNOWN} ... USE_UNCLEAR. */
+        /** {@code C08} with face 255; {@code kind} is one of {@link ConnectionEvents#USE_UNKNOWN} ... USE_HELD. */
         void onItemUse(PlayerContext player, int kind);
 
         /** As above with the packet's arrival time, for a check that measures time. */

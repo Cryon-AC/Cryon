@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.self.SureUse;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
- * KillAuraE: an attack while the client surely uses an item ({@link SureUse}: blocks with a sword, draws a bow, eats),
+ * KillAuraE: an attack while the client surely uses an item ({@link SureUse}: blocks, draws a bow, eats),
  * in the tick of the use or of its release, or in most of the meals only the server still eats ({@link GhostMeals}).
  * {@code Minecraft.runTick} drops the clicks made during a use, and handles its attacks before its uses.
  */
@@ -106,7 +106,8 @@ final class UseCheck {
 
     /** What {@link #surely} found last, for the alerts. */
     String using() {
-        return kind == ConnectionEvents.USE_BOW ? " while drawing a bow"
+        return kind == ConnectionEvents.USE_HELD ? " while using an item, such as a shield"
+                : kind == ConnectionEvents.USE_BOW ? " while drawing a bow"
                 : kind == ConnectionEvents.USE_CONSUME ? " while eating or drinking" : " while blocking with a sword";
     }
 

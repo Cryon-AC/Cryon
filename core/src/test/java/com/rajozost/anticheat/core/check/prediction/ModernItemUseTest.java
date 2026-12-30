@@ -48,4 +48,67 @@ class ModernItemUseTest {
     void noSlowIsPredictionA() {
         ModernMovementChecksTest.expect(Cheat.NO_SLOW, InputRule.ITEM, sim -> sim.itemUse = true);
     }
+
+    /** What a shield in the other hand does on a server of the client's own release, or of the newest one. */
+    private static final int[][] SERVERS = {{Protocols.V1_20, Protocols.V1_20}, {Protocols.V1_21, Protocols.V1_21},
+        {Protocols.V1_21_4, Protocols.V1_21_4}, {Protocols.V1_21_11, Protocols.V1_21_11},
+        {Protocols.V1_21_11, Protocols.V1_18_2}, {Protocols.V1_21_11, Protocols.V1_20}};
+
+    private static Outcome guard(int[] pair, long seed, Cheat cheat) {
+        return run(pair[1], seed, cheat, Protocols.sendsTickEnd(pair[1]), sim -> {
+            sim.server = pair[0];
+            sim.itemUse = true;
+            sim.guards = true;
+            sim.screens = seed % 2 == 0;
+        });
+    }
+
+    /** Hits wear the shield, and an axe disables it: the client goes on clicking while it is on cooldown. */
+    @Test
+    void aShieldOnAModernServerFailsNothing() {
+        List<String> failures = new ArrayList<>();
+        for (int[] pair : SERVERS) {
+            int refused = 0;
+            for (long seed = 1; seed <= 4; seed++) {
+                Outcome o = guard(pair, seed, Cheat.NONE);
+                refused += o.sim.refused;
+                if (!o.flags.isEmpty()) {
+                    failures.add(pair[1] + " on " + pair[0] + " seed " + seed + " " + o.flags + " " + o.details);
+                }
+            }
+            assertTrue(refused > 20, pair[1] + ": " + refused + " uses during a cooldown");
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /** A shield that slows its owner less, more or not at all. */
+    @Test
+    void anItemOfAnotherPaceFailsNothing() {
+        for (int pace : new int[] {7, 35, 50, 100}) {
+            for (long seed = 1; seed <= 2; seed++) {
+                Outcome o = run(Protocols.V1_21_11, seed, Cheat.NONE, true, sim -> {
+                    sim.server = Protocols.V1_21_11;
+                    sim.itemUse = true;
+                    sim.guards = true;
+                    sim.usePace = pace;
+                });
+                assertTrue(o.sim.usingTicks > 500 && o.flags.isEmpty(), pace + " %: " + o.flags + " " + o.details);
+            }
+        }
+    }
+
+    @Test
+    void noSlowBehindAShieldIsPredictionA() {
+        for (int[] pair : SERVERS) {
+            long cheated = 0;
+            long broken = 0;
+            for (long seed = 1; seed <= 4; seed++) {
+                Outcome o = guard(pair, seed, Cheat.NO_SLOW);
+                cheated += o.sim.cheatTicks;
+                broken += o.prediction.broken(InputRule.ITEM);
+            }
+            System.out.printf("NoSlow behind a shield, %d on %d: %d of %d ticks%n", pair[1], pair[0], broken, cheated);
+            assertTrue(broken * 4 > cheated, pair[1] + " on " + pair[0] + ": " + broken + " of " + cheated);
+        }
+    }
 }

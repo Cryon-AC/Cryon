@@ -53,7 +53,9 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         /** In the air by its word in the tick it lands, so that its falls add up. */
         KEEP_FALL,
         /** On the ground by its word all the way down, so that no fall hurts. */
-        NO_FALL
+        NO_FALL,
+        /** Walks as fast behind its shield as without. */
+        NO_SLOW
     }
 
     private static final int S_LOGIN = 0x30;
@@ -126,6 +128,11 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         random = new Random(seed + 2000L);
         this.cheat = cheat;
         world.body(this);
+    }
+
+    /** What its shield leaves of the keys ({@code use_effects}). */
+    public void usePace(float pace) {
+        player.own.usePace = pace;
     }
 
     /** Ticks in which it moved, those whose move the engine is not sure of, and those it cheated in. */
@@ -386,7 +393,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         if (random.nextInt(30) == 0) {
             keys = random.nextInt(3) > 0 ? keys | PhysicsPlayer.SPRINT : keys & ~PhysicsPlayer.SPRINT;
         }
-        if (random.nextInt(useKey ? 8 : 60) == 0) {
+        if (random.nextInt(useKey ? 12 : cheat == Cheat.NO_SLOW ? 10 : 60) == 0) {
             useKey = !useKey;
         }
         if (!turns() && random.nextInt(3) > 0) {
@@ -409,11 +416,18 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         boolean fast = cheat == Cheat.SPEED && tick % 100 < 40;
         player.boost = fast ? 1.08F : 1.0F;
         underWater = world.underWater(x, y + eye(), z);
+        boolean slips = cheat == Cheat.NO_SLOW && player.using();
+        if (slips) {
+            player.stopUse();
+        }
         player.tick(world.seen(), keys, yaw, pitch);
+        if (slips) {
+            player.startUse();
+        }
         if (player.unsure()) {
             unsure++;
         }
-        if (fast && ground && Math.hypot(p.x - x, p.z - z) > 0.1D) {
+        if ((fast || slips) && ground && Math.hypot(p.x - x, p.z - z) > 0.1D) {
             cheated++;
         } else if (cheat == Cheat.HOVER && !p.onGround && !p.inWater && !p.onLadder && p.y < y
                 && (hovers > 0 || random.nextInt(8) == 0)) {

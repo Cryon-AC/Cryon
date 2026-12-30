@@ -123,6 +123,11 @@ public enum ModernServer {
         return compareTo(V1_21_11) >= 0 && !VELOCITY;
     }
 
+    /** Whether an item can slow whoever uses it by another factor, for the server and the bots. */
+    public boolean hasUseEffects() {
+        return compareTo(V1_21_11) >= 0 && bots().compareTo(V1_21_11) >= 0;
+    }
+
     @Override
     public String toString() {
         return "Paper " + release + (ofTheBots() ? "" : " med " + bots().release + "-klienter gennem ViaVersion"

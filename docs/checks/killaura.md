@@ -776,7 +776,9 @@ M and O and every Aim check judge 1.20+ clients by the same version branches, on
   the packet fuzzer's legit clients were flagged (they click on blocks around their target); also right for 1.9+
   clients on a 1.8 server.
 
-E and J need the modern shield and item uses (phase 5).
+- **KillAuraE behind a shield.** A shield, a crossbow, a trident and a plugin's own item count from the server's flag byte
+  on (`USE_HELD`, `docs/CLIENT-1.9.md`, "On a modern server"). `ModernUseAttackTest`: hits from behind a raised shield are
+  flagged in 40 to 60 % of their attacks, no legit fighter once.
 
 Measured:
 

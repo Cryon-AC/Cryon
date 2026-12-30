@@ -191,6 +191,7 @@ public final class Session {
     int lastRocket = -1;
     /** The fishing hooks it sees on a modern server. */
     final RodHooks hooks = new RodHooks();
+    final UsedItem used = new UsedItem();
 
     Riders riders() {
         return riders;

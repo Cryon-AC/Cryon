@@ -15,6 +15,8 @@ public final class OwnTraits {
     public float stepHeight = 0.6F;
     /** {@code sneaking_speed}, also with Swift Sneak. */
     public float sneakSpeed = 0.3F;
+    /** What an item in use leaves of the keys ({@code use_effects}, 1.21.11+). */
+    public float usePace = 0.2F;
     /** {@code movement_efficiency}: how much of a slowing block it does not feel (Soul Speed, 1.21+). */
     public float movementEfficiency;
     /** 1.20.5 and 1.20.6: Soul Speed on the boots, which soul sand does not slow. */

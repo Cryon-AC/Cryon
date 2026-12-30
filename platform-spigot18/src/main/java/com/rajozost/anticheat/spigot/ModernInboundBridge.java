@@ -313,6 +313,7 @@ final class ModernInboundBridge implements PacketListener {
         int face = use.getFaceId();
         boolean offHand = use.getHand() == InteractionHand.OFF_HAND;
         Vector3f cursor = use.getCursorPosition();
+        session.used.onBlock(session.engine(), player, slot(session, use.getHand()), now);
         sequence(session, use.getSequence(), now);
         if (session.protocol() >= Protocols.V1_11 && !use.getWorldBorderHit().orElse(false)) {
             sink.clientClickPoint(now, offHand, at.getX(), at.getY(), at.getZ(), face, cursor.getX(), cursor.getY(),
@@ -347,8 +348,9 @@ final class ModernInboundBridge implements PacketListener {
         if (session.blocks() != null) {
             session.blocks().used(player, slot, use.getYaw(), use.getPitch(), use.getSequence(), now);
         }
-        int item = session.engine().heldItem(player, slot);
-        int kind = session.engine().itemUse(player, slot);
+        session.used.use(session.engine(), player, slot, now);
+        int item = session.used.item();
+        int kind = session.used.kind(session.context().latency().ackedSequence());
         if (hand == InteractionHand.OFF_HAND) {
             sink.clientOffhand(now, ConnectionEvents.OFFHAND_USE, item >> 16, kind, 0, 0, 0, 0);
             return;
