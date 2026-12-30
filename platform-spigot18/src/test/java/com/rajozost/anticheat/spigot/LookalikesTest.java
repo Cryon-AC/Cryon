@@ -30,6 +30,11 @@ class LookalikesTest {
         same(LookalikeItems.CRYSTALS, 0, (lookalike, look) -> Lookalikes.crystals(lookalike, look, 10));
     }
 
+    @Test
+    void glowstone() {
+        same(LookalikeItems.GLOWSTONE, 0, (lookalike, look) -> Lookalikes.glowstone(lookalike, look, 10));
+    }
+
     private static void same(String name, int slot, BiFunction<Boolean, Integer, ItemStack> items) {
         for (int protocol : LookalikeItems.protocols(name)) {
             new ModernWire(protocol, protocol, 1, v -> { });
@@ -54,7 +59,7 @@ class LookalikesTest {
 
     @Test
     void onlyWhereTheClientsWereAsked() {
-        for (String name : new String[] {LookalikeItems.TOTEM, LookalikeItems.CRYSTALS}) {
+        for (String name : new String[] {LookalikeItems.TOTEM, LookalikeItems.CRYSTALS, LookalikeItems.GLOWSTONE}) {
             for (int server = Protocols.V1_9; server <= Protocols.V26_4 + 1; server++) {
                 assertEquals(LookalikeItems.packet(name, server, true, 0) != null, ModernGates.showsLookalikes(server, server), name + " " + server);
             }

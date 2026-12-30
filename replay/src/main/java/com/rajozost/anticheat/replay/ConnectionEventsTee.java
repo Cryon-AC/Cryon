@@ -328,9 +328,9 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
-    public void serverHotbarCrystals(long nanos, int flags) {
-        first.serverHotbarCrystals(nanos, flags);
-        second.serverHotbarCrystals(nanos, flags);
+    public void serverHotbarItems(long nanos, int flags) {
+        first.serverHotbarItems(nanos, flags);
+        second.serverHotbarItems(nanos, flags);
     }
 
     @Override

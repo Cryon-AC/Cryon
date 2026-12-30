@@ -276,7 +276,7 @@ class TraceRoundTripTest {
             writer.clientOffhand(3L, ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
             writer.serverOffhandTotem(4L, ConnectionEvents.TOTEM_SHOWN | ConnectionEvents.TOTEM_ASKED);
             writer.serverOffhandTotem(5L, 0);
-            writer.serverHotbarCrystals(6L, ConnectionEvents.CRYSTALS_SHOWN | ConnectionEvents.CRYSTALS_LOOKALIKE);
+            writer.serverHotbarItems(6L, ConnectionEvents.HOTBAR_SHOWN | ConnectionEvents.HOTBAR_LOOKALIKE);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -306,7 +306,7 @@ class TraceRoundTripTest {
             }
 
             @Override
-            public void serverHotbarCrystals(long nanos, int flags) {
+            public void serverHotbarItems(long nanos, int flags) {
                 seen.add(nanos + " crystals " + flags);
             }
 

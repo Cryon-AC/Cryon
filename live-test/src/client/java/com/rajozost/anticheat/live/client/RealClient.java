@@ -166,6 +166,12 @@ final class RealClient {
         answers.put("ClientLevel.getWorldBorder", border);
         answers.put("Level.getWorldBorder", border);
         answers.put("Level.isClientSide", true);
+        Object features = reach.constant("world.flag.FeatureFlags", "VANILLA_SET");
+        answers.put("Level.enabledFeatures", features);
+        answers.put("ClientLevel.enabledFeatures", features);
+        answers.put("Level.setBlock", true);
+        answers.put("ClientLevel.setBlock", true);
+        answers.put("Level.setBlockAndUpdate", true);
         answers.put("Level.getRandom", random);
         answers.put("Level.damageSources", hollow("world.damagesource.DamageSources"));
         answers.put("Level.getSharedSpawnPos", reach.constant("core.BlockPos", "ZERO"));
@@ -215,6 +221,9 @@ final class RealClient {
         }
         if (question.endsWith("getEntityCollisions")) {
             return shapes(solids.apply(box(arguments[2])));
+        }
+        if (question.endsWith(".hasEntities")) {
+            return !entities.apply(box(arguments[2])).isEmpty();
         }
         if (question.endsWith("Entities")) {
             return arguments.length > 2 && arguments[2].getClass().getSimpleName().equals("AABB")

@@ -16,7 +16,6 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.CrystalDraws;
 import com.rajozost.anticheat.core.version.Protocols;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,7 +34,7 @@ class CrystalBaitTest {
     private static final int REST = 5;
 
     /** A client with 64 crystals in one slot, 7 in another, and a sword in its hand. */
-    private static final class Client implements PlayerContext.HotbarCrystalsListener {
+    private static final class Client implements PlayerContext.HotbarItemsListener {
         final ModernWire wire = new ModernWire(Protocols.V1_21_11, Protocols.V1_21_11, 1, v -> { });
         final CrystalBait bait = wire.session.check(CrystalBait.class);
         final List<Integer> told = new ArrayList<>();
@@ -58,7 +57,7 @@ class CrystalBaitTest {
         }
 
         @Override
-        public void onHotbarCrystals(PlayerContext player, int flags, long nanos) {
+        public void onHotbarItems(PlayerContext player, int flags, long nanos) {
             told.add(flags);
         }
 
@@ -71,7 +70,7 @@ class CrystalBaitTest {
         }
 
         boolean fake() {
-            return (told.get(told.size() - 1) & ConnectionEvents.CRYSTALS_LOOKALIKE) != 0;
+            return (told.get(told.size() - 1) & ConnectionEvents.HOTBAR_LOOKALIKE) != 0;
         }
 
         void untilFake() {
@@ -135,7 +134,7 @@ class CrystalBaitTest {
             last = item;
         }
         assertEquals(400, client.told.size());
-        assertEquals(CrystalDraws.FAKES, fakes / 400D, 0.1D);
+        assertEquals(0.5D, fakes / 400D, 0.1D);
     }
 
     /** The server counts its crystals down, or picks some up: the client sees its count of what it has. */

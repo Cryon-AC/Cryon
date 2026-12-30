@@ -18,7 +18,7 @@ import com.rajozost.anticheat.core.PlayerEvents.LeftClickListener;
 import com.rajozost.anticheat.core.PlayerEvents.MotionListener;
 import com.rajozost.anticheat.core.PlayerEvents.PacketFieldListener;
 import com.rajozost.anticheat.core.PlayerEvents.PlaceListener;
-import com.rajozost.anticheat.core.PlayerEvents.HotbarCrystalsListener;
+import com.rajozost.anticheat.core.PlayerEvents.HotbarItemsListener;
 import com.rajozost.anticheat.core.PlayerEvents.OffhandListener;
 import com.rajozost.anticheat.core.PlayerEvents.StatusListener;
 import com.rajozost.anticheat.core.PlayerEvents.TeleportAnswerListener;
@@ -77,7 +77,7 @@ final class ContextListeners {
     final CopyOnWriteArrayList<CrystalListener> crystal = list(CrystalListener.class);
     final CopyOnWriteArrayList<DecoyListener> decoy = list(DecoyListener.class);
     final CopyOnWriteArrayList<OffhandListener> offhand = list(OffhandListener.class);
-    final CopyOnWriteArrayList<HotbarCrystalsListener> hotbarCrystals = list(HotbarCrystalsListener.class);
+    final CopyOnWriteArrayList<HotbarItemsListener> hotbarItems = list(HotbarItemsListener.class);
     final CopyOnWriteArrayList<LeftClickListener> leftClick = list(LeftClickListener.class);
     final CopyOnWriteArrayList<BlockClickListener> blockClick = list(BlockClickListener.class);
 
@@ -307,8 +307,8 @@ final class ContextListeners {
         each(offhand, l -> l.onOffhandTotem(player, flags, nanos));
     }
 
-    void onHotbarCrystals(int flags, long nanos) {
-        each(hotbarCrystals, l -> l.onHotbarCrystals(player, flags, nanos));
+    void onHotbarItems(int flags, long nanos) {
+        each(hotbarItems, l -> l.onHotbarItems(player, flags, nanos));
     }
 
     void onItemUse(int kind) {

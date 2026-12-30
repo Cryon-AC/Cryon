@@ -1258,6 +1258,11 @@ public enum CheckType {
             "Places, charges and sets off respawn anchors within 2 ticks, or in exactly the same ticks "
                     + "every time.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** 1.21.2+: the hotbar's glowstone is a look-alike half of the time, at random; only a module notices. */
+    ANCHORAURA_B("AnchorAura", "B", "charged anchors only with glowstone that a program can tell from a look-alike",
+            "Charges respawn anchors at once while the glowstone in its hotbar is real, and late or not at all whenever it "
+                    + "is a look-alike which only a program can tell from it (bait).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /** A new totem in a hand within 2 ticks of the client seeing one pop, or exactly as many ticks after every pop. */
     AUTOTOTEM_A("AutoTotem", "A", "had a new totem in hand after a pop as no hand can",
             "Has a new totem in hand within 2 ticks of seeing one pop, or exactly as many ticks after every pop.",
