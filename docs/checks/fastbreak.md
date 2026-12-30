@@ -86,7 +86,7 @@ With lag a player goes on digging what the server has already replaced (a mine t
 else's block), as fast as that breaks. `DugCell` keeps the last 256 blocks the client was sent: a FINISH is timed only if
 the client surely had the server's block from the START on (or from the last FINISH, without the air in between). The
 same block sent again, as after a refused dig, is no change. A block that a plugin shows to one client alone is not
-timed either.
+timed either; on a modern server also if that was more than 256 blocks ago (`ClientBlocks` still knows what it sees).
 
 ## Modern servers (2026-12-29, #307)
 
