@@ -97,7 +97,7 @@ final class StaffTabs {
             return StaffCommands.matching(args[2], ProbeCommand.PROBES);
         }
         if (entry == StaffCommands.Entry.PROBE && args.length == 4 && args[2].equalsIgnoreCase("autofish")) {
-            List<String> variants = new ArrayList<>(FishBaitService.Variant.ids());
+            List<String> variants = new ArrayList<>(FishBait.ids());
             variants.add(0, "levels");
             return StaffCommands.matching(args[3], variants);
         }

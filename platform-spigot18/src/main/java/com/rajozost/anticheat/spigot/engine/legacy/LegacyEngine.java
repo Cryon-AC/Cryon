@@ -13,7 +13,9 @@ import com.rajozost.anticheat.spigot.engine.UnsentBlocks;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerFishEvent;
 
 /**
  * The 1.8.8 server (PaperSpigot 1.8.8 and its forks): Cryon's primary target. Classes in this package may use the
@@ -106,6 +108,12 @@ public final class LegacyEngine implements ServerEngine {
     public int air(World world, int x, int y, int z) {
         return y > 0 && y < world.getMaxHeight() && world.isChunkLoaded(x >> 4, z >> 4)
                 && world.getBlockAt(x, y, z).getType() == Material.AIR ? 0 : -1;
+    }
+
+    @Override
+    public Entity hookOut(PlayerFishEvent event) {
+        // The cast; every other state reels the hook in or loses it.
+        return event.getState() == PlayerFishEvent.State.FISHING && !event.isCancelled() ? event.getHook() : null;
     }
 
     @Override

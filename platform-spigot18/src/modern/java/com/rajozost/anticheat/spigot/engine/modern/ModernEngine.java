@@ -14,7 +14,9 @@ import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -92,6 +94,21 @@ public final class ModernEngine implements ServerEngine {
     @Override
     public int air(World world, int x, int y, int z) {
         return baits == null ? -1 : baits.air(world, x, y, z);
+    }
+
+    @Override
+    public Entity hookOut(PlayerFishEvent event) {
+        switch (event.getState()) {
+            case REEL_IN:
+            case CAUGHT_FISH:
+            case CAUGHT_ENTITY:
+            case IN_GROUND:
+                return event.isCancelled() ? event.getHook() : null;
+            case FISHING:
+                return event.isCancelled() ? null : event.getHook();
+            default: // a fish comes, bites or gets away
+                return event.getHook();
+        }
     }
 
     @Override

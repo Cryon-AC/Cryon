@@ -70,9 +70,10 @@ class WatchOnlyGuardTest {
             known("EspShield." + shield[0], Integer.parseInt(shield[1]), "AntiCheatPlugin.onEnable");
         }
         known("NameStand.run", 1, "CheckRegistry.attach");
-        known("FishBaitService.particles", 2, "FishBaitService.tryBait");
-        known("FishBaitService.tryBait", 1, "FishBaitService.tryBait");
-        known("FishBaitService.write", 9, "FishBaitService.tryBait");
+        for (String[] bait : new String[][] {{"flag", "3"}, {"particles", "2"}, {"pull", "1"}, {"splash", "1"},
+            {"write", "2"}}) {
+            known("FishBait." + bait[0], Integer.parseInt(bait[1]), "FishBaitService.no");
+        }
         known("ForgeProbe.send", 2, "CheckRegistry.clientRules");
         known("HitHold.release", 1, "HitHoldBridge.handle");
         known("HitHoldBridge.handle", 1, "HitHoldBridge.handle");

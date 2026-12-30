@@ -93,6 +93,11 @@ public final class AutoFishChecks extends CheckFamily implements PlayerContext.F
         return biteSeq < 0 && ticksSinceHeard < 0 && baitSeq < 0 && baitTicks < 0 && baitReelTicks < 0;
     }
 
+    /** Event loop: a bait is with the client, or on its way: neither taken yet nor left alone, and no real bite since. */
+    public boolean baitPending() {
+        return baitSeq >= 0 || baitTicks >= 0;
+    }
+
     /**
      * AutoFishB: the platform wrote the bait to this client (event loop), and writes a transaction right after it.
      */

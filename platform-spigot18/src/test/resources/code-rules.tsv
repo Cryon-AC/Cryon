@@ -20,7 +20,6 @@ file	core.tracking.WeightRows	675
 file	spigot.AntiCheatPlugin	600
 file	spigot.BukkitPredictionWorld	775
 file	spigot.EspShield	925
-file	spigot.FishBaitService	575
 file	spigot.InboundBridge	675
 file	spigot.OutboundBridge	825
 file	spigot.ReplayService	525
@@ -84,7 +83,6 @@ method	spigot.ClientBlockChanges.placed	125
 method	spigot.ConfigMigrations.run	100
 method	spigot.Diagnostics.onCommand	125
 method	spigot.EspShield.rewrite	125
-method	spigot.FishBaitService.tryBait	100
 method	spigot.InboundBridge.handleReceive	400
 method	spigot.InfoCommand.show	100
 method	spigot.ModernInboundBridge.handleReceive	125

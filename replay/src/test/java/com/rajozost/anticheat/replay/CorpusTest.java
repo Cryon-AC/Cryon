@@ -636,9 +636,9 @@ class CorpusTest {
                 public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
                     super.serverFishSignal(nanos, kind, hookId, b, c, d);
                     // FishBaitService calls baitSent right after this record; it judges the invisible variants only
-                    // (silent = 0, move = 1).
+                    // (silent = 0, move = 1, flag = 7).
                     if (kind == ConnectionEvents.FISH_BAIT) {
-                        autoFish.baitSent(ctx, null, b == 0 || b == 1);
+                        autoFish.baitSent(ctx, null, b == 0 || b == 1 || b == 7);
                     }
                 }
 
