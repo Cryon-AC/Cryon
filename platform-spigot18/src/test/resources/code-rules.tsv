@@ -19,7 +19,7 @@ file	core.tracking.WeightRows	675
 file	spigot.AntiCheatPlugin	600
 file	spigot.BukkitPredictionWorld	775
 file	spigot.EspShield	925
-file	spigot.InboundBridge	675
+file	spigot.InboundBridge	625
 file	spigot.OutboundBridge	825
 file	spigot.ReplayService	525
 file	spigot.Session	650

@@ -188,7 +188,8 @@ public final class Connection implements Closeable {
      * vanilla client answers it (no known data packs, so the server sends its registries whole); returns in the play
      * phase, whose packets have 1.21.11's ids and layouts for the bot whatever it speaks ({@link Dialect}).
      */
-    public static Connection loginModern(String host, int port, String name, UUID uuid) throws IOException {
+    public static Connection loginModern(String host, int port, String name, UUID uuid, ClientSays says)
+            throws IOException {
         Socket s = new Socket();
         s.connect(new InetSocketAddress(host, port), 10_000);
         s.setSoTimeout(30_000);
@@ -209,11 +210,7 @@ public final class Connection implements Closeable {
                 throw new IOException("login refused: packet " + id);
             }
         }
-        // Client Information: locale, view distance, chat mode, colours, skin parts, main hand, filtering, listing,
-        // particles.
-        Buf settings = new Buf().writeString("en_us").writeByte(4).writeVarInt(0).writeBoolean(true).writeByte(0x7F)
-                .writeVarInt(1).writeBoolean(false).writeBoolean(true);
-        c.send(0x00, BOTS <= OlderClient.PROTOCOL ? settings : settings.writeVarInt(0));
+        says.send(c);
         while (true) {
             Buf p = c.readPacket();
             if (c.answerConfiguration(p.readVarInt(), p)) {

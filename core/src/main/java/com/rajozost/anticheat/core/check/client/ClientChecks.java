@@ -66,8 +66,10 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
     private final SubCheck versionSpoofCheck = sub(CheckType.CLIENT_F);
     private final SubCheck settingsCheck = sub(CheckType.CLIENT_G);
     private final SubCheck borrowedCheck = sub(CheckType.CLIENT_H);
-    /** A 1.8 client: it must send a brand and its settings. */
+    /** The client must send a brand and its settings: a 1.8 one, or a 1.20.2+ one that joined under this instance. */
     private boolean expectBrand;
+    /** On a modern server: another version is no news, Forge has no mod list here, and the options have other values. */
+    private boolean modern;
     /** The protocol the client joined with (47 = 1.8.x), or -1 when unknown. */
     private int protocol;
     private String versionName;
@@ -113,6 +115,19 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
     }
 
     /**
+     * For a client on a modern server, whose own channels come by their 1.8 names. {@code joined}: it joined while the
+     * server listened. A 1.20.2+ client then told its brand and settings before the session began.
+     */
+    public static ClientChecks onModernServer(Supplier<CheckConfig> config, Supplier<ClientRules> rules,
+                                              ViolationSink sink, int protocol, boolean joined) {
+        ClientChecks checks = new ClientChecks(config, rules, sink, protocol, null);
+        checks.modern = true;
+        checks.versionReported = true;
+        checks.expectBrand = joined && protocol >= Protocols.V1_20_2;
+        return checks;
+    }
+
+    /**
      * The client's real version became known after the join: behind a proxy the server first sees the proxy's 1.8
      * connection, and the proxy names the client's own version a moment later. ClientE/F and the brand rules use it
      * from now on; ClientE reports it at the next tick. {@code how} ends ClientE's text ("through ViaVersion on the
@@ -154,24 +169,25 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
     /**
      * The client's settings ({@code C15}): locale, view distance and the raw skin-part byte. Vanilla 1.8.9 writes them
      * in {@code handleJoinGame} (before the brand) and again whenever an option changes. Judged for 1.8 clients only;
-     * a Via translation writes its own values.
+     * a Via translation writes its own values. On a modern server a resource pack may bring languages and a mod longer
+     * views, so there only the skin parts are judged, which are still seven.
      */
     public void onSettings(PlayerContext player, String locale, int viewDistance, int skinParts) {
         settings = true;
         if (!expectBrand) {
             return;
         }
-        if (!PayloadText.languageCode(locale)) {
+        if (!modern && !PayloadText.languageCode(locale)) {
             settings(player, G_LOCALE, "locale '" + (locale == null ? "" : PayloadText.cut(PayloadText.clean(locale)))
                     + "' is no language code (1.8.9 sends e.g. 'en_US')");
         }
-        if (viewDistance < MIN_VIEW || viewDistance > MAX_VIEW) {
+        if (!modern && (viewDistance < MIN_VIEW || viewDistance > MAX_VIEW)) {
             settings(player, G_VIEW, "view distance " + viewDistance + " outside the 1.8.9 slider (" + MIN_VIEW + "-"
                     + MAX_VIEW + ")");
         }
         if ((skinParts & ~SKIN_PARTS) != 0) {
             settings(player, G_SKIN, "skin parts 0x" + Integer.toHexString(skinParts & 0xFF)
-                    + " has a bit 1.8.9 does not have");
+                    + " has a bit no release has");
         }
     }
 
@@ -197,9 +213,9 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
         }
         if (name.equals(FML_HANDSHAKE)) {
             probeWanted = true;
-            if ("vanilla".equals(client.brand())) {
-                spoof(player, D_VANILLA_FORGE, "brand 'vanilla' but registered Forge's FML|HS");
-            }
+        }
+        if ("vanilla".equals(client.brand())) {
+            judgeVanilla(player);
         }
         String hit = rules.get().forbiddenChannel(name);
         String shown = PayloadText.cut(name);
@@ -235,12 +251,22 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
         } else if (!b.equals("vanilla") && b.trim().equalsIgnoreCase("vanilla")) {
             spoof(player, D_CASE, "brand '" + brand + "' is not vanilla's exact 'vanilla'");
         }
-        if (b.equals("vanilla") && client.forgeChannel()) {
-            spoof(player, D_VANILLA_FORGE, "brand 'vanilla' but registered Forge's FML|HS");
+        if (b.equals("vanilla")) {
+            judgeVanilla(player);
         }
         String hit = rules.get().forbiddenBrand(b);
         if (hit != null) {
             report(player, brandCheck, "brand '" + brand + "' (matches '" + hit + "')");
+        }
+    }
+
+    /** The brand of a client without mods. */
+    private void judgeVanilla(PlayerContext player) {
+        if (client.forgeChannel()) {
+            spoof(player, D_VANILLA_FORGE, "brand 'vanilla' but registered Forge's FML|HS");
+        } else if (modern && client.loaderChannel() != null) {
+            spoof(player, D_VANILLA_FORGE, "brand 'vanilla' but registered " + client.loaderChannel()
+                    + ", which only a mod loader does");
         }
     }
 
@@ -309,7 +335,7 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
         if (brand == null) {
             if (ticks > SETTLE_TICKS) {
                 if (expectBrand) {
-                    spoof(player, D_NO_BRAND, "no brand (MC|Brand) " + SETTLE_TICKS + " ticks after joining");
+                    spoof(player, D_NO_BRAND, "no brand" + (modern ? " " : " (MC|Brand) ") + SETTLE_TICKS + " ticks after joining");
                 }
                 settle(player);
             }
@@ -319,7 +345,7 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
             if (brand.startsWith("fml,") && !client.forgeChannel()) {
                 spoof(player, D_FORGE_NO_CHANNEL, "brand '" + brand + "' but never registered Forge's FML|HS");
             }
-            String[] expected = expectBrand ? rules.get().expectedChannel(brand) : null;
+            String[] expected = expectBrand && !modern ? rules.get().expectedChannel(brand) : null;
             if (expected != null && !client.hasChannel(expected[1])) {
                 report(player, borrowedCheck, "brand '" + brand + "' (matches '" + expected[0]
                         + "') but no channel with '" + expected[1] + "' " + SETTLE_TICKS
@@ -331,7 +357,7 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
 
     private void settle(PlayerContext player) {
         if (expectBrand && !settings) {
-            settings(player, G_NONE, "no settings (C15) " + SETTLE_TICKS + " ticks after joining");
+            settings(player, G_NONE, "no settings" + (modern ? " " : " (C15) ") + SETTLE_TICKS + " ticks after joining");
         }
         settled = true;
     }

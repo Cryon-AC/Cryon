@@ -657,3 +657,9 @@ and one for its bite flag, and must take a bait (AutoFishB). Report: `live-moder
 `-Dlive.fireballs` (45) fireballs fly past three clients that fly them as the game does, one in four a small one. A hand turns to
 them and hits those under its crosshair, and may not be flagged. One module hits what is within 4.5 blocks wherever it looks
 (AntiFireballA), one looks right at them and hits the small ones too (AntiFireballB). Report: `live-modern-fireball-report.md`.
+
+### What clients say of themselves (`LiveModernClientTest`)
+
+Six clients join with their own words: the game without mods and one with Fabric, which may not be flagged, a cheat's brand
+(ClientA), a forbidden channel (ClientC), `vanilla` with Fabric's channels (ClientD) and nothing at all (ClientD and G). Then the
+server configures all of them again. Report: `live-modern-client-report.md`.

@@ -37,6 +37,7 @@ import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import java.util.function.BiConsumer;
 import org.bukkit.entity.Player;
 
 /**
@@ -51,12 +52,15 @@ final class ModernInboundBridge implements PacketListener {
     private final FailureLog failures;
     private final ModernWindows windows;
     private final ClientVersions versions;
+    private final ClientMessages messages;
 
-    ModernInboundBridge(SessionRegistry sessions, ClientVersions versions, int serverProtocol, FailureLog failures) {
+    ModernInboundBridge(SessionRegistry sessions, ClientVersions versions, int serverProtocol, FailureLog failures,
+                        BiConsumer<String, String> clientLog) {
         this.sessions = sessions;
         this.versions = versions;
         this.failures = failures;
         this.windows = new ModernWindows(serverProtocol);
+        this.messages = new ClientMessages(clientLog, (session, details) -> { }); // proxy() keeps those
     }
 
     @Override
@@ -66,6 +70,7 @@ final class ModernInboundBridge implements PacketListener {
 
     @Override
     public void onUserDisconnect(UserDisconnectEvent event) {
+        messages.forget(event.getUser());
         sessions.remove(event.getUser());
     }
 
@@ -108,8 +113,10 @@ final class ModernInboundBridge implements PacketListener {
             proxy(event, session);
         }
         if (session == null) {
+            messages.read(event, type, null);
             return;
         }
+        messages.handOver(session);
         ConnectionEvents sink = session.sink();
         if (type == PacketType.Play.Client.USE_ITEM) {
             session.held.takeUse();
@@ -203,6 +210,8 @@ final class ModernInboundBridge implements PacketListener {
             sessions.remove(event.getUser());
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
             keepAlive(event, session, now);
+        } else {
+            messages.read(event, type, session);
         }
     }
 

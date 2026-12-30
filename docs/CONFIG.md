@@ -77,7 +77,7 @@ must follow the project migration policy.
 | --- | --- | --- | --- |
 | `client.forbidden-brands` | `["wurst", "liquidbounce", "sigma", "jigsaw", "huzuni", "wolfram", "aristois", "novoline", "vape"]` | List of brand substrings to report; strings. | `ClientRules` |
 | `client.forbidden-mods` | `["xray", "freecam", "killaura", "aimbot", "aimassist", "autoclick", "triggerbot", "wurst", "liquidbounce", "vape", "cheat"]` | List of Forge mod ID substrings to report; strings. | `ClientRules` |
-| `client.forbidden-channels` | `["wdl\|", "wurst", "liquidbounce", "vape"]` | List of plugin-channel substrings to report; strings. | `ClientRules` |
+| `client.forbidden-channels` | `["wdl\|", "wdl:", "wurst", "liquidbounce", "vape"]` | List of plugin-channel substrings to report; strings. | `ClientRules` |
 | `client.forge-mod-list` | `true` | Request the Forge mod list when supported; boolean. | `ClientRules` |
 | `client.brand-channels` | `["lunarclient=lunar"]` | List of brand-part=channel-part mappings; strings. | `ClientRules` |
 | `client.score-threshold` | `3` | ClientI aggregate score threshold; integer, 0 disables. | `ClientRules` |

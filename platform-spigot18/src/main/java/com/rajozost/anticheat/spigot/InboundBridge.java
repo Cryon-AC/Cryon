@@ -22,7 +22,6 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCh
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTabComplete;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
-import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSettings;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSteerVehicle;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerAbilities;
@@ -48,7 +47,6 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -71,13 +69,7 @@ final class InboundBridge implements PacketListener {
         this.versions = versions;
     }
 
-    /**
-     * Plugin messages that arrived before the player's session existed (Forge registers its channels at login
-     * success, before the join): handed to the session's ClientChecks with its first packet. At most
-     * {@value #MAX_PENDING} per connection; dropped when it leaves.
-     */
-    private final ConcurrentHashMap<User, List<Object[]>> pending = new ConcurrentHashMap<>();
-    private static final int MAX_PENDING = 16;
+    private final ClientMessages messages;
     /** Connections that logged in and have no session yet ({@link #beforeJoin}); removed at the first packet with one. */
     private final ConcurrentHashMap<User, BeforeJoin> beforeJoin = new ConcurrentHashMap<>();
 
@@ -88,24 +80,17 @@ final class InboundBridge implements PacketListener {
         this.statusProbe = probe;
     }
 
-    private static int settingsChat(WrapperPlayClientSettings settings) {
-        return settings.getChatVisibility().ordinal() * 2 + (settings.isChatColors() ? 1 : 0);
-    }
-
-    /** One settings packet ({@code C15}): the raw skin-part byte goes to ClientG, the seven 1.8.9 parts to alts. */
-    private static void settings(Session session, String locale, int viewDistance, int chat, int skin) {
-        session.setClientSettings(locale, viewDistance, chat, skin & 0x7F);
-        ClientChecks client = session.check(ClientChecks.class);
-        if (client != null) {
-            client.onSettings(session.context(), locale, viewDistance, skin & 0xFF);
-        }
-    }
-
     InboundBridge(SessionRegistry sessions, CheckService checks, FailureLog failures) {
         this.sessions = sessions;
         this.checks = checks;
         this.failures = failures;
         this.engine = sessions.engine();
+        this.messages = new ClientMessages((name, summary) -> checks.logClient(name, summary), (session, details) -> {
+            ClientVersions v = versions;
+            if (v != null) {
+                v.onViaDetails(session, details);
+            }
+        });
     }
 
     @Override
@@ -217,7 +202,7 @@ final class InboundBridge implements PacketListener {
     @Override
     public void onUserDisconnect(UserDisconnectEvent event) {
         beforeJoin.remove(event.getUser());
-        pending.remove(event.getUser());
+        messages.forget(event.getUser());
         sessions.remove(event.getUser());
     }
 
@@ -254,49 +239,13 @@ final class InboundBridge implements PacketListener {
             if (type instanceof PacketType.Play.Client && !beforeJoin.isEmpty() && beforeJoin(event, type)) {
                 return;
             }
-            Object[] early = null;
-            if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
-                WrapperPlayClientPluginMessage msg = new WrapperPlayClientPluginMessage(event);
-                early = new Object[]{msg.getChannelName(), msg.getData()};
-            } else if (type == PacketType.Play.Client.CLIENT_SETTINGS) {
-                // ClientG: handleJoinGame writes the settings before the brand; keep them like the plugin messages.
-                WrapperPlayClientSettings settings = new WrapperPlayClientSettings(event);
-                early = new Object[]{settings.getLocale(), settings.getViewDistance(), settingsChat(settings),
-                        (int) settings.getSkinMask()};
-            }
-            if (early != null) {
-                List<Object[]> list = pending.computeIfAbsent(event.getUser(), u -> new ArrayList<>());
-                synchronized (list) {
-                    if (list.size() < MAX_PENDING) {
-                        list.add(early);
-                    }
-                }
-            }
+            messages.read(event, type, null);
             return;
         }
         if (type != PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             session.held.flushUse();
         }
-        if (!pending.isEmpty()) {
-            List<Object[]> early = pending.remove(event.getUser());
-            if (early != null && session.check(ClientChecks.class) != null) {
-                synchronized (early) {
-                    for (Object[] m : early) {
-                        if (m.length == 4) {
-                            settings(session, (String) m[0], (Integer) m[1], (Integer) m[2], (Integer) m[3]);
-                        } else if (ClientVersions.VIA_DETAILS.equals(m[0])) {
-                            ClientVersions v = versions;
-                            if (v != null) {
-                                v.onViaDetails(session, (byte[]) m[1]);
-                            }
-                        } else {
-                            session.check(ClientChecks.class).onPluginMessage(session.context(), (String) m[0],
-                                    (byte[]) m[1]);
-                        }
-                    }
-                }
-            }
-        }
+        messages.handOver(session);
         long now = System.nanoTime();
         if (!beforeJoin.isEmpty()) {
             BeforeJoin dropped = beforeJoin.remove(event.getUser());
@@ -559,10 +508,7 @@ final class InboundBridge implements PacketListener {
             sink.clientCloseWindow(now, new WrapperPlayClientCloseWindow(event).getWindowId());
             session.closeOpenWindow();
         } else if (type == PacketType.Play.Client.CLIENT_SETTINGS) {
-            // Alt linking (AltService) and ClientG; a handful per session.
-            WrapperPlayClientSettings settings = new WrapperPlayClientSettings(event);
-            settings(session, settings.getLocale(), settings.getViewDistance(), settingsChat(settings),
-                    settings.getSkinMask());
+            messages.read(event, type, session);
         } else if (type == PacketType.Play.Client.CLIENT_STATUS) {
             WrapperPlayClientClientStatus.Action action = new WrapperPlayClientClientStatus(event).getAction();
             if (action == WrapperPlayClientClientStatus.Action.OPEN_INVENTORY_ACHIEVEMENT) {
