@@ -663,3 +663,8 @@ them and hits those under its crosshair, and may not be flagged. One module hits
 Six clients join with their own words: the game without mods and one with Fabric, which may not be flagged, a cheat's brand
 (ClientA), a forbidden channel (ClientC), `vanilla` with Fabric's channels (ClientD) and nothing at all (ClientD and G). Then the
 server configures all of them again. Report: `live-modern-client-report.md`.
+
+### `/cryon` and the menu (`LiveModernStaffTest`)
+
+An operator opens every check in `/cryon menu`, switches one off and on again and must hear the alert about a cheater; the
+console runs every command and reads the answer. Report: `live-modern-staff-report.md`.

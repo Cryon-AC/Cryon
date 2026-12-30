@@ -16,9 +16,9 @@ import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.spigot.CheckService;
 import com.rajozost.anticheat.spigot.MainTick;
 import com.rajozost.anticheat.spigot.Permissions;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
-import org.bukkit.Material;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -57,17 +57,21 @@ public final class CheckMenu implements Listener {
 
     private final Plugin plugin;
     private final CheckService checks;
+    private final ServerEngine engine;
     /** Players whose next chat message is the new ban command. Written from the async chat thread. */
     private final Set<UUID> awaitingBanCommand = ConcurrentHashMap.newKeySet();
     private final long startedAt = System.currentTimeMillis();
     private BukkitTask refresher;
+    /** The pages players have open, and those they closed in the last second. */
+    private final List<Page> shown = new ArrayList<>();
     private final CheckPages checkPages;
     private final BulkPage bulkPage;
     private final ShieldPage shieldPage;
     private final SettingsPages settingsPages;
 
-    public CheckMenu(Plugin plugin, CheckService checks) {
+    public CheckMenu(Plugin plugin, CheckService checks, ServerEngine engine) {
         this.plugin = plugin;
+        this.engine = engine;
         this.checks = checks;
         this.checkPages = new CheckPages(this, checks);
         this.bulkPage = new BulkPage(checks);
@@ -79,12 +83,8 @@ public final class CheckMenu implements Listener {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         // Keeps flag counts and states live while a menu is open.
         refresher = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, () -> {
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                Inventory top = p.getOpenInventory().getTopInventory();
-                if (top != null && top.getHolder() instanceof Page) {
-                    render((Page) top.getHolder());
-                }
-            }
+            shown.removeIf(page -> page.inventory.getViewers().isEmpty());
+            shown.forEach(this::render);
         }), 20L, 20L);
     }
 
@@ -93,12 +93,10 @@ public final class CheckMenu implements Listener {
         if (refresher != null) {
             refresher.cancel();
         }
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            Inventory top = p.getOpenInventory().getTopInventory();
-            if (top != null && top.getHolder() instanceof Page) {
-                p.closeInventory();
-            }
+        for (Page page : shown) {
+            new ArrayList<>(page.inventory.getViewers()).forEach(HumanEntity::closeInventory);
         }
+        shown.clear();
         awaitingBanCommand.clear();
     }
 
@@ -149,6 +147,7 @@ public final class CheckMenu implements Listener {
         page.inventory = Bukkit.createInventory(page, SIZE, title);
         render(page);
         player.openInventory(page.inventory);
+        shown.add(page);
     }
 
     void render(Page page) {
@@ -156,11 +155,11 @@ public final class CheckMenu implements Listener {
         inv.clear();
         int size = inv.getSize();
         for (int i = 0; i < 9; i++) {
-            inv.setItem(i, pane(3));
-            inv.setItem(size - 9 + i, pane(0));
+            inv.setItem(i, pane(Icon.LIGHT_BLUE_STAINED_GLASS_PANE));
+            inv.setItem(size - 9 + i, pane(Icon.WHITE_STAINED_GLASS_PANE));
         }
         if (page.kind != Page.Kind.MAIN) {
-            inv.setItem(size - 9, nav(9, "Back", "Click to go back"));
+            inv.setItem(size - 9, nav(Icon.CYAN_STAINED_GLASS, "Back", "Click to go back"));
         }
         switch (page.kind) {
             case MAIN:
@@ -201,20 +200,20 @@ public final class CheckMenu implements Listener {
             failed += checks.failedCount(type);
             confirmed += checks.confirmedCount(type);
         }
-        inv.setItem(MAIN_DETECTIONS, button(Material.FEATHER, 0, "Detections", "List of all detections with"
+        inv.setItem(MAIN_DETECTIONS, button(Icon.FEATHER, "Detections", "List of all detections with"
                 + " on/off, alerts and strictness.", "Click to open",
                 stat("Active checks", on + "/" + Check.values().length)));
         long minutes = (System.currentTimeMillis() - startedAt) / 60000L;
-        inv.setItem(MAIN_INFO, button(Material.BOOKSHELF, 0, "Information", "About this server and anticheat.", null,
+        inv.setItem(MAIN_INFO, button(Icon.BOOKSHELF, "Information", "About this server and anticheat.", null,
                 stat("Version", plugin.getDescription().getVersion()),
                 stat("Server", Bukkit.getBukkitVersion()),
-                stat("Client", "1.8.9 (protocol 47)"),
+                stat("Engine", engine.describe()),
                 stat("Online", String.valueOf(Bukkit.getOnlinePlayers().size())),
                 stat("Uptime", minutes / 60 + "h " + minutes % 60 + "m"),
                 stat("Active checks", on + "/" + Check.values().length),
                 stat("Failed", String.valueOf(failed)),
                 stat("Confirmed", String.valueOf(confirmed))));
-        inv.setItem(MAIN_SETTINGS, button(Material.REDSTONE_COMPARATOR, 0, "Settings", "Combat, setbacks, alerts,"
+        inv.setItem(MAIN_SETTINGS, button(Icon.COMPARATOR, "Settings", "Combat, setbacks, alerts,"
                 + " punishment and strictness for all checks. Changes are saved to config.yml at once.",
                 "Click to open", stat("Auto-ban", onOff(checks.settings().autoBan()))));
         boolean watch = checks.watch().on();
@@ -227,7 +226,7 @@ public final class CheckMenu implements Listener {
                 extra.add(ChatColor.AQUA + line);
             }
         }
-        inv.setItem(MAIN_WATCH, glow(button(Material.ENDER_PEARL, 0, "Watch only", "Cryon flags, alerts and logs, but"
+        inv.setItem(MAIN_WATCH, glow(button(Icon.ENDER_PEARL, "Watch only", "Cryon flags, alerts and logs, but"
                 + " does nothing to players: no setbacks, refused hits, dropped packets, probes, kicks or bans. For"
                 + " trying it on a server.", "Click to turn " + (watch ? "off" : "on"), extra.toArray(new String[0])),
                 watch));
@@ -237,8 +236,9 @@ public final class CheckMenu implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onClick(InventoryClickEvent event) {
-        Inventory top = event.getView().getTopInventory();
-        if (top == null || !(top.getHolder() instanceof Page)) {
+        Inventory top = event.getInventory();
+        Page page = page(top);
+        if (page == null) {
             return;
         }
         // Menu items are never movable, also not by shift-clicking from the player's own inventory.
@@ -253,7 +253,6 @@ public final class CheckMenu implements Listener {
             player.closeInventory();
             return;
         }
-        Page page = (Page) top.getHolder();
         if (page.kind != Page.Kind.MAIN && slot == top.getSize() - 9) {
             if (page.kind == Page.Kind.CHECK || page.kind == Page.Kind.SHIELD) {
                 Category category = Category.of(page.check);
@@ -302,9 +301,19 @@ public final class CheckMenu implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onDrag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof Page) {
+        if (page(event.getInventory()) != null) {
             event.setCancelled(true);
         }
+    }
+
+    /** The page this is, or null. Asked for every click on the server: the holder of a chest is a copy of its block. */
+    private Page page(Inventory top) {
+        for (Page page : shown) {
+            if (page.inventory.equals(top)) {
+                return page;
+            }
+        }
+        return null;
     }
 
     private void clickMain(Player player, int slot) {

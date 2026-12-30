@@ -199,7 +199,7 @@ final class ReplayService {
             }
         }
         ReplaySettings settings = checks.settings().replaySettings();
-        if (!settings.recording()) {
+        if (!settings.recording() || !sessions.engine().fullPlatform()) { // TraceBlocks reads 1.8's block ids
             blocks.clear();
             return;
         }
@@ -297,8 +297,13 @@ final class ReplayService {
         if (plugin.isEnabled()) {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    if (p.hasPermission(Alerts.ALERT_PERMISSION)) {
+                    if (!p.hasPermission(Alerts.ALERT_PERMISSION)) {
+                        continue;
+                    }
+                    if (sessions.engine().fullPlatform()) {
                         PlaybackText.saved(p, line, number);
+                    } else {
+                        p.sendMessage(line);
                     }
                 }
             });

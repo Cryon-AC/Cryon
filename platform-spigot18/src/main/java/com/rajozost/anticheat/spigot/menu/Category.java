@@ -3,7 +3,6 @@ package com.rajozost.anticheat.spigot.menu;
 import static com.rajozost.anticheat.spigot.menu.MenuItems.columns;
 
 import com.rajozost.anticheat.core.check.Check;
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
 import java.util.Arrays;
@@ -17,60 +16,56 @@ final class Category {
     static final String SHIELD_TILE = "Anti-ESP";
 
     static final List<Category> CATEGORIES = Arrays.asList(
-            new Category("Combat", Material.IRON_SWORD, 0, "Hits, aim, clicks and knockback.", 19,
-                    new Tile(Check.REACH, Material.DIAMOND_SWORD, 0),
-                    new Tile(Check.HITBOX, Material.ARROW, 0),
-                    new Tile(Check.KILLAURA, Material.BLAZE_ROD, 0),
-                    new Tile(Check.AIM, Material.EYE_OF_ENDER, 0),
-                    new Tile(Check.WALL, Material.BRICK, 0),
-                    new Tile(Check.CRITICALS, Material.NETHER_STAR, 0),
-                    new Tile(Check.AUTOCLICKER, Material.GOLD_SWORD, 0),
-                    new Tile(Check.VELOCITY, Material.SLIME_BALL, 0),
-                    new Tile(Check.HITTIMING, Material.WATCH, 0)),
-            new Category("Movement", Material.LEATHER_BOOTS, 0, "Movement against vanilla physics.", 21,
-                    new Tile(Check.MOVEMENT, Material.FEATHER, 0),
-                    new Tile(Check.PHASE, Material.OBSIDIAN, 0),
-                    new Tile(Check.INVENTORY_WALK, Material.CHEST, 0)),
-            new Category("Lag", Material.REDSTONE_TORCH_ON, 0, "Packet timing: timer, held-back packets and"
+            new Category("Combat", Icon.IRON_SWORD, "Hits, aim, clicks and knockback.", 19,
+                    new Tile(Check.REACH, Icon.DIAMOND_SWORD),
+                    new Tile(Check.HITBOX, Icon.ARROW),
+                    new Tile(Check.KILLAURA, Icon.BLAZE_ROD),
+                    new Tile(Check.AIM, Icon.ENDER_EYE),
+                    new Tile(Check.WALL, Icon.BRICKS),
+                    new Tile(Check.CRITICALS, Icon.NETHER_STAR),
+                    new Tile(Check.AUTOCLICKER, Icon.GOLDEN_SWORD),
+                    new Tile(Check.VELOCITY, Icon.SLIME_BALL),
+                    new Tile(Check.HITTIMING, Icon.CLOCK)),
+            new Category("Movement", Icon.LEATHER_BOOTS, "Movement against vanilla physics.", 21,
+                    new Tile(Check.MOVEMENT, Icon.FEATHER),
+                    new Tile(Check.PHASE, Icon.OBSIDIAN),
+                    new Tile(Check.INVENTORY_WALK, Icon.CHEST)),
+            new Category("Lag", Icon.REDSTONE_TORCH, "Packet timing: timer, held-back packets and"
                     + " fake ping.", 23,
-                    new Tile(Check.TIMER, Material.WATCH, 0),
-                    new Tile(Check.BACKTRACK, Material.COMPASS, 0),
-                    new Tile(Check.BLINK, Material.ENDER_PEARL, 0),
-                    new Tile(Check.PINGSPOOF, Material.NAME_TAG, 0)),
-            new Category("Player", Material.ARMOR_STAND, 0, "Blocks, items, invalid packets and Anti-ESP.", 25,
-                    new Tile(Check.SCAFFOLD, Material.LADDER, 0),
-                    new Tile(Check.BLOCKBREAK, Material.DIAMOND_PICKAXE, 0),
-                    new Tile(Check.AUTOITEM, Material.POTION, 16421),
-                    new Tile(Check.BADPACKETS, Material.PAPER, 0),
-                    new Tile(Check.CRASHER, Material.TNT, 0),
-                    new Tile(Check.CLIENT, Material.BOOK_AND_QUILL, 0),
-                    new Tile(null, Material.EYE_OF_ENDER, 0)));
+                    new Tile(Check.TIMER, Icon.CLOCK),
+                    new Tile(Check.BACKTRACK, Icon.COMPASS),
+                    new Tile(Check.BLINK, Icon.ENDER_PEARL),
+                    new Tile(Check.PINGSPOOF, Icon.NAME_TAG)),
+            new Category("Player", Icon.ARMOR_STAND, "Blocks, items, invalid packets and Anti-ESP.", 25,
+                    new Tile(Check.SCAFFOLD, Icon.LADDER),
+                    new Tile(Check.BLOCKBREAK, Icon.DIAMOND_PICKAXE),
+                    new Tile(Check.AUTOITEM, Icon.SPLASH_POTION),
+                    new Tile(Check.BADPACKETS, Icon.PAPER),
+                    new Tile(Check.CRASHER, Icon.TNT),
+                    new Tile(Check.CLIENT, Icon.WRITABLE_BOOK),
+                    new Tile(null, Icon.ENDER_EYE)));
 
     /** A tile on a category page: a check, or Anti-ESP ({@code check} is null). */
     static final class Tile {
         final Check check;
-        final Material icon;
-        final int data;
+        final Icon icon;
 
-        Tile(Check check, Material icon, int data) {
+        Tile(Check check, Icon icon) {
             this.check = check;
             this.icon = icon;
-            this.data = data;
         }
     }
 
     final String name;
-    final Material icon;
-    final int data;
+    final Icon icon;
     final String text;
     final int slot;
     /** Tiles by slot on the category page. */
     final Map<Integer, Tile> tiles = new LinkedHashMap<>();
 
-    Category(String name, Material icon, int data, String text, int slot, Tile... tiles) {
+    Category(String name, Icon icon, String text, int slot, Tile... tiles) {
         this.name = name;
         this.icon = icon;
-        this.data = data;
         this.text = text;
         this.slot = slot;
         int[] slots = tileSlots(tiles.length);
@@ -91,13 +86,13 @@ final class Category {
         throw new IllegalStateException(check + " has no tile");
     }
 
-    static Material icon(Check check) {
+    static Icon icon(Check check) {
         for (Tile tile : of(check).tiles.values()) {
             if (tile.check == check) {
                 return tile.icon;
             }
         }
-        return Material.PAPER;
+        return Icon.PAPER;
     }
 
     /** Slots for n tiles on a 45-slot category page: up to 7 per row, rows and columns centred. */

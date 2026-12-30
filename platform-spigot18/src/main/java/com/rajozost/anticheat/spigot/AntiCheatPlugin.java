@@ -16,8 +16,6 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.version.ViaSettings;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.ServerEngines;
-import com.rajozost.anticheat.spigot.menu.CheckMenu;
-import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -41,26 +39,16 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private PacketListenerCommon hitHold;
     private MainTick mainTick;
     private WallService walls;
-    private Diagnostics diagnostics;
-    /** On a modern server only; {@link #diagnostics} has its own. */
-    private TraceCommand traces;
-    private CheckMenu menu;
-    private ReplayService replays;
-    private PlaybackService watching;
-    private RecordingService recordings;
+    private StaffTools staff;
     private TcpQueueProbe tcpProbe;
     private StatusPingProbe statusProbe;
     private PacketListenerCommon statusListener;
     private VelocityProbe velocityProbe;
     private LastHitService lastHits;
     private MineBaitService mineBaits;
-    private MarginService margins;
-    private TelemetryService telemetry;
     /** The engine for this server, and why there is none: then nothing is loaded and nothing starts. */
     private ServerEngine engine;
     private String refusal;
-    private UploadService upload;
-    private ReportService reports;
 
     /**
      * PacketEvents is shaded and relocated into this jar: our own instance (handlers named after this plugin), loaded
@@ -189,12 +177,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         checks.startServices();
         // The plugin's work every tick, in one task and a fixed order (transactions, drains, replay blocks).
         mainTick = new MainTick(this, drainThreads());
-        // Before the packet listeners, so every new session gets its replay buffer.
-        replays = new ReplayService(this, sessions, checks, new File(getDataFolder(), "replays"));
-        replays.start(mainTick);
-        recordings = new RecordingService(this, sessions, checks, new File(getDataFolder(), "recordings"));
-        checks.setRecordings(recordings);
-        recordings.settingsChanged();
+        staff = new StaffTools(this, sessions, checks, mainTick);
         checks.alts().start(sessions);
         // Each client's own version, also behind a proxy with ViaVersion on it; before the first session.
         VersionGate versionGate = new VersionGate(this, sessions, checks.watch());
@@ -251,44 +234,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(fishBaits, this);
         getServer().getPluginManager().registerEvents(versionGate, this);
 
-        File traceDir = new File(getDataFolder(), "traces");
-        menu = new CheckMenu(this, checks);
-        menu.start();
-        getDataFolder().mkdirs();
-        margins = new MarginService(this, sessions, checks, new File(getDataFolder(), "margins.properties"));
-        margins.start();
-        watching = new PlaybackService(this, sessions, replays);
-        watching.start(mainTick);
-        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, watching, recordings,
-                margins);
-        getServer().getPluginManager().registerEvents(diagnostics.watch(), this);
+        staff.start(mainTick);
+        Diagnostics diagnostics = staff.diagnostics();
         diagnostics.net().setTcpProbe(tcpProbe);
         diagnostics.probes().setDecoys(fishBaits.probes(), velocityProbe, lastHits, mineBaits);
         diagnostics.lastHit().setService(lastHits);
         diagnostics.net().setStatusProbe(statusProbe);
-        // Telemetry (A3) counts every session from the first join; the uploader (A2) sends finished files to GitHub.
-        if (getConfig().getBoolean("telemetry.enabled", true)) {
-            telemetry = new TelemetryService(this, sessions, new File(getDataFolder(), "telemetry"));
-            telemetry.configure(getConfig().getInt("telemetry.keep-days", 90));
-            telemetry.start();
-            checks.setTelemetry(telemetry);
-            margins.setTelemetry(telemetry);
-        }
-        upload = new UploadService(this, getDataFolder(), diagnostics.traces(), replays, recordings.dir(),
-                telemetry);
-        upload.start();
-        diagnostics.telemetry().services(telemetry, upload);
-        // /cryon report: testers send the last minutes of their own trace (pseudonymized).
-        reports = new ReportService(this, sessions, checks.pseudonymKey(), new File(getDataFolder(), "reports"));
-        checks.setReports(reports);
-        reports.start();
-        // /cryon (alias /ac): staff commands, and report for testers.
-        PluginCommand cryon = getCommand("cryon");
-        if (cryon != null) {
-            CryonCommand router = new CryonCommand(diagnostics, reports);
-            cryon.setExecutor(router);
-            cryon.setTabCompleter(router);
-        }
         startApi();
         mainTick.start();
         StringBuilder active = new StringBuilder();
@@ -322,8 +273,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     /**
      * A server whose engine does not run the whole plugin yet ({@link ServerEngine#fullPlatform()}): the modern packet
-     * bridges, one ping per tick, the checks of {@code CheckRegistry.attachModern} with their alerts, log and history, and
-     * traces ({@link ModernCommand}); no anti-ESP or menu.
+     * bridges, one ping per tick, the checks of {@code CheckRegistry.attachModern}, which only flag, and all of
+     * {@link StaffTools}; no anti-ESP.
      */
     private void enableModern() {
         checks.load();
@@ -340,15 +291,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             sessions.alreadyOnline(p.getUniqueId());
         }
         mainTick = new MainTick(this, 0);
-        traces = new TraceCommand(this, sessions, new File(getDataFolder(), "traces"));
-        sessions.onCreate(traces::startArmedTrace);
-        sessions.onRemove(traces::closeTrace);
-        PluginCommand cryon = getCommand("cryon");
-        if (cryon != null) {
-            ModernCommand command = new ModernCommand(this, sessions, traces);
-            cryon.setExecutor(command);
-            cryon.setTabCompleter(command);
-        }
+        staff = new StaffTools(this, sessions, checks, mainTick);
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new ModernInboundBridge(sessions, versions, sessions.engine().protocol(),
                         mainTick.failures(), checks::logClient), PacketListenerPriority.LOWEST);
@@ -362,9 +305,13 @@ public final class AntiCheatPlugin extends JavaPlugin {
         mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
         getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
-        getServer().getPluginManager().registerEvents(new FishBaitService(this, sessions, checks), this);
+        FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
+        getServer().getPluginManager().registerEvents(fishBaits, this);
         tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();
+        staff.start(mainTick);
+        staff.diagnostics().net().setTcpProbe(tcpProbe);
+        staff.diagnostics().probes().setDecoys(fishBaits.probes(), null, null, mineBaits);
         startApi();
         mainTick.start();
         // What the engine is judged by: did the client answer every ping and teleport, and nothing else?
@@ -520,9 +467,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (mainTick != null) {
             mainTick.stop();
         }
-        if (watching != null) {
-            // First of what players see: it puts staff back where they were.
-            watching.stop();
+        if (staff != null) {
+            staff.stopWatching();
         }
         if (lastHits != null) {
             lastHits.stop();
@@ -554,40 +500,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (hitHold != null) {
             PacketEvents.getAPI().getEventManager().unregisterListener(hitHold);
         }
-        if (menu != null) {
-            menu.stop();
-        }
-        if (margins != null) {
-            margins.stop();
-        }
-        if (upload != null) {
-            upload.stop();
-        }
-        if (reports != null) {
-            checks.setReports(null);
-            reports.stop();
-        }
-        if (telemetry != null) {
-            checks.setTelemetry(null);
-            telemetry.stop();
-        }
-        if (diagnostics != null) {
-            diagnostics.closeAll();
-        }
-        if (traces != null) {
-            traces.closeAll();
-        }
-        if (replays != null) {
-            replays.stop();
-        }
-        if (recordings != null) {
-            recordings.stop();
+        if (staff != null) {
+            staff.stop();
         }
         for (Session session : sessions.all()) {
-            if (diagnostics != null) {
-                // Sessions still online keep their combat counters (the history thread writes them on close).
-                diagnostics.profiles().keep(session);
-            }
             session.triggerBait.stop();
             ViaTaps.remove(session);
         }

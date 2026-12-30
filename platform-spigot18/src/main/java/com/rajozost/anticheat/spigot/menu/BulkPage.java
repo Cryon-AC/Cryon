@@ -13,7 +13,6 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.spigot.CheckService;
 import org.bukkit.ChatColor;
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
@@ -43,26 +42,26 @@ final class BulkPage {
     }
 
     void render(Inventory inv) {
-        inv.setItem(inv.getSize() - 1, button(Material.BOOK, 0, "All detections", "Actions here affect all "
+        inv.setItem(inv.getSize() - 1, button(Icon.BOOK, "All detections", "Actions here affect all "
                 + Check.values().length + " checks and all their rules. Strictness changes threshold and"
                 + " decay, not margin."
                 + " Default is the strict value from the release.", null));
-        inv.setItem(BULK_STRICT, presetButton(Preset.STRICT, 14));
-        inv.setItem(BULK_NORMAL, presetButton(Preset.DEFAULT, 4));
-        inv.setItem(BULK_MILD, presetButton(Preset.RELAXED, 5));
-        inv.setItem(BULK_LENIENT, presetButton(Preset.LENIENT, 0));
-        inv.setItem(BULK_ALL_ON, button(Material.INK_SACK, 10, "All checks on", "Turns all checks on.",
+        inv.setItem(BULK_STRICT, presetButton(Preset.STRICT, Icon.RED_WOOL));
+        inv.setItem(BULK_NORMAL, presetButton(Preset.DEFAULT, Icon.YELLOW_WOOL));
+        inv.setItem(BULK_MILD, presetButton(Preset.RELAXED, Icon.LIME_WOOL));
+        inv.setItem(BULK_LENIENT, presetButton(Preset.LENIENT, Icon.WHITE_WOOL));
+        inv.setItem(BULK_ALL_ON, button(Icon.LIME_DYE, "All checks on", "Turns all checks on.",
                 "Click to turn on"));
-        inv.setItem(BULK_ALL_OFF, button(Material.INK_SACK, 8, "All checks off", "Turns all checks off.",
+        inv.setItem(BULK_ALL_OFF, button(Icon.GRAY_DYE, "All checks off", "Turns all checks off.",
                 "Click to turn off"));
-        inv.setItem(BULK_ALERTS_ON, button(Material.PAPER, 0, "All alerts on", "Chat alerts for all checks."
+        inv.setItem(BULK_ALERTS_ON, button(Icon.PAPER, "All alerts on", "Chat alerts for all checks."
                 + " Violations are always logged.", "Click to turn on"));
-        inv.setItem(BULK_ALERTS_OFF, button(Material.EMPTY_MAP, 0, "All alerts off", "No chat alerts."
+        inv.setItem(BULK_ALERTS_OFF, button(Icon.MAP, "All alerts off", "No chat alerts."
                 + " Violations are still logged in violations.log.", "Click to turn off"));
-        inv.setItem(BULK_RESET, button(Material.LAVA_BUCKET, 0, "Reset to default", "Sets threshold, decay"
+        inv.setItem(BULK_RESET, button(Icon.LAVA_BUCKET, "Reset to default", "Sets threshold, decay"
                 + " and margin for all checks back to default. On/off and alerts are kept.",
                 "Shift-click to reset"));
-        inv.setItem(BULK_CLAUDE, button(Material.NETHER_STAR, 0, ClaudeConfig.NAME, "The strictest config the corpus"
+        inv.setItem(BULK_CLAUDE, button(Icon.NETHER_STAR, ClaudeConfig.NAME, "The strictest config the corpus"
                 + " allows (0 legit failures): Reach/Hitbox confirm after 2 hits and remember about 100 hits,"
                 + " other checks"
                 + " threshold 2.1 and 40 % decay. Advanced auto-ban (points, decay, combination) with escalation"
@@ -130,12 +129,12 @@ final class BulkPage {
         player.sendMessage(prefix() + message);
     }
 
-    private ItemStack presetButton(Preset preset, int woolColor) {
+    private ItemStack presetButton(Preset preset, Icon wool) {
         int count = 0;
         for (CheckType type : CheckType.values()) {
             count += Preset.of(type, checks.rules().config().get(type)) == preset ? 1 : 0;
         }
-        return button(Material.WOOL, woolColor, "All: " + preset.label, "Threshold " + num(preset.threshold)
+        return button(wool, "All: " + preset.label, "Threshold " + num(preset.threshold)
                         + ", decay " + num(preset.decayFactor) + "x the check's default.", "Click to apply",
                 stat("Used by", count + "/" + CheckType.values().length + " rules"));
     }

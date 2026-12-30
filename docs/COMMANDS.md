@@ -7,7 +7,8 @@ works. `/cryon report [reason]` is the testers' command
 `/cryon` opens the menu in game and shows help in the console. `/cryon help` lists commands, and `/cryon help <command>`
 shows usage for one command. Tab completion recognizes command names, check IDs, supported subcommands and applicable
 player or replay arguments. `/cryon` commands require `cryon.admin` (default: operators); receiving alerts also requires
-`cryon.alerts`. The menu, personal alerts and live debug output are in-game only.
+`cryon.alerts`. The menu, personal alerts and live debug output are in-game only. On a server newer than 1.8.8
+(experimental) `play`, `lasthit` and the `lasthit` and `velocity` probes are not there yet.
 
 Permissions: `cryon.admin`, `cryon.alerts` (default: operators), `cryon.bypass`
 and `cryon.report` (default: operators), and `cryon.lasthit` for the guards of the last-hit trap (default: nobody). The names from before the rename (`anticheat.admin`, `anticheat.alerts`,
@@ -22,7 +23,7 @@ and `cryon.report` (default: operators), and `cryon.lasthit` for the guards of t
 | `/cryon watch [on\|off]` | [Watch only](CONFIG.md#watch-only): flag, alert and log without doing anything to a player. Without an argument the state and what Cryon would have done. |
 | `/cryon alerts` | Toggle your own chat alerts. |
 | `/cryon reload` | Reload configuration; a failed reload retains current settings. |
-| `/cryon version` | Show installed build. |
+| `/cryon version` | Show installed build and the server it runs on. |
 | `/cryon preset ClaudeConfig` | Apply the named preset (changes configuration). |
 | `/cryon info <player>` | Live check statistics. |
 | `/cryon debug <player>` | Toggle live combat diagnostic output. |

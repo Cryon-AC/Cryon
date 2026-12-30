@@ -31,7 +31,8 @@ then older modern servers), the way Grim runs on 1.8-26.x, without giving up any
 
 - One `ServerEngine` per server, chosen once at startup (`engine/ServerEngines`): `LegacyEngine` for 1.8.8, `ModernEngine`
   (source set `modern`, Java 17, its own `ModernIn/OutboundBridge`) with `-Dcryon.modernServer=true`. Checks:
-  `CheckRegistry.attachModern`, flag only.
+  `CheckRegistry.attachModern`, flag only. Staff's side is the same class on both, `StaffTools`; the menu's items are named
+  per release in `menu/Icon`.
 - `/tick rate`: `TickRate`. Own reach, size and pose: `ModernSelf`; others': `serverEntityPose/Attribute` →
   `TrackedPlayer`, positions in 1/4096 and doubles. Server rotations without a teleport: `ServerTurns`.
 - Blocks: `BlockTable` (the server's own shapes, ids from 4096). What the client sees: `BlockFeed` → `ClientBlocks`, read
@@ -60,7 +61,6 @@ because only a 1.8.8 server loads them. On 2026-12-22, 110 uses in 13 classes:
 | `ItemUseKinds`, `ClientBlockChanges`, `DigTargets` | `ItemStack.getTypeId`, 1.8 item names, `Enchantment.DIG_SPEED` | Canonical item ids (§3.7) |
 | `BukkitPredictionWorld` | `PotionEffectType.FAST_DIGGING` | Canonical effects (§3.7) |
 | `VelocityProbe` | `STATIONARY_WATER`, `WEB` | Engine method |
-| `menu.*` | 23 1.8 material names for icons, `InventoryView` as a class | Engine icon table |
 
 Reflection into the server, which the test cannot see: `PistonBlocks` reads CraftBukkit 1.8's anonymous `val$moved` list, `EspShield` reflects the tab name's Adventure type,
 `AntiCheatPlugin.viaTickEnd` probes a ViaVersion class. All have fallbacks; the modern engine gets its own.
@@ -155,9 +155,8 @@ AntiCheatPlugin.onEnable
 ```
 
 `ServerEngine` hands out everything that depends on the server: the packet bridges, the ping packet factory, the
-world readers (`BlockView`, `PredictionWorld`, `MotionView`), block, item, entity and effect mapping, the menu's
-icons, and the server's rules (§3.4). Common code (`CheckService`, `Session`, `MainTick`, commands, services) only
-talks to the interface. Hot paths call the engine through `final` fields; with one implementation loaded the JIT
+world readers (`BlockView`, `PredictionWorld`, `MotionView`), block, item, entity and effect mapping, and the server's
+rules (§3.4). Common code (`CheckService`, `Session`, `MainTick`, commands, services) only talks to the interface. Hot paths call the engine through `final` fields; with one implementation loaded the JIT
 inlines the calls.
 
 ### 3.2 Modules and Java versions
@@ -171,7 +170,8 @@ inlines the calls.
 - Packet bridges are separate classes (`ModernInboundBridge`, `ModernOutboundBridge`), not branches in the 1.8.8
   ones, which read several packets straight from their 1.8 bytes.
 - Until it runs the whole plugin, the modern engine starts only with `-Dcryon.modernServer=true`, with the checks of
-  `CheckRegistry.attachModern` (`CheckRegistry.MODERN_CHECKS`; only flags) and `/cryon trace` and `/cryon version`; without
+  `CheckRegistry.attachModern` (`CheckRegistry.MODERN_CHECKS`; only flags) and what staff use (`StaffTools`: `/cryon`, the
+  menu, replays, telemetry; not `/cryon play` and `lasthit`); without
   the flag the plugin refuses a modern server, as before, and never loads PacketEvents there (its handler on the
   server's channel would outlive the disabled plugin, and nobody could join).
 - `plugin.yml` has `api-version: '1.13'` (§2.1); 1.8.8 ignores it.
@@ -367,6 +367,7 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-30): fishing: AutoFishA by the splash at the own hook, AutoFishB with a second bait, the hook's own bite flag (`docs/checks/autofish.md`, "On a modern server") | Paper: a hand 0 flags, three kinds of AutoFish caught (`LiveModernFishTest`) |
 | | Built (2026-12-30): fireballs: AntiFireballA and B, with the motion and the power the server sends (`serverSpawnFireball`, `serverFireballMotion`; `docs/checks/antifireball.md`, "On a modern server") | Paper: a hand 0 flags, two modules caught (`LiveModernFireballTest`) |
 | | Built (2026-12-30): what the client says of itself, most of it in the configuration phase: ClientA, C, D, G and I (`ClientMessages`; `docs/checks/client.md`, "On a modern server") | Paper: two honest clients 0 flags, four others reported (`LiveModernClientTest`) |
+| | Built (2026-12-30): `/cryon` and the menu, replays, recordings, margins, telemetry and reports (`StaffTools`) | Paper 1.20.6, 1.21.11 and 26.4.1: an operator opens all 22 checks in the menu and switches one, and every console command answers (`LiveModernStaffTest`) |
 | 6 | Older and newer clients on modern servers (ViaBackwards, ViaRewind, 1.8.9 included), with Via's mapping chain | 1.8.9 bots through ViaRewind: 0 flags legit |
 | | Built (2026-12-29): the blocks a 1.20+ client of another release is shown (§3.5), and PhaseA-D and Wall on them | 1.21.11 bots on Paper 1.21.1 and 26.3 with ViaVersion: no wrong block, 0 flags on legit ones, both phasers and hits through blocks caught |
 | | Built (2026-12-29): PredictionA and the rules that share its engine for a 1.20+ client of another release, by what ViaVersion and ViaBackwards make of the packets that move a player (`Translation`; `docs/checks/prediction.md`, "Clients of another release") | 1.21.11 bots on Paper 1.20.6, 1.21.1, 1.21.4, 1.21.8, 26.2 and 26.3, and 1.20.4, 1.20.6, 1.21.1 and 1.21.3 bots on newer ones: 0 flags on legit ones, every movement cheat caught (`LiveModernMoveTest`) |

@@ -60,13 +60,13 @@ final class ProbeCommand {
                         + " digs block after block in the open (waits up to " + MineBaitService.WAIT_SECONDS + " s)");
             }
         } else if (kind.equals("lasthit")) {
-            problem = lastHits == null ? "not ready" : lastHits.probe(target, session, sender);
+            problem = lastHits == null ? "only on a 1.8.8 server" : lastHits.probe(target, session, sender);
             if (problem == null) {
                 sender.sendMessage(ChatTheme.PREFIX + "Last-hit test started on " + target.getName()
                         + ": it sees a guard in front of it that is about to die (result in 15 s).");
             }
         } else {
-            problem = velocityProbe == null ? "not ready" : velocityProbe.force(target, sender);
+            problem = velocityProbe == null ? "only on a 1.8.8 server" : velocityProbe.force(target, sender);
             if (problem == null) {
                 sender.sendMessage(ChatTheme.PREFIX + "Velocity probe sent to " + target.getName()
                         + " (result in 2 s).");
