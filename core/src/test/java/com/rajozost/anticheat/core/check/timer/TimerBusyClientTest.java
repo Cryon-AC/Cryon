@@ -77,6 +77,29 @@ class TimerBusyClientTest {
         }
     }
 
+    /** The first chest of a game: the real 1.21.11 client took 100 ms and more for its screen. */
+    @Test
+    void openingAScreenIsNotAFastTimer() {
+        for (int protocol : CLIENTS) {
+            for (double ping : new double[]{5, 60}) {
+                long failed = LongStream.range(0, 8).parallel().map(seed -> {
+                    TimerSimulation.Profile p = new TimerSimulation.Profile();
+                    p.pingMs = ping;
+                    p.jitterMs = 3;
+                    p.fps = seed % 2 == 0 ? 20 : 100;
+                    p.loadsPerSecond = 0.5D;
+                    p.loadsWindows = true;
+                    p.loadPackets = 1;
+                    p.loadMs = 100;
+                    p.tickMs = 2;
+                    Result r = run(protocol, p, seed, 1.0D, 120);
+                    return r.fast + r.slow;
+                }).sum();
+                assertEquals(0, failed, protocol + " at " + ping + " ms");
+            }
+        }
+    }
+
     /** The same for 1.14-1.21 clients that say nothing in a tick in which nothing changed. */
     @Test
     void loadingChunksBetweenIdleTicksIsNotAFastTimer() {

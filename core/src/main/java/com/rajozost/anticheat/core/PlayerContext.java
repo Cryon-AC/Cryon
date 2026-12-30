@@ -1381,9 +1381,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         return chunkTicks;
     }
 
-    /** A chunk or a new world, which a client may work on for long, was written after the own transaction {@code sequence}. */
+    /** Written after the own transaction {@code sequence}: a chunk, a new world or a window, any of which can be long work. */
     public boolean hadToLoad(long sequence) {
-        return lastChunkSeq >= sequence || life.lastRespawnSeq() >= sequence;
+        return Math.max(lastChunkSeq, window.lastOpenSeq()) >= sequence || life.lastRespawnSeq() >= sequence;
     }
 
     /** Respawns and join games written so far; a change means the client gets a new player (fresh food, 20). */
@@ -1722,7 +1722,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverOpenWindow(long nanos, int windowId) {
         // Open on the client only once it processed the packet: proven by the first click.
-        window.serverOpen(windowId);
+        window.serverOpen(windowId, latency.sentSequence());
         clicks.translatorWindow(true);
         listeners.onServerOpenWindow(windowId, nanos);
         window.chestSlots(0);
