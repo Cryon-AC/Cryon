@@ -29,6 +29,9 @@ class LiveGameTest {
 
     private static final double MINUTES = Double.parseDouble(System.getProperty("game.minutes", "5"));
     private static final long SEED = Long.getLong("game.seed", 1L);
+    /** What they walk on, another one every night: grass (none of ours), ice or soul sand. */
+    private static final String FLOOR = System.getProperty("game.floor",
+            new String[] {"soul_sand", "", "ice"}[(int) (SEED % 3L)]);
     private static final Pattern TICKS = Pattern.compile("client tick (\\d+),");
     private static final Pattern HITS = Pattern.compile("hits judged (\\d+)");
     private static final Pattern JUDGED = Pattern.compile("judged against blocks: .*PredictionA (\\d+)");
@@ -65,7 +68,7 @@ class LiveGameTest {
                         old ? GameArena.GROUND_18 : GamePlayer.FLAT);
                 if (games.size() == 1) {
                     Thread.sleep(CHUNKS_MS);
-                    GameArena.build(server);
+                    GameArena.build(server, FLOOR);
                 }
             }
             Thread.sleep((long) (MINUTES * 60_000.0D));

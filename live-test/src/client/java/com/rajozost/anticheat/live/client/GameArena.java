@@ -44,10 +44,9 @@ final class GameArena {
     private GameArena() {
     }
 
-    /** Once somebody is there: a server only keeps the chunks around a player. */
-    static void build(TestServer server) throws IOException {
-        String floor = System.getProperty("game.floor");
-        if (floor != null) {
+    /** Once somebody is there: a server only keeps the chunks around a player. {@code floor}: its block, or empty. */
+    static void build(TestServer server, String floor) throws IOException {
+        if (!floor.isEmpty()) {
             server.command("fill -214 -61 -214 -186 -61 -186 minecraft:" + floor);
         }
         for (String command : GROUND) {
