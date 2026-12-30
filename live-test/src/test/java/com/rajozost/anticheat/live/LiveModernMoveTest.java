@@ -74,8 +74,8 @@ class LiveModernMoveTest {
     private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR", "MIDDLE",
             "CLICK_PLAYERS");
     /** The floor's strips, two blocks wide. */
-    /** By the rod of the angler beside the arena, each honest runner. */
-    private static final int MIN_PULLS = 5;
+    /** By the rod of the angler beside the arena, the honest runners together (it hardly reaches one that built itself in). */
+    private static final int MIN_PULLS = 30;
     private static final String[] FLOORS = {"soul_sand", "honey_block", "slime_block", "ice", "blue_ice", "mud", "magma_block"};
 
     @Test
@@ -461,6 +461,11 @@ class LiveModernMoveTest {
         if (all < walked * MIN_JUDGED_TOGETHER) {
             problems.add("only " + all + " of " + walked + " ticks were judged");
         }
+        int pulls = runners.entrySet().stream().filter(e -> e.getKey().startsWith("Legit"))
+                .mapToInt(e -> e.getValue().hooked.pulled()).sum();
+        if (pulls < MIN_PULLS) {
+            problems.add("the honest runners were pulled only " + pulls + " times");
+        }
         for (Map.Entry<String, ModernRunner> e : runners.entrySet()) {
             ModernRunner r = e.getValue();
             Map<String, Integer> seen = v.byCheck(e.getKey());
@@ -475,9 +480,6 @@ class LiveModernMoveTest {
             boolean cheats = !e.getKey().startsWith("Legit");
             if (!cheats && judged.getOrDefault(e.getKey(), 0) < r.walked() * MIN_JUDGED) {
                 problems.add(e.getKey() + " was judged in " + judged.get(e.getKey()) + " of " + r.walked() + " ticks");
-            }
-            if (!cheats && r.hooked.pulled() < MIN_PULLS) {
-                problems.add(e.getKey() + " was pulled only " + r.hooked.pulled() + " times");
             }
             if (cheats && r.cheated() < MIN_CHEATED) {
                 problems.add(e.getKey() + " hardly cheated: " + r.cheated() + " ticks");
