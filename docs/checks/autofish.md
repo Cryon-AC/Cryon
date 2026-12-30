@@ -149,3 +149,20 @@ higher limit than Vape.
   two-tick dips, to a fully real bite. The answer is the first level the client's AutoFish bites on.
 The visibility test (`... autofish synlig`) was removed again the same day: the owner could not see any of its dips (up to
 0.08 for 3 ticks).
+
+## On a modern server (2026-12-30)
+
+1.20+ clients on servers from 1.20.5 on, judged by time as every 1.9+ client.
+
+- **A**: the same splash (`entity.fishing_bobber.splash`, volume 0.25) at the hook that `PlayerFishEvent` names. The bite
+  itself is a field of the hook there (`FishingHook.DATA_BITING`), but the server sends that a tick after the sound.
+- **B**: two baits, one or the other. `silent` is the hook's dip of 0.06 for one tick, for an AutoFish that watches its motion.
+  `flag` is that field, on for one tick, for one that asks the hook whether a fish bites. The client pulls the hook down by
+  itself when the field turns on, so the hook's motion is set back in the same bundle: no tick runs in between, and what
+  is left is a dip of 0.025 on average and 0.1 at most, smaller than a real bite's 0.24-0.4. A bait left alone is followed by
+  one of the other kind, a taken one by the same: three taken in a row are confirmed for either kind of AutoFish.
+- `/cryon probe` is not there yet.
+
+Measured on Paper 1.20.6, 1.21.11 and 26.4.1 (`LiveModernFishTest`, 1.21.11 clients): a hand that reels 7-9 bites in 0
+flags and leaves both baits alone; a module that reels on the splash is AutoFishA's at every bite; one that watches the
+hook's motion and one that reads the field are AutoFishB's on every server.

@@ -44,7 +44,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerFishEvent;
 
 /**
  * One connection to a modern server from the bytes up: packets as PacketEvents hands them to the two modern bridges, a
@@ -268,6 +270,11 @@ final class ModernWire {
         @Override
         public String describe() {
             return "test";
+        }
+
+        @Override
+        public Entity hookOut(PlayerFishEvent event) {
+            return null;
         }
 
         @Override

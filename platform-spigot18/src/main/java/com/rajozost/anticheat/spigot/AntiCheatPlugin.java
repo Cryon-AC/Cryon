@@ -263,7 +263,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 margins);
         getServer().getPluginManager().registerEvents(diagnostics.watch(), this);
         diagnostics.net().setTcpProbe(tcpProbe);
-        diagnostics.probes().setDecoys(fishBaits, velocityProbe, lastHits, mineBaits);
+        diagnostics.probes().setDecoys(fishBaits.probes(), velocityProbe, lastHits, mineBaits);
         diagnostics.lastHit().setService(lastHits);
         diagnostics.net().setStatusProbe(statusProbe);
         // Telemetry (A3) counts every session from the first join; the uploader (A2) sends finished files to GitHub.
@@ -361,6 +361,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
+        getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
+        getServer().getPluginManager().registerEvents(new FishBaitService(this, sessions, checks), this);
         tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();
         startApi();

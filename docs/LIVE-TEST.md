@@ -645,3 +645,9 @@ Two clients empty a stone wall that grows again, until each was shown two baits 
 turns to any block in front and may not be flagged; the bot turns to the exact middle of the nearest stone in its world, so
 it must take a bait (AutoMineA) and be confirmed by AutoMineB. No bait may stay on a client. Report:
 `live-modern-mining-report.md`.
+
+### Fishing by hand and with an AutoFish (`LiveModernFishTest`)
+
+Four clients at a pond each, `-Dlive.fish.seconds` (100). A hand reels in 200-600 ms after it hears the splash and may not be
+flagged. One AutoFish reels in on the splash's packet (AutoFishA); two wait as long as a hand, one for the hook's motion
+and one for its bite flag, and must take a bait (AutoFishB). Report: `live-modern-fish-report.md`.

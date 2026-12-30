@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
@@ -194,7 +195,7 @@ final class CheckRegistry {
             + " PhaseA-D, BadPackets, JumpA and B,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA and D-F, ScaffoldD, F, H and I, NukerA-C, FastBreakA, RefillA-C, ChestStealer, InventoryWalkB/C,"
-            + " FastBowB, AutoPot, AutoMine,"
+            + " FastBowB, AutoPot, AutoMine, AutoFish,"
             + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
     /**
@@ -309,6 +310,10 @@ final class CheckRegistry {
         // Right clicks faster than a button gives them; the switch to the tool in the tick a dig starts, dig after dig.
         session.register(new FastPlaceChecks(cfg, sink));
         session.register(new AutoToolChecks(cfg, sink));
+        // The rod reeled in on the bite's own packet, or on FishBaitService's.
+        if (gates.judges(AutoFishChecks.class)) {
+            session.register(new AutoFishChecks(cfg, sink));
+        }
         // Turned to the clicked block for the click only: anchors, the blocks under crystals and every other.
         session.register(new SilentClickChecks(cfg, sink));
         // The own inventory clicked without its screen (AutoTotem, AutoArmor, Refill), however long the module waits: by

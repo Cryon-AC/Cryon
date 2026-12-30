@@ -59,7 +59,7 @@ because only a 1.8.8 server loads them. On 2026-12-22, 110 uses in 13 classes:
 | `BukkitBlockView`, `BukkitMotionView`, `BukkitPredictionWorld`, `WallService`, `TraceBlocks`, `DigTargets` | `World.getBlockTypeIdAt`, `Block.getTypeId`/`getData`, 1.8 `Material` names, y in 0..255 | The engine's world reader (§3.5) |
 | `ItemUseKinds`, `ClientBlockChanges`, `DigTargets` | `ItemStack.getTypeId`, 1.8 item names, `Enchantment.DIG_SPEED` | Canonical item ids (§3.7) |
 | `BukkitPredictionWorld` | `PotionEffectType.FAST_DIGGING` | Canonical effects (§3.7) |
-| `VelocityProbe`, `FishBaitService`, `FishHooks` | `STATIONARY_WATER`, `WEB`, `PlayerFishEvent.getHook` returning `Fish` | Engine method |
+| `VelocityProbe` | `STATIONARY_WATER`, `WEB` | Engine method |
 | `menu.*` | 23 1.8 material names for icons, `InventoryView` as a class | Engine icon table |
 
 Reflection into the server, which the test cannot see: `PistonBlocks` reads CraftBukkit 1.8's anonymous `val$moved` list, `EspShield` reflects the tab name's Adventure type,
@@ -364,6 +364,7 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-30): item uses: the rotation in the use itself, healing potions and heads (`ServerEngine.heldItem`). FastBowB and AutoPotB-D on them | `AutoPotVersionTest`, `ThrowLookTest`; Paper: three hands 0 flags, four modules caught (`LiveModernThrowTest`) |
 | | Built (2026-12-30): the packets themselves: BadPackets with every letter that has its packets, NukerA and C, JumpA and B for 1.20+ clients (`docs/checks/badpackets.md`, "Modern servers") | Packet fuzzer 0 flags; Paper: a hand 0 flags, four made up packets caught (`LiveModernPacketsTest`) |
 | | Built (2026-12-30): digging by software: AutoMineA-C, with the bait in the server's own blocks (`docs/checks/automine.md`, "On a modern server") | Packet fuzzer 0 flags; Paper: a hand 0 flags, a mining bot takes the baits (`LiveModernMiningTest`) |
+| | Built (2026-12-30): fishing: AutoFishA by the splash at the own hook, AutoFishB with a second bait, the hook's own bite flag (`docs/checks/autofish.md`, "On a modern server") | Paper: a hand 0 flags, three kinds of AutoFish caught (`LiveModernFishTest`) |
 | 6 | Older and newer clients on modern servers (ViaBackwards, ViaRewind, 1.8.9 included), with Via's mapping chain | 1.8.9 bots through ViaRewind: 0 flags legit |
 | | Built (2026-12-29): the blocks a 1.20+ client of another release is shown (§3.5), and PhaseA-D and Wall on them | 1.21.11 bots on Paper 1.21.1 and 26.3 with ViaVersion: no wrong block, 0 flags on legit ones, both phasers and hits through blocks caught |
 | | Built (2026-12-29): PredictionA and the rules that share its engine for a 1.20+ client of another release, by what ViaVersion and ViaBackwards make of the packets that move a player (`Translation`; `docs/checks/prediction.md`, "Clients of another release") | 1.21.11 bots on Paper 1.20.6, 1.21.1, 1.21.4, 1.21.8, 26.2 and 26.3, and 1.20.4, 1.20.6, 1.21.1 and 1.21.3 bots on newer ones: 0 flags on legit ones, every movement cheat caught (`LiveModernMoveTest`) |

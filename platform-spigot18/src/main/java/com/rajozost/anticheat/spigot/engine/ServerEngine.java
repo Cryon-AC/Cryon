@@ -6,7 +6,9 @@ import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.blocks.WorldBlocks;
 import org.bukkit.World;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerFishEvent;
 
 import java.util.Collections;
 import java.util.Map;
@@ -146,6 +148,9 @@ public interface ServerEngine {
     default int air(World world, int x, int y, int z) {
         return -1;
     }
+
+    /** The player's hook if it is out after this event, else null. */
+    Entity hookOut(PlayerFishEvent event);
 
     /** Width and height of each entity type by its name ({@code minecraft:pig}); one that is not told is not in it. */
     default Map<String, double[]> entitySizes() {

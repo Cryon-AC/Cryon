@@ -186,6 +186,9 @@ final class ModernOutboundBridge implements PacketListener {
             case SET_PLAYER_INVENTORY:
                 setSlot(event, session, now);
                 break;
+            case SOUND_EFFECT:
+                HookSignals.sound(event, session, now);
+                break;
             case WINDOW_ITEMS:
                 windowItems(windows.windowItems(event.getByteBuf(), sink, now), session, now);
                 break;
@@ -278,6 +281,7 @@ final class ModernOutboundBridge implements PacketListener {
             case WINDOW_ITEMS:
             case ACKNOWLEDGE_BLOCK_CHANGES:
             case ENTITY_STATUS:
+            case SOUND_EFFECT:
                 return true;
             default:
                 return ModernEntities.reads(type) || ModernOwnPlayer.reads(type)
