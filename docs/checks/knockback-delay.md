@@ -118,6 +118,19 @@ but leaves the rate higher than needed. `KnockbackDelayChecksTest.aFewHitchesInK
 this late, 10^-6.5") and now stays above 10^-4.5. Detection: the three timer settings still fail on 5 of 5 seeds, the 20
 legit duels stay above 10^-4.
 
+**The ticks before the knockback (2026-12-30).** A frame rate that drops for ten seconds of a combo is in none of the
+references: they are windows without a knockback, so from calmer seconds. That flagged 90 of 4,000 simulated honest kit
+fights of two minutes, 64 confirmed (packet fuzzer, `kits`; mostly 5-30 fps). Frames that long make the ticks right before a
+knockback late as often as those right after it, a timer only the latter. So each knockback has a second window: the 5-10
+ticks up to it, from 6 ticks after the one before (until then a timer is slow), against as many ticks after it. Among the last
+100 knockbacks with only one of the two late, chance (a coin each) must put that many after the knockback at most once in
+1,000 times, on top of the rule above: ten with none before, or thirteen with one.
+
+- `kits`: 0 of 8,000 fights.
+- 24 duels of five minutes for each of eight timers, 0.5x for one tick to 0.9x for five: confirmed as before (0.9x for two
+  ticks, 11 ms, 22 of 24 instead of 23). Red team `velocity-timer`: hole unchanged at 21.5 ms.
+- A knockback every 10 ticks has no ticks before it to compare. The rule above has no references there either.
+
 ## KnockbackDelayE: holds behind a frozen client (2026-12-20, review)
 
 A hold that also stops the client's flying packets (onset above A's limit, tick gap as long) looked like a frame hitch
@@ -269,8 +282,6 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
   later), so it does not create an onset.
 - KnockbackDelayD: frame hitches or a low frame rate that happen to fall in several knockback windows early in a
   fight, before the references have seen one. The prior per independent window covers three in a few knockbacks.
-- KnockbackDelayD: a frame rate that drops for some seconds of a combo, or hitches in it, while the references come from
-  calmer seconds: 90 of 4,000 simulated kit fights of two minutes, 64 confirmed (packet fuzzer, `kits`, 2026-12-30).
 - KnockbackDelayD: a client whose frame rate drops on every hit it takes (a hit sound or particle effect that stalls a
   weak PC) while it does not drop on its own hits. The references come from the same fights; no legit trace has it.
 

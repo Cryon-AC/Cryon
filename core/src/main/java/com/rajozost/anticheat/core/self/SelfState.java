@@ -29,9 +29,8 @@ public final class SelfState {
     /** Where the player stood one, two and three flying packets ago (x, y, z each); a teleport answer forgets them. */
     private final double[] trail = new double[9];
     /**
-     * The client's {@code lastReportedPosX/Y/Z}: the last position a tick sent. A teleport answer is sent from the
-     * packet handler and leaves it alone, so after one an omitted position is within the radius of this, not of the
-     * teleport target.
+     * The client's {@code lastReportedPosX/Y/Z}: the last position a tick sent. A teleport answer leaves it alone, so
+     * after one an omitted position is within the radius of this, not of the teleport target.
      */
     private boolean hasOmitReference;
     private double omitX;
@@ -126,12 +125,13 @@ public final class SelfState {
 
     /**
      * One flying packet more than there were teleports came from the place of the last one ({@link
-     * com.rajozost.anticheat.core.TeleportQueue}): one of them was a tick's, so that is the last position a tick reported,
-     * unless a later one moved it.
+     * com.rajozost.anticheat.core.TeleportQueue}): one was a tick's, so a tick reported that place and look last.
      */
     public void tickedAtAnswer(double x, double y, double z) {
         if (this.x == x && this.y == y && this.z == z) {
             reported(x, y, z);
+            tickYaw = yaw;
+            tickPitch = pitch;
         }
     }
 
@@ -158,10 +158,10 @@ public final class SelfState {
         return movedSq;
     }
 
-    /** The client reported this rotation in a packet that was not applied as a flying packet. */
+    /** A tick reported this rotation in a packet that was not applied as a flying packet. */
     public void turned(float yaw, float pitch) {
-        this.yaw = yaw;
-        this.pitch = pitch;
+        this.yaw = tickYaw = yaw;
+        this.pitch = tickPitch = pitch;
     }
 
     /**

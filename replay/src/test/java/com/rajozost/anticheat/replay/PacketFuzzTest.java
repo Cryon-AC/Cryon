@@ -308,7 +308,6 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN_KITS = new TreeMap<>();
 
     static {
-        KNOWN_KITS.put("KnockbackDelayD", new Known(4, "a low frame rate or frame hitches that fall in a combo's knockbacks"));
         KNOWN_KITS.put("AutoPotB", new Known(0, "the fuzzer's mouse turns back within one tick at full speed, a hand slows down first"));
         KNOWN_KITS.put("BlinkF", new Known(1, "eight times as many lost segments as a line that is played on"));
     }

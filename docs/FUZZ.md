@@ -195,7 +195,6 @@ Kit PvP (`KNOWN_KITS`), over 4,000 seeds (133 hours; half of them on slow comput
 
 | Check | Seeds | Why |
 |---|---|---|
-| KnockbackDelayD | 90 (64 confirmed) | a low frame rate or hitches that fall in a combo's knockbacks, while the references are from calmer seconds (`docs/checks/knockback-delay.md`) |
 | AutoPotB | 13 (0 confirmed) | the fuzzer's mouse turns back within one tick at full speed; a hand slows down first |
 | BlinkF | 12 (1 confirmed) | only with eight times as many lost segments: several of 0.55-0.8 s within half a minute |
 | KnockbackDelayB, TickBaseB | 1 each (0 confirmed) | hitches at 20 fps; 6 fps on a jittery line |
@@ -208,6 +207,7 @@ None (2026-12-22, CI's 300 version seeds).
 
 | Finding | Where | Proof |
 |---|---|---|
+| KnockbackDelayD on fights at a low frame rate (`kits`, 90 of 4,000 seeds, 64 confirmed): the references are from calmer seconds than the combo | `LateTicks`: the ticks right before the same knockbacks must be late less often | `KnockbackDelayChecksTest.aLowFrameRateInACombo` (fails before) |
 | CriticalsC at 5-9 fps (`kits`, 7 of 3,800 seeds, 5 confirmed): frames over 110 ms were taken for held packets | `FallFrames`: even frames up to 210 ms explain a fall too | `CriticalsChecksTest.slowestComputersPassC` (fails before) |
 | ScaffoldD under 12 fps (`kits`, 21 of 3,800 seeds, not confirmed): a flick to a block and back takes two frames, which are two steps | `LookBack`: clicks at such frame rates are not judged, as for 1.11+ clients | `ScaffoldChecksTest.aFlickAtTenFramesASecondIsNotJudgedByScaffoldD` (fails before) |
 | AutoBlockA and BadPacketsG on a player who switches to a slot while the server's S09 of the same slot is on its way (`kits`, 2 seeds, not confirmed): the switch passed for a repeat, so the sword stayed blocked | `HeldItem.clientSlot` | `HandOnItsWayTest.theClientsOwnSwitchBesideTheServersSameSlot` (fails before) |

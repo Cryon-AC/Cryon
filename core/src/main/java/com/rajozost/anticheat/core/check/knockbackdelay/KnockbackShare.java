@@ -63,13 +63,18 @@ final class KnockbackShare {
      * 10^-margin; {@code what} (with the ms) and {@code so} say it in the alert.
      */
     void judge(PlayerContext player, boolean hadIt, long nanos, String what, String so) {
+        judge(player, hadIt, true, nanos, what, so);
+    }
+
+    /** The same, but it only fails where {@code otherwiseToo}: something else says that the knockbacks are why. */
+    void judge(PlayerContext player, boolean hadIt, boolean otherwiseToo, long nanos, String what, String so) {
         knockbacks.add(hadIt);
         if (!hadIt) {
             return;
         }
         double log = log10(knockbacks.size());
         lowestLog = Math.min(lowestLog, log);
-        if (log >= -check.settings().margin) {
+        if (log >= -check.settings().margin || !otherwiseToo) {
             check.pass();
             return;
         }
