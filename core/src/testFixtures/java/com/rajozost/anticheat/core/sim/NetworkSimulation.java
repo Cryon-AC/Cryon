@@ -531,6 +531,10 @@ public final class NetworkSimulation {
          * keeps the look of the tick before, and only clicks while the shown box still holds its crosshair.
          */
         public boolean restsAim;
+        /** movingTarget: the view only turns in the first tick after an answer, as on a computer whose ticks fill its frames. */
+        public boolean turnsAfterAnswers;
+        /** A cheat that holds incoming packets answers keep-alives at once. */
+        public boolean passKeepAlives;
         /** The TCP connection as the server's kernel sees it, or null: nothing is known of it (older traces). */
         public SimSocket socket;
         /**
@@ -1281,6 +1285,8 @@ public final class NetworkSimulation {
     }
 
     private long inLast;
+    /** A transaction was answered since the last tick. */
+    private boolean answeredNow;
 
     private double nextServerTick;
     private long serverTicks;
@@ -1481,6 +1487,10 @@ public final class NetworkSimulation {
                 if (cfg.socket != null) {
                     cfg.socket.clientReceived(t, p[3], upOpen(t));
                 }
+                if (cfg.passKeepAlives && p[1] == KEEPALIVE) {
+                    send(t, KEEPALIVE_ANSWER, p[2]);
+                    continue;
+                }
                 if (gatesIncoming()) {
                     gateIn(p, t);
                     continue;
@@ -1606,6 +1616,7 @@ public final class NetworkSimulation {
         while (!received.isEmpty() && received.peek()[0] <= t) {
             long[] p = received.poll();
             if (p[1] == TX) {
+                answeredNow = true;
                 send(t, TX_ANSWER, p[2]);
             } else if (p[1] == KEEPALIVE) {
                 send(t, KEEPALIVE_ANSWER, p[2]);
@@ -1632,7 +1643,9 @@ public final class NetworkSimulation {
             double dz = cfg.targetDistance;
             double rise = clientY - 64.0D;
             boolean rests = cfg.restsAim && idle && cfg.stepping && fighting(t);
-            if (rests || !readsMouse && !cfg.lagRangeHits) {
+            boolean waits = cfg.turnsAfterAnswers && !answeredNow;
+            answeredNow = false;
+            if (rests || waits || !readsMouse && !cfg.lagRangeHits) {
                 // The crosshair stays where it was: it crosses the box's front face at this x. A mouse turns it once a
                 // frame, an aura in every tick.
                 double at = -Math.tan(Math.toRadians(yaw)) * (dz - 0.3D);

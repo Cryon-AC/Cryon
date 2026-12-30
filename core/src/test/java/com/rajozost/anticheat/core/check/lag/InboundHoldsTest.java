@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.EnumMap;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -114,6 +115,34 @@ class InboundHoldsTest {
     @Test
     void ticksThatNeedMoreTimeThanTheyHaveAreNoBacktrack() {
         noBacktrack(true, new int[][]{{50, 33}, {54, 50}, {58, 33}, {63, 33}, {68, 33}, {75, 11}, {85, 33}});
+    }
+
+    /** About as much as a tick has: they come 50 ms apart, as on a quick computer, and a view at rest shows no frames. */
+    @Test
+    void ticksThatNeedAllTheTimeTheyHaveAreNoBacktrack() {
+        noBacktrack(false, new int[][]{{46, 17}, {47, 33}, {48, 10}, {49, 50}, {50, 25}, {51, 33}, {53, 17}, {56, 33}});
+    }
+
+    /** Held on a quick computer, each tick still runs when it is due, whatever the cheat hides. */
+    @Test
+    void aStillViewAndQuickKeepAlivesDoNotHideBacktrack() {
+        for (Cheat cheat : new Cheat[]{Cheat.SMART_BACKTRACK, Cheat.PULSE_BACKTRACK}) {
+            for (int fps : new int[]{60, 144}) {
+                for (int hold : new int[]{110, 170, 230}) {
+                    Config c = LagNetworkSimulationTest.longFight(2, 40);
+                    c.fps = fps;
+                    c.cheat = cheat;
+                    c.cheatMs = c.cheatMinMs = c.pulseEveryMs = hold;
+                    c.pulseOpenMs = 10;
+                    c.movingTarget = true;
+                    c.turnsAfterAnswers = true;
+                    c.passKeepAlives = true;
+                    Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
+                    LagNetworkSimulationTest.run(c, confirmed);
+                    assertNotNull(confirmed.get(CheckType.BACKTRACK_A), cheat + " " + hold + " ms at " + fps + " fps");
+                }
+            }
+        }
     }
 
     private static void noBacktrack(boolean turns, int[][] computers) {
