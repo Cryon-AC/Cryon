@@ -52,6 +52,7 @@ final class AttackQueue {
     private final AttackResult result = new AttackResult();
     /** The hit on what a client that answers within its window shows (BacktrackE). */
     private final AttackResult freshResult = new AttackResult();
+    private final AttackResult idleResult = new AttackResult();
     /** The geometry of a hit on a fireball (AntiFireball), kept apart: other listeners see it as UNKNOWN_TARGET. */
     private final AttackResult fireballResult = new AttackResult();
 
@@ -69,6 +70,8 @@ final class AttackQueue {
     private long tickNanos;
     private long tickAcked;
 
+    /** The attacks are resolved because the client answers the server now ({@link AttackResult#answeredSince}). */
+    boolean answering;
     private long droppedAttacks;
     private long unaimedAttacks;
     private long attackSerial;
@@ -191,6 +194,44 @@ final class AttackQueue {
         attacker.endSpan();
     }
 
+    /**
+     * What the attack that just arrived hits if its tick is an idle one, so aimed as the client last said, or null if
+     * that is not all it takes to judge it. A hit is one that a client which stands still makes. A miss proves nothing:
+     * the look of the attack's tick may still come, and the targets are where the client's last tick showed them.
+     */
+    AttackResult ifIdle() {
+        PendingAttack a = count > 0 ? pending[count - 1] : null;
+        if (a == null || a.serial != attackSerial || a.stalled || a.freshCount > 0) {
+            return null;
+        }
+        AttackResult r = idleResult;
+        TrackedPlayer target = tracked(a.target);
+        Status status = status(a, target, owner.mobHulls().get(a.target), true);
+        if (status == Status.OK) {
+            aimIfIdle(a, target, r);
+        } else if (status == Status.UNKNOWN_TARGET) {
+            r.reset();
+            r.status = status;
+        } else {
+            return null;
+        }
+        a.describe(r);
+        r.freshRayDistance = Double.NaN;
+        r.spectatorPossible = false;
+        return r;
+    }
+
+    private void aimIfIdle(PendingAttack a, TrackedPlayer target, AttackResult r) {
+        double reach = attacker.reach(-1L);
+        attacker.startSpan(self.yaw(), self.pitch(), false);
+        attacker.pose();
+        geometry.setSpear(attacker.spearExtra(reach, a.freshSeq));
+        geometry.evaluate(look(a), target, reach, r);
+        r.reachLimit = reach;
+        attacker.noSpear();
+        attacker.endSpan();
+    }
+
     /** A tick is over, and its attacks resolved. */
     void endTick(long nanos) {
         tickNanos = nanos;
@@ -239,6 +280,7 @@ final class AttackQueue {
         judgeFreshView(r, a, target);
         r.tickNanos = tickNanos;
         r.tickAcked = tickAcked;
+        r.answeredSince = answering || latency.ackedSequence() != a.acked || owner.teleportAnswers() != a.teleportAnswers;
         if (owner.clientBlocks() != null) {
             returned.judge(r, a, target, owner.clientBlocks());
         }

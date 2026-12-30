@@ -146,6 +146,14 @@ public final class TickSpans {
         return covered;
     }
 
+    /** Attacks are resolved now, before a flying packet: what they may be told of their tick, for a client that skips. */
+    void beforeTickEnd(long nanos) {
+        movedEveryTick = false;
+        skippedBeforeTick = gapAt(nanos, 0L);
+        maySkipBeforeTick = Math.max(1, skippedBeforeTick);
+        oneTick = false;
+    }
+
     /** The tick's move, before it is applied to the player's own state. */
     void onMove(boolean hasPos, double x, double z) {
         slidBefore = sliding;

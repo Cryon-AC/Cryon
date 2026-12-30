@@ -56,10 +56,8 @@ final class OrderCheck {
     }
 
     /** Attack {@code i} of the current tick. */
-    void onAttack(PlayerContext player, AttackResult a, int i) {
-        boolean post = player.latency().ackedSequence() != a.ackedSequenceAtArrival
-                || player.teleportAnswers() != a.teleportAnswersAtArrival;
-        flags[i] = (a.swung ? 0 : NO_SWING) | (a.afterEntityAction ? AFTER_ACTION : 0) | (post ? POST : 0)
+    void onAttack(AttackResult a, int i) {
+        flags[i] = (a.swung ? 0 : NO_SWING) | (a.afterEntityAction ? AFTER_ACTION : 0) | (a.answeredSince ? POST : 0)
                 | (a.afterMovement ? SURELY_POST : 0);
     }
 

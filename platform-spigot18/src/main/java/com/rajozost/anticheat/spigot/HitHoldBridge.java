@@ -21,9 +21,10 @@ import java.util.function.BooleanSupplier;
  * The delay is the time between a click and the end of the same client tick, normally under a millisecond on the wire.
  *
  * <p>On a modern server a 1.21.2+ client's attacks are held too: it says when each of its ticks ends ({@link
- * #tickDone}), also one without a movement packet. Other 1.9+ clients skip idle flying packets and are not held. A
- * packet another plugin rewrote is not copied: what is held goes on first, unjudged attacks included, and the packet
- * passes as it is.
+ * #tickDone}), also one without a movement packet. Other 1.9+ clients skip the flying packets of idle ticks: they answer
+ * the ping of every tick between two of their own, so an attack waits for that at most, and only if it does not connect
+ * as they last aimed. A packet another plugin rewrote is not copied: what is held goes on first, unjudged attacks
+ * included, and the packet passes as it is.
  */
 final class HitHoldBridge implements PacketListener {
 
@@ -66,6 +67,9 @@ final class HitHoldBridge implements PacketListener {
             }
             return;
         }
+        if (session.context().skipsTicks() && passes(event, session, hold, serial, validator)) {
+            return;
+        }
         if (watch.on()) {
             watch(event, session, hold, serial, validator);
             return;
@@ -93,9 +97,23 @@ final class HitHoldBridge implements PacketListener {
         }
     }
 
-    /** The client says when a tick is over: a 1.8 or 1.7 one by its flying packet, a 1.21.2+ one by itself. */
+    /**
+     * The client says when a tick is over: a 1.8 or 1.7 one by its flying packet, a 1.21.2+ one by itself. One that
+     * skips the flying packets of idle ticks says it with its next answer, which it gives between two ticks.
+     */
     private static boolean tellsTicks(Session session) {
-        return session.fullChecks() || session.context().tickEndReported();
+        return session.fullChecks() || session.context().tickEndReported() || session.context().skipsTicks();
+    }
+
+    /**
+     * Whether the packet of a client that skips idle ticks goes on at once. A hit that connects as the client last
+     * aimed does, so one that stands still never waits for its answer; and so does a keep-alive, which its network
+     * thread answers, whatever the game waits for.
+     */
+    private static boolean passes(PacketReceiveEvent event, Session session, HitHold hold, long serial,
+                                  HitValidator validator) {
+        return hold.holding() ? event.getPacketType() == PacketType.Play.Client.KEEP_ALIVE
+                : validator.passes(session.context().attackIfIdle());
     }
 
     /** Network thread: a 1.21.2+ client ended its tick ({@link ClientTicks}). */
@@ -112,9 +130,10 @@ final class HitHoldBridge implements PacketListener {
         }
     }
 
-    /** The flying packet that ends the tick of every held attack, so that each has its verdict. */
+    /** The flying packet that ends the tick of every held attack, or an answer after it, so that each has its verdict. */
     private static boolean tickOver(PacketReceiveEvent event, Session session, HitHold hold) {
-        return hold.holding() && isFlying(event.getPacketType()) && settled(session, hold);
+        return hold.holding() && (isFlying(event.getPacketType()) || session.context().skipsTicks())
+                && settled(session, hold);
     }
 
     private static boolean settled(Session session, HitHold hold) {
