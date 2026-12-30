@@ -250,9 +250,21 @@ jobs:
       - name: Rigtige 1.17.1-26.4-klienter mod bevægelsesmotoren
         # Every night other seeds than the last; by hand on a branch the first ones.
         run: ./gradlew :live-test:clientOracleTest --no-daemon -Doracle.seeds=4 -Doracle.first=${{ github.event_name == 'schedule' && '$(( $(date +%s) / 86400 % 5000 * 4 ))' || '0' }} -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Doracle.java25=$JAVA_HOME_25_X64/bin/java
+      - name: Skærm til det rigtige spil
+        if: ${{ !cancelled() }}
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libgl1 libgl1-mesa-dri
+      - name: Det rigtige 1.21.11-spil på Paper 1.21.11 og på 1.8.8 med ViaVersion
+        if: ${{ !cancelled() }}
+        run: |
+          for server in 1.21.11 1.8.8; do
+            ./gradlew :live-test:gameTest --no-daemon -Dlive.server=$server -Dgame.seed=${{ github.event_name == 'schedule' && '$(( $(date +%s) / 86400 ))' || '1' }} -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java || failed=1
+            mv live-test/build/live/live-game-report.md live-test/build/live/live-game-report-$server.md
+            mv live-test/build/live/server-game live-test/build/live/server-game-$server
+          done
+          [ -z "$failed" ]
       - name: Klient-rapport
         if: always()
-        run: cat live-test/build/oracle/client-oracle-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/oracle/client-oracle-report.md live-test/build/live/live-game-report-*.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -260,6 +272,10 @@ jobs:
           path: |
             live-test/build/oracle/*.md
             live-test/build/oracle/client/*/output.txt
+            live-test/build/live/live-game-report-*.md
+            live-test/build/live/game-*/output.txt
+            live-test/build/live/server-game-*/console.log
+            live-test/build/live/server-game-*/plugins/Cryon/traces/*.actrace
           if-no-files-found: ignore
 
   # A full green run on main marks the build as tested (testbuild-pick.sh); a failure on main becomes an issue.

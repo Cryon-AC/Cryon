@@ -1,0 +1,174 @@
+package com.rajozost.anticheat.live.client;
+
+import com.rajozost.anticheat.live.ModernServer;
+import com.rajozost.anticheat.live.TestServer;
+import com.rajozost.anticheat.live.Violations;
+import com.rajozost.anticheat.live.net.LagProxy;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Mojang's own game, unchanged and with its window, plays on a real Paper server with Cryon ({@link GamePlayer} at the
+ * keyboard and the mouse): two of them against each other, one over a bad line. Nothing it does is a cheat, so whatever
+ * is flagged is flagged wrongly. Needs {@code xvfb-run} and Mesa: docs/LIVE-TEST.md, "The real game".
+ */
+class LiveGameTest {
+
+    private static final double MINUTES = Double.parseDouble(System.getProperty("game.minutes", "5"));
+    private static final long SEED = Long.getLong("game.seed", 1L);
+    private static final Pattern TICKS = Pattern.compile("client tick (\\d+),");
+    private static final Pattern HITS = Pattern.compile("hits judged (\\d+)");
+    private static final Pattern JUDGED = Pattern.compile("judged against blocks: .*PredictionA (\\d+)");
+    /** Of a client's ticks PredictionA judges at least so many: the rest are boats, and pushes by mobs and players. */
+    private static final double LEAST_JUDGED = 0.4D;
+    /** After the first of them came, the ground around it loads for a while. */
+    private static final long CHUNKS_MS = 4000L;
+
+    /** Who plays, and over which line (null: none in between). */
+    private static final Map<String, LagProxy.Profile> SEATS = new LinkedHashMap<>();
+
+    static {
+        SEATS.put("GameNear", null);
+        SEATS.put("GameFar", new LagProxy.Profile("far", 60, 20, 0.5D));
+    }
+
+    private final Path dir = Paths.get(System.getProperty("live.dir"));
+    private final List<Process> games = new ArrayList<>();
+    private final List<LagProxy> lines = new ArrayList<>();
+    private final List<String> problems = new ArrayList<>();
+
+    @Test
+    void theRealGameIsNeverFlagged() throws Exception {
+        boolean old = "1.8.8".equals(System.getProperty("live.server"));
+        ClientRelease release = ClientRelease.of(System.getProperty("live.client", "1.21.11"));
+        Path files = Paths.get(System.getProperty("oracle.jars")).resolve("client-" + release.id());
+        release.download(files);
+        StringBuilder report = new StringBuilder("## Det rigtige spil, " + release.id() + " ("
+                + (old ? "PaperSpigot 1.8.8, ViaVersion" : ModernServer.chosen()) + ")\n\n");
+        try (TestServer server = old ? old() : ModernServer.chosen().in("server-game")) {
+            server.start(null);
+            for (Map.Entry<String, LagProxy.Profile> seat : SEATS.entrySet()) {
+                join(server, release, files, seat.getKey(), seat.getValue(),
+                        old ? GameArena.GROUND_18 : GamePlayer.FLAT);
+                if (games.size() == 1) {
+                    Thread.sleep(CHUNKS_MS);
+                    GameArena.build(server);
+                }
+            }
+            Thread.sleep((long) (MINUTES * 60_000.0D));
+            for (String name : SEATS.keySet()) {
+                played(server, name, report);
+            }
+            leave();
+            Violations v = Violations.read(server.dataFolder().resolve("violations.log"));
+            // ClientE only says that it came through ViaVersion.
+            v.entries.stream().filter(e -> !e.check.equals("ClientE")).forEach(e -> problems.add(e.line));
+        } finally {
+            leave();
+        }
+        report.append(problems.isEmpty() ? "\nResultat: OK\n" : "\nResultat: FEJL\n");
+        problems.forEach(p -> report.append("- ").append(p).append('\n'));
+        Files.write(dir.resolve("live-game-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+        System.out.println(report);
+        assertTrue(problems.isEmpty(), () -> problems.size() + " problem(s):\n" + String.join("\n", problems));
+    }
+
+    /** Where most of these clients play: through ViaVersion on a 1.8.8 server. */
+    private TestServer old() throws IOException, InterruptedException {
+        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
+        Path java = Paths.get(System.getProperty("live.modernJava"));
+        TestServer server = new TestServer(dir.resolve("server-game"), cache, java,
+                Paths.get(System.getProperty("live.plugin"))).via(cache).dialect(GameArena::as18);
+        server.mobs();
+        return server;
+    }
+
+    private void join(TestServer server, ClientRelease release, Path files, String name, LagProxy.Profile line,
+            int ground) throws IOException, InterruptedException {
+        int port = server.joinPort();
+        if (line != null) {
+            LagProxy between = new LagProxy(port, line, SEED);
+            lines.add(between);
+            port = between.port;
+        }
+        Path own = dir.resolve("game-" + name);
+        Files.createDirectories(own);
+        Files.write(own.resolve("options.txt"), GameArena.OPTIONS.getBytes(StandardCharsets.UTF_8));
+        List<String> command = new ArrayList<>(List.of("xvfb-run", "-a", "-s", "-screen 0 480x320x24",
+                System.getProperty("oracle.java" + release.java), "-Xmx1200m", "-XX:+UseSerialGC",
+                // As for the client oracle: the loader renames the game's classes, the verifier would load all of them.
+                "-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote", "-Dplayer.ground=" + ground));
+        for (String key : new String[] {"player.only", "player.slot"}) {
+            String value = System.getProperty(key + "." + name, System.getProperty(key));
+            if (value != null) {
+                command.add("-D" + key + "=" + value);
+            }
+        }
+        command.addAll(List.of("-cp", System.getProperty("java.class.path"), GameClient.class.getName(), release.id(),
+                files.toAbsolutePath().toString(), System.getProperty("game.window"), name, "127.0.0.1:" + port,
+                Long.toString(SEED + games.size()), own.toAbsolutePath().toString()));
+        ProcessBuilder game = new ProcessBuilder(command).directory(own.toFile()).redirectErrorStream(true)
+                .redirectOutput(own.resolve("output.txt").toFile());
+        // Mesa's software renderer, one thread a client: a slow computer's frames, but the same on every machine.
+        game.environment().putAll(Map.of("LIBGL_ALWAYS_SOFTWARE", "1", "GALLIUM_DRIVER", "llvmpipe",
+                "LP_NUM_THREADS", "1"));
+        int from = server.lines();
+        games.add(game.start());
+        server.waitFor(Pattern.compile(name + "\\[/.*logged in"), 180, from);
+        // plugins/Cryon/traces: what it sent and was told, to look a flag up in.
+        server.command("cryon trace " + name);
+        GameArena.equip(server, name);
+    }
+
+    /** What the server says of a player that has played: enough of it was judged for its silence to mean something. */
+    private void played(TestServer server, String name, StringBuilder report) throws IOException, InterruptedException {
+        int from = server.lines();
+        server.command("cryon info " + name + " verbose");
+        try {
+            server.waitFor(JUDGED, 10, from);
+        } catch (IOException e) {
+            problems.add(server.lost(name, "no longer on the server"));
+            return;
+        }
+        String said = String.join("\n", server.output(from));
+        long ticks = number(TICKS, said);
+        long judged = number(JUDGED, said);
+        long hits = number(HITS, said);
+        report.append(String.format("- %s (%s): %d ticks, %d judged by PredictionA, %d hits%n", name,
+                SEATS.get(name) == null ? "local" : SEATS.get(name), ticks, judged, hits));
+        if (ticks < MINUTES * 60 * 20 * 0.7D || judged < LEAST_JUDGED * ticks || hits < 5 * MINUTES) {
+            problems.add(name + " hardly played: " + ticks + " ticks, " + judged + " judged, " + hits + " hits");
+        }
+    }
+
+    private static long number(Pattern p, String text) {
+        Matcher m = p.matcher(text);
+        return m.find() ? Long.parseLong(m.group(1)) : -1L;
+    }
+
+    /** {@code xvfb-run} leaves the game behind when it is stopped itself. */
+    private void leave() throws IOException {
+        for (Process game : games) {
+            game.descendants().forEach(ProcessHandle::destroy);
+            game.destroy();
+        }
+        games.clear();
+        for (LagProxy line : lines) {
+            line.close();
+        }
+        lines.clear();
+    }
+}

@@ -246,7 +246,7 @@ public final class TestServer implements Closeable {
     }
 
     /** Commands go through it. */
-    TestServer dialect(UnaryOperator<String> dialect) {
+    public TestServer dialect(UnaryOperator<String> dialect) {
         this.dialect = dialect;
         return this;
     }
