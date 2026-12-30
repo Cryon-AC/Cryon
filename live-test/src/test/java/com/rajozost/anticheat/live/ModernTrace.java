@@ -118,10 +118,7 @@ final class ModernTrace {
         };
         // CheckRegistry.attachModern
         player.addListeners(new TimerChecks(CheckConfig::defaults, sink));
-        BadPacketsChecks packets = new BadPacketsChecks(CheckConfig::defaults, sink);
-        packets.addAnswerListeners(player);
-        packets.addPostListener(player);
-        packets.addTargetListeners(player);
+        player.addListeners(new BadPacketsChecks(CheckConfig::defaults, sink));
         CombatChecks combat = new CombatChecks(CheckConfig::defaults, sink);
         player.addListeners(combat);
         player.addListeners(new KillAuraChecks(CheckConfig::defaults, sink));

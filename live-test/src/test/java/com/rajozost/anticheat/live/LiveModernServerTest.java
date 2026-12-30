@@ -10,9 +10,11 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -57,6 +59,9 @@ class LiveModernServerTest {
         CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerD", "AutoClickerE", "AutoClickerI"));
         CHEATS.put(ModernClient.Cheat.PLACER, Arrays.asList("InteractF"));
     }
+
+    /** They run circles through each other, and every cheat here hits its target whoever stands in front of it. */
+    private static final List<String> THROUGH_OTHERS = Arrays.asList("WallB", "WallE");
 
     private static final String SESSION = " closed: client protocol (\\d+), (\\d+) of (\\d+) pings answered, median"
             + " (\\d+) us, (\\d+) anomalies, (\\d+) teleports and rotations answered, (\\d+) not, (\\d+) unknown, (\\d+) hits judged";
@@ -134,7 +139,9 @@ class LiveModernServerTest {
             Map<String, Integer> seen = v.byCheck(e.getKey().name());
             report.append("- ").append(e.getKey()).append(": ").append(seen).append('\n');
             String must = e.getValue().get(0);
-            if (!seen.containsKey(must) || !e.getValue().containsAll(seen.keySet())) {
+            Set<String> named = new HashSet<>(seen.keySet());
+            named.removeAll(THROUGH_OTHERS);
+            if (!named.contains(must) || !e.getValue().containsAll(named)) {
                 problems.add(e.getKey() + " should be flagged by " + must + ", and at most by " + e.getValue() + ": " + seen);
             }
         }

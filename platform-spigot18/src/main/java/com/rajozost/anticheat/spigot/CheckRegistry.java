@@ -32,7 +32,9 @@ import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.killaura.LateViaKillAura;
 import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
+import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
@@ -186,11 +188,11 @@ final class CheckRegistry {
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA-E,"
             + " KillAuraA, E, F, G, I, J, M, O and P, Aim, AutoClicker,"
-            + " PacketOrderA-C, TimerA-C, TickBase, Backtrack, FakeLag, Blink, PingSpoof,"
+            + " PacketOrderA-C, F and G, TimerA-C, TickBase, Backtrack, FakeLag, Blink, PingSpoof,"
             + " Criticals, WTap, HitSelect, KnockbackDisplaceC,"
-            + " PhaseA-D, BadPacketsA-C, K, M and U,"
+            + " PhaseA-D, BadPackets, JumpA and B,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
-            + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA-C, ChestStealer, InventoryWalkB/C,"
+            + " InteractA and D-F, ScaffoldD, F, H and I, NukerA-C, FastBreakA, RefillA-C, ChestStealer, InventoryWalkB/C,"
             + " FastBowB, AutoPot,"
             + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
@@ -203,13 +205,10 @@ final class CheckRegistry {
         ModernGates gates = new ModernGates(session, false);
         // Every tick of a 1.21.2+ client is seen (CLIENT_TICK_END), and as long as the server's /tick makes it.
         session.register(new TimerChecks(cfg, sink));
-        // A, B and M: pings and teleports answered as every vanilla client answers them.
-        BadPacketsChecks packets = session.keep(new BadPacketsChecks(cfg, sink));
-        packets.addAnswerListeners(session.context());
-        // K: clicks, slot and swap keys after the movement packet of their tick, as modules that turn first send them.
-        packets.addPostListener(session.context());
-        if (gates.tracksEntities()) {
-            packets.addTargetListeners(session.context()); // C and U
+        // What no vanilla client sends, and what it leaves unanswered.
+        BadPacketsChecks packets = session.register(new BadPacketsChecks(cfg, sink));
+        if (!gates.tracksEntities()) {
+            packets.entitiesUnknown();
         }
         // BlockService reads the blocks as the client saw them.
         if (session.blocks() != null && !session.startedLate()) {
@@ -241,6 +240,13 @@ final class CheckRegistry {
         if (digs != null) {
             // Every dig timed by the server's own items and blocks, and the attributes and effects the client had.
             session.register(digs);
+        }
+        // One block per tick, and the block of the dig that was started; digs at air are BlockClickChecks'.
+        if (gates.judges(NukerChecks.class)) {
+            session.register(new NukerChecks(cfg, sink));
+        }
+        if (gates.judges(JumpChecks.class)) {
+            session.register(new JumpChecks(cfg, sink)); // by the jump key only these clients send
         }
         // Clicks need no position: right clicks, digs and drops that swing are told apart by their packets.
         session.register(new AutoClickerChecks(cfg, sink));

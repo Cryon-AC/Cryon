@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.badpackets;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /** BadPacketsY: a client that answers transactions, so runs, and sends no flying packet. */
@@ -50,6 +51,11 @@ final class SilenceRule {
         if (player.protocol() != protocol) {
             // Armed by packets read as a 1.8 client's, maybe ViaVersion's for ticks in which a 1.21.4+ client still
             // loads its world and sends nothing (Protocols.worldLoadTicks); now they are dropped.
+            armed = false;
+            return;
+        }
+        if (player.tickRate() != null && player.tickRate().longest() > TickRate.NORMAL_NANOS) {
+            // A modern server's /tick may have slowed the client's ticks: until its next movement packet.
             armed = false;
             return;
         }

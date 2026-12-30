@@ -112,7 +112,7 @@ public final class CrystalFighter extends PvpPlayer {
             nextClick = Math.max(nextClick, now + around(120.0D, 30.0D));
         }
         if (digging != null) {
-            dig(DIG_ABORT, digging[0], digging[1], digging[2], UP);
+            dig(DIG_ABORT, digging[0], digging[1], digging[2], DOWN);
             digging = null;
         }
         if (now < nextClick || !arrived() || slot != CRYSTALS) {

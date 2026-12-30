@@ -268,7 +268,7 @@ public final class ModernClient implements Connection.Listener {
     /** The tick {@link #work} started in, -1 when it is not at it. */
     private volatile int working = -1;
     private int sequence;
-    /** This tick's view was turned to a block. */
+    /** This tick's view was turned to a block, or stays where it is: the mouse does not turn it. */
     private boolean aimed;
     /** Where on the block the look of {@link #aim} ends. */
     private final float[] cursor = new float[3];
@@ -608,8 +608,8 @@ public final class ModernClient implements Connection.Listener {
             double distance = distance(box);
             if (script == null ? distance <= range + (cheat == Cheat.REACH ? CHEAT_REACH : 0.0D)
                     : script.hits(position[0], position[1] + eye(), position[2], look(), distance, range)) {
-                int first = script == null ? target : first(target, distance);
-                attack(first == target || script.hitsFirst() ? first : target);
+                int first = cheat != null ? target : first(target, distance);
+                attack(first == target || script == null || script.hitsFirst() ? first : target);
                 if (distance > 3.0D) {
                     farHits++;
                 }
@@ -725,7 +725,7 @@ public final class ModernClient implements Connection.Listener {
         } else if (step > 25 && step < 30) {
             swing(0);
         } else if (step == 30) {
-            action(DIG_ABORT, x, y, z, UP);
+            action(DIG_ABORT, x, y, z, 0);
         } else if (step == 35) {
             hold(2);
         } else if (step == 40) {
@@ -734,8 +734,11 @@ public final class ModernClient implements Connection.Listener {
             action(RELEASE_USE_ITEM, 0, 0, 0, 0);
         } else if (step == 60) {
             // Window 0, no state id, the sword's slot, the left button, PICKUP; nothing changed, nothing carried.
+            aimed = true;
             connection.send(C_CONTAINER_CLICK, new Buf().writeVarInt(0).writeVarInt(0).writeShort(37).writeByte(0)
                     .writeVarInt(0).writeVarInt(0).writeBoolean(false));
+        } else if (step > 60 && step < 65) {
+            aimed = true; // the mouse is on the inventory
         } else if (step == 65) {
             connection.send(C_CONTAINER_CLOSE, new Buf().writeVarInt(0));
             working = -1;
@@ -751,6 +754,7 @@ public final class ModernClient implements Connection.Listener {
     }
 
     private void use(int hand) throws IOException {
+        aimed = true; // the tick ends with the look of the use
         connection.send(C_USE_ITEM, new Buf().writeVarInt(hand).writeVarInt(++sequence).writeFloat(yaw).writeFloat(pitch));
     }
 

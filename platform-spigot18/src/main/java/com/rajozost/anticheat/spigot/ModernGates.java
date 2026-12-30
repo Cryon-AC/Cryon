@@ -17,6 +17,8 @@ import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
+import com.rajozost.anticheat.core.check.jump.JumpChecks;
+import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
@@ -69,6 +71,9 @@ final class ModernGates {
         if (check == BlockClickChecks.class) {
             return blocks && client >= Protocols.V1_20;
         }
+        if (check == NukerChecks.class) {
+            return client >= Protocols.V1_20;
+        }
         if (check == PredictionChecks.class) {
             return blocks && entities && Translation.follows(client, server)
                     && !(proxied && (ViaAttributeTap.wanted(client, server) || Protocols.answersApart(client, server)));
@@ -107,6 +112,9 @@ final class ModernGates {
         }
         if (check == ModernRefillChecks.class || check == InventoryWalkChecks.class) {
             return Protocols.sendsTickEnd(older);
+        }
+        if (check == JumpChecks.class) {
+            return Protocols.sendsTickEnd(client); // its keys: from the server's own packets or ViaInputTap
         }
         return true;
     }

@@ -404,8 +404,8 @@ public interface PlayerEvents {
     }
 
     /**
-     * Receives the player's totem pops, its swap key ({@link ConnectionEvents#OFFHAND_SWAP}) and the slot changes that
-     * take a totem in hand, on a modern server.
+     * Receives the player's totem pops, its swap key ({@link ConnectionEvents#OFFHAND_SWAP}), the slot changes that take
+     * a totem in hand and the right clicks of the off hand, on a modern server.
      */
     interface OffhandListener {
         /** Written after transaction {@code latency().sentSequence()}. */
@@ -413,7 +413,12 @@ public interface PlayerEvents {
         }
 
         /** {@code item}: the main hand's before the swap ({@link ConnectionEvents#traceUsedItem}), -1 if not known. */
-        void onOffhandSwap(PlayerContext player, int item, long nanos);
+        default void onOffhandSwap(PlayerContext player, int item, long nanos) {
+        }
+
+        /** A right click of the off hand: on a block, on an entity or with the item alone. */
+        default void onOffhandClick(PlayerContext player) {
+        }
 
         default void onTotemHeld(PlayerContext player, long nanos) {
         }

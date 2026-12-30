@@ -652,7 +652,7 @@ final class InboundBridge implements PacketListener {
     }
 
     /** The 1.8 {@code C0B} action id (0 sneak, 1 unsneak, 2 leave bed, 3/4 sprint, 5 riding jump, 6 horse inventory). */
-    private static int legacyActionId(WrapperPlayClientEntityAction.Action a) {
+    static int legacyActionId(WrapperPlayClientEntityAction.Action a) {
         switch (a) {
             case START_SNEAKING:
                 return 0;

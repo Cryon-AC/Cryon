@@ -299,6 +299,10 @@ final class ContextListeners {
         each(offhand, l -> l.onOffhandSwap(player, item, nanos));
     }
 
+    void onOffhandClick() {
+        each(offhand, l -> l.onOffhandClick(player));
+    }
+
     void onOffhandTotem(int flags, long nanos) {
         each(offhand, l -> l.onOffhandTotem(player, flags, nanos));
     }
