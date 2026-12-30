@@ -34,7 +34,6 @@ class LiveModernFlightTest {
     private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
     private static final Pattern JUDGED = Pattern.compile("Session of (\\S+) closed: .*, (\\d+) of \\d+ moves judged");
-    private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
 
     private final List<String> problems = new ArrayList<>();
     private final Map<String, ModernFlyer> flyers = new LinkedHashMap<>();
@@ -190,12 +189,8 @@ class LiveModernFlightTest {
 
     /** The server puts who flies as no client can back, and no one else. */
     private void setBacks(TestServer server, String name) throws Exception {
-        int from = server.lines();
-        server.command("cryon info " + name);
-        Thread.sleep(300L);
-        Matcher m = SETBACKS.matcher(String.join("\n", server.output(from)));
-        int setbacks = m.find() ? Integer.parseInt(m.group(1)) : -1;
-        if (setbacks < 0 || setbacks > 0 == name.startsWith("Legit")) {
+        int setbacks = ModernServer.setBacks(server, name);
+        if (setbacks > 0 == name.startsWith("Legit")) {
             problems.add(name + " was set back " + setbacks + " times");
         }
     }

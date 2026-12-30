@@ -48,7 +48,6 @@ class LiveModernMoveTest {
     /** Of those of all of them. */
     private static final double MIN_JUDGED_TOGETHER = 0.5D;
     private static final Pattern JUDGED = Pattern.compile("Session of (\\S+) closed: .*, (\\d+) of \\d+ moves judged");
-    private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
     private static final List<String> MOVES = Arrays.asList("SPEED", "HOVER", "HIGH_JUMP", "NO_KNOCKBACK", "CLIMB",
             "FAKE_FALL", "KEEP_FALL", "NO_SLOW");
     /** How high the one that denies its falls is dropped from, how often, and what vanilla takes for each. */
@@ -218,13 +217,9 @@ class LiveModernMoveTest {
     private static void setBacks(TestServer server, Map<String, ModernRunner> runners, List<String> problems)
             throws Exception {
         for (String name : runners.keySet()) {
-            int from = server.lines();
-            server.command("cryon info " + name);
-            Thread.sleep(300L);
-            Matcher m = SETBACKS.matcher(String.join("\n", server.output(from)));
-            int setbacks = m.find() ? Integer.parseInt(m.group(1)) : -1;
-            System.out.println(name + " setbacks " + (setbacks < 0 ? "unknown" : m.group()));
-            if (setbacks < 0 || MOVES.contains(name) && setbacks == 0 || name.startsWith("Legit") && setbacks > 0) {
+            int setbacks = ModernServer.setBacks(server, name);
+            System.out.println(name + " setbacks " + setbacks);
+            if (MOVES.contains(name) && setbacks == 0 || name.startsWith("Legit") && setbacks > 0) {
                 problems.add(name + " was set back " + setbacks + " times");
             }
         }

@@ -37,6 +37,7 @@ public enum ModernServer {
 
     private static final String URL = "https://fill-data.papermc.io/v1/objects/";
     private static final boolean VELOCITY = Boolean.getBoolean("live.velocity");
+    private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
     private static final Pattern BREAK_SPEED = Pattern.compile("attribute (\\S+) minecraft:block_break_speed base set (\\S+)");
     private static final Pattern WRITTEN = Pattern.compile("LIVESTATES written");
 
@@ -184,6 +185,14 @@ public enum ModernServer {
             write(bots, own);
         }
         return new ModernStates(own, file);
+    }
+
+    /** How often Cryon has set a player back, as {@code /cryon info} says. */
+    public static int setBacks(TestServer server, String name) throws IOException, InterruptedException {
+        int from = server.lines();
+        server.command("cryon info " + name);
+        Matcher m = SETBACKS.matcher(server.output(server.waitFor(SETBACKS, 10, from)).get(0));
+        return m.find() ? Integer.parseInt(m.group(1)) : -1;
     }
 
     private static void write(TestServer server, Path file) throws IOException, InterruptedException {
