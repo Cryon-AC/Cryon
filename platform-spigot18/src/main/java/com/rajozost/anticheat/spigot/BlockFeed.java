@@ -11,6 +11,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCh
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerExplosion;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUnloadChunk;
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.movement.BlockStates;
@@ -122,9 +123,9 @@ final class BlockFeed implements BlockRay.Cells {
         dugCells.newWorld();
     }
 
-    void sent(PacketSendEvent event, PacketType.Play.Server type, long now) {
+    void sent(PacketSendEvent event, PacketType.Play.Server type, ConnectionEvents sink, long now) {
         if (event.getLastUsedWrapper() != null) {
-            wrapped(event, type, now);
+            wrapped(event, type, sink, now);
             return;
         }
         Object buf = event.getByteBuf();
@@ -167,7 +168,7 @@ final class BlockFeed implements BlockRay.Cells {
             default:
                 // Few enough to decode: a piston's event and an explosion.
                 ByteBufHelper.readerIndex(buf, start);
-                wrapped(event, type, now);
+                wrapped(event, type, sink, now);
                 return;
         }
         ByteBufHelper.readerIndex(buf, start);
@@ -197,7 +198,7 @@ final class BlockFeed implements BlockRay.Cells {
     }
 
     /** As {@link #sent} once another plugin has read, and maybe changed, the packet. */
-    private void wrapped(PacketSendEvent event, PacketType.Play.Server type, long now) {
+    private void wrapped(PacketSendEvent event, PacketType.Play.Server type, ConnectionEvents sink, long now) {
         long sequence = player.latency().sentSequence();
         switch (type) {
             case BLOCK_CHANGE: {
@@ -233,6 +234,7 @@ final class BlockFeed implements BlockRay.Cells {
                 if (server.piston(action.getBlockTypeId())) {
                     Vector3i at = action.getBlockPosition();
                     client.piston(at.getX(), at.getY(), at.getZ(), now);
+                    sink.serverPiston(now, at.getX(), at.getY(), at.getZ());
                 }
                 break;
             }

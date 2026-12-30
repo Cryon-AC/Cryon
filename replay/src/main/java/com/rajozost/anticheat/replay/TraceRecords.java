@@ -284,6 +284,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverPiston(long nanos, int x, int y, int z) {
+        record(TraceFormat.SERVER_PISTON, nanos).i32(x).i32(y).i32(z).end();
+    }
+
+    @Override
     public void serverOffhandTotem(long nanos, int flags) {
         record(TraceFormat.SERVER_OFFHAND_TOTEM, nanos).i8(flags).end();
     }

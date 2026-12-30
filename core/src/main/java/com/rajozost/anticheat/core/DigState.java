@@ -35,6 +35,8 @@ public final class DigState {
     /** A modern server's word on the block of the last START or FINISH, null before the first. */
     private DugBlock dug;
     private boolean dugKnown;
+    /** Items in use that the client let go of. */
+    private long releases;
 
     DigState(PlayerContext player) {
         this.player = player;
@@ -49,6 +51,7 @@ public final class DigState {
         dugKnown = false;
         if (action != ConnectionEvents.DIG_START && action != ConnectionEvents.DIG_ABORT
                 && action != ConnectionEvents.DIG_FINISH) {
+            releases += action == ConnectionEvents.DIG_RELEASE_USE_ITEM ? 1L : 0L;
             return;
         }
         if (strayDigThisTick < 0 && strayDig(action)) {
@@ -69,6 +72,11 @@ public final class DigState {
         if (action == ConnectionEvents.DIG_ABORT) {
             abortPacket = player.clientPackets();
         }
+    }
+
+    /** How often the client let go of an item in use so far: what throws it with a Riptide trident. */
+    long releases() {
+        return releases;
     }
 
     private void started() {

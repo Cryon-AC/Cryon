@@ -304,6 +304,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverPiston(long nanos, int x, int y, int z) {
+        first.serverPiston(nanos, x, y, z);
+        second.serverPiston(nanos, x, y, z);
+    }
+
+    @Override
     public void serverTotemPop(long nanos) {
         first.serverTotemPop(nanos);
         second.serverTotemPop(nanos);

@@ -106,6 +106,16 @@ public final class ClientSpeed {
                 value(base, adds, addCount, mults, multCount, totals, totalCount, true), sprintModifier, false);
     }
 
+    /** The {@code value} of an {@code S20} without the sprint modifier, if it is among them. */
+    public static double walking(double value, long[] most, long[] least, double[] amounts) {
+        for (int i = 0; i < amounts.length; i++) {
+            if (most[i] == SPRINT_MOST && least[i] == SPRINT_LEAST) {
+                return value / (1.0D + amounts[i]);
+            }
+        }
+        return value;
+    }
+
     private int seenRespawns;
     private int seenRespawnsOnly;
 

@@ -714,6 +714,13 @@ public interface ConnectionEvents {
     default void serverTotemPop(long nanos) {
     }
 
+    /**
+     * The piston at {@code x, y, z} moves (the block event that has the client move its blocks itself, from
+     * 2026-12-30): what stands at them it pushes along in the ticks that follow, a boat and the client's own player.
+     */
+    default void serverPiston(long nanos, int x, int y, int z) {
+    }
+
     /** {@link #serverOffhandTotem}: a totem of undying was written into the client's off hand, or its look-alike. */
     int TOTEM_SHOWN = 1;
     /** ... another item that looks exactly like one: the server holds the totem. */

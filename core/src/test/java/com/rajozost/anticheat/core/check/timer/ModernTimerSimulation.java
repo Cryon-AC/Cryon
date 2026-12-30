@@ -30,6 +30,8 @@ final class ModernTimerSimulation {
         int protocol = 340;
         /** ViaVersion 5.13+ on this server: a 1.21.2+ client's tick end closes every tick with a flying packet. */
         boolean tickEnd;
+        /** The server is of the client's own version: no ViaVersion between them. */
+        boolean ownServer;
         /** ViaVersion's idle task is seen ({@code nms-player-ticking: false}, or a proxy); else the server ticks. */
         boolean filler;
         /**
@@ -90,8 +92,8 @@ final class ModernTimerSimulation {
 
         @Override
         public String toString() {
-            return String.format("%d%s%s %.0f+-%.0f ms %.0f fps", protocol, tickEnd ? " tick end" : "",
-                    filler ? " filler" : "", pingMs, jitterMs, fps);
+            return String.format("%d%s%s%s %.0f+-%.0f ms %.0f fps", protocol, tickEnd ? " tick end" : "",
+                    filler ? " filler" : "", ownServer ? " on its own server" : "", pingMs, jitterMs, fps);
         }
     }
 
@@ -545,13 +547,16 @@ final class ModernTimerSimulation {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "modern");
         boolean named = c.namedAfterMs == 0;
         long countsFrom = named ? 0 : nanos(JOIN + c.namedAfterMs + 1000);
+        if (c.ownServer) {
+            ctx.serverVersion(0, c.protocol);
+        }
         if (named) {
             ctx.clientVersion(0, c.protocol);
         }
         if (c.tickEnd) {
             ctx.clientTickEnd(0);
         }
-        if (!c.filler) {
+        if (!c.filler && !c.ownServer) {
             ctx.clientViaSettings(0, ViaSettings.DEFAULTS);
         }
         long[] now = {0};

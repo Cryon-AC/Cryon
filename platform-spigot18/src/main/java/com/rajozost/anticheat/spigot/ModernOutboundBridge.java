@@ -224,7 +224,7 @@ final class ModernOutboundBridge implements PacketListener {
 
     private static void toBlocks(PacketSendEvent event, PacketType.Play.Server type, Session session, long now) {
         if (session.blocks() != null) {
-            session.blocks().sent(event, type, now);
+            session.blocks().sent(event, type, session.sink(), now);
         }
     }
 

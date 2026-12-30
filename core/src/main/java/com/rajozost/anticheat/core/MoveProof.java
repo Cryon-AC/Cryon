@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.Boats;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
 import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -16,22 +17,59 @@ final class MoveProof {
      * sprinting player's view trails the latest position by about 0.6) and the moves still in flight to the client.
      */
     private static final double PUSH_LAG = 1.0D;
+    /** A piston moves its blocks for three ticks at most, which a lagging client runs later; a slime block throws. */
+    private static final long PISTON_NANOS = 1_000_000_000L;
 
     private final PlayerContext player;
     private final SelfState self;
     /** Movement-speed attribute of the server's last {@code S20} and of the one before ({@link IdleSkips}). */
     private double moveAttribute = ClientSpeed.DEFAULT_BASE;
     private double moveAttributeBefore = ClientSpeed.DEFAULT_BASE;
+    private final ModernMoveProof modern;
+    /** The last piston near it: the transaction written before it, and until when it may still push. */
+    private long pistonSeq;
+    private long pistonUntil = Long.MIN_VALUE;
 
     MoveProof(PlayerContext player, SelfState self) {
         this.player = player;
         this.self = self;
+        this.modern = new ModernMoveProof(player, self);
     }
 
     /** {@code S20} for the player's movement speed. */
-    void speedAttribute(double value) {
+    void speedAttribute(double base, long[] uuidMost, long[] uuidLeast, double[] amounts, int[] operations) {
         moveAttributeBefore = moveAttribute;
-        moveAttribute = value;
+        moveAttribute = IdleSkips.attributeValue(base, amounts, operations);
+        if (player.modernSelf() != null) {
+            modern.speed(moveAttribute, ClientSpeed.walking(moveAttribute, uuidMost, uuidLeast, amounts),
+                    player.latency().sentSequence());
+        }
+    }
+
+    /** A piston moves: it pushes one that stands still as far as no step of its own takes it. */
+    void onPiston(int x, int y, int z) {
+        if (!self.hasPosition() || Math.abs(self.x() - x) < Boats.PISTON_REACH
+                && Math.abs(self.y() - y) < Boats.PISTON_REACH && Math.abs(self.z() - z) < Boats.PISTON_REACH) {
+            pistonSeq = player.latency().sentSequence();
+            pistonUntil = Long.MAX_VALUE;
+        }
+    }
+
+    /** Whether a piston may push it in this tick: until a second after the first tick it surely knew of it in. */
+    private boolean pistonMayPush(long nanos) {
+        if (pistonUntil == Long.MAX_VALUE && player.latency().ackedSequence() > pistonSeq) {
+            pistonUntil = nanos + PISTON_NANOS;
+        }
+        return nanos < pistonUntil;
+    }
+
+    /** At the packet that ends a tick: whether its position proves that the client left none out before it. */
+    boolean noTickBefore(long nanos, boolean hasPos, double x, double y, double z, boolean onGround) {
+        if (pistonMayPush(nanos)) {
+            return false;
+        }
+        return player.modernSelf() != null ? modern.proves(player.modernSelf(), nanos, hasPos, x, y, z, onGround)
+                : hasPos && movedTooFarForSkip(x, y, z, onGround);
     }
 
     /**
@@ -39,10 +77,9 @@ final class MoveProof {
      * ({@link IdleSkips}): the client sent a flying packet for every tick since. Only while nothing but its own
      * movement moved it: certainly not riding or allowed to fly, and every server move of the player (velocity,
      * explosion, teleport, death, respawn) processed before the last position it sent, and not to where it may be put
-     * back out of a block it changed ({@link PutBacks}), which moves one that stood still. Never on a modern server,
-     * where more moves a player (riptide, wind charges, elytra, its attributes) than is followed yet.
+     * back out of a block it changed ({@link PutBacks}), which moves one that stood still.
      */
-    boolean movedTooFarForSkip(double x, double y, double z, boolean onGround) {
+    private boolean movedTooFarForSkip(double x, double y, double z, boolean onGround) {
         if (player.serverProtocol() != Protocols.V1_8 || !self.hasPosition() || !player.selfCertainlyNotRiding()
                 || player.selfPossiblyRiding()
                 || player.abilities().possiblyMayFly()

@@ -382,6 +382,8 @@ public final class TraceFormat {
      * {@code byte count} and six doubles each (from 2026-12-30). Trace-only: see {@code ConnectionEvents.traceBlockState}.
      */
     public static final byte TRACE_BLOCK_STATE = 125;
+    /** {@code int x, y, z} (from 2026-12-30). See {@code ConnectionEvents.serverPiston}. */
+    public static final byte SERVER_PISTON = 126;
 
     private TraceFormat() {
     }

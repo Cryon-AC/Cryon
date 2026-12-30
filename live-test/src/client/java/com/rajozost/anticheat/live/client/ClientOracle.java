@@ -98,9 +98,13 @@ public final class ClientOracle {
         for (int seed = first; seed < first + seeds; seed++) {
             run.run(seed, ticks);
         }
+        if (run.falseProofs > 0) {
+            run.flags.put("a tick left out, and proven not to be", run.falseProofs);
+        }
         out.println(String.format(Locale.ROOT, "%s%s ticks %d judged %d clicks %d judged %d broken %d judged %d flags %s",
                 JUDGED, scene.name, run.ticks, run.judged, run.clicks, run.clicksJudged, run.broken, run.brokenJudged,
                 run.flags));
+        out.println("PROOFS " + scene.name + " " + run.proofs + " of " + run.ticks);
         for (String example : run.examples) {
             out.println(EXAMPLE + example.replace(System.lineSeparator(), " // "));
         }

@@ -20,6 +20,8 @@ public final class Boats {
     /** {@code S0E} object type. */
     public static final int TYPE = 1;
     static final int MAX_BOATS = 32;
+    /** A piston moves up to 12 blocks and its head: what stands beside them is no farther from it, along each axis. */
+    public static final double PISTON_REACH = 16.0D;
 
     private final Boat[] slots = new Boat[MAX_BOATS];
     private int allocated;
@@ -120,11 +122,12 @@ public final class Boats {
     }
 
     /** A piston moved near it: the client pushes boats itself. Its place is known again after the next move. */
-    public void onPiston(int x, int y, int z, double reach, long seq) {
+    public void onPiston(int x, int y, int z, long seq) {
         for (int i = 0; i < allocated && size > 0; i++) {
             Boat b = slots[i];
-            if (b.active && Math.abs(b.serverX / 32.0D - x) < reach && Math.abs(b.serverY / 32.0D - y) < reach
-                    && Math.abs(b.serverZ / 32.0D - z) < reach) {
+            if (b.active && Math.abs(b.serverX / 32.0D - x) < PISTON_REACH
+                    && Math.abs(b.serverY / 32.0D - y) < PISTON_REACH
+                    && Math.abs(b.serverZ / 32.0D - z) < PISTON_REACH) {
                 b.event(BoatState.PUSHED, 0, 0, 0, false, seq);
             }
         }
