@@ -2,6 +2,8 @@ package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.sim.ModernServer;
+import com.rajozost.anticheat.core.sim.SimClient;
 import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.ArrayDeque;
@@ -22,7 +24,8 @@ public final class ModernClient {
         Protocols.V1_21, 769, Protocols.V1_21_5, Protocols.V1_21_11};
     private static final long MS = 1_000_000L;
 
-    public final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "p");
+    public final PlayerContext player = new PlayerContext(UUID.randomUUID(), "p");
+    private final ConnectionEvents ctx;
     public final Random r;
     private final ArrayDeque<Packet> up = new ArrayDeque<>();
     /** Transactions on their way down: {delivery, id, knockback}. */
@@ -59,18 +62,25 @@ public final class ModernClient {
     }
 
     public ModernClient(int protocol, boolean tickEnd, int pingMs, int jitterMs, long seed, Object... listeners) {
+        this(new SimClient(protocol, false, tickEnd), 20.0F, pingMs, jitterMs, seed, listeners);
+    }
+
+    /** {@code attackSpeed}: what ViaVersion or a modern server gives it. */
+    public ModernClient(SimClient client, float attackSpeed, int pingMs, int jitterMs, long seed, Object... listeners) {
+        int protocol = client.protocol;
+        ctx = ModernServer.of(client.server, player);
         r = new Random(seed * 31L + protocol);
         this.pingMs = pingMs;
         this.jitterMs = jitterMs;
-        skips = Protocols.skipsTicks(protocol, tickEnd);
+        skips = client.skipsTicks();
         threshold = Protocols.movementThreshold(protocol);
         ctx.clientVersion(0L, protocol);
-        if (tickEnd) {
+        if (client.tickEnd) {
             ctx.clientTickEnd(0L);
         }
-        ctx.serverViaAttackSpeed(0L, 20.0F);
+        ctx.serverViaAttackSpeed(0L, attackSpeed);
         for (Object listener : listeners) {
-            ctx.addListeners(listener);
+            player.addListeners(listener);
         }
         ctx.serverJoinGame(0L, SELF);
         ctx.serverSpawnPlayer(0L, TARGET, 80, 64 * 32, 16);

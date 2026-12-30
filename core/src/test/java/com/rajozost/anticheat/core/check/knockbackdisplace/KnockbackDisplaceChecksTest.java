@@ -1,9 +1,12 @@
 package com.rajozost.anticheat.core.check.knockbackdisplace;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.util.Angles;
+import com.rajozost.anticheat.core.sim.ModernServer;
+import com.rajozost.anticheat.core.sim.SimClient;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -44,7 +47,8 @@ class KnockbackDisplaceChecksTest {
     }
 
     private static final class Client {
-        final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        final PlayerContext player = new PlayerContext(UUID.randomUUID(), "sim");
+        final ConnectionEvents ctx;
         final List<String> failures = new ArrayList<>();
         final KnockbackDisplaceChecks checks = new KnockbackDisplaceChecks(() -> ENABLED,
                 v -> failures.add(v.toString()));
@@ -55,10 +59,18 @@ class KnockbackDisplaceChecksTest {
         }
 
         Client(int protocol) {
-            ctx.addListeners(checks);
+            this(new SimClient(protocol, false, false));
+        }
+
+        Client(SimClient client) {
+            ctx = ModernServer.of(client.server, player);
+            player.addListeners(checks);
             ctx.serverJoinGame(0, 7);
-            if (protocol != Protocols.V1_8) {
-                ctx.clientVersion(0L, protocol);
+            if (client.protocol != Protocols.V1_8) {
+                ctx.clientVersion(0L, client.protocol);
+            }
+            if (client.tickEnd) {
+                ctx.clientTickEnd(0L);
             }
             ctx.serverTransaction(0, 0, (short) -1, false);
             ctx.serverSpawnPlayer(0, TARGET, 0, 64 * 32, 2 * 32);
@@ -75,8 +87,8 @@ class KnockbackDisplaceChecksTest {
         void tick(float yaw, float pitch) {
             t += 50 * MS;
             // From 1.9 a client sends its rotation only when it turned.
-            boolean look = !Protocols.newerThan18(ctx.protocol()) || !ctx.self().hasLook() || yaw != ctx.self().yaw()
-                    || pitch != ctx.self().pitch();
+            boolean look = !Protocols.newerThan18(player.protocol()) || !player.self().hasLook()
+                    || yaw != player.self().yaw() || pitch != player.self().pitch();
             ctx.clientFlying(t, true, 0.0D, 64.0D, 0.0D, look, yaw, pitch, true);
         }
 
@@ -331,8 +343,8 @@ class KnockbackDisplaceChecksTest {
      * and pitch kept near where they began (on the target, or whole turns away). Some of the hand's come out of a stalled frame: its
      * events are polled after the tick it held up and sent by the next one, right behind.
      */
-    private static Client flicksOnEveryMouse(int protocol, boolean hand, ReleaseMouse m, Random rnd) {
-        Client c = new Client(protocol);
+    private static Client flicksOnEveryMouse(SimClient client, boolean hand, ReleaseMouse m, Random rnd) {
+        Client c = new Client(client);
         float base = m.yaw;
         float level = m.pitch;
         for (int i = 0; i < 80; i++) {
@@ -377,6 +389,18 @@ class KnockbackDisplaceChecksTest {
     @ParameterizedTest(name = "protocol {0}")
     @ValueSource(ints = {47, 340, 393, 498, 754, 755, 763, 765, 766, 767})
     void addedAngleFailsKnockbackDisplaceCOnEveryMouse(int protocol) {
+        addedAngleFails(new SimClient(protocol, false, false));
+    }
+
+    @Test
+    void addedAngleFailsKnockbackDisplaceCOnModernServers() {
+        for (SimClient client : SimClient.modern()) {
+            addedAngleFails(client);
+        }
+    }
+
+    private static void addedAngleFails(SimClient client) {
+        int protocol = client.protocol;
         Random rnd = new Random(protocol);
         long added = 0;
         long failed = 0;
@@ -386,12 +410,12 @@ class KnockbackDisplaceChecksTest {
                     for (float pitch : new float[]{1.0F, 15.0F, -1.0F, 33.0F}) {
                         String name = String.format("sensitivity %.4f, %d per event, yaw %.0f, pitch %.0f: ", sensitivity,
                                 perEvent, yaw, pitch);
-                        Client hand = flicksOnEveryMouse(protocol, true,
+                        Client hand = flicksOnEveryMouse(client, true,
                                 new ReleaseMouse(protocol, sensitivity, perEvent, yaw, pitch), rnd);
                         assertEquals(0, hand.checks.failures(CheckType.KNOCKBACK_DISPLACE_C), name + hand.failures);
                         if (sensitivity > 0.3D && Math.abs(yaw) < 500.0F) {
                             added += 30;
-                            failed += flicksOnEveryMouse(protocol, false,
+                            failed += flicksOnEveryMouse(client, false,
                                     new ReleaseMouse(protocol, sensitivity, perEvent, yaw, pitch), rnd)
                                     .checks.failures(CheckType.KNOCKBACK_DISPLACE_C);
                         }
@@ -399,7 +423,7 @@ class KnockbackDisplaceChecksTest {
                 }
             }
         }
-        System.out.printf("KnockbackDisplaceC, protocol %d: %d of %d added angles failed%n", protocol, failed, added);
+        System.out.printf("KnockbackDisplaceC, %s: %d of %d added angles failed%n", client, failed, added);
         assertTrue(failed >= added * 0.8D, failed + " of " + added);
     }
 

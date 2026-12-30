@@ -50,16 +50,16 @@ public final class ModernClient implements Connection.Listener {
     private static final int S_UPDATE_ATTRIBUTES = 0x81;
     private static final int C_TELEPORT_CONFIRM = 0x00;
     private static final int C_CHUNK_BATCH_RECEIVED = 0x0A;
-    private static final int C_TICK_END = 0x0C;
+    static final int C_TICK_END = 0x0C;
     private static final int C_CONFIGURATION_ACKNOWLEDGED = 0x0F;
     private static final int C_CONTAINER_CLICK = 0x11;
     private static final int C_CONTAINER_CLOSE = 0x12;
     static final int C_INTERACT = 0x19;
     static final int C_KEEP_ALIVE = 0x1B;
-    private static final int C_POSITION = 0x1D;
-    private static final int C_POSITION_LOOK = 0x1E;
-    private static final int C_LOOK = 0x1F;
-    private static final int C_ON_GROUND = 0x20;
+    static final int C_POSITION = 0x1D;
+    static final int C_POSITION_LOOK = 0x1E;
+    static final int C_LOOK = 0x1F;
+    static final int C_ON_GROUND = 0x20;
     private static final int C_PLAYER_ACTION = 0x28;
     private static final int C_PLAYER_COMMAND = 0x29;
     private static final int C_PLAYER_INPUT = 0x2A;
@@ -178,6 +178,16 @@ public final class ModernClient implements Connection.Listener {
 
         /** In a fight, before the clicks of a tick: where it sees the other player. */
         default void sees(double x, double y, double z) {
+        }
+
+        /** The yaw that the mouse of a fight turns on from: another than {@code sent}, if a module sent that. */
+        default float camera(float sent) {
+            return sent;
+        }
+
+        /** How often it clicks in this tick of a fight, looking there; {@code clicks}: the hand of the others. */
+        default int clicks(int clicks, float yaw, float pitch) {
+            return clicks;
         }
 
         /**
@@ -568,6 +578,7 @@ public final class ModernClient implements Connection.Listener {
         }
         if (script != null) {
             script.sees(player.view.x, player.view.y, player.view.z);
+            yaw = script.camera(yaw);
         }
         hand.yaw = yaw;
         hand.pitch = pitch;
@@ -575,7 +586,7 @@ public final class ModernClient implements Connection.Listener {
                 box.maxY - box.minY, cheat == Cheat.HITBOX ? SIDE + CHEAT_BOX * 0.5D : 0.0D);
         yaw = hand.yaw;
         pitch = hand.pitch;
-        int clicks = hand.clicks();
+        int clicks = script == null ? hand.clicks() : script.clicks(hand.clicks(), yaw, pitch);
         if (cheat == Cheat.CLICKER) {
             clicks = 1;
         }

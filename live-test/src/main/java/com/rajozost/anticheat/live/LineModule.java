@@ -22,6 +22,8 @@ public final class LineModule implements Connection.Gate {
         BACKTRACK(220, 320, 300),
         /** The answers alone, always, by the same time. */
         PINGSPOOF(300, 300, 0),
+        /** The moves of a fall, but neither the hits nor the answers. */
+        CRITICALS(100, 300, 250),
         /** Ticks, which then run at once. */
         TICKBASE(230, 330, 1500),
         /** No module: the whole game stands still, as while it loads or collects garbage. */
@@ -51,6 +53,8 @@ public final class LineModule implements Connection.Gate {
     private long from;
     private long to;
     private boolean hit;
+    /** Of the last move, for {@link Way#CRITICALS}. */
+    private double height;
     private int saved;
 
     public LineModule(Way way, long seed) {
@@ -73,7 +77,7 @@ public final class LineModule implements Connection.Gate {
     }
 
     private boolean sends() {
-        return way == Way.FAKELAG || way == Way.BLINK || way == Way.PINGSPOOF;
+        return way == Way.FAKELAG || way == Way.BLINK || way == Way.PINGSPOOF || way == Way.CRITICALS;
     }
 
     @Override
@@ -91,11 +95,40 @@ public final class LineModule implements Connection.Gate {
             }
             return answer;
         }
-        if (now >= to || way == Way.BLINK && answer) {
+        if (way == Way.CRITICALS) {
+            if (id != ModernClient.C_TICK_END && !moves(id)) {
+                return false;
+            }
+            if (falls(id, payload) && on && now >= to + way.apart * 1_000_000L) {
+                hold(now);
+            }
+        }
+        if (now >= to && held.isEmpty() || way == Way.BLINK && answer) {
             return false;
         }
         held.add(new Object[] {to, id, payload});
         return true;
+    }
+
+    private static boolean moves(int id) {
+        return id >= ModernClient.C_POSITION && id <= ModernClient.C_ON_GROUND;
+    }
+
+    private boolean falls(int id, Buf payload) {
+        if (id != ModernClient.C_POSITION && id != ModernClient.C_POSITION_LOOK) {
+            return false;
+        }
+        Buf move = Buf.wrap(payload.array(), payload.readerIndex(), payload.readable());
+        move.readDouble();
+        double before = height;
+        height = move.readDouble();
+        return height < before;
+    }
+
+    private void hold(long now) {
+        from = now;
+        to = now + (way.least + random.nextInt(way.most - way.least + 1)) * 1_000_000L;
+        holds++;
     }
 
     /** Once a frame, before the server's packets: false while those wait. */
@@ -114,12 +147,10 @@ public final class LineModule implements Connection.Gate {
             held.poll();
             connection.pass((Integer) p[1], (Buf) p[2]);
         }
-        boolean starts = way != Way.BACKTRACK || hit;
+        boolean starts = way != Way.PINGSPOOF && way != Way.CRITICALS && (way != Way.BACKTRACK || hit);
         hit = false;
-        if (on && way != Way.PINGSPOOF && starts && now >= to + way.apart * 1_000_000L) {
-            from = now;
-            to = now + (way.least + random.nextInt(way.most - way.least + 1)) * 1_000_000L;
-            holds++;
+        if (on && starts && now >= to + way.apart * 1_000_000L) {
+            hold(now);
         }
         return way != Way.BACKTRACK || now >= to;
     }

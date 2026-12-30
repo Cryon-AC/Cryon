@@ -220,6 +220,17 @@ idle packets, 1.21.4 also with the tick end): legit fights with idle spells at 0
 D; movement held for 100-300 ms while falling is confirmed by it on every release. Real trace (`ViaTraceTest`, a 1.21.9+
 reach client): 0 failures.
 
+## Modern servers
+
+C and D judge 1.20+ clients on servers from 1.20.5 on by the version branches above. A critical needs the same there: in
+the air, on the way down. `/tick rate` below 20 makes the client itself tick slower, and neither rule can tell that from a
+module, so they wait while the rate is not surely 20 for the client or the server's ticks are not 50 ms
+(`TickRate.normal`).
+
+Measured: the runs above with 1.20.6, 1.21.1, 1.21.11 and 26.4 servers (`SimClient.modern`): the same results. The
+packet fuzzer with `/tick rate`, `freeze` and `sprint`, 600 seeds: 0 failures. A real Paper: `LiveModernDuelTest` in
+[LIVE-TEST.md](../LIVE-TEST.md).
+
 C there: falls slowed to 0.95x, 0.8x and 0.5x are confirmed on every release. Legit fights of 1.9, 1.18.2 and 1.21.4 with
 the tick end, the last judged as 1.8.9 is, 400 of each a line, failed / confirmed:
 

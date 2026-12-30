@@ -117,6 +117,15 @@ public final class PhysicsPlayer {
         speeds.putAll(modifiers);
     }
 
+    /** {@code Player.attack} with a charged weapon, before the tick's move: a sprint ends, and slows down. */
+    public void hits() {
+        if (sprinting) {
+            body.motionX *= 0.6D;
+            body.motionZ *= 0.6D;
+            sprint(false);
+        }
+    }
+
     private void sprint(boolean now) {
         sprinting = now;
         speeds.remove(SPRINTING);

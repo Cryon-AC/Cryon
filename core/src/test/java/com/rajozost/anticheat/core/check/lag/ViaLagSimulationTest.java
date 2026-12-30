@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Cheat;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Config;
+import com.rajozost.anticheat.core.sim.SimClient;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.lag.lift.FightLiftChecks;
 import org.junit.jupiter.api.Test;
@@ -60,67 +61,27 @@ class ViaLagSimulationTest {
     /** Share of a cheater's fighting spans spent standing still without turning. */
     private static final double FIGHT_IDLE_SHARE = 0.1D;
 
-    /** A 1.9+ client setup: protocol, ViaVersion's idle filler, the 1.21.2+ tick end. */
-    static final class Client {
-        final int protocol;
-        final boolean filler;
-        final boolean tickEnd;
-        final int server;
-
-        Client(int protocol, boolean filler, boolean tickEnd) {
-            this(protocol, filler, tickEnd, Protocols.V1_8);
+    static void apply(SimClient client, Config c) {
+        // The player walks (1.8.9 too, so the reference moves the same): a 1.9+ client skips only its idle spans.
+        c.stepping = true;
+        if (System.getenv("VIALAG_IDLE") != null) {
+            c.idleShare = Double.parseDouble(System.getenv("VIALAG_IDLE"));
         }
-
-        /** On a modern server, which sees every tick a 1.21.2+ client ends. */
-        Client(int protocol, int server) {
-            this(protocol, false, Protocols.sendsTickEnd(protocol), server);
-        }
-
-        private Client(int protocol, boolean filler, boolean tickEnd, int server) {
-            this.protocol = protocol;
-            this.filler = filler;
-            this.tickEnd = tickEnd;
-            this.server = server;
-        }
-
-        void apply(Config c) {
-            // The player walks (1.8.9 too, so the reference moves the same): a 1.9+ client skips only its idle spans.
-            c.stepping = true;
-            if (System.getenv("VIALAG_IDLE") != null) {
-                c.idleShare = Double.parseDouble(System.getenv("VIALAG_IDLE"));
-            }
-            c.protocol = protocol;
-            c.viaFiller = filler;
-            c.tickEnd = tickEnd;
-            c.server = server;
-        }
-
-        @Override
-        public String toString() {
-            return Protocols.name(protocol) + (filler ? " filler" : "") + (tickEnd ? " tick end" : "")
-                    + (server == Protocols.V1_8 ? "" : " on " + Protocols.name(server));
-        }
+        c.protocol = client.protocol;
+        c.viaFiller = client.filler;
+        c.tickEnd = client.tickEnd;
+        c.server = client.server;
     }
 
-    /** Players of modern servers: of the server's release, older and newer. */
-    static List<Client> modern() {
-        List<Client> list = new ArrayList<>();
-        list.add(new Client(Protocols.V1_20_5, Protocols.V1_20_5));
-        list.add(new Client(Protocols.V1_21, Protocols.V1_21_11));
-        list.add(new Client(Protocols.V1_21_11, Protocols.V1_21_11));
-        list.add(new Client(Protocols.V26_4, Protocols.V26_4));
-        return list;
-    }
-
-    static List<Client> clients() {
-        List<Client> list = new ArrayList<>();
+    static List<SimClient> clients() {
+        List<SimClient> list = new ArrayList<>();
         for (int protocol : new int[]{340, 754, 763, 767}) {
-            list.add(new Client(protocol, false, false));
-            list.add(new Client(protocol, true, false));
+            list.add(new SimClient(protocol, false, false));
+            list.add(new SimClient(protocol, true, false));
         }
-        list.add(new Client(769, false, true));
-        list.add(new Client(769, true, false));
-        list.addAll(modern());
+        list.add(new SimClient(769, false, true));
+        list.add(new SimClient(769, true, false));
+        list.addAll(SimClient.modern());
         return list;
     }
 
@@ -265,8 +226,8 @@ class ViaLagSimulationTest {
     void matrix() {
         StringBuilder out = new StringBuilder();
         List<String> problems = new ArrayList<>();
-        List<Client> clients = new ArrayList<>();
-        clients.add(new Client(Protocols.V1_8, false, false));
+        List<SimClient> clients = new ArrayList<>();
+        clients.add(new SimClient(Protocols.V1_8, false, false));
         clients.addAll(clients());
         List<LagNetworkSimulationTest.Scenario> legit = new ArrayList<>(LagNetworkSimulationTest.legit());
         legit.addAll(aimed());
@@ -279,7 +240,7 @@ class ViaLagSimulationTest {
             cheats.removeIf(x -> !x.name.contains(scenario));
         }
         Map<String, Integer> oneEight = new java.util.HashMap<>();
-        for (Client client : clients) {
+        for (SimClient client : clients) {
             boolean reference = client.protocol == Protocols.V1_8;
             if (!reference && only != null && !client.toString().contains(only)) {
                 continue;
@@ -292,7 +253,7 @@ class ViaLagSimulationTest {
                 Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
                 for (int seed = 1; seed <= SEEDS; seed++) {
                     Config c = s.config(seed);
-                    client.apply(c);
+                    apply(client, c);
                     run(c, confirmed).forEach((k, v) -> total.merge(k, v, Integer::sum));
                 }
                 out.append(String.format("%-22s legit  %-60s %s confirmed %s%s%n", client, s.name, total, confirmed,
@@ -307,11 +268,11 @@ class ViaLagSimulationTest {
                 for (int seed = 1; seed <= SEEDS; seed++) {
                     Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
                     Config c = s.config(seed);
-                    client.apply(c);
+                    apply(client, c);
                     // A cheater who fights moves or turns in most ticks; one standing still with the mouse untouched
                     // gives the inbound checks no ticks to prove its connection by.
                     c.fightIdleShare = FIGHT_IDLE_SHARE;
-                    if (Protocols.skipsTicks(client.protocol, client.tickEnd) && LONGER.contains(s.name)) {
+                    if (client.skipsTicks() && LONGER.contains(s.name)) {
                         c.durationMs = 300_000;
                         c.fights = new long[][]{{20_000, 45_000}, {65_000, 90_000}, {105_000, 115_000},
                                 {140_000, 170_000}, {190_000, 205_000}, {230_000, 260_000}, {275_000, 290_000}};
@@ -328,7 +289,7 @@ class ViaLagSimulationTest {
                 out.append(String.format("%-22s cheat  %-60s confirmed in %d/%d (1.8.9: %d) %s%s%n", client, s.name,
                         caught, SEEDS, bar, total, s.mustCatch ? "" : " (known miss on 1.8.9)"));
                 boolean exempt = !s.mustCatch
-                        || Protocols.skipsTicks(client.protocol, client.tickEnd) && SKIPPING_MISSES.contains(s.name);
+                        || client.skipsTicks() && SKIPPING_MISSES.contains(s.name);
                 if (caught < bar - SEED_NOISE && !exempt) {
                     problems.add(client + " cheat " + s.name + " confirmed in " + caught + "/" + SEEDS + ", 1.8.9 in "
                             + bar);
@@ -345,14 +306,14 @@ class ViaLagSimulationTest {
         List<String> problems = new ArrayList<>();
         List<LagNetworkSimulationTest.Scenario> legit = new ArrayList<>(LagNetworkSimulationTest.legit());
         legit.addAll(aimed());
-        for (Client client : modern().subList(0, 2)) {
+        for (SimClient client : SimClient.modern().subList(0, 2)) {
             for (float rate : new float[]{5.0F, 10.0F, 40.0F}) {
                 for (LagNetworkSimulationTest.Scenario s : legit) {
                     Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
                     Map<CheckType, Integer> total = new EnumMap<>(CheckType.class);
                     for (int seed = 1; seed <= RATE_SEEDS; seed++) {
                         Config c = s.config(seed);
-                        client.apply(c);
+                        apply(client, c);
                         c.tickRate(rate);
                         run(c, confirmed).forEach((k, v) -> total.merge(k, v, Integer::sum));
                     }

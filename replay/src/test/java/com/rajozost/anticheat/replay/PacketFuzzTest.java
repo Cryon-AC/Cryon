@@ -561,7 +561,7 @@ class PacketFuzzTest {
         CombatChecks combat = new CombatChecks(cfg, sink);
         ctx.addListeners(combat);
         ctx.addListeners(new KillAuraChecks(cfg, sink));
-        CheckSet.modernLine(ctx::addListeners, cfg, sink, true);
+        CheckSet.modernFights(ctx::addListeners, cfg, sink, true);
         ctx.addListeners(new AutoClickerChecks(cfg, sink));
         ctx.addListeners(new PacketOrderChecks(cfg, sink));
         ctx.addListeners(new CrystalAuraChecks(cfg, sink));

@@ -1,8 +1,11 @@
 package com.rajozost.anticheat.core.check.criticals;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.sim.ModernServer;
+import com.rajozost.anticheat.core.sim.SimClient;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -27,13 +30,26 @@ class ModernCriticalsTest {
     /** 1.9, 1.12.2 and 1.18.1 (threshold 0.03); 1.18.2, 1.20.4, 1.21 and 1.21.4 (0.0002). */
     private static final int[] SKIPPING = {Protocols.V1_9, 340, 757, Protocols.V1_18_2, 765, Protocols.V1_21, 769};
 
-    private static PlayerContext client(int protocol, boolean tickEnd, CriticalsChecks checks) {
-        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "p");
-        ctx.clientVersion(0L, protocol);
-        if (tickEnd) {
+    /** Each release with and without the translator's idle packets, one that ends its ticks, and modern servers' own. */
+    private static List<SimClient> clients() {
+        List<SimClient> list = new ArrayList<>();
+        for (int protocol : SKIPPING) {
+            list.add(new SimClient(protocol, false, false));
+            list.add(new SimClient(protocol, true, false));
+        }
+        list.add(new SimClient(769, false, true));
+        list.addAll(SimClient.modern());
+        return list;
+    }
+
+    private static ConnectionEvents connect(SimClient client, CriticalsChecks checks) {
+        PlayerContext player = new PlayerContext(UUID.randomUUID(), "p");
+        ConnectionEvents ctx = ModernServer.of(client.server, player);
+        ctx.clientVersion(0L, client.protocol);
+        if (client.tickEnd) {
             ctx.clientTickEnd(0L);
         }
-        ctx.addListeners(checks);
+        player.addListeners(checks);
         return ctx;
     }
 
@@ -45,32 +61,25 @@ class ModernCriticalsTest {
 
     @Test
     void lagCriticalsFailD() {
-        for (int protocol : SKIPPING) {
-            for (boolean fillers : new boolean[]{false, true}) {
-                for (long delay : new long[]{100, 200, 300}) {
-                    CriticalsChecks c = fight(protocol, false, fillers, delay, 1.0D, false, 0.0D, 1);
-                    assertTrue(c.violations(CheckType.CRITICALS_D) > 0, Protocols.name(protocol) + " held " + delay
-                            + (fillers ? " with idle packets" : ""));
-                }
+        for (SimClient client : clients()) {
+            for (long delay : new long[]{100, 200, 300}) {
+                CriticalsChecks c = fight(client, delay, 1.0D, false, 0.0D, 1);
+                assertTrue(c.violations(CheckType.CRITICALS_D) > 0, client + " held " + delay);
             }
-        }
-        for (long delay : new long[]{100, 200, 300}) {
-            CriticalsChecks c = fight(769, true, false, delay, 1.0D, false, 0.0D, 1);
-            assertTrue(c.violations(CheckType.CRITICALS_D) > 0, "1.21.4 tick end, held " + delay);
         }
     }
 
     /** Half the falls held, from 200 ms on with the answers too. */
     @Test
     void lagCriticalsOnHalfTheFallsFailD() {
-        for (int protocol : SKIPPING) {
+        for (SimClient client : clients()) {
             for (long delay : new long[]{50, 200}) {
                 int confirmed = 0;
                 for (int seed = 0; seed < 20; seed++) {
-                    confirmed += fight(protocol, false, true, delay, 0.5D, delay > 100, 0.0D, seed)
+                    confirmed += fight(client, delay, 0.5D, delay > 100, 0.0D, seed)
                             .violations(CheckType.CRITICALS_D) > 0 ? 1 : 0;
                 }
-                assertTrue(confirmed >= 16, Protocols.name(protocol) + " held " + delay + ": " + confirmed + " of 20");
+                assertTrue(confirmed >= 16, client + " held " + delay + ": " + confirmed + " of 20");
             }
         }
     }
@@ -78,29 +87,23 @@ class ModernCriticalsTest {
     /** A line that loses one packet in twenty splits ticks on the ground and on the way up as in the fall. */
     @Test
     void packetLossPassesD() {
-        for (int protocol : SKIPPING) {
+        for (SimClient client : clients()) {
             for (int seed = 0; seed < 20; seed++) {
-                CriticalsChecks c = fight(protocol, false, true, 0, 0.0D, false, 0.05D, seed);
-                assertEquals(0, c.violations(CheckType.CRITICALS_D), Protocols.name(protocol) + " seed " + seed);
+                CriticalsChecks c = fight(client, 0, 0.0D, false, 0.05D, seed);
+                assertEquals(0, c.violations(CheckType.CRITICALS_D), client + " seed " + seed);
             }
         }
     }
 
     @Test
     void legitFightsPassD() {
-        for (int protocol : SKIPPING) {
-            for (boolean fillers : new boolean[]{false, true}) {
-                for (int seed = 0; seed < 10; seed++) {
-                    CriticalsChecks c = fight(protocol, false, fillers, 0, 0.0D, false, seed < 5 ? 0.0D : 0.03D,
-                            seed);
-                    String name = Protocols.name(protocol) + " seed " + seed + (fillers ? " with idle packets" : "");
-                    assertEquals(0, c.failures(CheckType.CRITICALS_D), name);
-                }
+        for (SimClient client : clients()) {
+            for (int seed = 0; seed < 10; seed++) {
+                CriticalsChecks c = fight(client, 0, 0.0D, false, seed < 5 ? 0.0D : 0.03D,
+                        seed);
+                String name = client + " seed " + seed;
+                assertEquals(0, c.failures(CheckType.CRITICALS_D), name);
             }
-        }
-        for (int seed = 0; seed < 10; seed++) {
-            CriticalsChecks c = fight(769, true, false, 0, 0.0D, false, seed < 5 ? 0.0D : 0.03D, seed);
-            assertEquals(0, c.failures(CheckType.CRITICALS_D), "1.21.4 tick end seed " + seed);
         }
     }
 
@@ -110,27 +113,20 @@ class ModernCriticalsTest {
     @Test
     void timerCriticalsFailC() {
         for (double speed : new double[]{0.95D, 0.8D, 0.5D}) {
-            for (int protocol : SKIPPING) {
-                for (boolean fillers : new boolean[]{false, true}) {
-                    CriticalsChecks c = fight(protocol, false, fillers, 0, 0.0D, false, 0.0D, 3, speed);
-                    assertTrue(c.violations(CheckType.CRITICALS_C) > 0, Protocols.name(protocol) + " at " + speed
-                            + (fillers ? " with idle packets" : "") + ": median " + c.airMedian());
-                }
+            for (SimClient client : clients()) {
+                CriticalsChecks c = fight(client, 0, 0.0D, false, 0.0D, 3, speed);
+                assertTrue(c.violations(CheckType.CRITICALS_C) > 0, client + " at " + speed + ": median " + c.airMedian());
             }
-            CriticalsChecks c = fight(769, true, false, 0, 0.0D, false, 0.0D, 3, speed);
-            assertTrue(c.violations(CheckType.CRITICALS_C) > 0, "1.21.4 tick end at " + speed);
         }
     }
 
     @Test
     void legitFightsPassC() {
-        for (int protocol : SKIPPING) {
-            for (boolean fillers : new boolean[]{false, true}) {
-                for (int seed = 0; seed < 20; seed++) {
-                    CriticalsChecks c = fight(protocol, false, fillers, 0, 0.0D, false, seed < 10 ? 0.0D : 0.005D, seed);
-                    assertEquals(0, c.failures(CheckType.CRITICALS_C), Protocols.name(protocol) + " seed " + seed);
-                    assertTrue(c.airPhases() > 40, Protocols.name(protocol) + " falls " + c.airPhases());
-                }
+        for (SimClient client : clients()) {
+            for (int seed = 0; seed < 20; seed++) {
+                CriticalsChecks c = fight(client, 0, 0.0D, false, seed < 10 ? 0.0D : 0.005D, seed);
+                assertEquals(0, c.failures(CheckType.CRITICALS_C), client + " seed " + seed);
+                assertTrue(c.airPhases() > 40, client + " falls " + c.airPhases());
             }
         }
     }
@@ -138,22 +134,23 @@ class ModernCriticalsTest {
     /**
      * A jump-and-hit fight of a 1.9+ client on a 20 ms connection (as {@code CriticalsChecksTest.lagFight}), half the
      * jumps straight up without moving, ground spells standing still. Frames every 10 ms answer the transactions, then
-     * run the due ticks; a tick sends what its release sends (nothing when idle unless {@code tickEnd}: then the
-     * translator's status-only packet). With {@code fillers} the translator sends a status-only packet whenever no
+     * run the due ticks; a tick sends what its release sends (nothing when idle unless its ticks end with a packet: then the
+     * translator's status-only packet). With {@link SimClient#filler} the translator sends a status-only packet whenever no
      * flying packet arrived for 50 ms (its idle task). {@code holdMs > 0}: a {@code share} of the falls holds the
      * flying packets after its first one (with {@code holdAll} the answers too) that long while attacks go through.
      * {@code loss}: chance per packet that it is lost: TCP holds it and what follows until it is resent 60-260 ms
      * later, so an attack can arrive that much before its tick's flying packet.
      */
-    private static CriticalsChecks fight(int protocol, boolean tickEnd, boolean fillers, long holdMs, double share,
+    private static CriticalsChecks fight(SimClient client, long holdMs, double share,
                                          boolean holdAll, double loss, long seed) {
-        return fight(protocol, tickEnd, fillers, holdMs, share, holdAll, loss, seed, 1.0D);
+        return fight(client, holdMs, share, holdAll, loss, seed, 1.0D);
     }
 
     /** {@code fallSpeed}: the client's timer on the way down (timer criticals: under 1). */
-    private static CriticalsChecks fight(int protocol, boolean tickEnd, boolean fillers, long holdMs, double share,
+    private static CriticalsChecks fight(SimClient client, long holdMs, double share,
                                          boolean holdAll, double loss, long seed, double fallSpeed) {
         Random random = new Random(seed);
+        int protocol = client.protocol;
         double thresholdSq = Protocols.movementThresholdSquared(protocol);
         // {arrival, kind, a, b, c}: 0 tx sent, 1 answer, 2 position, 3 attack, 4 status-only, 5 no position (look)
         List<long[]> events = new ArrayList<>();
@@ -256,7 +253,7 @@ class ModernCriticalsTest {
                     sentX = x;
                     sentY = y;
                     reminder = 0;
-                } else if (onGround != sentGround || tickEnd) {
+                } else if (onGround != sentGround || client.tickEnd) {
                     packet = new long[]{0, 4, 0, 0, onGround ? 1 : 0};
                 }
                 sentGround = onGround;
@@ -280,7 +277,7 @@ class ModernCriticalsTest {
         }
         // Stable sort: packets of one arrival time keep the order they were sent in.
         events.sort((a, b) -> Long.compare(a[0], b[0]));
-        if (fillers) {
+        if (client.filler) {
             List<long[]> withIdle = new ArrayList<>();
             long lastFlying = 0;
             long task = 25 * MS;
@@ -302,7 +299,7 @@ class ModernCriticalsTest {
             events = withIdle;
         }
         CriticalsChecks checks = checks();
-        PlayerContext ctx = client(protocol, tickEnd, checks);
+        ConnectionEvents ctx = connect(client, checks);
         for (long[] e : events) {
             if (e[1] == 0) {
                 ctx.serverTransaction(e[0], 0, (short) e[2], false);

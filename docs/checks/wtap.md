@@ -208,6 +208,14 @@ could have turned the server's flag off, so no echo of the client's own packets 
 because the trace is older than echo reports. A plugin that turns the sprint off would look the same in this trace. Live,
 every echo is reported. No legit 1.9+ trace yet.
 
+## Modern servers
+
+WTapA-E judge 1.20+ clients on servers from 1.20.5 on as above. The attack charge is real there: only a hit of a charged
+weapon stops the sprint, so a sword gives one reset to judge every 12.5 ticks at the most and the rules need longer fights.
+
+Measured: `ModernWTapTest` with 1.20.6, 1.21.1, 1.21.11 and 26.4 servers (`SimClient.modern`): hands 0 failures, every module
+caught. A real Paper: `LiveModernDuelTest` in [LIVE-TEST.md](../LIVE-TEST.md).
+
 ## Known false positives
 
 - WTapD, theoretical false positive: a player who does not hold the sprint key and starts the sprint with the sprint

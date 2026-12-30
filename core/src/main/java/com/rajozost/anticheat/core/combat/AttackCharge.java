@@ -66,7 +66,7 @@ public final class AttackCharge {
     /** A hotbar slot whose item is not known. */
     static final int ITEM_UNKNOWN = Integer.MIN_VALUE;
     /** With attack speed 4, the ticker must be 5 (4.5 / 5 is 0.9, not above). */
-    static final int DEFAULT_SPEED_TICKS = 5;
+    public static final int DEFAULT_SPEED_TICKS = 5;
     /** The charge an attack needs for the sprint knockback, of {@code 20 / attack speed} ticks. */
     private static final double CHARGED_TICKS = 0.9D * 20.0D;
     /** Rounding of the client's floats: the ticker that just reaches 0.9 is not above it. */
@@ -151,6 +151,11 @@ public final class AttackCharge {
     /** On a modern server, before an attack: the lowest attack speed the client may have. */
     public void attackSpeed(double lowest) {
         chargedAt = (int) Math.floor(CHARGED_TICKS / Math.max(SLOWEST, lowest) - 0.5D + ROUNDING) + 1;
+    }
+
+    /** Ticks after a reset from which an attack is surely above 0.9 with the attack speed of the latest one. */
+    public int chargedAt() {
+        return chargedAt;
     }
 
     /**

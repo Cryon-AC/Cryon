@@ -182,6 +182,14 @@ public final class TickRate {
         return longest;
     }
 
+    /**
+     * Whether the client surely runs 20 ticks a second, and the server at least that many, also while it is frozen
+     * ({@code rate}: null when the client was never sent one).
+     */
+    public static boolean normal(TickRate rate) {
+        return rate == null || rate.longest == NORMAL_NANOS && rate.serverTick() == NORMAL_NANOS;
+    }
+
     /** How often {@link #shortest} or {@link #longest} has changed. */
     public int changes() {
         return changes;

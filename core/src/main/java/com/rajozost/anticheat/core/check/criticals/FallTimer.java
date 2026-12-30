@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.latency.FreezeDip;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.self.SelfState;
 
 import java.util.Arrays;
@@ -134,7 +135,7 @@ final class FallTimer {
         }
         phaseTicks++;
         phaseAttacked |= attacked;
-        phaseUsable &= player.pendingTeleports() == 0
+        phaseUsable &= player.pendingTeleports() == 0 && TickRate.normal(player.tickRate())
                 && !player.riding().possiblyRiding(player.selfEntityId(), latency.ackedSequence());
         if (wasOnGround && phaseTicks > MAX_GROUND_TICKS) {
             // Keep only the ground ticks right before the next jump.

@@ -255,20 +255,25 @@ public final class CheckSet {
     }
 
     /**
-     * A client of a modern server: what it holds back and what its answers say of its line, by the same version branches
-     * as {@link #via}. The server's own packets arrive as they do from 1.8.8, one ping a tick among them.
+     * A client of a modern server: how it times its hits and its sprint, what it holds back and what its answers say of
+     * its line, by the same version branches as {@link #via}. The server's own packets arrive as they do from 1.8.8, one
+     * ping a tick among them.
      *
      * @param add registers a check
      * @param fights whether the players it fights are followed
      */
-    public static void modernLine(Consumer<Object> add, Supplier<CheckConfig> config, ViolationSink sink,
-                                  boolean fights) {
+    public static void modernFights(Consumer<Object> add, Supplier<CheckConfig> config, ViolationSink sink,
+                                    boolean fights) {
         if (fights) {
             add.accept(new TickBaseChecks(config, sink));
             add.accept(new BacktrackWaitChecks(config, sink));
             add.accept(new FightLiftChecks(config, sink));
             add.accept(new FlushChecks(config, sink));
             add.accept(new LagChecks(config, sink));
+            add.accept(new CriticalsChecks(config, sink));
+            add.accept(new WTapChecks(config, sink));
+            add.accept(new HitSelectChecks(config, sink));
+            add.accept(new KnockbackDisplaceChecks(config, sink));
         }
         add.accept(new PingSpoofChecks(config, sink));
         add.accept(new KnockbackOrderChecks(config, sink));

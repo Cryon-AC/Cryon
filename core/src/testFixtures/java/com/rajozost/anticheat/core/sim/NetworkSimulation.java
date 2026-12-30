@@ -593,7 +593,6 @@ public final class NetworkSimulation {
     private final Config cfg;
     private final Random random;
     private final ConnectionEvents sink;
-    private final ServerPackets server;
 
     private final long[][] downBursts;
     private final long[][] upBursts;
@@ -689,8 +688,7 @@ public final class NetworkSimulation {
         this.cheatRandom = new Random(cfg.seed * 7919L + 17);
         this.viaRandom = new Random(cfg.seed * 104_729L + 3);
         this.blockRandom = new Random(cfg.seed * 15_485_863L + 5);
-        this.sink = sink;
-        this.server = new ServerPackets(sink, cfg.server);
+        this.sink = ModernServer.of(cfg.server, sink);
         this.downBursts = bursts(cfg.down);
         this.upBursts = bursts(cfg.up);
     }
@@ -1321,9 +1319,6 @@ public final class NetworkSimulation {
             cfg.socket.begin(cfg);
         }
         if (!cfg.noSetup) {
-            if (server.modern()) {
-                sink.serverVersion(cfg.offsetNanos, cfg.server);
-            }
             if (cfg.v17 || cfg.protocol != Protocols.V1_8) {
                 sink.clientVersion(cfg.offsetNanos, cfg.v17 ? Protocols.V1_7_6 : cfg.protocol);
             }
@@ -1342,10 +1337,10 @@ public final class NetworkSimulation {
             if (cfg.mobType >= 0) {
                 sink.serverSpawnMob(cfg.offsetNanos, TARGET, cfg.mobType, 0, 64 * 32, targetZ);
             } else {
-                server.spawnPlayer(cfg.offsetNanos, TARGET, 0, 64 * 32, targetZ);
+                sink.serverSpawnPlayer(cfg.offsetNanos, TARGET, 0, 64 * 32, targetZ);
             }
             if (cfg.twinTarget) {
-                server.spawnPlayer(cfg.offsetNanos, TWIN, 0, 64 * 32, targetZ);
+                sink.serverSpawnPlayer(cfg.offsetNanos, TWIN, 0, 64 * 32, targetZ);
             }
             for (int[] b : cfg.blocks) {
                 sink.traceBlock(cfg.offsetNanos, b[0], b[1], b[2], b[3]);
@@ -1370,9 +1365,9 @@ public final class NetworkSimulation {
                     double x = (phase < 0.5 ? -1 + 4 * phase : 3 - 4 * phase) * cfg.strafeHalfWidth;
                     int fixed = (int) Math.floor(x * 32.0D);
                     if (fixed != serverTargetX) {
-                        server.move(nanos, TARGET, fixed - serverTargetX);
+                        sink.serverEntityRelativeMove(nanos, TARGET, fixed - serverTargetX, 0, 0, true);
                         if (cfg.twinTarget) {
-                            server.move(nanos, TWIN, fixed - serverTargetX);
+                            sink.serverEntityRelativeMove(nanos, TWIN, fixed - serverTargetX, 0, 0, true);
                         }
                         serverTargetX = fixed;
                         down(t, MOVE, fixed);
@@ -1387,7 +1382,7 @@ public final class NetworkSimulation {
                     txId = (short) (txId == -30_000 ? -1 : txId - 1);
                 }
                 if (fighting(t) && random.nextDouble() < cfg.knockbackPerSecond / 20.0) {
-                    server.knockback(nanos, SELF, 2000, 3000);
+                    sink.serverEntityVelocity(nanos, SELF, 2000, 3000, 0);
                     down(t, OTHER, 0);
                 }
             }
@@ -1416,9 +1411,6 @@ public final class NetworkSimulation {
                         sink.clientFlying(nanos, (shape & POS) != 0, (shape & STEP) != 0 ? cfg.stepBlocks : 0, y, 0,
                                 (shape & LOOK) != 0, Float.intBitsToFloat((int) (p[2] >> 32)),
                                 Float.intBitsToFloat((int) p[2]), ground);
-                        if (server.modern() && tickEnds()) {
-                            sink.clientTickDone(nanos);
-                        }
                         // ViaVersion's MovementTracker: every movement packet moves its next idle time on.
                         nextIdle = Math.max(nextIdle + 50, t - 1000);
                         fillerGround = ground;
