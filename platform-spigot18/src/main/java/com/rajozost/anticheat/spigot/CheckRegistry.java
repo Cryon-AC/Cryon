@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
+import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
@@ -195,7 +196,7 @@ final class CheckRegistry {
             + " PhaseA-D, BadPackets, JumpA and B,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA and D-F, ScaffoldD, F, H and I, NukerA-C, FastBreakA, RefillA-C, ChestStealer, InventoryWalkB/C,"
-            + " FastBowB, AutoPot, AutoMine, AutoFish,"
+            + " FastBowB, AutoPot, AutoMine, AutoFish, AntiFireball,"
             + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
     /**
@@ -313,6 +314,10 @@ final class CheckRegistry {
         // The rod reeled in on the bite's own packet, or on FishBaitService's.
         if (gates.judges(AutoFishChecks.class)) {
             session.register(new AutoFishChecks(cfg, sink));
+        }
+        // Fireballs hit in the tick they come into reach, or without being looked at.
+        if (gates.judges(AntiFireballChecks.class)) {
+            session.register(new AntiFireballChecks(cfg, sink));
         }
         // Turned to the clicked block for the click only: anchors, the blocks under crystals and every other.
         session.register(new SilentClickChecks(cfg, sink));

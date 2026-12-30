@@ -512,6 +512,8 @@ class TraceRoundTripTest {
             writer.serverUseDone(8L);
             writer.serverEntityStartsAtOnce(8L, 5002);
             writer.digSpeed(9L, 40_000, 8.5F, -1.0F, ConnectionEvents.DIG_DROPS);
+            writer.serverSpawnFireball(10L, 5003, 66, 1.5, 64.0, -2.5, 0.1, -0.2, 0.3);
+            writer.serverFireballMotion(11L, 5003, true, 0.05, 0.0, 0.0);
         }
         List<String> seen = new ArrayList<>();
         ConnectionEvents sink = (ConnectionEvents) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -524,7 +526,9 @@ class TraceRoundTripTest {
                 "clientTeleportConfirm[2, 7]", "serverRotation[3, -45.5, 12.25, 24]",
                 "serverRespawnKeeps[4, 2]", "serverRespawn[4]", "serverOwnMotion[5, true, 0.1, -0.2, 0.3]",
                 "serverSelfUse[6, 133]", "serverEntityBody[7, 12, 1.5, 64.0, -2.5, 0.5, 2.25]", "serverRocket[8, 5001]",
-                "serverUseDone[8]", "serverEntityStartsAtOnce[8, 5002]", "digSpeed[9, 40000, 8.5, -1.0, 1]"), seen);
+                "serverUseDone[8]", "serverEntityStartsAtOnce[8, 5002]", "digSpeed[9, 40000, 8.5, -1.0, 1]",
+                "serverSpawnFireball[10, 5003, 66, 1.5, 64.0, -2.5, 0.1, -0.2, 0.3]",
+                "serverFireballMotion[11, 5003, true, 0.05, 0.0, 0.0]"), seen);
     }
 
     /** The contract's events are default methods: one left out of the tee or a recorder would be lost without a word. */

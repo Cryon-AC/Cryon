@@ -804,6 +804,17 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverSpawnFireball(long nanos, int entityId, int type, double x, double y, double z, double speedX,
+                                    double speedY, double speedZ) {
+        world.fireballPackets().spawn(nanos, entityId, type, x, y, z, speedX, speedY, speedZ, spans.skipClockFloor());
+    }
+
+    @Override
+    public void serverFireballMotion(long nanos, int entityId, boolean power, double x, double y, double z) {
+        world.fireballPackets().motion(entityId, power, x, y, z);
+    }
+
+    @Override
     public void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
         TrackedPlayer player = entities().get(entityId);
         if (player != null) {
@@ -1480,7 +1491,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
         if (selfEntityId == -1 || entityId != selfEntityId) {
-            fireballs().onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
+            world.fireballPackets().motion(entityId, false, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
             boats().onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
             mobs().onMotion(entityId, velX, velY, velZ, latency.sentSequence());
             return;

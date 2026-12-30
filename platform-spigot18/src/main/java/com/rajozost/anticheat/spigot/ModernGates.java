@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.CheckSet;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
+import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
@@ -73,7 +74,8 @@ final class ModernGates {
         if (check == BlockClickChecks.class) {
             return blocks && client >= Protocols.V1_20;
         }
-        if (check == NukerChecks.class || check == AutoMineChecks.class || check == AutoFishChecks.class) {
+        if (check == NukerChecks.class || check == AutoMineChecks.class || check == AutoFishChecks.class
+                || check == AntiFireballChecks.class) {
             return client >= Protocols.V1_20;
         }
         if (check == PredictionChecks.class) {

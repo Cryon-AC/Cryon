@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.live.oracle;
 
+import com.rajozost.anticheat.core.tracking.Fireball;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.geometry.Aabb;
 import net.minecraft.server.AxisAlignedBB;
@@ -60,7 +61,8 @@ class FireballOracleTest {
             int ay = random.nextInt(1_601) - 800;
             int az = 1 + random.nextInt(800);
             long seq = 1;
-            model.onSpawn(ID, Fireballs.LARGE, fx, fy, fz, ax, ay, az, seq++);
+            model.onSpawn(ID, Fireballs.LARGE, fx / 32.0D, fy / 32.0D, fz / 32.0D, ax / 8000.0D, ay / 8000.0D,
+                    az / 8000.0D, seq++, 0.0D);
             EntityFireball vanilla = new ClientFireball(world, fx / 32.0D, fy / 32.0D, fz / 32.0D, ax / 8000.0D,
                     ay / 8000.0D, az / 8000.0D);
             for (int tick = 0; tick < 80; tick++) {
@@ -68,7 +70,7 @@ class FireballOracleTest {
                     int tx = (int) Math.floor(vanilla.locX * 32.0D) + random.nextInt(65) - 32;
                     int ty = (int) Math.floor(vanilla.locY * 32.0D) + random.nextInt(65) - 32;
                     int tz = (int) Math.floor(vanilla.locZ * 32.0D) + random.nextInt(65) - 32;
-                    model.onTeleport(ID, tx, ty, tz, seq++);
+                    model.onTeleport(ID, tx / 32.0D, ty / 32.0D, tz / 32.0D, true, seq++);
                     if (!(Math.abs(vanilla.locX - tx / 32.0D) < 0.03125D
                             && Math.abs(vanilla.locY - ty / 32.0D) < 0.015625D
                             && Math.abs(vanilla.locZ - tz / 32.0D) < 0.03125D)) {
@@ -79,13 +81,13 @@ class FireballOracleTest {
                     int vx = random.nextInt(16_001) - 8_000;
                     int vy = random.nextInt(16_001) - 8_000;
                     int vz = random.nextInt(16_001) - 8_000;
-                    model.onVelocity(ID, vx, vy, vz, seq++);
+                    model.onVelocity(ID, vx / 8000.0D, vy / 8000.0D, vz / 8000.0D, seq++);
                     vanilla.motX = vx / 8000.0D;
                     vanilla.motY = vy / 8000.0D;
                     vanilla.motZ = vz / 8000.0D;
                 }
-                model.beforePick(seq);
-                Fireballs.Fireball f = model.get(ID);
+                model.beforePick(seq, 0, 0.0D);
+                Fireball f = model.get(ID);
                 assertNotNull(f);
                 assertEquals(1, f.branchCount(), "every packet certainly applied");
                 worst = Math.max(worst, difference(f, vanilla, tick < 9));
@@ -98,7 +100,7 @@ class FireballOracleTest {
     }
 
     /** The top is compared until the first teleport: from then on the model leaves room for a lift out of blocks. */
-    private static double difference(Fireballs.Fireball f, EntityFireball vanilla, boolean top) {
+    private static double difference(Fireball f, EntityFireball vanilla, boolean top) {
         Aabb box = f.branchBox(0, new Aabb());
         AxisAlignedBB v = vanilla.getBoundingBox();
         double d = Math.max(Math.abs(box.minX - v.a), Math.max(Math.abs(box.minY - v.b), Math.abs(box.minZ - v.c)));

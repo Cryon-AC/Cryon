@@ -106,6 +106,18 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverSpawnFireball(long nanos, int entityId, int type, double x, double y, double z, double speedX,
+                                    double speedY, double speedZ) {
+        record(TraceFormat.SERVER_SPAWN_FIREBALL, nanos).i32(entityId).i8(type).f64(x).f64(y).f64(z).f64(speedX)
+                .f64(speedY).f64(speedZ).end();
+    }
+
+    @Override
+    public void serverFireballMotion(long nanos, int entityId, boolean power, double x, double y, double z) {
+        record(TraceFormat.SERVER_FIREBALL_MOTION, nanos).i32(entityId).bool(power).f64(x).f64(y).f64(z).end();
+    }
+
+    @Override
     public void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
         record(TraceFormat.SERVER_ENTITY_STEP, nanos).i32(entityId).i8(ticks).bool(more).end();
     }

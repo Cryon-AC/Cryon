@@ -903,6 +903,14 @@ public final class Protocols {
     }
 
     /**
+     * Whether {@code ClientboundProjectilePowerPacket} (1.20.5+) reaches the client: ViaBackwards drops it before a
+     * client of up to 1.20.6 on a newer server, and before one of up to 1.20.4 on any.
+     */
+    public static boolean hearsFireballPower(int protocol, int serverProtocol) {
+        return serverProtocol >= V1_20_5 && protocol >= (serverProtocol >= V1_21 ? V1_21 : V1_20_5);
+    }
+
+    /**
      * 1.20.2+: an interpolation step is {@code Mth.lerp(1.0 / n, p, t)} ({@code lerpPositionAndRotationStep}, from
      * 1.21.5 {@code InterpolationHandler.interpolate}); up to 1.20.1 {@code p + (t - p) / n}. Only the first of the three
      * steps rounds differently (a half and a whole are exact in both).

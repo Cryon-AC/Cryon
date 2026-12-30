@@ -1417,6 +1417,17 @@ fewest to the most ticks it can have run, the ticks counted by the same clock as
 in the span may be before or after the packets of the span. A 1.21.2+ fireball may have stopped at a block or an entity:
 until a packet moves it, its box goes back to where it was last certain.
 
+**A server from 1.20.5 on** (from 2026-12-30) tells more, and `serverSpawnFireball` and `serverFireballMotion` carry it:
+
+| Fact | Value | Where |
+|---|---|---|
+| Every 10 ticks | its place, and in the same bundle its motion with what a tick adds to it | `ServerEntity.sendChanges` |
+| `PROJECTILE_POWER` | 1.20.5/6: the vector a tick adds; 1.21+: a length along the motion, 0.1 until told | `ClientboundProjectilePowerPacket` |
+| The same through Via | a 1.21+ client on 1.20.5/6 gets the vector's length; a 1.20.6 client on 1.21+ and a 1.20.4 one get nothing | `EntityPacketRewriter1_21` |
+| Sent back by a hit | half the power, or all of it by a player's hit | `Projectile.deflect`, `onDeflection` |
+
+Motions come in as the client gets them (`core/version/Translation`, as for knockback).
+
 Measured: `docs/checks/antifireball.md`.
 
 ## Known gaps

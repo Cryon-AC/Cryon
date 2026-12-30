@@ -115,12 +115,17 @@ final class ModernOwnPlayer {
     }
 
     private static void velocity(PacketSendEvent event, Session session, long now) {
-        if (!mayBeOwn(event, session)) {
+        boolean flies = ModernEntities.flies(event, session);
+        if (!flies && !mayBeOwn(event, session)) {
             return;
         }
         WrapperPlayServerEntityVelocity velocity = new WrapperPlayServerEntityVelocity(event);
         if (velocity.getEntityId() == session.context().selfEntityId()) {
             motion(event, session, false, velocity.getVelocity(), now);
+        } else if (flies) {
+            Vector3d v = velocity.getVelocity();
+            session.sink().serverFireballMotion(now, velocity.getEntityId(), false, v.getX(), v.getY(), v.getZ());
+            OutboundBridge.schedulePostTransaction(event, session);
         }
     }
 

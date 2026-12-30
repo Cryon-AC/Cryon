@@ -21,13 +21,18 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerProjectilePower;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -53,11 +58,22 @@ final class ModernEntities {
     /** 26.3+: an entity's moves and position syncs are paths of steps with their ticks. */
     private final boolean steps;
     private final EntityBoxes boxes;
+    /** What {@link ConnectionEvents#serverSpawnFireball} calls the fireballs that can be picked, or not, as on 1.8. */
+    private final Map<EntityType, Integer> fireballs = new HashMap<>();
 
-    ModernEntities(int serverProtocol, EntityBoxes boxes) {
+    ModernEntities(int serverProtocol, ServerEngine engine) {
         this.serverProtocol = serverProtocol;
         this.steps = Protocols.statesSteps(serverProtocol);
-        this.boxes = boxes;
+        this.boxes = new EntityBoxes(serverProtocol, engine.entitySizes());
+        fireball(engine, EntityTypes.FIREBALL, Fireballs.LARGE);
+        fireball(engine, EntityTypes.SMALL_FIREBALL, Fireballs.SMALL);
+        fireball(engine, EntityTypes.WITHER_SKULL, Fireballs.WITHER_SKULL);
+    }
+
+    private void fireball(ServerEngine engine, EntityType type, int kind) {
+        if (engine.picksProjectile(type.getName().toString()) == (kind == Fireballs.LARGE)) {
+            fireballs.put(type, kind);
+        }
     }
 
     static boolean reads(PacketType.Play.Server type) {
@@ -72,6 +88,7 @@ final class ModernEntities {
             case SET_PASSENGERS:
             case ENTITY_METADATA:
             case UPDATE_ATTRIBUTES:
+            case PROJECTILE_POWER:
                 return true;
             default:
                 return false;
@@ -111,6 +128,15 @@ final class ModernEntities {
             case UPDATE_ATTRIBUTES:
                 if (moves(event, session)) {
                     attributes(event, session, now);
+                }
+                break;
+            case PROJECTILE_POWER:
+                if (flies(event, session)) {
+                    WrapperPlayServerProjectilePower power = new WrapperPlayServerProjectilePower(event);
+                    boolean vector = serverProtocol < Protocols.V1_21; // later one number, PacketEvents' three alike
+                    sink.serverFireballMotion(now, power.getEntityId(), true, power.getPowerX(),
+                            vector ? power.getPowerY() : 0.0D, vector ? power.getPowerZ() : 0.0D);
+                    OutboundBridge.schedulePostTransaction(event, session);
                 }
                 break;
             default:
@@ -156,6 +182,15 @@ final class ModernEntities {
 
     private void spawn(PacketSendEvent event, Session session, ConnectionEvents sink, long now) {
         WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(event);
+        Integer fireball = fireballs.get(spawn.getEntityType());
+        if (fireball != null) {
+            Vector3d at = spawn.getPosition();
+            Vector3d speed = spawn.getVelocity().orElse(Vector3d.zero());
+            sink.serverSpawnFireball(now, spawn.getEntityId(), fireball, at.getX(), at.getY(), at.getZ(), speed.getX(),
+                    speed.getY(), speed.getZ());
+            OutboundBridge.schedulePostTransaction(event, session);
+            return;
+        }
         int kind = kind(spawn.getEntityType());
         if (kind == 0) {
             if (spawn.getEntityType() == EntityTypes.FIREWORK_ROCKET) {
@@ -187,6 +222,7 @@ final class ModernEntities {
         return type.isInstanceOf(EntityTypes.LIVINGENTITY) || type.isInstanceOf(EntityTypes.BOAT)
                 || type.isInstanceOf(EntityTypes.MINECART_ABSTRACT) || type.isInstanceOf(EntityTypes.ITEM_FRAME)
                 || type == EntityTypes.PAINTING || type == EntityTypes.INTERACTION || type == EntityTypes.FIREBALL
+                || type == EntityTypes.SMALL_FIREBALL || type == EntityTypes.WITHER_SKULL
                 ? ConnectionEvents.SPAWN_OTHER : 0;
     }
 
@@ -197,14 +233,27 @@ final class ModernEntities {
         return id == -1 || id == session.context().selfEntityId() || session.context().entities().get(id) != null;
     }
 
-    /** As {@link #follows}, or about another entity that may push the client. */
+    /** As {@link #follows}, or about another entity that may push the client, or a fireball. */
     private static boolean moves(PacketSendEvent event, Session session) {
-        return follows(event, session) || session.context().bodies().has(EspShield.peekEntityId(event));
+        return follows(event, session) || known(session, EspShield.peekEntityId(event));
     }
 
-    /** A player's move is dated by the client's answer; the others' places only need to be roughly known. */
+    private static boolean known(Session session, int id) {
+        return session.context().bodies().has(id) || session.context().fireballs().get(id) != null;
+    }
+
+    /** Whether the packet, which starts with an entity id, is about a fireball the client shows. */
+    static boolean flies(PacketSendEvent event, Session session) {
+        if (!session.context().fireballs().any()) {
+            return false;
+        }
+        int id = EspShield.peekEntityId(event);
+        return id == -1 || session.context().fireballs().get(id) != null;
+    }
+
+    /** A player's or a fireball's move is dated by the client's answer; the others' places only need to be roughly known. */
     private static void moved(PacketSendEvent event, Session session, int id) {
-        if (session.context().entities().get(id) != null) {
+        if (session.context().entities().get(id) != null || session.context().fireballs().get(id) != null) {
             OutboundBridge.schedulePostTransaction(event, session);
         }
     }
@@ -221,7 +270,7 @@ final class ModernEntities {
             int start = ByteBufHelper.readerIndex(buf);
             try {
                 id = ByteBufHelper.readVarInt(buf);
-                if (!session.context().bodies().has(id)) {
+                if (!known(session, id)) {
                     return;
                 }
                 dx = ByteBufHelper.readShort(buf);
@@ -249,7 +298,7 @@ final class ModernEntities {
             dz = steps(move.getDeltaZ());
             onGround = move.isOnGround();
         }
-        if (!session.context().bodies().has(id)) {
+        if (!known(session, id)) {
             return;
         }
         session.sink().serverEntityDelta(now, id, dx, dy, dz, onGround);
@@ -269,7 +318,7 @@ final class ModernEntities {
         int start = ByteBufHelper.readerIndex(buf);
         try {
             int id = ByteBufHelper.readVarInt(buf);
-            if (!session.context().bodies().has(id)) {
+            if (!known(session, id)) {
                 return;
             }
             int properties = ByteBufHelper.readVarInt(buf);
@@ -309,7 +358,7 @@ final class ModernEntities {
             id = move.getEntityId();
             onGround = move.isOnGround();
         }
-        if (!session.context().bodies().has(id)) {
+        if (!known(session, id)) {
             return;
         }
         if (delta instanceof SteppedVecDelta) {
@@ -368,17 +417,16 @@ final class ModernEntities {
         double y = to.getY();
         double z = to.getZ();
         boolean base = serverProtocol < Protocols.V1_21_2;
+        int relative = base ? 0 : teleport.getRelativeFlags().getFullMask();
         int id = teleport.getEntityId();
         double[] from = session.bodySizes.at;
-        if (!session.context().bodies().place(id, from)) {
-            return;
+        if (!session.context().bodies().place(id, from)
+                && ((relative & (RELATIVE_X | RELATIVE_Y | RELATIVE_Z)) != 0 || !known(session, id))) {
+            return; // a fireball flies on from where only its client knows it
         }
-        if (!base) {
-            int relative = teleport.getRelativeFlags().getFullMask();
-            x += (relative & RELATIVE_X) != 0 ? from[0] : 0.0D;
-            y += (relative & RELATIVE_Y) != 0 ? from[1] : 0.0D;
-            z += (relative & RELATIVE_Z) != 0 ? from[2] : 0.0D;
-        }
+        x += (relative & RELATIVE_X) != 0 ? from[0] : 0.0D;
+        y += (relative & RELATIVE_Y) != 0 ? from[1] : 0.0D;
+        z += (relative & RELATIVE_Z) != 0 ? from[2] : 0.0D;
         session.sink().serverEntityPosition(now, id, x, y, z, base, teleport.isOnGround());
         moved(event, session, id);
     }

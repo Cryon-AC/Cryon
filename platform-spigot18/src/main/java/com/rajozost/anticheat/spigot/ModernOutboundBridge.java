@@ -51,7 +51,7 @@ final class ModernOutboundBridge implements PacketListener {
         this.failures = failures;
         this.windows = new ModernWindows(serverProtocol);
         this.own = new ModernOwnPlayer(serverProtocol);
-        this.others = new ModernEntities(serverProtocol, new EntityBoxes(serverProtocol, sessions.engine().entitySizes()));
+        this.others = new ModernEntities(serverProtocol, sessions.engine());
         this.blocks = sessions.engine().blocks() != null;
         this.totem = ItemTypes.TOTEM_OF_UNDYING.getId(ClientVersion.getById(serverProtocol));
         this.crystal = ItemTypes.END_CRYSTAL.getId(ClientVersion.getById(serverProtocol));

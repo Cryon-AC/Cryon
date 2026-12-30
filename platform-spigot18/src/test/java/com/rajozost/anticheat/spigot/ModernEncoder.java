@@ -7,6 +7,7 @@ import com.github.retrooper.packetevents.protocol.entity.EntityPositionData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
@@ -20,8 +21,10 @@ import com.github.retrooper.packetevents.protocol.vector.positionpath.SteppedPos
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.*;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerProjectilePower;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
+import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.version.Protocols;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -497,6 +500,13 @@ final class ModernEncoder implements InvocationHandler {
                         new Location((double) a[3], (double) a[4], (double) a[5], 0.0F, 0.0F), 0.0F, 0,
                         Vector3d.zero()), t);
                 break;
+            case "serverSpawnFireball":
+                spawnFireball(t, (int) a[1], (int) a[2] == Fireballs.LARGE, new Vector3d((double) a[3], (double) a[4],
+                        (double) a[5]), new Vector3d((double) a[6], (double) a[7], (double) a[8]));
+                break;
+            case "serverFireballMotion":
+                fireballMotion(t, (int) a[1], (boolean) a[2], new Vector3d((double) a[3], (double) a[4], (double) a[5]));
+                break;
             case "serverRocket":
                 wire.send(new WrapperPlayServerSpawnEntity((int) a[1], new UUID(4L, (int) a[1]),
                         EntityTypes.FIREWORK_ROCKET, new Location(0.0D, 0.0D, 0.0D, 0.0F, 0.0F), 0.0F, 0,
@@ -645,13 +655,51 @@ final class ModernEncoder implements InvocationHandler {
     }
 
     private void velocity(ByteBuf b, Vector3d v) {
-        if (wire.serverProtocol >= Protocols.V1_21_9) {
+        velocity(b, v, wire.serverProtocol);
+    }
+
+    static void velocity(ByteBuf b, Vector3d v, int serverProtocol) {
+        if (serverProtocol >= Protocols.V1_21_9) {
             pack(b, v.getX(), v.getY(), v.getZ());
         } else {
             b.writeShort(eighths(v.getX()));
             b.writeShort(eighths(v.getY()));
             b.writeShort(eighths(v.getZ()));
         }
+    }
+
+    /** {@code ClientboundAddEntityPacket}: the speed before the rotations from 1.21.9 on, and last before that. */
+    private void spawnFireball(long t, int id, boolean large, Vector3d at, Vector3d speed) {
+        EntityType type = large ? EntityTypes.FIREBALL : EntityTypes.SMALL_FIREBALL;
+        boolean early = wire.serverProtocol >= Protocols.V1_21_9;
+        wire.send(PacketType.Play.Server.SPAWN_ENTITY, t, b -> {
+            varInt(b, id);
+            b.writeLong(5L);
+            b.writeLong(id);
+            varInt(b, type.getId(wire.serverVersion.toClientVersion()));
+            b.writeDouble(at.getX());
+            b.writeDouble(at.getY());
+            b.writeDouble(at.getZ());
+            if (early) {
+                velocity(b, speed);
+            }
+            b.writeZero(3);
+            varInt(b, 0);
+            if (!early) {
+                velocity(b, speed);
+            }
+        }, null);
+    }
+
+    private void fireballMotion(long t, int id, boolean power, Vector3d v) {
+        if (power) {
+            wire.send(new WrapperPlayServerProjectilePower(id, v.getX(), v.getY(), v.getZ()), t);
+            return;
+        }
+        wire.send(PacketType.Play.Server.ENTITY_VELOCITY, t, b -> {
+            varInt(b, id);
+            velocity(b, v);
+        }, null);
     }
 
     /** {@code ClientboundSetEntityMotionPacket} up to 1.21.8: in 1/8000, at most 3.9 blocks a tick. */

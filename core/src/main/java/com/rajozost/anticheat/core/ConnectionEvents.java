@@ -181,6 +181,25 @@ public interface ConnectionEvents {
     }
 
     /**
+     * A fireball that a modern server shows the client ({@code ClientboundAddEntityPacket}; from 2026-12-30), instead of
+     * a {@link #serverEntitySpawn}. {@code type} as in {@link #serverSpawnObject}: 63 large, 64 small, 66 wither skull.
+     * The position is in blocks, {@code speed*} what the packet carries, in blocks per tick: up to 1.20.6 the direction
+     * it speeds up in, later its motion. Its later places come as {@link #serverEntityDelta} and
+     * {@link #serverEntityPosition}.
+     */
+    default void serverSpawnFireball(long nanos, int entityId, int type, double x, double y, double z, double speedX,
+                                     double speedY, double speedZ) {
+    }
+
+    /**
+     * The motion a modern server gives such a fireball ({@code ClientboundSetEntityMotionPacket}, blocks per tick), or
+     * with {@code power} what each tick adds to it from now on ({@code ClientboundProjectilePowerPacket}): a vector up
+     * to 1.20.6, later how much along the motion, in {@code x} alone. From 2026-12-30.
+     */
+    default void serverFireballMotion(long nanos, int entityId, boolean power, double x, double y, double z) {
+    }
+
+    /**
      * {@code ClientboundMoveEntityPacket} with a position, of a modern server (from 2026-12-22). Deltas are in 1/4096
      * block, added to the entity's last position rounded to 1/4096 on every axis that moves
      * ({@code VecDeltaCodec.decode}). One without a position is {@link #serverEntityRotation}.

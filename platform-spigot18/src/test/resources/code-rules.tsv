@@ -13,7 +13,6 @@ file	core.combat.AttackGeometry	525
 file	core.movement.InputSearch	550
 file	core.movement.PlayerPhysics	675
 file	core.tracking.ClientBlocks	1175
-file	core.tracking.Fireballs	800
 file	core.tracking.StepRows	800
 file	core.tracking.TrackedPlayer	1200
 file	core.tracking.WeightRows	675
@@ -66,7 +65,6 @@ method	core.profile.ProfileStore.save	75
 method	core.tracking.ClientBlocks.ownStates	75
 method	core.tracking.ClientBlocks.settle	100
 method	core.tracking.EntityInterpolation.emit	150
-method	core.tracking.Fireballs.Fireball.beforePick	75
 method	core.tracking.FreshView.points	150
 method	core.tracking.Generation.compact	100
 method	core.tracking.Generation.insert	100

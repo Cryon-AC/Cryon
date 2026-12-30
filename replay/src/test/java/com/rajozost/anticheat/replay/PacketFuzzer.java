@@ -3115,7 +3115,14 @@ final class PacketFuzzer {
     private void chaosModernServer(long t) {
         count(K_CHAOS);
         int id = n.nextInt(8) == 0 ? SELF : 2 + n.nextInt(32);
-        switch (n.nextInt(10)) {
+        switch (n.nextInt(12)) {
+            case 9:
+                sink.serverSpawnFireball(t, id, 62 + n.nextInt(5), coord(p.x), coord(p.y), coord(p.z), motion(),
+                        motion(), motion());
+                break;
+            case 10:
+                sink.serverFireballMotion(t, id, n.nextBoolean(), motion(), motion(), motion());
+                break;
             case 0:
                 sink.serverEntitySpawn(t, id, n.nextInt(4) - 2, coord(p.x), coord(p.y), coord(p.z));
                 break;
@@ -3156,6 +3163,10 @@ final class PacketFuzzer {
                 sink.serverTickSteps(t, n.nextInt(5) == 0 ? n.nextInt() : n.nextInt(40));
                 break;
         }
+    }
+
+    private double motion() {
+        return n.nextInt(5) == 0 ? chaosFloat() : n.nextGaussian();
     }
 
     private static boolean contains(int[] a, int v) {

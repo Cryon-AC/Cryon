@@ -42,7 +42,7 @@ final class EntityUpdates {
     /** What else the client can hit; ids only. */
     private final OtherTargets others = new OtherTargets();
     /** Fireballs as the client moves them (AntiFireball); empty storage until one is spawned. */
-    private final Fireballs fireballs = new Fireballs();
+    private final FireballPackets fireballPackets;
     /** The boats of a 1.8 client, which its player cannot move through (PredictionA). */
     private final Boats boats = new Boats();
     private boolean followsBoats = true;
@@ -62,6 +62,7 @@ final class EntityUpdates {
         this.player = player;
         this.latency = latency;
         this.listeners = listeners;
+        this.fireballPackets = new FireballPackets(player, latency, this);
     }
 
     // ---- spawns ------------------------------------------------------------------------------------------------
@@ -143,10 +144,7 @@ final class EntityUpdates {
         if (type == Boats.TYPE && followsBoats) {
             boats.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         }
-        if (Fireballs.isFireball(type)) {
-            fireballs.onSpawn(entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ,
-                    latency.sentSequence(), floor);
-        }
+        fireballPackets.spawnObject(entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ, floor);
     }
 
     /** {@link ConnectionEvents#serverSpawnHanging}. */
@@ -175,6 +173,7 @@ final class EntityUpdates {
     // ---- moves -------------------------------------------------------------------------------------------------
 
     void delta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ) {
+        fireballPackets.flown().onDelta(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         bodies.moved(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         if (entities.onDelta(entityId, deltaX, deltaY, deltaZ, latency.sentSequence()) != null) {
             listeners.onEntityMove(entityId, latency.sentSequence(), nanos);
@@ -182,6 +181,7 @@ final class EntityUpdates {
     }
 
     void position(long nanos, int entityId, double x, double y, double z, boolean base) {
+        fireballPackets.flown().onTeleport(entityId, x, y, z, base, latency.sentSequence());
         bodies.placed(entityId, x, y, z, base, latency.sentSequence());
         riding.placed(entityId, latency.sentSequence());
         if (entities.onPosition(entityId, x, y, z, base, latency.sentSequence()) != null) {
@@ -191,9 +191,7 @@ final class EntityUpdates {
 
     void relativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         boats.onMove(entityId, deltaX, deltaY, deltaZ, onGround, latency.sentSequence());
-        if (fireballs.any()) {
-            fireballs.onMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
-        }
+        fireballPackets.move(entityId, deltaX, deltaY, deltaZ);
         hangings.onMove(entityId, deltaX, deltaY, deltaZ);
         TrackedPlayer moved = entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         if (mobHulls.size() > 0) {
@@ -208,9 +206,7 @@ final class EntityUpdates {
 
     void rotation(long nanos, int entityId, boolean onGround) {
         boats.onMove(entityId, 0, 0, 0, onGround, latency.sentSequence());
-        if (fireballs.any()) {
-            fireballs.onRotation(entityId, latency.sentSequence());
-        }
+        fireballPackets.rotation(entityId);
         hangings.onMove(entityId, 0, 0, 0);
         TrackedPlayer turned = entities.onRotation(entityId, latency.sentSequence());
         if (mobHulls.size() > 0) {
@@ -228,9 +224,7 @@ final class EntityUpdates {
 
     void teleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
         boats.onTeleport(entityId, fixedX, fixedY, fixedZ, onGround, latency.sentSequence());
-        if (fireballs.any()) {
-            fireballs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
-        }
+        fireballPackets.teleport(entityId, fixedX, fixedY, fixedZ);
         riding.placed(entityId, latency.sentSequence());
         hangings.onTeleport(entityId, fixedX, fixedY, fixedZ);
         TrackedPlayer moved = entities.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
@@ -284,7 +278,7 @@ final class EntityUpdates {
         }
         mobs.onDestroy(entityId, seq);
         mobHulls.onDestroy(entityId, seq);
-        fireballs.onDestroy(entityId, seq);
+        fireballPackets.flown().onDestroy(entityId, seq);
         boats.onDestroy(entityId, seq);
         hangings.onDestroy(entityId, seq);
         others.onDestroy(entityId, seq);
@@ -306,7 +300,7 @@ final class EntityUpdates {
      * resolve against the entities as it saw them.
      */
     void destroyAll() {
-        fireballs.clear();
+        fireballPackets.flown().clear();
         boats.clear();
         hangings.clear();
         others.clear();
@@ -424,7 +418,7 @@ final class EntityUpdates {
     }
 
     void settleClock(double now, double floor) {
-        fireballs.settleClock(now, floor);
+        fireballPackets.flown().settleClock(now, floor);
         entities.settleClock(now, floor);
         mobs.settleClock(now, floor);
         decoys.settleClock(now, floor);
@@ -442,7 +436,7 @@ final class EntityUpdates {
                 flagPoses && Protocols.othersShrink(protocol));
         decoys.setVersion(protocol, serverProtocol);
         mobs.setVersion(protocol, serverProtocol);
-        fireballs.setVersion(protocol);
+        fireballPackets.flown().setVersion(protocol, serverProtocol);
         followsBoats = protocol == Protocols.V1_8;
         if (!followsBoats) {
             boats.clear();
@@ -475,7 +469,11 @@ final class EntityUpdates {
     }
 
     Fireballs fireballs() {
-        return fireballs;
+        return fireballPackets.flown();
+    }
+
+    FireballPackets fireballPackets() {
+        return fireballPackets;
     }
 
     Boats boats() {

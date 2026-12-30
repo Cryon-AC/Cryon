@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import java.io.DataInputStream;
 import java.io.IOException;
 
-/** Reads the records of what the server tells the client about its own player and what moves it ({@link TraceFormat}). */
+/** Reads the records of what the server tells the client about its own player, what moves it and what flies at it. */
 final class OwnPlayerRecords {
 
     private OwnPlayerRecords() {
@@ -23,6 +23,14 @@ final class OwnPlayerRecords {
                 break;
             case TraceFormat.SERVER_SELF_USE:
                 sink.serverSelfUse(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_SPAWN_FIREBALL:
+                sink.serverSpawnFireball(nanos, in.readInt(), in.readByte(), in.readDouble(), in.readDouble(),
+                        in.readDouble(), in.readDouble(), in.readDouble(), in.readDouble());
+                break;
+            case TraceFormat.SERVER_FIREBALL_MOTION:
+                sink.serverFireballMotion(nanos, in.readInt(), in.readBoolean(), in.readDouble(), in.readDouble(),
+                        in.readDouble());
                 break;
             case TraceFormat.SERVER_ENTITY_VELOCITY:
                 sink.serverEntityVelocity(nanos, in.readInt(), in.readShort(), in.readShort(), in.readShort());
