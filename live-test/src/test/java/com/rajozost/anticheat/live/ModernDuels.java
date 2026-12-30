@@ -87,7 +87,11 @@ final class ModernDuels {
         StringBuilder report = new StringBuilder("## " + plan.title + " (" + on + ")\n\n");
         try (TestServer started = on.in("server-modern-" + plan.name)) {
             server = started;
+            if (plan.cows > 0) {
+                server.mobs();
+            }
             server.start(plan.config);
+            server.command("gamerule spawn_mobs false");
             try {
                 join(on.states(server, "modern-" + plan.name + "-states"));
                 fight();
