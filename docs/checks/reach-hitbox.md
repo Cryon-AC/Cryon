@@ -307,7 +307,7 @@ An attack is refused when no legitimate interpretation connects (every eye, rota
 transaction-tracked target position already tried by `AttackGeometry`): nearest point beyond reach (ReachB), every
 ray entering the box only beyond reach (ReachA / HitboxB), or no ray entering it (HitboxA). Each rule uses its
 check's margin and is off while the check is disabled. One failed attack is enough, no buffer, no flag. Attacks that
-cannot be evaluated (status not OK, spectator) pass. Via-translated clients are not held (1.9+ skip idle flying
+cannot be evaluated (status not OK, spectator) pass. Via-translated clients on a 1.8.8 server are not held (1.9+ skip idle flying
 packets); for them only `cancel-impossible-hits` applies. A packet another plugin rewrote (`markForReEncode`) is not
 copied: what is held goes on first and that packet passes unchanged. More than 64 packets without a flying packet
 release the hold and drop attacks without a verdict. `/ac info <player>` shows passed and refused hits.
@@ -318,6 +318,22 @@ KillAura 360 629/708, Vape KillAura through a wall 32/117, two targets 94/144 an
 `cancel-impossible-hits`) the aura and Hitbox 0.07 traces lost 0 hits. Legit: 0 refused in the corpus and on all
 171 project traces. Walls are not judged here: WallA needs the main thread and a second look at the blocks, and has
 no live-tested legit traces with blocks yet.
+
+### Modern servers (2026-12-30)
+
+A 1.21.2+ client says when each of its ticks ends (`CLIENT_TICK_END`, or `ViaInputTap` on a server before 1.21.2), also a
+tick in which it neither moved nor turned. `ClientTicks` makes the flying packet of 1.8 of that, the attacks of the tick
+have their verdict, and `HitHoldBridge.tickDone` lets go of what was held before the server gets the tick's end. Clients
+up to 1.21.1 say nothing of an idle tick and are not held: `cancel-hits` takes the hits after a confirmed check. A client
+that leaves the world to be configured again (`CONFIGURATION_ACK`) gets what is held before that.
+
+- `HitHoldBridgeTest` (1.21.2, 1.21.11 and 26.1 clients, from the bytes up): all 5,343 honest hits of each, and every
+  other packet, reach the server in their order; none of 232 hits from 3.2 to 3.6 blocks does.
+- `ModernServerCombatTest`: no honest hit of any release from 1.20.1 to 26.4 is refused, on six kinds of line, with poses,
+  scales and reach that change, spears and clients of another release than the server.
+- `LiveModernServerTest` and `LiveModernDuelTest` on Paper 1.21.11, `LiveModernLineTest` on 1.20.6 with 1.21.11 clients:
+  1,690 honest hits, on lines of up to 180 ms, with loss, uploads and hangs, all reached the server; of a reach and a
+  multi-target bot none did.
 
 ## The aim reading a player's hits narrow to (was HitboxC, removed 2026-12-22; MisplaceB judges on it)
 

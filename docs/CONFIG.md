@@ -129,7 +129,7 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `mitigation.validate-hits` | `true` | Judge every hit of a 1.8 client on the server and refuse those that miss, reach too far, go through walls or land only where the target no longer was; boolean. Experimental. | `ServerSettings` |
+| `mitigation.validate-hits` | `true` | Judge every hit of a 1.8 client on the server (on a modern server: of a 1.21.2+ client) and refuse those that miss, reach too far, go through walls or land only where the target no longer was; boolean. Experimental. | `ServerSettings` |
 | `mitigation.cancel-impossible-hits` | `true` | Reject proven impossible hits; boolean. | `ServerSettings` |
 | `mitigation.cancel-lagged-hits` | `true` | Reject proven lagged hits; boolean. | `ServerSettings` |
 | `mitigation.sword-block-fix` | `true` | End stale sword blocks on relevant actions; boolean. | `ServerSettings` |

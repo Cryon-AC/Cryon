@@ -208,7 +208,8 @@ final class ModernInboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Client.CONFIGURATION_ACK) {
             // The client left the play phase, after its answers to everything before: the server takes it out of the
-            // world, and joins it again (a new session) once it is configured.
+            // world, and joins it again (a new session) once it is configured. What is held goes before it.
+            session.hitHold().release(event.getUser().getChannel(), null, false);
             sessions.remove(event.getUser());
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
             keepAlive(event, session, now);
