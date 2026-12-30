@@ -5,7 +5,7 @@
   </picture>
 </p>
 <p align="center">
-  <a href="https://discord.gg/6aqV7Pb8nK"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://discord.gg/3TKUHVuaU"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
 # Cryon
