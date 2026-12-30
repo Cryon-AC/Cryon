@@ -39,6 +39,8 @@ class ClientOracleTest {
      */
     private static final double JUDGED = 0.75D;
     private static final double JUDGED_WITHOUT_ENDS = 0.4D;
+    /** Up to 1.18.1 such a tick may be a move of 0.03: in a shaft or under a low ceiling it hides on which side of a wall. */
+    private static final double JUDGED_LEFT_OUT = 0.15D;
     /**
      * Of its clicks and digs. The server's turns take the look off the block it digs, so many digs end and begin in just
      * those ticks, whose look is not known.
@@ -126,7 +128,8 @@ class ClientOracleTest {
         private final double most;
 
         Played(ClientRelease release) {
-            least = release.compareTo(ClientRelease.V1_21_1) <= 0 ? JUDGED_WITHOUT_ENDS : JUDGED;
+            least = release.compareTo(ClientRelease.V1_17_1) <= 0 ? JUDGED_LEFT_OUT
+                    : release.compareTo(ClientRelease.V1_21_1) <= 0 ? JUDGED_WITHOUT_ENDS : JUDGED;
             most = release.compareTo(ClientRelease.V1_17_1) <= 0 ? UNCERTAIN_IN_CORNERS : UNCERTAIN;
         }
 
