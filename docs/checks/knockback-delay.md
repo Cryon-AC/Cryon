@@ -127,8 +127,8 @@ ticks up to it, from 6 ticks after the one before (until then a timer is slow), 
 1,000 times, on top of the rule above: ten with none before, or thirteen with one.
 
 - `kits`: 0 of 8,000 fights.
-- 24 duels of five minutes for each of eight timers, 0.5x for one tick to 0.9x for five: confirmed as before (0.9x for two
-  ticks, 11 ms, 22 of 24 instead of 23). Red team `velocity-timer`: hole unchanged at 21.5 ms.
+- 24 duels of five minutes for each of eight timers, 0.5x for one tick to 0.9x for five: confirmed as before, but for
+  the smallest: 0.9x for two ticks (11 ms) 22 of 24 instead of 23, and at 30 fps 0.8x for two (25 ms) 20 instead of 24. Red team `velocity-timer`: hole unchanged at 21.5 ms.
 - A knockback every 10 ticks has no ticks before it to compare. The rule above has no references there either.
 
 ## KnockbackDelayE: holds behind a frozen client (2026-12-20, review)
