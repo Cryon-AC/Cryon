@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPlayerInventory;
+import com.rajozost.anticheat.core.check.ModernGates;
 import com.rajozost.anticheat.core.sim.LookalikeItems;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
@@ -55,10 +56,10 @@ class LookalikesTest {
     void onlyWhereTheClientsWereAsked() {
         for (String name : new String[] {LookalikeItems.TOTEM, LookalikeItems.CRYSTALS}) {
             for (int server = Protocols.V1_9; server <= Protocols.V26_4 + 1; server++) {
-                assertEquals(LookalikeItems.packet(name, server, true, 0) != null, Lookalikes.fit(server, server), name + " " + server);
+                assertEquals(LookalikeItems.packet(name, server, true, 0) != null, ModernGates.showsLookalikes(server, server), name + " " + server);
             }
         }
-        assertFalse(Lookalikes.fit(Protocols.V1_21_2 - 1, Protocols.V26_3), "a client that knows no picture's name");
-        assertTrue(Lookalikes.fit(Protocols.V26_4 + 1, Protocols.V26_4), "ViaVersion on the server");
+        assertFalse(ModernGates.showsLookalikes(Protocols.V1_21_2 - 1, Protocols.V26_3), "a client that knows no picture's name");
+        assertTrue(ModernGates.showsLookalikes(Protocols.V26_4 + 1, Protocols.V26_4), "ViaVersion on the server");
     }
 }

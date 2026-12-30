@@ -3,41 +3,19 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.CheckSet;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.LateVersion;
+import com.rajozost.anticheat.core.check.ModernCheckSet;
+import com.rajozost.anticheat.core.check.ModernGates;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
-import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
-import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
-import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
-import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
-import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
-import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
-import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
-import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
-import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
-import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
-import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
-import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
-import com.rajozost.anticheat.core.check.inventory.InventoryTurnChecks;
-import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
-import com.rajozost.anticheat.core.check.jump.JumpChecks;
-import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
-import com.rajozost.anticheat.core.check.nuker.NukerChecks;
-import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
-import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
-import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
+import com.rajozost.anticheat.core.sim.ModernHost;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
@@ -82,7 +60,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>{@link #proxied}: the 1.9-1.21 releases with ViaVersion on a proxy, which names the version after the join; the
  *       checks {@link LateVersion} counts then.</li>
  *   <li>{@link #modernServer}, {@link #modernServerChaos}, {@link #modernServerMemory}: the same for a modern server
- *       and its 1.20+ clients ({@link #MODERN}), with the checks {@code CheckRegistry.attachModern} registers.</li>
+ *       and its 1.20+ clients ({@link #MODERN}), with the checks of a {@link ModernCheckSet}.</li>
  * </ul>
  * Besides {@link CorpusTest#run}'s checks, every run carries the ones it leaves out ({@link #EXTRA}): PredictionA and
  * its relatives, Phase, Inventory and Client.
@@ -467,7 +445,7 @@ class PacketFuzzTest {
                 }
             };
             if (client.modernServer()) {
-                judgeModern(run, () -> cfg, record, client.tickEnd, clock, samples);
+                judgeModern(run, () -> cfg, record, client.protocol, client.server, clock, samples);
                 run.seconds = (System.nanoTime() - start) / 1e9;
                 return run;
             }
@@ -560,42 +538,14 @@ class PacketFuzzTest {
         });
     }
 
-    /** The trace through the checks of a modern server, wired as {@code CheckRegistry.attachModern} wires them. */
+    /** The trace through the checks of a modern server ({@link ModernCheckSet}) that need no blocks. */
     private static void judgeModern(Run run, java.util.function.Supplier<CheckConfig> cfg, ViolationSink sink,
-                                    boolean tickEnd, long[] clock, int[] samples) throws IOException {
+                                    int client, int server, long[] clock, int[] samples) throws IOException {
         TraceReader reader = new TraceReader(new ByteArrayInputStream(run.trace));
         PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
         ctx.addTickListener((p, nanos) -> clock[0] = nanos);
-        ctx.addListeners(new TimerChecks(cfg, sink));
-        BadPacketsChecks packets = new BadPacketsChecks(cfg, sink);
-        ctx.addListeners(packets);
-        ctx.addListeners(new NukerChecks(cfg, sink));
-        ctx.addListeners(new AutoMineChecks(cfg, sink));
-        ctx.addListeners(new AutoFishChecks(cfg, sink));
-        ctx.addListeners(new AntiFireballChecks(cfg, sink));
-        ctx.addListeners(new JumpChecks(cfg, sink));
-        CombatChecks combat = new CombatChecks(cfg, sink);
-        ctx.addListeners(combat);
-        ctx.addListeners(new KillAuraChecks(cfg, sink));
-        CheckSet.modernFights(ctx::addListeners, cfg, sink, true);
-        ctx.addListeners(new EntityWallChecks(cfg, sink));
-        ctx.addListeners(new AutoClickerChecks(cfg, sink));
-        ctx.addListeners(new PacketOrderChecks(cfg, sink));
-        ctx.addListeners(new CrystalAuraChecks(cfg, sink));
-        ctx.addListeners(new AnchorAuraChecks(cfg, sink));
-        ctx.addListeners(new AutoTotemChecks(cfg, sink));
-        ctx.addListeners(new WeaponSwapChecks(cfg, sink));
-        ctx.addListeners(new ClickPointChecks(cfg, sink));
-        ctx.addListeners(new SilentClickChecks(cfg, sink));
-        ctx.addListeners(new InventoryTurnChecks(cfg, sink));
-        ctx.addListeners(new ChestStealerChecks(cfg, sink));
-        ctx.addListeners(new RefillPaceChecks(cfg, sink));
-        ctx.addListeners(new FastBowChecks(cfg, sink));
-        ctx.addListeners(new AutoPotChecks(cfg, sink));
-        if (tickEnd) {
-            ctx.addListeners(new ModernRefillChecks(cfg, sink));
-            ctx.addListeners(new InventoryWalkChecks(cfg, sink));
-        }
+        new ModernCheckSet(new ModernHost(ctx), new ModernGates(client, server, false, true, false), cfg, sink)
+                .add(client);
         if (samples != null) {
             measure(ctx, run, samples);
         }

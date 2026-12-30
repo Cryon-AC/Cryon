@@ -3,14 +3,11 @@ package com.rajozost.anticheat.live;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.ModernCheckSet;
+import com.rajozost.anticheat.core.check.ModernGates;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
-import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
-import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
-import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
-import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
-import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.sim.ModernHost;
+import com.rajozost.anticheat.live.net.Connection;
 import com.rajozost.anticheat.replay.NoOpConnectionEvents;
 import com.rajozost.anticheat.replay.TraceReader;
 
@@ -116,17 +113,11 @@ final class ModernTrace {
                 flags.add(failure + " " + v.detail);
             }
         };
-        // CheckRegistry.attachModern
-        player.addListeners(new TimerChecks(CheckConfig::defaults, sink));
-        player.addListeners(new BadPacketsChecks(CheckConfig::defaults, sink));
-        CombatChecks combat = new CombatChecks(CheckConfig::defaults, sink);
-        player.addListeners(combat);
-        player.addListeners(new KillAuraChecks(CheckConfig::defaults, sink));
-        player.addListeners(new AutoClickerChecks(CheckConfig::defaults, sink));
-        player.addListeners(new PacketOrderChecks(CheckConfig::defaults, sink));
-        player.addListeners(new SilentClickChecks(CheckConfig::defaults, sink));
+        ModernHost host = new ModernHost(player);
+        new ModernCheckSet(host, new ModernGates(Connection.BOTS, Connection.BOTS, false, true, false), CheckConfig::defaults, sink)
+                .add(Connection.BOTS);
         read(file, player);
-        judged = combat.evaluatedAttacks();
+        judged = host.combat.evaluatedAttacks();
     }
 
     private static void read(Path file, ConnectionEvents sink) throws IOException {

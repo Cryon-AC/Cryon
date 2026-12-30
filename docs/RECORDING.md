@@ -30,7 +30,8 @@ One short list for a whole folder of recordings: which checks flag, on whom, whe
 - Every rule runs as the plugin runs it, with the default settings. The report also has the server's own flags from the
   recording, with the build and settings it had.
 - Rules that need something the file lacks are not judged, and the report lists them. `/cryon record` keeps no blocks, so
-  there the movement, phase and wall rules are left to the server's own flags. The same goes for files from modern servers.
+  there the movement, phase and wall rules are left to the server's own flags. From modern
+  servers (1.20+) those rules are left to them too: the report does not rebuild a client's blocks there yet.
 - `*` after a rule: replayed on blocks rebuilt from the trace, which can be a tick off. A flag the server does not have
   proves nothing there.
 - A block the player placed stays, also when a busy server got to the click a few ticks later. A trace from before

@@ -7,7 +7,10 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSet;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.ModernCheckSet;
+import com.rajozost.anticheat.core.check.ModernGates;
 import com.rajozost.anticheat.core.check.RuleSource;
+import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
@@ -19,6 +22,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.movement.MotionView;
 import com.rajozost.anticheat.core.sight.LowPose;
 import com.rajozost.anticheat.core.sight.Occluders;
+import com.rajozost.anticheat.core.sim.ModernHost;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.core.version.SwordBlocking;
@@ -57,6 +61,10 @@ final class RecordingReplay {
             this.confirmed = confirmed;
         }
     }
+
+    /** Reach and Hitbox of a modern server's client ({@link ModernCheckSet.Host#addFights}). */
+    private static final Set<CheckType> MODERN_FIGHTS = EnumSet.of(CheckType.REACH_A, CheckType.REACH_B,
+            CheckType.HITBOX_A, CheckType.HITBOX_B, CheckType.BACKTRACK_E);
 
     final TraceFile trace;
     /** The rules that were judged; empty when the recording could not be replayed ({@link #skipped}). */
@@ -98,12 +106,14 @@ final class RecordingReplay {
             own = new ReplayBlocks(trace.script, world, player);
         }
         view = new TraceBlockView(world, own);
-        if (trace.serverProtocol != Protocols.V1_8) {
-            skipped = "recorded on a " + Protocols.name(trace.serverProtocol) + " server";
-        } else if (trace.protocol == Protocols.UNKNOWN) {
+        if (trace.protocol == Protocols.UNKNOWN) {
             skipped = "unknown client version";
-        } else {
+        } else if (trace.serverProtocol == Protocols.V1_8) {
             register();
+        } else if (trace.serverProtocol >= Protocols.V1_20) {
+            registerModern();
+        } else {
+            skipped = "recorded on a " + Protocols.name(trace.serverProtocol) + " server";
         }
         player.addAttackListener((p, a) -> attack(a));
         ConnectionEvents feed = new ConnectionEventsTee(player, new Blocks());
@@ -126,6 +136,30 @@ final class RecordingReplay {
             }
         }
         onlineNanos = firstNanos == Long.MIN_VALUE ? 0L : lastNanos - firstNanos;
+    }
+
+    /** On a modern server. The blocks are not rebuilt: no rule that needs them. */
+    private void registerModern() {
+        new ModernCheckSet(new ModernHost(player) {
+            @Override
+            public void add(Object check) {
+                RecordingReplay.this.add(check);
+            }
+
+            @Override
+            public void addFights(CombatChecks fights) {
+                judged.addAll(MODERN_FIGHTS);
+                checks.put(CombatChecks.class, fights);
+                super.addFights(fights);
+            }
+        }, new ModernGates(trace.protocol, trace.serverProtocol, false, true, false), () -> config, this::judge)
+                .add(trace.protocol);
+    }
+
+    private void judge(Violation v) {
+        if (judged.contains(v.check)) {
+            flags.add(new Flag(v.check.id(), lastNanos - firstNanos, v.confirmed));
+        }
     }
 
     private void register() {
@@ -155,11 +189,7 @@ final class RecordingReplay {
             public Supplier<ClientRules> clientRules() {
                 return () -> ClientRules.DEFAULTS;
             }
-        }, () -> config, v -> {
-            if (judged.contains(v.check)) {
-                flags.add(new Flag(v.check.id(), lastNanos - firstNanos, v.confirmed));
-            }
-        });
+        }, () -> config, this::judge);
         set.everyClient(trace.protocol, Protocols.name(trace.protocol));
         if (Protocols.newerThan18(trace.protocol)) {
             set.via(trace.protocol, 0, swordBlocks());
@@ -241,7 +271,7 @@ final class RecordingReplay {
         }
         drainPoses();
         InteractChecks interact = check(InteractChecks.class);
-        if (!trace.blocks) {
+        if (!trace.blocks || trace.serverProtocol != Protocols.V1_8) {
             if (interact != null) {
                 interact.clear();
             }
@@ -289,7 +319,7 @@ final class RecordingReplay {
 
         @Override
         public int lowestPose(double x, double y, double z, boolean maySwim, double slack, long acked) {
-            return world.recorded() ? LowPose.lowest(view, x, y, z, maySwim, slack, acked) : SwimPose.LYING;
+            return world.recorded() && trace.serverProtocol == Protocols.V1_8 ? LowPose.lowest(view, x, y, z, maySwim, slack, acked) : SwimPose.LYING;
         }
     };
 
