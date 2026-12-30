@@ -138,11 +138,17 @@ all in one fight (151 of 166), which was on a very bad line already when it was 
 a fall reads 0.6 to 1.5 there without any timer. On a calm line (1 and 15 ms of jitter) the timers with a fast fourth
 fall are confirmed in 240 of 240 simulated fights.
 
+**Reported from the second time on (2026-12-30).** One such excess is what chance makes: a legit client at 62 fps with
+some jitter had a median of ten falls at 4 % (packet fuzzer, `/tick` seed 8000231), and a report costs rating points. From an
+empty buffer the first one now counts without a report, and the next is reported with both in the buffer. What confirms,
+and when, is the same as before. The corpus loses one report: the single unconfirmed one on a Drip FakeLag trace whose
+holds move a fall by 15 % and more either way, which is no timer (below).
+
 **What stays open.** On bad lines a slow timer is confirmed less often within one fight than before #490: 1,797 of 1,963
 at 0.8x (before 1,963), and 1,328 with a fast fourth fall (before 1,816). These are simulated lines; real traces of
 fights over bad lines decide whether the rule stays or both changes (#490, #495) are reverted.
 
-Drip FakeLag Static 200 with Flush has 1 CriticalsC flag instead of 4, and Drip LagRange 302 has 4 instead of 8: their
+Drip FakeLag Static 200 with Flush has no CriticalsC flag instead of 4, and Drip LagRange 302 has 4 instead of 8: their
 holds make falls shorter as well as longer, which is no timer.
 
 ## CriticalsD: attacks let through while the movement is held

@@ -232,9 +232,15 @@ final class FallTimer {
         double margin = check.settings().margin;
         double excess = Math.min(airMedian - 1.0D, airMedian - groundMedian);
         double least = excess < margin ? margin : Math.max(margin, NOISE_FACTOR * noise());
-        if (excess >= least || excess >= margin && airPhases - lastJudgedFall >= PHASES) {
+        boolean noise = excess < least;
+        if (!noise || excess >= margin && airPhases - lastJudgedFall >= PHASES) {
             lastJudgedFall = airPhases;
             double weight = 1.0D + Math.min(1.0D, Math.max(0.0D, excess - least) / Math.max(0.05D, margin));
+            if (noise && check.buffer() == 0.0D && weight < check.settings().threshold) {
+                // Chance makes one of these: it counts, and the next one is reported.
+                check.failQuietly(check.settings(), weight);
+                return;
+            }
             check.failWeighted(player, weight, excess * 100.0D, String.format(
                     "ticks on the way down %.0f%% slower (median of %d jumps), ground %.0f%%",
                     (airMedian - 1.0D) * 100.0D, PHASES, (groundMedian - 1.0D) * 100.0D));
@@ -263,7 +269,7 @@ final class FallTimer {
      * How much the line's jitter moves one fall (share of its time). A fall of 6 ticks is timed by its first and last
      * packet, so 20 ms of jitter moves it by 7 %. It makes as many falls faster than real time as slower, so the falls
      * below real time measure it. A timer that catches up in some falls makes those too: what this noise explains still
-     * fails, once per {@link #PHASES} falls.
+     * fails, once per {@link #PHASES} falls, and is reported from the second one on.
      */
     private double noise() {
         int count = airCount;
