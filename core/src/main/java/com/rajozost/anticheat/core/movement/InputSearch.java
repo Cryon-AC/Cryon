@@ -142,7 +142,7 @@ final class InputSearch {
 
     void prepareIdle(PlayerPhysics p, ClientTick t, boolean sprint, boolean sneak, int trig) {
         p.sprinting = sprint;
-        p.airSprinting = client.lastSprinting;
+        p.airSprinting = WordStarts.idles(p, client.lastSprinting);
         p.sneaking = sneak;
         p.flying = false;
         p.moveSpeed = sprint ? t.sprintSpeed : t.walkSpeed;

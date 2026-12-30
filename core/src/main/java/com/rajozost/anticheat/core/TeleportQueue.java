@@ -101,6 +101,8 @@ final class TeleportQueue {
     private long answers;
     /** Axes every S08 answered since the last tick left the motion of (relative ones). */
     private int answerKeeps = PlayerContext.RELATIVE_POSITION;
+    /** A client that skips ticks was elsewhere at one of these answers than it had told: some hardly moved it. */
+    private boolean movedUnseen;
     /** Own velocities written before the S08 answered last, and before the last one absolute on each axis. */
     private long answerMotions;
     private long clearedX;
@@ -176,6 +178,7 @@ final class TeleportQueue {
                     // Written after the respawn: the client handled the S07 first and answers with its new entity.
                     respawnAnswered = true;
                 }
+                seenAt(x, y, z);
                 answerRotation(nanos, !seatConfirmed, yaw, pitch);
                 answerMotion(relative[0], repeats[0] > 0 ? motionsFirst[0] : motionsLast[0]);
                 if (repeats[0] > 0) {
@@ -227,6 +230,7 @@ final class TeleportQueue {
                 if (respawnEntry >= 0 && removedEntries >= respawnEntry) {
                     respawnAnswered = true;
                 }
+                seenAt(x, y, z);
                 answerRotation(nanos, true, yaw, pitch);
                 answerMotion(motions.answered(), motionsLast[0]);
                 answersInTick = 0;
@@ -284,18 +288,32 @@ final class TeleportQueue {
         if (!self.hasPosition()) {
             return ((rel & 1) != 0 || x == xs[0]) && ((rel & 2) != 0 || y == ys[0]) && ((rel & 4) != 0 || z == zs[0]);
         }
-        double dx = (rel & 1) != 0 ? x - (xs[0] + self.baseX()) : x - xs[0];
-        double dy = (rel & 2) != 0 ? y - (ys[0] + self.baseY()) : y - ys[0];
-        double dz = (rel & 4) != 0 ? z - (zs[0] + self.baseZ()) : z - zs[0];
-        if (self.positionExact()) {
+        double dx = off(1, x, xs[0], self.baseX());
+        double dy = off(2, y, ys[0], self.baseY());
+        double dz = off(4, z, zs[0], self.baseZ());
+        // A client that says nothing in a tick that hardly moved it may be past what it reported last.
+        boolean skips = owner.skipsTicks();
+        if (self.positionExact() && !skips) {
             return dx == 0.0D && dy == 0.0D && dz == 0.0D;
         }
         if ((rel & 1) == 0 && dx != 0.0D || (rel & 2) == 0 && dy != 0.0D || (rel & 4) == 0 && dz != 0.0D) {
             return false;
         }
         // Further away in all three axes together, the client has reported that move: this is its tick, not an answer.
-        double radius = SelfState.OMITTED_POSITION_RADIUS + 1.0E-9D;
+        double radius = (skips ? Protocols.movementThreshold(owner.protocol()) : SelfState.OMITTED_POSITION_RADIUS) + 1.0E-9D;
         return dx * dx + dy * dy + dz * dz <= radius * radius;
+    }
+
+    /** How far along one axis from where the first pending S08 puts a client that stands at {@code own}. */
+    private double off(int axis, double answer, double target, double own) {
+        return (relative[0] & axis) != 0 ? answer - (target + own) : answer - target;
+    }
+
+    /** {@link #movedUnseen}, by where the client answers the first pending S08 from. */
+    private void seenAt(double x, double y, double z) {
+        movedUnseen |= relative[0] != 0 && owner.skipsTicks() && self.hasPosition()
+                && (off(1, x, xs[0], self.baseX()) != 0.0D || off(2, y, ys[0], self.baseY()) != 0.0D
+                        || off(4, z, zs[0], self.baseZ()) != 0.0D);
     }
 
     /**
@@ -324,6 +342,7 @@ final class TeleportQueue {
     /** The tick that starts from the answers since the last one has begun: {@link #answerKeeps} starts over. */
     void endTick() {
         answerKeeps = PlayerContext.RELATIVE_POSITION;
+        movedUnseen = false;
         answersInTick = 0;
         if (motions != null) {
             motions.endTick();
@@ -588,7 +607,7 @@ final class TeleportQueue {
     }
 
     int answerKeeps() {
-        return answerKeeps;
+        return movedUnseen && answerKeeps != 0 ? answerKeeps | PlayerContext.MOVED_UNSEEN : answerKeeps;
     }
 
     /** Whether the last two answers since the last tick came from one place. */

@@ -25,6 +25,8 @@ final class EarlierBlocks {
     /** And 1.19.3. */
     private static final Pattern SINCE_1_19_3 = Pattern.compile(".*Block\\{minecraft:note_block}\\[instrument="
             + "(zombie|skeleton|creeper|dragon|wither_skeleton|piglin|custom_head),.*");
+    /** And 1.19: leaves that hold water. */
+    private static final Pattern SINCE_1_19 = Pattern.compile(".*_leaves}\\[.*waterlogged=true.*");
     /** A state that 1.20 took away stood behind it. */
     private static final String TORCHFLOWER = "Block{minecraft:torchflower_crop}[age=1]";
 
@@ -40,7 +42,8 @@ final class EarlierBlocks {
         for (String line : states) {
             String name = line.substring(line.indexOf("minecraft:") + 10, line.indexOf('}'));
             if (later.contains(name) || SINCE_1_20.matcher(line).matches()
-                    || protocol < Protocols.V1_19_3 && SINCE_1_19_3.matcher(line).matches()) {
+                    || protocol < Protocols.V1_19_3 && SINCE_1_19_3.matcher(line).matches()
+                    || protocol < Protocols.V1_19 && SINCE_1_19.matcher(line).matches()) {
                 continue;
             }
             had.add(line);

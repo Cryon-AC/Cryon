@@ -252,7 +252,9 @@ final class ReleaseBlocks {
         }
         for (String line : client.subList(1, client.size())) {
             String[] own = line.split("\t");
-            String[] served = there.get(own[0]);
+            // Before 1.19 leaves held no water, and ViaBackwards shows those that do as dry ones.
+            String[] served = there.get(clients < Protocols.V1_19 && own[0].contains("_leaves}")
+                    ? own[0].replace("]", ",waterlogged=true]") : own[0]);
             String block = own[0].startsWith(TOOL) ? own[0] : own[0].substring(5, own[0].indexOf('}') + 1);
             if (served == null || NOWHERE.contains(block)) {
                 continue;

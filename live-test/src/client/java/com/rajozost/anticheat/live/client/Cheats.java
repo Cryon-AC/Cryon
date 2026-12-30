@@ -73,7 +73,7 @@ enum Cheats {
     private static final int TICKS = 600;
     private static final int RUNS = 3;
     /** Seeds whose {@link Company} has a player; before 1.21.2 the server hears late of the sneaking in the first. */
-    private static final int[] WITH_RIVAL = {2, 6, 7};
+    private static final int[] WITH_RIVAL = {2, 3, 6, 7};
     /** One whose {@link Flights} has none. */
     private static final int WITHOUT_RAIN = 1;
 

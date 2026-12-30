@@ -1,19 +1,24 @@
 package com.rajozost.anticheat.live.net;
 
 import java.io.IOException;
+import java.util.UUID;
 
 /**
- * 1.19.4's and 1.19.2's: no configuration phase, players come with a packet of their own, effects count from 1, and the
+ * Before 1.20: no configuration phase, players come with a packet of their own, effects count from 1, and the
  * roots of its NBT have names.
  */
-final class EarlierClient extends NbtClient {
+class EarlierClient extends NbtClient {
 
     static final int PROTOCOL = 762;
     /** The protocol of 1.19.1 and 1.19.2. */
     static final int PROTOCOL_1_19_2 = 760;
     private static final int PROTOCOL_1_19_3 = 761;
+    private static final int PROTOCOL_1_19 = 759;
 
-    private static final int FORGET_CHUNK = 0x25;
+    static final int FORGET_CHUNK = 0x25;
+    /** What it says as it joins, by the id in 1.21.11's play phase. */
+    static final int CLIENT_INFORMATION = 0x0D;
+    static final int CUSTOM_PAYLOAD = 0x15;
 
     /** What the server sends: the id there and here. */
     private static final int[][] READS = {{0x00, 0x00}, {0x01, ADD_ENTITY}, {0x03, ADD_ENTITY}, {0x06, 0x04}, {0x0A, 0x08},
@@ -31,9 +36,7 @@ final class EarlierClient extends NbtClient {
     /** What the bots send: the id here and there, the same in both. */
     private static final int[][] WRITES = {{TELEPORT_CONFIRM, 0x00}, {0x19, 0x10}, {0x1B, 0x12}, {MOVE, 0x14},
             {MOVE_LOOK, 0x15}, {LOOK, 0x16}, {ON_GROUND, 0x17}, {0x28, 0x1D}, {PLAYER_COMMAND, 0x1E}, {0x2C, 0x20},
-            {0x34, 0x28}, {0x3C, 0x2F}, {USE_ITEM_ON, 0x31}, {USE_ITEM, 0x32}};
-    private static final int CLIENT_INFORMATION = 0x08;
-    private static final int CUSTOM_PAYLOAD = 0x0D;
+            {0x34, 0x28}, {0x3C, 0x2F}, {USE_ITEM_ON, 0x31}, {USE_ITEM, 0x32}, {CLIENT_INFORMATION, 0x08}, {CUSTOM_PAYLOAD, 0x0D}};
 
     /** Entity types. */
     private static final int PLAYER = 122;
@@ -45,31 +48,40 @@ final class EarlierClient extends NbtClient {
     /** Before 1.19.3 the entity data had no kind for a long number (the third since), and one less for blocks. */
     private final boolean longs;
 
-    private EarlierClient(int[][] reads, int playerType, int rocketType, int addPlayer, boolean longs) {
-        super(reads, WRITES, playerType, rocketType);
+    EarlierClient(int[][] reads, int[][] writes, int playerType, int rocketType, int addPlayer, boolean longs) {
+        super(reads, writes, playerType, rocketType);
         this.addPlayer = addPlayer;
         this.longs = longs;
     }
 
     static EarlierClient ofTheBots() {
-        return Connection.BOTS == PROTOCOL ? new EarlierClient(READS, PLAYER, ROCKET, 0x03, true)
-                : new EarlierClient(READS_1_19_2, PLAYER_1_19_2, ROCKET_1_19_2, 0x02, false);
+        return Connection.BOTS == PROTOCOL ? new EarlierClient(READS, WRITES, PLAYER, ROCKET, 0x03, true)
+                : Connection.BOTS == PROTOCOL_1_19_2
+                ? new EarlierClient(READS_1_19_2, WRITES, PLAYER_1_19_2, ROCKET_1_19_2, 0x02, false)
+                : UncountedClient.ofTheBots();
     }
 
-    /** What stands between its name and its id as it logs in: up to 1.19.2 no key for its chat; then that it has an id. */
-    static void start(Buf login) {
+    /** Its login: the name, up to 1.19.2 no key for its chat, that it has an id, and that; before 1.19 the name alone. */
+    static Buf start(String name, UUID id) {
+        Buf login = new Buf().writeString(name);
+        if (Connection.BOTS < PROTOCOL_1_19) {
+            return login;
+        }
         if (Connection.BOTS < PROTOCOL_1_19_3) {
             login.writeBoolean(false);
         }
-        login.writeBoolean(true);
+        return login.writeBoolean(true).writeUuid(id);
     }
 
     /** {@code ClientPacketListener.handleLogin}. */
     @Override
     void joined(Wire to) throws IOException {
-        to.write(CUSTOM_PAYLOAD, new Buf().writeString("minecraft:brand").writeString("vanilla"));
-        to.write(CLIENT_INFORMATION, new Buf().writeString("en_us").writeByte(4).writeVarInt(0).writeBoolean(true)
-                .writeByte(0x7F).writeVarInt(1).writeBoolean(false).writeBoolean(true));
+        to.write(there(CUSTOM_PAYLOAD), new Buf().writeString("minecraft:brand").writeString("vanilla"));
+        Buf settings = new Buf().writeString("en_us").writeByte(4).writeVarInt(0).writeBoolean(true).writeByte(0x7F)
+                .writeVarInt(1).writeBoolean(false);
+        // Whether the server may list it: since 1.18.
+        to.write(there(CLIENT_INFORMATION), Connection.BOTS < UncountedClient.PROTOCOL_1_18 ? settings
+                : settings.writeBoolean(true));
     }
 
     @Override

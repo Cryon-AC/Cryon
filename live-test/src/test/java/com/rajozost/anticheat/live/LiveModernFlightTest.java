@@ -117,7 +117,8 @@ class LiveModernFlightTest {
             f.moves(true);
         }
         server.command("livekb start 23,31,47 1 0.35 0.4 0.25 " + String.join(" ", flyers.keySet()));
-        for (long s = 0; s < SECONDS * 4; s++) {
+        // For as long again at the most, until the honest ones did all of it too.
+        for (long s = 0; s < SECONDS * 4 || s < 2 * SECONDS * 4 && !allFlew(); s++) {
             if (s % 40 == 0) {
                 server.command("item replace entity @a hotbar.0 with firework_rocket 64");
             }
@@ -195,6 +196,14 @@ class LiveModernFlightTest {
         }
     }
 
+    private boolean allFlew() {
+        return flyers.entrySet().stream().allMatch(e -> !e.getKey().startsWith("Legit") || flew(e.getValue()));
+    }
+
+    private static boolean flew(ModernFlyer f) {
+        return f.glided() >= 5 && f.thrown() >= 3 && f.carried() >= 5;
+    }
+
     private void flags(Violations v, StringBuilder report) {
         for (Map.Entry<String, ModernFlyer> e : flyers.entrySet()) {
             String name = e.getKey();
@@ -205,7 +214,7 @@ class LiveModernFlightTest {
                     .append(" bedømt, ").append(f.unsure()).append(" usikre), ").append(f.flown()).append(", ")
                     .append(f.cheated()).append(" ticks snydt: ").append(seen).append('\n');
             if (name.startsWith("Legit")) {
-                if (moves < f.walked() * MIN_JUDGED || f.glided() < 5 || f.thrown() < 3 || f.carried() < 5) {
+                if (moves < f.walked() * MIN_JUDGED || !flew(f)) {
                     problems.add(name + " was judged in " + moves + " of " + f.walked() + " ticks: " + f.flown());
                 }
                 for (Violations.Entry flag : v.of(name)) {

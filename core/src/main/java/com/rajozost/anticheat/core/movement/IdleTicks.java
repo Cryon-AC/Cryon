@@ -4,7 +4,6 @@ package com.rajozost.anticheat.core.movement;
 final class IdleTicks {
 
     private final DigView dig;
-    private final Choice chosen;
     private final ClientState client;
     private final InputSearch search;
 
@@ -16,7 +15,6 @@ final class IdleTicks {
     private final PlayerPhysics ghostPrev = new PlayerPhysics();
     private final PlayerPhysics ghostOther = new PlayerPhysics();
     private final PlayerPhysics idleFirst = new PlayerPhysics();
-    private final PlayerPhysics idleBefore = new PlayerPhysics();
     /**
      * Farther off than this many movement thresholds no change of keys between idle ticks explains a tick: each moves
      * less than one, and so does the motion it leaves.
@@ -27,14 +25,19 @@ final class IdleTicks {
      * move the client less than twice the largest threshold.
      */
     private static final double IDLE_TRIG_GAP = 1.0E-4D;
+    /** {@link #ghostSearch}: the jump key is down in the first idle ticks. */
+    private static final int FIRST_JUMPS = 4;
     /** This tick, an idle tick may have run before it ({@link #ghostPossible}, or a run {@link #ghostSearch} tried). */
     boolean ghostSeen;
+    /** The server's word on the glide came after the idle ticks ({@link ClientState#glideTurns}). */
+    private boolean turned;
+    /** Null until it is needed. */
+    private PlayerPhysics beforeWord;
     /** What the end of the idle run being searched from leaves open. */
     private final StartOptions open = new StartOptions();
 
-    IdleTicks(DigView dig, Choice chosen, ClientState client, InputSearch search) {
+    IdleTicks(DigView dig, ClientState client, InputSearch search) {
         this.dig = dig;
-        this.chosen = chosen;
         this.client = client;
         this.search = search;
     }
@@ -44,22 +47,45 @@ final class IdleTicks {
      * are likely.
      */
     boolean idleSearch(BlockStates w, ClientTick t, int starts, int keysBefore) {
+        boolean used = searches(w, t, starts, keysBefore);
+        if (client.glideTurns && search.bestScore > Margins.LANDED) {
+            turned = true;
+            used |= searches(w, t, starts, keysBefore);
+            turned = false;
+        }
+        return used;
+    }
+
+    /** One of the starts; with {@link #turned} the idle ticks glide as it did not. */
+    private PlayerPhysics start(int si) {
+        if (!turned) {
+            return client.start(si);
+        }
+        if (beforeWord == null) {
+            beforeWord = new PlayerPhysics();
+        }
+        beforeWord.copyFrom(client.start(si));
+        beforeWord.body ^= Body.GLIDES;
+        return beforeWord;
+    }
+
+    private boolean searches(BlockStates w, ClientTick t, int starts, int keysBefore) {
         boolean used = false;
         for (int si = 0; si <= starts && search.bestScore > Margins.LANDED; si++) {
-            used |= ghostSearch(client.start(si), w, t, client.preferTrig, -1);
+            used |= ghostSearch(start(si), w, t, client.preferTrig, -1);
         }
         for (int trig = 0; trig < 3 && search.bestScore > search.looseSlack && search.bestScore < IDLE_TRIG_GAP;
                 trig++) {
             // As near as the sine tables differ: the idle ticks with the other ones, as in the tick itself.
             for (int si = 0; si <= starts && trig != client.preferTrig && search.bestScore > Margins.LANDED; si++) {
-                used |= ghostSearch(client.start(si), w, t, trig, -1);
+                used |= ghostSearch(start(si), w, t, trig, -1);
             }
         }
         if (t.ghosts > 1) {
             // The keys changed between the idle ticks: none or the last tick's before the ones held to the end.
             for (int si = 0; si <= starts && search.bestScore > search.looseSlack
                     && search.bestScore < IDLE_GAP * client.omit; si++) {
-                PlayerPhysics from = client.start(si);
+                PlayerPhysics from = start(si);
                 used |= ghostSearch(from, w, t, client.preferTrig, 0);
                 if (keysBefore != 0 && search.bestScore > Margins.LANDED) {
                     used |= ghostSearch(from, w, t, client.preferTrig, keysBefore);
@@ -73,7 +99,15 @@ final class IdleTicks {
             for (int first = 1; first < 9 && search.bestScore > search.looseSlack
                     && search.bestScore < IDLE_GAP * client.omit; first++) {
                 for (int si = 0; si <= starts && first != keysBefore && search.bestScore > Margins.LANDED; si++) {
-                    used |= ghostSearch(client.start(si), w, t, client.preferTrig, first);
+                    used |= ghostSearch(start(si), w, t, client.preferTrig, first);
+                }
+            }
+            // Or it let go of the jump key in a liquid, which lifts it by less than the threshold too.
+            boolean wet = client.state.inWater || client.state.inLava;
+            for (int first = 0; wet && first < 9 && search.bestScore > search.looseSlack
+                    && search.bestScore < IDLE_GAP * client.omit; first++) {
+                for (int si = 0; si <= starts && search.bestScore > Margins.LANDED; si++) {
+                    used |= ghostSearch(start(si), w, t, client.preferTrig, first, FIRST_JUMPS);
                 }
             }
             // The same with a sprint or a sneak that began and ended between the packets.
@@ -82,122 +116,12 @@ final class IdleTicks {
                 for (int first = 1; first < 9 && search.bestScore > search.looseSlack
                         && search.bestScore < IDLE_GAP * client.omit; first++) {
                     for (int si = 0; si <= starts && (tap & ~tapped) == 0 && search.bestScore > Margins.LANDED; si++) {
-                        used |= ghostSearch(client.start(si), w, t, client.preferTrig, first, tap);
+                        used |= ghostSearch(start(si), w, t, client.preferTrig, first, tap);
                     }
                 }
             }
         }
         return used;
-    }
-
-    /**
-     * {@link #ghostSearch} with a velocity taken in an idle tick: a push smaller than the movement threshold (an
-     * explosion far away), one that stops a fall, or one up against a ceiling. The idle ticks before it had no key; the
-     * ones after it go on without a velocity, or the next push comes with the tick itself.
-     */
-    boolean idlePush(BlockStates w, ClientTick t, int starts) {
-        boolean used = false;
-        int most = Math.min(t.ghosts, ClientTick.MAX_GHOSTS);
-        for (int si = 0; si <= starts && search.bestScore > Margins.LANDED; si++) {
-            idleBefore.copyFrom(client.start(si));
-            boolean sprint = client.lastSprinting;
-            for (int n = most; n > 0 && search.bestScore > Margins.LANDED; n--) {
-                used |= idlePushNow(idleBefore, w, t, n, sprint);
-                ghostPrev.copyFrom(idleBefore);
-                search.prepareIdle(idleBefore, t, false, client.lastSneaking, client.preferTrig);
-                idleBefore.airSprinting = sprint;
-                idleBefore.crouched = ghostPrev.sneaking;
-                idleBefore.tick(w, 0, 0, false, false);
-                idleBefore.endPose(w);
-                search.runs.simulations++;
-                sprint = false;
-                if (!client.idles(idleBefore) || sameState(idleBefore, ghostPrev)) {
-                    break;
-                }
-            }
-        }
-        return used;
-    }
-
-    /** {@link #idlePush} in the first of {@code most} idle ticks from {@code from}. */
-    private boolean idlePushNow(PlayerPhysics from, BlockStates w, ClientTick t, int most, boolean sprintBefore) {
-        int pending = t.velocity;
-        boolean used = false;
-        int last = t.velAlts + t.idleAlts;
-        PlayerPhysics p = idleFirst;
-        for (int c = 0; c <= last && search.bestScore > Margins.LANDED; c++) {
-            p.copyFrom(from);
-            InputRun.push(p, t, c, 1.0D, 1.0D);
-            // Less than 0.003 is no motion (LivingEntity.aiStep).
-            double hidden = Math.max(client.omit, 0.003D);
-            if (p.motionY > hidden && !p.walls.touchesCeiling(w) || p.motionY < -hidden && !p.onGround) {
-                continue;
-            }
-            if (c <= t.velAlts) {
-                t.velocity = 0;
-                boolean here = idleRuns(p, w, t, client.preferTrig, most, -1, sprintBefore);
-                t.velocity = pending;
-                if (here) {
-                    used = true;
-                    chosen.idleTook = true;
-                    chosen.usedCand = c;
-                    chosen.tieMask = 1 << (c + 1);
-                }
-            }
-            if (c > 0 && search.bestScore > Margins.LANDED) {
-                p.copyFrom(from);
-                InputRun.push(p, t, c, 1.0D, 1.0D);
-                int alts = t.velAlts;
-                after(t, c);
-                used |= idleRuns(p, w, t, client.preferTrig, most, -1, sprintBefore);
-                if (search.bestScore <= Margins.LANDED) {
-                    // The tick's velocities are the ones left from here on.
-                    return true;
-                }
-                t.velocity = pending;
-                restore(t, alts);
-            }
-        }
-        return used;
-    }
-
-    private final double[] pushes = new double[3 * (ClientTick.MAX_VELOCITY_ALTS + 1)];
-
-    /** Leaves {@code t} the velocities that came after its choice {@code c}: the longer prefixes, without its own. */
-    private void after(ClientTick t, int c) {
-        t.velocity = 2;
-        double x = t.altX[c - 1];
-        double y = t.altY[c - 1];
-        double z = t.altZ[c - 1];
-        int left = Math.min(c - 1, t.velAlts);
-        for (int d = 0; d <= left; d++) {
-            pushes[3 * d] = d == 0 ? t.velX : t.altX[d - 1];
-            pushes[3 * d + 1] = d == 0 ? t.velY : t.altY[d - 1];
-            pushes[3 * d + 2] = d == 0 ? t.velZ : t.altZ[d - 1];
-            if (t.altAdds[c - 1] && (d == 0 ? t.velocityAdds : t.altAdds[d - 1])) {
-                velocity(t, d, pushes[3 * d] - x, pushes[3 * d + 1] - y, pushes[3 * d + 2] - z);
-            }
-        }
-        t.velAlts = left;
-    }
-
-    private void restore(ClientTick t, int alts) {
-        for (int d = 0; d <= t.velAlts; d++) {
-            velocity(t, d, pushes[3 * d], pushes[3 * d + 1], pushes[3 * d + 2]);
-        }
-        t.velAlts = alts;
-    }
-
-    private static void velocity(ClientTick t, int d, double x, double y, double z) {
-        if (d == 0) {
-            t.velX = x;
-            t.velY = y;
-            t.velZ = z;
-        } else {
-            t.altX[d - 1] = x;
-            t.altY[d - 1] = y;
-            t.altZ[d - 1] = z;
-        }
     }
 
     /**
@@ -216,7 +140,7 @@ final class IdleTicks {
         return ghostSearch(from, w, t, trig, first, 0);
     }
 
-    /** With the other sprint (1), sneak (2) or both (3) than the last tick's in those first ticks. */
+    /** With the other sprint (1), sneak (2) or both (3) than the last tick's in those first ticks, or a jump (4). */
     private boolean ghostSearch(PlayerPhysics from, BlockStates w, ClientTick t, int trig, int first, int tap) {
         int most = Math.min(t.ghosts, ClientTick.MAX_GHOSTS);
         if (first < 0) {
@@ -230,7 +154,7 @@ final class IdleTicks {
             search.prepareIdle(idleFirst, t, sprint, client.lastSneaking != ((tap & 2) != 0), trig);
             idleFirst.airSprinting = n == 1 ? client.lastSprinting : sprint;
             idleFirst.crouched = ghostPrev.sneaking;
-            idleFirst.tick(w, InputRun.FORWARD[first], InputRun.STRAFE[first], false, t.itemUse == 1);
+            idleFirst.tick(w, InputRun.FORWARD[first], InputRun.STRAFE[first], tap == FIRST_JUMPS, t.itemUse == 1);
             idleFirst.endPose(w);
             search.runs.simulations++;
             // At rest with another shift key than before, the next tick starts with another pose.
@@ -262,7 +186,7 @@ final class IdleTicks {
         return landed;
     }
 
-    private static boolean sameState(PlayerPhysics a, PlayerPhysics b) {
+    static boolean sameState(PlayerPhysics a, PlayerPhysics b) {
         return a.x == b.x && a.y == b.y && a.z == b.z && a.motionX == b.motionX && a.motionY == b.motionY
                 && a.motionZ == b.motionZ && a.onGround == b.onGround;
     }
@@ -272,12 +196,13 @@ final class IdleTicks {
      * that led there (-1 none), of which the same ones on are a run tried already, and {@code sprintBefore} their
      * sprint.
      */
-    private boolean idleRuns(PlayerPhysics from, BlockStates w, ClientTick t, int trig, int most, int before,
+    boolean idleRuns(PlayerPhysics from, BlockStates w, ClientTick t, int trig, int most, int before,
             boolean sprintBefore) {
         boolean improved = false;
         boolean itemEither = t.itemUse == 2;
         boolean wet = from.inWater || from.inLava || Surroundings.nearLiquid(w, from);
-        boolean climbs = Surroundings.climbJump(w, from, t);
+        // The key may have opened the wings in the first of them too.
+        boolean lifts = wet || t.startsGlide || Surroundings.climbJump(w, from, t);
         // A swimmer on the bottom (or with the shift key) keeps its sprint without the forward key.
         boolean swims = (from.body & Body.SWIMS) != 0;
         for (int sn = 0; sn <= (client.lastSneaking != t.sneaking || t.ghostSneakEither ? 1 : 0); sn++) {
@@ -289,7 +214,7 @@ final class IdleTicks {
                     // A hit since the last packet may have cut the motion in the idle tick already; it ended the
                     // sprint. In a liquid the jump key may be held too: it lifts by less than the threshold. 1.14+: by
                     // a ladder it climbs after the move, which only the next tick shows.
-                    int inputs = wet || climbs ? 18 : 9;
+                    int inputs = lifts ? 18 : 9;
                     int runs = sprint ? inputs : inputs * (1 + Math.min(t.attacks, InputRun.MAX_SLOWDOWNS));
                     for (int run = 0; run < runs; run++) {
                         int in = run % inputs;
@@ -329,6 +254,7 @@ final class IdleTicks {
                                 // A jump off the ground sends a position: only a key held on since the last one does
                                 // not.
                                 search.idleNow.jumpTicks = 2;
+                                search.idleNow.startsGlide = n == 1 && t.startsGlide;
                             }
                             if (either && !apart) {
                                 ghostOther.copyFrom(search.idleNow);
@@ -352,25 +278,11 @@ final class IdleTicks {
                                 break;
                             }
                             ghostSeen = true;
-                            search.chose = false;
                             search.curStart = InputSearch.GHOST_START;
                             search.idleNowSprint = sprint;
-                            search.prepareStart(search.idleNow, t);
-                            open.fill(search.start, client, w, t, wet, false);
-                            searchIdle(w, t);
-                            if (apart && search.bestScore > Margins.LANDED) {
-                                // The block it dug came back after the idle ticks, or it dug it only then.
-                                dig.air = !dig.air;
-                                searchIdle(w, t);
-                                dig.air = !dig.air;
-                            }
-                            if (search.chose) {
-                                search.idleRun.copyFrom(search.idleNow);
-                                search.idleRunSprint = sprint;
-                                improved = true;
-                                if (search.bestScore <= Margins.LANDED) {
-                                    return true;
-                                }
+                            improved |= searchEnds(w, t, wet, apart);
+                            if (improved && search.bestScore <= Margins.LANDED) {
+                                return true;
                             }
                             if (sameState(search.idleNow, ghostPrev)) {
                                 break;
@@ -381,6 +293,34 @@ final class IdleTicks {
             }
         }
         return improved;
+    }
+
+    /** The end of an idle run, where the server's word may have turned the glide back ({@link #turned}). */
+    private boolean searchEnds(BlockStates w, ClientTick t, boolean wet, boolean apart) {
+        int body = search.idleNow.body;
+        search.idleNow.body = turned ? body ^ Body.GLIDES : body;
+        boolean closer = searchEnd(w, t, wet, apart);
+        search.idleNow.body = body;
+        return closer;
+    }
+
+    /** The tick's inputs from {@link InputSearch#idleNow}: whether one of them is closer than everything before. */
+    private boolean searchEnd(BlockStates w, ClientTick t, boolean wet, boolean apart) {
+        search.chose = false;
+        search.prepareStart(search.idleNow, t);
+        open.fill(search.start, client, w, t, wet, false);
+        searchIdle(w, t);
+        if (apart && search.bestScore > Margins.LANDED) {
+            // The block it dug came back after the idle ticks, or it dug it only then.
+            dig.air = !dig.air;
+            searchIdle(w, t);
+            dig.air = !dig.air;
+        }
+        if (search.chose) {
+            search.idleRun.copyFrom(search.idleNow);
+            search.idleRunSprint = search.idleNowSprint;
+        }
+        return search.chose;
     }
 
     /**

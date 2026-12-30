@@ -121,6 +121,38 @@ class TeleportDoubtTest {
         }
     }
 
+    /** A tick at the top of its jump went unseen, and a teleport a block up from there kept the motion after it. */
+    @Test
+    void theMotionKeptOverATickUnseenIsLearned() {
+        for (boolean told : new boolean[] {false, true}) {
+            move(true);
+            send();
+            while (client.motionY > 0.01D) {
+                move(false);
+                send();
+            }
+            double sent = client.y;
+            move(false);
+            assertEquals(0.0D, client.y - sent, 0.03D);
+            client.y += 1.0D;
+            client.placed();
+            answered(client.y, ClientTick.ANSWER_SURE);
+            t.resetKeeps = 7;
+            t.resetUnseen = told;
+            t.resetSentY = sent;
+            move(false);
+            send();
+            assertEquals(told, !predictor.judged());
+            assertEquals(GRAVITY, predictor.offset(), 1.0E-3D);
+            for (int i = 0; i < 30; i++) {
+                move(false);
+                send();
+                assertTrue(predictor.offset() <= predictor.tolerance(), told + ", off " + predictor.offset());
+            }
+            assertTrue(predictor.strict());
+        }
+    }
+
     @Test
     void theAnswerCameInTheTicksPlace() {
         // The first answer's tick was taken for the second answer, and the second answer for a tick.

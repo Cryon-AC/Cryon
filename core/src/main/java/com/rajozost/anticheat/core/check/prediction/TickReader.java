@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.prediction;
 
+import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientTick;
@@ -107,7 +108,8 @@ final class TickReader {
         rules.blindStart = (flags & TickQueue.BLIND_START) != 0;
         rules.keylessStart = (flags & TickQueue.KEYLESS_START) != 0;
         t.reset = (flags & TickQueue.RESET) != 0;
-        t.resetKeeps = ring.keeps[i];
+        t.resetKeeps = ring.keeps[i] & PlayerContext.RELATIVE_POSITION;
+        t.resetUnseen = (ring.keeps[i] & PlayerContext.MOVED_UNSEEN) != 0;
         t.resetDoubt = flags >> TickQueue.RESET_DOUBT & 3;
         t.maybeAnswer = (flags & TickQueue.MAYBE_ANSWER) != 0;
         t.resetX = ring.resetX[i];

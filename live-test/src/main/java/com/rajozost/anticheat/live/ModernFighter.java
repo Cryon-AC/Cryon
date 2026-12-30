@@ -28,8 +28,10 @@ public final class ModernFighter extends ModernWalker {
     private volatile int open;
     private volatile int behind;
     private volatile int cubes;
-    /** It stands where it is. */
+    /** Before its first fight it stands where it is. */
     private volatile boolean still = true;
+    /** Between two fights it walks about, as players do. */
+    private volatile boolean resting;
 
     public ModernFighter(float speed, long seed, boolean through) {
         super(speed, seed, Cheat.NONE);
@@ -55,7 +57,8 @@ public final class ModernFighter extends ModernWalker {
     @Override
     public void on(boolean on) {
         super.on(on);
-        still = !on;
+        still &= !on;
+        resting = !on;
     }
 
     @Override
@@ -97,6 +100,9 @@ public final class ModernFighter extends ModernWalker {
         if (still) {
             mover.updatePose(mover.sneak);
             return new ModernClient.Move(mover.x, mover.y, mover.z, mover.onGround, false);
+        }
+        if (resting) {
+            return super.move(tick);
         }
         since++;
         boolean around = since >= LOST && since % LOST < AROUND;

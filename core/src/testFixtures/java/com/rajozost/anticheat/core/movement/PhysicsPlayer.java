@@ -225,7 +225,7 @@ public final class PhysicsPlayer {
         boolean eyesWet = (p.body & Body.EYES_WET) != 0;
         p.yaw = yaw;
         p.pitch = pitch;
-        p.airSprinting = sprinting;
+        p.airSprinting = p.sprinting; // the last tick's, whatever ended its sprint since
         p.crouched = p.sneaking;
         p.dry = false;
         p.start = null;
@@ -278,7 +278,8 @@ public final class PhysicsPlayer {
         drawn += using ? 1 : 0;
         p.tick(world, ahead, strafe, (keys & JUMP) != 0, using);
         p.startsGlide = false;
-        minorWall = p.collidedHorizontally && minor(yaw, strafe, ahead, p.x - x, p.z - z);
+        minorWall = p.collidedHorizontally && Protocols.minorWallKeepsSprint(p.protocol)
+                && minor(yaw, strafe, ahead, p.x - x, p.z - z);
         p.endPose(world);
     }
 

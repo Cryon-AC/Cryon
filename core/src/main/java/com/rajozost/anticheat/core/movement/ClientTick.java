@@ -36,6 +36,11 @@ public final class ClientTick {
      * coordinate; it cleared the others' ({@code NetHandlerPlayClient.handlePlayerPosLook}).
      */
     public int resetKeeps;
+    /**
+     * With {@link #resetKeeps}: the client moved a little in ticks it said nothing of before the teleport. The motion it
+     * kept is that of the last of them.
+     */
+    public boolean resetUnseen;
     public double resetX;
     public double resetY;
     public double resetZ;

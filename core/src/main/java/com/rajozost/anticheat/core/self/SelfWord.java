@@ -133,6 +133,16 @@ public final class SelfWord {
                 && ((states & NEW) != 0L || !((state & GLIDES) != 0 ? ended : started));
     }
 
+    /** Whether one of {@code states} says that a client with {@code body} glides and it does not, or the other way. */
+    public static boolean turnsGlide(long states, int body) {
+        for (long rest = states; state(rest) != 0; rest = rest(rest)) {
+            if (((body(state(rest), body) ^ body) & Body.GLIDES) != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The first state of {@code states}, 0 none. */
     public static int state(long states) {
         return (int) states & ONE;

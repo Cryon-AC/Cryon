@@ -45,6 +45,11 @@ class WatchOnlyGuardTest {
             "ServerSettings.swordWearWaits", "ServerSettings.clientRules"));
     /** Cryon's own pings, which every check needs: the client answers them by itself, and the server never asked. */
     private static final String OWN_PING = "-ping";
+    /**
+     * The number of a dig or click, where ViaVersion gives an older client's the same one every time: the server only
+     * says it back, and that client is never told.
+     */
+    private static final String OWN_NUMBER = "-number";
     /** The staff member who uses the menu. */
     private static final String MENU = "-menu";
     /** The staff member who asked to see a replay with {@code /cryon play}: nobody else is moved or sent anything. */
@@ -53,6 +58,7 @@ class WatchOnlyGuardTest {
     private static final Map<String, Known> KNOWN = new TreeMap<>();
 
     static {
+        known("ActionNumbers.needed", 1, OWN_NUMBER);
         known("BanService.execute", 3, "BanService.enforce");
         known("CheckMenu.onChat", 1, MENU);
         known("CheckMenu.onClick", 2, MENU);

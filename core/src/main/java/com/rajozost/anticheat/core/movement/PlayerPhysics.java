@@ -66,6 +66,8 @@ public final class PlayerPhysics {
      * move, so a tick in the air accelerates by the previous tick's sprint.
      */
     public boolean airSprinting;
+    /** The server turned that sprint around since the move: until 1.19.3 the air speed is still the one before. */
+    boolean turnedSprint;
     /** Its own hit just before the tick stopped that sprint: a swim ends with it. */
     boolean struck;
     public boolean sneaking;
@@ -226,8 +228,7 @@ public final class PlayerPhysics {
         jumpTicks = o.jumpTicks;
         yaw = o.yaw;
         sprinting = o.sprinting;
-        airSprinting = o.airSprinting;
-        struck = o.struck;
+        keys.copyFrom(o);
         sneaking = o.sneaking;
         glides.copyFrom(o);
         moveSpeed = o.moveSpeed;

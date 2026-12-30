@@ -89,9 +89,10 @@ final class TeleportStart {
         client.otherStart = client.known
                 ? client.otherStart & (t.resetKeeps & 1 | t.resetKeeps >> 1 & 2 | t.resetKeeps << 1 & ClientState.OTHER_LIFT) : 0;
         if (t.resetKeeps != 0) {
-            if (!client.known || t.velocity != 0 && t.resetDoubt == ClientTick.ANSWER_OR_NEXT_TICK) {
+            if (!client.known || t.velocity != 0 && t.resetDoubt == ClientTick.ANSWER_OR_NEXT_TICK
+                    || t.resetUnseen) {
                 // One of the answers was a tick's, which may have taken the knockback: held at an edge it sneaked at, it
-                // stood still with any key.
+                // stood still with any key. Or ticks unseen before the teleport changed the motion.
                 client.resetUnsure |= client.known;
                 client.motionSlack = Margins.MAX_SLACK;
                 client.settle = 0;

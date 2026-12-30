@@ -93,7 +93,7 @@ public final class ModernClient implements Connection.Listener {
     /** Half a player's width. */
     private static final double SIDE = 0.3D;
     /** {@code LocalPlayer.sendPosition}: a shorter move is not sent. */
-    private static final double MOVED = 2.0E-4D;
+    private static final double MOVED_SQUARED = Protocols.movementThresholdSquared(Connection.BOTS);
     /** How often {@link Cheat#SNAP} looks at its target, in ticks. */
     private static final int SNAP_TICKS = 6;
 
@@ -952,7 +952,7 @@ public final class ModernClient implements Connection.Listener {
     }
 
     /**
-     * {@code LocalPlayer.sendPosition}: the position when it is more than 2.0E-4 from the last one a tick sent (the
+     * {@code LocalPlayer.sendPosition}: the position when it is farther than that from the last one a tick sent (the
      * answer to a teleport is none of those) or after 20 ticks without one, the rotation when it changed.
      *
      * @param flags 1 on the ground, 2 against a wall
@@ -961,7 +961,7 @@ public final class ModernClient implements Connection.Listener {
         double dx = position[0] - sentPosition[0];
         double dy = position[1] - sentPosition[1];
         double dz = position[2] - sentPosition[2];
-        boolean moved = ++positionReminder >= 20 || dx * dx + dy * dy + dz * dz > MOVED * MOVED;
+        boolean moved = ++positionReminder >= 20 || dx * dx + dy * dy + dz * dz > MOVED_SQUARED;
         boolean turned = yaw != sentYaw || pitch != sentPitch;
         if (moved) {
             connection.send(turned ? C_POSITION_LOOK : C_POSITION, (turned ? feet(position).writeFloat(yaw).writeFloat(pitch)

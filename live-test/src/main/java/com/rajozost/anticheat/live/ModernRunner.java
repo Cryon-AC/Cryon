@@ -108,6 +108,8 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     /** Of the tick before. */
     int sentKeys;
     private int stands;
+    /** How far it turned last. */
+    private float turned;
     private boolean useKey;
     private int useDelay;
     private int hovers;
@@ -436,7 +438,10 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
             useKey = !useKey;
         }
         if (!turns() && random.nextInt(3) > 0) {
-            yaw += (float) (random.nextGaussian() * 9.0D);
+            float turn = (float) (random.nextGaussian() * 9.0D);
+            // No hand turns far and is back where it was a tick later.
+            turned = Math.abs(turned) > 15.0F && Math.abs(turned + turn) < 4.0F ? -turn : turn;
+            yaw += turned;
             pitch = Math.max(-60.0F, Math.min(60.0F, pitch + (float) random.nextGaussian() * 4.0F));
         }
         if (random.nextInt(120) == 0) {

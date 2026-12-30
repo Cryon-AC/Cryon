@@ -97,7 +97,7 @@ final class TickQueue {
     final double[] resetSlackX = new double[MAX_QUEUED];
     final double[] resetSlackY = new double[MAX_QUEUED];
     final double[] resetSlackZ = new double[MAX_QUEUED];
-    /** {@link ClientTick#resetKeeps} of a tick after a teleport answer. */
+    /** {@code PlayerContext.teleportAnswerKeeps} of a tick after a teleport answer. */
     final int[] keeps = new int[MAX_QUEUED];
     /**
      * Of a tick after a teleport answer: the serial ({@link VelocityQueue#sentSerial}) of the first velocity written

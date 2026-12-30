@@ -36,6 +36,8 @@ public final class TickSpans {
     private int skippedBeforeTick;
     /** {@link #maySkipBeforeTick()}. */
     private int maySkipBeforeTick;
+    /** {@link #provenOneTick()}. */
+    private boolean provenOneTick;
     /** {@link #oneTick}. */
     private boolean oneTick;
     /** The tick's position proves that no tick was skipped before it ({@link MoveProof#movedTooFarForSkip}). */
@@ -113,6 +115,7 @@ public final class TickSpans {
             skippedBeforeTick = hidden;
             maySkipBeforeTick = hidden;
             oneTick = hidden == 0;
+            provenOneTick = oneTick;
             return hidden > 0 ? Double.POSITIVE_INFINITY : 0.0D;
         }
         long answered = latency.answeredNanos(nanos);
@@ -122,6 +125,7 @@ public final class TickSpans {
         int skipped = moved ? 0 : mostTicksSince(nanos, 0L);
         boolean anchored = moved || skippedTicks.anchored();
         int most = moved ? 0 : skippedTicks.mostUnsteady(skipped, nanos, answered);
+        provenOneTick = moved || skipped == 0 && unprovenSpans == 0 && skippedTicks.room(nanos, answered) == 0;
         skippedTicks.arrive(nanos, answered);
         double allowance = skippedTicks.allowed();
         coverSkippedTicks(skipped, allowance);
@@ -152,6 +156,7 @@ public final class TickSpans {
         skippedBeforeTick = gapAt(nanos, 0L);
         maySkipBeforeTick = Math.max(1, skippedBeforeTick);
         oneTick = false;
+        provenOneTick = false;
     }
 
     /** The tick's move, before it is applied to the player's own state. */
@@ -305,6 +310,14 @@ public final class TickSpans {
      */
     public boolean oneTick() {
         return oneTick;
+    }
+
+    /**
+     * Valid during {@link PlayerEvents.TickListener} callbacks: {@link #skippedBeforeTick} is 0, and no packet of the last
+     * second leaves room for a skipped tick when all of them came late ({@link SkippedTicks#room}).
+     */
+    public boolean provenOneTick() {
+        return provenOneTick;
     }
 
     /**

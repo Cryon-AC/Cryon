@@ -58,6 +58,33 @@ class TeleportIdTest {
         assertEquals(123.456, ctx.self().x());
     }
 
+    /**
+     * Before 1.21.2 a tick that moves the client less than it reports is silent: it may stand that far from its last
+     * position as it adds a relative teleport to its own.
+     */
+    @Test
+    void aRelativeTeleportAfterASilentTickIsAnsweredFromNearTheLastPosition() {
+        int[] releases = {756, 767, 774};
+        double[] reports = {0.03, 2.0E-4, 0.0};
+        for (int i = 0; i < releases.length; i++) {
+            for (double silent : new double[] {0.9 * reports[i], 1.1 * reports[i] + 1.0E-5}) {
+                PlayerContext player = new PlayerContext(UUID.randomUUID(), "modern");
+                player.serverVersion(0, 774);
+                player.clientVersion(0, releases[i]);
+                if (reports[i] == 0.0) {
+                    player.clientTickEnd(0);
+                }
+                player.clientFlying(1, true, 5, 64, 0, true, 0F, 0F, true);
+                player.serverTeleport(1, 1, 0, 0, 1, 0, 0, 0, 0F, 0F, 0xE7);
+                player.clientTeleportConfirm(2, 1);
+                player.clientFlying(2, true, 5 + silent, 64, 1, true, 0F, 0F, false);
+                boolean answers = silent <= reports[i];
+                assertEquals(answers ? 1 : 0, player.teleportAnswers(), releases[i] + " " + silent);
+                assertEquals(answers && silent > 0.0 ? 0x07 | PlayerContext.MOVED_UNSEEN : 0x07, player.teleportAnswerKeeps());
+            }
+        }
+    }
+
     @Test
     void aRelativeTeleportThatIsIgnoredCounts() {
         position(1, 5, true);

@@ -19,6 +19,12 @@ import java.util.zip.ZipOutputStream;
  */
 enum ClientRelease {
 
+    V1_17_1(21, "8d9b65467c7913fcf6f5b2e729d44a1e00fde150/client.jar",
+            "a49b4a56c5bbe15c9ed9fe53efa9a591f265a1f5ba7d6aa9739a58ea7a92b79d",
+            "a16d67e5807f57fc4e550299cf20226194497dc2/server.jar",
+            "e8c211b41317a9f5a780c98a89592ecb72eb39a6e475d4ac9657e5bc9ffaf55f",
+            "e4d540e0cba05a6097e885dffdf363e621f87d3f/client.txt",
+            "2b28ded68f8602aaf2f35ef92dd10ee41ba2cf9723e29570155d60e1723848e9"),
     V1_18_2(21, "2e9a3e3107cca00d6bc9c97bf7d149cae163ef21/client.jar",
             "1d09e3639644b6b2254499469d0765cc005a286d19f3fa595b0ed8fb07971ec7",
             "c8f83c5655308435b3dcf03c06d9fe8740a77469/server.jar",

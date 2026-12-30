@@ -81,7 +81,7 @@ release. `LiveModernServerTest` on Paper 1.21.11: 0 flags for legit
 clients through teleports, a second configuration phase and `/tick`; a client that leaves every 20th ping out gives
 BadPacketsA, one that ignores a teleport BadPacketsM, and neither gives anything else.
 
-From 2026-12-30 every letter that has its packets there, for a 1.19+ client; one before that, which ViaBackwards
+From 2026-12-30 every letter that has its packets there, for a 1.17+ client; one before that, which ViaBackwards
 translates, is held to A, B, C, K, M, U and V. The bridge tells the raw fields of a dig, an entity action and a spectate
 as the 1.8 one does. What differs:
 

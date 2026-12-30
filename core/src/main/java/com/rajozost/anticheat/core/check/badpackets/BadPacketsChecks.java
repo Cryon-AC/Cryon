@@ -8,7 +8,6 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
@@ -73,7 +72,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     private final ClickCounters clickCounters = new ClickCounters();
 
     /** Whether a flying packet's span is one client tick (1.9+ clients skip idle ticks). */
-    private final TickSpans spans = new TickSpans();
     /** Ticks since a tick was excused as a possible use rotation, up to {@link #USE_DELAY_TICKS}. */
     private int ticksSinceMaybeUse = USE_DELAY_TICKS;
     /** Own attacks and right clicks on itself of this tick (C), judged once the tick shows where the camera was. */
@@ -102,7 +100,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     }
 
     /**
-     * On a modern server the client's own packets are not modelled for one before 1.19, which ViaBackwards translates:
+     * On a modern server the client's own packets are not modelled for one before 1.17, which ViaBackwards translates:
      * there it is held to its answers (A, B, M), the order of its tick (K), its yaw (V) and the entities it has (C, U).
      */
     private static boolean translatedUp(PlayerContext player) {
@@ -225,7 +223,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        boolean oneTick = spans.next(player);
+        boolean oneTick = player.spans().provenOneTick();
         boolean maybeUse = maybeUse(player);
         gaps.tick(nanos);
         if (translatedUp(player)) {

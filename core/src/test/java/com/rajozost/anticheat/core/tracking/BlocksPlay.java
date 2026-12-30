@@ -125,9 +125,18 @@ class BlocksPlay implements ClientBlocks.World {
 
     boolean hangs;
 
+    /** {@link ClientBlocks#keeps(boolean)}. */
+    private final boolean keeps;
+
     BlocksPlay(int seed) {
+        this(seed, true);
+    }
+
+    BlocksPlay(int seed, boolean keeps) {
+        this.keeps = keeps;
         random = new Random(seed);
         blocks = new ClientBlocks(TABLE);
+        blocks.keeps(keeps);
         blocks.newWorld();
         for (int i = 0; i < world.length; i++) {
             world[i] = first(i);
@@ -428,7 +437,7 @@ class BlocksPlay implements ClientBlocks.World {
                 } else if (p[3] == AT_ONCE || soft(world[i])) {
                     set(world, unsent, i, 0);
                 }
-            } else if (gone[column(i)] == 0) {
+            } else if (gone[column(i)] == 0 && (keeps || random.nextBoolean())) {
                 update(i, world[i]);
             }
             ack = (int) p[1];
@@ -664,7 +673,7 @@ class BlocksPlay implements ClientBlocks.World {
      * neighbours. One that this changed again has kept the state in between by then, not the first one.
      */
     private void retain(int k, int before) {
-        if (has[column(k)]) {
+        if (has[column(k)] && keeps) {
             int[] r = retained.get(k);
             if (r == null) {
                 retained.put(k, new int[] {number, before});
