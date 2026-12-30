@@ -128,6 +128,10 @@ server (attributes, effects, respawn). Every case has a simulated legit client w
 | Attribute and Jump Boost kept over `S07` | new entity: default attribute, no effects, the copied sprint flag without its modifier | no flags after a world change, a BungeeCord switch or death with Speed/Jump Boost |
 | Slowness VII+ gave a negative speed | clamped to 0 | freeze plugins (Slowness 7-255) |
 | Jump Boost amplifier `max(0, a + 1)` | signed (128-255 negative) | "no jump" plugins (Jump Boost 128/250) with sprint jumps |
+| A weaker `S1D` replaced a stronger effect | before 1.16 the stronger stays until `S1E` or a new entity (`PotionEffect.combine`); from 1.16 the new one always replaces it | Jump Boost II followed by I (LowHop); Weakness and Haste follow the same rule |
+| At most 16 attribute modifiers of each operation | all of them | 17 or more speed modifiers from plugins |
+| At most 8 slowed hits in a tick | the ninth try stands for every hit of the tick | 9+ hits with Knockback after a long frame |
+| Haste kept over `S07` | none until a new `S1D` | - (stricter: a dig right after respawn) |
 | Depth Strider from the boots, the server's armor at once | the highest on any armor piece; the levels it had in the last 40 ticks tried after a change | enchanted helmets; armor swaps in water |
 | At most 2 hit slowdowns per tick | 8 | a Knockback sword clicked 3+ times in one tick |
 | 0-8 slowdowns tried for every tick with 8 attacks | 0-1 unless a Knockback item was on the hotbar at an attack in the last 200 ticks (`attackTargetEntityWithCurrentItem`: only knockback `i > 0` slows, the first stops the sprint) | an attack flood multiplying the search by 9 (performance, no detection change) |

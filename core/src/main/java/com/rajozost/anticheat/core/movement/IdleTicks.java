@@ -215,7 +215,7 @@ final class IdleTicks {
                     // sprint. In a liquid the jump key may be held too: it lifts by less than the threshold. 1.14+: by
                     // a ladder it climbs after the move, which only the next tick shows.
                     int inputs = lifts ? 18 : 9;
-                    int runs = sprint ? inputs : inputs * (1 + Math.min(t.attacks, InputRun.MAX_SLOWDOWNS));
+                    int runs = sprint ? inputs : inputs * (1 + InputRun.slowdowns(t));
                     for (int run = 0; run < runs; run++) {
                         int in = run % inputs;
                         int keys = in % 9;
@@ -365,7 +365,7 @@ final class IdleTicks {
                     // A hit since the last packet may have cut the motion in the idle tick already; it ended the
                     // sprint. In a liquid the jump key may be held too: it lifts by less than the threshold.
                     int inputs = wet ? 18 : 9;
-                    int runs = sprint ? inputs : inputs * (1 + Math.min(t.attacks, InputRun.MAX_SLOWDOWNS));
+                    int runs = sprint ? inputs : inputs * (1 + InputRun.slowdowns(t));
                     for (int run = 0; run < runs; run++) {
                         int in = run % inputs;
                         int keys = in % 9;

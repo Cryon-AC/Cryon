@@ -249,7 +249,7 @@ final class InputSearch {
                         continue;
                     }
                     runs.velCand = now.velocity ? v - 1 : 0;
-                    for (int k = 0; k <= Math.min(t.attacks, InputRun.MAX_SLOWDOWNS) && !over; k++) {
+                    for (int k = 0; k <= InputRun.slowdowns(t) && !over; k++) {
                         now.slowdowns = k;
                         over = searchKeys(w, t, open);
                     }

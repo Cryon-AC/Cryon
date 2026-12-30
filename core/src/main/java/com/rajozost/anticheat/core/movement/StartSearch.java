@@ -186,7 +186,7 @@ final class StartSearch {
         client.webUnsure = false;
         // Piston moves the client may be playing: each variant is searched as a world of its own (from each start).
         from.pistons = pistons.begin(world, client.state.x, client.state.y, client.state.z);
-        if (t.depthStrider < 0 && client.altStartCount > 0 && Math.min(t.attacks, InputRun.MAX_SLOWDOWNS) > 1) {
+        if (t.depthStrider < 0 && client.altStartCount > 0 && InputRun.slowdowns(t) > 1) {
             // Each start with each level and each number of slowdowns: more time than a client that sends attacks by
             // the dozen may take. It is followed from one of them, within the slack.
             client.dropStarts();

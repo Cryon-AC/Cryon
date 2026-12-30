@@ -32,10 +32,6 @@ final class GivenState {
     private boolean blindConfirmed;
     private boolean blindPending;
     private long blindSeq = -1;
-    // The Haste level the client certainly has, and one sent it may not have processed yet.
-    private int hasteLevel;
-    private int hastePending;
-    private long hasteSeq = -1;
     /** The client's movement speed attribute (S20 snapshots, new entities, its own sprint modifier). */
     private final ClientSpeed speed = new ClientSpeed();
     /** The client's {@code isFlying} and fly speed (S39, C13, new entities). */
@@ -44,6 +40,8 @@ final class GivenState {
     private final ClientJumpBoost jump = new ClientJumpBoost();
     /** Weakness, whose levels reach the client as those of Jump Boost do. */
     private final ClientJumpBoost weakness = new ClientJumpBoost();
+    /** Haste, the same way. */
+    private final ClientJumpBoost haste = new ClientJumpBoost();
     /** What only a modern server gives. */
     private final GivenTraits traits = new GivenTraits();
     /** The other attribute the client may hold in this tick (else its own). */
@@ -62,22 +60,12 @@ final class GivenState {
             blindSeq = player.latency().sentSequence();
             return;
         }
-        if (effectId == HASTE) {
-            long acked = player.latency().ackedSequence();
-            if (hasteSeq >= 0) {
-                // Processed: the new level. Not yet: the client holds either, so the bound keeps the higher.
-                hasteLevel = acked > hasteSeq ? hastePending : Math.max(hasteLevel, hastePending);
-            }
-            hastePending = Math.max(0, amplifier + 1);
-            hasteSeq = player.latency().sentSequence();
-            return;
-        }
         // Speed and Slowness reach the client's movement only through the S20 that follows ({@link ClientSpeed}).
-        if (effectId == JUMP_BOOST) {
-            // -1 is also the removal (S1E): level 0 either way.
-            jump.server(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
-        } else if (effectId == WEAKNESS) {
-            weakness.server(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
+        ClientJumpBoost levels = effectId == JUMP_BOOST ? jump : effectId == WEAKNESS ? weakness
+                : effectId == HASTE ? haste : null;
+        if (levels != null) {
+            levels.effect(player.latency().ackedSequence(), amplifier, player.latency().sentSequence(),
+                    player.protocol());
         } else if (player.modernSelf() != null
                 && (effectId != GivenTraits.WEAVING || player.protocol() >= Protocols.V1_20_5)) {
             traits.effect(effectId, amplifier, player.latency().sentSequence());
@@ -115,9 +103,10 @@ final class GivenState {
     void checkRespawn(PlayerContext player) {
         if (speed.respawns(player.respawns(), player.respawnsOnly(), player.lastRespawnSeq(),
                 player.latency().sentSequence())) {
-            // The new entity has no effects: Jump Boost comes back only with a new S1D.
+            // The new entity has no effects: they come back only with a new S1D.
             jump.server(player.latency().ackedSequence(), 0, speed.newEntitySeq());
             weakness.server(player.latency().ackedSequence(), 0, speed.newEntitySeq());
+            haste.server(player.latency().ackedSequence(), 0, speed.newEntitySeq());
             flight.newEntity(speed.newEntitySeq());
             traits.newEntity(speed.newEntitySeq());
             foodConfirmed = 20;
@@ -225,10 +214,6 @@ final class GivenState {
         ring.fly[i] = flight.mask();
         ring.flySpeed[i] = flight.speed();
         ring.flyToggle[i] = flight.toggle();
-        if (hasteSeq >= 0 && acked > hasteSeq) {
-            hasteLevel = hastePending;
-            hasteSeq = -1;
-        }
         if (own != null) {
             if (ring.own == null) {
                 ring.makeOwn();
@@ -240,6 +225,6 @@ final class GivenState {
                 ring.flags[i] |= TickQueue.EFFECT_UNSURE;
             }
         }
-        ring.haste[i] = hasteSeq >= 0 ? Math.max(hasteLevel, hastePending) : hasteLevel;
+        ring.haste[i] = Math.max(0, haste.highest(acked));
     }
 }
