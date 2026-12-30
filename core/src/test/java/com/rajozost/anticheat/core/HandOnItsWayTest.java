@@ -178,6 +178,17 @@ class HandOnItsWayTest {
         assertTrue(events.contains("may-go-on"), events.toString());
     }
 
+    /** The server sets the slot the client is just switching to: its report still ends the use (packet fuzzer, kits). */
+    @Test
+    void theClientsOwnSwitchBesideTheServersSameSlot() {
+        held(1);
+        transaction();
+        ctx.serverHeldItemChange(++now, 6);
+        events.clear();
+        ctx.clientHeldItemChange(++now, 6);
+        assertEquals(Arrays.asList("client-end"), events);
+    }
+
     @Test
     void aSwitchHeldForLongerDoesNot() {
         held(1);

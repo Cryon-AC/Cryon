@@ -89,20 +89,20 @@ public final class SelfState {
             this.y = y;
             this.z = z;
             this.hasPosition = true;
-            this.positionExact = true;
-        } else {
-            this.positionExact = false;
         }
+        this.positionExact = hasPos;
         if (look) {
             this.yaw = yaw;
             this.pitch = pitch;
             this.hasLook = true;
+        } else if (tickReported && !teleportAnswer) {
+            // The tick left its look out: it is the one a tick reported last, also when a teleport since turned the view.
+            this.yaw = tickYaw;
+            this.pitch = tickPitch;
         }
         this.onGround = onGround;
         answered = teleportAnswer;
-        if (!teleportAnswer) {
-            tickGround = onGround;
-        }
+        tickGround = teleportAnswer ? tickGround : onGround;
     }
 
     /**

@@ -95,6 +95,33 @@ class FightHoldsTest {
         assertEquals(3, line.addCombat(46 * SECOND), "the last three");
     }
 
+    /** ... and weighs as much as one that counted at once. */
+    @Test
+    void holdsThatWaitedDecayFromWhenTheyEnded() {
+        for (int calm = 10; calm <= 600; calm += 2) {
+            assertEquals(tooOftenAfterAFight(calm, false), tooOftenAfterAFight(calm, true), "after " + calm + " s of calm");
+        }
+    }
+
+    /** Nine holds in a fight of 19 s, {@code waited}: known at its end. */
+    private static boolean tooOftenAfterAFight(int calm, boolean waited) {
+        FightHolds line = new FightHolds(new LagLine(), InboundHolds.BACKTRACK_RATIO);
+        line.addTime(1.0D, calm, false);
+        for (int hold = 0; hold < calm / 60; hold++) {
+            line.addCalm();
+        }
+        for (int second = 1; second <= 19; second++) {
+            line.addTime(FightHolds.keep(SECOND), 1.0D, true);
+            if (second < 10 && waited) {
+                line.addUnsettled(second * SECOND);
+            } else if (second < 10) {
+                line.addCombat(second * SECOND);
+            }
+        }
+        line.settle(19 * SECOND, true);
+        return line.tooOften(9);
+    }
+
     @Test
     void holdsThatTheFramesExplainDoNotCount() {
         FightHolds line = new FightHolds(new LagLine(), InboundHolds.BACKTRACK_RATIO);

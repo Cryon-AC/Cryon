@@ -4,7 +4,6 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.LookReturns;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * Looks turned to the block for the click only: ScaffoldD, a turn there and back within a few ticks, and ScaffoldI, the
@@ -99,7 +98,7 @@ final class LookBack {
                 continue;
             }
             snapsJudged++;
-            double snap = snap(t, SNAP_MIN + s.margin, !Protocols.picksWithHeadYaw(player.protocol()));
+            double snap = snap(t, SNAP_MIN + s.margin);
             if (snap == 0.0D || !s.enabled) {
                 snaps.pass();
                 continue;
@@ -116,10 +115,10 @@ final class LookBack {
      * least {@code min} in one tick back to within {@link #RETURN_SHARE} of the look before, which stays calm. A human
      * turning to a block and back speeds up and slows down over several ticks. 0 if there is none.
      *
-     * <p>{@code framed}: a 1.11+ client picks with the look of the tick itself, so under 20 fps every flick is over
-     * within one tick and its look held exactly for the frame's others: with frames that slow it is not judged.
+     * <p>The look only changes with a frame, so under 20 fps a flick of any client is one step, and its look is held for
+     * the frame's other ticks: with frames that slow it is not judged.
      */
-    private double snap(long t, double min, boolean framed) {
+    private double snap(long t, double min) {
         double best = 0.0D;
         for (long s = t - longest; s <= t; s++) {
             for (long e = Math.max(s, t - 1); e <= Math.min(s + longest - 1, t + wait - 2); e++) {
@@ -133,7 +132,7 @@ final class LookBack {
                 if (most > longest) {
                     continue; // ticks without a packet may have held the look longer than its packets show
                 }
-                if (framed && (most > e - s + 1 || slowFrames(s - 2, e + 2))) {
+                if (most > e - s + 1 || slowFrames(s - 2, e + 2)) {
                     continue;
                 }
                 double drift = m * PLATEAU_SHARE;

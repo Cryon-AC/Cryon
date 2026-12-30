@@ -125,6 +125,8 @@ class PacketFuzzTest {
         boolean worldEvents;
         /** {@link PacketFuzzer#rough}. */
         boolean rough;
+        /** {@link PacketFuzzer#kit()}. */
+        boolean kit;
         final int server;
         final String name;
         /** {@link PacketFuzzer#tickCommands}. */
@@ -188,6 +190,13 @@ class PacketFuzzTest {
             return c;
         }
 
+        /** Kit PvP ({@link KitPlay}). */
+        Client withKit() {
+            Client c = copy();
+            c.kit = true;
+            return c;
+        }
+
         /** The same player on a slow PC and a bad line. */
         Client onSlowPc() {
             Client c = copy();
@@ -200,6 +209,7 @@ class PacketFuzzTest {
                     : new Client(protocol, tickEnd, fills, namedAfter, teleports);
             c.worldEvents = worldEvents;
             c.rough = rough;
+            c.kit = kit;
             return c;
         }
 
@@ -213,7 +223,7 @@ class PacketFuzzTest {
 
         @Override
         public String toString() {
-            return rough ? name + "+slow" : name;
+            return name + (kit ? "+kit" : "") + (rough ? "+slow" : "");
         }
     }
 
@@ -294,6 +304,15 @@ class PacketFuzzTest {
     /** Those of {@link #worlds}: {@link #KNOWN_VERSIONS}' and its own. */
     static final Map<String, Known> KNOWN_WORLDS = new TreeMap<>(KNOWN_VERSIONS);
 
+    /** Those of {@link #kits}. */
+    static final Map<String, Known> KNOWN_KITS = new TreeMap<>();
+
+    static {
+        KNOWN_KITS.put("KnockbackDelayD", new Known(4, "a low frame rate or frame hitches that fall in a combo's knockbacks"));
+        KNOWN_KITS.put("AutoPotB", new Known(0, "the fuzzer's mouse turns back within one tick at full speed, no hand does"));
+        KNOWN_KITS.put("BlinkF", new Known(1, "eight times as many lost segments as a line that is played on"));
+    }
+
     /** Those of {@link #teleports}. */
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
 
@@ -357,6 +376,9 @@ class PacketFuzzTest {
             f.worldEvents = client.worldEvents;
             f.tickCommands = client.tickCommands && client.server >= Protocols.V1_20_3;
             f.rough = client.rough;
+            if (client.kit) {
+                f.kit();
+            }
             if (client.teleports != null) {
                 f.teleports(client.teleports);
             }
@@ -694,6 +716,17 @@ class PacketFuzzTest {
     @Test
     void vanilla() {
         vanillaRuns("Vanilla", "vanilla", 1, seed -> V1_8, KNOWN);
+    }
+
+    /**
+     * Kit PvP on 1.8.9 ({@link KitPlay}): rods, bows, golden apples, potions, soup and pearls in the middle of fights,
+     * combos, explosions, launch pads, fire, effects, food, menus, the chat and new kits, on every second seed with a slow PC
+     * and a bad line.
+     */
+    @Test
+    void kits() {
+        vanillaRuns("Kit PvP", "kits", 12_000_001, seed -> seed % 2 == 0 ? V1_8.withKit() : V1_8.withKit().onSlowPc(),
+                KNOWN_KITS);
     }
 
     /**
