@@ -15,6 +15,15 @@ public final class PlayerEntities {
         ids.put(entityId, new ShownPlayer());
     }
 
+    /**
+     * {@link #spawned} by a modern server, which tells only what differs from a new entity's: no absorption and no
+     * effects, until it says otherwise.
+     */
+    public void spawnedPlain(int entityId) {
+        spawned(entityId);
+        ids.get(entityId).plain();
+    }
+
     /** What the client holds of a player, or null if it knows no player with this id. */
     public ShownPlayer shown(int entityId) {
         return ids.get(entityId);

@@ -289,7 +289,7 @@ final class EspShield {
     }
 
     /** The entity of a metadata or equipment packet, also when another listener or the bridge has decoded it. */
-    private static int entityId(PacketSendEvent event) {
+    static int entityId(PacketSendEvent event) {
         Object used = event.getLastUsedWrapper();
         return used instanceof WrapperPlayServerEntityMetadata ? ((WrapperPlayServerEntityMetadata) used).getEntityId()
                 : used instanceof WrapperPlayServerEntityEquipment

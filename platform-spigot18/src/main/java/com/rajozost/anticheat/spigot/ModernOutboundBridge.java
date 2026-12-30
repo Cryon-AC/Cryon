@@ -29,7 +29,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  * {@link OutboundBridge} of a modern server, its own class for the same reason as {@link ModernInboundBridge}: the
  * 1.8.8 bridge reads several packets straight from their 1.8 bytes. So far our pings, teleports, the server's
  * keep-alives and {@code /tick}, the windows and slots, the game mode and the camera. What it tells of entities is
- * {@link ModernEntities}', the rest of what it tells the client about itself {@link ModernOwnPlayer}'s.
+ * {@link ModernEntities}', the rest of what it tells the client about itself {@link ModernOwnPlayer}'s. What the client
+ * is told of others is {@link ModernShield}'s to change.
  */
 final class ModernOutboundBridge implements PacketListener {
 
@@ -41,14 +42,16 @@ final class ModernOutboundBridge implements PacketListener {
     private final ModernWindows windows;
     private final ModernOwnPlayer own;
     private final ModernEntities others;
+    private final ModernShield shield;
     private final boolean blocks;
     /** The totem of undying and the end crystal in the server's registry. */
     private final int totem;
     private final int crystal;
 
-    ModernOutboundBridge(SessionRegistry sessions, int serverProtocol, FailureLog failures) {
+    ModernOutboundBridge(SessionRegistry sessions, int serverProtocol, ModernShield shield, FailureLog failures) {
         this.sessions = sessions;
         this.failures = failures;
+        this.shield = shield;
         this.windows = new ModernWindows(serverProtocol);
         this.own = new ModernOwnPlayer(serverProtocol);
         this.others = new ModernEntities(serverProtocol, sessions.engine());
@@ -87,18 +90,72 @@ final class ModernOutboundBridge implements PacketListener {
         if (session == null) {
             return;
         }
+        read(event, type, session, now);
+        shield.sent(event, type, session); // last: the core has the real values
+    }
+
+    private void read(PacketSendEvent event, PacketType.Play.Server type, Session session, long now) {
         ConnectionEvents sink = session.sink();
         switch (type) {
-            case PING: {
-                int id = new WrapperPlayServerPing(event).getId();
-                if (ModernInboundBridge.ownPing(id)) {
-                    sink.serverTransaction(now, 0, (short) id, false);
-                }
+            case PING:
+                ping(new WrapperPlayServerPing(event).getId(), sink, now);
                 break;
-            }
             case KEEP_ALIVE:
                 sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
                 break;
+            case PLAYER_POSITION_AND_LOOK:
+            case PLAYER_ROTATION:
+            case FACE_PLAYER:
+            case CAMERA:
+                readView(event, type, session, now);
+                break;
+            case OPEN_WINDOW:
+            case OPEN_HORSE_WINDOW:
+            case CLOSE_WINDOW:
+            case OPEN_SIGN_EDITOR:
+            case OPEN_BOOK:
+            case SHOW_DIALOG:
+            case HELD_ITEM_CHANGE:
+            case SET_SLOT:
+            case SET_PLAYER_INVENTORY:
+            case WINDOW_ITEMS:
+                readWindow(event, type, session, now);
+                break;
+            case TICKING_STATE:
+            case TICKING_STEP:
+                ticking(event, type, sink, now);
+                break;
+            case RESPAWN:
+                respawned(event, session, now);
+                break;
+            case CHANGE_GAME_STATE:
+                gameState(new WrapperPlayServerChangeGameState(event), sink, now);
+                break;
+            case SOUND_EFFECT:
+                HookSignals.sound(event, session, now);
+                break;
+            case ACKNOWLEDGE_BLOCK_CHANGES:
+                clicksDone(event, session);
+                toBlocks(event, type, session, now);
+                break;
+            case ENTITY_STATUS:
+                status(event, session, now);
+                break;
+            default:
+                if (ModernEntities.reads(type)) {
+                    others.sent(event, type, session, now);
+                    break;
+                }
+                own.sent(event, type, session, now);
+                toBlocks(event, type, session, now); // an explosion is of both
+                break;
+        }
+    }
+
+    /** Where the client is, where it looks, and through whose eyes. */
+    private static void readView(PacketSendEvent event, PacketType.Play.Server type, Session session, long now) {
+        ConnectionEvents sink = session.sink();
+        switch (type) {
             case PLAYER_POSITION_AND_LOOK: {
                 WrapperPlayServerPlayerPositionAndLook to = new WrapperPlayServerPlayerPositionAndLook(event);
                 SetbackTeleport.keepLook(event, session, to);
@@ -121,36 +178,6 @@ final class ModernOutboundBridge implements PacketListener {
                 sink.serverRotation(now, 0F, 0F, ConnectionEvents.ROTATION_LOOK_AT);
                 OutboundBridge.schedulePostTransaction(event, session);
                 break;
-            case TICKING_STATE: {
-                WrapperPlayServerTickingState state = new WrapperPlayServerTickingState(event);
-                sink.serverTickRate(now, state.getTickRate(), state.isFrozen());
-                break;
-            }
-            case TICKING_STEP:
-                sink.serverTickSteps(now, new WrapperPlayServerTickingStep(event).getTickSteps());
-                break;
-            case RESPAWN:
-                session.riders().clear();
-                session.bodySizes.clear();
-                if (session.blocks() != null) {
-                    session.blocks().newWorld();
-                }
-                WrapperPlayServerRespawn respawn = new WrapperPlayServerRespawn(event);
-                sink.serverRespawnKeeps(now, respawn.getKeptData());
-                sink.serverRespawn(now);
-                sink.serverGameMode(now, respawn.getGameMode().getId());
-                if (session.ownAttributes.respawn(sink, now, session.context().selfEntityId(), session.protocol(),
-                        (respawn.getKeptData() & ConnectionEvents.RESPAWN_KEEPS_ATTRIBUTES) != 0)) {
-                    OutboundBridge.schedulePostTransaction(event, session);
-                }
-                break;
-            case CHANGE_GAME_STATE: {
-                WrapperPlayServerChangeGameState state = new WrapperPlayServerChangeGameState(event);
-                if (state.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE) {
-                    sink.serverGameMode(now, (int) state.getValue());
-                }
-                break;
-            }
             case CAMERA: {
                 int camera = new WrapperPlayServerCamera(event).getCameraId();
                 sink.serverCamera(now, camera);
@@ -160,6 +187,14 @@ final class ModernOutboundBridge implements PacketListener {
                 }
                 break;
             }
+            default:
+                break;
+        }
+    }
+
+    private void readWindow(PacketSendEvent event, PacketType.Play.Server type, Session session, long now) {
+        ConnectionEvents sink = session.sink();
+        switch (type) {
             case OPEN_WINDOW:
                 windows.open(event.getByteBuf(), sink, now);
                 OutboundBridge.schedulePostTransaction(event, session);
@@ -187,41 +222,71 @@ final class ModernOutboundBridge implements PacketListener {
             case SET_PLAYER_INVENTORY:
                 setSlot(event, session, now);
                 break;
-            case SOUND_EFFECT:
-                HookSignals.sound(event, session, now);
-                break;
             case WINDOW_ITEMS:
                 windowItems(windows.windowItems(event.getByteBuf(), sink, now), session, now);
                 break;
-            case ACKNOWLEDGE_BLOCK_CHANGES: {
-                CrystalBait bait = session.check(CrystalBait.class);
-                if (bait != null) {
-                    bait.clickDone(event);
-                }
-                toBlocks(event, type, session, now);
-                break;
-            }
-            case ENTITY_STATUS: {
-                WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
-                if (status.getStatus() == TOTEM_POP && status.getEntityId() == session.context().selfEntityId()) {
-                    sink.serverTotemPop(now);
-                    OutboundBridge.schedulePostTransaction(event, session);
-                } else if (session.hooks.pulls(status.getEntityId(), status.getStatus())) {
-                    sink.serverRodPull(now);
-                    OutboundBridge.schedulePostTransaction(event, session);
-                } else {
-                    session.bodySizes.status(session.context(), sink, now, status.getEntityId(), status.getStatus());
-                }
-                break;
-            }
             default:
-                if (ModernEntities.reads(type)) {
-                    others.sent(event, type, session, now);
-                    break;
-                }
-                own.sent(event, type, session, now);
-                toBlocks(event, type, session, now); // an explosion is of both
                 break;
+        }
+    }
+
+    private static void ping(int id, ConnectionEvents sink, long now) {
+        if (ModernInboundBridge.ownPing(id)) {
+            sink.serverTransaction(now, 0, (short) id, false);
+        }
+    }
+
+    private static void clicksDone(PacketSendEvent event, Session session) {
+        CrystalBait bait = session.check(CrystalBait.class);
+        if (bait != null) {
+            bait.clickDone(event);
+        }
+    }
+
+    /** {@code /tick}: how fast the client's ticks go. */
+    private static void ticking(PacketSendEvent event, PacketType.Play.Server type, ConnectionEvents sink, long now) {
+        if (type == PacketType.Play.Server.TICKING_STEP) {
+            sink.serverTickSteps(now, new WrapperPlayServerTickingStep(event).getTickSteps());
+            return;
+        }
+        WrapperPlayServerTickingState state = new WrapperPlayServerTickingState(event);
+        sink.serverTickRate(now, state.getTickRate(), state.isFrozen());
+    }
+
+    private static void gameState(WrapperPlayServerChangeGameState state, ConnectionEvents sink, long now) {
+        if (state.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE) {
+            sink.serverGameMode(now, (int) state.getValue());
+        }
+    }
+
+    private static void respawned(PacketSendEvent event, Session session, long now) {
+        ConnectionEvents sink = session.sink();
+        session.riders().clear();
+        session.bodySizes.clear();
+        if (session.blocks() != null) {
+            session.blocks().newWorld();
+        }
+        WrapperPlayServerRespawn respawn = new WrapperPlayServerRespawn(event);
+        sink.serverRespawnKeeps(now, respawn.getKeptData());
+        sink.serverRespawn(now);
+        sink.serverGameMode(now, respawn.getGameMode().getId());
+        if (session.ownAttributes.respawn(sink, now, session.context().selfEntityId(), session.protocol(),
+                (respawn.getKeptData() & ConnectionEvents.RESPAWN_KEEPS_ATTRIBUTES) != 0)) {
+            OutboundBridge.schedulePostTransaction(event, session);
+        }
+    }
+
+    private static void status(PacketSendEvent event, Session session, long now) {
+        ConnectionEvents sink = session.sink();
+        WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
+        if (status.getStatus() == TOTEM_POP && status.getEntityId() == session.context().selfEntityId()) {
+            sink.serverTotemPop(now);
+            OutboundBridge.schedulePostTransaction(event, session);
+        } else if (session.hooks.pulls(status.getEntityId(), status.getStatus())) {
+            sink.serverRodPull(now);
+            OutboundBridge.schedulePostTransaction(event, session);
+        } else {
+            session.bodySizes.status(session.context(), sink, now, status.getEntityId(), status.getStatus());
         }
     }
 
@@ -288,7 +353,7 @@ final class ModernOutboundBridge implements PacketListener {
             case SOUND_EFFECT:
                 return true;
             default:
-                return ModernEntities.reads(type) || ModernOwnPlayer.reads(type)
+                return ModernEntities.reads(type) || ModernOwnPlayer.reads(type) || ModernShield.reads(type)
                         || blocks && BlockFeed.reads(type);
         }
     }

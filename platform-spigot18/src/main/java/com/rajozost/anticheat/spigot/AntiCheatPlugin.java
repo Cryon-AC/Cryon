@@ -274,7 +274,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     /**
      * A server whose engine does not run the whole plugin yet ({@link ServerEngine#fullPlatform()}): the modern packet
      * bridges, one ping per tick, the checks of {@code CheckRegistry.attachModern} with their setbacks and refused hits,
-     * and all of {@link StaffTools}; no anti-ESP.
+     * all of {@link StaffTools} and the anti-ESP without its names.
      */
     private void enableModern() {
         checks.load();
@@ -299,7 +299,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         hitHold = PacketEvents.getAPI().getEventManager().registerListener(holds, PacketListenerPriority.MONITOR);
         sessions.onCreate(session -> session.clientTicks.afterEach(holds::tickDone));
         outbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol(), mainTick.failures()),
+                .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol(), new ModernShield(
+                        sessions.engine().protocol(), checks.settings()::shieldInUse, mainTick.failures()), mainTick.failures()),
                         PacketListenerPriority.MONITOR);
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks, new WorldCopies(sessions.engine())));
         if (sessions.engine().blocks() != null) {
