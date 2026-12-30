@@ -77,7 +77,12 @@ final class ClientLoader extends URLClassLoader {
     @Override
     protected Class<?> findClass(String name) throws ClassNotFoundException {
         String path = name.replace('.', '/');
-        byte[] code = read(findResource((names == null ? path : names.inJar(path)) + ".class"), name);
+        URL file = findResource((names == null ? path : names.inJar(path)) + ".class");
+        byte[] made = file == null ? OldNames.made(path) : null;
+        if (made != null) {
+            return defineClass(name, made, 0, made.length);
+        }
+        byte[] code = read(file, name);
         if (path.startsWith("net/minecraft/") || names != null && (path.startsWith("com/mojang/blaze3d/")
                 || path.startsWith("com/mojang/math/") || path.startsWith("com/mojang/realmsclient/"))) {
             code = rewrite(path, code);
@@ -102,6 +107,7 @@ final class ClientLoader extends URLClassLoader {
         boolean all = hollow.contains(path);
         node.methods.replaceAll(m -> hollow.contains(path + "." + m.name)
                 || all && !computes(node, m) && !real.contains(path + "." + m.name) ? hollowed(node, m) : m);
+        OldNames.add(node);
         ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
         return writer.toByteArray();

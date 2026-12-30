@@ -341,10 +341,10 @@ a model without the wall and one with the wall's stone to every query are caught
   are not judged; the oracle only has still borders.
 - Riding (not judged by PredictionA), and boats of 1.7 and 1.9+ clients.
 
-## Real 1.20.1 to 26.4 clients
+## Real 1.18.2 to 26.4 clients
 
 `ClientOracleTest` holds the engine to the clients themselves on the blocks of a modern server: Mojang's own client jar of
-16 releases (every one that changed how a player moves), its `LocalPlayer` ticking without a window.
+20 releases (every one that changed how a player moves), its `LocalPlayer` ticking without a window.
 
 ```
 ./gradlew :live-test:clientOracleTest -Doracle.java21=<java 21> -Doracle.java25=<java 25> [-Doracle.releases='1\.21\..*']
