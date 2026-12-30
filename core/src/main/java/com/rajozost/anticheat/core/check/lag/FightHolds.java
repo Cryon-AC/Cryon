@@ -42,6 +42,9 @@ final class FightHolds {
     private double combatPackets;
     private double calmPackets;
     private final RecentTimes ends = new RecentTimes(64);
+    /** Combat holds that the client's own frames may still turn out to explain, and when the last one ended. */
+    private int unsettled;
+    private long lastUnsettled;
 
     FightHolds(LagLine line, double ratio) {
         this.line = line;
@@ -95,6 +98,21 @@ final class FightHolds {
         combatHolds++;
         ends.add(nanos);
         return ends.within(nanos, WINDOW_SECONDS * SECOND);
+    }
+
+    /** A combat hold ended at {@code nanos} that the client's own frames may explain. */
+    void addUnsettled(long nanos) {
+        unsettled = nanos - lastUnsettled > WINDOW_SECONDS * SECOND ? 1 : unsettled + 1;
+        lastUnsettled = nanos;
+    }
+
+    /** Whether they do is known now: if not, the last ones were {@code held} on their way in, and count as well. */
+    void settle(long nanos, boolean held) {
+        for (; unsettled > 0; unsettled--) {
+            if (held && nanos - lastUnsettled <= WINDOW_SECONDS * SECOND) {
+                addCombat(nanos);
+            }
+        }
     }
 
     static double weight(long excess) {

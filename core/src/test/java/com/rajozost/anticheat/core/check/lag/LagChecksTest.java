@@ -28,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LagChecksTest {
 
     private static final long MS = 1_000_000L;
+    /** The server writes a keep-alive of its own this often. */
+    private static final long OWN_KEEP_ALIVE_MS = 250L;
 
     private static final class Wire {
         final long upMs;
@@ -207,6 +209,7 @@ class LagChecksTest {
     @Test
     void inboundHoldsWhileFightingFailBacktrack() {
         Wire w = new Wire(8, 8);
+        w.keepAliveMs = OWN_KEEP_ALIVE_MS;
         w.holds(w.inboundHolds, 15_000, 3_000, 150, 6, true);
         LagChecks checks = w.run(40_000);
         assertEquals(6, checks.combatHolds(CheckType.BACKTRACK_A));
@@ -273,6 +276,7 @@ class LagChecksTest {
     @Test
     void aWindowHeldMostOfTheTimeIsConfirmedBacktrackBAtOnce() {
         Wire w = new Wire(8, 8);
+        w.keepAliveMs = OWN_KEEP_ALIVE_MS;
         w.holds(w.inboundHolds, 40_000, 2_400, 1_900, 4, true);
         LagChecks checks = w.run(52_000);
         assertTrue(checks.violations(CheckType.BACKTRACK_B) > 0);

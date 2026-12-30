@@ -130,10 +130,15 @@ final class InboundHolds {
         if (gap >= 0 && gap <= SMOOTH_GAP_MS * MS && maxExcess > gap - TICK_NANOS + INBOUND_EXCESS_MS * MS) {
             // A keep-alive waits for no tick.
             boolean waited = severalTicks && (keepAliveHeld == Stamps.NEVER || keepAliveHeld - start < 0);
-            boolean ticks = waited && frames.slowTicks();
-            share.onHold(player, start, maxExcess, floor, !ticks);
+            boolean full = waited && frames.full();
+            boolean quick = waited && frames.quick();
+            if (full || quick) {
+                rate.settle(nanos, quick);
+            }
+            boolean known = !waited || quick || frames.turned();
+            share.onHold(player, start, maxExcess, floor, known);
             if (maxExcess - excessBefore > ABOVE_RECENT_MS * MS) {
-                ended(player, nanos, floor, !ticks && heldBeyondFrame(nanos, gap, skips), !waited || frames.known());
+                ended(player, nanos, floor, !full && heldBeyondFrame(nanos, gap, skips), known);
             }
         }
     }
@@ -154,7 +159,7 @@ final class InboundHolds {
         long excess = rttNanos - floor;
         maxExcess = Math.max(maxExcess, excess);
         answers++;
-        severalTicks |= frames.onHeld(player.skipsTicks());
+        severalTicks |= frames.onHeld();
         span = nanos - first;
         if (line.lastFlying >= 0) {
             overdue = Math.max(overdue, excess - (nanos - frameStart(nanos, player.skipsTicks())));
@@ -164,7 +169,7 @@ final class InboundHolds {
     /**
      * A hold has ended. {@code proven}: false if the client's own frames explain it. Such a hold never fails, but it is
      * still what this player's line and game do, so it counts for the calm rate and breaks a row of equal holds.
-     * {@code known}: false if they may still turn out to. It counts in the fight, but does not fail itself.
+     * {@code known}: false if they may still turn out to. It counts once they do not ({@link FightHolds#settle}).
      */
     private void ended(PlayerContext player, long nanos, long floor, boolean proven, boolean known) {
         if (!rate.inCombat(start)) {
@@ -177,10 +182,11 @@ final class InboundHolds {
         if (!proven) {
             return;
         }
-        int recent = rate.addCombat(nanos);
         if (!known) {
+            rate.addUnsettled(nanos);
             return;
         }
+        int recent = rate.addCombat(nanos);
         boolean steady = equal.row(floor) && equal.tooOften();
         if (recent >= FightHolds.HOLDS_TO_FAIL && steady || tooOften(recent)) {
             // Every failed hold is reported; only confirmed ones count as violations for punishment.

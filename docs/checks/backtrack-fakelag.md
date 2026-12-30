@@ -261,49 +261,40 @@ Tests: `LagNetworkSimulationTest.backtrackATellsLostPacketsFromHeldPackets` (13 
 `.holdsOfOneRoundTripAreJudgedByTheirRate`, simulator `sim-legit-net-fights-heavy-ticks`, `sim-legit-net-tcp-loss` and
 `-proxy`, red team `slowframes-heavy-ticks`, `lossy-line` and `lossy-line-proxy`.
 
-**Ticks that fill the frames (BacktrackA and B, 2026-12-28).** A computer that needs 25 ms or more for each tick in a fight
-runs several ticks in a frame, and an answer waits for all of them. BacktrackA and B took that for held packets. Two things
-tell them apart (`AnswerFrames`):
+**Ticks that fill the frames (BacktrackA and B, 2026-12-28, rebuilt 2026-12-30).** A computer that needs 25 ms or more for
+each tick in a fight runs several ticks in a frame, and an answer waits for all of them. BacktrackA and B took that for held
+packets. Two things tell them apart (`AnswerFrames`):
 
-- **The view.** A client reads its mouse once a frame, after its ticks. If the view turned between two ticks, a frame began
-  between them, and a frame that begins without an answer holds it back. A view that turns in the first tick after an answer
-  (6 of the last 8) and in none of the ticks that a held answer waited for (3 in a row) shows a frame of many ticks.
-- **The time.** The ticks of one frame come right after each other, as far apart as one takes to run. A quick computer runs
-  each tick when it is due, 50 ms after the last. The last 16 ticks that a held answer waited for, and at least 5, are closer
-  than 47 ms on average. A view at rest shows nothing, so there the time decides alone.
+- **The frame it draws.** The ticks of one frame come right behind each other, as far apart as one takes to run. Between the
+  last tick of one frame and the first of the next the computer also draws, and only there does it answer. So the gap between
+  two ticks is longer where a held answer lies in it. On a quick computer each tick runs when it is due, whatever is held.
+  In the last 8 frames that a held answer waited for, at least 3 and within 10 s of each other, that gap is 5 ms or more
+  longer on average, or the ticks of one frame are closer than 47 ms on average.
+- **The view.** A client reads its mouse once a frame. If the view turned between two ticks, a frame began between them, and
+  a frame that begins without an answer holds it back.
 
 A hold with several ticks in its last frame on such a computer does not fail, unless a keep-alive was held as well: the
-client answers those on its network thread, whatever its game is doing. It still counts for what is usual.
+client answers those on its network thread, whatever its game is doing. It still counts for what is usual. Until three such
+frames are known, or while the newest one looks slow and the older ones do not, the holds wait: they count when the frames
+turn out quick and are forgotten when they turn out full (`FightHolds.settle`).
 
-Human fights against a target that strafes, 7-50 ms to draw, 20-150 ms ping, 270 sessions for 20-46 ms a tick and 270 for
-46-100 ms, confirmed:
+The first rule went by the time a tick takes and by a view that stood still. Ticks of 47-53 ms come as far apart as on a
+quick computer, so a slow one whose view was at rest failed. Human fights of 2-5 minutes, 10-75 ms ping, 7-50 ms to draw,
+view at rest, resting now and then, or following a target that strafes:
 
-| | BacktrackA before, 20-46 ms | Now | 46-100 ms before | Now | BacktrackB before, 20-46 ms | Now | 46-100 ms before | Now |
-|---|---|---|---|---|---|---|---|---|
-| 1.8.9 | 58 | 3 | 133 | 1 | 36 | 0 | 138 | 0 |
-| 1.8.9, 20 ms jitter each way | 33 | 0 | 70 | 0 | 32 | 0 | 87 | 0 |
-| 1.7.10 | 2 | 0 | 8 | 0 | 5 | 0 | 22 | 1 |
-| 1.12.2 | 56 | 2 | 156 | 4 | 37 | 0 | 162 | 0 |
-| 1.21.11 | 55 | 0 | 132 | 0 | 36 | 0 | 137 | 0 |
+| Confirmed, BacktrackA / BacktrackB | First rule | Now |
+|---|---|---|
+| Legit 1.8.9, 10-110 ms a tick | 201 / 112 of 1,620 | 7 / 0 |
+| Legit 1.12.2, 10-110 ms a tick | 49 / 0 of 432 | 6 / 0 |
+| Legit 1.8.9, quick or 10-30 ms a tick, 0.2-2 % loss, 8-150 fps | 3 / 0 of 1,440 | 3 / 0 |
+| Backtrack of three kinds, 80-250 ms, 20-144 fps, half of it lets keep-alives through | 240 / 132 of 432 | 274 / 135 |
+| Backtrack once every 1.5-6 s | 52 / 0 of 480 | 54 / 0 |
 
-What is left are the first seconds of a fight, before three such ticks have come (from 2026-12-29 mostly not: see "The chance
-of a few holds"). Drip and Vape traces: every one is confirmed as before, two of them with one failure less.
+Requires more testing on real slow computers.
 
-From 2026-12-29 ticks that need more time than they have count as well. They come over 53 ms apart, and a client that runs
-one every 50 ms leaves no such gaps while it holds an answer. Three of four gaps must be over 50 ms too: a Drip trace has two
-long ones among short ones. A gap of up to 130 ms is one between two ticks then; on a client that skips idle ticks one over
-75 ms is still an idle one. Sessions confirmed with a view at rest through every fight, 18 for each cost, BacktrackA /
-BacktrackB:
-
-| | 47-53 ms a tick | 54-56 ms | 60-85 ms |
-|---|---|---|---|
-| Before | 8-12 / 0-12 | 10-11 / 10-11 | 4-8 / 4-10 |
-| Now | 8-12 / 0-12 | 3-4 / 0 | 0-1 / 0 |
-
-Backtrack that holds when it pays, 60-250 ms, at 12-144 fps: confirmed as often as before.
-
-Tests: `InboundHoldsTest.ticksThatFillTheFramesAreNoBacktrack`, `.ticksThatNeedMoreTimeThanTheyHaveAreNoBacktrack`, `AnswerFramesTest`,
-`LagNetworkSimulationTest.backtrackACatchesShortHoldsAndSlowClients`.
+Tests: `InboundHoldsTest.ticksThatFillTheFramesAreNoBacktrack`, `.ticksThatNeedMoreTimeThanTheyHaveAreNoBacktrack`,
+`.ticksThatNeedAllTheTimeTheyHaveAreNoBacktrack` (failed before), `.aStillViewAndQuickKeepAlivesDoNotHideBacktrack` (failed
+before), `AnswerFramesTest`, `LagNetworkSimulationTest.backtrackACatchesShortHoldsAndSlowClients`.
 
 ## FakeLagA and frame hitches (2026-12-23, #456)
 
@@ -419,8 +410,9 @@ was confirmed. On such a line, as `HoldChance` does for BacktrackB:
 
 On a shorter line only the last packet of a tick holds the answers, and the rule stays as it was.
 
-**The first seconds of a fight on a slow computer.** Its ticks fill its frames, and that is known after five of them that ran
-while an answer was held (see "Ticks that fill the frames" above). Until then such a hold now counts, but does not fail.
+**The first seconds of a fight on a slow computer.** Its ticks fill its frames, and that is known after a few of them (see
+"Ticks that fill the frames" above, whose rebuilt rule also makes the last two legit rows better). Until then such a hold does
+not fail.
 
 | Simulated sessions of 2-5 minutes, BacktrackA failed / confirmed | Before | Now |
 |---|---|---|
