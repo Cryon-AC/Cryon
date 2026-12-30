@@ -401,6 +401,11 @@ final class KitServer {
     }
 
     private void effect(long t, int id, int level, int ticks) {
+        if (level >= 0) {
+            // PotionEffect.combine: a weaker one changes nothing, the same one can only last longer.
+            ticks = level > amp[id] ? ticks : level < amp[id] ? ampLeft[id] : Math.max(ticks, ampLeft[id]);
+            level = Math.max(level, amp[id]);
+        }
         if (level < 0) {
             f.sink.serverRemoveEntityEffect(t, PacketFuzzer.SELF, id);
             f.down(t, S1E, id, 0, 0, 0, 0);

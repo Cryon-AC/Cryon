@@ -471,7 +471,7 @@ final class KitPlay {
                 f.p.sprinting = (a & 8) != 0;
                 break;
             case S1D:
-                cAmp[(int) a] = (int) b;
+                cAmp[(int) a] = Math.max(cAmp[(int) a], (int) b);
                 break;
             case S1E:
                 cAmp[(int) a] = -1;
