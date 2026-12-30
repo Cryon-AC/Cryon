@@ -27,6 +27,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.client.ClientRules;
+import com.rajozost.anticheat.core.shield.ShieldSettings;
 import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
@@ -77,6 +78,8 @@ final class ModernWire {
     CheckConfig config = CheckConfig.defaults();
     boolean watching;
     boolean validates = true;
+    /** What the client is told of others. */
+    ShieldSettings shield = ShieldSettings.OFF;
     private final User user;
     private final Player player;
     /** What {@link #receiveListed} and {@link #sendListed} failed to read. */
@@ -144,7 +147,8 @@ final class ModernWire {
                 new WatchOnly(() -> watching));
         this.inbound = new ModernInboundBridge(sessions, versions, serverProtocol, failures, hits,
                 (name, summary) -> { });
-        this.outbound = new ModernOutboundBridge(sessions, serverProtocol, failures);
+        this.outbound = new ModernOutboundBridge(sessions, serverProtocol,
+                new ModernShield(serverProtocol, () -> shield, failures), failures);
         this.holds = new HitHoldBridge(sessions, () -> validates, new WatchOnly(() -> watching));
         session.clientTicks.afterEach(holds::tickDone);
         PacketEvents.DECODER_NAME = "pe-decoder";
@@ -263,6 +267,35 @@ final class ModernWire {
         }
         return written instanceof WrapperPlayServerSetSlot ? ((WrapperPlayServerSetSlot) written).getItem()
                 : written != null ? ((WrapperPlayServerSetPlayerInventory) written).getStack() : null;
+    }
+
+    /** What the client gets of this packet, read back from the bytes it would be sent; null: nothing. */
+    PacketWrapper<?> told(PacketWrapper<?> packet, long nanos) {
+        PacketSendEvent[] event = new PacketSendEvent[1];
+        PacketTypeCommon type = packet.getPacketTypeData().getPacketType();
+        send(type, nanos, buf -> {
+            packet.buffer = buf;
+            packet.write();
+        }, e -> event[0] = e);
+        if (event[0].isCancelled()) {
+            return null;
+        }
+        PacketWrapper<?> read = event[0].getLastUsedWrapper();
+        PacketWrapper<?> sent = read != null && event[0].needsReEncode() ? read : packet;
+        ByteBuf buf = Unpooled.buffer();
+        ByteBufHelper.writeVarInt(buf, type.getId(serverVersion.toClientVersion()));
+        sent.buffer = buf;
+        sent.write();
+        try {
+            PacketWrapper<?> told = packet.getClass().getConstructor(PacketSendEvent.class)
+                    .newInstance(new Sent(channel, user, player, buf));
+            if (ByteBufHelper.readableBytes(buf) != 0) {
+                throw new IllegalStateException(ByteBufHelper.readableBytes(buf) + " bytes left of " + type);
+            }
+            return told;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** As PacketEvents calls the listener: what the bridge throws is the listener's to handle. */

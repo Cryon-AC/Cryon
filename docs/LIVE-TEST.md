@@ -454,6 +454,7 @@ Turned off, the same flying is set back.
 `-Dlive.scenario=shield`: one bot is hurt, healed and given Health Boost, Speed, Absorption and a stack, with its health on the
 scoreboard before the second bot joins. Both write down every packet about the first one: its own client must be told the
 real values, the other must not be told one of them, nor that one changed ([checks/anti-esp.md](checks/anti-esp.md)).
+`LiveModernShieldTest` (`-Dlive.scenario=modern`) does the same on a modern server.
 
 ## Shaded PacketEvents (`LivePacketEventsTest`)
 

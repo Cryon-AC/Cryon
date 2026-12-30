@@ -15,6 +15,12 @@ public final class ShownPlayer {
     ShownPlayer() {
     }
 
+    void plain() {
+        absorption = 0.0F;
+        potionColor = 0;
+        potionAmbient = 0;
+    }
+
     /** The client set the health to 0 itself (entity status 3, a death): the next value is sent, whatever it is. */
     public void died() {
         health = Float.NaN;

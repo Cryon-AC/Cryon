@@ -43,6 +43,7 @@ final class ShieldPage {
                 extra.add(ChatColor.RED + "Applies to players who join afterwards.");
                 extra.add(ChatColor.GRAY + "Cheats see " + checks.settings().shield().fakeName() + " on everyone;");
                 extra.add(ChatColor.GRAY + "legit players see the real name.");
+                extra.add(ChatColor.GRAY + "Only on a 1.8.8 server; newer ones show the names.");
             }
             extra.add("");
             extra.add(bullet("Click to turn " + (on ? "off" : "on")));

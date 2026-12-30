@@ -83,7 +83,6 @@ method	spigot.EspShield.rewrite	125
 method	spigot.InboundBridge.handleReceive	350
 method	spigot.InfoCommand.show	100
 method	spigot.ModernInboundBridge.handleReceive	125
-method	spigot.ModernOutboundBridge.handleSend	150
 method	spigot.OutboundBridge.handleSend	350
 method	spigot.PerfCommand.perf	75
 method	spigot.ProfileCommand.lines	100

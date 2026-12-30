@@ -83,6 +83,20 @@ Scoreboard teams are read, never rewritten.
   label height differs.
 - The viewer's own entry, NPCs and fake tab entries (UUIDs without a connection) keep their names.
 
+## Modern servers (1.20 and newer, 2026-12-30)
+
+`ModernShield` does the same there with `health`, `effects` and `equipment`, by the same rules (`MetadataSpoof`,
+`ShownPlayer`); every other player's name and score stays as the server sends it. Requires more testing.
+
+| Option | What differs from a 1.8 server |
+|---|---|
+| `health` | The health is metadata index 9, the absorption 15 (17 from 1.21.9 on). The server tells only what differs from a new player's, so an absorption is never told at all. The attributes `max_health` and `max_absorption` are not sent. |
+| `effects` | Index 10 is a color up to 1.20.4 and the list of particles from 1.20.5 on, 11 whether they are ambient. Not sent: `movement_speed`, `attack_speed`, `attack_damage`, `luck`, `jump_strength` and `safe_fall_distance`. |
+| `equipment` | `ModernGearStrip`: from 1.20.5 on the components that never show go (damage, enchantments, name, lore, attributes, contents of a shulker box, bundle or book, a plugin's data) and `enchantment_glint_override` keeps the glint; up to 1.20.4 only the tags that show stay, with one empty enchantment for the glint. Trim, dye, potion, patterns and models stay. Not sent: the attributes of armor and enchantments (`armor`, `sneaking_speed`, `water_movement_efficiency`, ...). |
+
+The scale and how far a name tag shows are attributes a client draws other players by: they always stay. What Cryon
+itself needs of the others it reads before the packet is changed.
+
 ## Ordering and threads
 
 `OutboundBridge` runs at PacketEvents MONITOR priority (after every other plugin) and feeds the core first; the shield

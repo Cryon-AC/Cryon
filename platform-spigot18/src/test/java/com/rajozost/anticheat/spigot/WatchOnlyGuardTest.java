@@ -69,6 +69,10 @@ class WatchOnlyGuardTest {
             {"score", "2"}, {"spawnPlayer", "2"}, {"teleport", "1"}}) {
             known("EspShield." + shield[0], Integer.parseInt(shield[1]), "AntiCheatPlugin.onEnable");
         }
+        for (String[] shield : new String[][] {{"attributes", "2"}, {"equipment", "1"}, {"metadata", "2"},
+            {"rewrite", "2"}}) {
+            known("ModernShield." + shield[0], Integer.parseInt(shield[1]), "AntiCheatPlugin.enableModern");
+        }
         known("NameStand.run", 1, "CheckRegistry.attach");
         for (String[] bait : new String[][] {{"flag", "3"}, {"particles", "2"}, {"pull", "1"}, {"splash", "1"},
             {"write", "2"}}) {
