@@ -87,7 +87,7 @@ class LiveModernClientTest {
             }
             for (ModernClient c : clients) {
                 if (c.closed() != null) {
-                    problems.add(c.name + " lost its connection: " + c.closed());
+                    problems.add(server.lost(c.name, c.closed()));
                 }
                 c.disconnect();
             }

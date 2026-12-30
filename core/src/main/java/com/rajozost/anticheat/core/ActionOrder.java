@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * The order of a client's packets within a tick: which action came first and whether a server packet was answered after
@@ -52,6 +53,9 @@ public final class ActionOrder {
      */
     void action(int kind) {
         actionsThisTick++;
+        if (kind == ORDER_ENTITY_ACTION && player.protocol() >= Protocols.V1_19_3 && player.selfPossiblyRiding()) {
+            return; // LocalPlayer.tick: a rider sends its look, its vehicle's place and only then its sprint
+        }
         if (afterMovement < 0 && player.ends().moved()) {
             afterMovement = kind;
         }

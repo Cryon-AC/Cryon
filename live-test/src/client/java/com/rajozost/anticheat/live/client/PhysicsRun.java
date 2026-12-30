@@ -23,6 +23,8 @@ final class PhysicsRun {
 
     static final double TOLERANCE = 1.0E-9D;
     private static final int EXAMPLES = 4;
+    /** So many ticks in a row not vouched for: placed blocks shut the player in. */
+    private static final int SHUT_IN = 20;
 
     private final RealClient client;
     private final Scene scene;
@@ -36,6 +38,8 @@ final class PhysicsRun {
     int different;
     /** Ticks the model did not vouch for. */
     int uncertain;
+    /** Ticks in a row that the engine did not vouch for. */
+    private int shut;
     double farthest;
     final List<String> examples = new ArrayList<>();
 
@@ -84,6 +88,7 @@ final class PhysicsRun {
             p.endPose(client.blocks);
             ticks++;
             String difference = difference(p);
+            shut = p.uncertain ? shut + 1 : 0;
             if (p.uncertain) {
                 uncertain++;
                 difference = "not judged";
@@ -150,6 +155,15 @@ final class PhysicsRun {
 
     /** What the server does between two ticks. */
     private void server(Random r, PlayerPhysics p) throws ReflectiveOperationException {
+        if (scene.placed != null && shut >= SHUT_IN) {
+            // Walled in by what was placed into it, and it would stand there for the rest of the run: dug out.
+            for (int cell = 0; cell < 36; cell++) {
+                client.blocks.put((int) Math.floor(client.number("getX")) + cell % 3 - 1,
+                        (int) Math.ceil(client.number("getY")) + cell / 9,
+                        (int) Math.floor(client.number("getZ")) + cell / 3 % 3 - 1, "air");
+            }
+            shut = 0;
+        }
         if (scene.placed != null && r.nextInt(8) == 0) {
             int x = (int) Math.floor(client.number("getX")) + r.nextInt(3) - 1;
             // Not what holds it up: the client remembers that block, the model looks for it again.

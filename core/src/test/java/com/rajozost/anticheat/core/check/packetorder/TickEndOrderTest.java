@@ -249,6 +249,26 @@ class TickEndOrderTest {
         assertEquals(1, c.fails(CheckType.BADPACKETS_K), c.all());
     }
 
+    /** {@code LocalPlayer.tick}: on foot the sprint comes before the movement, in a boat it is the tick's last packet. */
+    @Test
+    void theSprintOfARiderFollowsItsLook() {
+        for (int protocol : RELEASES) {
+            for (boolean rides : new boolean[]{true, false}) {
+                Client c = new Client(protocol, true);
+                if (rides) {
+                    c.ctx.serverAttachEntity(c.t, 1, 9);
+                }
+                c.server();
+                c.idle();
+                c.ctx.clientEntityAction(c.t, ConnectionEvents.ACTION_START_SPRINTING);
+                c.end();
+                c.idle();
+                c.end();
+                assertEquals(rides ? 0 : 1, c.fails(CheckType.BADPACKETS_K), protocol + c.all());
+            }
+        }
+    }
+
     @Test
     void attackBehindTheKeysFailsKillAuraA() {
         Client c = new Client(774, true);

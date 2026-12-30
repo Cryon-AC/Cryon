@@ -436,16 +436,16 @@ final class TickFollower {
     }
 
     /**
-     * Followed by a correction to a place against a wall, or against one it passed on the way: the client may have run
-     * into it there (its motion that way is then 0), which the closest input, from a wrong motion, did not reach. In a
-     * liquid or on a ladder the wall also lifts it after the move, or did not. Two starts can also both land on the
-     * position, one lifted and one not.
+     * Followed by a correction to a place against a wall, or one it passed: the client may have run into it there (its
+     * motion that way is then 0), which the closest input, from a wrong motion, did not. In a liquid or on a ladder the
+     * wall (1.14+: or the jump key) lifts it after the move, or did not. Two starts can also both land there, one lifted.
      */
     private void wallUnsure(BlockStates w) {
         client.otherStart = search.trial.walls.wallsAhead(w, search.start);
-        if ((search.start.inWater || search.start.inLava || search.trial.movedInLiquid() || search.trial.onLadder
-                || blocks.endsOnLadder(search.trial))
-                && search.trial.walls.touchedWall(w, search.start)) {
+        boolean wet = search.trial.movedInLiquid();
+        boolean climbs = search.trial.onLadder || blocks.endsOnLadder(search.trial);
+        if (climbs && !wet && w.protocol() >= Protocols.V1_14 || (climbs || wet || search.start.inWater
+                || search.start.inLava) && search.trial.walls.touchedWall(w, search.start)) {
             client.otherStart |= ClientState.OTHER_LIFT;
             client.liftedY = search.trial.otherMotionY;
         }

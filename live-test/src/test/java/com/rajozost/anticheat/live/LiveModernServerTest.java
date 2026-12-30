@@ -337,7 +337,7 @@ class LiveModernServerTest {
         refusedHits(server, problems, report);
         for (ModernClient c : cheats) {
             if (c.closed() != null) {
-                problems.add(c.name + " lost its connection: " + c.closed());
+                problems.add(server.lost(c.name, c.closed()));
             }
             c.disconnect();
         }
@@ -361,7 +361,7 @@ class LiveModernServerTest {
         server.command("tick rate 20");
         for (ModernClient c : clients) {
             if (c.closed() != null) {
-                problems.add(c.name + " lost its connection: " + c.closed());
+                problems.add(server.lost(c.name, c.closed()));
                 continue;
             }
             Pattern closed = Pattern.compile("Session of " + c.name + SESSION);

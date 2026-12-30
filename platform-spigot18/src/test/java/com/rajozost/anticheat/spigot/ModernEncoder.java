@@ -59,8 +59,8 @@ final class ModernEncoder implements InvocationHandler {
             "clientSteerVehicle", "clientRidingJump", "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject",
             "serverSpawnHanging", "serverEntityRelativeMove", "serverEntityTeleport",
             "serverPlayerPosLook", "serverFishSignal", "serverSlotItem", "socketSample", "serverSlimeSize", "serverMobBaby",
-            "serverChestSlots", "serverEntityLook", "serverEntityCue", "serverTransactionWaits",
-            "serverUseDone"));
+            "serverChestSlots", "serverEntityLook", "serverEntityCue",
+            "serverTransactionWaits"));
 
     private static final Set<String> WAITS_FOR_THE_NEXT = new HashSet<>(Arrays.asList("traceUsedItem", "traceItemUse",
             "clientBlockPlace", "clientUseRotation", "clientClickPoint", "clientBlockSequence", "clientRawFields"));
@@ -424,6 +424,9 @@ final class ModernEncoder implements InvocationHandler {
                 break;
             case "serverTotemPop":
                 wire.send(new WrapperPlayServerEntityStatus(SimSelf.ID, 35), t);
+                break;
+            case "serverUseDone":
+                wire.send(new WrapperPlayServerEntityStatus(SimSelf.ID, 9), t);
                 break;
             case "serverTickRate":
                 wire.send(new WrapperPlayServerTickingState((float) a[1], (boolean) a[2]), t);
