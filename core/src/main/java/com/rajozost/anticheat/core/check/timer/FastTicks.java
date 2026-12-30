@@ -22,6 +22,8 @@ final class FastTicks {
 
     /** Ten catch-up ticks plus the fraction the vanilla timer carries over. */
     static final long CATCH_UP_NANOS = 550_000_000L;
+    /** On a slow computer a packet that is no work took the real 1.21.11 client 64 ms. */
+    private static final int SLOW_WORK_TICKS = 2;
     /** {@code Minecraft.Timer} runs at most this many ticks in a frame. */
     static final int CATCH_UP_TICKS = 10;
     /** Share of each tick forgiven for client clock drift. */
@@ -152,16 +154,19 @@ final class FastTicks {
 
     /**
      * The longest the frame can have worked on its packets before this tick, its first: the tick came that much later
-     * than due. If the last one was late as well (a frame with much to do), this one was due up to a tick sooner. Any
-     * frame can: on a slow computer a packet that is no work takes long too. A client whose frames are not late has none.
+     * than due. If the last one was late as well (a frame with much to do), this one was due up to a tick sooner. A
+     * 1.14+ frame only handles packets there: a chunk, a new world or a window is much work, and on a slow computer any
+     * packet can take {@link #SLOW_WORK_TICKS}.
      */
     private long work(PlayerContext player, long gap, long pause) {
-        if (!Protocols.handlesPacketsAsTheyCome(player.protocol())) {
+        boolean loads = player.hadToLoad(frame);
+        if (!Protocols.handlesPacketsAsTheyCome(player.protocol()) || !loads && !frames.slow()) {
             return 0L;
         }
         long late = Math.min(gap, pause) > length.scaled(FrameLengths.BUSY_NANOS)
                 ? Math.min(length.shortest, worked + ticking) : 0L;
-        return Math.min(pause, Math.max(0L, gap - length.shortest + late));
+        long work = Math.min(pause, Math.max(0L, gap - length.shortest + late));
+        return loads ? work : Math.min(work, SLOW_WORK_TICKS * length.shortest);
     }
 
     void fail(PlayerContext player, double magnitudeMs, String detail) {

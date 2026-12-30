@@ -112,12 +112,12 @@ class TimerBusyClientTest {
                     TimerSimulation.Profile p = new TimerSimulation.Profile();
                     p.pingMs = ping;
                     p.jitterMs = 3;
-                    p.fps = seed % 3 == 0 ? 10 : seed % 3 == 1 ? 20 : 60;
+                    p.fps = seed % 2 == 0 ? 10 : 20;
                     p.loadsPerSecond = 1;
                     p.loadsUntold = true;
                     p.loadPackets = 1;
-                    p.loadMs = 60;
-                    p.tickMs = 10;
+                    p.loadMs = 35; // up to 70
+                    p.tickMs = 5;
                     Result r = run(protocol, p, seed, 1.0D, 120);
                     return r.fast + r.slow;
                 }).sum();

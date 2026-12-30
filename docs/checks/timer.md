@@ -582,12 +582,14 @@ A client handles packets and runs ticks on one thread, and what its answers prov
 
 **TimerA.** The catch-up of a frame counted from the clock its answers prove, which is too late for 1.14+ and 1.7
 (`Protocols.handlesPacketsAsTheyCome`). On 1.14+ the frame's ticks may also catch up what the frame before worked on
-its packets, at most ten ticks. Until 2026-12-30 only if a chunk or a new world was written since the last tick's answer, but
-the real 1.21.11 client (`LiveGameTest`) takes long over other packets too: 100 ms and more for the screen of its first
-chest, and at ten frames a second on a computer with too much to do, 64 ms between two packets that are no work. Each
-failed TimerA once (`TimerBusyClientTest.aSlowComputerIsNotAFastTimer`: 120 failures in 24 simulated sessions of two
-minutes, none now). A client whose frames are not late gets nothing from it, and one that is late by choice only keeps the
-time it lost: a timer of 1.05 is confirmed as fast as before. Nothing changes on 1.8-1.13.
+its packets, at most ten ticks, and only if a chunk, a new world or a window was written since the last tick's answer
+(`PlayerContext.hadToLoad`): the real 1.21.11 client (`LiveGameTest`) needed 100 ms and more for the screen of its first
+chest. On a slow computer, where 24 of the last 32 answers had their tick within 15 ms (`FrameLengths.slow`: about 20 frames
+a second or less; at 60 it is a third of them), any packet gets up to two ticks: that client took 64 ms between two packets
+that are no work, at ten frames a second (`TimerBusyClientTest.aSlowComputerIsNotAFastTimer`). For every client, or without
+the two ticks' limit, a cheat that saves its ticks up got away with more (`MaceKillTest`, `IdlePacketTest`). A timer of 1.05
+is confirmed as fast as before. Nothing changes on 1.8-1.13.
+On modern servers the core hears of chunks (`traceChunk`, by `BlockFeed`) from 2026-12-30.
 
 On **1.7** all that a tick does can take that time, so no answer counts for the frame it came in (`TurnedFrames`). The
 timer read its clock before the first of the frame's ticks, so it had come at least as far as the tick before that one
