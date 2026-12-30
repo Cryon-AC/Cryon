@@ -68,8 +68,10 @@ final class Meetings {
         // Of a step the client asks nobody above its head who stands there (Entity.collide).
         double top = way[3] - way[0] < SHORT && way[4] - way[1] < SHORT && way[5] - way[2] < SHORT
                 ? Math.max(fromY, y) + PlayerPhysics.HEIGHT : Double.NEGATIVE_INFINITY;
+        // One that came to it put it in a pose that nothing it sends tells of.
         return !known || (teleported || back) && pushers.any() || !player.bodies().free(way[0], way[1], way[2], way[3],
-                way[4], way[5], top, player.latency().sentSequence());
+                way[4], way[5], top, player.latency().sentSequence()) || player.bodies().inBoat(fromX, fromY, fromZ, v)
+                || player.bodies().inBoat(x, y, z, v);
     }
 
     private void ends(double x, double y, double z) {

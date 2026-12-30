@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.tracking;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.util.IntObjectMap;
 import com.rajozost.anticheat.geometry.Aabb;
 
@@ -25,6 +26,8 @@ public final class Bodies {
     private static final int SETTLE_OTHER = 11;
     /** A rider sits this close to its vehicle's middle, and is put down as far from it. */
     private static final double SEAT = 2.0D;
+    /** Boxes no deeper in each other than this only touch. */
+    private static final double TOUCH = 1.0E-5D;
     /** More than a client is ever sent in practice; beyond it no place is known to be free until the next world. */
     static final int MOST = 4096;
 
@@ -99,6 +102,19 @@ public final class Bodies {
     /** The boats the client surely shows at rest, where the server has them. */
     public SolidBoxes restingBoats() {
         return resting;
+    }
+
+    /** Whether one of those stands in the box of a player with its feet there, by more than {@code slack}. */
+    public boolean inBoat(double x, double y, double z, double slack) {
+        double half = PlayerPhysics.HALF_WIDTH - slack - TOUCH;
+        for (int i = 0; resting.boats > 0 && i < size; i++) {
+            ShownBody b = list[i];
+            if (b.solid > 0.0D && Math.abs(b.x - x) < b.solid + half && Math.abs(b.z - z) < b.solid + half
+                    && b.y + b.height > y + slack + TOUCH && b.y < y + PlayerPhysics.HEIGHT && rests(b)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     boolean rests(ShownBody b) {
