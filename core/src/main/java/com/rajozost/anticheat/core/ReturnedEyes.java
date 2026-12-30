@@ -13,8 +13,8 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
  */
 final class ReturnedEyes {
 
-    /** More places than a client has changed blocks from within a round trip. */
-    private static final int MAX = 8;
+    /** As many as a client changes blocks from within a round trip; more only after the server hung. */
+    private static final int USUAL = 8;
 
     private final Attacker attacker;
     private final AttackResult again = new AttackResult();
@@ -26,9 +26,13 @@ final class ReturnedEyes {
     /** Fills {@link AttackResult#returns}, and measures {@code r} from there where it needs it. */
     void judge(AttackResult r, PendingAttack a, TrackedPlayer target, ClientBlocks blocks) {
         if (r.returns == null) {
-            r.returns = new double[3 * MAX];
+            r.returns = new double[3 * USUAL];
         }
         r.returnCount = blocks.returns(r.tickAcked, a.acked, a.nanos, r.returns);
+        while (3 * r.returnCount > r.returns.length) {
+            r.returns = new double[3 * r.returnCount];
+            r.returnCount = blocks.returns(r.tickAcked, a.acked, a.nanos, r.returns);
+        }
         if (r.returnCount == 0) {
             return;
         }

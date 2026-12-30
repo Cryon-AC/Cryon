@@ -432,7 +432,7 @@ public final class AttackResult {
         tickNanos = a.tickNanos;
         returnCount = a.returnCount;
         if (returnCount > 0) {
-            if (returns == null) {
+            if (returns == null || returns.length < 3 * returnCount) {
                 returns = new double[a.returns.length];
             }
             System.arraycopy(a.returns, 0, returns, 0, 3 * returnCount);

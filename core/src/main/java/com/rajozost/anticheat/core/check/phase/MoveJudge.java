@@ -34,7 +34,7 @@ final class MoveJudge {
     /** The last references of a client that may be put back. */
     private final RecentPlaces stood = new RecentPlaces(STOOD);
     /** Scratch: the places of {@link PredictionWorld#returns}. */
-    private final double[] returns = new double[3 * 8];
+    private double[] returns = new double[3 * 8];
 
     // This drain's.
     private final CheckSettings[] settings = new CheckSettings[4];
@@ -207,7 +207,12 @@ final class MoveJudge {
         view.readAt(move.nanos);
         cubes.in(view, move.acked);
         shapes.in(view, world, move.acked);
-        for (int i = world.returns(answeredBefore, returns) - 1; i >= 0; i--) {
+        int back = world.returns(answeredBefore, returns);
+        while (3 * back > returns.length) {
+            returns = new double[3 * back];
+            back = world.returns(answeredBefore, returns);
+        }
+        for (int i = back - 1; i >= 0; i--) {
             reference.place(returns[3 * i], returns[3 * i + 1], returns[3 * i + 2]);
             if (!cubes.into(move.x, move.y, move.z, settings[INTO_CUBE].margin)
                     && !cubes.through(move.x, move.y, move.z, slack, step)
