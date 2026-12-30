@@ -645,7 +645,7 @@ clients are judged by the same model, fed by the server's own packets instead of
 | 1.21.11 player among blocks that it, the server and others change (`ModernWallTest`, 9,300 fights of 60 s, 0-300 ms) | 733,000 hits, 0 failures |
 | The same with a reach of 3.3, or up to 0.3 beside the box | 94 % and 73 % of the cheated hits fail (the margin hides most of the rest beside the box) |
 | A client that reaches 1.2 farther | 23 of 25 hits fail ReachA, nothing but ReachA/B |
-| Three honest players who chase cows on Paper 1.21.11, 3-180 ms ping, loss (`LiveModernHuntTest`) | HUNT |
+| Three honest players who chase cows on Paper 1.21.11, 3-180 ms ping, loss (`LiveModernHuntTest`) | 692 hits on mobs judged, 0 flags of Reach, Hitbox, Misplace, KillAura, Backtrack or FakeLag |
 | A client with boxes grown by 0.3 | 55 of 62 hits fail HitboxA, nothing but HitboxA |
 
 Not judged yet: hits on mobs, clients before 1.17 and sessions that began after their player joined
