@@ -99,7 +99,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
  * raise violations in their expected checks, and fail no attack at all in a Reach/Hitbox check listed as {@code !ID}
  * (the hits must not be blamed on the wrong cheat). A legit trace listing {@code ~Family} was recorded with that
- * family's cheat on (an autoclicker in a legit fight): that family may fail it, every other may not. One listing
+ * family's cheat on (an autoclicker in a legit fight): that family may fail it, every other may not; a cheat trace
+ * listing it had no other cheat on, so no other family may confirm it. One listing
  * {@code ?Family} is of no use for that family: nobody knows whether its cheat was on. One listing
  * {@code ?ID} is unclear for that check: it may fail the trace, but not confirm it. Only the timer traces used a
  * timer, so no other trace may fail a timer check. WallA and WallC (and the hit gate of server-side hit validation) replay only traces with blocks (from
@@ -780,6 +781,9 @@ class CorpusTest {
                     assertEquals(0, combatReports[t.ordinal()], t.id() + " reported, but the cheat is another one");
                     continue;
                 }
+                if (id.startsWith("~")) {
+                    continue; // below: no other family may confirm it
+                }
                 CheckType t = CheckType.byId(id);
                 assertNotNull(t, id);
                 if (PredictionChecks.judges(t)) {
@@ -788,12 +792,25 @@ class CorpusTest {
                 int flags = raised[t.ordinal()] + (LagChecks.judges(t) ? warm.violations(t) : 0);
                 assertTrue(flags > 0, t.id() + " raised no violation");
             }
+            for (CheckType t : CheckType.values()) {
+                if (!cheatFor(label, expected, t)) {
+                    assertEquals(0, raised[t.ordinal()], t.id() + " confirmed a player whose only cheat is another");
+                }
+            }
         }
     }
 
     /**
-     * {@code ~Family} in a legit trace's expected column: recorded with that family's cheat on (an autoclicker in an
-     * otherwise legit fight), so that family may fail it and every other family may not.
+     * Whether a flag of this check is right on the trace: any on a cheat trace, unless it lists {@code ~Family} (that
+     * family's cheat was the only one on), and on another one only of a listed family.
+     */
+    static boolean cheatFor(String label, String expected, CheckType t) {
+        return label.equals("cheat") && expected.indexOf('~') < 0 || cheatFamily(expected, t);
+    }
+
+    /**
+     * {@code ~Family} in the expected column: recorded with that family's cheat on and no other (an autoclicker in an
+     * otherwise legit fight, an aim assist alone), so that family may fail it and every other family may not.
      */
     static boolean cheatFamily(String expected, CheckType t) {
         return lists(expected, '~', t.family());

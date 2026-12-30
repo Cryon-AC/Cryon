@@ -1,6 +1,6 @@
 # Real traces from the private test server (PaperSpigot 1.8.8, 1.8.9 clients), recorded 2026-10-20.
 # file	label	expected	notes
-# expected: checks that must raise a violation; !ID = a Reach/Hitbox check that must not fail a single attack; -ID = a Reach/Hitbox/Misplace check that must not report a single attack (it may fail quietly while the family that explains the hits reports them); ~Family = a legit trace recorded with that family's cheat on (it may fail only that family); ?Family = a legit or pending trace of which nobody knows whether that family's cheat was on (no evidence for or against its checks); ?ID = a legit trace that check may fail but not confirm
+# expected: checks that must raise a violation; !ID = a Reach/Hitbox check that must not fail a single attack; -ID = a Reach/Hitbox/Misplace check that must not report a single attack (it may fail quietly while the family that explains the hits reports them); ~Family = a trace recorded with that family's cheat on and no other (it may fail only that family; a cheat trace may not be confirmed by another); ?Family = a legit or pending trace of which nobody knows whether that family's cheat was on (no evidence for or against its checks); ?ID = a legit trace that check may fail but not confirm
 legit-pvp-a-01.actrace	legit	~AutoClicker	player vs player, both moving; light autoclicker
 legit-pvp-b-01.actrace	legit	~AutoClicker	the opponent's side of the same fight; light autoclicker
 reach-vape-3.25.actrace	cheat	ReachA	Vape v4 Reach 3.25, only while sprinting
@@ -44,7 +44,7 @@ legit-drop4-alfa.actrace	legit	-	vs delta002, Clumsy Drop 4% only, 191 hits; Bac
 legit-lag75-alfa-02.actrace	legit	-	vs delta002, Clumsy Lag 75 (~180 ms), 249 hits
 legit-lag75-delta002-02.actrace	legit	-	the opponent's side of the same fight, ~173 ms, 314 hits
 legit-drop4-delta002.actrace	legit	-	vs alfa, Clumsy Drop 4% only, 482 hits
-aimassist-vape-adaptive-closest.actrace	cheat	AimP	Vape v4 Aim Assist only (Adaptive, speed 10/10, target area Closest), 186 hits; whole mouse steps; once failed ReachB (nearest point measured to the tight box)
+aimassist-vape-adaptive-closest.actrace	cheat	AimP,~Aim	Vape v4 Aim Assist only (Adaptive, speed 10/10, target area Closest), 186 hits; whole mouse steps; once failed ReachB (nearest point measured to the tight box)
 killaura-vape-angle25-aimassist.actrace	cheat	HitboxA,AutoClickerD	Vape v4 KillAura max angle 25, range 3, plus Aim Assist Adaptive 10/10, 517 hits
 backtrack-drip-delay100-alfa-03.actrace	cheat	BacktrackA	Drip Backtrack, Delay 100, range 3.0-6.0 (assumed), custom KB, 691 hits over 143 s; holds of 76-90 ms on a 15 ms floor, also out of combat
 backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA	same as -03 with a more vanilla-like KB, 276 hits over 59 s; holds of 74-85 ms
