@@ -6,16 +6,25 @@ import java.io.IOException;
 
 /**
  * Places a respawn anchor on the floor, charges it with glowstone and sets it off, by hand (slot key and click in turn)
- * or as an anchor aura that turns to the block for each click alone. Respawn anchors, glowstone and a sword in the first
- * three hotbar slots.
+ * or as an anchor aura that turns to the block for each click alone, or by a hand whose glowstone a module clicks. Respawn
+ * anchors, glowstone and a sword in the first three hotbar slots.
  */
 public final class AnchorFighter extends PvpPlayer {
 
     private static final int STEPS = 3;
     private static final int HOLD = 4;
     private static final int[] AT = {3, 0};
+    private static final int CHARGE = 1;
+    private static final int GLOWSTONE = 367;
 
     private final boolean module;
+    /** Of a hand: from one press to the next, ms. A module charges for it, waiting as a hand does. */
+    private final double rhythm;
+    private final boolean charges;
+    /** The second slot has glowstone, as this client knows it. */
+    private boolean real = true;
+    private double chargeAt;
+    private double helpAt;
     private final int delayMin;
     private final int delayMax;
     /** It clicks once its turn is out, and keeps looking there for {@link #HOLD} ticks, as many modules do. */
@@ -31,10 +40,12 @@ public final class AnchorFighter extends PvpPlayer {
     private double camera;
     public volatile int exploded;
 
-    /** A hand. */
-    public AnchorFighter(long seed) {
+    /** A hand, alone or with a module that charges its anchors. */
+    public AnchorFighter(long seed, double rhythm, boolean charges) {
         super(seed);
         module = false;
+        this.rhythm = rhythm;
+        this.charges = charges;
         delayMin = 0;
         delayMax = 0;
         late = false;
@@ -44,6 +55,8 @@ public final class AnchorFighter extends PvpPlayer {
     public AnchorFighter(long seed, int delayMin, int delayMax, boolean late) {
         super(seed);
         module = true;
+        rhythm = 0.0D;
+        charges = false;
         this.delayMin = delayMin;
         this.delayMax = delayMax;
         this.late = late;
@@ -60,6 +73,9 @@ public final class AnchorFighter extends PvpPlayer {
                 exploded++;
                 nextPress = now + (module ? TICK * between(delayMin, delayMax) : around(350.0D, 80.0D));
             }
+        } else if (id != S_BLOCK_UPDATE) {
+            int item = set(id, in, CHARGE);
+            real = item < 0 ? real : item == GLOWSTONE;
         }
     }
 
@@ -95,15 +111,40 @@ public final class AnchorFighter extends PvpPlayer {
         if (step == STEPS || !arrived()) {
             return;
         }
-        // Slot key, click, slot key, click: each some 60 ms after the one before.
-        while (nextPress <= now && step < STEPS) {
+        if (charges && step == CHARGE) {
+            charge();
+            return;
+        }
+        // Slot key, click, slot key, click.
+        while (nextPress <= now && step < STEPS && !(charges && step == CHARGE)) {
             if (pressed) {
                 click();
             } else {
                 slot = step;
             }
             pressed = !pressed;
-            nextPress = Math.max(now - TICK, nextPress) + around(62.0D, 13.0D);
+            nextPress = Math.max(now - TICK, nextPress) + around(rhythm, rhythm / 5.0D);
+        }
+    }
+
+    /** The module, some ticks after the anchor is there; its player, once nothing happens. */
+    private void charge() throws IOException {
+        if (chargeAt == 0.0D) {
+            chargeAt = now + TICK * between(1, 4);
+            helpAt = now + around(750.0D, 100.0D);
+        }
+        if (now < (real ? chargeAt : helpAt)) {
+            return;
+        }
+        if (slot != CHARGE) {
+            slot = CHARGE; // the click follows a tick later
+            return;
+        }
+        click();
+        if (step > CHARGE) {
+            chargeAt = 0.0D;
+            pressed = false;
+            nextPress = now + around(rhythm, rhythm / 5.0D);
         }
     }
 

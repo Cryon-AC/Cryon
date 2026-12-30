@@ -34,6 +34,9 @@ abstract class PvpPlayer implements ModernClient.Script {
 
     static final int S_ADD_ENTITY = 0x01;
     static final int S_BLOCK_UPDATE = 0x08;
+    private static final int S_SET_SLOT = 0x14;
+    private static final int S_SET_PLAYER_INVENTORY = 0x6A;
+    private static final int FIRST_HOTBAR = 36;
     static final int S_ENTITY_EVENT = 0x22;
     static final int S_LOGIN = 0x30;
     static final int S_REMOVE_ENTITIES = 0x4B;
@@ -88,6 +91,20 @@ abstract class PvpPlayer implements ModernClient.Script {
     /** Fights from now on, or stands still. */
     public void on(boolean on) {
         this.on = on;
+    }
+
+    /** The item a packet sets in this slot of the hotbar, 0 for none; -1: it is about something else. */
+    static int set(int packet, Buf in, int slot) {
+        if (packet == S_SET_SLOT) {
+            int window = in.readVarInt();
+            in.readVarInt();
+            if (window != 0 || in.readShort() != FIRST_HOTBAR + slot) {
+                return -1;
+            }
+        } else if (packet != S_SET_PLAYER_INVENTORY || in.readVarInt() != slot) {
+            return -1;
+        }
+        return in.readVarInt() > 0 ? in.readVarInt() : 0;
     }
 
     /** One tick of the fight, after the slot was sent and before the movement packet. */

@@ -62,11 +62,16 @@ final class GlowstoneClicks {
         if (result == reach.constant("world.InteractionResult", "TRY_WITH_EMPTY_HAND")) {
             result = reach.call(state, "useWithoutItem", client.level, client.player, hit);
         }
+        Object left = stack;
         if (!(Boolean) reach.call(result, "consumesAction")) {
             result = reach.call(stack, "useOn", reach.type("world.item.context.UseOnContext").getConstructor(
                     reach.type("world.entity.player.Player"), reach.type("world.InteractionHand"), hit.getClass())
                     .newInstance(client.player, hand, hit));
+            Object named = reach.method(result.getClass(), "heldItemTransformedTo", 0) == null ? null
+                    : reach.call(result, "heldItemTransformedTo");
+            left = named == null ? stack : named;
         }
-        return result + " " + reach.call(stack, "getCount");
+        // 26.3+: an item's own use, unlike the anchor's, may name what the hand holds after it. The hand takes that.
+        return String.valueOf(result).replaceAll(", itemContext=.*", "") + " " + reach.call(left, "getCount");
     }
 }

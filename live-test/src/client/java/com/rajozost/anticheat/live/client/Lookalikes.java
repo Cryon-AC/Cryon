@@ -71,6 +71,8 @@ final class Lookalikes {
             return List.of(); // LookalikesTest: no server of this protocol writes one
         }
         Object registries = registries(client.reach);
+        client.answers.put("Level.registryAccess", registries);
+        client.answers.put("ClientLevel.registryAccess", registries); // 26.4+: a block's sounds
         List<String> wrong = new ArrayList<>();
         for (String[] item : ITEMS) {
             for (String line : new Lookalikes(client, item, registries).compare()) {
