@@ -28,7 +28,7 @@ import java.util.logging.Logger;
  *       {@code send-player-details: true} by default). Until they arrive, at most {@link #PENDING_NANOS} after the
  *       first tick, the session's violations are held; then they are judged (1.8, 1.7) or dropped (1.9+, set up as
  *       1.8: {@link VersionGate} kicks it or the log says so). On a modern server the checks that judge the named
- *       release go on ({@link ModernGates}), from an empty buffer.</li>
+ *       release go on ({@code ModernGates}), from an empty buffer.</li>
  * </ul>
  * Network thread, except {@link #logSetup}.
  */
@@ -252,7 +252,7 @@ final class ClientVersions {
         session.versionHold.since = System.nanoTime();
         session.versionHold.namedAfter = session.context().latency().sentSequence();
         session.nameVersion(protocol, name, source);
-        session.dropChecks(new ModernGates(session, true)::judges);
+        CheckRegistry.dropModern(session);
         logProxyVia(session, name, source);
     }
 

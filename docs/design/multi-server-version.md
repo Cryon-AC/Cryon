@@ -31,7 +31,7 @@ then older modern servers), the way Grim runs on 1.8-26.x, without giving up any
 
 - One `ServerEngine` per server, chosen once at startup (`engine/ServerEngines`): `LegacyEngine` for 1.8.8, `ModernEngine`
   (source set `modern`, Java 17, its own `ModernIn/OutboundBridge`) with `-Dcryon.modernServer=true`. Checks:
-  `CheckRegistry.attachModern`; what a flag stops is the same as on 1.8.8 (`docs/CLIENT-1.9.md`). Staff's side is the same class on both, `StaffTools`; the menu's items are named
+  `ModernCheckSet`; what a flag stops is the same as on 1.8.8 (`docs/CLIENT-1.9.md`). Staff's side is the same class on both, `StaffTools`; the menu's items are named
   per release in `menu/Icon`.
 - `/tick rate`: `TickRate`. Own reach, size and pose: `ModernSelf`; others': `serverEntityPose/Attribute` →
   `TrackedPlayer`, positions in 1/4096 and doubles. Server rotations without a teleport: `ServerTurns`.
@@ -170,7 +170,7 @@ inlines the calls.
 - Packet bridges are separate classes (`ModernInboundBridge`, `ModernOutboundBridge`), not branches in the 1.8.8
   ones, which read several packets straight from their 1.8 bytes.
 - Until it runs the whole plugin, the modern engine starts only with `-Dcryon.modernServer=true`, with the checks of
-  `CheckRegistry.attachModern` (`CheckRegistry.MODERN_CHECKS`), the setbacks and refused hits of their flags, and what staff use (`StaffTools`: `/cryon`, the
+  `ModernCheckSet` (`CheckRegistry.MODERN_CHECKS`), the setbacks and refused hits of their flags, and what staff use (`StaffTools`: `/cryon`, the
   menu, replays, telemetry; not `/cryon play` and `lasthit`); without
   the flag the plugin refuses a modern server, as before, and never loads PacketEvents there (its handler on the
   server's channel would outlive the disabled plugin, and nobody could join).
@@ -384,3 +384,4 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | 7 | Paper 1.17-1.19.4, Spigot, 1.9-1.12.2 servers | Live test per version |
 | | Built (2026-12-30): Paper 1.20-1.20.4, with every check that runs on 1.20.5 (`ServerNames`) | Every modern live test on Paper 1.20.4 with 1.21.11 bots, movement also with native 1.20.4 ones, movement and PvP on 1.20.1: 0 flags on legit ones, the cheats caught as on 1.20.6 |
 | | Built (2026-12-30): the blocks around a player in its trace and replay, below 0 and above 255 too, with the shape and the traits of each state (`TraceCells`, `traceBlockState`) | `TraceStatesTest`; Paper: the honest players of `LiveModernMoveTest` stand on a block of their trace in 96 to 99 % of the positions they say so of |
+| | Built (2026-12-30): one list of the checks (`ModernCheckSet`, `ModernGates`), which the plugin, the fuzzer and the recording report share (`docs/RECORDING.md`) | `RecordingReportTest`, `PacketFuzzTest.modernServer*`; the traces of the live tests: no confirmed flag for honest players |

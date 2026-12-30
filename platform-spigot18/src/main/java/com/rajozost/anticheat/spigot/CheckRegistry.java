@@ -8,48 +8,21 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.Exemptions;
 import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.LateViaCombat;
+import com.rajozost.anticheat.core.check.ModernCheckSet;
+import com.rajozost.anticheat.core.check.ModernGates;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
-import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
-import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
-import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
-import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
-import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
-import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
-import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
-import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
-import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
-import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
-import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
-import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
-import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
-import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
-import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
-import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
-import com.rajozost.anticheat.core.check.inventory.InventoryTurnChecks;
-import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.killaura.LateViaKillAura;
-import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
-import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
-import com.rajozost.anticheat.core.check.jump.JumpChecks;
-import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.nuker.NukerChecks;
-import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
-import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
-import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
-import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
-import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
+import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -205,145 +178,69 @@ final class CheckRegistry {
             + " FastBowB, AutoPot, AutoMine, AutoFish, AntiFireball,"
             + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
-    /**
-     * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
-     * far.
-     */
+    /** A modern server: the checks of {@link ModernCheckSet}. */
     static void attachModern(Session session, Supplier<CheckConfig> cfg, ViolationSink sink, Supplier<ClientRules> clients,
                              WatchOnly watch, Occluders occluders) {
-        ModernGates gates = new ModernGates(session, false);
-        // What the client says of itself: its brand, its channels and its settings.
-        session.register(ClientChecks.onModernServer(cfg, clients, sink, session.protocol(), !session.startedLate()));
-        // Every tick of a 1.21.2+ client is seen (CLIENT_TICK_END), and as long as the server's /tick makes it.
-        session.register(new TimerChecks(cfg, sink));
-        // What no vanilla client sends, and what it leaves unanswered.
-        BadPacketsChecks packets = session.register(new BadPacketsChecks(cfg, sink));
-        if (!gates.tracksEntities()) {
-            packets.entitiesUnknown();
-        }
         // BlockService reads the blocks as the client saw them.
         if (session.blocks() != null && !session.startedLate()) {
             session.context().readsBlocks(session.blocks().client());
         }
-        attachModernFights(session, gates, cfg, sink);
-        if (gates.judges(WallChecks.class)) {
-            session.register(new WallChecks(cfg, sink, session.camera()));
-            session.register(new EntityWallChecks(cfg, sink, session.camera(), occluders)); // hits through players
-        }
-        if (gates.judges(PhaseChecks.class)) {
-            session.register(new PhaseChecks(cfg, sink));
-        }
-        if (gates.judges(BlockClickChecks.class)) {
-            // Every click and dig picked again among the blocks the client had, with the release's own pick.
-            session.register(new BlockClickChecks(cfg, sink));
-        }
-        FastBreakChecks digs = gates.judges(FastBreakChecks.class) ? new FastBreakChecks(cfg, sink) : null;
-        if (gates.judges(PredictionChecks.class)) {
-            // Every move by the release's own movement code, from what the server told the client: its blocks, motion,
-            // effects and attributes, what it wears, and who may push it.
-            PredictionChecks prediction = new PredictionChecks(cfg, sink);
-            prediction.setMoveOwner(session.check(PhaseChecks.class)); // which judges first, as on 1.8.8
-            if (digs != null) {
-                digs.setEyes(prediction.eyes(), prediction::ticksReceived);
+        new ModernCheckSet(new ModernCheckSet.Host() {
+            @Override
+            public void add(Object check) {
+                session.register(check);
             }
-            session.register(prediction);
-        }
-        if (digs != null) {
-            // Every dig timed by the server's own items and blocks, and the attributes and effects the client had.
-            session.register(digs);
-        }
-        // One block per tick, and the block of the dig that was started; digs at air are BlockClickChecks'.
-        if (gates.judges(NukerChecks.class)) {
-            session.register(new NukerChecks(cfg, sink));
-        }
-        // Block after block by software: its look, its turns, and MineBaitService's bait.
-        if (gates.judges(AutoMineChecks.class)) {
-            session.register(new AutoMineChecks(cfg, sink));
-        }
-        if (gates.judges(JumpChecks.class)) {
-            session.register(new JumpChecks(cfg, sink)); // by the jump key only these clients send
-        }
-        // Clicks need no position: right clicks, digs and drops that swing are told apart by their packets.
-        session.register(new AutoClickerChecks(cfg, sink));
-        // One crosshair pick per tick, the swing of every dig, the slot changes of a tick (D and E are 1.8's).
-        session.register(new PacketOrderChecks(cfg, sink));
-        attachModernItems(session, gates, cfg, sink, watch);
+
+            @Override
+            public void addFights(CombatChecks checks) {
+                session.keepModernCombat(session.keep(checks));
+                session.context().addAttackListener(checks);
+                session.context().addTickListener(checks); // releases held reports (CombatReports)
+            }
+
+            @Override
+            public CameraWatch camera() {
+                return session.camera();
+            }
+
+            @Override
+            public Occluders occluders() {
+                return occluders;
+            }
+
+            @Override
+            public Supplier<ClientRules> clientRules() {
+                return clients;
+            }
+
+            @Override
+            public ClientBlocks blocks() {
+                return session.blocks() == null ? null : session.blocks().client();
+            }
+
+            @Override
+            public void addBaits(TotemBaitChecks totems, CrystalBaitChecks crystals) {
+                session.register(totems).setTable(session.register(new TotemBait(session, cfg, watch)));
+                session.register(crystals).setTable(session.register(new CrystalBait(session, cfg, watch)));
+            }
+        }, gates(session, false), cfg, sink).add(session.protocol());
     }
 
-    /** On a modern server: hits by their geometry, their aim and what the client held back for them. */
-    private static void attachModernFights(Session session, ModernGates gates, Supplier<CheckConfig> cfg,
-                                           ViolationSink sink) {
-        if (gates.judges(CombatChecks.class)) {
-            // Reach and Hitbox with the release's geometry, the server's own reach attribute and every player's pose and
-            // scale, on positions as exact as the server sends them. Clients before 1.20 are not judged yet, and neither
-            // are hits on mobs.
-            CombatChecks combat = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink)));
-            session.context().addAttackListener(combat);
-            session.context().addTickListener(combat); // releases held reports (CombatReports)
-        }
-        if (gates.judges(KillAuraChecks.class)) {
-            // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
-            KillAuraChecks aura = session.register(new KillAuraChecks(cfg, sink, session.camera()));
-            session.register(new TriggerTrapChecks(cfg, sink, aura::triggerEvidence));
-        }
-        CheckSet.modernFights(session::register, cfg, sink, gates.judges(LagChecks.class));
+    /**
+     * Which of them judge the session's client. One that began after its player joined ({@code /reload}) never saw the
+     * blocks, nor the reach and scale the server had told it.
+     */
+    private static ModernGates gates(Session session, boolean proxied) {
+        boolean whole = !session.startedLate();
+        return new ModernGates(session.protocol(), session.engine().protocol(), session.blocks() != null && whole, whole,
+                proxied);
     }
 
-    /** On a modern server: the player's items, its clicks on blocks and its own inventory. */
-    private static void attachModernItems(Session session, ModernGates gates, Supplier<CheckConfig> cfg,
-                                          ViolationSink sink, WatchOnly watch) {
-        // End crystals, respawn anchors and totems by timing, aim and slots: never on 1.8.8, which has none of them.
-        if (gates.judges(CrystalAuraChecks.class)) {
-            session.register(new CrystalAuraChecks(cfg, sink));
-        }
-        if (gates.judges(WeaponSwapChecks.class)) {
-            // Mace and attribute swap macros.
-            session.register(new WeaponSwapChecks(cfg, sink));
-        }
-        if (gates.judges(AutoTotemChecks.class)) {
-            session.register(new AutoTotemChecks(cfg, sink));
-        }
-        if (gates.judges(TotemBaitChecks.class)) {
-            TotemBaitChecks totems = session.register(new TotemBaitChecks(cfg, sink));
-            totems.setTable(session.register(new TotemBait(session, cfg, watch)));
-            CrystalBaitChecks crystals = session.register(new CrystalBaitChecks(cfg, sink));
-            crystals.setTable(session.register(new CrystalBait(session, cfg, watch)));
-        }
-        if (gates.judges(AnchorAuraChecks.class)) {
-            session.register(new AnchorAuraChecks(cfg, sink));
-        }
-        // Clicks on blocks by their exact point, hand and prediction number; O(1) per click.
-        if (gates.judges(ClickPointChecks.class)) {
-            session.register(new ClickPointChecks(cfg, sink, session.blocks() == null ? null : session.blocks().client()));
-        }
-        // Right clicks faster than a button gives them; the switch to the tool in the tick a dig starts, dig after dig.
-        session.register(new FastPlaceChecks(cfg, sink));
-        session.register(new AutoToolChecks(cfg, sink));
-        // The rod reeled in on the bite's own packet, or on FishBaitService's.
-        if (gates.judges(AutoFishChecks.class)) {
-            session.register(new AutoFishChecks(cfg, sink));
-        }
-        // Fireballs hit in the tick they come into reach, or without being looked at.
-        if (gates.judges(AntiFireballChecks.class)) {
-            session.register(new AntiFireballChecks(cfg, sink));
-        }
-        // Turned to the clicked block for the click only: anchors, the blocks under crystals and every other.
-        session.register(new SilentClickChecks(cfg, sink));
-        // The own inventory clicked without its screen (AutoTotem, AutoArmor, Refill), however long the module waits: by
-        // the keys only a 1.21.2+ client on a server of its age sends, and by its last world action.
-        if (gates.judges(ModernRefillChecks.class)) {
-            session.register(new ModernRefillChecks(cfg, sink));
-        }
-        if (gates.judges(InventoryWalkChecks.class)) {
-            session.register(new InventoryWalkChecks(cfg, sink));
-        }
-        // Walking behind a window is PredictionA's, which knows every surface, wing and current. Turning is not.
-        session.register(new InventoryTurnChecks(cfg, sink));
-        session.register(new ChestStealerChecks(cfg, sink));
-        session.register(new RefillPaceChecks(cfg, sink));
-        // The rotation of a throw and a shot against the camera's, and heals timed to the damage.
-        session.register(new FastBowChecks(cfg, sink));
-        session.register(new AutoPotChecks(cfg, sink));
+    /** A proxy has named the release of a modern server's client: takes out the checks that do not judge it. */
+    static void dropModern(Session session) {
+        ModernGates gates = gates(session, true);
+        session.dropChecks(type -> gates.judges(type == TotemBait.class ? TotemBaitChecks.class
+                : type == CrystalBait.class ? CrystalBaitChecks.class : type));
     }
 
     /**

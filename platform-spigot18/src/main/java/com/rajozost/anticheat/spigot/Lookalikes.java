@@ -6,7 +6,6 @@ import com.github.retrooper.packetevents.protocol.component.builtin.item.ItemRar
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
-import com.rajozost.anticheat.core.version.Protocols;
 import net.kyori.adventure.text.Component;
 
 /**
@@ -17,11 +16,6 @@ import net.kyori.adventure.text.Component;
 final class Lookalikes {
 
     private Lookalikes() {
-    }
-
-    /** Items carry their picture's name from 1.21.2 on; the newest server whose clients were asked what they see is 26.4. */
-    static boolean fit(int client, int server) {
-        return Math.min(client, server) >= Protocols.V1_21_2 && server <= Protocols.V26_4;
     }
 
     static ItemStack totem(boolean lookalike, int look) {

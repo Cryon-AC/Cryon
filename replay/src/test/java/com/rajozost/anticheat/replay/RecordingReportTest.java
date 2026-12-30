@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -128,20 +129,44 @@ class RecordingReportTest {
     }
 
     @Test
-    void aModernServersRecordingIsNotJudgedBy18Rules() throws IOException {
+    void aModernServersRecordingIsJudgedByItsRules() throws IOException {
+        // A client that runs at twice the speed.
+        RecordingReplay modern = replay(recordingOf(Protocols.V1_20_5, 25_000_000L));
+        assertNull(modern.skipped);
+        assertTrue(modern.judged.contains(CheckType.TIMER_A));
+        assertFalse(modern.judged.contains(CheckType.PREDICTION_A), "the blocks are not rebuilt");
+        assertTrue(modern.flags.stream().anyMatch(f -> f.rule.equals("TimerA") && f.confirmed));
+        assertEquals(Collections.emptyList(), replay(recordingOf(Protocols.V1_20_5, 50_000_000L)).flags.stream()
+                .map(f -> f.rule).collect(Collectors.toList()));
+    }
+
+    @Test
+    void noOtherServersRecordingIsJudged() throws IOException {
+        RecordingReplay other = replay(recordingOf(Protocols.V1_13, 25_000_000L));
+        assertNotNull(other.skipped);
+        assertTrue(other.judged.isEmpty());
+        assertEquals(1, other.serverFlags.size());
+        assertTrue(new RecordingText(report()).toString().contains("not replayed, recorded on a "));
+    }
+
+    /** Of a client that sends a move every {@code apart} nanoseconds. */
+    private Path recordingOf(int server, long apart) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         TraceWriter writer = new TraceWriter(bytes, "player-00000003", new UUID(1L, 2L), "");
-        writer.serverVersion(1L, Protocols.V1_21_9);
-        writer.clientVersion(1L, Protocols.V1_21_9);
-        writer.clientFlying(50_000_000L, true, 0.5D, 64D, 0.5D, true, 0F, 0F, true);
-        writer.traceFlag(60_000_000L, "TimerA", true, 1, 1F, 20, "");
+        writer.serverVersion(1L, server);
+        writer.clientVersion(1L, server);
+        long now = 50_000_000L;
+        for (int i = 0; i < 200; i++) {
+            now += apart;
+            writer.serverTransaction(now - 2_000_000L, 0, (short) (-1 - i), false);
+            writer.clientTransaction(now - 1_000_000L, 0, (short) (-1 - i), true);
+            writer.clientFlying(now, true, 0.5D + 0.01D * i, 64D, 0.5D, false, 0F, 0F, true);
+        }
+        writer.traceFlag(now, "TimerA", true, 1, 1F, 20, "");
         writer.close();
-        Files.write(folder.resolve("modern.actrace"), bytes.toByteArray());
-        RecordingReplay modern = replay(folder.resolve("modern.actrace"));
-        assertNotNull(modern.skipped);
-        assertTrue(modern.judged.isEmpty());
-        assertEquals(1, modern.serverFlags.size());
-        assertTrue(new RecordingText(report()).toString().contains("not replayed, recorded on a "));
+        Path file = folder.resolve("modern.actrace");
+        Files.write(file, bytes.toByteArray());
+        return file;
     }
 
     private RecordingReport report() throws IOException {
