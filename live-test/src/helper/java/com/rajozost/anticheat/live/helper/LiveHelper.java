@@ -124,6 +124,7 @@ public final class LiveHelper extends JavaPlugin implements Listener {
 
     @Override
     public void onEnable() {
+        new LiveRods(this);
         World world = getServer().getWorlds().get(0);
         spawn = new Location(world, Double.parseDouble(System.getProperty("live.spawn.x", "-200.5")),
                 Double.parseDouble(System.getProperty("live.spawn.y", "4")),

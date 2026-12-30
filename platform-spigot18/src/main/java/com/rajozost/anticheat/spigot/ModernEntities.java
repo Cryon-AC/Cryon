@@ -110,6 +110,8 @@ final class ModernEntities {
                     size(event, session, now);
                 } else if (EspShield.peekEntityId(event) == session.lastRocket) {
                     rocket(event, session, now);
+                } else if (session.hooks.has(EspShield.peekEntityId(event))) {
+                    session.hooks.metadata(event, session.context().selfEntityId());
                 }
                 break;
             case UPDATE_ATTRIBUTES:

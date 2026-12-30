@@ -721,6 +721,14 @@ public interface ConnectionEvents {
     default void serverPiston(long nanos, int x, int y, int z) {
     }
 
+    /**
+     * A fishing hook that holds this player was reeled in (entity status 31 of a modern server, from 2026-12-30): the
+     * client adds a tenth of the way from the hook to the angler, as it sees both, to its motion ({@code
+     * FishingHook.pullEntity}).
+     */
+    default void serverRodPull(long nanos) {
+    }
+
     /** {@link #serverOffhandTotem}: a totem of undying was written into the client's off hand, or its look-alike. */
     int TOTEM_SHOWN = 1;
     /** ... another item that looks exactly like one: the server holds the totem. */

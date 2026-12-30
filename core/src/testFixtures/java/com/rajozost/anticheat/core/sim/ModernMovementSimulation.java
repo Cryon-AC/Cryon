@@ -107,6 +107,8 @@ public final class ModernMovementSimulation {
     private static final int FLAG_SPRINT = 8;
     private static final int FLAG_USE = 16;
     private static final int KIND_EXPLOSION = 7;
+    /** What a fishing rod reeled in adds to the motion of the client it holds. */
+    private static final int KIND_PULL = 8;
     private static final int HOVER_TICKS = 8;
     /** Ticks from hit to hit of {@link #fights}. */
     private static final int HIT_EVERY = 10;
@@ -180,6 +182,9 @@ public final class ModernMovementSimulation {
      * ticks (0: none): TNT, fireballs, creepers next to the player.
      */
     public int explosionEvery;
+    /** On a modern server: a fishing rod that holds the client reeled in about every this many server ticks (0: none). */
+    public int rodEvery;
+    private int rodIn = 40;
     /**
      * Share of the pushes that come with a second one in the same server tick, so the client takes both before one
      * tick: another attacker's velocity (it replaces the first) or an explosion (it adds).
@@ -565,6 +570,10 @@ public final class ModernMovementSimulation {
                     }
                     explosionsTaken++;
                     knockbacksTaken++;
+                } else if (p[1] == KIND_PULL) {
+                    client.motionX += p[2] / 8000.0D;
+                    client.motionY += p[3] / 8000.0D;
+                    client.motionZ += p[4] / 8000.0D;
                 } else {
                     food = (int) p[2];
                 }
@@ -1346,6 +1355,12 @@ public final class ModernMovementSimulation {
                         explosion(t);
                     }
                 }
+            }
+            if (rodEvery > 0 && --rodIn <= 0) {
+                rodIn = rodEvery / 2 + pr.nextInt(rodEvery);
+                sink.serverRodPull(t);
+                // An angler up to 15 blocks away along either axis, a few higher or lower.
+                deliver(t, KIND_PULL, pr.nextInt(24_000) - 12_000, pr.nextInt(6_000) - 2_000, pr.nextInt(24_000) - 12_000);
             }
             if (hungerLeft > 0 && --hungerLeft == 0) {
                 sink.serverHealth(t, 20.0F, 12);

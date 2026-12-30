@@ -304,6 +304,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverRodPull(long nanos) {
+        first.serverRodPull(nanos);
+        second.serverRodPull(nanos);
+    }
+
+    @Override
     public void serverPiston(long nanos, int x, int y, int z) {
         first.serverPiston(nanos, x, y, z);
         second.serverPiston(nanos, x, y, z);

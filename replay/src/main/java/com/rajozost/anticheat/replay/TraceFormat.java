@@ -384,6 +384,8 @@ public final class TraceFormat {
     public static final byte TRACE_BLOCK_STATE = 125;
     /** {@code int x, y, z} (from 2026-12-30). See {@code ConnectionEvents.serverPiston}. */
     public static final byte SERVER_PISTON = 126;
+    /** No payload (from 2026-12-30). See {@code ConnectionEvents.serverRodPull}. */
+    public static final byte SERVER_ROD_PULL = 127;
 
     private TraceFormat() {
     }

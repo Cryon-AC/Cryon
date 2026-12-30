@@ -206,6 +206,9 @@ final class ModernOutboundBridge implements PacketListener {
                 if (status.getStatus() == TOTEM_POP && status.getEntityId() == session.context().selfEntityId()) {
                     sink.serverTotemPop(now);
                     OutboundBridge.schedulePostTransaction(event, session);
+                } else if (session.hooks.pulls(status.getEntityId(), status.getStatus())) {
+                    sink.serverRodPull(now);
+                    OutboundBridge.schedulePostTransaction(event, session);
                 } else {
                     session.bodySizes.status(session.context(), sink, now, status.getEntityId(), status.getStatus());
                 }

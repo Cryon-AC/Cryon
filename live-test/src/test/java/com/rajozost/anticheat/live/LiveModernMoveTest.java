@@ -68,6 +68,8 @@ class LiveModernMoveTest {
     private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR", "MIDDLE",
             "CLICK_PLAYERS");
     /** The floor's strips, two blocks wide. */
+    /** By the rod of the angler beside the arena, each honest runner. */
+    private static final int MIN_PULLS = 5;
     private static final String[] FLOORS = {"soul_sand", "honey_block", "slime_block", "ice", "blue_ice", "mud", "magma_block"};
 
     @Test
@@ -172,6 +174,7 @@ class LiveModernMoveTest {
             e.getValue().moves(true);
             e.getValue().on(true);
         }
+        ModernClient angler = angler(server, runners);
         server.command("livekb start 23,31,47 1 0.35 0.4 0.25 " + String.join(" ", runners.keySet()));
         long steps = SECONDS * 4;
         for (long s = 0; s < steps; s++) {
@@ -181,6 +184,7 @@ class LiveModernMoveTest {
         }
         untilAllCheated(server, runners, clients, random);
         server.command("livekb stop");
+        angler.disconnect();
         for (ModernRunner r : runners.values()) {
             r.on(false);
             r.moves(false);
@@ -250,6 +254,27 @@ class LiveModernMoveTest {
             }
             Thread.sleep(all ? 0L : 2000L);
         }
+    }
+
+    /** Beside the arena: reels in a hook that holds one of the honest runners, again and again. */
+    private static ModernClient angler(TestServer server, Map<String, ModernRunner> runners) throws Exception {
+        ModernCaster caster = new ModernCaster();
+        ModernClient angler = new ModernClient("127.0.0.1", server.joinPort(), "Angler", caster);
+        Thread.sleep(3000L);
+        double[] at = {FROM[0] - 3.5D, FROM[1], FROM[2] + LENGTH / 2 + 0.5D};
+        server.command("tp Angler " + at[0] + " " + at[1] + " " + at[2]);
+        server.command("item replace entity Angler weapon.mainhand with fishing_rod[unbreakable={}]");
+        StringBuilder names = new StringBuilder();
+        for (Map.Entry<String, ModernRunner> e : runners.entrySet()) {
+            if (e.getKey().startsWith("Legit")) {
+                e.getValue().hooked.angler(at[0], at[1], at[2]);
+                names.append(' ').append(e.getKey());
+            }
+        }
+        server.command("liverod Angler" + names);
+        Thread.sleep(1000L);
+        caster.on(true);
+        return angler;
     }
 
     /** Every third time to where they build; one that cheats with its clicks always, as it finds none elsewhere. */
@@ -387,7 +412,7 @@ class LiveModernMoveTest {
             Map<String, Integer> seen = v.byCheck(e.getKey());
             report.append("- ").append(e.getKey()).append(": ").append(r.walked()).append(" ticks i bevægelse (")
                     .append(judged.get(e.getKey())).append(" bedømt, ").append(r.unsure()).append(" usikre), ")
-                    .append(r.knocked()).append(" skub, ").append(r.used()).append(" gange skjold, ")
+                    .append(r.knocked()).append(" skub, ").append(r.hooked.pulled()).append(" ryk med en fiskestang, ").append(r.used()).append(" gange skjold, ")
                     .append(r.clickedOn()).append(" klik med det, ").append(r.places()).append(" placeringer, ").append(r.digs())
                     .append(" gravet, ").append(r.cheated()).append(" ticks snydt: ").append(seen).append('\n');
             if (r.walked() < SECONDS * 8) {
@@ -396,6 +421,9 @@ class LiveModernMoveTest {
             boolean cheats = !e.getKey().startsWith("Legit");
             if (!cheats && judged.getOrDefault(e.getKey(), 0) < r.walked() * MIN_JUDGED) {
                 problems.add(e.getKey() + " was judged in " + judged.get(e.getKey()) + " of " + r.walked() + " ticks");
+            }
+            if (!cheats && r.hooked.pulled() < MIN_PULLS) {
+                problems.add(e.getKey() + " was pulled only " + r.hooked.pulled() + " times");
             }
             if (cheats && r.cheated() < MIN_CHEATED) {
                 problems.add(e.getKey() + " hardly cheated: " + r.cheated() + " ticks");

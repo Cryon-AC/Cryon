@@ -45,6 +45,9 @@ public final class ModernSelf {
     public final Rockets rockets = new Rockets();
     /** The client began to glide since its last tick ended. */
     private boolean startedGlide;
+    /** Own pings sent before the first and the last pull of a fishing rod that may yet be in a tick; -1 none. */
+    private long pullFrom = -1L;
+    private long pullTo;
     /** The last of the server's flags and use, for a trace that starts here. */
     private int flags;
     private int use;
@@ -118,8 +121,20 @@ public final class ModernSelf {
     }
 
     /** Behind the tick's listeners. */
-    public void nextTick() {
+    public void nextTick(long ackedSeq) {
         startedGlide = false;
+        pullFrom = ackedSeq > pullTo ? -1L : pullFrom;
+    }
+
+    /** {@link ConnectionEvents#serverRodPull}. */
+    public void onRodPull(long seqBefore) {
+        pullFrom = pullFrom < 0L ? seqBefore : pullFrom;
+        pullTo = seqBefore;
+    }
+
+    /** A fishing rod may have pulled it in the tick that ends now, by how much only the client knows. */
+    public boolean pulled(long ackedSeq) {
+        return pullFrom >= 0L && ackedSeq >= pullFrom;
     }
 
     /** The client got a rocket that carries it, or lost the entity {@code id}. */

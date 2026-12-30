@@ -55,6 +55,8 @@ final class ModernSpawns {
         if (kind == 0) {
             if (spawn.getEntityType() == EntityTypes.FIREWORK_ROCKET) {
                 session.lastRocket = spawn.getEntityId();
+            } else if (spawn.getEntityType() == EntityTypes.FISHING_BOBBER) {
+                session.hooks.spawned(spawn.getEntityId());
             }
             return;
         }

@@ -189,6 +189,8 @@ public final class Session {
     final BodySizes bodySizes = new BodySizes();
     /** On a modern server: the last firework rocket the client was sent; its metadata comes next. Network thread. */
     int lastRocket = -1;
+    /** The fishing hooks it sees on a modern server. */
+    final RodHooks hooks = new RodHooks();
 
     Riders riders() {
         return riders;

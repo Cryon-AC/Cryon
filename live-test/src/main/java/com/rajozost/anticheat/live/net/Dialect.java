@@ -134,12 +134,15 @@ abstract class Dialect {
         }
     }
 
-    /** A player's fields up to the pose and the hands; of other entities the bots read none. */
+    /** A player's fields up to the pose and the hands; of other entities whom a fishing hook holds. */
     private Buf data(Buf in) {
         int poseHere = pose();
         int entity = in.readVarInt();
         Buf out = new Buf().writeVarInt(entity);
         if (!players.contains(entity)) {
+            if (in.readUnsignedByte() == 8 && in.readVarInt() == 1) {
+                out.writeByte(8).writeVarInt(1).writeVarInt(in.readVarInt());
+            }
             return out.writeByte(0xFF);
         }
         for (int field = in.readUnsignedByte(); field <= 8; field = in.readUnsignedByte()) {
