@@ -13,7 +13,6 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.Combat;
-import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAttachEntity;
@@ -199,14 +198,7 @@ final class OutboundBridge implements PacketListener {
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.PLAYER_POSITION_AND_LOOK) {
             WrapperPlayServerPlayerPositionAndLook look = new WrapperPlayServerPlayerPositionAndLook(event);
-            if ((look.getRelativeFlags().getMask() & 0x07) == 0
-                    && session.setback.rotation.take(look.getX(), look.getY(), look.getZ())) {
-                // One of our setbacks: the client keeps its own look (see SetbackRotation); recorded as sent.
-                look.setYaw(0.0F);
-                look.setPitch(0.0F);
-                look.setRelativeFlags(look.getRelativeFlags().or(RelativeFlag.YAW).or(RelativeFlag.PITCH));
-                event.markForReEncode(true);
-            }
+            SetbackTeleport.keepLook(event, session, look);
             sink.serverPlayerPosLook(now, look.getX(), look.getY(), look.getZ(), look.getYaw(), look.getPitch(),
                     look.getRelativeFlags().getMask());
         } else if (type == PacketType.Play.Server.BLOCK_CHANGE) {

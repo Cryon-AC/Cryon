@@ -74,7 +74,7 @@ pending ring, nothing allocated unless a failure is reported.
 
 ## Modern servers (from 2026-12-22)
 
-A, B and M also judge clients on a modern server (only flags): pings (`ClientboundPingPacket`, 1.17+) are answered on
+A, B and M also judge clients on a modern server: pings (`ClientboundPingPacket`, 1.17+) are answered on
 the main thread in the order they came, and each teleport is confirmed by its id, so the rules are the same. From
 2026-12-28 C (clicks on an entity not sent yet), U (clicks on one that is gone) and K (post) too; their facts hold on every
 release. `LiveModernServerTest` on Paper 1.21.11: 0 flags for legit

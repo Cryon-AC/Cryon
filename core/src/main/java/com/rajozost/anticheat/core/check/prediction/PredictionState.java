@@ -27,6 +27,8 @@ final class PredictionState {
      * version branch judge it (see {@link PredictionChecks#drain}).
      */
     volatile int protocol = Protocols.V1_8;
+    /** The server's, which counts its falls. */
+    volatile int serverProtocol = Protocols.V1_8;
     /**
      * The client skips idle ticks (1.9+ without the tick-end packet): its packets do not count its ticks, so the target
      * is run on by the clock ({@link TargetRun#project}).

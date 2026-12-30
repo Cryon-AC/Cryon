@@ -306,7 +306,7 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 ## Modern servers (1.20.5+, 2026-12-28)
 
-Experimental. Registered on servers from 1.20.5 on for clients from 1.20 on (`Translation.follows`), and only flags.
+Experimental. Registered on servers from 1.20.5 on for clients from 1.20 on (`Translation.follows`).
 The engine is the same one (`docs/ENGINE.md`), told by the server itself what it used to know of a 1.8 server:
 
 | What | From |

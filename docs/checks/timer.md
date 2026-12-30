@@ -651,7 +651,7 @@ client yet. Wanted: two minutes of walking and fighting on a computer that canno
 
 ## Modern servers (from 2026-12-22)
 
-On a modern server (`docs/design/multi-server-version.md`; only flags) a 1.21.2+ client's `CLIENT_TICK_END` reaches the
+On a modern server (`docs/design/multi-server-version.md`) a 1.21.2+ client's `CLIENT_TICK_END` reaches the
 bridge itself. A tick without a movement packet becomes a status-only flying packet, so every tick is counted once:
 
 - Nothing is given back to TimerB for teleport answers: ViaVersion counts one as its tick's movement, the client's own

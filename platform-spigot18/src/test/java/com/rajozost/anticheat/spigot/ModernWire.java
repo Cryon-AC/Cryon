@@ -130,7 +130,12 @@ final class ModernWire {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
-        this.inbound = new ModernInboundBridge(sessions, versions, serverProtocol, failures, (name, summary) -> { });
+        RuleSettings rules = new RuleSettings(null, null, () -> { });
+        ServerSettings settings = new ServerSettings(null, null, () -> { });
+        HitMitigation hits = new HitMitigation(null, rules, settings, new Punisher(rules, settings, null),
+                new WatchOnly(() -> watching));
+        this.inbound = new ModernInboundBridge(sessions, versions, serverProtocol, failures, hits,
+                (name, summary) -> { });
         this.outbound = new ModernOutboundBridge(sessions, serverProtocol, failures);
         introduce();
         session.sink().serverJoinGame(System.nanoTime(), self);

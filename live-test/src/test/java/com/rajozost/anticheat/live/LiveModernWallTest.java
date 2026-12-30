@@ -47,7 +47,7 @@ class LiveModernWallTest {
         fighters.put("LegitHit", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed + 2, false));
         fighters.put("Walls", new ModernFighter(LiveModernPhaseTest.DIG_SPEED, seed + 3, true));
         try (TestServer server = on.in("server-modern-wall")) {
-            server.start(null);
+            server.start(ModernServer.NO_SETBACKS);
             ModernStates names = on.states(server, "modern-wall-states");
             try (LagProxy near = new LagProxy(server.joinPort(), new LagProxy.Profile("near", 25, 10, 0.0D), seed);
                  LagProxy far = new LagProxy(server.joinPort(), new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {

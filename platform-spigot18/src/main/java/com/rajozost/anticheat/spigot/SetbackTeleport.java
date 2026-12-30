@@ -1,5 +1,8 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
 import com.rajozost.anticheat.core.punish.SetbackRotation;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -8,7 +11,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 /**
  * The teleport of a setback ({@link Setbacks}). Another plugin may cancel it (nothing went out: not counted, no
  * safe position recorded) or redirect it in {@code PlayerTeleportEvent} (the player stands where that plugin put it,
- * which is then the position to record). Main thread.
+ * which is then the position to record). Main thread, but for {@link #keepLook}.
  */
 final class SetbackTeleport {
 
@@ -32,5 +35,16 @@ final class SetbackTeleport {
         }
         player.getLocation(landed);
         return true;
+    }
+
+    /** Network thread, as an own setback goes out: the client keeps its look ({@link SetbackRotation}); recorded as sent. */
+    static void keepLook(PacketSendEvent event, Session session, WrapperPlayServerPlayerPositionAndLook look) {
+        if ((look.getRelativeFlags().getMask() & 0x07) == 0
+                && session.setback.rotation.take(look.getX(), look.getY(), look.getZ())) {
+            look.setYaw(0.0F);
+            look.setPitch(0.0F);
+            look.setRelativeFlags(look.getRelativeFlags().or(RelativeFlag.YAW).or(RelativeFlag.PITCH));
+            event.markForReEncode(true);
+        }
     }
 }

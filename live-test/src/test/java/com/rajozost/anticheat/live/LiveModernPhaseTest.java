@@ -81,7 +81,7 @@ class LiveModernPhaseTest {
         walkers.put("Walls", new ModernWalker(FAST, seed + 2, ModernWalker.Cheat.WALLS));
         walkers.put("Floors", new ModernWalker(FAST, seed + 3, ModernWalker.Cheat.FLOORS));
         try (TestServer server = on.in("server-modern-phase")) {
-            server.start(null);
+            server.start(ModernServer.NO_SETBACKS);
             ModernStates names = on.states(server, "modern-phase-states");
             Path said = dir.resolve("modern-phase-blocks.txt").toAbsolutePath();
             try (LagProxy near = new LagProxy(server.joinPort(), new LagProxy.Profile("near", 25, 10, 0.0D), seed);

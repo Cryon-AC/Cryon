@@ -270,6 +270,15 @@ public final class Protocols {
     }
 
     /**
+     * 1.21.5+: the tick that lands counts for the fall too, and the damage is what is over three blocks, rounded down
+     * ({@code Entity.checkFallDamage}, {@code LivingEntity.calculateFallDamage}); before, that tick does not count and
+     * the damage is rounded up.
+     */
+    public static boolean landingCounts(int server) {
+        return server >= V1_21_5;
+    }
+
+    /**
      * 1.14+: {@code Entity.collideBoundingBox} moves y first, then the larger of x and z ({@code Math.abs(x) <
      * Math.abs(z)}: z before x); up to 1.13 always y, x, z ({@code Entity.move}).
      */

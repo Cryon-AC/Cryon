@@ -76,6 +76,9 @@ final class TickWriter {
             state.protocol = player.protocol();
             renamed = true;
         }
+        if (player.serverProtocol() != state.serverProtocol) {
+            state.serverProtocol = player.serverProtocol();
+        }
         state.skips = player.skipsTicks();
         int ghosts = 0;
         oneTick = true;

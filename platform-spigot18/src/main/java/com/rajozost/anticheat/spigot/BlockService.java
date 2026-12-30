@@ -94,6 +94,7 @@ final class BlockService implements Listener {
     private final JavaPlugin plugin;
     private final SessionRegistry sessions;
     private final PlayerObstacles obstacles;
+    private final Setbacks setbacks;
     private final PacketBlocks blocks;
     /** {@link ClientSight#shapes}. */
     private final short[] shapes;
@@ -110,10 +111,11 @@ final class BlockService implements Listener {
     /** For the digs, between two drains. */
     private final WorldBlocks dug;
 
-    BlockService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles) {
+    BlockService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, Setbacks setbacks) {
         this.plugin = plugin;
         this.sessions = sessions;
         this.obstacles = obstacles;
+        this.setbacks = setbacks;
         this.blocks = sessions.engine().blocks();
         this.shapes = ClientSight.shapes(blocks.table());
         this.dug = blocks.reader();
@@ -124,6 +126,7 @@ final class BlockService implements Listener {
         on(TICK_END, e -> drawLines());
         on(PlayerInteractEvent.class, e -> hit((PlayerInteractEvent) e));
         plugin.getServer().getPluginManager().registerEvents(new ObstacleListener(obstacles), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new PlacementListener(sessions), plugin);
         pool = main.pool();
         lanes = new Lane[pool.lanes()];
         for (int i = 0; i < lanes.length; i++) {
@@ -208,6 +211,9 @@ final class BlockService implements Listener {
                 tickPlayers = Arrays.copyOf(tickPlayers, n * 2);
             }
             obstacles.scanAround(session, player, scan);
+            // As in WallService: while the ticks before its answer are not judged, a setback is still on its way.
+            session.setback.onItsWayAtDrain = session.setback.flight.inFlight()
+                    || session.setback.onItsWayAtDrain && !session.blocks().whole;
             tickSessions[n] = session;
             tickPlayers[n++] = player;
         }
@@ -220,6 +226,9 @@ final class BlockService implements Listener {
             for (int i = 0; i < n; i++) {
                 for (int k = tickSessions[i].blocks().client().takeAgain(again) - 1; k >= 0; k--) {
                     blocks.sendAgain(tickPlayers[i], again[3 * k], again[3 * k + 1], again[3 * k + 2]);
+                }
+                if (tickSessions[i].drained.prediction != null) {
+                    setbacks.guard(tickSessions[i], tickPlayers[i], now);
                 }
             }
         } finally {

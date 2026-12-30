@@ -78,6 +78,9 @@ class LiveModernServerTest {
         return CHANCE.stream().anyMatch(failure::contains);
     }
 
+    private static final Pattern REFUSED = Pattern.compile("impossible hits cancelled (\\d+).*"
+            + "hits cancelled after a confirmed combat check (\\d+)");
+
     static final Pattern PLUGIN_ERROR = Pattern.compile("at (\\S+/)?com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error|Cannot )"
             + "|(ERROR|SEVERE)\\]: \\[Cryon\\]|Could not pass event .* to Cryon|packetevents.*(Exception|ERROR)");
 
@@ -109,7 +112,8 @@ class LiveModernServerTest {
             if (helper != null) {
                 server.helper(Paths.get(helper));
             }
-            server.start(null);
+            // They run as no client does (flags below): set back, they would never meet.
+            server.start(ModernServer.NO_SETBACKS);
             run(server, problems, report);
             server.close();
             trace(server, problems, report);
@@ -276,6 +280,24 @@ class LiveModernServerTest {
         }
     }
 
+    /** Hits from too far away never reach the server, nor do those after a confirmed one; a legit client's all do. */
+    private static void refusedHits(TestServer server, List<String> problems, StringBuilder report) throws Exception {
+        for (String name : new String[]{"REACH", "MULTI", "Modern1", "Modern2"}) {
+            int from = server.lines();
+            server.command("cryon info " + name);
+            Thread.sleep(300L);
+            Matcher m = REFUSED.matcher(String.join(" ", server.output(from)));
+            int refused = m.find() ? Integer.parseInt(m.group(1)) : -1;
+            int after = refused < 0 ? -1 : Integer.parseInt(m.group(2));
+            report.append("- ").append(name).append(": ").append(refused).append(" slag nåede ikke serveren, ")
+                    .append(after).append(" af dem efter et bekræftet flag\n");
+            boolean legit = name.startsWith("Modern");
+            if (refused < 0 || legit != (refused == 0) || !legit && after == 0) {
+                problems.add(name + ": " + refused + " hits refused, " + after + " of them after a confirmed flag");
+            }
+        }
+    }
+
     private static void run(TestServer server, List<String> problems, StringBuilder report) throws Exception {
         List<ModernClient> clients = new ArrayList<>();
         clients.add(new ModernClient("127.0.0.1", server.joinPort(), "Modern1"));
@@ -300,6 +322,7 @@ class LiveModernServerTest {
         fight(server, clients, cheats);
         server.command("cryon trace Modern1");
         server.command("cryon trace Modern2");
+        refusedHits(server, problems, report);
         for (ModernClient c : cheats) {
             if (c.closed() != null) {
                 problems.add(c.name + " lost its connection: " + c.closed());

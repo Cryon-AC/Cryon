@@ -29,8 +29,12 @@ Reach, Hitbox and Misplace only flagged. Requires more testing with real 1.9+ cl
   ticks behind. `mitigation.cancel-impossible-hits` judges it on arrival only where every tick ends with a packet; a
   hit beyond reach is otherwise judged with the client's next flying packet, and the hits after it are cancelled.
 - The CPS cap counts the clicks of a span without a flying packet for themselves, never together with the second before.
-- Nothing acts before a proxy has named the client's version (at most a few seconds after the join), nor on a modern
-  server (`docs/design/multi-server-version.md`).
+- Nothing acts before a proxy has named the client's version (at most a few seconds after the join).
+- On a modern server (from 2026-12-30, `docs/design/multi-server-version.md`) the same classes act: `HitMitigation` refuses
+  hits, `Setbacks` sets back and pays the skipped fall. No tick is dropped there, because the server's own tick moves the
+  player, not the packet: TimerA sets back instead. A hit waits for no verdict of its own tick yet (`HitHoldBridge`), and
+  a setback sends no blocks along: from 1.19 on the client takes back its own wrong blocks when the server answers its
+  click.
 
 ## Sources
 

@@ -571,7 +571,7 @@ ticks, 42 % → 45 % of hits beyond 3.0; sprinting 55 % → 56 %; 0 legitimate f
 
 ## Modern servers (from 2026-12-22)
 
-On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`, only flags) 1.20+
+On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`) 1.20+
 clients are judged by the same model, fed by the server's own packets instead of ViaVersion's translation of 1.8 ones:
 
 - **Positions** are as exact as the client's: relative moves in 1/4096 blocks on the base `VecDeltaCodec` keeps (an axis

@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /** GroundSpoofA/B and the fall damage a tick owes, from the predicted on-ground. */
 final class GroundTicks {
@@ -22,10 +23,10 @@ final class GroundTicks {
     long judged;
     final SubCheck groundA = new SubCheck(CheckType.GROUNDSPOOF_A);
     final SubCheck groundB = new SubCheck(CheckType.GROUNDSPOOF_B);
-    /** Fall distance as 1.8.9 counts it from the prediction's on-ground (the truth). */
-    private float trueFall;
+    /** Fall distance as the server counts it, from the prediction's on-ground (the truth). */
+    private double trueFall;
     /** Fall distance as the server counts it from the client's on-ground. */
-    private float serverFall;
+    private double serverFall;
     /** Fall damage the server dealt during this fall (at the client's on-ground claims). */
     private int serverDealt;
     /** GroundSpoofA failed during this fall: the landing owes the damage the claims hid. */
@@ -80,8 +81,8 @@ final class GroundTicks {
     }
 
     private void resetFall() {
-        trueFall = 0.0F;
-        serverFall = 0.0F;
+        trueFall = 0.0D;
+        serverFall = 0.0D;
         serverDealt = 0;
         spoofedFall = false;
         fallY = Double.NaN;
@@ -95,32 +96,37 @@ final class GroundTicks {
      * the fall on both sides.
      */
     private void fallTick(PredictionWorld world, ClientTick t) {
+        boolean landingCounts = Protocols.landingCounts(state.serverProtocol);
         if (t.unknown || t.pending || t.reset || !state.predictor.followed() || state.mayFly) {
             // Flying: the client is let fly only while the server lets it (EntityPlayer.fall deals nothing while
             // capabilities.allowFlying), so a fall is only counted from where the flight ended.
             resetFall();
+            if (landingCounts && t.exact) {
+                fallY = t.y; // where a teleport put it: the server counts from there
+            }
             return;
         }
         double y = t.exact ? t.y : state.predictor.predictedY();
-        float dy = Double.isNaN(fallY) ? 0.0F : (float) (y - fallY);
+        double down = Double.isNaN(fallY) ? 0.0D : Math.max(0.0D, fallY - y);
         fallY = y;
+        if (landingCounts || !t.onGround) {
+            serverFall = fallen(serverFall, down);
+        }
         if (t.onGround) {
             serverDealt += fallDamage(serverFall, t.jumpBoost);
-            serverFall = 0.0F;
-        } else if (dy < 0.0F) {
-            serverFall -= dy;
+            serverFall = 0.0D;
         }
         if (state.predictor.predictedFallReset()) {
-            trueFall = 0.0F;
-            serverFall = 0.0F;
+            trueFall = 0.0D;
+            serverFall = 0.0D;
             serverDealt = 0;
             spoofedFall = false;
             return;
         }
+        if (landingCounts || !state.predictor.predictedOnGround()) {
+            trueFall = fallen(trueFall, down);
+        }
         if (!state.predictor.predictedOnGround()) {
-            if (dy < 0.0F) {
-                trueFall -= dy;
-            }
             return;
         }
         if (spoofedFall) {
@@ -135,17 +141,28 @@ final class GroundTicks {
             if (owed > 0) {
                 owedDamage += owed;
                 if (debt != null) {
-                    debt.owe(owed, trueFall, t.jumpBoost);
+                    debt.owe(owed, (float) trueFall, t.jumpBoost);
                 }
             }
         }
-        trueFall = 0.0F;
+        trueFall = 0.0D;
         serverDealt = 0;
         spoofedFall = false;
     }
 
-    /** 1.8.9 {@code EntityLivingBase.fall}: {@code ceil(distance - 3 - jump boost level)}. */
-    private static int fallDamage(float distance, int jumpBoost) {
-        return Math.max(0, (int) Math.ceil(distance - 3.0F - (float) jumpBoost));
+    /** One tick more of a fall, in the server's own type: a double from 1.21.5 on. */
+    private double fallen(double distance, double down) {
+        return Protocols.landingCounts(state.serverProtocol) ? distance + down
+                : (float) distance + (float) down;
+    }
+
+    /**
+     * 1.8.9 {@code EntityLivingBase.fall}: {@code ceil(distance - 3 - jump boost level)}; from 1.21.5 on rounded down,
+     * but for a millionth ({@code LivingEntity.calculateFallPower}).
+     */
+    private int fallDamage(double distance, int jumpBoost) {
+        double over = Protocols.landingCounts(state.serverProtocol) ? Math.floor(distance + 1.0E-6D - 3.0D - jumpBoost)
+                : Math.ceil((float) distance - 3.0F - (float) jumpBoost);
+        return Math.max(0, (int) over);
     }
 }

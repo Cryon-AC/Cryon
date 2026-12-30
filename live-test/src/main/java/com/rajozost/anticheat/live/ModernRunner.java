@@ -45,7 +45,9 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         /** Five blocks up in one tick and back in the next, a fall for a mace (MaceKill). */
         FAKE_FALL,
         /** In the air by its word in the tick it lands, so that its falls add up. */
-        KEEP_FALL
+        KEEP_FALL,
+        /** On the ground by its word all the way down, so that no fall hurts. */
+        NO_FALL
     }
 
     private static final int S_LOGIN = 0x30;
@@ -103,6 +105,9 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     private volatile int walked;
     private volatile int unsure;
     private volatile int cheated;
+    private float health = 20.0F;
+    /** Health it lost. */
+    private volatile float hurt;
     private volatile int knocked;
     private volatile int used;
     /** Its last ticks, for whoever reads why the test failed. */
@@ -123,6 +128,10 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
 
     public int unsure() {
         return unsure;
+    }
+
+    float hurt() {
+        return hurt;
     }
 
     public int cheated() {
@@ -207,7 +216,9 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
                 knocked++;
             }
         } else if (id == S_SET_HEALTH) {
-            in.readFloat();
+            float now = in.readFloat();
+            hurt += Math.max(0.0F, health - now);
+            health = now;
             player.food = in.readVarInt();
         } else if (id == S_UPDATE_MOB_EFFECT || id == S_REMOVE_MOB_EFFECT) {
             if (in.readVarInt() == self && in.readVarInt() == JUMP_BOOST) {
@@ -406,7 +417,8 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         boolean falls = moves && cheat == Cheat.FAKE_FALL && tick % FALL_EVERY < 2;
         boolean up = falls && tick % FALL_EVERY == 0;
         boolean keeps = cheat == Cheat.KEEP_FALL && p.onGround && !ground;
-        if (up || keeps) {
+        boolean lands = cheat == Cheat.NO_FALL && !p.onGround && p.y < y;
+        if (up || keeps || lands) {
             cheated++;
         }
         for (Aabb box : beside) {
@@ -424,7 +436,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
                 + " at " + p.x + " " + p.y + " " + p.z + " motion " + p.motionX + " " + p.motionY + " " + p.motionZ
                 + (p.onGround ? " ground" : "") + (p.collidedHorizontally ? " wall" : "") + (p.inWater ? " water" : "")
                 + " speed " + p.moveSpeed + " body " + p.body + (player.unsure() ? " UNSURE" : ""));
-        return new ModernClient.Move(p.x, up ? p.y + FALL_HEIGHT : p.y, p.z, p.onGround && !keeps && !falls,
+        return new ModernClient.Move(p.x, up ? p.y + FALL_HEIGHT : p.y, p.z, lands || p.onGround && !keeps && !falls,
                 p.collidedHorizontally);
     }
 

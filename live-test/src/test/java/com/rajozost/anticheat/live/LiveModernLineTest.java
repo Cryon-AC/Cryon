@@ -27,7 +27,7 @@ class LiveModernLineTest {
         ModernDuels.Plan plan = new ModernDuels.Plan();
         plan.name = "line";
         plan.title = "Tilbageholdte pakker på en moderne server";
-        plan.config = "local-network-test: true\n";
+        plan.config = "local-network-test: true\n" + ModernServer.NO_SETBACKS;
         plan.item = "diamond_pickaxe";
         plan.seconds = Long.getLong("live.line.seconds", 120L);
         // One of the two walks up to the other at once: the arena is small.

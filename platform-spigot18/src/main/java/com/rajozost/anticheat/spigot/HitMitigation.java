@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -34,14 +35,32 @@ final class HitMitigation {
         this.watch = watch;
     }
 
+    /** Network thread: the checks see the attack, and the server only gets it if they do not refuse it. */
+    void attack(Session session, int target, PacketReceiveEvent event, long now) {
+        long overflow = session.context().droppedAttacks();
+        session.sink().clientAttack(now, target);
+        // Beyond the attacks one client tick is judged for (16): no check sees it, so the server never applies it.
+        // Costs a vanilla client nothing: clicks it buffered over a freeze all go in one tick, at the same target,
+        // inside its hurt resistance. (Never counted for a client that skips idle ticks, whose span is not one
+        // tick: PlayerContext.droppedAttacks.)
+        boolean unjudged = session.context().droppedAttacks() != overflow && punisher.stops(session);
+        if (!unjudged && !shouldCancelAttack(session, now)) {
+            // Held by HitHoldBridge until the tick's flying packet brings the verdict.
+            session.markAttackToHold(session.context().attackSerial());
+        } else if (watch.allows(WatchOnly.Act.HIT, session)) {
+            // Still judged and reported by the checks; only the server never applies it.
+            event.setCancelled(true);
+            session.penalties.countCancelledAttack();
+        }
+    }
+
     /**
-     * Network thread, right after {@code clientAttack}: true if the attack must be dropped because even the nearest
+     * Right after {@code clientAttack}: true if the attack must be dropped because even the nearest
      * point of its target was beyond reach when it arrived, or because the client held it back (BlinkB's proof), or
      * because a client with a confirmed Backtrack/FakeLag is holding packets right now ({@link LagChecks#laggedHit}),
      * or because a combat check confirmed cheating in the last {@code mitigation.cancel-hits-ms} ({@link Punisher}).
-     * The caller asks {@link WatchOnly} before it drops the attack.
      */
-    boolean shouldCancelAttack(Session session, long now) {
+    private boolean shouldCancelAttack(Session session, long now) {
         if (settings.cpsCap() && overCpsCap(session, now)) {
             return true;
         }
