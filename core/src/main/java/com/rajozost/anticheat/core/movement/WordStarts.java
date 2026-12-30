@@ -23,13 +23,22 @@ final class WordStarts {
     static boolean sprints(PlayerPhysics start, boolean last) {
         boolean other = (start.body & Body.OTHER_SPRINT) != 0;
         start.body &= ~Body.OTHER_SPRINT;
+        start.turnedSprint = other;
         return other != last;
+    }
+
+    /** The same for one that begins an idle tick, which is tried with either sprint. */
+    static boolean idles(PlayerPhysics start, boolean last) {
+        start.body &= ~Body.OTHER_SPRINT;
+        start.turnedSprint = false;
+        return last;
     }
 
     /** Before a tick that is played. */
     void begin(ClientTick t) {
         int n = client.altStartCount;
         boolean told = false;
+        client.glideTurns = false;
         if (t.word != 0L) {
             boolean exact = client.exact();
             boolean waits = SelfWord.waits(t.word);
@@ -37,6 +46,7 @@ final class WordStarts {
             for (int i = 0; i <= n; i++) {
                 PlayerPhysics p = client.start(i);
                 ladder |= p.onLadder;
+                client.glideTurns |= t.ghosts > 0 && SelfWord.turnsGlide(t.word, p.body);
                 p.body = SelfWord.settled(t.word, p.body, startedGlide, p.onLadder || endedGlide);
             }
             told = SelfWord.tellsGlide(t.word, startedGlide, ladder || endedGlide);

@@ -32,6 +32,8 @@ final class ClientState {
     boolean groundUnsure;
     /** Some of the starts of this tick glide and others do not. */
     boolean eitherGlide;
+    /** The server's word on the glide may have come between the idle ticks before this one and its own keys. */
+    boolean glideTurns;
     /** Such a tick was followed by nearness alone, so whether the client glides since is not known. */
     boolean glideUnsure;
     /**

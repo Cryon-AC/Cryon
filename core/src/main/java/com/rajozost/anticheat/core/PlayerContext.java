@@ -62,6 +62,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public static final int CHUNK_PAUSE = 20;
     /** X (1), Y (2) and Z (4) bits of the S08 relative-flags field. */
     public static final int RELATIVE_POSITION = 0x07;
+    /**
+     * A client that skips ticks ({@link #skipsTicks()}) answered a relative teleport from another place than it had told
+     * of ({@link #teleportAnswerKeeps}).
+     */
+    public static final int MOVED_UNSEEN = 0x08;
     private final UUID uuid;
     private final String name;
     private final LatencyTracker latency = new LatencyTracker();
@@ -2085,7 +2090,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /**
      * During {@link TickListener} callbacks: the axes ({@link #RELATIVE_POSITION} bits) whose motion every teleport
      * answered since the last tick left alone, relative ones ({@code handlePlayerPosLook} clears the motion of an
-     * absolute axis only). All of them if none was answered.
+     * absolute axis only). All of them if none was answered. With {@link #MOVED_UNSEEN}, what it kept is the motion of
+     * ticks it said nothing of.
      */
     public int teleportAnswerKeeps() {
         return teleports.answerKeeps();

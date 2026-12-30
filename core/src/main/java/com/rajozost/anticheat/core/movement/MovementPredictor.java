@@ -25,7 +25,7 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 public final class MovementPredictor extends PredictedTick {
 
-    private final IdleTicks idle = new IdleTicks(dig, chosen, client, search);
+    private final IdleTicks idle = new IdleTicks(dig, client, search);
     private final StartSearch starts = new StartSearch(dig, pistons, chosen, client, search, blocks, webs, idle, from);
     private final TeleportStart teleports = new TeleportStart(chosen, client, search, verdict);
     private final WordStarts words = new WordStarts(client);

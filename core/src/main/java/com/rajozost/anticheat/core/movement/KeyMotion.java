@@ -22,6 +22,13 @@ final class KeyMotion {
         this.p = p;
     }
 
+    /** The sprint before the tick. */
+    void copyFrom(PlayerPhysics o) {
+        p.airSprinting = o.airSprinting;
+        p.turnedSprint = o.turnedSprint;
+        p.struck = o.struck;
+    }
+
     /**
      * {@code MovementInputFromOptions} and {@code EntityPlayerSP.onLivingUpdate}: sneaking x0.3, an item in use x0.2.
      * {@code slow}: the sneak key, from 1.14 the last tick's pose.
@@ -76,7 +83,7 @@ final class KeyMotion {
             return p.legacy ? p.flySpeed : p.flySpeed * (float) (p.sprinting ? 2 : 1);
         }
         if (Protocols.newerThan18(p.protocol)) {
-            return Protocols.airSpeed(p.protocol, p.sprinting, p.airSprinting);
+            return Protocols.airSpeed(p.protocol, p.sprinting, p.airSprinting != p.turnedSprint);
         }
         float f = SPEED_IN_AIR;
         if (p.airSprinting) {
