@@ -175,8 +175,8 @@ public final class VanillaCombatSimulation {
         /** Cheat: attacks through the blocks and the bystander. */
         public boolean throughWalls;
         /**
-         * Another player standing at {x, z} (y 64), who sneaks now and then: the client attacks whoever its ray meets
-         * first. Null: none.
+         * Another player standing at {x, z} (y 64), who sneaks now and then, or on a modern server takes any pose and
+         * scale: the client attacks whoever its ray meets first. Null: none.
          */
         public double[] bystander;
         /**
@@ -303,6 +303,10 @@ public final class VanillaCombatSimulation {
     // The bystander: on the server, and the height the client shows (0 before the spawn arrived).
     private boolean bSneaking;
     private double bHeight;
+    private double bWidth = (double) 0.6F;
+    private int bPose = ConnectionEvents.POSE_STANDING;
+    private float bScale = 1.0F;
+    private float bScaleNext = 1.0F;
 
     /** The uplink stalls' own random numbers: a run without them draws the same {@link #random} as before. */
     private final Random stallRandom;
@@ -422,8 +426,13 @@ public final class VanillaCombatSimulation {
         spawnTarget(serverTime, false);
         if (cfg.bystander != null) {
             final int bx = floor32(cfg.bystander[0]), bz = floor32(cfg.bystander[1]);
-            toClient(serverTime, (s, n) -> s.serverSpawnPlayer(n, BYSTANDER_ID, bx, 64 * 32, bz),
-                    () -> bHeight = (double) 1.8F);
+            toClient(serverTime, (s, n) -> {
+                if (modernServer()) {
+                    s.serverEntitySpawn(n, BYSTANDER_ID, -1, bx / 32.0D, 64.0D, bz / 32.0D);
+                } else {
+                    s.serverSpawnPlayer(n, BYSTANDER_ID, bx, 64 * 32, bz);
+                }
+            }, () -> bHeight = (double) 1.8F);
         }
 
         short txId = 0;
@@ -605,10 +614,11 @@ public final class VanillaCombatSimulation {
         });
     }
 
+    private static final int[] POSES = {ConnectionEvents.POSE_STANDING, ConnectionEvents.POSE_CROUCHING,
+            ConnectionEvents.POSE_SWIMMING, ConnectionEvents.POSE_FALL_FLYING, ConnectionEvents.POSE_SLEEPING};
+
     private void poseTarget(long now) {
-        final int pose = new int[]{ConnectionEvents.POSE_STANDING, ConnectionEvents.POSE_CROUCHING,
-                ConnectionEvents.POSE_SWIMMING, ConnectionEvents.POSE_FALL_FLYING,
-                ConnectionEvents.POSE_SLEEPING}[random.nextInt(5)];
+        final int pose = POSES[random.nextInt(POSES.length)];
         toClient(now, (s, n) -> s.serverEntityPose(n, TARGET_ID, pose), () -> {
             ePose = pose;
             targetBox();
@@ -641,18 +651,51 @@ public final class VanillaCombatSimulation {
             eScale = eScaleNext;
             targetBox();
         }
+        if (bScale != bScaleNext) {
+            bScale = bScaleNext;
+            resizeBystander();
+        }
     }
 
     /** {@code Avatar.POSES} and {@code LivingEntity.getDimensions}. */
     private void targetBox() {
-        if (ePose == ConnectionEvents.POSE_SLEEPING) {
-            eWidth = 0.2F;
-            eHeight = 0.2F;
+        eWidth = width(ePose, eScale);
+        eHeight = height(ePose, eScale);
+    }
+
+    private static float width(int pose, float scale) {
+        return pose == ConnectionEvents.POSE_SLEEPING ? 0.2F : 0.6F * scale;
+    }
+
+    private static float height(int pose, float scale) {
+        if (pose == ConnectionEvents.POSE_SLEEPING) {
+            return 0.2F;
+        }
+        boolean low = pose == ConnectionEvents.POSE_SWIMMING || pose == ConnectionEvents.POSE_FALL_FLYING;
+        return (low ? 0.6F : pose == ConnectionEvents.POSE_CROUCHING ? 1.5F : 1.8F) * scale;
+    }
+
+    /** Modern server: another pose or scale of the bystander. */
+    private void changeBystander(long now) {
+        if (random.nextInt(3) == 0) {
+            final float scale = 0.5F + random.nextInt(7) * 0.25F;
+            toClient(now, (s, n) -> s.serverEntityAttribute(n, BYSTANDER_ID, ConnectionEvents.ATTRIBUTE_SCALE, scale), () -> {
+                if (Protocols.hasAttribute(cfg.protocol, ConnectionEvents.ATTRIBUTE_SCALE)) {
+                    bScaleNext = scale;
+                }
+            });
             return;
         }
-        boolean low = ePose == ConnectionEvents.POSE_SWIMMING || ePose == ConnectionEvents.POSE_FALL_FLYING;
-        eWidth = 0.6F * eScale;
-        eHeight = (low ? 0.6F : ePose == ConnectionEvents.POSE_CROUCHING ? 1.5F : 1.8F) * eScale;
+        final int pose = POSES[random.nextInt(POSES.length)];
+        toClient(now, (s, n) -> s.serverEntityPose(n, BYSTANDER_ID, pose), () -> {
+            bPose = pose;
+            resizeBystander();
+        });
+    }
+
+    private void resizeBystander() {
+        bWidth = width(bPose, bScale);
+        bHeight = height(bPose, bScale);
     }
 
     private short nextTxId = -1;
@@ -683,9 +726,13 @@ public final class VanillaCombatSimulation {
         }
 
         if (cfg.bystander != null && random.nextDouble() < 0.05) {
-            bSneaking = !bSneaking;
-            final int flags = bSneaking ? 2 : 0;
-            toClient(now, (s, n) -> s.serverEntityFlags(n, BYSTANDER_ID, flags), () -> bHeight = bystanderHeight(flags));
+            if (modernServer()) {
+                changeBystander(now);
+            } else {
+                bSneaking = !bSneaking;
+                final int flags = bSneaking ? 2 : 0;
+                toClient(now, (s, n) -> s.serverEntityFlags(n, BYSTANDER_ID, flags), () -> bHeight = bystanderHeight(flags));
+            }
             if (cfg.postTransaction) {
                 sendTransaction(now);
             }
@@ -1235,9 +1282,15 @@ public final class VanillaCombatSimulation {
 
     /** The bystander's box as the client shows it. */
     private Aabb bystanderBox() {
-        Aabb box = new Aabb().setPlayer(floor32(cfg.bystander[0]) / 32.0, 64.0, floor32(cfg.bystander[1]) / 32.0);
-        box.maxY = box.minY + bHeight;
-        return box;
+        double x = floor32(cfg.bystander[0]) / 32.0D;
+        double z = floor32(cfg.bystander[1]) / 32.0D;
+        if (!modernServer()) {
+            Aabb box = new Aabb().setPlayer(x, 64.0, z);
+            box.maxY = box.minY + bHeight;
+            return box;
+        }
+        return new Aabb().set(x - bWidth / 2.0D, 64.0D, z - bWidth / 2.0D, x + bWidth / 2.0D, 64.0D + bHeight,
+                z + bWidth / 2.0D);
     }
 
     /** The box height each release gives a player with this flag byte. */

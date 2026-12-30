@@ -1,15 +1,19 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.PoseClicks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.sight.Stance;
 import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import com.rajozost.anticheat.core.tracking.ClientSight;
 import com.rajozost.anticheat.core.tracking.ClientWorld;
+import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.WorldBlocks;
 import org.bukkit.block.Block;
@@ -73,10 +77,23 @@ final class BlockService implements Listener {
         final WorldBlocks world = blocks.reader();
         final ClientWorld client = new ClientWorld(blocks.table(), world);
         final ClientSight sight = new ClientSight(client, shapes);
+        /** Of a whole {@link Stance} only: no block click asks here. */
+        final PoseClicks.World poses = new PoseClicks.World() {
+            @Override
+            public int lowestPose(double x, double y, double z, boolean maySwim, double slack, long ackedSequence) {
+                return SwimPose.LYING;
+            }
+
+            @Override
+            public int lowestPose(Stance s) {
+                return sight.lowestPose(s);
+            }
+        };
     }
 
     private final JavaPlugin plugin;
     private final SessionRegistry sessions;
+    private final PlayerObstacles obstacles;
     private final PacketBlocks blocks;
     /** {@link ClientSight#shapes}. */
     private final short[] shapes;
@@ -93,9 +110,10 @@ final class BlockService implements Listener {
     /** For the digs, between two drains. */
     private final WorldBlocks dug;
 
-    BlockService(JavaPlugin plugin, SessionRegistry sessions) {
+    BlockService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles) {
         this.plugin = plugin;
         this.sessions = sessions;
+        this.obstacles = obstacles;
         this.blocks = sessions.engine().blocks();
         this.shapes = ClientSight.shapes(blocks.table());
         this.dug = blocks.reader();
@@ -105,6 +123,7 @@ final class BlockService implements Listener {
         // Paper's: nothing is sent behind its end.
         on(TICK_END, e -> drawLines());
         on(PlayerInteractEvent.class, e -> hit((PlayerInteractEvent) e));
+        plugin.getServer().getPluginManager().registerEvents(new ObstacleListener(obstacles), plugin);
         pool = main.pool();
         lanes = new Lane[pool.lanes()];
         for (int i = 0; i < lanes.length; i++) {
@@ -176,6 +195,8 @@ final class BlockService implements Listener {
     }
 
     private void drainAll() {
+        long scan = System.nanoTime();
+        obstacles.scan(plugin.getServer().getOnlinePlayers(), scan);
         int n = 0;
         for (Session session : sessions.all()) {
             Player player = session.blocks() == null ? null : player(session);
@@ -186,6 +207,7 @@ final class BlockService implements Listener {
                 tickSessions = Arrays.copyOf(tickSessions, n * 2);
                 tickPlayers = Arrays.copyOf(tickPlayers, n * 2);
             }
+            obstacles.scanAround(session, player, scan);
             tickSessions[n] = session;
             tickPlayers[n++] = player;
         }
@@ -237,6 +259,10 @@ final class BlockService implements Listener {
         WallChecks walls = session.drained.walls;
         if (walls != null && walls.hasQueued()) {
             walls.drainExact(lane.sight);
+        }
+        EntityWallChecks players = session.drained.entityWalls;
+        if (players != null && players.hasQueued()) {
+            players.drain(lane.poses);
         }
         CombatChecks combat = session.modernCombat();
         if (combat != null && combat.hasQueued()) {

@@ -13,12 +13,15 @@ import org.bukkit.entity.Painting;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * What WallB needs from the server's world, kept by {@link PlacementListener} and {@link WallService} on the main thread and read on network
- * threads:
+ * What WallB needs from the server's world, kept by {@link ObstacleListener} and {@link WallService}, on a modern
+ * server {@link BlockService}, on the main thread and read on network threads:
  * <ul>
  *   <li>Players a client may not ray-trace as a whole player box: dead (1.8.9 shrinks a dying player to 0.2 and drops
  *       it after 20 ticks, while the server keeps it until it respawns), in spectator mode (not ray-traced), or
@@ -40,6 +43,10 @@ final class PlayerObstacles {
     /** Larger than half the widest 1.8 entity box (ghast 4.0, plus border) around the player's box. */
     private static final double SCAN_HORIZONTAL = 3.0D;
     private static final double SCAN_VERTICAL = 4.0D;
+
+    /** Modern servers' entities that no crosshair picks ({@code Entity.isPickable}), many of them holograms. */
+    private static final Set<String> NEVER_PICKED = new HashSet<>(Arrays.asList("TEXT_DISPLAY", "ITEM_DISPLAY",
+            "BLOCK_DISPLAY", "MARKER", "AREA_EFFECT_CLOUD", "EVOKER_FANGS", "OMINOUS_ITEM_SPAWNER"));
 
     private final Map<Integer, Long> unreliableUntil = new ConcurrentHashMap<>();
 
@@ -70,7 +77,7 @@ final class PlayerObstacles {
                 continue;
             }
             if (!(e instanceof Player || e instanceof Item || e instanceof ExperienceOrb || e instanceof Projectile
-                    || e instanceof LightningStrike)) {
+                    || e instanceof LightningStrike || NEVER_PICKED.contains(e.getType().name()))) {
                 session.setEntitiesClearUntil(Long.MIN_VALUE);
                 return;
             }

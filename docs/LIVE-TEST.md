@@ -608,3 +608,10 @@ tick of each hit (WTap), a look aside in the tick before it (KnockbackDisplace),
 (`LineModule`, Criticals). Each must be confirmed by its check. The other five, near, 180 ms away, on a line that loses 1 %
 or on the server's own machine, may not be confirmed by any rule at all.
 `-Dlive.duel.seconds` (120) and `-Dlive.duel.seed` (1). Report: `live-modern-duel-report.md`.
+
+### Hits through others (`LiveModernCrowdTest`)
+
+The same clients in two lanes of three, each after the next one and the last after the first, with the second in between.
+Five hit whoever their crosshair meets first and may not be confirmed by any rule. The last hits its opponent all the
+same, which WallB or WallE must confirm.
+`-Dlive.crowd.seconds` (120) and `-Dlive.crowd.seed` (1). Report: `live-modern-crowd-report.md`.

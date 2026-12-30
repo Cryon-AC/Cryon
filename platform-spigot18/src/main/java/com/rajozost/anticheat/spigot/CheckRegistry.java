@@ -34,6 +34,7 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.sight.Occluders;
@@ -64,7 +65,7 @@ final class CheckRegistry {
         this.settings = service.settings();
     }
 
-    /** Players WallB may not count as cover right now; shared with {@link PlacementListener}, which keeps it current. */
+    /** Players WallB may not count as cover right now; shared with {@link WallService} or {@link BlockService}, which keep it current. */
     PlayerObstacles obstacles() {
         return obstacles;
     }
@@ -96,7 +97,7 @@ final class CheckRegistry {
             }
         });
         if (!session.engine().fullPlatform()) {
-            attachModern(session, cfg, sink, service.watch());
+            attachModern(session, cfg, sink, service.watch(), obstacles.view(session));
             return;
         }
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
@@ -178,7 +179,7 @@ final class CheckRegistry {
     }
 
     /** What {@link #attachModern} registers, for the server log. */
-    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D,"
+    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA-E,"
             + " KillAuraA, E, F, G, I, J, M, O and P, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, TickBase, Backtrack, FakeLag, Blink, PingSpoof,"
             + " Criticals, WTap, HitSelect, KnockbackDisplaceC,"
@@ -191,7 +192,8 @@ final class CheckRegistry {
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
      * far. They only flag ({@link Punisher#stops}).
      */
-    static void attachModern(Session session, Supplier<CheckConfig> cfg, ViolationSink sink, WatchOnly watch) {
+    static void attachModern(Session session, Supplier<CheckConfig> cfg, ViolationSink sink, WatchOnly watch,
+                             Occluders occluders) {
         ModernGates gates = new ModernGates(session, false);
         // Every tick of a 1.21.2+ client is seen (CLIENT_TICK_END), and as long as the server's /tick makes it.
         session.register(new TimerChecks(cfg, sink));
@@ -210,6 +212,7 @@ final class CheckRegistry {
         attachModernFights(session, gates, cfg, sink);
         if (gates.judges(WallChecks.class)) {
             session.register(new WallChecks(cfg, sink, session.camera()));
+            session.register(new EntityWallChecks(cfg, sink, session.camera(), occluders)); // hits through players
         }
         if (gates.judges(PhaseChecks.class)) {
             session.register(new PhaseChecks(cfg, sink));

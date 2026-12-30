@@ -5,27 +5,18 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerBedEnterEvent;
-import org.bukkit.event.player.PlayerBedLeaveEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
-import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 
-/**
- * Where the server puts a player (teleport, respawn, join, world change), told to its {@link Session}, and the players
- * WallB may not count as cover, marked before the client hears of the change ({@link PlayerObstacles}). Main thread.
- */
+/** Where the server puts a player (teleport, respawn, join, world change), told to its {@link Session}. Main thread. */
 final class PlacementListener implements Listener {
 
     private final SessionRegistry sessions;
-    private final PlayerObstacles obstacles;
 
-    PlacementListener(SessionRegistry sessions, PlayerObstacles obstacles) {
+    PlacementListener(SessionRegistry sessions) {
         this.sessions = sessions;
-        this.obstacles = obstacles;
     }
 
     /**
@@ -72,30 +63,5 @@ final class PlacementListener implements Listener {
         // The session exists by now: PacketEvents creates it from its own PlayerJoinEvent listener (NORMAL).
         Player player = event.getPlayer();
         teleported(player, true, player.getLocation());
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onDeath(PlayerDeathEvent event) {
-        obstacles.mark(event.getEntity(), System.nanoTime());
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onRespawnObstacle(PlayerRespawnEvent event) {
-        obstacles.mark(event.getPlayer(), System.nanoTime());
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onGameModeChange(PlayerGameModeChangeEvent event) {
-        obstacles.mark(event.getPlayer(), System.nanoTime());
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onBedEnter(PlayerBedEnterEvent event) {
-        obstacles.mark(event.getPlayer(), System.nanoTime());
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onBedLeave(PlayerBedLeaveEvent event) {
-        obstacles.mark(event.getPlayer(), System.nanoTime());
     }
 }

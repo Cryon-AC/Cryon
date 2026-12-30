@@ -25,6 +25,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSe
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
@@ -111,7 +112,8 @@ final class ModernWire {
         SessionRegistry sessions = new SessionRegistry(null);
         sessions.engine(engine);
         try {
-            CheckRegistry.attachModern(session, () -> config, sink, new WatchOnly(() -> watching));
+            CheckRegistry.attachModern(session, () -> config, sink, new WatchOnly(() -> watching),
+                    Occluders.PACKETS_ONLY);
             Field byUser = SessionRegistry.class.getDeclaredField("byUser");
             byUser.setAccessible(true);
             @SuppressWarnings("unchecked")

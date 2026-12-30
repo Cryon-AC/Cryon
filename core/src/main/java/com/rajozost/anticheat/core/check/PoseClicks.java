@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check;
 
+import com.rajozost.anticheat.core.sight.Stance;
 import com.rajozost.anticheat.core.version.SwimPose;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -21,6 +22,11 @@ public final class PoseClicks {
     public interface World {
         /** {@link SwimPose#lowest} on the blocks the client had at {@code ackedSequence}. */
         int lowestPose(double x, double y, double z, boolean maySwim, double slack, long ackedSequence);
+
+        /** The same for an attack, of which a modern server's blocks ask more. */
+        default int lowestPose(Stance s) {
+            return lowestPose(s.x, s.y, s.z, s.maySwim, s.slack, s.ackedSequence);
+        }
     }
 
     /** Clicks waiting at once; one more is not judged (no detection, never a false flag). */
@@ -37,6 +43,8 @@ public final class PoseClicks {
     private final boolean[] maySwim = new boolean[SIZE];
     private final int[] pose = new int[SIZE];
     private final long[] acked = new long[SIZE];
+    /** An attack's, or null. */
+    private final Stance[] stances = new Stance[SIZE];
     private final AtomicIntegerArray states = new AtomicIntegerArray(SIZE);
     private final AtomicInteger asked = new AtomicInteger();
     private int first;
@@ -68,6 +76,16 @@ public final class PoseClicks {
         this.pose[i] = pose;
         this.maySwim[i] = maySwim;
         acked[i] = ackedSequence;
+        stances[i] = null;
+        return i;
+    }
+
+    /** {@link #add} for an attack from there. */
+    public int add(Stance from, int pose) {
+        int i = add(from.x, from.y, from.z, from.slack, pose, from.maySwim, from.ackedSequence);
+        if (i >= 0) {
+            stances[i] = from;
+        }
         return i;
     }
 
@@ -108,12 +126,16 @@ public final class PoseClicks {
             }
             boolean possible = true;
             try {
-                possible = world == null || world.lowestPose(feetX[i], feetY[i], feetZ[i], maySwim[i], slack[i], acked[i])
-                        >= pose[i];
+                possible = world == null || lowest(world, i) >= pose[i];
             } finally {
                 asked.decrementAndGet();
                 states.set(i, possible ? POSSIBLE : IMPOSSIBLE);
             }
         }
+    }
+
+    private int lowest(World world, int i) {
+        return stances[i] != null ? world.lowestPose(stances[i])
+                : world.lowestPose(feetX[i], feetY[i], feetZ[i], maySwim[i], slack[i], acked[i]);
     }
 }

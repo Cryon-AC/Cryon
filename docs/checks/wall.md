@@ -557,4 +557,19 @@ testing. What differs:
 | Three legit 1.21.11 clients in fights on Paper 1.21.11 (`LiveModernWallTest`, 50 and 180 ms, two runs) | 3,128 hits, 0 flags |
 | The fourth, hitting through blocks | 44 of 103 such hits flagged, confirmed in every run |
 
-WallB, WallE and the hit gate do not run there yet.
+**WallB and WallE (from 2026-12-30)** judge 1.20+ clients there with the same proof. What differs:
+
+- **Boxes.** The server tells every player's pose and scale, so a cover is as low or as large as the client shows it. While
+  a new one may not have arrived, its width is not certain and the player is no cover (`TrackedPlayer.sizeChanging`).
+- **Lower poses of the attacker.** Asked of the blocks the client had, one tick later (`BlockService`, `ClientSight`).
+- **What the packets do not tell.** Dead, sleeping and spectating players and other entities near the eye, by the same events
+  and scan as on 1.8.8 (`ObstacleListener`, `PlayerObstacles`). Displays, markers and effect clouds are never picked and do
+  not count. Paintings and item frames are not followed yet: near the eye they skip the attack, and are no covers.
+
+| Measured | Result |
+|---|---|
+| Simulated 1.20.6, 1.21.11 and 26.4 clients on 1.20.6 to 26.4 servers, a bystander in every pose and scale, 0-300 ms (`ViaWallFightTest`) | 24,000 judged, 0 failures; one that hits through the bystander confirmed in 160 of 180 fights |
+| Packet fuzzer, modern servers with and without `/tick` | 0 flags |
+| Two lanes of three on Paper 1.20.6, 1.21.11 and 26.4.1, 120 s (`LiveModernCrowdTest`) | five players 0 flags (4-11 of about 57 hits with somebody in front, who took them); the one that hits through others confirmed on every version |
+
+The hit gate does not run there yet.

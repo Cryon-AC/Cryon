@@ -79,7 +79,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 - `com.rajozost.anticheat.api`: det eneste, andre plugins må bruge; navne og betydning ændres aldrig. `P/ApiService` svarer,
   `P/ApiEvents` kalder events (main-tråd), `C/check/Exemptions` slår en spillers checks fra for en stund.
 - `P/WallService` kører drains; `Setbacks` sætter tilbage, `BlockChangeListener` (blok-events → `RecentChanges`,
-  `PistonCells`) og `PlacementListener` (teleport, respawn, join) giver det, pakkerne ikke fortæller.
+  `PistonCells`), `PlacementListener` (teleport, respawn, join) og `ObstacleListener` (hvem der står i vejen for et slag)
+  giver det, pakkerne ikke fortæller.
 - `P/Session` = én forbindelse. Dele: `setback` (`SetbackState`), `penalties` (`SessionPenalties`: bekræftede fejl,
   droppede slag), `packets` (`OwnPackets`: transaktioner, probes), `recorders` (`SessionRecorders`: trace, replay).
 - `/cryon`: `Diagnostics` finder kommandoen, én `P/<Navn>Command` svarer; navne og hjælp i `StaffCommands`, tab i `StaffTabs`.

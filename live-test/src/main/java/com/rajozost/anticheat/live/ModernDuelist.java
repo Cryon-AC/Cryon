@@ -18,7 +18,9 @@ public final class ModernDuelist extends ModernRunner {
         /** W is up in the tick of each hit. */
         WTAP,
         /** The tick before each hit looks aside, so that the server pushes the other player there. */
-        HIT_FLICK
+        HIT_FLICK,
+        /** It hits its opponent through whoever is in front. */
+        THROUGH
     }
 
     /** Ticks until a sword is charged. */
@@ -46,6 +48,7 @@ public final class ModernDuelist extends ModernRunner {
     private float camera = Float.NaN;
     private boolean turned;
     private volatile int hits;
+    private volatile int behind;
 
     public ModernDuelist(float speed, long seed, Module module, int jumps) {
         super(speed, seed, Cheat.NONE);
@@ -57,6 +60,11 @@ public final class ModernDuelist extends ModernRunner {
     /** Clicks that hit the other player. */
     public int hits() {
         return hits;
+    }
+
+    /** Of those: with somebody in front, who took it unless it cheats. */
+    public int behind() {
+        return behind;
     }
 
     @Override
@@ -127,6 +135,12 @@ public final class ModernDuelist extends ModernRunner {
         hit = true;
         player.hits();
         return true;
+    }
+
+    @Override
+    public boolean hitsFirst() {
+        behind++;
+        return module != Module.THROUGH;
     }
 
     // ---- The keys --------------------------------------------------------------------------------------------------
