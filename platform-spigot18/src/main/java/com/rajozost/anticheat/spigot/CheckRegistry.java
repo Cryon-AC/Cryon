@@ -28,6 +28,7 @@ import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.killaura.LateViaKillAura;
 import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
+import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
@@ -179,7 +180,8 @@ final class CheckRegistry {
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D,"
             + " KillAuraA, E, F, G, I, J, M, O and P, Aim, AutoClicker,"
-            + " PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA-C, K, M and U,"
+            + " PacketOrderA-C, TimerA-C, TickBase, Backtrack, FakeLag, Blink, PingSpoof,"
+            + " PhaseA-D, BadPacketsA-C, K, M and U,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA/B and InventoryWalkC,"
             + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
@@ -204,19 +206,7 @@ final class CheckRegistry {
         if (session.blocks() != null && !session.startedLate()) {
             session.context().readsBlocks(session.blocks().client());
         }
-        if (gates.judges(CombatChecks.class)) {
-            // Reach and Hitbox with the release's geometry, the server's own reach attribute and every player's pose and
-            // scale, on positions as exact as the server sends them. Clients before 1.20 are not judged yet, and neither
-            // are hits on mobs.
-            CombatChecks combat = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink)));
-            session.context().addAttackListener(combat);
-            session.context().addTickListener(combat); // releases held reports (CombatReports)
-        }
-        if (gates.judges(KillAuraChecks.class)) {
-            // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
-            KillAuraChecks aura = session.register(new KillAuraChecks(cfg, sink, session.camera()));
-            session.register(new TriggerTrapChecks(cfg, sink, aura::triggerEvidence));
-        }
+        attachModernFights(session, gates, cfg, sink);
         if (gates.judges(WallChecks.class)) {
             session.register(new WallChecks(cfg, sink, session.camera()));
         }
@@ -247,6 +237,25 @@ final class CheckRegistry {
         // One crosshair pick per tick, the swing of every dig, the slot changes of a tick (D and E are 1.8's).
         session.register(new PacketOrderChecks(cfg, sink));
         attachModernItems(session, gates, cfg, sink, watch);
+    }
+
+    /** On a modern server: hits by their geometry, their aim and what the client held back for them. */
+    private static void attachModernFights(Session session, ModernGates gates, Supplier<CheckConfig> cfg,
+                                           ViolationSink sink) {
+        if (gates.judges(CombatChecks.class)) {
+            // Reach and Hitbox with the release's geometry, the server's own reach attribute and every player's pose and
+            // scale, on positions as exact as the server sends them. Clients before 1.20 are not judged yet, and neither
+            // are hits on mobs.
+            CombatChecks combat = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink)));
+            session.context().addAttackListener(combat);
+            session.context().addTickListener(combat); // releases held reports (CombatReports)
+        }
+        if (gates.judges(KillAuraChecks.class)) {
+            // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
+            KillAuraChecks aura = session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            session.register(new TriggerTrapChecks(cfg, sink, aura::triggerEvidence));
+        }
+        CheckSet.modernLine(session::register, cfg, sink, gates.judges(LagChecks.class));
     }
 
     /** On a modern server: the player's items, its clicks on blocks and its own inventory. */

@@ -56,6 +56,7 @@ class ViaLagSimulationTest {
      * on an 80 ms line, the one scenario that trails (3/4 against 4/4), is 51/60 against 49/60 over 60 seeds.
      */
     private static final int SEED_NOISE = 1;
+    private static final int RATE_SEEDS = 2;
     /** Share of a cheater's fighting spans spent standing still without turning. */
     private static final double FIGHT_IDLE_SHARE = 0.1D;
 
@@ -64,11 +65,22 @@ class ViaLagSimulationTest {
         final int protocol;
         final boolean filler;
         final boolean tickEnd;
+        final int server;
 
         Client(int protocol, boolean filler, boolean tickEnd) {
+            this(protocol, filler, tickEnd, Protocols.V1_8);
+        }
+
+        /** On a modern server, which sees every tick a 1.21.2+ client ends. */
+        Client(int protocol, int server) {
+            this(protocol, false, Protocols.sendsTickEnd(protocol), server);
+        }
+
+        private Client(int protocol, boolean filler, boolean tickEnd, int server) {
             this.protocol = protocol;
             this.filler = filler;
             this.tickEnd = tickEnd;
+            this.server = server;
         }
 
         void apply(Config c) {
@@ -80,12 +92,24 @@ class ViaLagSimulationTest {
             c.protocol = protocol;
             c.viaFiller = filler;
             c.tickEnd = tickEnd;
+            c.server = server;
         }
 
         @Override
         public String toString() {
-            return Protocols.name(protocol) + (filler ? " filler" : "") + (tickEnd ? " tick end" : "");
+            return Protocols.name(protocol) + (filler ? " filler" : "") + (tickEnd ? " tick end" : "")
+                    + (server == Protocols.V1_8 ? "" : " on " + Protocols.name(server));
         }
+    }
+
+    /** Players of modern servers: of the server's release, older and newer. */
+    static List<Client> modern() {
+        List<Client> list = new ArrayList<>();
+        list.add(new Client(Protocols.V1_20_5, Protocols.V1_20_5));
+        list.add(new Client(Protocols.V1_21, Protocols.V1_21_11));
+        list.add(new Client(Protocols.V1_21_11, Protocols.V1_21_11));
+        list.add(new Client(Protocols.V26_4, Protocols.V26_4));
+        return list;
     }
 
     static List<Client> clients() {
@@ -96,6 +120,7 @@ class ViaLagSimulationTest {
         }
         list.add(new Client(769, false, true));
         list.add(new Client(769, true, false));
+        list.addAll(modern());
         return list;
     }
 
@@ -312,5 +337,31 @@ class ViaLagSimulationTest {
         }
         System.out.println(out);
         assertTrue(problems.isEmpty(), problems + "\n" + out);
+    }
+
+    /** A server that {@code /tick rate} slows down, and its players with it, or speeds up. */
+    @Test
+    void legitUnderTickRates() {
+        List<String> problems = new ArrayList<>();
+        List<LagNetworkSimulationTest.Scenario> legit = new ArrayList<>(LagNetworkSimulationTest.legit());
+        legit.addAll(aimed());
+        for (Client client : modern().subList(0, 2)) {
+            for (float rate : new float[]{5.0F, 10.0F, 40.0F}) {
+                for (LagNetworkSimulationTest.Scenario s : legit) {
+                    Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
+                    Map<CheckType, Integer> total = new EnumMap<>(CheckType.class);
+                    for (int seed = 1; seed <= RATE_SEEDS; seed++) {
+                        Config c = s.config(seed);
+                        client.apply(c);
+                        c.tickRate(rate);
+                        run(c, confirmed).forEach((k, v) -> total.merge(k, v, Integer::sum));
+                    }
+                    if (!s.indistinguishable && !confirmed.isEmpty()) {
+                        problems.add(client + " at " + rate + ", " + s.name + ": " + total + " confirmed " + confirmed);
+                    }
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 }

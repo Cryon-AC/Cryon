@@ -2093,6 +2093,24 @@ on one line, an upload that fills it in even waves), BacktrackB 18 and 2, BlinkD
 to 120 ms, constant, on hits, smart or outgoing: BacktrackA caught 361 of 1,008 sessions before and 369 now. Corpus and
 simulator are unchanged. `TabbedOutTest`.
 
+## Modern servers (2026-12-29)
+
+On a modern server (`docs/design/multi-server-version.md`) every rule here, TickBase, PingSpoof and BacktrackE judge a 1.20+
+client by the same version branches (`CheckSet.modernLine`), and only flag. The facts are the same: one ping a tick,
+answered on the main thread at the start of a frame, and keep-alives answered on the network thread (`handlePing`,
+`handleKeepAlive`; 1.20.6 to 26.4.1). The probes of BlinkB and FakeLagC and the kernel's TCP data work there too; the
+answers to the probes are dropped before the server sees them. A 1.21.2+ client ends every tick with a packet, so
+it is followed as exactly as 1.8.9.
+
+- `ViaLagSimulationTest`: 1.20.6, 1.21.1, 1.21.11 and 26.4 clients on such servers with every line and every module of
+  the 1.8.9 matrix: no confirmed flag on a legit player (but on the two lines that hold packets
+  only while it fights, as on 1.8.9), and each module caught as often.
+- `PacketFuzzTest.modernServer`, also under `/tick rate`, `freeze`, `step` and `sprint`: nothing on the legit clients.
+- Paper 1.20.6, 1.21.11 and 26.4.1, the last with 1.21.11 clients through ViaVersion (`LiveModernLineTest`,
+  `docs/LIVE-TEST.md`): each module caught, nothing on the legit players.
+
+Requires more testing with real players.
+
 ## 1.9+ clients (2026-12-22)
 
 Every check here but BacktrackE (judged with the hits, `docs/checks/reach-hitbox.md`) judges 1.9+ clients as a

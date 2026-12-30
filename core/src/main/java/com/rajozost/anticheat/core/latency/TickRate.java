@@ -56,7 +56,7 @@ public final class TickRate {
             // TickRateManager.frozenTicksToRun outlives a state packet: the steps left run at the new rate.
             stepThenFreeze(stepping, seq);
         } else {
-            change(frozen ? NORMAL_NANOS : normal(), 0, seq);
+            change(frozen ? NORMAL_NANOS : serverTick(), 0, seq);
         }
     }
 
@@ -71,7 +71,7 @@ public final class TickRate {
     }
 
     private void stepThenFreeze(int ticks, long seq) {
-        long normal = normal();
+        long normal = serverTick();
         change(normal, 0, seq);
         if (normal != NORMAL_NANOS) {
             change(NORMAL_NANOS, ticks, seq);
@@ -83,7 +83,8 @@ public final class TickRate {
         change(NORMAL_NANOS, 0, seq);
     }
 
-    private long normal() {
+    /** How long the server's own ticks take, also while it is frozen: 50 ms at least. */
+    public long serverTick() {
         // TickRateManager.setTickRate: no slower than one tick per second.
         return Math.max(NORMAL_NANOS, (long) (1.0E9D / Math.max(rate, 1.0F)));
     }

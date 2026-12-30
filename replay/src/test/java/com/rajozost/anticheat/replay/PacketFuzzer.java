@@ -856,9 +856,13 @@ final class PacketFuzzer {
 
     /**
      * {@code /tick rate}, {@code /tick freeze}, {@code /tick unfreeze} or {@code /tick step}, at times two at once. The
-     * server's own ticks follow the rate, also while it is frozen.
+     * server's own ticks follow the rate, also while it is frozen. {@code /tick sprint}: they run at once, and no packet
+     * says so.
      */
     private void tickCommand(long t) {
+        if (n.nextInt(4) == 0) {
+            serverBehind += (20 + n.nextInt(580)) * serverLength;
+        }
         do {
             int k = n.nextInt(6);
             if (k == 0 && serverFrozen) {

@@ -3,6 +3,7 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSet;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.LateVersion;
@@ -560,6 +561,7 @@ class PacketFuzzTest {
         CombatChecks combat = new CombatChecks(cfg, sink);
         ctx.addListeners(combat);
         ctx.addListeners(new KillAuraChecks(cfg, sink));
+        CheckSet.modernLine(ctx::addListeners, cfg, sink, true);
         ctx.addListeners(new AutoClickerChecks(cfg, sink));
         ctx.addListeners(new PacketOrderChecks(cfg, sink));
         ctx.addListeners(new CrystalAuraChecks(cfg, sink));

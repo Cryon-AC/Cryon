@@ -118,3 +118,7 @@ when every tick of it was made up, or as on 1.8.9 when the first move after it i
 (`TickSpans.tickGap` 0). A TickBase that loses ticks is missed there while it does not run. Simulated
 matrix (charge, past, future, past by 2 ticks in aimed fights, 1.12.2-1.21.4 with and without the idle packet):
 caught as on 1.8.9, 0 legit confirmations. `docs/CLIENT-1.9.md`, "Lag families".
+
+On a modern server `/tick rate` below 20 slows the client's timer too (`latency/TickRate`): a tick is due after the
+longest one it may run, and made up at the shortest (2026-12-29). Before, a return from rate 2 to 20 counted as a skipped
+tick (`PacketFuzzTest.modernServerTickCommands`).

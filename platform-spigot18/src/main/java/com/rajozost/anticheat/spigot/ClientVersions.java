@@ -59,7 +59,7 @@ final class ClientVersions {
     private final AtomicInteger naming = new AtomicInteger();
 
     ClientVersions(Plugin plugin, CheckService checks, VersionGate gate) {
-        this(plugin.getLogger(), checks, gate, GuardFile.behindBungee() || behindVelocity(),
+        this(plugin.getLogger(), checks, gate, behindProxy(),
                 plugin.getServer().getPluginManager().getPlugin("ViaVersion") != null);
     }
 
@@ -69,6 +69,11 @@ final class ClientVersions {
         this.gate = gate;
         this.behindProxy = behindProxy;
         this.viaHere = viaHere;
+    }
+
+    /** Every player comes through BungeeCord or Velocity, says this server's config. */
+    static boolean behindProxy() {
+        return GuardFile.behindBungee() || behindVelocity();
     }
 
     /** True with {@code proxies.velocity.enabled: true} in paper-global.yml. */

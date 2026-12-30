@@ -588,3 +588,13 @@ hit only what the client's own pick has under the crosshair: nothing before it b
 the blocks the client itself shows. They may not be flagged by Wall at all, nor confirmed by any other check but InteractF
 (their clicks on blocks are not aimed). The fourth also hits when a block is in between, and Wall must confirm it.
 `-Dlive.wall.seconds` (60) and `-Dlive.wall.seed` (1). Report: `live-modern-wall-report.md`.
+
+### What a client holds back (`LiveModernLineTest`)
+
+Five fights in turns of 20 seconds with 10 of rest. One player of each pair has a module between its game and its
+connection (`LineModule`): FakeLag and Blink hold what the game sends, Backtrack what the server sends after a hit, PingSpoof
+the answers, TickBase ticks. Each must be confirmed by its own family. The other is a player without one: near,
+180 ms away, on a line that loses 1 % or that uploads fill, or on a machine that hangs for up to 0.7 seconds. No rule of
+Backtrack, FakeLag, Blink, PingSpoof, TickBase or Timer may confirm one of those. The modules' players connect straight
+to the server, with `local-network-test: true`, so the rules that read the kernel's TCP data judge them.
+`-Dlive.line.seconds` (120) and `-Dlive.line.seed` (1). Report: `live-modern-line-report.md`.

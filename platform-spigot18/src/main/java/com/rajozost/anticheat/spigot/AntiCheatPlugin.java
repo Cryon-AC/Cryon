@@ -323,7 +323,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     /**
      * A server whose engine does not run the whole plugin yet ({@link ServerEngine#fullPlatform()}): the modern packet
      * bridges, one ping per tick, the checks of {@code CheckRegistry.attachModern} with their alerts, log and history, and
-     * traces ({@link ModernCommand}); no probe, bait, anti-ESP or menu.
+     * traces ({@link ModernCommand}); no anti-ESP or menu.
      */
     private void enableModern() {
         checks.load();
@@ -359,6 +359,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (sessions.engine().blocks() != null) {
             new BlockService(this, sessions).start(mainTick);
         }
+        tcpProbe = new TcpQueueProbe(this, sessions);
+        tcpProbe.start();
         startApi();
         mainTick.start();
         // What the engine is judged by: did the client answer every ping and teleport, and nothing else?

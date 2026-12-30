@@ -484,6 +484,8 @@ public final class NetworkSimulation {
         public long[][] serverStalls = new long[0][];
         /** Server lag: after a stall the missed ticks run back to back, one per ms (Paper's catch-up). */
         public boolean serverCatchUp;
+        /** 1.20.3+: the server's {@code /tick rate} ({@link #tickRate(float)}). */
+        private float tickRate = 20.0F;
         /** movingTarget: the client attacks while the shown box is nearer than this (vanilla needs below 3.0). */
         public double attackReach = 2.9D;
         /** The target is a mob of this {@code MobSizes} type (spawned with {@code S0F}); -1: a player. */
@@ -507,6 +509,8 @@ public final class NetworkSimulation {
         public int[][] blocks = new int[0][];
         /** The client's protocol ({@link Protocols}); 47 is 1.8.x, anything newer comes through ViaVersion. */
         public int protocol = Protocols.V1_8;
+        /** The server's protocol: 1.8.8, or a modern server, which needs no ViaVersion for a client of its release. */
+        public int server = Protocols.V1_8;
         /** 1.9+: ViaVersion fills ticks without a movement packet from its 50 ms idle task (proxy, or nms ticking off). */
         public boolean viaFiller;
         /** 1.21.2+: ViaVersion 5.13+ turns {@code CLIENT_TICK_END} into a movement packet for every tick. */
@@ -540,6 +544,13 @@ public final class NetworkSimulation {
          */
         public boolean loginPing = true;
         public boolean cheatHoldsLogin;
+
+        /** {@code /tick rate}: the server's ticks follow it, the client's too, but never above 20 a second. */
+        public void tickRate(float rate) {
+            tickRate = rate;
+            serverTickMs = 1000.0D / rate;
+            timerSpeed *= Math.min(1.0D, rate / 20.0D);
+        }
     }
 
     private static final int SELF = 1;
@@ -582,6 +593,7 @@ public final class NetworkSimulation {
     private final Config cfg;
     private final Random random;
     private final ConnectionEvents sink;
+    private final ServerPackets server;
 
     private final long[][] downBursts;
     private final long[][] upBursts;
@@ -678,6 +690,7 @@ public final class NetworkSimulation {
         this.viaRandom = new Random(cfg.seed * 104_729L + 3);
         this.blockRandom = new Random(cfg.seed * 15_485_863L + 5);
         this.sink = sink;
+        this.server = new ServerPackets(sink, cfg.server);
         this.downBursts = bursts(cfg.down);
         this.upBursts = bursts(cfg.up);
     }
@@ -1308,6 +1321,9 @@ public final class NetworkSimulation {
             cfg.socket.begin(cfg);
         }
         if (!cfg.noSetup) {
+            if (server.modern()) {
+                sink.serverVersion(cfg.offsetNanos, cfg.server);
+            }
             if (cfg.v17 || cfg.protocol != Protocols.V1_8) {
                 sink.clientVersion(cfg.offsetNanos, cfg.v17 ? Protocols.V1_7_6 : cfg.protocol);
             }
@@ -1315,6 +1331,9 @@ public final class NetworkSimulation {
                 sink.clientTickEnd(cfg.offsetNanos);
             }
             sink.serverJoinGame(cfg.offsetNanos, SELF);
+            if (cfg.tickRate != 20.0F) {
+                sink.serverTickRate(cfg.offsetNanos, cfg.tickRate, false);
+            }
             if (cfg.loginPing) {
                 long held = cfg.cheatHoldsLogin ? cfg.cheatMs : 0L;
                 sink.joinPing(cfg.offsetNanos, (loginPing() + held) * MS);
@@ -1323,10 +1342,10 @@ public final class NetworkSimulation {
             if (cfg.mobType >= 0) {
                 sink.serverSpawnMob(cfg.offsetNanos, TARGET, cfg.mobType, 0, 64 * 32, targetZ);
             } else {
-                sink.serverSpawnPlayer(cfg.offsetNanos, TARGET, 0, 64 * 32, targetZ);
+                server.spawnPlayer(cfg.offsetNanos, TARGET, 0, 64 * 32, targetZ);
             }
             if (cfg.twinTarget) {
-                sink.serverSpawnPlayer(cfg.offsetNanos, TWIN, 0, 64 * 32, targetZ);
+                server.spawnPlayer(cfg.offsetNanos, TWIN, 0, 64 * 32, targetZ);
             }
             for (int[] b : cfg.blocks) {
                 sink.traceBlock(cfg.offsetNanos, b[0], b[1], b[2], b[3]);
@@ -1351,9 +1370,9 @@ public final class NetworkSimulation {
                     double x = (phase < 0.5 ? -1 + 4 * phase : 3 - 4 * phase) * cfg.strafeHalfWidth;
                     int fixed = (int) Math.floor(x * 32.0D);
                     if (fixed != serverTargetX) {
-                        sink.serverEntityRelativeMove(nanos, TARGET, fixed - serverTargetX, 0, 0, true);
+                        server.move(nanos, TARGET, fixed - serverTargetX);
                         if (cfg.twinTarget) {
-                            sink.serverEntityRelativeMove(nanos, TWIN, fixed - serverTargetX, 0, 0, true);
+                            server.move(nanos, TWIN, fixed - serverTargetX);
                         }
                         serverTargetX = fixed;
                         down(t, MOVE, fixed);
@@ -1368,7 +1387,7 @@ public final class NetworkSimulation {
                     txId = (short) (txId == -30_000 ? -1 : txId - 1);
                 }
                 if (fighting(t) && random.nextDouble() < cfg.knockbackPerSecond / 20.0) {
-                    sink.serverEntityVelocity(nanos, SELF, 2000, 3000, 0);
+                    server.knockback(nanos, SELF, 2000, 3000);
                     down(t, OTHER, 0);
                 }
             }
@@ -1397,6 +1416,9 @@ public final class NetworkSimulation {
                         sink.clientFlying(nanos, (shape & POS) != 0, (shape & STEP) != 0 ? cfg.stepBlocks : 0, y, 0,
                                 (shape & LOOK) != 0, Float.intBitsToFloat((int) (p[2] >> 32)),
                                 Float.intBitsToFloat((int) p[2]), ground);
+                        if (server.modern() && tickEnds()) {
+                            sink.clientTickDone(nanos);
+                        }
                         // ViaVersion's MovementTracker: every movement packet moves its next idle time on.
                         nextIdle = Math.max(nextIdle + 50, t - 1000);
                         fillerGround = ground;
