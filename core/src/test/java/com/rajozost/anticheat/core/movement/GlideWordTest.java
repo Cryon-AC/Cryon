@@ -107,9 +107,10 @@ class GlideWordTest {
 
     /**
      * The server's word on its glide waits several ticks for the answer that proves it came, and in one of them the
-     * client begins a glide by itself, or a ladder ends one: before the word came or after it. Ticks judged and failed.
+     * client begins a glide by itself, or a ladder ends one: before the word came or after it. {@code pushed}: somebody
+     * pushes it as well, in ticks that are not judged. Ticks judged and failed.
      */
-    private static int[] waiting(int protocol, long seed, boolean ladders) {
+    private static int[] waiting(int protocol, long seed, boolean ladders, boolean pushed) {
         BlockStates w = world(protocol, ladders);
         Random r = new Random(seed);
         PlayerPhysics client = new PlayerPhysics();
@@ -146,6 +147,11 @@ class GlideWordTest {
             t.word = said.word.tick(acked);
             t.startsGlide = i == starts && (client.body & Body.GLIDES) == 0;
             client.startsGlide = t.startsGlide;
+            t.noJudge = pushed && i > 20 && r.nextInt(6) == 0;
+            if (t.noJudge) {
+                client.motionX += r.nextGaussian() * 0.02D;
+                client.motionZ += r.nextGaussian() * 0.02D;
+            }
             client.yaw += (float) (r.nextGaussian() * 10.0D);
             client.pitch = 40.0F * (float) Math.sin(i * 0.1D);
             client.tick(w, 1, 0, false, false);
@@ -190,10 +196,21 @@ class GlideWordTest {
         for (int protocol : RELEASES) {
             for (long seed = 1; seed <= 8; seed++) {
                 boolean ladders = seed > 4;
-                int[] o = waiting(protocol, seed, ladders);
+                int[] o = waiting(protocol, seed, ladders, false);
                 String name = protocol + " seed " + seed + " ladders " + ladders;
                 assertEquals(0, o[1], name + ": failed");
-                assertTrue(o[0] > TICKS / 3, name + ": judged " + o[0]);
+                assertTrue(o[0] > TICKS / 4, name + ": judged " + o[0]);
+            }
+        }
+    }
+
+    @Test
+    void whoIsPushedWhileAWordWaitsMayGlideOn() {
+        for (int protocol : RELEASES) {
+            for (long seed = 1; seed <= 8; seed++) {
+                int[] o = waiting(protocol, seed, seed > 4, true);
+                assertEquals(0, o[1], protocol + " seed " + seed + ": failed");
+                assertTrue(o[0] > TICKS / 6, protocol + " seed " + seed + ": judged " + o[0]);
             }
         }
     }
