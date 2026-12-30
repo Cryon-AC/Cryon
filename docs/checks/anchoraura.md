@@ -140,3 +140,4 @@ nothing happens.
 
 None known. What a player can notice, without a report: what CrystalAuraB's look-alikes show as well (the item's id with
 advanced tooltips, a resource pack that picks textures by the item), and an anchor that lights up a round trip later.
+A mod that finds the slot with glowstone by its item for the player is reported like a macro: it does that part of the work.
