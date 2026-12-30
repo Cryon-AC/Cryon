@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What a few holds in and out of combat say about a line that loses packets ({@link FightHolds}). */
@@ -79,5 +80,28 @@ class FightHoldsTest {
             }
             assertTrue(first > 0 && first <= (calm < 20 ? 10 : 5), "first failure after " + first + " s, calm " + calm);
         }
+    }
+
+    /** A hold that waited for the client's frames counts from when it ended, not from when they were known. */
+    @Test
+    void holdsThatWaitedKeepTheirTime() {
+        FightHolds line = new FightHolds(new LagLine(), InboundHolds.BACKTRACK_RATIO);
+        for (int second : new int[]{1, 5, 21, 25}) {
+            line.addUnsettled(second * SECOND);
+        }
+        line.settle(30 * SECOND, true);
+        assertEquals(3, line.addCombat(30 * SECOND), "those of 21 and 25 s, and this one");
+        assertEquals(3, line.addCombat(42 * SECOND), "the one of 25 s, and two");
+        assertEquals(3, line.addCombat(46 * SECOND), "the last three");
+    }
+
+    @Test
+    void holdsThatTheFramesExplainDoNotCount() {
+        FightHolds line = new FightHolds(new LagLine(), InboundHolds.BACKTRACK_RATIO);
+        line.addUnsettled(SECOND);
+        line.addUnsettled(2 * SECOND);
+        line.settle(3 * SECOND, false);
+        line.settle(4 * SECOND, true);
+        assertEquals(1, line.addCombat(5 * SECOND));
     }
 }

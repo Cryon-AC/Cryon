@@ -42,9 +42,9 @@ final class FightHolds {
     private double combatPackets;
     private double calmPackets;
     private final RecentTimes ends = new RecentTimes(64);
-    /** Combat holds that the client's own frames may still turn out to explain, and when the last one ended. */
-    private int unsettled;
-    private long lastUnsettled;
+    /** Ends of combat holds that the client's own frames may still turn out to explain, and of those they did not. */
+    private final RecentTimes unsettled = new RecentTimes(16);
+    private final RecentTimes settled = new RecentTimes(16);
 
     FightHolds(LagLine line, double ratio) {
         this.line = line;
@@ -97,22 +97,24 @@ final class FightHolds {
     int addCombat(long nanos) {
         combatHolds++;
         ends.add(nanos);
-        return ends.within(nanos, WINDOW_SECONDS * SECOND);
+        return ends.within(nanos, WINDOW_SECONDS * SECOND) + settled.within(nanos, WINDOW_SECONDS * SECOND);
     }
 
     /** A combat hold ended at {@code nanos} that the client's own frames may explain. */
     void addUnsettled(long nanos) {
-        unsettled = nanos - lastUnsettled > WINDOW_SECONDS * SECOND ? 1 : unsettled + 1;
-        lastUnsettled = nanos;
+        unsettled.add(nanos);
     }
 
-    /** Whether they do is known now: if not, the last ones were {@code held} on their way in, and count as well. */
+    /**
+     * Whether they do is known now: if not, they were {@code held} on their way in, and those of the last seconds count as
+     * well, each from when it ended.
+     */
     void settle(long nanos, boolean held) {
-        for (; unsettled > 0; unsettled--) {
-            if (held && nanos - lastUnsettled <= WINDOW_SECONDS * SECOND) {
-                addCombat(nanos);
-            }
+        for (int k = held ? unsettled.within(nanos, WINDOW_SECONDS * SECOND) : 0; k > 0; k--) {
+            combatHolds++;
+            settled.add(unsettled.get(k));
         }
+        unsettled.clear();
     }
 
     static double weight(long excess) {
