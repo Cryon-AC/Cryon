@@ -233,6 +233,8 @@ class LiveModernMoveTest {
     /** Falls that a client denies hurt all the same, but for the tick after the teleport where that is not sure. */
     private static void noFall(TestServer server, ModernRunner runner, List<String> problems) throws Exception {
         server.command("effect clear NO_FALL");
+        server.command("livehurts NO_FALL");
+        int from = server.lines();
         float before = runner.hurt();
         for (int i = 0; i < DROPS; i++) {
             server.command("effect give NO_FALL minecraft:instant_health 1 4 true");
@@ -242,7 +244,11 @@ class LiveModernMoveTest {
         float hurt = runner.hurt() - before;
         System.out.println("NO_FALL lost " + hurt + " health in " + DROPS + " falls");
         if (hurt < DROPS * (DROP_DAMAGE - 1) || hurt > DROPS * DROP_DAMAGE + 1) {
-            problems.add("NO_FALL lost " + hurt + " health in " + DROPS + " falls of " + DROP + " blocks");
+            StringBuilder by = new StringBuilder();
+            for (String l : server.output(from)) {
+                by.append(l.contains("LIVEHURT") ? l.substring(l.indexOf("LIVEHURT") + 8) + ";" : "");
+            }
+            problems.add("NO_FALL lost " + hurt + " health in " + DROPS + " falls of " + DROP + " blocks:" + by);
         }
     }
 
