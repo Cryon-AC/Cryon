@@ -126,6 +126,8 @@ public final class ModernCheckSet {
             // scale, on positions as exact as the server sends them. Clients before 1.20 are not judged yet, and neither
             // are hits on mobs.
             host.addFights(new CombatChecks(config, sink));
+            // The verdict on each hit, which a 1.21.2+ client's wait for at the end of their tick (HitHold).
+            host.add(new HitValidator(config));
         }
         if (gates.judges(KillAuraChecks.class)) {
             // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.

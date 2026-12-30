@@ -704,7 +704,7 @@ class LiveHumansTest {
                 problems.addAll(RefusedHits.problems(server, humans));
             }
             if ("pvp".equals(outName)) {
-                problems.addAll(HeldHits.problems(server, humans, report));
+                problems.addAll(HeldHits.problemsOf(server, humans, report));
             }
             if (rough) {
                 problems.addAll(HonestCost.problems(server, humans, report));

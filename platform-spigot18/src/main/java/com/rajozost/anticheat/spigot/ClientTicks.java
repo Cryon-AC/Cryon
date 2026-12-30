@@ -4,6 +4,8 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.version.Protocols;
 
+import java.util.function.Consumer;
+
 /**
  * The keys and the tick ends of one 1.21.2+ client, from where they are read: before ViaVersion on a 1.8.8 server
  * ({@link ViaInputTap}), off the wire on a modern one ({@link ModernInboundBridge}). Network thread only.
@@ -11,9 +13,15 @@ import com.rajozost.anticheat.core.version.Protocols;
 final class ClientTicks implements ViaInputTap.Reader {
 
     private final Session session;
+    private Consumer<Session> after;
 
     ClientTicks(Session session) {
         this.session = session;
+    }
+
+    /** What happens once the checks had everything of a tick. */
+    void afterEach(Consumer<Session> after) {
+        this.after = after;
     }
 
     /** The packets held for a use were followed by this one, so they go first. */
@@ -63,5 +71,8 @@ final class ClientTicks implements ViaInputTap.Reader {
             session.setback.noteTeleportAnswers(); // as the bridges after every other flying packet
         }
         session.sink().clientTickDone(nanos);
+        if (after != null) {
+            after.accept(session);
+        }
     }
 }

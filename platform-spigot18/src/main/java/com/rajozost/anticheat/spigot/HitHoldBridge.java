@@ -9,6 +9,8 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.perf.Perf;
 
+import java.util.function.BooleanSupplier;
+
 /**
  * Server-side hit validation ({@code mitigation.validate-hits}), registered last ({@code MONITOR}) so every other
  * listener has seen the packets first. A native 1.8.9 client sends a tick's attacks before the flying packet that
@@ -18,17 +20,22 @@ import com.rajozost.anticheat.core.perf.Perf;
  * {@link HitValidator} has its verdict and only hits that connect go on to the server, right before that flying packet.
  * The delay is the time between a click and the end of the same client tick, normally under a millisecond on the wire.
  *
- * <p>Via-translated clients are not held (1.9+ skip idle flying packets). A packet another plugin rewrote is not
- * copied: what is held goes on first, unjudged attacks included, and the packet passes as it is.
+ * <p>On a modern server a 1.21.2+ client's attacks are held too: it says when each of its ticks ends ({@link
+ * #tickDone}), also one without a movement packet. Other 1.9+ clients skip idle flying packets and are not held. A
+ * packet another plugin rewrote is not copied: what is held goes on first, unjudged attacks included, and the packet
+ * passes as it is.
  */
 final class HitHoldBridge implements PacketListener {
 
     private final SessionRegistry sessions;
-    private final CheckService checks;
+    private final BooleanSupplier validates;
+    private final WatchOnly watch;
 
-    HitHoldBridge(SessionRegistry sessions, CheckService checks) {
+    /** {@code validates}: {@code mitigation.validate-hits}. */
+    HitHoldBridge(SessionRegistry sessions, BooleanSupplier validates, WatchOnly watch) {
         this.sessions = sessions;
-        this.checks = checks;
+        this.validates = validates;
+        this.watch = watch;
     }
 
     @Override
@@ -53,13 +60,13 @@ final class HitHoldBridge implements PacketListener {
     private void handle(PacketReceiveEvent event, Session session, HitHold hold, long serial) {
         Object channel = event.getUser().getChannel();
         HitValidator validator = session.check(HitValidator.class);
-        if (!checks.settings().validateHits() || validator == null || !session.fullChecks()) {
+        if (!validates.getAsBoolean() || validator == null || !tellsTicks(session)) {
             if (hold.holding()) {
                 hold.release(channel, null, false);
             }
             return;
         }
-        if (checks.watch().on()) {
+        if (watch.on()) {
             watch(event, session, hold, serial, validator);
             return;
         }
@@ -86,10 +93,32 @@ final class HitHoldBridge implements PacketListener {
         }
     }
 
+    /** The client says when a tick is over: a 1.8 or 1.7 one by its flying packet, a 1.21.2+ one by itself. */
+    private static boolean tellsTicks(Session session) {
+        return session.fullChecks() || session.context().tickEndReported();
+    }
+
+    /** Network thread: a 1.21.2+ client ended its tick ({@link ClientTicks}). */
+    void tickDone(Session session) {
+        HitHold hold = session.hitHold();
+        if (!hold.holding() || !settled(session, hold)) {
+            return;
+        }
+        HitValidator validator = session.check(HitValidator.class);
+        if (hold.holdsPackets()) {
+            hold.release(session.user().getChannel(), watch.on() ? null : validator, false);
+        } else {
+            countRefused(session, hold.judge(validator, false));
+        }
+    }
+
     /** The flying packet that ends the tick of every held attack, so that each has its verdict. */
     private static boolean tickOver(PacketReceiveEvent event, Session session, HitHold hold) {
-        return hold.holding() && isFlying(event.getPacketType())
-                && session.context().attacksSettledThrough() >= hold.lastAttackSerial();
+        return hold.holding() && isFlying(event.getPacketType()) && settled(session, hold);
+    }
+
+    private static boolean settled(Session session, HitHold hold) {
+        return session.context().attacksSettledThrough() >= hold.lastAttackSerial();
     }
 
     /** Watch-only mode: every packet goes on as it comes; the attacks are noted, and the refused ones counted. */
@@ -105,8 +134,12 @@ final class HitHoldBridge implements PacketListener {
             hold.add(null, serial);
             refused = hold.full() ? hold.judge(validator, true) : 0;
         }
-        for (; refused > 0; refused--) {
-            checks.watch().allows(WatchOnly.Act.HIT, session);
+        countRefused(session, refused);
+    }
+
+    private void countRefused(Session session, int refused) {
+        for (int i = 0; i < refused; i++) {
+            watch.allows(WatchOnly.Act.HIT, session);
         }
     }
 

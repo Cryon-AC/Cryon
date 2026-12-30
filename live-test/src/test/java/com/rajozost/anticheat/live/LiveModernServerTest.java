@@ -79,7 +79,7 @@ class LiveModernServerTest {
     }
 
     private static final Pattern REFUSED = Pattern.compile("impossible hits cancelled (\\d+).*"
-            + "hits cancelled after a confirmed combat check (\\d+)");
+            + "hits passed (\\d+), refused reach (\\d+), hitbox (\\d+).*hits cancelled after a confirmed combat check (\\d+)");
 
     static final Pattern PLUGIN_ERROR = Pattern.compile("at (\\S+/)?com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error|Cannot )"
             + "|(ERROR|SEVERE)\\]: \\[Cryon\\]|Could not pass event .* to Cryon|packetevents.*(Exception|ERROR)");
@@ -287,13 +287,23 @@ class LiveModernServerTest {
             server.command("cryon info " + name);
             Thread.sleep(300L);
             Matcher m = REFUSED.matcher(String.join(" ", server.output(from)));
-            int refused = m.find() ? Integer.parseInt(m.group(1)) : -1;
-            int after = refused < 0 ? -1 : Integer.parseInt(m.group(2));
-            report.append("- ").append(name).append(": ").append(refused).append(" slag nåede ikke serveren, ")
-                    .append(after).append(" af dem efter et bekræftet flag\n");
+            if (!m.find()) {
+                problems.add("/cryon info " + name + " does not say which hits were refused");
+                continue;
+            }
+            int judged = Integer.parseInt(m.group(3)) + Integer.parseInt(m.group(4));
+            int refused = Integer.parseInt(m.group(1)) + judged;
+            int after = Integer.parseInt(m.group(5));
+            report.append("- ").append(name).append(": ").append(m.group(2)).append(" slag nåede serveren, ").append(refused)
+                    .append(" umulige gjorde ikke (").append(judged).append(" af dem dømt med tickets rotation), og ")
+                    .append(after).append(" efter et bekræftet flag\n");
             boolean legit = name.startsWith("Modern");
-            if (refused < 0 || legit != (refused == 0) || !legit && after == 0) {
-                problems.add(name + ": " + refused + " hits refused, " + after + " of them after a confirmed flag");
+            if (legit ? refused + after > 0 || m.group(2).equals("0") : refused == 0 || after == 0) {
+                problems.add(name + ": " + refused + " hits refused, " + after + " after a confirmed flag, "
+                        + m.group(2) + " passed");
+            }
+            if (name.equals("REACH") && judged == 0) {
+                problems.add("no hit of REACH was refused for its reach");
             }
         }
     }
@@ -350,6 +360,7 @@ class LiveModernServerTest {
         for (ModernClient c : clients) {
             if (c.closed() != null) {
                 problems.add(c.name + " lost its connection: " + c.closed());
+                continue;
             }
             Pattern closed = Pattern.compile("Session of " + c.name + SESSION);
             int from = server.lines();

@@ -35,6 +35,7 @@ import com.rajozost.anticheat.spigot.engine.TraceCells;
 import io.github.retrooper.packetevents.impl.netty.NettyManagerImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.invoke.MethodHandle;
@@ -44,6 +45,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -74,6 +76,7 @@ final class ModernWire {
     final Engine engine;
     CheckConfig config = CheckConfig.defaults();
     boolean watching;
+    boolean validates = true;
     private final User user;
     private final Player player;
     /** What {@link #receiveListed} and {@link #sendListed} failed to read. */
@@ -82,6 +85,10 @@ final class ModernWire {
     private final EmbeddedChannel channel = new EmbeddedChannel(new ChannelInboundHandlerAdapter());
     private final ModernInboundBridge inbound;
     private final ModernOutboundBridge outbound;
+    private final HitHoldBridge holds;
+    /** Bytes of the client's packets, in order: as they came past the checks, and as they got to the server. */
+    private List<byte[]> passed;
+    private List<byte[]> reached;
 
     ModernWire(int clientProtocol, int serverProtocol, int self, ViolationSink sink) {
         this(clientProtocol, serverProtocol, self, sink, null);
@@ -138,6 +145,18 @@ final class ModernWire {
         this.inbound = new ModernInboundBridge(sessions, versions, serverProtocol, failures, hits,
                 (name, summary) -> { });
         this.outbound = new ModernOutboundBridge(sessions, serverProtocol, failures);
+        this.holds = new HitHoldBridge(sessions, () -> validates, new WatchOnly(() -> watching));
+        session.clientTicks.afterEach(holds::tickDone);
+        PacketEvents.DECODER_NAME = "pe-decoder";
+        channel.pipeline().addLast(PacketEvents.DECODER_NAME, new ChannelInboundHandlerAdapter());
+        channel.pipeline().addLast("server", new ChannelInboundHandlerAdapter() {
+            @Override
+            public void channelRead(ChannelHandlerContext ctx, Object packet) {
+                if (reached != null) {
+                    reached.add(bytes((ByteBuf) packet));
+                }
+            }
+        });
         introduce();
         session.sink().serverJoinGame(System.nanoTime(), self);
     }
@@ -179,7 +198,27 @@ final class ModernWire {
             throw new IllegalStateException(event.getPacketType() + " for " + type);
         }
         call(RECEIVE, inbound, event, nanos);
+        if (passed != null && !event.isCancelled()) {
+            passed.add(bytes(buf));
+        }
+        holds.onPacketReceive(event);
+        if (reached != null && !event.isCancelled()) {
+            reached.add(bytes(buf));
+        }
         return event;
+    }
+
+    /** From now on, what comes past the checks goes into {@code passed}, and what the server gets into {@code reached}. */
+    void record(List<byte[]> passed, List<byte[]> reached) {
+        this.passed = passed;
+        this.reached = reached;
+    }
+
+    /** The whole packet, whatever was read of it. */
+    private static byte[] bytes(ByteBuf packet) {
+        byte[] bytes = new byte[packet.writerIndex()];
+        packet.getBytes(0, bytes);
+        return bytes;
     }
 
     /** A packet to the client: written by PacketEvents' own wrapper. */
@@ -265,6 +304,7 @@ final class ModernWire {
     private static final class Received extends PacketReceiveEvent {
         Received(Object channel, User user, Object player, Object buf) {
             super(channel, user, player, buf, true);
+            markForReEncode(false); // reEncodeByDefault(false)
         }
     }
 

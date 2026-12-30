@@ -1,6 +1,8 @@
 package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -49,6 +51,11 @@ class ModernServerCombatTest {
         new VanillaCombatSimulation(cfg).run(ctx);
     }
 
+    /** What the server gets of the hits ({@code mitigation.validate-hits}): every one of an honest player. */
+    private static void reachesTheServer(AttackResult r, String at) {
+        assertEquals(HitValidator.ALLOW, HitValidator.verdict(CheckConfig.defaults(), r), at + "refused, " + r.status);
+    }
+
     /** No legitimate hit of any release is out of its reach or off the box, and only the attacker's state is unknown. */
     @Test
     void everyReleaseIsJudgedOnWhatTheServerSent() {
@@ -65,6 +72,7 @@ class ModernServerCombatTest {
                     String at = protocol + " net " + net[0] + "/" + net[1] + " seed " + seed + " ";
                     run(cfg, r -> {
                         statuses.merge(r.status, 1, Integer::sum);
+                        reachesTheServer(r, at);
                         if (r.status != AttackResult.Status.OK) {
                             return;
                         }
@@ -153,6 +161,7 @@ class ModernServerCombatTest {
                     cfg.attributeChance = cfg.serverProtocol >= Protocols.V1_20_5 ? 0.1 : 0;
                     String at = protocol + " on " + server + " net " + net[0] + "/" + net[1] + " ";
                     run(cfg, r -> {
+                        reachesTheServer(r, at);
                         if (r.status == AttackResult.Status.OK) {
                             judged[0]++;
                             assertTrue(r.minRayDistance <= r.reachLimit, at + "ray " + r.minRayDistance + " > " + r.reachLimit);
@@ -226,6 +235,7 @@ class ModernServerCombatTest {
                     ctx.addAttackListener((player, r) -> {
                         double excess = player.lastAttackPointExcess();
                         assertTrue(Double.isNaN(excess) || excess <= 0.0, at + "at arrival " + excess);
+                        reachesTheServer(r, at);
                         if (r.status == AttackResult.Status.OK) {
                             judged[0]++;
                             assertTrue(r.minRayDistance <= r.reachLimit, at + "ray " + r.minRayDistance + " > " + r.reachLimit);

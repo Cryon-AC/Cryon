@@ -190,8 +190,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(inboundBridge, PacketListenerPriority.LOWEST);
         // Last, so every other plugin has seen an attack before it is held for its verdict.
-        hitHold = PacketEvents.getAPI().getEventManager()
-                .registerListener(new HitHoldBridge(sessions, checks), PacketListenerPriority.MONITOR);
+        hitHold = PacketEvents.getAPI().getEventManager().registerListener(
+                new HitHoldBridge(sessions, checks.settings()::validateHits, checks.watch()), PacketListenerPriority.MONITOR);
         outbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new OutboundBridge(sessions,
                                 new EspShield(sessions, () -> checks.settings().shieldInUse(), getLogger()),
@@ -295,6 +295,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new ModernInboundBridge(sessions, versions, sessions.engine().protocol(),
                         mainTick.failures(), checks.hits(), checks::logClient), PacketListenerPriority.LOWEST);
+        HitHoldBridge holds = new HitHoldBridge(sessions, checks.settings()::validateHits, checks.watch());
+        hitHold = PacketEvents.getAPI().getEventManager().registerListener(holds, PacketListenerPriority.MONITOR);
+        sessions.onCreate(session -> session.clientTicks.afterEach(holds::tickDone));
         outbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol(), mainTick.failures()),
                         PacketListenerPriority.MONITOR);

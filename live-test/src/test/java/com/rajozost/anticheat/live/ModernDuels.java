@@ -2,6 +2,8 @@ package com.rajozost.anticheat.live;
 
 import static org.junit.jupiter.api.Assertions.fail;
 
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.live.net.Connection;
 import com.rajozost.anticheat.live.net.LagProxy;
 
 import java.nio.charset.StandardCharsets;
@@ -87,6 +89,7 @@ final class ModernDuels {
             try {
                 join(on.states(server, "modern-" + plan.name + "-states"));
                 fight();
+                leave(report);
             } finally {
                 for (LagProxy line : lines) {
                     line.close();
@@ -165,6 +168,22 @@ final class ModernDuels {
             Thread.sleep(20_000L);
             on(false);
             Thread.sleep(10_000L);
+        }
+    }
+
+    private void leave(StringBuilder report) throws Exception {
+        if (Connection.BOTS >= Protocols.V1_21_2) {
+            // They say when their ticks end: their hits are held until then and judged on the server.
+            List<String> legit = new ArrayList<>();
+            int sent = 0;
+            for (Map.Entry<String, Player> e : players.entrySet()) {
+                Player p = e.getValue();
+                if (p.flags.isEmpty() && p.client.closed() == null) {
+                    legit.add(e.getKey());
+                    sent += p.hits.getAsInt();
+                }
+            }
+            problems.addAll(HeldHits.problems(server, legit, sent * 9 / 10, report));
         }
         for (ModernClient c : clients) {
             if (c.closed() != null) {
