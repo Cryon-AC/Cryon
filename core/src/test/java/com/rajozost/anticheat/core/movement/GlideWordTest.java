@@ -21,10 +21,15 @@ class GlideWordTest {
     private static final int FAR = 100_000;
 
     private static BlockStates air(int protocol) {
+        return world(protocol, false);
+    }
+
+    /** Air, with a ladder here and there or none. */
+    private static BlockStates world(int protocol, boolean ladders) {
         return new BlockStates() {
             @Override
             public int state(int x, int y, int z) {
-                return y < 0 ? 1 << 4 : 0;
+                return ladders && (x * 31 + y * 17 + z * 7) % 9 == 0 ? 65 << 4 | 2 : y < 0 ? 1 << 4 : 0;
             }
 
             @Override
@@ -100,6 +105,66 @@ class GlideWordTest {
         return new int[] {judged, failed};
     }
 
+    /**
+     * The server's word on its glide waits several ticks for the answer that proves it came, and in one of them the
+     * client begins a glide by itself, or a ladder ends one: before the word came or after it. Ticks judged and failed.
+     */
+    private static int[] waiting(int protocol, long seed, boolean ladders) {
+        BlockStates w = world(protocol, ladders);
+        Random r = new Random(seed);
+        PlayerPhysics client = new PlayerPhysics();
+        client.x = 8.5D;
+        client.y = FAR;
+        client.z = 8.5D;
+        client.moveSpeed = 0.1F;
+        MovementPredictor predictor = new MovementPredictor();
+        ClientTick t = new ClientTick();
+        t.protocol = protocol;
+        t.exact = true;
+        t.itemUse = 2;
+        ModernSelf said = new ModernSelf();
+        long acked = 0L;
+        int comes = -1;
+        int starts = -1;
+        int proven = 0;
+        boolean glides = false;
+        int[] seen = new int[2];
+        for (int i = 0; i < TICKS; i++) {
+            if (i == comes) {
+                glide(client, glides, false);
+            }
+            if (i >= proven) {
+                acked++;
+                if (i > 20 && r.nextInt(4) == 0) {
+                    glides = ladders && r.nextBoolean();
+                    said.onFlags(glides ? ConnectionEvents.FLAG_GLIDING : 0, acked);
+                    proven = i + 1 + r.nextInt(8);
+                    comes = i + 1 + r.nextInt(proven - i);
+                    starts = i + r.nextInt(proven - i);
+                }
+            }
+            t.word = said.word.tick(acked);
+            t.startsGlide = i == starts && (client.body & Body.GLIDES) == 0;
+            client.startsGlide = t.startsGlide;
+            client.yaw += (float) (r.nextGaussian() * 10.0D);
+            client.pitch = 40.0F * (float) Math.sin(i * 0.1D);
+            client.tick(w, 1, 0, false, false);
+            client.endPose(w);
+            t.x = client.x;
+            t.y = client.y;
+            t.z = client.z;
+            t.yaw = client.yaw;
+            t.pitch = client.pitch;
+            t.onGround = client.onGround;
+            predictor.tick(w, t);
+            if (i > 20 && predictor.judged()) {
+                seen[0]++;
+                seen[1] += predictor.offset() > predictor.tolerance() ? 1 : 0;
+            }
+        }
+        return seen;
+    }
+
     /** {@code posed}: with its pose, as the server's own tick says it; a plugin's word goes out before that. */
     private static void glide(PlayerPhysics client, boolean glides, boolean posed) {
         client.body = client.body & ~Body.GLIDES | (glides ? Body.GLIDES : 0);
@@ -114,6 +179,19 @@ class GlideWordTest {
             for (long seed = 1; seed <= 8; seed++) {
                 int[] o = run(protocol, seed, false);
                 String name = protocol + " seed " + seed;
+                assertEquals(0, o[1], name + ": failed");
+                assertTrue(o[0] > TICKS / 3, name + ": judged " + o[0]);
+            }
+        }
+    }
+
+    @Test
+    void aWordThatWaitsMayHaveComeBeforeWhatTheClientDid() {
+        for (int protocol : RELEASES) {
+            for (long seed = 1; seed <= 8; seed++) {
+                boolean ladders = seed > 4;
+                int[] o = waiting(protocol, seed, ladders);
+                String name = protocol + " seed " + seed + " ladders " + ladders;
                 assertEquals(0, o[1], name + ": failed");
                 assertTrue(o[0] > TICKS / 3, name + ": judged " + o[0]);
             }

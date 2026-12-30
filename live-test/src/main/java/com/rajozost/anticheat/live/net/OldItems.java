@@ -15,6 +15,7 @@ public final class OldItems {
     public static final int SLOT = 0x14;
 
     /** Slots of its own window. */
+    public static final int CHEST = 6;
     public static final int LEGGINGS = 7;
     public static final int BOOTS = 8;
 
@@ -30,6 +31,7 @@ public final class OldItems {
     private static final int SOUL_SPEED = 11;
     private static final int SWIFT_SNEAK = 12;
 
+    private static final int[] NONE = new int[3];
     private static final UUID SPRINTING = UUID.fromString("662a6b8d-da3e-4c1c-8813-96ea6097278d");
     /** 1.21.1's number of each attribute of 1.20.6. */
     private static final int[] ATTRIBUTES = {0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 23, 24, 26, 27};
@@ -38,8 +40,8 @@ public final class OldItems {
     }
 
     /**
-     * The leggings and boots of its own window: how many of the two follow, then for each the slot and the levels of Soul
-     * Speed, Depth Strider and Swift Sneak.
+     * The chest, leggings and boots of its own window: how many of the three follow, then for each the slot, whether it
+     * wears something there, and the levels of Soul Speed, Depth Strider and Swift Sneak.
      */
     static Buf armor(boolean content, Buf in, Function<Buf, int[]> item) {
         int window = in.readUnsignedByte();
@@ -50,10 +52,10 @@ public final class OldItems {
         int count = 0;
         for (int slot = from; slot < from + slots && slot <= BOOTS && window == 0; slot++) {
             int[] levels = item.apply(in);
-            if (slot >= LEGGINGS) {
+            if (slot >= CHEST) {
                 count++;
-                found.writeVarInt(slot);
-                for (int level : levels) {
+                found.writeVarInt(slot).writeBoolean(levels != null);
+                for (int level : levels == null ? NONE : levels) {
                     found.writeVarInt(level);
                 }
             }
@@ -61,10 +63,11 @@ public final class OldItems {
         return new Buf().writeVarInt(count).writeBytes(found.array(), 0, found.readable());
     }
 
+    /** The three levels of an item, null for none. */
     static int[] enchantments(Buf in) {
         int[] levels = new int[3];
         if (in.readVarInt() == 0) {
-            return levels;
+            return null;
         }
         in.readVarInt();
         int added = in.readVarInt();

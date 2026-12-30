@@ -37,6 +37,8 @@ public final class OwnTraits {
     public boolean weaving;
     /** It walks on powder snow. */
     public boolean leatherBoots;
+    /** Something of it may have come right before the tick: its move may be another, and what it left of the motion. */
+    public boolean changing;
     /** What of {@link Worn} it may have put on or taken off since. */
     private int unsure;
 

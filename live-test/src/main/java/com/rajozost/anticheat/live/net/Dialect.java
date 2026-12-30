@@ -44,6 +44,7 @@ abstract class Dialect {
 
     private static final int SECTIONS = 24;
     private static final int PLAYER_HERE = 155;
+    private static final int ROCKET_HERE = 53;
     private static final int POSE = 20;
     private static final int SHIFT = 32;
 
@@ -51,12 +52,13 @@ abstract class Dialect {
     private final Map<Integer, Integer> writes = new HashMap<>();
     private final Set<Integer> players = new HashSet<>();
     private final int playerType;
+    private final int rocketType;
     private int self = -1;
     private boolean sneaks;
     private boolean sentSneaks;
 
-    /** {@code reads}: the id there and here. {@code writes}: here and there. {@code playerType}: a player's entity type. */
-    Dialect(int[][] reads, int[][] writes, int playerType) {
+    /** {@code reads}: the id there and here. {@code writes}: here and there. {@code playerType}, {@code rocketType}: entity types. */
+    Dialect(int[][] reads, int[][] writes, int playerType, int rocketType) {
         for (int[] r : reads) {
             this.reads.put(r[0], r[1]);
         }
@@ -64,6 +66,7 @@ abstract class Dialect {
             this.writes.put(w[0], w[1]);
         }
         this.playerType = playerType;
+        this.rocketType = rocketType;
     }
 
     /** Of the bots' release, null for their own. */
@@ -86,13 +89,16 @@ abstract class Dialect {
             case ADD_ENTITY: {
                 int entity = in.readVarInt();
                 Buf out = new Buf().writeVarInt(entity).writeUuid(in.readUuid());
-                boolean player = in.readVarInt() == playerType;
+                int type = in.readVarInt();
+                boolean player = type == playerType;
                 if (player) {
                     players.add(entity);
                 } else {
                     players.remove(entity);
                 }
-                return doubles(in, out.writeVarInt(player ? PLAYER_HERE : 0), 3);
+                doubles(in, out.writeVarInt(player ? PLAYER_HERE : type == rocketType ? ROCKET_HERE : 0), 3);
+                in.skip(3); // its look, after its motion in 1.21.11
+                return out.writeByte(0).writeByte(0).writeByte(0).writeByte(0).writeVarInt(in.readVarInt());
             }
             case LOGIN:
                 self = Buf.wrap(in.array(), in.readerIndex(), in.readable()).readInt();

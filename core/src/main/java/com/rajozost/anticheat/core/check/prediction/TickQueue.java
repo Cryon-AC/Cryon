@@ -41,6 +41,8 @@ final class TickQueue {
     static final int STARTS_GLIDE = 1 << 28;
     /** On a modern server: an entity may have pushed the client's player in this tick, or stood in its way. */
     static final int MET = 1 << 30;
+    /** {@link ClientTick#passed}. */
+    static final int PASSED = 1 << 29;
     /** {@link ClientTick#resetDoubt}, two bits. */
     static final int RESET_DOUBT = 22;
     /** {@link ClientTick#back}, and {@link ClientTick#backLikely}. */

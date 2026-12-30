@@ -207,6 +207,18 @@ final class StartSearch {
         idle.ghostSeen = false;
     }
 
+    /**
+     * The hit that ends the spin of a Riptide throw ends a sprint too, after the tick's move. Of one that began in the
+     * same tick the client says nothing.
+     */
+    private void sprintsUntilHit(BlockStates w, ClientTick t) {
+        t.sprinting = true;
+        search.start.sprinting = true;
+        searchFlights(w, t);
+        search.start.sprinting = landed;
+        t.sprinting = false;
+    }
+
     /** Every input from {@link InputSearch#start}, and from what else it may be while none lands. */
     private void searchStart(BlockStates w, ClientTick t) {
         if (search.leftOut.open() && search.start.box.slips() != 0) {
@@ -239,6 +251,9 @@ final class StartSearch {
             landed = search.searchAfter(!search.start.airSprinting, search.start.crouched, w, t, from.options);
             // With one of them it swam on (1.14+), and nearness alone does not tell which box it has now.
             from.eitherSwim |= !landed && ((search.start.body | chosen.end.body) & (Body.SWIMS | Body.EYES_WET)) != 0;
+        }
+        if (!landed && t.passed && search.start.spin > 0 && !t.sprinting) {
+            sprintsUntilHit(w, t);
         }
         if (!landed && t.reset && t.ghosts > 0) {
             // An idle tick between two teleport answers: the last one cleared its move, not the sprint or the pose.

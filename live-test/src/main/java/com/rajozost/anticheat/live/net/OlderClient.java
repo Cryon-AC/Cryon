@@ -28,17 +28,18 @@ class OlderClient extends Dialect {
             {0x2C, 0x27}, {0x34, 0x2F}, {0x3C, 0x36}, {USE_ITEM_ON, 0x38}, {USE_ITEM, 0x39}};
 
     private static final int PLAYER = 128;
+    private static final int ROCKET = 41;
 
     private boolean onGround;
     /** The next movement packet answers a teleport: it says nothing of the ground the player was on. */
     private boolean answers;
 
     OlderClient() {
-        this(READS, WRITES, PLAYER);
+        this(READS, WRITES, PLAYER, ROCKET);
     }
 
-    OlderClient(int[][] reads, int[][] writes, int playerType) {
-        super(reads, writes, playerType);
+    OlderClient(int[][] reads, int[][] writes, int playerType, int rocketType) {
+        super(reads, writes, playerType, rocketType);
     }
 
     @Override

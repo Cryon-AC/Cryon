@@ -354,14 +354,16 @@ decide it, and one that is still on its way makes two starts, never a wider limi
 | Fact | From |
 |---|---|
 | It began to glide | its own packet, which counts only in a tick in which the client could, with something to glide with on (`FlightGear`: now or within the last 40 ticks) |
-| It still glides | the server's flags (`SelfWord`): only they end a glide, but on a ladder from 1.21.5 on. What came for certain settles it, what may have come is a start of its own |
+| It still glides | the server's flags (`SelfWord`): only they end a glide, but on a ladder from 1.21.5 on. What came for certain settles it, what may have come is a start of its own, and so is a glide the client began since that word may have come: the server's answer to a sprint can end it again |
 | Rockets that carry it | the server's rockets with this player as their target (`Rockets`): as many as it surely has, up to as many as it may have |
-| A Riptide throw | the release of an item used for 10 ticks, with a Riptide trident at hand when it was drawn or now, in water or rain: with the throw and without. The spin's end on somebody it ran into is another start |
+| A Riptide throw | the release of an item used for 10 ticks, with a Riptide trident at hand when it was drawn or now, in water or rain: with the throw and without. The spin ends on somebody in its way (`Pushers.passed`), which the server does not tell: turned around with a fifth of its speed, and of a sprinter with a charged weapon 0.6 of that sideways, since the client hits whom it runs into like with any attack. Each is another start |
+| Levitation, slow falling, gravity | they act after the move, so a tick in which one may have come or gone leaves the motion unknown (`OwnTraits.changing`) |
 | A wind charge | its push (`serverOwnMotion`) is added to the motion, as any explosion's is |
 | A fishing rod | reeled in while its hook holds the player (entity status 31, `RodHooks`), the client adds a tenth of the way to the angler to its own motion (`FishingHook.pullEntity`), and the server sends nothing of it. By how much depends on where the client sees both, so the ticks it may have come in start over (`ModernSelf.pulled`) (2026-12-30) |
 
 Caught by it: gliding level or a thousandth too fast, a boost without a rocket, a glide without an elytra or after the server
 ended it, a throw on dry land, from a trident just drawn or farther than its level gives, and a wind charge's push not taken.
+`LiveModernFlightTest` flies all of it on a real server.
 
 A tick after an unknown start (a teleport that turned the motion it kept, or another pose the server may have given it
 under water) teaches nothing yet: `WordStarts.learned`. Nor does a sneaking tick that ended within 0.05 of an edge: what

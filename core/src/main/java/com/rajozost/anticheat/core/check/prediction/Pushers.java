@@ -74,6 +74,19 @@ final class Pushers {
                     player.latency().sentSequence(), ids);
         }
 
+        /** Whether somebody may have been shown in {@code way}. */
+        boolean in(double[] way) {
+            for (int k = 0; k < count; k++) {
+                int b = 6 * k;
+                if (box[b] - halfWidth[k] < way[3] && box[b + 3] + halfWidth[k] > way[0] && box[b + 1] < way[4]
+                        && box[b + 4] + height[k] > way[1] && box[b + 2] - halfWidth[k] < way[5]
+                        && box[b + 5] + halfWidth[k] > way[2]) {
+                    return true;
+                }
+            }
+            return count < 0;
+        }
+
         /**
          * {@code out} also holds where {@code id} was shown. False if that is not known, and it may have been beside
          * {@code at}, {@code height} being its own.
@@ -108,6 +121,8 @@ final class Pushers {
     double maxX;
     double minZ;
     double maxZ;
+    /** Whether the way of the last tick may have led through somebody. */
+    boolean passed;
 
     /** Whether anyone may have pushed. */
     boolean any() {
@@ -130,6 +145,7 @@ final class Pushers {
         last = now;
         now = n;
         now.read(player, way);
+        passed = now.in(way) || last.in(way);
         minX = 0.0D;
         maxX = 0.0D;
         minZ = 0.0D;

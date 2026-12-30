@@ -588,6 +588,16 @@ health it denies. Half of the ticks have to be judged (none are while somebody m
 `-Dlive.move.seconds` (60) and `-Dlive.move.seed` (1). Report:
 `live-modern-move-report.md`, with the releases at the end of its name if they are others than 1.21.11.
 
+### Elytra, rockets, Riptide and wind charges (`LiveModernFlightTest`)
+
+Eleven 1.21.11 clients (`ModernFlyer`) glide, set off rockets, throw themselves with Riptide tridents in the rain and in
+a pool, throw wind charges at each other and land on slime and between pillars, with 50 and 180 ms ping. Meanwhile the
+server teleports and throws them, takes the elytra and gives it back, and changes their levitation, slow falling and speed.
+Four are legit and may not be flagged nor set back. Seven fly by rules of their own: level, 3 % faster in every tick,
+without an elytra, a glide told and not flown, a boost of a rocket more than they have, a throw from a trident just drawn
+and one half as far again. Each has to be flagged. `-Dlive.flight.seconds` (60) and `-Dlive.flight.seed` (1). Report:
+`live-modern-flight-report.md`.
+
 ### Wall (`LiveModernWallTest`)
 
 Two fights between 1.21.11 clients with 50 and 180 ms ping in the same arena, among blocks that they and the server dig

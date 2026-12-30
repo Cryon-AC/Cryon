@@ -151,6 +151,16 @@ public final class SyncedValue {
         return count == 0 ? appliedHigh : pending[count - 1];
     }
 
+    /** Whether a client that has answered {@code ackedSeq}, and no more, certainly uses {@link #applied}. */
+    public boolean sure(long ackedSeq) {
+        for (int i = 0; i < count && seqs[i] <= ackedSeq; i++) {
+            if (pending[i] != appliedHigh) {
+                return false;
+            }
+        }
+        return appliedLow == appliedHigh;
+    }
+
     /** Whether the client uses {@link #applied}: no other value is on its way, also not one that is taken back. */
     public boolean sure() {
         for (int i = 0; i < count; i++) {

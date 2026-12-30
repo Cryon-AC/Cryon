@@ -38,6 +38,7 @@ public final class PhysicsPlayer {
     private boolean using;
     /** {@code startedUsingItem}. */
     private boolean started;
+    private int drawn;
     private double baseSpeed = 0.1D;
     /** {@code movement_speed}'s modifiers by id: amount and operation. */
     private final Map<String, double[]> speeds = new HashMap<>();
@@ -65,6 +66,11 @@ public final class PhysicsPlayer {
         return using;
     }
 
+    /** {@code LivingEntity.getTicksUsingItem}: from the last start, also one by the server's word. */
+    public int drawn() {
+        return drawn;
+    }
+
     /** How high its box is in this pose. */
     public double height() {
         return body.box.height();
@@ -81,18 +87,74 @@ public final class PhysicsPlayer {
     /** The server's shared flags for it ({@code Entity.DATA_SHARED_FLAGS_ID}), which it takes as its own. */
     public void flags(int flags) {
         sprinting = (flags & 1 << 3) != 0;
-        body.body = (flags & 1 << 4) != 0 ? body.body | Body.SWIMS : body.body & ~Body.SWIMS;
+        has(Body.SWIMS, (flags & 1 << 4) != 0);
+        has(Body.GLIDES, (flags & 1 << 7) != 0);
     }
 
-    /** The server's pose for it, whose box it has until the next tick ends: 0 standing, 1 crouching, 2 swimming. */
+    private void has(int flag, boolean now) {
+        body.body = now ? body.body | flag : body.body & ~flag;
+    }
+
+    /** The server's pose for it ({@link Body#POSE}, {@link Body#SPUN}), whose box it has until the next tick ends. */
     public void pose(int pose) {
-        body.body = body.body & ~Body.POSE | pose;
+        body.body = body.body & ~(Body.POSE | Body.SPUN) | pose;
+    }
+
+    /** {@code LivingEntity.isFallFlying}. */
+    public boolean glides() {
+        return (body.body & Body.GLIDES) != 0;
+    }
+
+    /** The jump key went down in the air, with an elytra on: it glides from its next tick on if it can. */
+    public void glide() {
+        body.startsGlide = true;
+    }
+
+    /** {@code TridentItem.releaseUsing} of a drawn trident with Riptide, before the tick; looking there. */
+    public void thrown(BlockStates world, float yaw, float pitch, float strength) {
+        body.yaw = yaw;
+        body.pitch = pitch;
+        body.riptide(world, strength);
+    }
+
+    /** The server has it spin, or no more ({@code LivingEntity.isAutoSpinAttack}). */
+    public void spins(boolean spins) {
+        has(Body.SPINS, spins);
+    }
+
+    /**
+     * {@code LivingEntity.checkAutoSpinAttack}, right after the tick's move.
+     *
+     * @param hit somebody was in the way
+     * @param charged and the weapon in its hand was charged: a hit like any other
+     * @return whether that turned it around
+     */
+    public boolean spun(boolean hit, boolean charged) {
+        if (body.spin == 0) {
+            return false;
+        }
+        body.spin = hit || body.collidedHorizontally ? 0 : body.spin - 1;
+        if (hit) {
+            if (charged) {
+                hits();
+            }
+            body.motionX *= -0.2D;
+            body.motionY *= -0.2D;
+            body.motionZ *= -0.2D;
+        }
+        return hit;
+    }
+
+    /** {@code FireworkRocketEntity.tick} of those that carry it, after its own tick. */
+    public void rockets(int rockets) {
+        body.rockets(rockets);
     }
 
     /** {@code LocalPlayer.onSyncedDataUpdated}: whether the server has it use an item. */
     public void usesItem(boolean uses) {
         if (uses != started) {
             using = uses;
+            drawn = 0;
             started = uses;
         }
     }
@@ -102,6 +164,7 @@ public final class PhysicsPlayer {
         if (!using) {
             using = true;
             started = true;
+            drawn = 0;
         }
     }
 
@@ -182,7 +245,8 @@ public final class PhysicsPlayer {
         }
         boolean fed = food > 6;
         boolean impulse = forward && (eyesWet || !slow && !using);
-        if (!sprinting && forward && fed && !(water && !eyesWet) && !using && (!slow || eyesWet)) {
+        boolean flies = glides() && (p.protocol <= Protocols.V1_21_4 || !eyesWet);
+        if (!sprinting && !flies && forward && fed && !(water && !eyesWet) && !using && (!slow || eyesWet)) {
             boolean pressed = p.protocol <= Protocols.V1_21_4
                     ? !impulseBefore && !p.sneaking && (p.onGround || eyesWet) : !forwardBefore;
             if (pressed) {
@@ -211,7 +275,9 @@ public final class PhysicsPlayer {
         double z = p.z;
         int strafe = strafe(keys);
         int ahead = forward(keys);
+        drawn += using ? 1 : 0;
         p.tick(world, ahead, strafe, (keys & JUMP) != 0, using);
+        p.startsGlide = false;
         minorWall = p.collidedHorizontally && minor(yaw, strafe, ahead, p.x - x, p.z - z);
         p.endPose(world);
     }

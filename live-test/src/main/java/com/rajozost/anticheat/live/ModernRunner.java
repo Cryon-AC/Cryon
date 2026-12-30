@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.live;
 
+import com.rajozost.anticheat.core.movement.Body;
 import com.rajozost.anticheat.core.movement.PhysicsPlayer;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.Worn;
@@ -70,6 +71,8 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     private static final int C_PLAYER_ACTION = 0x28;
     private static final int RELEASE_USE_ITEM = 5;
     private static final int JUMP_BOOST = 7;
+    private static final int LEVITATION = 24;
+    private static final int SLOW_FALLING = 27;
     private static final int MINING_EFFICIENCY = 20;
     private static final int MOVEMENT_EFFICIENCY = 21;
     private static final int MOVEMENT_SPEED = 22;
@@ -93,7 +96,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     final PhysicsPlayer player = new PhysicsPlayer();
     private final Random random;
     private final Cheat cheat;
-    private int self;
+    int self;
     /** What a client up to 1.20.6 reads off its armor. */
     private int soulSpeed;
     private int strider;
@@ -103,16 +106,17 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     private double teleportZ;
     int keys;
     /** Of the tick before. */
-    private int sentKeys;
+    int sentKeys;
     private int stands;
     private boolean useKey;
     private int useDelay;
     private int hovers;
-    private final List<Aabb> beside = new ArrayList<>();
-    private boolean moves;
-    private volatile int walked;
-    private volatile int unsure;
-    private volatile int cheated;
+    /** Everybody else, as the client shows them in this tick. */
+    final List<Aabb> beside = new ArrayList<>();
+    boolean moves;
+    volatile int walked;
+    volatile int unsure;
+    volatile int cheated;
     private float health = 20.0F;
     /** Health it lost. */
     private volatile float hurt;
@@ -238,9 +242,9 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
             health = now;
             player.food = in.readVarInt();
         } else if (id == S_UPDATE_MOB_EFFECT || id == S_REMOVE_MOB_EFFECT) {
-            if (in.readVarInt() == self && in.readVarInt() == JUMP_BOOST) {
-                p.jumpBoost = id == S_REMOVE_MOB_EFFECT ? 0 : in.readVarInt() + 1;
-                note("jump boost " + p.jumpBoost);
+            if (in.readVarInt() == self) {
+                int effect = in.readVarInt();
+                effect(effect, id == S_REMOVE_MOB_EFFECT ? 0 : in.readVarInt() + 1);
             }
         } else if (id == S_UPDATE_ATTRIBUTES) {
             if (in.readVarInt() == self) {
@@ -288,10 +292,21 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         }
     }
 
+    /** Whether it wears something there. */
+    void chest(boolean wears) {
+    }
+
     /** {@link OldItems#armor}. */
     private void armor(Buf in) {
         for (int n = in.readVarInt(); n > 0; n--) {
-            if (in.readVarInt() == OldItems.BOOTS) {
+            int slot = in.readVarInt();
+            boolean wears = in.readBoolean();
+            if (slot == OldItems.CHEST) {
+                chest(wears);
+                in.readVarInt();
+                in.readVarInt();
+                in.readVarInt();
+            } else if (slot == OldItems.BOOTS) {
                 soulSpeed = in.readVarInt();
                 strider = in.readVarInt();
                 in.readVarInt();
@@ -306,6 +321,18 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         note("soul speed " + soulSpeed + ", depth strider " + strider + ", swift sneak " + swiftSneak);
     }
 
+    /** {@code level}: from 1 on, 0 when it is over. */
+    private void effect(int effect, int level) {
+        if (effect == JUMP_BOOST) {
+            player.body.jumpBoost = level;
+        } else if (effect == LEVITATION) {
+            player.own.levitation = level;
+        } else if (effect == SLOW_FALLING) {
+            player.own.slowFalling = level > 0;
+        }
+        note("effect " + effect + " level " + level);
+    }
+
     private void data(Buf in) {
         for (int field = in.readUnsignedByte(); field <= LIVING_FLAGS; field = in.readUnsignedByte()) {
             int serializer = in.readVarInt();
@@ -316,11 +343,14 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
                     note("flags " + flags);
                 } else if (field == LIVING_FLAGS) {
                     player.usesItem((flags & 1) != 0);
+                    player.spins((flags & 4) != 0);
                     note("uses " + flags);
                 }
             } else if (serializer == POSE) {
                 int pose = in.readVarInt();
-                player.pose(pose == ModernPlayer.CROUCHING ? 1 : pose == ModernPlayer.SWIMMING ? 2 : 0);
+                player.pose(pose == ModernPlayer.CROUCHING ? Body.CROUCHING : pose == ModernPlayer.SWIMMING ? Body.SWIMMING
+                        : pose == ModernPlayer.FALL_FLYING ? Body.LYING
+                        : pose == ModernPlayer.SPIN_ATTACK ? Body.LYING | Body.SPUN : Body.STANDING);
                 note("pose " + pose);
             } else if (serializer == BOOLEAN) {
                 in.readByte();
@@ -350,20 +380,29 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         sentKeys = keys;
         hands();
         super.tick(tick, out);
+        uses(out);
+    }
+
+    /** The use key. */
+    void uses(Connection out) throws IOException {
         if (useDelay > 0) {
             useDelay--;
         }
         if (player.using()) {
             if (!useKey) {
-                out.send(C_PLAYER_ACTION, new Buf().writeVarInt(RELEASE_USE_ITEM).writePosition14(0, 0, 0).writeByte(0)
-                        .writeVarInt(0));
-                player.stopUse();
+                releases(out);
             }
         } else if (useKey && useDelay == 0 && raisesShield(out)) {
             player.startUse();
             useDelay = USE_DELAY;
             used++;
         }
+    }
+
+    final void releases(Connection out) throws IOException {
+        out.send(C_PLAYER_ACTION, new Buf().writeVarInt(RELEASE_USE_ITEM).writePosition14(0, 0, 0).writeByte(0)
+                .writeVarInt(0));
+        player.stopUse();
     }
 
     /** The keys and the mouse of the tick. */
@@ -407,7 +446,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     }
 
     @Override
-    public ModernClient.Move move(int tick) {
+    public ModernClient.Move move(int tick) throws IOException {
         PlayerPhysics p = player.body;
         double x = p.x;
         double y = p.y;
@@ -450,6 +489,18 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         if (up || keeps || lands) {
             cheated++;
         }
+        pushed();
+        if (p.x != x || p.y != y || p.z != z) {
+            walked++;
+        }
+        tells(tick);
+        return new ModernClient.Move(p.x, up ? p.y + FALL_HEIGHT : p.y, p.z, lands || p.onGround && !keeps && !falls,
+                p.collidedHorizontally);
+    }
+
+    /** {@code LivingEntity.pushEntities}. */
+    final void pushed() {
+        PlayerPhysics p = player.body;
         for (Aabb box : beside) {
             if (!p.onLadder && box.minX < p.x + 0.3D && box.maxX > p.x - 0.3D && box.minZ < p.z + 0.3D
                     && box.maxZ > p.z - 0.3D && box.minY < p.y + player.height() && box.maxY > p.y) {
@@ -458,15 +509,15 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
             }
         }
         beside.clear();
-        if (p.x != x || p.y != y || p.z != z) {
-            walked++;
-        }
+    }
+
+    /** What the tick did. */
+    final void tells(int tick) {
+        PlayerPhysics p = player.body;
         note(tick + ": keys " + keys + " yaw " + yaw + (player.using() ? " uses" : "") + (player.sprinting() ? " sprints" : "")
                 + " at " + p.x + " " + p.y + " " + p.z + " motion " + p.motionX + " " + p.motionY + " " + p.motionZ
                 + (p.onGround ? " ground" : "") + (p.collidedHorizontally ? " wall" : "") + (p.inWater ? " water" : "")
                 + " speed " + p.moveSpeed + " body " + p.body + (player.unsure() ? " UNSURE" : ""));
-        return new ModernClient.Move(p.x, up ? p.y + FALL_HEIGHT : p.y, p.z, lands || p.onGround && !keeps && !falls,
-                p.collidedHorizontally);
     }
 
     @Override

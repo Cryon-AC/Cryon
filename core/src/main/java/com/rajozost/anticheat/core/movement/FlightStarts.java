@@ -9,11 +9,20 @@ final class FlightStarts {
 
     /** {@code LivingEntity.checkAutoSpinAttack}: what a hit leaves of the motion. */
     private static final double REBOUND = -0.2D;
+    /** {@code Player.causeExtraKnockback}: and what the hit took before, of a sprint with a charged weapon. */
+    private static final double SPRINT_HIT = 0.6D;
 
     private final ClientState client;
+    /** Ticks left of the spin of the last throw there may have been. */
+    private int spins;
 
     FlightStarts(ClientState client) {
         this.client = client;
+    }
+
+    /** Before every tick, also one that is not played. */
+    void next(ClientTick t) {
+        spins = t.riptide > 0 || t.otherRiptide > 0 ? Gliding.SPIN_TICKS : Math.max(0, spins - 1);
     }
 
     /** Before a tick in which the client may have thrown itself: each start with the throw and without. */
@@ -41,6 +50,8 @@ final class FlightStarts {
             t.noJudge = true;
             return;
         }
+        // A tick that only lands within a slack may have done so by the wrong sine table.
+        p.trig = client.preferTrig;
         p.yaw = t.yaw;
         p.pitch = t.pitch;
         p.own = t.own;
@@ -55,7 +66,10 @@ final class FlightStarts {
         int n = client.altStartCount;
         boolean exact = client.exact();
         for (int i = n; i >= 0; i--) {
-            spun(client.start(i), t);
+            PlayerPhysics p = client.start(i);
+            // Where its motion is not known, it may be that of a throw all the same.
+            p.spin = exact ? p.spin : Math.max(p.spin, spins);
+            spun(p, t);
         }
         if (t.rockets > 0) {
             for (int i = client.altStartCount; i >= 0; i--) {
@@ -63,6 +77,10 @@ final class FlightStarts {
             }
         }
         client.opened(n, exact);
+        if (client.altStartCount > n && !exact && client.settle == 0) {
+            // Only one of them is gone on from while the motion is not known, and no slack stands for a rebound.
+            client.motionSlack = Margins.MAX_SLACK;
+        }
     }
 
     /** {@code LivingEntity.aiStep}: somebody in the way of a spin ends it, and so does a wall. */
@@ -71,16 +89,24 @@ final class FlightStarts {
             return;
         }
         p.spin--;
-        if (t.besideVehicle) {
-            PlayerPhysics hit = client.addStart(p);
-            if (hit != null) {
-                hit.motionX *= REBOUND;
-                hit.motionY *= REBOUND;
-                hit.motionZ *= REBOUND;
-                hit.spin = 0;
-            }
+        if (t.besideVehicle || t.passed) {
+            hits(p, 1.0D);
+            hits(p, SPRINT_HIT);
         }
         p.spin = p.collidedHorizontally ? 0 : p.spin;
+    }
+
+    private void hits(PlayerPhysics from, double sideways) {
+        PlayerPhysics p = client.addStart(from);
+        if (p == null) {
+            client.settle = 0;
+            client.motionSlack = Margins.MAX_SLACK;
+            return;
+        }
+        p.motionX = p.motionX * sideways * REBOUND;
+        p.motionY *= REBOUND;
+        p.motionZ = p.motionZ * sideways * REBOUND;
+        p.spin = 0;
     }
 
     /** As many rockets as the client surely has, or some of those on their way too. */
@@ -88,8 +114,7 @@ final class FlightStarts {
         if ((p.body & Body.GLIDES) == 0) {
             return;
         }
-        // A tick that only lands within a slack may have done so by the wrong sine table.
-        p.trig = client.preferTrig;
+        p.trig = client.preferTrig; // as for a throw
         for (int rockets = t.sureRockets + 1; rockets <= t.rockets; rockets++) {
             PlayerPhysics other = client.addStart(p);
             if (other == null) {

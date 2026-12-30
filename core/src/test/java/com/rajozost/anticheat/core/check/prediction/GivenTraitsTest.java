@@ -43,6 +43,19 @@ class GivenTraitsTest {
     }
 
     @Test
+    void anEffectOnItsWayIsNotThereYet() {
+        given.effect(LEVITATION, 1, 9L);
+        assertTrue(given.write(self, 8L, out));
+        assertFalse(out.changing);
+        assertEquals(0, out.levitation);
+        assertFalse(given.write(self, 9L, out));
+        assertTrue(out.changing);
+        assertTrue(given.write(self, 10L, out));
+        assertFalse(out.changing);
+        assertEquals(2, out.levitation);
+    }
+
+    @Test
     void aNewPlayerHasNoEffects() {
         given.effect(SLOW_FALLING, 0, 1L);
         given.newEntity(4L);

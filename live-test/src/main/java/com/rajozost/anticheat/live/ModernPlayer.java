@@ -20,6 +20,8 @@ final class ModernPlayer {
     private static final int POSE = 20;
     /** {@code Pose} ids. A sleeper keeps the standing box here: no fighter sleeps. */
     static final int CROUCHING = 5;
+    static final int FALL_FLYING = 1;
+    static final int SPIN_ATTACK = 4;
     static final int SWIMMING = 3;
 
     final UUID uuid;
@@ -68,7 +70,7 @@ final class ModernPlayer {
     /** {@code EntityDimensions.makeBoundingBox}. */
     Aabb box() {
         float half = 0.6F * scale / 2.0F;
-        float height = (pose == CROUCHING ? 1.5F : pose == SWIMMING ? 0.6F : 1.8F) * scale;
+        float height = (pose == CROUCHING ? 1.5F : pose == SWIMMING || pose == FALL_FLYING || pose == SPIN_ATTACK ? 0.6F : 1.8F) * scale;
         return new Aabb().set(view.x - half, view.y, view.z - half, view.x + half, view.y + height, view.z + half);
     }
 }

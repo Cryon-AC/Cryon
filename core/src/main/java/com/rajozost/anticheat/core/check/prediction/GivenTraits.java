@@ -51,11 +51,12 @@ final class GivenTraits {
         boolean sure = true;
         for (SyncedValue effect : effects) {
             effect.onAcked(acked);
-            sure &= effect.sure();
+            sure &= effect.sure(acked);
         }
         for (int i = ConnectionEvents.ATTRIBUTE_STEP_HEIGHT; i <= ConnectionEvents.ATTRIBUTE_BOUNCINESS; i++) {
-            sure &= self.attribute(i).sure();
+            sure &= self.attribute(i).sure(acked);
         }
+        out.changing = !sure;
         out.levitation = (int) levitation.applied();
         out.slowFalling = slowFalling.applied() > 0.0D;
         out.dolphinsGrace = dolphinsGrace.applied() > 0.0D;
