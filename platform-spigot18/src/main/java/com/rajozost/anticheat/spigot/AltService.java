@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.alt.AddressHasher;
+import com.rajozost.anticheat.core.util.BrokenFile;
 import com.rajozost.anticheat.core.alt.AltMatcher;
 import com.rajozost.anticheat.core.alt.AltRecord;
 import com.rajozost.anticheat.core.alt.AltStore;
@@ -137,7 +138,8 @@ public final class AltService {
                 n -= store.purge(now - retentionMillis, now - bannedRetentionMillis);
                 plugin.getLogger().info("Alts: " + n + " accounts, " + store.bannedCount() + " banned");
             } catch (IOException e) {
-                plugin.getLogger().warning("Alts: cannot read alts.dat (" + e.getMessage() + "), starting empty");
+                plugin.getLogger().warning("Alts: cannot read alts.dat (" + e.getMessage() + "), starting empty; the file is "
+                        + BrokenFile.kept(new File(plugin.getDataFolder(), "alts.dat")));
             }
             ready = true;
         });
@@ -319,6 +321,16 @@ public final class AltService {
             String text = list.toString();
             io.main(() -> alert(ChatColor.AQUA + r.name + ChatColor.GOLD + " banned; possible alts: " + ChatColor.WHITE
                             + text, r.name + " " + id + " ALT-SCAN " + text));
+        });
+    }
+
+    /** Main thread: staff pardoned {@code name}; accounts like it are no alts of a banned one. */
+    void pardoned(String name) {
+        io.run(() -> {
+            AltRecord r = store.find(name);
+            if (r != null) {
+                store.unban(r.id);
+            }
         });
     }
 

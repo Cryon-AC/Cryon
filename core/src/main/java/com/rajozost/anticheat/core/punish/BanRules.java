@@ -119,6 +119,11 @@ public final class BanRules {
         return weight[type.ordinal()];
     }
 
+    /** Whether {@code type} can lead to a ban at all in the mode chosen. */
+    public boolean bans(CheckType type) {
+        return mode == Mode.SIMPLE ? banVl(type) > 0 : weight(type) > 0.0D;
+    }
+
     public BanRules withBanVl(CheckType type, int value) {
         int[] next = banVl.clone();
         next[type.ordinal()] = value;

@@ -1,9 +1,11 @@
 package com.rajozost.anticheat.core.history;
 
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.util.BrokenFile;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
@@ -57,6 +59,10 @@ public final class HistoryStore {
     private final LinkedHashMap<UUID, PlayerHistory> cache = new LinkedHashMap<>(64, 0.75f, true);
     private final Map<UUID, Long> touched = new HashMap<>();
     private final Set<UUID> dirty = new HashSet<>();
+    /** Cached players whose file could not be read: what it holds is put before theirs when it is written. */
+    private final Set<UUID> unread = new HashSet<>();
+    /** For the next {@link #flush}. */
+    private final List<String> problems = new ArrayList<>();
 
     public HistoryStore(File dir) {
         this.dir = dir;
@@ -103,6 +109,23 @@ public final class HistoryStore {
         PlayerHistory h = loadOrCreate(player, name);
         h.recordBan(millis, name, reason);
         changed(h, millis);
+    }
+
+    /**
+     * Staff took a player's bans back ({@link PlayerHistory#forgiveBans}). False if there were none, or the player is not
+     * known.
+     */
+    public boolean forgiveBans(String name, long millis) {
+        UUID id = byName.get(name.toLowerCase(Locale.ROOT));
+        if (id == null) {
+            return false;
+        }
+        PlayerHistory h = loadOrCreate(id, name);
+        if (!h.forgiveBans()) {
+            return false;
+        }
+        changed(h, millis);
+        return true;
     }
 
     private void changed(PlayerHistory h, long millis) {
@@ -162,16 +185,15 @@ public final class HistoryStore {
         return index.size();
     }
 
-    /** Writes every changed player; drops clean players idle for {@code idleMillis}. Returns failures. */
+    /** Writes every changed player; drops clean players idle for {@code idleMillis}. Returns failures since the last one. */
     public List<String> flush(long now, long idleMillis) {
-        List<String> problems = new ArrayList<>();
         for (Iterator<UUID> it = dirty.iterator(); it.hasNext(); ) {
             UUID id = it.next();
             try {
                 writeFile(cache.get(id));
                 it.remove();
             } catch (IOException e) {
-                problems.add(id + ": " + e.getMessage());
+                problems.add("cannot write " + id + ", tried again: " + e);
             }
         }
         for (Iterator<Map.Entry<UUID, PlayerHistory>> it = cache.entrySet().iterator(); it.hasNext(); ) {
@@ -182,7 +204,9 @@ public final class HistoryStore {
                 touched.remove(id);
             }
         }
-        return problems;
+        List<String> told = new ArrayList<>(problems);
+        problems.clear();
+        return told;
     }
 
     /** Deletes players whose last flag is before {@code cutoffMillis}. Returns how many were removed. */
@@ -197,6 +221,7 @@ public final class HistoryStore {
             byName.remove(s.name.toLowerCase(Locale.ROOT), s.player);
             cache.remove(s.player);
             dirty.remove(s.player);
+            unread.remove(s.player);
             touched.remove(s.player);
             if (file(s.player).delete()) {
                 removed++;
@@ -210,19 +235,36 @@ public final class HistoryStore {
         if (h != null) {
             return h;
         }
-        if (index.containsKey(id)) {
+        // Not the index: a file that could not be read at the start is not in it.
+        if (file(id).exists()) {
             try {
-                h = readFile(id);
+                h = stored(id);
             } catch (IOException e) {
-                h = null; // A broken file is replaced by a fresh history.
+                unread.add(id);
+                problems.add("cannot read " + id + ", tried again before it is written: " + e);
             }
         }
         if (h == null) {
             h = new PlayerHistory(id, name);
-            cache.put(id, h);
         }
+        cache.put(id, h);
         evictOverflow();
         return h;
+    }
+
+    /**
+     * What the player's file holds. Null if that is no history: the file is then set aside. Throws if it cannot be read,
+     * which may pass (too many open files, a lock).
+     */
+    private PlayerHistory stored(UUID id) throws IOException {
+        File file = file(id);
+        byte[] bytes = Files.readAllBytes(file.toPath());
+        try {
+            return PlayerHistory.read(new DataInputStream(new ByteArrayInputStream(bytes)));
+        } catch (IOException e) {
+            problems.add(id + " is damaged (" + e + "), kept as " + BrokenFile.setAside(file));
+            return null;
+        }
     }
 
     private void evictOverflow() {
@@ -257,6 +299,13 @@ public final class HistoryStore {
 
     private void writeFile(PlayerHistory h) throws IOException {
         File target = file(h.player);
+        if (unread.contains(h.player)) {
+            PlayerHistory older = target.exists() ? stored(h.player) : null;
+            if (older != null) {
+                h.putBefore(older);
+            }
+            unread.remove(h.player);
+        }
         File tmp = new File(dir, h.player + SUFFIX + ".tmp");
         try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))) {
             h.write(out);

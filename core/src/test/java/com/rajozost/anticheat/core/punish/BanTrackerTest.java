@@ -31,7 +31,6 @@ class BanTrackerTest {
         assertEquals(CheckType.REACH_A, v.trigger);
         assertEquals(10, v.vl);
         assertEquals(0, t.count(CheckType.REACH_A), "reset after a ban");
-        assertEquals(1, t.bans());
     }
 
     @Test

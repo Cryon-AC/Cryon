@@ -73,7 +73,10 @@ config.yml that still holds the old defaults for them is updated once at start. 
   3 minutes a session. Alerts, cancelled hits and setbacks go on, and `violations.log` says so on each flag. A client's
   packet that fails never does this, so a cheat cannot ask for it (`MissedPackets`, from 2026-12-24).
 - Escalation: on a ban, the player's earlier bans are looked up in the history (off the main thread), and the length is
-  picked from `escalation`. `cryon.bypass` is checked first.
+  picked from `escalation`. `cryon.bypass` is checked first. `/pardon <player>` (or `/unban`) by staff starts the count
+  again and takes the player off the banned accounts that alts are compared with; the history keeps the entries.
+- A client newer than 1.8 is only banned for Reach, Hitbox, Misplace, Client and Crasher (`Punisher.mayBan`); its other
+  flags are alerts, cancelled hits and setbacks. The same goes for both modes.
 - The ban message shows the mode's reason (`Reach (A) 10 VL` or `score 104: Reach (A) 60, Aim (P) 44`), number
   (`2. auto-ban`) and latest evidence. `/ac info <player>` shows score/counters and escalation.
 
@@ -88,7 +91,12 @@ more evidence until then. Mitigation (cancelled hits, setback) runs as normal wh
 - Schedule: next wave = previous + `interval-minutes` (60) + random 0..`random-minutes` (30). A ban queued less than
   `min-queue-minutes` (10) before the wave waits for the next one.
 - One entry per player: a new verdict while the player is queued only updates the reason (not the queue time).
-- Escalation (number of earlier bans) and `cryon.bypass` are read at the wave itself.
+- Escalation (number of earlier bans) and `cryon.bypass` are read at the wave itself; a player who leaves with
+  `cryon.bypass` leaves the queue.
+- A queued auto-ban is dropped at its wave, and staff told, if `punishment.auto-ban` is off by then or its rule is off or
+  no longer bans. One added by hand stays, and `/ac banwave run` bans everyone in the queue.
+- Until 2026-12-30 every new verdict while a player was queued counted as an earlier ban, so the wave could pick a longer
+  step of `escalation`. Only bans carried out count.
 - The queue and the time of the next wave are stored in `plugins/Cryon/banwave.txt` (written on the log thread,
   temp file + rename) and survive a restart. If ban waves are turned off, the queue is kept and still runs at the next
   wave. At most 1000 queued; beyond that, bans happen at once.

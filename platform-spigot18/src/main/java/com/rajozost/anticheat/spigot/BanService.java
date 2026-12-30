@@ -1,11 +1,13 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.Check;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.punish.BanWave;
 import com.rajozost.anticheat.core.punish.Escalation;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.util.BrokenFile;
 import org.bukkit.BanList;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -18,7 +20,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -32,6 +38,9 @@ final class BanService {
     /** {@code punishment.ban-wave}: verdicts are queued and executed together at the next wave. */
     private final BanWave banWave = new BanWave();
     private volatile boolean enabled;
+    /** Main thread: auto-bans carried out since the server started, by lower-case name. For when the history is off. */
+    private final Map<String, Integer> carriedOut = new HashMap<>();
+    private final BypassMemory bypass = new BypassMemory();
     private final java.util.concurrent.atomic.AtomicBoolean savePending =
             new java.util.concurrent.atomic.AtomicBoolean();
     private org.bukkit.scheduler.BukkitTask clock;
@@ -64,24 +73,23 @@ final class BanService {
      * Network thread: the verdict's ban. On the main thread: players with {@link CheckService#BYPASS_PERMISSION} are skipped; with
      * ban waves on the ban is queued for the next wave ({@link #runBanWave}), otherwise it runs now ({@link #enforce}).
      */
-    void ban(Violation v, BanTracker.Verdict verdict, int bansThisUptime) {
+    void ban(Violation v, BanTracker.Verdict verdict) {
         String last = Check.label(v.check) + ": " + v.detail + ", ping " + (v.pingNanos < 0 ? "-"
                 : Math.round(v.pingNanos / 1e6) + "ms");
-        BanWave.Entry entry = new BanWave.Entry(v.player, v.playerName, Check.of(verdict.trigger).label(), verdict.vl,
-                verdict.summary, v.detail, last, Math.max(0, bansThisUptime - 1), System.currentTimeMillis(),
-                "Cryon");
         if (!plugin.isEnabled()) {
             plugin.getLogger().warning(v.playerName + " reached auto-ban (" + verdict.summary + ") while Cryon was"
                     + " stopping; not banned");
             return;
         }
         Bukkit.getScheduler().runTask(plugin, () -> {
-            Player target = Bukkit.getPlayer(v.player);
-            if (target != null && target.hasPermission(CheckService.BYPASS_PERMISSION)) {
+            if (bypass.has(v.player)) {
                 plugin.getLogger().info(v.playerName + " reached auto-ban (" + verdict.summary + ") but has "
                         + CheckService.BYPASS_PERMISSION + "; not banned");
                 return;
             }
+            BanWave.Entry entry = new BanWave.Entry(v.player, v.playerName, Check.of(verdict.trigger).label(),
+                    verdict.vl, verdict.summary, v.detail, last, carriedOut.getOrDefault(key(v.playerName), 0),
+                    System.currentTimeMillis(), "Cryon", verdict.trigger.id());
             boolean told = service.watch().report().banned(v.player);
             if (!service.watch().allows(WatchOnly.Act.BAN, v.player, v.playerName)) {
                 if (!told) {
@@ -151,7 +159,7 @@ final class BanService {
 
     /** Main thread: bans for {@code minutes} (0 = the ban command, permanent), logs it and tells staff. */
     private void execute(BanWave.Entry entry, long minutes, int priorBans) {
-        String command = minutes > 0 ? "temp-ban " + minutes + " min" : service.settings().banCommand()
+        String command = minutes > 0 ? "none (ban list, " + minutes + " min)" : service.settings().banCommand()
                 .replace("{player}", entry.name)
                 .replace("{check}", entry.trigger).replace("{vl}", String.valueOf(entry.vl))
                 .replace("{detail}", entry.detail).replace("{reason}", entry.summary);
@@ -161,6 +169,7 @@ final class BanService {
                 + nth + ") for " + ChatColor.RED + entry.summary + ChatColor.WHITE + " (last " + entry.last + ")";
         service.log().writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
                 + " AUTO-BAN " + entry.summary + " (" + nth + ") last=" + entry.last + " command=" + command);
+        carriedOut.merge(key(entry.name), 1, Integer::sum);
         service.history().recordBan(entry.player, entry.name, entry.summary + (minutes > 0 ? ", " + minutes + " min"
                 : ", permanent") + ": " + entry.detail);
         service.alts().banned(entry.player, entry.name, "auto-ban " + entry.trigger);
@@ -168,8 +177,11 @@ final class BanService {
         if (minutes > 0) {
             // Bukkit's own ban list with an expiry: the player may join again once it has passed.
             String reason = "[Cryon] Unfair advantage (" + entry.trigger + "), " + minutes + " min";
-            Bukkit.getBanList(BanList.Type.NAME).addBan(entry.name, reason,
-                    new Date(System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes)), "Cryon");
+            if (Bukkit.getBanList(BanList.Type.NAME).addBan(entry.name, reason,
+                    new Date(System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes)), "Cryon") == null) {
+                plugin.getLogger().warning("The server did not put " + entry.name + " on its ban list (it does not know"
+                        + " the name): only kicked");
+            }
             if (target != null) {
                 target.kickPlayer(reason);
             }
@@ -191,7 +203,8 @@ final class BanService {
                             + BanWave.duration(banWave.nextWave() - System.currentTimeMillis()) + ".");
                 }
             } catch (IOException e) {
-                plugin.getLogger().warning("Cannot read banwave.txt: " + e);
+                plugin.getLogger().warning("Cannot read banwave.txt: " + e + "; the file is "
+                        + BrokenFile.kept(file));
             }
         }
         // configure() ran before the file was read: re-apply so a saved next wave beyond the interval is pulled in.
@@ -200,6 +213,7 @@ final class BanService {
                 file2.getLong("punishment.ban-wave.random-minutes", BanWave.DEFAULT_JITTER_MINUTES),
                 file2.getLong("punishment.ban-wave.min-queue-minutes", BanWave.DEFAULT_MIN_QUEUE_MINUTES),
                 System.currentTimeMillis(), java.util.concurrent.ThreadLocalRandom.current().nextDouble());
+        Bukkit.getPluginManager().registerEvents(new BanListener(plugin, this), plugin);
         clock = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::tick), 600L, 600L);
     }
 
@@ -213,17 +227,54 @@ final class BanService {
             return;
         }
         save();
+        due.removeIf(this::turnedOff);
         if (!due.isEmpty()) {
             runBanWave(due, "plan");
         }
+    }
+
+    /** A verdict from before auto-ban or its rule was turned off: not banned, staff hear of it. */
+    private boolean turnedOff(BanWave.Entry e) {
+        CheckType rule = CheckType.byId(e.rule);
+        if (stands(e, service.settings().autoBan(), rule == null || service.rules().bans(rule))) {
+            return false;
+        }
+        service.log().writeLine(System.currentTimeMillis(), null, e.name + " " + e.player + " " + e.trigger
+                + " BAN-WAVE-DROPPED " + e.summary + " (auto-ban or the rule was turned off)");
+        service.alerts().staff(ChatTheme.PREFIX + ChatColor.AQUA + e.name + ChatColor.WHITE + " left the ban wave ("
+                + e.summary + "): auto-ban or the rule was turned off");
+        return true;
+    }
+
+    /** Whether a queued ban still holds at its wave. One by hand always does. */
+    static boolean stands(BanWave.Entry e, boolean autoBan, boolean ruleBans) {
+        return e.trigger.equals(BanWaveCommand.MANUAL) || autoBan && ruleBans;
+    }
+
+    /** The player leaves: whether they may be banned can no longer be asked. */
+    void left(Player player) {
+        if (bypass.left(player) && banWave.remove(player.getUniqueId().toString()) != null) {
+            save();
+            plugin.getLogger().info(player.getName() + " left the ban wave: has " + CheckService.BYPASS_PERMISSION);
+        }
+    }
+
+    /** Main thread: staff pardoned {@code name}; their next auto-ban is the first again. */
+    void pardoned(String name) {
+        carriedOut.remove(key(name));
+        service.history().forgiveBans(name);
+        service.alts().pardoned(name);
+    }
+
+    private static String key(String name) {
+        return name == null ? "" : name.toLowerCase(Locale.ROOT);
     }
 
     /** Main thread: executes these queued bans now (bypass is checked again) and announces the wave. */
     public void runBanWave(List<BanWave.Entry> due, String actor) {
         List<String> names = new ArrayList<>();
         for (BanWave.Entry e : due) {
-            Player target = Bukkit.getPlayer(e.player);
-            if (target != null && target.hasPermission(CheckService.BYPASS_PERMISSION)) {
+            if (bypass.has(e.player)) {
                 plugin.getLogger().info(e.name + " skipped in ban wave: has " + CheckService.BYPASS_PERMISSION);
                 continue;
             }

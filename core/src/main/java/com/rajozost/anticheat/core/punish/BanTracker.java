@@ -62,7 +62,6 @@ public final class BanTracker {
     private long scoreNanos;
     private long lastNanos;
     private boolean active;
-    private int bans;
 
     /**
      * Any thread, for every flag ({@code confirmed} or not). Returns a verdict when this flag reaches the rules' ban
@@ -82,7 +81,6 @@ public final class BanTracker {
             int n = ++counts[i];
             int limit = rules.banVl(type);
             if (limit > 0 && n >= limit) {
-                bans++;
                 clear();
                 return new Verdict(type, n, Check.label(type) + " " + n + (rules.countFlags ? " flags" : " VL"));
             }
@@ -110,7 +108,6 @@ public final class BanTracker {
         if (score + 0.5D >= rules.banScore) {
             int vl = (int) Math.round(score);
             String summary = summary();
-            bans++;
             clear();
             return new Verdict(type, vl, summary);
         }
@@ -173,15 +170,7 @@ public final class BanTracker {
         return score * Math.pow(0.5D, dt / (double) rules.halfLifeNanos);
     }
 
-    /** Auto-bans decided by this tracker since the server started. */
-    public synchronized int bans() {
-        return bans;
-    }
-
-    /**
-     * True when nothing is left to remember: safe to drop for an offline player. Earlier bans are then forgotten here;
-     * escalation reads them from the history.
-     */
+    /** True when nothing is left to remember: safe to drop for an offline player. */
     public synchronized boolean idle(long nanos, BanRules rules) {
         return nanos - lastNanos > rules.memoryNanos;
     }
