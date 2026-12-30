@@ -142,7 +142,7 @@ final class Wire {
         ended++;
         if (Protocols.sendsTickEnd(protocol)) {
             if (player.ends().moves() == 0 && !player.ticksMissing(now)) {
-                player.clientFlying(now, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, player.self().onGround());
+                player.clientFlying(now, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, player.self().tickGround());
             }
             player.clientTickDone(now);
         }

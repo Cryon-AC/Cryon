@@ -9,6 +9,8 @@ import java.util.Arrays;
  * <p>They are {@code VoxelShape.getCoords} of each shape the step meets: the bounds of all its boxes, met or not, and
  * for a box that fits a grid of halves, quarters or eighths of the block every line of that grid. A slab has the top of
  * its block too, an anvil's foot counts for a player who meets only its top.
+ *
+ * <p>Up to 1.20.6 only the lines a box grown into a block goes up to ({@link BoxClip#upTo}).
  */
 final class StepHeights {
 
@@ -21,6 +23,7 @@ final class StepHeights {
     private double feet;
     private float skip;
     private float step;
+    private boolean pushed;
 
     void begin(PlayerPhysics p, double minY, float stopped) {
         whole.asker = p;
@@ -46,16 +49,10 @@ final class StepHeights {
 
     /** The shape of a block the step meets in more or less than a full cube. */
     void block(BlockStates w, int x, int y, int z) {
-        whole.clear();
-        BlockShapes.collect(w, x, y, z, x - 1, y - 1, z - 1, x + 2, y + 3, z + 2, whole);
-        int state = w.state(x, y, z);
-        boolean pushed = BlockTable.holds(state) && w.table().kind(state) == BlockTable.PISTON_HEAD;
+        shape(w, x, y, z);
         for (int i = 0; i < whole.size(); i++) {
-            double wide = Math.max(whole.maxX(i) - whole.minX(i), whole.maxZ(i) - whole.minZ(i));
-            int parts = Math.max(parts(whole.minX(i) - x, whole.maxX(i) - x), parts(whole.minZ(i) - z, whole.maxZ(i) - z));
-            int up = parts(whole.minY(i) - y, whole.maxY(i) - y);
-            // The arm of a piston that is out reaches on into its base, past any grid.
-            if (Math.max(parts, up) > 8 || pushed && wide < 1.0D) {
+            int up = linesOf(i, x, y, z);
+            if (up == 0) {
                 box(whole.minY(i), whole.maxY(i));
                 continue;
             }
@@ -63,6 +60,43 @@ final class StepHeights {
                 add(y + (double) line / (double) up);
             }
         }
+    }
+
+    /** The lowest of those lines of a block above {@code from} and below {@code to}, else {@code to}. */
+    double next(PlayerPhysics p, BlockStates w, int x, int y, int z, double from, double to) {
+        whole.asker = p;
+        shape(w, x, y, z);
+        double next = to;
+        for (int i = 0; i < whole.size(); i++) {
+            int up = linesOf(i, x, y, z);
+            if (up == 0) {
+                next = lower(whole.minY(i), from, lower(whole.maxY(i), from, next));
+            }
+            for (int line = 0; line <= up && up > 0; line++) {
+                next = lower(y + (double) line / (double) up, from, next);
+            }
+        }
+        return next;
+    }
+
+    private static double lower(double line, double from, double next) {
+        return line > from && line < next ? line : next;
+    }
+
+    private void shape(BlockStates w, int x, int y, int z) {
+        whole.clear();
+        BlockShapes.collect(w, x, y, z, x - 1, y - 1, z - 1, x + 2, y + 3, z + 2, whole);
+        int state = w.state(x, y, z);
+        pushed = BlockTable.holds(state) && w.table().kind(state) == BlockTable.PISTON_HEAD;
+    }
+
+    /** How many parts the grid of a shape's box has upwards; 0 for a box without one, which has only its bounds. */
+    private int linesOf(int i, int x, int y, int z) {
+        double wide = Math.max(whole.maxX(i) - whole.minX(i), whole.maxZ(i) - whole.minZ(i));
+        int parts = Math.max(parts(whole.minX(i) - x, whole.maxX(i) - x), parts(whole.minZ(i) - z, whole.maxZ(i) - z));
+        int up = parts(whole.minY(i) - y, whole.maxY(i) - y);
+        // The arm of a piston that is out reaches on into its base, past any grid.
+        return Math.max(parts, up) > 8 || pushed && wide < 1.0D ? 0 : up;
     }
 
     /** {@code Shapes.findBits}: the coarsest grid both bounds lie on, more than 8 parts for none. */

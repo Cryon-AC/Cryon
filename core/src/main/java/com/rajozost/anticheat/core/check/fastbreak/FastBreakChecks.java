@@ -383,7 +383,8 @@ public final class FastBreakChecks extends CheckFamily
             damage.endTick(player);
         }
         groundBefore = ground;
-        ground = player.self().onGround();
+        // The answer to a teleport says that it is off the ground, whatever it stands on; one that stands still says no more.
+        ground = Protocols.newerThan18(player.protocol()) ? player.self().tickGround() : player.self().onGround();
         if (wet != null) {
             wet.inTick();
             for (WetDigs.Break dig = wet.next(); dig != null; dig = wet.next()) {

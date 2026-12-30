@@ -71,6 +71,7 @@ Reach, Hitbox and Misplace only flagged. Requires more testing with real 1.9+ cl
 | Knockback precision | ≤1.21.8 / 1.21.9+ | `short / 8000` per axis / each axis 15 bits of the vector's largest component rounded up: 0.385 arrives as 0.38497 | 1.21.9 `ClientboundSetEntityMotionPacket` is an `LpVec3`; ViaVersion `EntityPacketRewriter1_21_9` writes `short / 8000` into it. An explosion's push stays three doubles (`LowPrecisionVelocity`) |
 | Horizontal cutoff | 1.21.5+ | by length: x and z zeroed together when `x² + z² < 9.0E-6` | 1.21.5 `aiStep` `horizontalDistanceSqr` (Grim) |
 | Collision axis order | ≤1.13.2 / 1.14+ | y, x, z / y, then the larger of x and z first | 1.14 `Entity.collideBoundingBox` (Grim) |
+| Step of 1.14-1.20.6 | ≤1.17.1 / ≤1.20.6 | the way up of the box grown along the move ends at the next line of the grid of a shape its top is in (`BoxClip.upTo`: a lectern's eighths); up to 1.17.1 a move along one axis is measured from each block, whose last bit decides whether the step went farther than the wall | `Entity.collide`, `VoxelShape.collideX`; 1.17.1 `collideBoundingBoxHeuristically` |
 | Sneak edge rule | ≤1.16.1 / 1.16.2+ | on the ground / also in the air above ground (`isAboveGround`, MC-2404) | 1.16.2 `maybeBackOffFromEdge` (Grim) |
 | Status-only flying | 1.9-1.21.1 | only when onGround changes (1.21.2+: also horizontal collision) | `sendPosition` |
 | Mouse turn | ≤1.12.2 / 1.13-1.16.5 / 1.17-1.20.4 / 1.20.5+ | once per frame, `(float) counts * f1` then `* 0.15` in double / on every cursor event, `counts * d1 * 0.15` in double / every event, `(float) (counts * d1) * 0.15F` in float / once per frame, the same float | `EntityRenderer.updateCameraAndRender`; `MouseHandler.onMove` calls `turnPlayer` (plus once per frame in `runTick`); `Entity.turn(double, double)`; 1.20.5 `handleAccumulatedMovement` (after the ticks, before rendering) |
@@ -317,7 +318,9 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
 - After an answer near the position it last reported in a tick, the client's next tick may be a status-only packet with
   onGround false: the S08 took its motion, so it touches no ground (`SelfState.stoodAtAnswer`). It is a tick, not idle.
 - A teleport answer has onGround false whatever the client's own is; the client compares later ticks with its own
-  (`SelfState.tickGround`).
+  (`SelfState.tickGround`). A 1.21.2+ client whose teleport kept its motion goes on standing without a word, so a tick
+  that sends no movement has that ground too (`ClientTicks`). With the answer's, a dig begun before two teleports in place
+  looked too fast by four fifths of its ticks (client oracle, `swift-sneak`, 2026-12-30).
 - Velocity: the knockback tick allows one move threshold more per axis when the tick before is not proven adjacent;
   an axis whose knockback can be fully explained by idle drift (below two thresholds after drag) is not judged. The
   ticks after (C, H, J) are judged only over proven-adjacent ticks. VelocityG leaves out a knockback tick whose

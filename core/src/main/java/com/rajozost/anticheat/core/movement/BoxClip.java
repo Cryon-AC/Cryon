@@ -18,6 +18,9 @@ final class BoxClip {
     /** Where the entities begin in them, after the blocks. */
     private int solidsFrom;
 
+    /** The move is along one axis, by a client before 1.18. */
+    private boolean alone;
+
     /** Result of {@link #collideBoxes}. */
     double dx;
     double dy;
@@ -256,6 +259,9 @@ final class BoxClip {
      */
     void collideBoxes(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                               double dx, double dy, double dz) {
+        // Entity.collideBoundingBoxHeuristically: a move along one axis is measured from each block. The last bit of it
+        // decides whether a step went farther than the wall beside it, and with that the on-ground.
+        alone = p.protocol < Protocols.V1_18 && (dx != 0.0D ? 1 : 0) + (dy != 0.0D ? 1 : 0) + (dz != 0.0D ? 1 : 0) == 1;
         if (p.protocol < Protocols.V1_18) {
             // The world border's shape was always in the list, so any move under 1.0E-7 is none.
             if (Math.abs(dy) < 1.0E-7D) {
@@ -300,13 +306,27 @@ final class BoxClip {
             return 0.0D;
         }
         double left = d;
+        int stop = -1;
         for (int i = 0; i < n; i++) {
-            left = offset(axis, i, minX, minY, minZ, maxX, maxY, maxZ, left);
-            if (Math.abs(left) < TINY) {
+            double next = offset(axis, i, minX, minY, minZ, maxX, maxY, maxZ, left);
+            if (Math.abs(next) < TINY) {
                 return touching(axis, minX, minY, minZ, maxX, maxY, maxZ, d);
             }
+            stop = next != left ? i : stop;
+            left = next;
         }
-        return left;
+        if (stop < 0 || stop >= solidsFrom || !alone) {
+            return left;
+        }
+        return axis == Y ? fromBlock(boxes.minY(stop), boxes.maxY(stop), minY, maxY, d)
+                : axis == X ? fromBlock(boxes.minX(stop), boxes.maxX(stop), minX, maxX, d)
+                : fromBlock(boxes.minZ(stop), boxes.maxZ(stop), minZ, maxZ, d);
+    }
+
+    /** The way to a block's box, by the numbers of a client that moves the player's box into that block's own cube. */
+    private static double fromBlock(double low, double high, double min, double max, double d) {
+        double block = (double) cell(low, high);
+        return d > 0.0D ? low - block - (max - block) : high - block - (min - block);
     }
 
     /**
@@ -332,6 +352,28 @@ final class BoxClip {
             left = d < 0.0D ? Math.max(left, e) : Math.min(left, e);
         }
         return left;
+    }
+
+    /**
+     * How far a box that reaches into the blocks beside it goes up, which {@link #boxes} let go up by {@code up}:
+     * {@code VoxelShape.collide} stops it at the next line of a shape its top is inside of.
+     */
+    double upTo(BlockStates w, StepHeights heights, double minX, double minZ, double maxX, double maxZ, double top,
+                double up) {
+        double from = top - TINY;
+        double end = top + up;
+        for (int i = 0; i < solidsFrom; i++) {
+            if (boxes.minY(i) < from && boxes.maxY(i) > from && !boxes.cube(i)
+                    && maxX > boxes.minX(i) + box.marginX && minX < boxes.maxX(i) - box.marginX
+                    && maxZ > boxes.minZ(i) + box.marginZ && minZ < boxes.maxZ(i) - box.marginZ) {
+                double inside = Math.min(end, boxes.maxY(i));
+                double line = heights.next(p, w, cell(boxes.minX(i), boxes.maxX(i)),
+                        cell(boxes.minY(i), boxes.maxY(i)), cell(boxes.minZ(i), boxes.maxZ(i)), from, inside);
+                end = line < inside ? line : end;
+            }
+        }
+        double way = end == top + up ? up : end - top;
+        return Math.abs(way) < TINY ? 0.0D : way;
     }
 
     /** Which of two boxes' blocks the client collides with first (negative: {@code i}'s); 0 for one block's. */

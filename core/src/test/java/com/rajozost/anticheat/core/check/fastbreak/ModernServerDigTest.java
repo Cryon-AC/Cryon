@@ -237,6 +237,33 @@ class ModernServerDigTest {
         }
     }
 
+    /**
+     * Two teleports in one tick to where it stands: the answers say that it is off the ground, whatever it stands on. It
+     * digs on as on the ground.
+     */
+    @Test
+    void teleportsInPlaceInTheMiddleOfADig() {
+        client(Protocols.V1_21_11);
+        for (int i = 1; i <= 5; i++) {
+            for (int d = 0; d < 6; d++) {
+                endTick();
+            }
+            stone(ConnectionEvents.DIG_START, i, TEN_TICKS);
+            ctx.clientSwing(nanos);
+            digging(4);
+            for (int id = 2 * i; id < 2 * i + 2; id++) {
+                ctx.serverTeleport(nanos, id, 8.0D, 64.0D, 0.0D, 0.0D, 0.0D, 0.0D, 0.0F, 0.0F, 0);
+                ctx.clientTeleportConfirm(nanos, id);
+                ctx.clientFlying(nanos, true, 8.0D, 64.0D, 0.0D, true, 0.0F, 0.0F, false);
+            }
+            digging(5);
+            stone(ConnectionEvents.DIG_FINISH, i, TEN_TICKS);
+            digging(1);
+        }
+        assertEquals(5, checks.judged());
+        assertEquals(0, checks.failures(), "max x" + checks.maxSpeed());
+    }
+
     private static final float TEN_TICKS = 5.0F / 30.0F * 10.0F * 0.999F;
 
     /** A flower that breaks at once in the middle of a dig leaves the dig as it is ({@code startDestroyBlock}). */
