@@ -124,6 +124,8 @@ public final class TimerSimulation {
         public double loadMs = 5;
         /** Windows instead of chunks. */
         boolean loadsWindows;
+        /** Something that no client takes long over but one on a slow computer: nobody is told of it. */
+        boolean loadsUntold;
         /** How long a tick takes the client, up to twice as long, and while it is busy (chance per second, for up to). */
         double tickMs = 0;
         double busyPerSecond = 0;
@@ -426,7 +428,7 @@ public final class TimerSimulation {
                 case SERVER_LOAD:
                     if (p.loadsWindows) {
                         sink.serverOpenWindow(nanos, 1);
-                    } else {
+                    } else if (!p.loadsUntold) {
                         sink.traceChunk(nanos, ConnectionEvents.CHUNK_LOAD, e.id, 0);
                     }
                     break;

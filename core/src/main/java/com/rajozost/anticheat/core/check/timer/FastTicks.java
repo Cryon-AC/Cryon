@@ -152,11 +152,11 @@ final class FastTicks {
 
     /**
      * The longest the frame can have worked on its packets before this tick, its first: the tick came that much later
-     * than due. If the last one was late as well (a frame with much to do), this one was due up to a tick sooner. A
-     * 1.14+ frame only handles packets there, and only a chunk or a new world is much work.
+     * than due. If the last one was late as well (a frame with much to do), this one was due up to a tick sooner. Any
+     * frame can: on a slow computer a packet that is no work takes long too. A client whose frames are not late has none.
      */
     private long work(PlayerContext player, long gap, long pause) {
-        if (!Protocols.handlesPacketsAsTheyCome(player.protocol()) || !player.hadToLoad(frame)) {
+        if (!Protocols.handlesPacketsAsTheyCome(player.protocol())) {
             return 0L;
         }
         long late = Math.min(gap, pause) > length.scaled(FrameLengths.BUSY_NANOS)

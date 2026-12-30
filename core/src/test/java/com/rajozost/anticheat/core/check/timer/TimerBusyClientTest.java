@@ -100,6 +100,32 @@ class TimerBusyClientTest {
         }
     }
 
+    /**
+     * The real 1.21.11 client five seconds after its join, at ten frames a second on a computer with too much to do: 64 ms
+     * passed in a frame between two packets that take no time, and TimerA failed once.
+     */
+    @Test
+    void aSlowComputerIsNotAFastTimer() {
+        for (int protocol : CLIENTS) {
+            for (double ping : new double[]{5, 60}) {
+                long failed = LongStream.range(0, 12).parallel().map(seed -> {
+                    TimerSimulation.Profile p = new TimerSimulation.Profile();
+                    p.pingMs = ping;
+                    p.jitterMs = 3;
+                    p.fps = seed % 3 == 0 ? 10 : seed % 3 == 1 ? 20 : 60;
+                    p.loadsPerSecond = 1;
+                    p.loadsUntold = true;
+                    p.loadPackets = 1;
+                    p.loadMs = 60;
+                    p.tickMs = 10;
+                    Result r = run(protocol, p, seed, 1.0D, 120);
+                    return r.fast + r.slow;
+                }).sum();
+                assertEquals(0, failed, protocol + " at " + ping + " ms");
+            }
+        }
+    }
+
     /** The same for 1.14-1.21 clients that say nothing in a tick in which nothing changed. */
     @Test
     void loadingChunksBetweenIdleTicksIsNotAFastTimer() {

@@ -582,11 +582,12 @@ A client handles packets and runs ticks on one thread, and what its answers prov
 
 **TimerA.** The catch-up of a frame counted from the clock its answers prove, which is too late for 1.14+ and 1.7
 (`Protocols.handlesPacketsAsTheyCome`). On 1.14+ the frame's ticks may also catch up what the frame before worked on
-its packets, at most ten ticks, and only if a chunk, a new world or a window was written since the last tick's answer
-(`PlayerContext.hadToLoad`): nothing else a frame handles there takes long. The first chest of a game took the real
-1.21.11 client 100 ms and more for its screen, and failed TimerA (`LiveGameTest`, 2026-12-30). Nothing changes on 1.8-1.13.
-On modern servers the core hears of chunks (`traceChunk`, by `BlockFeed`) from 2026-12-30: before, only a new world and a
-window counted there.
+its packets, at most ten ticks. Until 2026-12-30 only if a chunk or a new world was written since the last tick's answer, but
+the real 1.21.11 client (`LiveGameTest`) takes long over other packets too: 100 ms and more for the screen of its first
+chest, and at ten frames a second on a computer with too much to do, 64 ms between two packets that are no work. Each
+failed TimerA once (`TimerBusyClientTest.aSlowComputerIsNotAFastTimer`: 120 failures in 24 simulated sessions of two
+minutes, none now). A client whose frames are not late gets nothing from it, and one that is late by choice only keeps the
+time it lost: a timer of 1.05 is confirmed as fast as before. Nothing changes on 1.8-1.13.
 
 On **1.7** all that a tick does can take that time, so no answer counts for the frame it came in (`TurnedFrames`). The
 timer read its clock before the first of the frame's ticks, so it had come at least as far as the tick before that one
