@@ -19,6 +19,8 @@ final class SocketLoss implements Closeable {
 
     private final RandomAccessFile file;
     private final byte[] buffer = new byte[1 << 15];
+    /** How much of {@link #buffer} the last read filled; the rest is from an earlier one. */
+    private int size;
     /** Which number of the values line it is, from 0. */
     private final int column;
     private long last = -1L;
@@ -26,8 +28,15 @@ final class SocketLoss implements Closeable {
 
     SocketLoss(String name) throws IOException {
         file = new RandomAccessFile(name, "r");
-        int at = find(fill(), 1);
         int c = -1;
+        int at;
+        try {
+            fill();
+            at = find(1);
+        } catch (IOException e) {
+            file.close();
+            throw e;
+        }
         if (at >= 0) {
             String header = new String(buffer, at, lineEnd(at) - at, StandardCharsets.US_ASCII);
             String[] names = header.trim().split(" ");
@@ -44,7 +53,8 @@ final class SocketLoss implements Closeable {
 
     /** Reads the count. Then {@link #inOrderSince} holds for everything that had arrived when this was called. */
     void read() throws IOException {
-        int at = find(fill(), 2);
+        fill();
+        int at = find(2);
         long count = at < 0 ? -1L : number(at);
         if (count < 0) {
             throw new IOException("no value of " + COUNT);
@@ -60,18 +70,17 @@ final class SocketLoss implements Closeable {
         return inOrderSince;
     }
 
-    private int fill() throws IOException {
+    private void fill() throws IOException {
+        size = 0;
         file.seek(0L);
-        int size = 0;
         int n;
         while (size < buffer.length && (n = file.read(buffer, size, buffer.length - size)) > 0) {
             size += n;
         }
-        return size;
     }
 
     /** Where the text after the {@code nth} line title {@link #LINE} starts, or -1. */
-    private int find(int size, int nth) {
+    private int find(int nth) {
         int seen = 0;
         for (int at = 0; at + LINE.length < size; at = lineEnd(at) + 1) {
             int i = 0;
@@ -87,32 +96,32 @@ final class SocketLoss implements Closeable {
 
     private int lineEnd(int at) {
         int end = at;
-        while (end < buffer.length && buffer[end] != '\n') {
+        while (end < size && buffer[end] != '\n') {
             end++;
         }
         return end;
     }
 
-    /** The number in {@link #column} of the line whose text starts at {@code at}. */
+    /** The number in {@link #column} of the line whose text starts at {@code at}, or -1 if it is not there in full. */
     private long number(int at) {
         int i = at;
         for (int c = 0; c <= column; c++) {
-            while (i < buffer.length && buffer[i] == ' ') {
+            while (i < size && buffer[i] == ' ') {
                 i++;
             }
             if (c == column) {
                 break;
             }
-            while (i < buffer.length && buffer[i] != ' ' && buffer[i] != '\n') {
+            while (i < size && buffer[i] != ' ' && buffer[i] != '\n') {
                 i++;
             }
         }
         long value = 0L;
         int start = i;
-        for (; i < buffer.length && buffer[i] >= '0' && buffer[i] <= '9'; i++) {
+        for (; i < size && buffer[i] >= '0' && buffer[i] <= '9'; i++) {
             value = value * 10L + (buffer[i] - '0');
         }
-        return i == start ? -1L : value;
+        return i == start || i == size ? -1L : value;
     }
 
     @Override

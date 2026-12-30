@@ -150,8 +150,9 @@ public final class LatencyTracker {
 
     /**
      * How far each second's fastest round trip lay above {@code floorNanos} ({@link #floorNanos} at {@code now}), on
-     * average over the same {@value RoundTripSeconds#SECONDS} s: how close the floor comes to what the line can do. Under
-     * 3 ms on a steady line, 10-20 ms with strong jitter or at a low frame rate. O(30), no allocation.
+     * average over the last {@value RoundTripSeconds#SECONDS} seconds of the clock (the floor also knows the one before):
+     * how close the floor comes to what the line can do. Under 3 ms on a steady line, 10-20 ms with strong jitter or at a
+     * low frame rate. O(30), no allocation.
      */
     public long floorSpreadNanos(long now, long floorNanos) {
         return roundTrips.floorSpreadNanos(now, floorNanos);
