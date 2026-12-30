@@ -252,7 +252,8 @@ binds, the world checks are not judged; the rest still runs.
 client's own numbers. To a 1.20.5+ client ViaVersion tells some of them itself (its reach in creative, no jump for a
 negative Jump Boost), which `ViaAttributeTap` reads as it does those of 1.21. Enchantments are a list in an item's tag,
 which the server also changes in place, so `Armor` compares its contents too. `/tick` came with 1.20.3, the
-configuration phase with 1.20.2.
+configuration phase with 1.20.2. A server can send a player back to that phase, whose client has none of the game's packets
+and loses its connection to one: whatever Cryon writes itself asks `ServerEngine.plays` first.
 
 **What the client sees.** The differences are followed instead of a copy of every chunk per player, which is where Grim
 spends its memory. On 1.8.8 that is `BlockSync`; on a modern server `ClientBlocks` (core), one per connection, fed by the

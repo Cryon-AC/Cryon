@@ -164,13 +164,13 @@ final class BlockFeed implements BlockRay.Cells {
             }
             case CHUNK_DATA: {
                 int x = ByteBufHelper.readInt(buf);
-                chunk(x, ByteBufHelper.readInt(buf), sequence);
+                chunk(x, ByteBufHelper.readInt(buf), sequence, sink, now);
                 break;
             }
             case UNLOAD_CHUNK: {
                 // ChunkPos.toLong: x in the low half.
                 int z = ByteBufHelper.readInt(buf);
-                client.unload(ByteBufHelper.readInt(buf), z, sequence);
+                unload(ByteBufHelper.readInt(buf), z, sequence, sink, now);
                 break;
             }
             case ACKNOWLEDGE_BLOCK_CHANGES:
@@ -191,9 +191,15 @@ final class BlockFeed implements BlockRay.Cells {
         dugCells.sent(x, y, z, server.stateOfBlock(id));
     }
 
-    private void chunk(int x, int z, long sequence) {
+    private void chunk(int x, int z, long sequence, ConnectionEvents sink, long now) {
         client.chunk(x, z, sequence);
         dugCells.chunk(x, z);
+        sink.traceChunk(now, ConnectionEvents.CHUNK_LOAD, x, z);
+    }
+
+    private void unload(int x, int z, long sequence, ConnectionEvents sink, long now) {
+        client.unload(x, z, sequence);
+        sink.traceChunk(now, ConnectionEvents.CHUNK_UNLOAD, x, z);
     }
 
     private static long readVarLong(Object buf) {
@@ -229,12 +235,12 @@ final class BlockFeed implements BlockRay.Cells {
             }
             case CHUNK_DATA: {
                 WrapperPlayServerChunkData chunk = new WrapperPlayServerChunkData(event);
-                chunk(chunk.getColumn().getX(), chunk.getColumn().getZ(), sequence);
+                chunk(chunk.getColumn().getX(), chunk.getColumn().getZ(), sequence, sink, now);
                 break;
             }
             case UNLOAD_CHUNK: {
                 WrapperPlayServerUnloadChunk chunk = new WrapperPlayServerUnloadChunk(event);
-                client.unload(chunk.getChunkX(), chunk.getChunkZ(), sequence);
+                unload(chunk.getChunkX(), chunk.getChunkZ(), sequence, sink, now);
                 break;
             }
             case ACKNOWLEDGE_BLOCK_CHANGES:

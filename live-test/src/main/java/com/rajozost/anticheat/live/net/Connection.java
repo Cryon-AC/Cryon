@@ -56,6 +56,7 @@ public final class Connection implements Closeable {
     private final Deflater deflater = new Deflater();
     private final Inflater inflater = new Inflater();
     private volatile boolean closed;
+    private volatile String fault;
     private volatile Gate gate;
     private Thread reader;
 
@@ -252,13 +253,28 @@ public final class Connection implements Closeable {
         } else if (id == 0x0E) {
             send(0x07, new Buf().writeVarInt(0)); // Known Packs: none
         } else if (id == 0x02) {
-            close();
-            throw new IOException("disconnected in configuration");
+            throw fault("disconnected in configuration: " + letters(p));
         } else if (id > 0x13) {
-            close();
-            throw new IOException("a packet of another phase in configuration: " + id);
+            throw fault("a packet of another phase in configuration: " + packet + " " + letters(p));
         }
         return false;
+    }
+
+    /** Closes the connection as a client does that cannot go on, and keeps why: the reader sees only the end of it. */
+    private IOException fault(String why) {
+        fault = why;
+        close();
+        return new IOException(why);
+    }
+
+    /** What can be read of a packet, for a test's report. */
+    private static String letters(Buf p) {
+        StringBuilder s = new StringBuilder();
+        for (int left = Math.min(p.readable(), 200); left > 0; left--) {
+            int c = p.readByte();
+            s.append(c >= ' ' && c < 0x7F ? (char) c : '.');
+        }
+        return s.toString();
     }
 
     /** Reads play packets on a new daemon thread until the connection closes. */
@@ -301,7 +317,7 @@ public final class Connection implements Closeable {
                 }
             }
             closed = true;
-            listener.onClosed(reason);
+            listener.onClosed(fault != null ? fault : reason);
         }, threadName);
         reader.setDaemon(true);
         reader.start();

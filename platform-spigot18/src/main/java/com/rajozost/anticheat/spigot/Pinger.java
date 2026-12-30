@@ -94,6 +94,9 @@ final class Pinger implements Runnable {
             return;
         }
         try {
+            if (!engine.plays(session.user())) {
+                return; // its session ends with the client's answer
+            }
             if (tick != 0) {
                 session.triggerBait.begin(traps);
             }

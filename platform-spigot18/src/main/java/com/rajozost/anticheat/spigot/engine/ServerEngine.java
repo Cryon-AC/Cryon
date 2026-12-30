@@ -58,10 +58,19 @@ public interface ServerEngine {
     PacketWrapper<?> canary(short id);
 
     /**
-     * Sends an own {@link #transaction} or {@link #canary}, on the connection's network thread. A modern server skips it
-     * while the connection is not in the play phase, where the client has no such packet.
+     * Sends an own {@link #transaction} or {@link #canary}, on the connection's network thread, unless the client does
+     * not {@linkplain #plays play}.
      */
     void send(User user, PacketWrapper<?> packet);
+
+    /**
+     * Whether a packet of the game written now reaches a client that has it, on the connection's network thread: a modern
+     * server can send a player back to the configuration phase, and a packet of another phase ends the connection. Ask
+     * before every packet written silently, which PacketEvents does not look at.
+     */
+    default boolean plays(User user) {
+        return true;
+    }
 
     /**
      * The held item as {@code id << 16 | damage} in 1.8 ids (0 for an empty hand; newer items: {@code

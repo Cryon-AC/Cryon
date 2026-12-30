@@ -190,12 +190,15 @@ final class LagLine {
 
     /**
      * When the last transaction was sent that the client answered in an earlier frame than the newest one: its answer had
-     * come before the newest one was sent. -1 without one.
+     * come before the newest one was sent. -1 without one, or if one frame may have answered both: that of a client that
+     * handles what comes while it works, on a chunk or a new screen.
      */
-    long sentToEarlierFrame() {
+    long sentToEarlierFrame(PlayerContext player) {
         for (int k = 2; k <= answers.size(); k++) {
             if (answers.get(k) - answers.get(1) + rtts[answers.slot(1)] <= 0) {
-                return answers.get(k) - rtts[answers.slot(k)];
+                boolean worked = Protocols.handlesPacketsAsTheyCome(player.protocol())
+                        && player.hadToLoad(player.latency().ackedSequence() - k);
+                return worked ? -1L : answers.get(k) - rtts[answers.slot(k)];
             }
         }
         return -1L;

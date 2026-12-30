@@ -44,6 +44,13 @@ class LagChecksTest {
          * what arrives in between is answered in the next frame, 2 ms after them.
          */
         final List<long[]> slowFrames = new ArrayList<>();
+        /**
+         * {from, begins, ends, work}: a frozen frame that answers at {begins} what had come by {work}, and at {ends} what
+         * came later, in time with its ticks: it worked in between.
+         */
+        final List<long[]> busyFrames = new ArrayList<>();
+        /** When the server writes a chunk. */
+        final List<Long> chunks = new ArrayList<>();
         final List<long[]> blinks = new ArrayList<>();
         final List<long[]> tickBlinks = new ArrayList<>();
         final List<long[]> noTicks = new ArrayList<>();
@@ -110,6 +117,11 @@ class LagChecksTest {
                     return t < f[1] ? f[1] : f[2] + 2;
                 }
             }
+            for (long[] f : busyFrames) {
+                if (t >= f[0] && t <= f[2]) {
+                    return t <= f[3] ? f[1] : f[2];
+                }
+            }
             return release(hitches, t);
         }
 
@@ -125,7 +137,7 @@ class LagChecksTest {
         /** Runs the wire; {@code atAttack} (if not null) sees the checks as each attack arrives. */
         LagChecks run(long durationMs, java.util.function.ObjLongConsumer<LagChecks> atAttack) {
             // {arrival ms, client order, kind (0 flying, 1 answer, 2 attack, 3 server transaction, 4 server keep-alive,
-            // 5 keep-alive answer), id}
+            // 5 keep-alive answer, 6 chunk), id}
             List<long[]> events = new ArrayList<>();
             long order = 0;
             for (long t = 25; t < durationMs; t += 50) {
@@ -149,6 +161,9 @@ class LagChecksTest {
                 events.add(new long[]{up(processed) + upMs, processed * 4 + (answersFirst ? 0 : 3), 1, id});
                 id = (short) (id == Short.MIN_VALUE ? -1 : id - 1);
             }
+            for (long s : chunks) {
+                events.add(new long[]{s, order++, 6, 0});
+            }
             for (long s = keepAliveMs; keepAliveMs > 0 && s < durationMs; s += keepAliveMs) {
                 if (release(serverPauses, s) != s) {
                     continue;
@@ -161,7 +176,7 @@ class LagChecksTest {
                 e[0] = release(serverPauses, e[0]);
             }
             events.sort(Comparator.<long[]>comparingLong(e -> e[0])
-                    .thenComparingLong(e -> e[2] == 3 || e[2] == 4 ? -1 : e[1]));
+                    .thenComparingLong(e -> e[2] == 3 || e[2] == 4 || e[2] == 6 ? -1 : e[1]));
 
             ctx = new PlayerContext(UUID.randomUUID(), "sim");
             if (protocol != Protocols.V1_8) {
@@ -190,6 +205,9 @@ class LagChecksTest {
                         }
                         ctx.clientSwing(nanos);
                         ctx.clientAttack(nanos, 7);
+                        break;
+                    case 6:
+                        ctx.traceChunk(nanos, ConnectionEvents.CHUNK_LOAD, 0, 0);
                         break;
                     case 4:
                         ctx.serverKeepAlive(nanos, e[3]);
@@ -1050,6 +1068,28 @@ class LagChecksTest {
         Wire w = probed(8, 8);
         w.holds(w.tickBlinks, 5_000, 4_000, 400, 5, false);
         assertEquals(0, w.run(30_000).failures(CheckType.BLINK_B));
+    }
+
+    /** A long frame of a 1.17.1 client, five times: how often it fails, with a chunk to work on in it or without. */
+    private static long busyFrames(boolean chunk) {
+        Wire w = probed(8, 8);
+        w.protocol = Protocols.V1_17_1;
+        for (long t = 5_000; t < 25_000; t += 4_000) {
+            w.busyFrames.add(new long[]{t, t + 330, t + 430, t + 298});
+            w.tickBlinks.add(new long[]{t, t + 431});
+            if (chunk) {
+                w.chunks.add(t + 290);
+            }
+        }
+        return w.run(30_000).failures(CheckType.BLINK_B);
+    }
+
+    @Test
+    void aFrameThatWorksOnAChunkIsNotBlinkB() {
+        // A 1.14+ client answers what comes while it works on a frame, too: two answers a round trip apart are no proof
+        // of two frames, if there was something to work on.
+        assertEquals(0, busyFrames(true));
+        assertTrue(busyFrames(false) >= 4);
     }
 
     @Test

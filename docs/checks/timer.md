@@ -585,6 +585,8 @@ A client handles packets and runs ticks on one thread, and what its answers prov
 its packets, at most ten ticks, and only if a chunk, a new world or a window was written since the last tick's answer
 (`PlayerContext.hadToLoad`): nothing else a frame handles there takes long. The first chest of a game took the real
 1.21.11 client 100 ms and more for its screen, and failed TimerA (`LiveGameTest`, 2026-12-30). Nothing changes on 1.8-1.13.
+On modern servers the core hears of chunks (`traceChunk`, by `BlockFeed`) from 2026-12-30: before, only a new world and a
+window counted there.
 
 On **1.7** all that a tick does can take that time, so no answer counts for the frame it came in (`TurnedFrames`). The
 timer read its clock before the first of the frame's ticks, so it had come at least as far as the tick before that one

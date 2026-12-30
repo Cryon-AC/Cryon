@@ -84,8 +84,8 @@ abstract class ModernLooker extends ModernBuilder {
     /** Where it stands. */
     abstract double[] at();
 
-    /** Whether another player's box is nearer than this on the ray. */
-    abstract boolean someoneBefore(double[] eye, Vec3 ray, double distance);
+    /** Whether another player's box, or that of a boat, is nearer than this on the ray. */
+    abstract boolean someoneBefore(double[] eye, Vec3 ray, double distance, boolean boat);
 
     private double[] eyes() {
         double[] at = at();
@@ -155,7 +155,7 @@ abstract class ModernLooker extends ModernBuilder {
         double[] aim = null;
         int through = hand == Hand.THROUGH ? 1 : 0;
         for (int tries = hand == Hand.PLAYERS ? 8 * TRIES : digsWrong() ? TRIES : 1; tries > 0 && !(meets(aim, through)
-                && (hand != Hand.PLAYERS || someoneBefore(eyes(), look, distance(aim)))); tries--) {
+                && (hand != Hand.PLAYERS || someoneBefore(eyes(), look, distance(aim), false))); tries--) {
             int[] cell = aims();
             if (reaches(cell[0], cell[1], cell[2])) {
                 aim = new double[] {cell[0] + random.nextDouble(), cell[1] + random.nextDouble(),
@@ -204,13 +204,14 @@ abstract class ModernLooker extends ModernBuilder {
 
     /**
      * {@code Entity.pick} from where the last tick ended, through the first {@code through} blocks; null too if the
-     * crosshair is on another player.
+     * crosshair is on another player ({@link Hand#PLAYERS} looks through those) or a boat.
      */
     final BlockHit looksAt(int through) {
         LookVector.variant(Protocols.lookFormula(Connection.BOTS), 0, yaw, pitch, look);
         BlockHit at = BlockHit.pick(world, eyes(), look, RANGE, through);
-        this.through = at != null && someoneBefore(eyes(), look, distance(at.point()));
-        return this.through && hand != Hand.PLAYERS ? null : at;
+        this.through = at != null && someoneBefore(eyes(), look, distance(at.point()), false);
+        return this.through && hand != Hand.PLAYERS
+                || at != null && someoneBefore(eyes(), look, distance(at.point()), true) ? null : at;
     }
 
     @Override

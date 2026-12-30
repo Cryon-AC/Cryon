@@ -82,6 +82,19 @@ class BlockFeedTest {
         assertTrue(feed.dug(null, at, false, 7, 9L), "the server's stone again");
     }
 
+    /** Work for the client: lag checks and Timer wait for a frame that had it. */
+    @Test
+    void theChecksHearOfAChunk() {
+        ModernWire wire = new ModernWire(Protocols.V1_21_11, Protocols.V1_21_11, 7, violation -> { }, null, blocks());
+        wire.send(new WrapperPlayServerPing(-1), 1L);
+        long before = wire.session.context().latency().sentSequence();
+        assertFalse(wire.session.context().hadToLoad(before));
+        wire.send(PacketType.Play.Server.CHUNK_DATA, 2L, buf -> buf.writeInt(3).writeInt(-4), event -> { });
+        assertTrue(wire.session.context().hadToLoad(before));
+        wire.send(new WrapperPlayServerPing(-2), 3L);
+        assertFalse(wire.session.context().hadToLoad(before + 1));
+    }
+
     private static void answered(ModernWire wire, int id) {
         wire.send(new WrapperPlayServerPing(id), 1L);
         wire.receive(PacketType.Play.Client.PONG, 1L, b -> b.writeInt(id));

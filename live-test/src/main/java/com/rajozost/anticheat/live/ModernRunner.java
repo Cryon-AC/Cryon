@@ -115,6 +115,8 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     private int hovers;
     /** Everybody else, as the client shows them in this tick. */
     final List<Aabb> beside = new ArrayList<>();
+    /** Those of them that are boats, told right after. */
+    private final List<Aabb> boats = new ArrayList<>();
     private final List<Aabb> pushes = new ArrayList<>();
     boolean moves;
     volatile int walked;
@@ -522,6 +524,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         }
         pushes.clear();
         beside.clear();
+        boats.clear();
         world.boats.clear();
     }
 
@@ -535,9 +538,10 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     }
 
     @Override
-    boolean someoneBefore(double[] eye, Vec3 ray, double distance) {
+    boolean someoneBefore(double[] eye, Vec3 ray, double distance, boolean boat) {
         for (Aabb box : beside) {
-            if (Intersections.rayEntryDistance(eye[0], eye[1], eye[2], ray.x, ray.y, ray.z, box) < distance) {
+            if (boats.contains(box) == boat && Intersections.rayEntryDistance(
+                    eye[0], eye[1], eye[2], ray.x, ray.y, ray.z, box) < distance) {
                 return true;
             }
         }
@@ -551,6 +555,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
 
     @Override
     public void stands(Aabb box) {
+        boats.add(beside.get(beside.size() - 1));
         world.boats.add(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
         PlayerPhysics p = player.body;
         if (p.onGround && p.y == box.maxY && Math.abs(p.x - (box.minX + box.maxX) / 2.0D) < 0.9D
