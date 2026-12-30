@@ -15,6 +15,7 @@ class PlayerBlocksTest {
     private static final int Z = 5;
     private static final int STONE = 1 << 4;
     private static final int WOOL = 35 << 4;
+    private static final int SAND = 12 << 4;
     private static final int TRAPDOOR = 96 << 4;
 
     private final TestWorld server = new TestWorld();
@@ -84,6 +85,54 @@ class PlayerBlocksTest {
         assertEquals(either(0, STONE), at(1, 0));
         assertEquals(STONE, at(2, 0));
         assertEquals(0, player.state(X + 1, Y, Z, 1, 0), "the block beside it");
+    }
+
+    /** The client takes the block away in the entity's first tick, a packet before the server says so. */
+    @Test
+    void sandMayBeGoneFromTheSpawnOfItsEntityUntilTheServerSaysSo() {
+        server.set(X, Y, Z, SAND);
+        join();
+        player.falls(X, Y, Z, SAND >> 4, tick, 500);
+        next();
+        assertEquals(SAND, at(0, 600), "not handled yet");
+        assertEquals(SAND, at(1, 499), "not written yet");
+        assertEquals(either(SAND, 0), at(1, 500));
+        assertNotEquals(0L, player.decidedBy(X, Y, Z, 1, 500));
+        assertEquals(BlockStates.UNKNOWN, player.exact(X, Y, Z, 1, 500));
+        send(0);
+        next();
+        // The tick that handled the spawn moves the player before the entity.
+        assertEquals(either(SAND, 0), at(2, 600));
+        assertEquals(0, at(3, 600));
+        next();
+        player.settle(3, 600);
+        assertEquals(0, player.size());
+    }
+
+    /** A plugin that keeps the block says nothing to the client, which has taken it away. */
+    @Test
+    void sandThatThePluginKeepsStaysInDoubt() {
+        server.set(X, Y, Z, SAND);
+        join();
+        player.falls(X, Y, Z, SAND >> 4, tick, 500);
+        next();
+        next();
+        player.settle(2, 600);
+        assertEquals(either(SAND, 0), at(2, 700));
+        send(SAND);
+        next();
+        next();
+        assertEquals(SAND, at(4, 700));
+    }
+
+    @Test
+    void aFallingBlockTakesNoOtherBlockAway() {
+        server.set(X, Y, Z, STONE);
+        join();
+        player.falls(X, Y, Z, SAND >> 4, tick, 500);
+        next();
+        assertEquals(STONE, at(1, 600));
+        assertEquals(STONE, at(2, 600));
     }
 
     @Test

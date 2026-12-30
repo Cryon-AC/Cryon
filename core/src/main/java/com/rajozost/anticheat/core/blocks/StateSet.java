@@ -23,6 +23,15 @@ final class StateSet {
         states[size++] = state;
     }
 
+    boolean hasBlock(int id) {
+        for (int i = 0; i < size; i++) {
+            if (states[i] >>> 4 == id) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void set(int state) {
         states[0] = state;
         size = 1;

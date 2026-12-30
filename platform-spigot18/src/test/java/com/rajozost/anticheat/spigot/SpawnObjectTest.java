@@ -6,12 +6,16 @@ import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.blocks.PlayerBlocks;
+import com.rajozost.anticheat.core.blocks.WorldBlocks;
+import com.rajozost.anticheat.core.movement.BlockStates;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -50,6 +54,40 @@ class SpawnObjectTest {
         assertEquals(112, ctx.mobs().get(300).serverFixedX());
         assertEquals(64 * 32, ctx.mobs().get(300).serverFixedY());
         assertEquals(-48, ctx.mobs().get(300).serverFixedZ());
+    }
+
+    /** Red sand (12:1) at 3, 64, -2: the client's own block there may be gone from then on. */
+    @Test
+    void aFallingBlockIsToldToTheClientsOwnBlocks() {
+        int sand = 12 << 4 | 1;
+        char[] section = new char[4096];
+        Arrays.fill(section, (char) sand);
+        for (int type : new int[] {2, 70}) {
+            WorldBlocks world = new WorldBlocks(new WorldBlocks.Source() {
+                @Override
+                public char[] section(int x, int y, int z) {
+                    return section;
+                }
+
+                @Override
+                public int unsent(int x, int y, int z, short[] out) {
+                    return 0;
+                }
+            }, -1);
+            world.near(3, 64, -2);
+            PlayerBlocks own = new PlayerBlocks(world);
+            own.tickBegins(0, 0L);
+            ByteBuf buf = packet(type, 0xAC, 0x02);
+            buf.setInt(buf.writerIndex() - 4, 12 | 1 << 12);
+            ObjectSpawns.fallingBlock(buf, own, 0L, 1L);
+            assertEquals(1, buf.readerIndex());
+            own.tickBegins(1, 1L);
+            own.flying(0.0F, 0.0F, 10L);
+            world.harvest(0, !own.take(world));
+            own.drain(world);
+            assertEquals(type == 70, BlockStates.twoStates(own.state(3, 64, -2, 0L, 5L)));
+            assertEquals(sand, own.exact(4, 64, -2, 0L, 5L));
+        }
     }
 
     @Test

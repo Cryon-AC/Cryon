@@ -12,6 +12,11 @@ final class CellHistory {
 
     /** A packet with the block's state; the others are {@link OwnClicks}'. */
     static final int SENT = 0;
+    /**
+     * A packet that spawns a falling block (its id the state) here. {@code EntityFallingBlock.onUpdate} takes that block
+     * away in its first tick, after the player's move and before the server sends the change; until then it may be there.
+     */
+    static final int FALLS = -1;
 
     private static final int MAX_EVENTS = 16;
 
@@ -49,6 +54,14 @@ final class CellHistory {
         insert(size, SENT, 0, state, sequence, packet, false);
     }
 
+    void falls(int id, long sequence, long packet) {
+        insert(size, FALLS, 0, id, sequence, packet, false);
+    }
+
+    private boolean isPacket(int event) {
+        return kinds[event] <= SENT;
+    }
+
     /** Whether a packet sent after {@code sequence} came after all the client did up to {@code nanos}. */
     static boolean later(long sequence, long packet, long acked, long nanos) {
         return sequence > acked || sequence == acked && packet - nanos > 0L;
@@ -57,7 +70,7 @@ final class CellHistory {
     /** The client did {@code kind} having answered {@code acked}. */
     void own(int kind, int face, int state, long acked, long nanos) {
         int at = size;
-        while (at > 0 && kinds[at - 1] == SENT && later(sequences[at - 1], stamps[at - 1], acked, nanos)) {
+        while (at > 0 && isPacket(at - 1) && later(sequences[at - 1], stamps[at - 1], acked, nanos)) {
             at--;
         }
         boolean tie = false;
@@ -119,6 +132,10 @@ final class CellHistory {
                 } else {
                     out.add(lastSent);
                 }
+            } else if (kinds[i] == FALLS) {
+                if (!later(sequences[i], stamps[i], acked, nanos) && out.hasBlock(states[i])) {
+                    out.add(0);
+                }
             } else if (stamps[i] - nanos <= 0L) {
                 next.size = 0;
                 for (int s = 0; s < out.size; s++) {
@@ -136,7 +153,7 @@ final class CellHistory {
     void settle(long acked, long nanos, StateSet out, StateSet next) {
         int done = 0;
         while (done < size) {
-            if (kinds[done] == SENT ? sequences[done] >= acked : stamps[done] - nanos > 0L) {
+            if (isPacket(done) ? sequences[done] >= acked : stamps[done] - nanos > 0L) {
                 break;
             }
             // A packet and the own actions that may have come before or after it go together.
@@ -165,6 +182,11 @@ final class CellHistory {
             long event;
             if (kinds[i] == SENT) {
                 if (sequences[i] != acked || later(acked, stamps[i], acked, nanos)) {
+                    continue;
+                }
+                event = stamps[i];
+            } else if (kinds[i] == FALLS) {
+                if (later(sequences[i], stamps[i], acked, nanos)) {
                     continue;
                 }
                 event = stamps[i];

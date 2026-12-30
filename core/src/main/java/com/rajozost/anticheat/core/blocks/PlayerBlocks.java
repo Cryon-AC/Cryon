@@ -106,6 +106,12 @@ public final class PlayerBlocks {
         log.add(BlockLog.BLOCK, 0, 0, false, BlockKeys.key(x, y, z), state & 0xFFFFL, sequence, packet);
     }
 
+    /** {@code S0E}: a falling block of this id was spawned in the cell after {@code sequence}. */
+    public void falls(int x, int y, int z, int id, long sequence, long nanos) {
+        packet(nanos);
+        log.add(BlockLog.FALL, 0, 0, false, BlockKeys.key(x, y, z), id, sequence, packet);
+    }
+
     /** {@code S21}, {@code S26}: the whole column was sent after {@code sequence}, or taken from the client. */
     public void columnSent(int chunkX, int chunkZ, boolean load, long sequence, long nanos) {
         packet(nanos);
@@ -206,7 +212,8 @@ public final class PlayerBlocks {
             if (sequence <= oldWorld && BlockLog.own(kind)) {
                 continue;
             }
-            if (kind == BlockLog.TICK || kind == BlockLog.BLOCK || kind == BlockLog.SECTIONS) {
+            if (kind == BlockLog.TICK || kind == BlockLog.BLOCK || kind == BlockLog.SECTIONS
+                    || kind == BlockLog.FALL) {
                 newest = sequence;
             }
             switch (kind) {
@@ -226,6 +233,9 @@ public final class PlayerBlocks {
                         columns.setInBlank(BlockKeys.x(key), BlockKeys.y(key), BlockKeys.z(key));
                     }
                     history(key).sent(state == 0xFFFF ? BlockStates.UNKNOWN : state, sequence, a[i + 4]);
+                    break;
+                case BlockLog.FALL:
+                    history(key).falls((int) value, sequence, a[i + 4]);
                     break;
                 case BlockLog.SECTIONS:
                     int mask = (int) value & 0xFFFF;
