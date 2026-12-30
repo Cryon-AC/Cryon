@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -172,7 +173,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
             // clickMouse sends C02 on what the mouse-over holds: a swing alone while every legitimate look held the
             // target is no vanilla click (a fake one to look like a hand clicking into the span).
             boolean fake = clicked && knownAttacks == 0 && age < RESIST_TICKS && player.clickPickedProbe();
-            if (!usable) {
+            if (!usable || !clicksFreely(player)) {
                 sampleOpen = false;
             } else if (clicked && !fake) {
                 long most = age + player.spans().skippedSince(gaps - sampleGaps, sampleFloor);
@@ -207,7 +208,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
                 landedGaps[slot] = gapsBefore;
                 landedFloor[slot] = player.spans().skipClockFloor();
                 landedUnsure[slot] = false;
-                if (usable && certainlyInReach(player, id)) {
+                if (usable && clicksFreely(player) && certainlyInReach(player, id)) {
                     sampleOpen = true;
                     sampleTarget = id;
                     sampleStart = tick;
@@ -335,7 +336,17 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     }
 
     private static int firstSilent(PlayerContext player) {
-        return Protocols.newerThan18(player.protocol()) ? FIRST_SILENT_MODERN : FIRST_SILENT;
+        // A mace on a modern server charges for 34 ticks.
+        return Protocols.newerThan18(player.protocol())
+                ? Math.max(FIRST_SILENT_MODERN, 2 * player.attackCharge().chargedAt()) : FIRST_SILENT;
+    }
+
+    /**
+     * No attack charge to wait for, or none that takes longer than a bare hand's 5 ticks. On a modern server a sword
+     * takes 12.5 ticks and with Haste about 10: a hand that waits for it clicks when the target can be hurt again.
+     */
+    private static boolean clicksFreely(PlayerContext player) {
+        return player.attackCharge().chargedAt() <= AttackCharge.DEFAULT_SPEED_TICKS;
     }
 
     private void judgeFirst(PlayerContext player, int react) {

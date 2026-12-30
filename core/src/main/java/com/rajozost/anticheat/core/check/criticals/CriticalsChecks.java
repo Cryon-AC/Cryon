@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.TickGaps;
 
@@ -127,7 +128,7 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         long unanswered = player.unansweredTeleports();
         long answers = player.teleportAnswers();
         boolean unsure = player.pendingTeleports() > 0 || unanswered != unansweredBefore || answers != answersBefore
-                || !player.self().hasPosition()
+                || !player.self().hasPosition() || !TickRate.normal(player.tickRate())
                 || player.riding().possiblyRiding(player.selfEntityId(), player.latency().ackedSequence());
         unansweredBefore = unanswered;
         answersBefore = answers;

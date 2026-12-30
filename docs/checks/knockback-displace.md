@@ -192,3 +192,10 @@ fails C 30 of 30, a hand's hitflick and a smoothed camera 0. Ten releases from 1
 arithmetic, 1-40 counts per event, six sensitivities, stalled frames: a hand's flick 0 failures, 90-98 % of the added
 angles fail (sensitivity 35 % and up, yaw within a turn). A fails a look-away-and-back on 1.8.9 and 1.9, not on 1.11.2,
 1.12.2 or 1.16.5; a 6-tick hold in 3 packets is not B.
+
+## Modern servers
+
+The server still pushes along the yaw of the last movement packet before the attack, and the client still aims with its
+own. C judges 1.20+ clients on servers from 1.20.5 on, A and B do not (1.11+). `KnockbackDisplaceChecksTest` with 1.20.6,
+1.21.1, 1.21.11 and 26.4 servers: a hand's flicks 0 failures, 98 % of the added angles fail. A real Paper:
+`LiveModernDuelTest` in [LIVE-TEST.md](../LIVE-TEST.md).

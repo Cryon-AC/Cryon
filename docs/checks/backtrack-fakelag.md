@@ -2096,7 +2096,7 @@ simulator are unchanged. `TabbedOutTest`.
 ## Modern servers (2026-12-29)
 
 On a modern server (`docs/design/multi-server-version.md`) every rule here, TickBase, PingSpoof and BacktrackE judge a 1.20+
-client by the same version branches (`CheckSet.modernLine`), and only flag. The facts are the same: one ping a tick,
+client by the same version branches (`CheckSet.modernFights`), and only flag. The facts are the same: one ping a tick,
 answered on the main thread at the start of a frame, and keep-alives answered on the network thread (`handlePing`,
 `handleKeepAlive`; 1.20.6 to 26.4.1). The probes of BlinkB and FakeLagC and the kernel's TCP data work there too; the
 answers to the probes are dropped before the server sees them. A 1.21.2+ client ends every tick with a packet, so

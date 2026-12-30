@@ -79,7 +79,7 @@ final class ModernGates {
         return judgesItems(check);
     }
 
-    /** What a client holds back in a fight ({@link CheckSet#modernLine}). */
+    /** What a client holds back in a fight ({@link CheckSet#modernFights}). */
     private static boolean fightsOnTheLine(Class<?> check) {
         return check == LagChecks.class || check == TickBaseChecks.class || check == BacktrackWaitChecks.class
                 || check == FightLiftChecks.class || check == FlushChecks.class;

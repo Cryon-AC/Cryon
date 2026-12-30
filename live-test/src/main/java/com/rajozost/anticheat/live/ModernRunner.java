@@ -23,7 +23,7 @@ import java.util.Random;
  * to it: teleports, motion, explosions, effects, attributes, its own flags and pose. It also builds and digs what it
  * looks at. Client thread.
  */
-public final class ModernRunner extends ModernLooker implements ModernWorld.Body {
+public class ModernRunner extends ModernLooker implements ModernWorld.Body {
 
     /** What it does to its own move or with its hand, now and then ({@link #cheated}). */
     public enum Cheat {
@@ -80,7 +80,7 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
     private static final double FALL_HEIGHT = 5.0D;
     private static final int KEPT = 400;
 
-    private final PhysicsPlayer player = new PhysicsPlayer();
+    final PhysicsPlayer player = new PhysicsPlayer();
     private final Random random;
     private final Cheat cheat;
     private int self;
@@ -91,7 +91,7 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
     private double teleportX;
     private double teleportY;
     private double teleportZ;
-    private int keys;
+    int keys;
     /** Of the tick before. */
     private int sentKeys;
     private int stands;
@@ -150,7 +150,7 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
         }
     }
 
-    private void note(String line) {
+    final void note(String line) {
         synchronized (ticks) {
             if (ticks.size() == KEPT * 100) {
                 ticks.poll();
@@ -334,7 +334,7 @@ public final class ModernRunner extends ModernLooker implements ModernWorld.Body
     }
 
     /** The keys and the mouse of the tick. */
-    private void hands() {
+    void hands() {
         if (!moves) {
             keys = 0;
             useKey = false;

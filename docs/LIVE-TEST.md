@@ -598,3 +598,13 @@ the answers, TickBase ticks. Each must be confirmed by its own family. The other
 Backtrack, FakeLag, Blink, PingSpoof, TickBase or Timer may confirm one of those. The modules' players connect straight
 to the server, with `local-network-test: true`, so the rules that read the kernel's TCP data judge them.
 `-Dlive.line.seconds` (120) and `-Dlive.line.seed` (1). Report: `live-modern-line-report.md`.
+
+### Duels with swords (`LiveModernDuelTest`)
+
+Four fights in the same turns between clients that move as the game does (`ModernDuelist`, a `ModernRunner`): they run at each
+other with the sprint key down, strafe, jump, back off, aim and click once the sword is charged, and are knocked back by the
+server. A hit during a sprint stops it, so their hands let go of W now and then. One of three pairs has a module: W up in the
+tick of each hit (WTap), a look aside in the tick before it (KnockbackDisplace), and movement held while falling
+(`LineModule`, Criticals). Each must be confirmed by its check. The other five, near, 180 ms away, on a line that loses 1 %
+or on the server's own machine, may not be confirmed by any rule at all.
+`-Dlive.duel.seconds` (120) and `-Dlive.duel.seed` (1). Report: `live-modern-duel-report.md`.

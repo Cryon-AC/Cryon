@@ -4,6 +4,8 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.sim.ModernServer;
+import com.rajozost.anticheat.core.sim.SimClient;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -59,26 +61,27 @@ class ModernWTapTest {
      * @param hitEvery ticks between two hits (the charge at speed 4 needs 5)
      * @param pingMs   round trip; each way gets up to {@code jitterMs} more, order kept
      */
-    private static Fight fight(int protocol, boolean tickEnd, float viaSpeed, Hand hand, int hitEvery, int pingMs,
+    private static Fight fight(SimClient client, float viaSpeed, Hand hand, int hitEvery, int pingMs,
                                int jitterMs, int ticks, long seed) {
-        return fight(protocol, tickEnd, viaSpeed, hand, hitEvery, pingMs, jitterMs, ticks, seed, 0);
+        return fight(client, viaSpeed, hand, hitEvery, pingMs, jitterMs, ticks, seed, 0);
     }
 
     /** {@code delayMs}: what the client sends in the tick after each hit arrives that much later. */
-    private static Fight fight(int protocol, boolean tickEnd, float viaSpeed, Hand hand, int hitEvery, int pingMs,
+    private static Fight fight(SimClient client, float viaSpeed, Hand hand, int hitEvery, int pingMs,
                                int jitterMs, int ticks, long seed, int delayMs) {
         Fight f = new Fight();
-        PlayerContext ctx = f.ctx;
+        int protocol = client.protocol;
+        ConnectionEvents ctx = ModernServer.of(client.server, f.ctx);
         Random r = new Random(seed * 31L + protocol + hand.ordinal());
         ctx.clientVersion(0L, protocol);
-        if (tickEnd) {
+        if (client.tickEnd) {
             ctx.clientTickEnd(0L);
         }
         if (viaSpeed > 0.0F) {
             ctx.serverViaAttackSpeed(0L, viaSpeed);
         }
         ctx.serverSelfFlags(0L, -1);
-        ctx.addListeners(f.checks);
+        f.ctx.addListeners(f.checks);
         ctx.serverJoinGame(0L, SELF);
         ctx.serverSpawnPlayer(0L, TARGET, 80, 64 * 32, 16);
         for (int slot = 0; slot < 9; slot++) {
@@ -122,7 +125,7 @@ class ModernWTapTest {
         int uncrouch = 0;
         int stand = 0;
         boolean forceStart = false;
-        boolean skips = Protocols.skipsTicks(protocol, tickEnd);
+        boolean skips = client.skipsTicks();
         double threshold = Protocols.movementThreshold(protocol);
         for (int i = 1; i <= ticks; i++) {
             long t = i * 50L * MS;
@@ -325,8 +328,8 @@ class ModernWTapTest {
         return f;
     }
 
-    private static String where(int protocol, boolean tickEnd, Hand hand, float speed, int ping) {
-        return Protocols.name(protocol) + (tickEnd ? " tick end " : " ") + hand + " speed " + speed + " ping " + ping;
+    private static String where(SimClient client, Hand hand, float speed, int ping) {
+        return client + " " + hand + " speed " + speed + " ping " + ping;
     }
 
     @Test
@@ -334,28 +337,23 @@ class ModernWTapTest {
         int[][] most = new int[Hand.values().length][3];
         long judged = 0;
         long excused = 0;
-        for (int protocol : RELEASES) {
-            for (boolean tickEnd : new boolean[]{false, true}) {
-                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
-                    continue;
-                }
-                for (Hand hand : new Hand[]{Hand.KEY, Hand.DOUBLE_TAP, Hand.CROUCHED, Hand.FORWARD_ONLY}) {
-                    for (float speed : new float[]{20.0F, 0.0F}) {
-                        for (int ping : new int[]{20, 90, 210}) {
-                            // Hits closer than the charge at speed 4 needs, too: those do not stop the sprint.
-                            Fight f = fight(protocol, tickEnd, speed, hand, speed > 0.0F ? 11 : 4 + ping % 9, ping,
-                                    ping / 4, 6000, ping);
-                            for (CheckType type : CHECKS) {
-                                assertEquals(0, f.checks.failures(type), type.id() + " on "
-                                        + where(protocol, tickEnd, hand, speed, ping));
-                            }
-                            judged += f.checks.judged();
-                            excused += f.checks.gapExcused();
-                            int[] m = most[hand.ordinal()];
-                            m[0] = Math.max(m[0], f.checks.bestFast());
-                            m[1] = Math.max(m[1], f.checks.bestLocked());
-                            m[2] = Math.max(m[2], f.checks.bestDelayRun());
+        for (SimClient client : SimClient.all(RELEASES)) {
+            for (Hand hand : new Hand[]{Hand.KEY, Hand.DOUBLE_TAP, Hand.CROUCHED, Hand.FORWARD_ONLY}) {
+                for (float speed : new float[]{20.0F, 0.0F}) {
+                    for (int ping : new int[]{20, 90, 210}) {
+                        // Hits closer than the charge at speed 4 needs, too: those do not stop the sprint.
+                        Fight f = fight(client, speed, hand, speed > 0.0F ? 11 : 4 + ping % 9, ping,
+                                ping / 4, 6000, ping);
+                        for (CheckType type : CHECKS) {
+                            assertEquals(0, f.checks.failures(type), type.id() + " on "
+                                    + where(client, hand, speed, ping));
                         }
+                        judged += f.checks.judged();
+                        excused += f.checks.gapExcused();
+                        int[] m = most[hand.ordinal()];
+                        m[0] = Math.max(m[0], f.checks.bestFast());
+                        m[1] = Math.max(m[1], f.checks.bestLocked());
+                        m[2] = Math.max(m[2], f.checks.bestDelayRun());
                     }
                 }
             }
@@ -373,10 +371,11 @@ class ModernWTapTest {
     @Test
     void modulesWithDelayedHitsFail() {
         for (int protocol : new int[]{Protocols.V1_9, 340, Protocols.V1_16_2, Protocols.V1_21}) {
+            SimClient client = new SimClient(protocol, false, false);
             for (int delay : new int[]{0, 35, 60, 90}) {
                 for (Object[] module : new Object[][]{{Hand.MODULE, CheckType.WTAP_A},
                         {Hand.MODULE_RANDOM, CheckType.WTAP_D}, {Hand.MODULE_DELAY, CheckType.WTAP_E}}) {
-                    Fight f = fight(protocol, false, 20.0F, (Hand) module[0], 11, 20, 5, 6000, 1, delay);
+                    Fight f = fight(client, 20.0F, (Hand) module[0], 11, 20, 5, 6000, 1, delay);
                     CheckType type = (CheckType) module[1];
                     assertTrue(f.checks.violations(type) > 0, type.id() + " on " + Protocols.name(protocol)
                             + " with hits " + delay + " ms late: " + f.checks.judged() + " judged, "
@@ -388,27 +387,22 @@ class ModernWTapTest {
 
     @Test
     void modulesFailOnEveryRelease() {
-        for (int protocol : RELEASES) {
-            for (boolean tickEnd : new boolean[]{false, true}) {
-                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
-                    continue;
-                }
-                for (int ping : new int[]{20, 90, 210}) {
-                    for (float speed : new float[]{20.0F, 0.0F}) {
-                        String where = where(protocol, tickEnd, Hand.MODULE, speed, ping);
-                        Fight one = fight(protocol, tickEnd, speed, Hand.MODULE, 11, ping, ping / 4, 3000, ping);
-                        assertTrue(one.checks.violations(CheckType.WTAP_A) > 0, "WTapA " + where);
-                        Fight random = fight(protocol, tickEnd, speed, Hand.MODULE_RANDOM, 11, ping, ping / 4, 3000,
-                                ping);
-                        assertTrue(random.checks.violations(CheckType.WTAP_D) > 0, "WTapD " + where + " "
-                                + random.checks.bestLocked() + " of " + random.checks.lockJudged());
-                        Fight delay = fight(protocol, tickEnd, speed, Hand.MODULE_DELAY, 11, ping, ping / 4, 6000,
-                                ping);
-                        assertTrue(delay.checks.violations(CheckType.WTAP_E) > 0, "WTapE " + where + " "
-                                + delay.checks.bestDelayRun() + " of " + delay.checks.lockJudged());
-                        Fight noStop = fight(protocol, tickEnd, speed, Hand.NO_STOP, 11, ping, ping / 4, 3000, ping);
-                        assertTrue(noStop.checks.violations(CheckType.WTAP_B) > 0, "WTapB " + where);
-                    }
+        for (SimClient client : SimClient.all(RELEASES)) {
+            for (int ping : new int[]{20, 90, 210}) {
+                for (float speed : new float[]{20.0F, 0.0F}) {
+                    String where = where(client, Hand.MODULE, speed, ping);
+                    Fight one = fight(client, speed, Hand.MODULE, 11, ping, ping / 4, 3000, ping);
+                    assertTrue(one.checks.violations(CheckType.WTAP_A) > 0, "WTapA " + where);
+                    Fight random = fight(client, speed, Hand.MODULE_RANDOM, 11, ping, ping / 4, 3000,
+                            ping);
+                    assertTrue(random.checks.violations(CheckType.WTAP_D) > 0, "WTapD " + where + " "
+                            + random.checks.bestLocked() + " of " + random.checks.lockJudged());
+                    Fight delay = fight(client, speed, Hand.MODULE_DELAY, 11, ping, ping / 4, 6000,
+                            ping);
+                    assertTrue(delay.checks.violations(CheckType.WTAP_E) > 0, "WTapE " + where + " "
+                            + delay.checks.bestDelayRun() + " of " + delay.checks.lockJudged());
+                    Fight noStop = fight(client, speed, Hand.NO_STOP, 11, ping, ping / 4, 3000, ping);
+                    assertTrue(noStop.checks.violations(CheckType.WTAP_B) > 0, "WTapB " + where);
                 }
             }
         }

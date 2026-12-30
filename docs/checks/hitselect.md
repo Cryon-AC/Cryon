@@ -100,3 +100,13 @@ of jitter): hands (a clicker, one on the knockback's rhythm of 10.8 ticks, one o
 within 80 seconds of fighting and one over 8 CPS within 5 minutes on every release and network. HitSelectB: 0 of 1,451
 hand engagements, the module flagged on every release while the player walks. Real traces (one 1.9+, five legit 1.8
 replayed as 1.21 and 1.21.2+): 0 failures.
+
+## Modern servers
+
+Hurt resistance is still 10 ticks, but the attack charge is real, and a hand that waits for it does what HitSelectA looks
+for: a sword with Haste II is charged after 10.4 ticks, and hands that click then failed it 106 times. So A judges only a
+weapon that is charged within 5 ticks (`AttackCharge.chargedAt`), as it is where a server raises the attack speed to turn the
+cooldown off. HitSelectB asks for a silence of twice the charge, 30 ticks at the least: a mace takes 33 to charge.
+
+Measured: `ModernHitSelectTest` with 1.20.6, 1.21.1, 1.21.11 and 26.4 servers (`SimClient.modern`): hands on a charged sword's,
+axe's, mace's and Haste II sword's rhythm 0 failures (`handsThatWaitForTheChargePass`), the modules flagged.

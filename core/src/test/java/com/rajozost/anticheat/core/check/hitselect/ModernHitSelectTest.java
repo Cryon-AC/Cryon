@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.hitselect;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ModernClient;
+import com.rajozost.anticheat.core.sim.SimClient;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -15,16 +16,13 @@ class ModernHitSelectTest {
     private static final int[][] NETWORKS = {{20, 5}, {90, 25}, {210, 60}};
 
     private interface Scenario {
-        void run(int protocol, boolean tickEnd, int[] network, String where);
+        void run(SimClient client, int[] network, String where);
     }
 
     private static void everywhere(Scenario scenario) {
-        for (int protocol : ModernClient.RELEASES) {
+        for (SimClient client : SimClient.all(ModernClient.RELEASES)) {
             for (int[] network : NETWORKS) {
-                scenario.run(protocol, false, network, Protocols.name(protocol) + " ping " + network[0]);
-                if (Protocols.sendsTickEnd(protocol)) {
-                    scenario.run(protocol, true, network, Protocols.name(protocol) + " tick end ping " + network[0]);
-                }
+                scenario.run(client, network, client + " ping " + network[0]);
             }
         }
     }
@@ -40,9 +38,9 @@ class ModernHitSelectTest {
         c.end(still ? 0.0D : 0.1D, !still);
     }
 
-    private static HitSelectChecks module(int protocol, boolean tickEnd, int[] network, double cps, int ticks) {
+    private static HitSelectChecks module(SimClient client, int[] network, double cps, int ticks) {
         HitSelectChecks checks = new HitSelectChecks(CheckConfig::defaults, v -> { });
-        ModernClient c = new ModernClient(protocol, tickEnd, network[0], network[1], 1, checks);
+        ModernClient c = new ModernClient(client, 20.0F, network[0], network[1], 1, checks);
         int next = 0;
         int sinceLanded = 100;
         for (int i = 0; i < ticks; i++) {
@@ -90,11 +88,11 @@ class ModernHitSelectTest {
 
     @Test
     void modulesFailOnEveryRelease() {
-        everywhere((protocol, tickEnd, network, where) -> {
-            HitSelectChecks fast = module(protocol, tickEnd, network, 12.0D, 1600);
+        everywhere((client, network, where) -> {
+            HitSelectChecks fast = module(client, network, 12.0D, 1600);
             assertTrue(fast.violations() > 0, "12 CPS " + where + " samples " + fast.samples() + " inexact "
                     + fast.inexactSamples() + " best " + fast.bestOnTime());
-            HitSelectChecks hand = module(protocol, tickEnd, network, 8.0D, 6000);
+            HitSelectChecks hand = module(client, network, 8.0D, 6000);
             assertTrue(hand.violations() > 0, "8 CPS " + where + " samples " + hand.samples() + " inexact "
                     + hand.inexactSamples() + " best " + hand.bestOnTime());
         });
@@ -104,11 +102,11 @@ class ModernHitSelectTest {
     @Test
     void handsPass() {
         long[] judged = new long[3];
-        everywhere((protocol, tickEnd, network, where) -> {
+        everywhere((client, network, where) -> {
             for (double[] hand : new double[][]{{2.2D, 0.8D}, {10.8D, 1.5D}, {12.5D, 1.0D}}) {
                 for (boolean stands : new boolean[]{false, true}) {
                     HitSelectChecks checks = new HitSelectChecks(CheckConfig::defaults, v -> { });
-                    ModernClient c = new ModernClient(protocol, tickEnd, network[0], network[1], 3, checks);
+                    ModernClient c = new ModernClient(client, 20.0F, network[0], network[1], 3, checks);
                     int next = 0;
                     for (int i = 0; i < 4000; i++) {
                         c.begin();
@@ -128,6 +126,36 @@ class ModernHitSelectTest {
         System.out.printf("1.9+ HitSelectA legit: %d samples, %d left out, at most %d of 20 on time%n", judged[0],
                 judged[1], judged[2]);
         assertTrue(judged[0] > 20000);
+    }
+
+    /**
+     * A modern server's own attack speed, 1.6 of a sword to 0.6 of a mace and with Haste: hands that click when the bar is
+     * full, some just as the target can be hurt again, and that are hit right before.
+     */
+    @Test
+    void handsThatWaitForTheChargePass() {
+        for (SimClient client : SimClient.modern()) {
+            for (float speed : new float[]{0.6F, 0.8F, 1.6F, 1.92F, 2.24F}) {
+                for (double spread : new double[]{0.0D, 1.0D}) {
+                    HitSelectChecks checks = new HitSelectChecks(CheckConfig::defaults, v -> { });
+                    ModernClient c = new ModernClient(client, speed, 20, 5, 3, checks);
+                    int next = 0;
+                    for (int i = 0; i < 6000; i++) {
+                        c.begin();
+                        if (--next <= 0) {
+                            next = Math.max(1, (int) Math.round(Math.ceil(20.0D / speed) + c.r.nextGaussian() * spread));
+                            c.attack();
+                        } else if (next == 1) {
+                            c.hitPlayer();
+                        }
+                        end(c, false);
+                    }
+                    String where = client + " speed " + speed + " spread " + spread;
+                    assertEquals(0, checks.failures(), "A " + where);
+                    assertEquals(0, checks.failures(CheckType.HITSELECT_B), "B " + where);
+                }
+            }
+        }
     }
 
     /** Stands next to the target for 35-64 ticks, is hit, clicks {@code react} ticks after its client saw it. */
@@ -158,11 +186,11 @@ class ModernHitSelectTest {
     @Test
     void cooldownRhythmsAreNoWaiting() {
         long[] judged = new long[1];
-        everywhere((protocol, tickEnd, network, where) -> {
+        everywhere((client, network, where) -> {
             for (double rhythm : new double[]{12.5D, 25.0D}) {
                 for (int before = 0; before < 4; before++) {
                     HitSelectChecks checks = new HitSelectChecks(CheckConfig::defaults, v -> { });
-                    ModernClient c = new ModernClient(protocol, tickEnd, network[0], network[1], 7, checks);
+                    ModernClient c = new ModernClient(client, 20.0F, network[0], network[1], 7, checks);
                     int next = 20;
                     for (int i = 0; i < 6000; i++) {
                         c.begin();
@@ -186,12 +214,12 @@ class ModernHitSelectTest {
     @Test
     void waitForFirstHitFailsAndReactionsPass() {
         long[] judged = new long[1];
-        everywhere((protocol, tickEnd, network, where) -> {
+        everywhere((client, network, where) -> {
             for (boolean standing : new boolean[]{false, true}) {
                 HitSelectChecks module = new HitSelectChecks(CheckConfig::defaults, v -> { });
-                ModernClient c = new ModernClient(protocol, tickEnd, network[0], network[1], 5, module);
+                ModernClient c = new ModernClient(client, 20.0F, network[0], network[1], 5, module);
                 HitSelectChecks hand = new HitSelectChecks(CheckConfig::defaults, v -> { });
-                ModernClient h = new ModernClient(protocol, tickEnd, network[0], network[1], 6, hand);
+                ModernClient h = new ModernClient(client, 20.0F, network[0], network[1], 6, hand);
                 for (int i = 0; i < 24; i++) {
                     engagement(c, i % 2, standing);
                     engagement(h, 3 + i % 4, standing);

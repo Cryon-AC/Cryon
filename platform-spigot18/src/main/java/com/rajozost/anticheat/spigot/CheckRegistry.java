@@ -181,6 +181,7 @@ final class CheckRegistry {
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA, C and D,"
             + " KillAuraA, E, F, G, I, J, M, O and P, Aim, AutoClicker,"
             + " PacketOrderA-C, TimerA-C, TickBase, Backtrack, FakeLag, Blink, PingSpoof,"
+            + " Criticals, WTap, HitSelect, KnockbackDisplaceC,"
             + " PhaseA-D, BadPacketsA-C, K, M and U,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA/B and InventoryWalkC,"
@@ -255,7 +256,7 @@ final class CheckRegistry {
             KillAuraChecks aura = session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.register(new TriggerTrapChecks(cfg, sink, aura::triggerEvidence));
         }
-        CheckSet.modernLine(session::register, cfg, sink, gates.judges(LagChecks.class));
+        CheckSet.modernFights(session::register, cfg, sink, gates.judges(LagChecks.class));
     }
 
     /** On a modern server: the player's items, its clicks on blocks and its own inventory. */
