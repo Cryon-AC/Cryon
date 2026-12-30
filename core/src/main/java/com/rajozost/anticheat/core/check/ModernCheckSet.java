@@ -22,6 +22,7 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
+import com.rajozost.anticheat.core.check.interact.ClickCoverChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryTurnChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
@@ -170,6 +171,9 @@ public final class ModernCheckSet {
         if (gates.judges(BlockClickChecks.class)) {
             // Every click and dig picked again among the blocks the client had, with the release's own pick.
             host.add(new BlockClickChecks(config, sink));
+        }
+        if (gates.judges(ClickCoverChecks.class)) {
+            host.add(new ClickCoverChecks(config, sink, host.occluders())); // the same among the players
         }
         FastBreakChecks digs = gates.judges(FastBreakChecks.class) ? new FastBreakChecks(config, sink) : null;
         if (gates.judges(PredictionChecks.class)) {

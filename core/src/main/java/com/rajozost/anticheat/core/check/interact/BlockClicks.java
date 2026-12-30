@@ -2,9 +2,6 @@ package com.rajozost.anticheat.core.check.interact;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.self.GameModeTracker;
-import com.rajozost.anticheat.core.self.ModernSelf;
-import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.BlockPick;
 
 /**
@@ -50,12 +47,7 @@ final class BlockClicks {
                long nanos) {
         BlockClick c = add(player, x, y, z, nanos);
         if (c != null) {
-            c.dig = false;
-            c.side = side;
-            c.judged &= side >= 0 && side <= 5;
-            c.px = x + (double) cursorX;
-            c.py = y + (double) cursorY;
-            c.pz = z + (double) cursorZ;
+            c.point(side, cursorX, cursorY, cursorZ);
         }
     }
 
@@ -87,33 +79,7 @@ final class BlockClicks {
         // Its own digs and clicks of the tick come after the pick.
         this.nanos[pending] = nanos - 1L;
         BlockClick c = clicks[(int) (written + pending++) & SLOTS - 1];
-        SelfState self = player.self();
-        ModernSelf modern = player.modernSelf();
-        c.judged = self.hasPosition() && self.hasLook() && !player.selfPossiblyRiding() && !modern.tinyPossible()
-                && !player.gameMode().possiblyAtPick(GameModeTracker.SPECTATOR, false) && modern.scale().sure();
-        if (!c.judged) {
-            return c;
-        }
-        pick.follow(player);
-        c.x = x;
-        c.y = y;
-        c.z = z;
-        c.feetX = self.baseX();
-        c.feetY = self.baseY();
-        c.feetZ = self.baseZ();
-        c.slack = pick.positionSlack(self) + ClickPointChecks.ROUNDING;
-        c.backSlack = pick.threshold() + ClickPointChecks.ROUNDING;
-        boolean creative = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, false);
-        c.range = Math.max(modern.blockRange(), creative ? InteractChecks.CREATIVE_REACH : 0.0D);
-        // Any pose, as ClickPointChecks: the point of a click is only on the ray of another by chance.
-        float scale = (float) modern.scale().applied();
-        c.heights[0] = (float) SelfState.EYE_HEIGHT * scale;
-        c.heights[1] = (float) pick.sneakEye() * scale;
-        c.heights[2] = (float) BlockPick.SWIM_EYE_HEIGHT * scale;
-        c.yaw = self.yaw();
-        c.pitch = self.pitch();
-        c.tickYaw = self.tickYaw();
-        c.tickPitch = self.tickPitch();
+        c.arrived(player, pick, x, y, z);
         return c;
     }
 
@@ -131,17 +97,13 @@ final class BlockClicks {
     }
 
     private void publish(PlayerContext player, int n, long before) {
-        boolean blind = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick();
         formula = pick.lookFormula();
         for (int i = 0; i < n; i++) {
             BlockClick c = clicks[(int) (written + i) & SLOTS - 1];
-            c.judged &= !blind;
             c.lastAcked = before;
-            if (!c.judged) {
+            if (!c.tickEnded(player, pick)) {
                 continue;
             }
-            c.rotations = pick.rotations(c.yaw, c.pitch, player.self().yaw(), player.self().pitch(), c.tickYaw,
-                    c.tickPitch, player.skipsTicks(), c.yaws, c.pitches);
             c.picks = player.skipsTicks() ? i + 1 : 1;
             System.arraycopy(acked, 0, c.acked, 0, c.picks);
             System.arraycopy(nanos, 0, c.nanos, 0, c.picks);

@@ -58,9 +58,15 @@ class LiveModernMoveTest {
     private static final long DROP_MS = Protocols.sendsTickEnd(Connection.BOTS) ? 3000L : 7000L;
     private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
+    /**
+     * Clicks through others that give a flag for sure, of a client that does not tell each tick's end: who stands where
+     * is known in one of three, and the server has them a trip later.
+     */
+    private static final int UNTOLD_CLICKS = 50;
     /** Of its positions on the ground: a block it broke itself is gone for the server a trip later, and the other way. */
     private static final double STANDS = 0.95D;
-    private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR", "MIDDLE");
+    private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR", "MIDDLE",
+            "CLICK_PLAYERS");
     /** The floor's strips, two blocks wide. */
     private static final String[] FLOORS = {"soul_sand", "honey_block", "slime_block", "ice", "blue_ice", "mud", "magma_block"};
 
@@ -397,7 +403,9 @@ class LiveModernMoveTest {
             boolean middle = e.getKey().equals("MIDDLE"); // ScaffoldE confirms at the second click in a row
             int flags = middle ? seen.getOrDefault("ScaffoldE", 0)
                     : seen.values().stream().mapToInt(Integer::intValue).sum();
-            if (cheats && flags < (middle ? 1 : MIN_FLAGS)) {
+            int least = !Protocols.sendsTickEnd(Connection.BOTS) && e.getKey().equals("CLICK_PLAYERS")
+                    ? Math.min(MIN_FLAGS, r.cheated() / UNTOLD_CLICKS) : MIN_FLAGS;
+            if (cheats && flags < (middle ? 1 : least)) {
                 problems.add(e.getKey() + " cheated " + r.cheated() + " ticks, flagged " + flags);
             }
             for (Violations.Entry f : v.of(e.getKey())) {

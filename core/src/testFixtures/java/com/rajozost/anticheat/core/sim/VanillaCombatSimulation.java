@@ -172,8 +172,15 @@ public final class VanillaCombatSimulation {
         public boolean flyingHoldBank;
         /** Blocks around the fight: the client attacks only a target its ray meets before them. Null: none. */
         public Blocks blocks;
-        /** Cheat: attacks through the blocks and the bystander. */
+        /** Cheat: attacks, clicks and digs through the blocks and the bystander. */
         public boolean throughWalls;
+        /**
+         * Modern servers: the chance a tick of a click on a block or a dig along the look, if nobody the client shows is
+         * nearer. The block is anywhere: {@code BlockClickChecks} without a world.
+         */
+        public double blockChance;
+        /** Of those, how many are digs. */
+        public double digShare = 0.5;
         /**
          * Another player standing at {x, z} (y 64), who sneaks now and then, or on a modern server takes any pose and
          * scale: the client attacks whoever its ray meets first. Null: none.
@@ -300,6 +307,8 @@ public final class VanillaCombatSimulation {
     private final ClientEntityView view;
     private boolean eSpawned;
     private long clientTick;
+    private int blocksUsed;
+    private int blocksThrough;
     // The bystander: on the server, and the height the client shows (0 before the spawn arrived).
     private boolean bSneaking;
     private double bHeight;
@@ -1126,6 +1135,9 @@ public final class VanillaCombatSimulation {
                     toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
                 }
             }
+            if (cfg.blockChance > 0 && random.nextDouble() < cfg.blockChance) {
+                useBlock(frameTime, ex, ey, ez, look, box);
+            }
             if (!flyingHolding && itemPoint != null && cfg.rightClickChance > 0
                     && Intersections.pointDistance(ex, ey, ez, box) < cfg.interactReach
                     && random.nextDouble() < cfg.rightClickChance) {
@@ -1263,6 +1275,56 @@ public final class VanillaCombatSimulation {
     private static double distance(double[] point, double ex, double ey, double ez) {
         return Math.sqrt((point[0] - ex) * (point[0] - ex) + (point[1] - ey) * (point[1] - ey)
                 + (point[2] - ez) * (point[2] - ez));
+    }
+
+    /** A click on the block the look enters somewhere within reach, or the start of a dig there. */
+    private void useBlock(long at, double ex, double ey, double ez, Vec3 look, Aabb target) {
+        double from = 1.5D + 2.5D * random.nextDouble();
+        int axis = Math.abs(look.x) > Math.abs(look.z) ? 0 : 2;
+        double way = axis == 0 ? look.x : look.z;
+        double eye = axis == 0 ? ex : ez;
+        // The next side of a cell on the ray.
+        double side = way > 0 ? Math.ceil(eye + way * from) : Math.floor(eye + way * from);
+        double t = (side - eye) / way;
+        double px = axis == 0 ? side : ex + look.x * t;
+        double py = ey + look.y * t;
+        double pz = axis == 2 ? side : ez + look.z * t;
+        int x = axis == 0 ? (int) side - (way > 0 ? 0 : 1) : (int) Math.floor(px);
+        int y = (int) Math.floor(py);
+        int z = axis == 2 ? (int) side - (way > 0 ? 0 : 1) : (int) Math.floor(pz);
+        double nearest = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, target);
+        if (cfg.bystander != null && bHeight > 0.0D) {
+            nearest = Math.min(nearest, Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z,
+                    bystanderBox()));
+        }
+        boolean through = nearest <= t;
+        if (t > 4.5D || through && !cfg.throughWalls) {
+            return;
+        }
+        blocksUsed++;
+        blocksThrough += through ? 1 : 0;
+        int face = axis == 0 ? way > 0 ? 4 : 5 : way > 0 ? 2 : 3;
+        if (random.nextDouble() < cfg.digShare) {
+            toServerAt(at, (s, n) -> s.clientRawFields(n, ConnectionEvents.RAW_DIG, ConnectionEvents.DIG_START, x, y, z,
+                    face));
+            toServerAt(at, (s, n) -> s.clientDigging(n, ConnectionEvents.DIG_START));
+            toServerAt(at, (s, n) -> s.digTarget(n, x, y, z, -1, 0, 0));
+            return;
+        }
+        float cx = (float) (px - x), cy = (float) (py - y), cz = (float) (pz - z);
+        toServerAt(at, (s, n) -> s.clientClickPoint(n, false, x, y, z, face, cx, cy, cz));
+        toServerAt(at, (s, n) -> s.traceUsedItem(n, 0, 0));
+        toServerAt(at, (s, n) -> s.clientBlockPlace(n, face));
+    }
+
+    /** Clicks on blocks and digs ({@link Config#blockChance}). */
+    public int blocksUsed() {
+        return blocksUsed;
+    }
+
+    /** Of those, the ones with somebody nearer on the ray. */
+    public int blocksThrough() {
+        return blocksThrough;
     }
 
     /** Whether the client's pick meets a block or the bystander no later than the target at distance {@code d}. */

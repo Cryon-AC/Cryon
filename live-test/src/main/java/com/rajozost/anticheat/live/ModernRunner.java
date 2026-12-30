@@ -5,6 +5,8 @@ import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.Worn;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.Intersections;
+import com.rajozost.anticheat.geometry.Vec3;
 import com.rajozost.anticheat.live.net.Buf;
 import com.rajozost.anticheat.live.net.Connection;
 import com.rajozost.anticheat.live.net.OldItems;
@@ -44,6 +46,8 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         FAST_BREAK,
         /** {@link Hand#MIDDLE}. */
         MIDDLE,
+        /** {@link Hand#PLAYERS}. */
+        CLICK_PLAYERS,
         /** Five blocks up in one tick and back in the next, a fall for a mace (MaceKill). */
         FAKE_FALL,
         /** In the air by its word in the tick it lands, so that its falls add up. */
@@ -117,7 +121,8 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
 
     public ModernRunner(float speed, long seed, Cheat cheat) {
         super(speed, seed, cheat == Cheat.DIG_THROUGH ? Hand.THROUGH : cheat == Cheat.CLICK_AIR ? Hand.AIR
-                : cheat == Cheat.FAST_BREAK ? Hand.FAST : cheat == Cheat.MIDDLE ? Hand.MIDDLE : Hand.HONEST);
+                : cheat == Cheat.FAST_BREAK ? Hand.FAST : cheat == Cheat.MIDDLE ? Hand.MIDDLE
+                : cheat == Cheat.CLICK_PLAYERS ? Hand.PLAYERS : Hand.HONEST);
         random = new Random(seed + 2000L);
         this.cheat = cheat;
         world.body(this);
@@ -440,6 +445,16 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
                 + " speed " + p.moveSpeed + " body " + p.body + (player.unsure() ? " UNSURE" : ""));
         return new ModernClient.Move(p.x, up ? p.y + FALL_HEIGHT : p.y, p.z, lands || p.onGround && !keeps && !falls,
                 p.collidedHorizontally);
+    }
+
+    @Override
+    boolean someoneBefore(double[] eye, Vec3 ray, double distance) {
+        for (Aabb box : beside) {
+            if (Intersections.rayEntryDistance(eye[0], eye[1], eye[2], ray.x, ray.y, ray.z, box) < distance) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

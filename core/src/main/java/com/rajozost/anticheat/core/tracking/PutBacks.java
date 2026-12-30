@@ -219,6 +219,16 @@ public final class PutBacks {
         return false;
     }
 
+    /** Whether the client, last at {@code px, py, pz}, may stand elsewhere because it was put back since. */
+    public boolean mayLeave(double px, double py, double pz) {
+        for (int i = 0; i < size; i++) {
+            if (inside(i, px, py, pz, LEFT_OUT) && (atX[i] != px || atY[i] != py || atZ[i] != pz)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void judge(SelfState self, boolean hasPos, double px, double py, double pz, long acked, boolean answered,
             boolean hit, boolean loose) {
         for (int i = size - 1; i >= 0; i--) {

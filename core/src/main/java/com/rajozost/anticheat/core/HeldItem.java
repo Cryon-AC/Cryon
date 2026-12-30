@@ -45,6 +45,8 @@ public final class HeldItem {
     private int nextUsedData;
     private int usedItem = -1;
     private int usedData;
+    /** The tick of the last item that was a spear, or -1. */
+    private long spearTick = -1;
     /** Hotbar slot the client holds as of the last C09/S09 in wire order, or -1 before the first one. */
     private int heldSlot = -1;
     private long dropSeq = -1;
@@ -387,6 +389,14 @@ public final class HeldItem {
     void nextItem(int itemId, int data) {
         nextUsedItem = itemId;
         nextUsedData = data;
+        if (itemId == ConnectionEvents.ITEM_SPEAR) {
+            spearTick = player.self().tick();
+        }
+    }
+
+    /** Modern servers: the last tick ({@code SelfState.tick}) in which it used a spear or took one out of the hand, or -1. */
+    public long spearTick() {
+        return spearTick;
     }
 
     /**
