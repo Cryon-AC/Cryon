@@ -13,7 +13,9 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 final class Pushers {
 
     /** More than that at once are not told apart. */
-    private static final int MOST = 12;
+    static final int MOST = 64;
+    /** So many have a place from the start. */
+    private static final int USUAL = 4;
     private static final double PUSH = (double) 0.05F;
     /** Who is this near may push in the next tick. */
     private static final double NEAR = 3.0D;
@@ -22,34 +24,54 @@ final class Pushers {
 
     /** Who was shown near the client's player after a tick, and where. */
     private static final class Near {
-        final int[] ids = new int[MOST];
+        int[] ids;
         /** Min x, y, z, max x, y, z of the places each may be shown at. */
-        final double[] box = new double[6 * MOST];
-        final double[] halfWidth = new double[MOST];
-        final double[] height = new double[MOST];
+        double[] box;
+        double[] halfWidth;
+        double[] height;
         private final double[] place = new double[6];
         /** Whoever was near in it is among them. */
         private final double[] around = new double[6];
         /** -1 if somebody's place was not known. */
         int count;
 
+        Near() {
+            room(USUAL);
+        }
+
+        private void room(int most) {
+            ids = new int[most];
+            box = new double[6 * most];
+            halfWidth = new double[most];
+            height = new double[most];
+        }
+
         void read(PlayerContext player, double[] way) {
             for (int i = 0; i < 6; i++) {
                 around[i] = way[i] + (i < 3 ? -NEAR : NEAR);
             }
-            count = player.bodies().walkers(around[0], around[1], around[2], around[3], around[4], around[5],
-                    player.latency().sentSequence(), ids);
+            count = walkers(player);
+            while (count < 0 && ids.length < MOST) {
+                room(2 * ids.length);
+                count = walkers(player);
+            }
             for (int k = 0; k < count; k++) {
                 TrackedPlayer other = player.entities().get(ids[k]);
-                if (other == null || other.sizeChanging() || player.riding().unplaced(ids[k])) {
+                if (other == null || player.riding().unplaced(ids[k])) {
                     count = -1;
                     return;
                 }
                 other.positionBox(false, place);
                 System.arraycopy(place, 0, box, 6 * k, 6);
+                // While it changes its size the larger of both, which pushes wherever the smaller does.
                 halfWidth[k] = other.halfWidth();
                 height[k] = other.height();
             }
+        }
+
+        private int walkers(PlayerContext player) {
+            return player.bodies().walkers(around[0], around[1], around[2], around[3], around[4], around[5],
+                    player.latency().sentSequence(), ids);
         }
 
         /**

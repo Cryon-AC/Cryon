@@ -19,6 +19,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -402,6 +403,14 @@ public final class TestServer implements Closeable {
             Thread.sleep(50);
         }
         throw new IOException("timed out waiting for " + p + ": " + tail(30));
+    }
+
+    /** Waits until all of them are in the world, which takes a busy machine longer than a quiet one. */
+    public void awaitJoined(Collection<ModernClient> clients) throws IOException, InterruptedException {
+        for (ModernClient c : clients) {
+            waitFor(Pattern.compile(Pattern.quote(c.name) + " joined the game"), 60);
+        }
+        Thread.sleep(2000L);
     }
 
     public int lines() {

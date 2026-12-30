@@ -73,7 +73,7 @@ class LiveModernPacketsTest {
             pressers.put(way, presser);
             clients.put(way, new ModernClient("127.0.0.1", server.joinPort(), way.name(), presser));
         }
-        Thread.sleep(5000L);
+        server.awaitJoined(clients.values());
         for (ModernPresser.Way way : ModernPresser.Way.values()) {
             int x = from[0] + APART * way.ordinal();
             server.command("gamemode survival " + way);

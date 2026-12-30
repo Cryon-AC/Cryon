@@ -175,7 +175,9 @@ class LiveModernPvpTest {
             // Never told to fight: it stands where it is put.
             rivals.put(name, new ModernClient("127.0.0.1", near.port, rival, new TriggerFighter(rivals.size(), false)));
         }
-        Thread.sleep(4000L);
+        List<ModernClient> all = new ArrayList<>(rivals.values());
+        fighters.values().forEach(f -> all.add(f.client));
+        server.awaitJoined(all);
         server.command("gamerule block_drops false");
         n = 0;
         for (Map.Entry<String, Fighter> e : fighters.entrySet()) {

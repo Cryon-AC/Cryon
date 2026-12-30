@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -156,7 +157,7 @@ class LiveModernMoveTest {
             server.command("cryon trace " + e.getKey()); // for whoever reads why the test failed
             clients.add(new ModernClient("127.0.0.1", links[clients.size() % links.length].port, e.getKey(), e.getValue()));
         }
-        Thread.sleep(5000L);
+        server.awaitJoined(clients);
         server.command("gamerule block_drops false");
         server.command("gamerule spawn_mobs false");
         server.command("gamerule mob_griefing false");
@@ -266,7 +267,7 @@ class LiveModernMoveTest {
     private static ModernClient angler(TestServer server, Map<String, ModernRunner> runners) throws Exception {
         ModernCaster caster = new ModernCaster();
         ModernClient angler = new ModernClient("127.0.0.1", server.joinPort(), "Angler", caster);
-        Thread.sleep(3000L);
+        server.awaitJoined(Collections.singletonList(angler));
         double[] at = {FROM[0] - 3.5D, FROM[1], FROM[2] + LENGTH / 2 + 0.5D};
         server.command("tp Angler " + at[0] + " " + at[1] + " " + at[2]);
         server.command("item replace entity Angler weapon.mainhand with fishing_rod[unbreakable={}]");

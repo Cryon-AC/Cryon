@@ -133,7 +133,7 @@ final class ModernDuels {
             }
             clients.add(p.client);
         }
-        Thread.sleep(5000L);
+        server.awaitJoined(clients);
         LiveModernPhaseTest.ready(server, clients, LiveModernPhaseTest.DIG_SPEED);
         server.command("gamerule block_drops false");
         for (int i = 0; i < clients.size(); i++) {

@@ -90,7 +90,7 @@ class LiveModernFireballTest {
             punchers.put(way, puncher);
             clients.put(way, new ModernClient("127.0.0.1", server.joinPort(), way.name(), puncher));
         }
-        Thread.sleep(5000L);
+        server.awaitJoined(clients.values());
         for (String rule : new String[] {"spawn_mobs", "doMobSpawning", "mob_griefing", "mobGriefing"}) {
             server.command("gamerule " + rule + " false");
         }

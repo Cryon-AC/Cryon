@@ -121,7 +121,7 @@ class LiveModernPhaseTest {
             server.command("cryon trace " + e.getKey()); // for whoever reads why the test failed
             clients.add(new ModernClient("127.0.0.1", links[clients.size()].port, e.getKey(), e.getValue()));
         }
-        Thread.sleep(5000L);
+        server.awaitJoined(clients);
         server.command("gamerule block_drops false");
         server.command("tp @a " + FROM[0] + " " + (FROM[1] + 20) + " " + FROM[2]);
         Thread.sleep(2000L);

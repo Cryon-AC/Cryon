@@ -18,6 +18,8 @@ final class Company {
     private static final double STEPS = 4096.0D;
     private static final double SPEED = 0.35D;
     private static final double REACH = 2.5D;
+    /** {@code Pose.CROUCHING}: how much of a player's height is left. */
+    private static final double CROUCHED = 1.5D / 1.8D;
 
     private enum Kind {
         PLAYER(0.6D, 1.8D, false, 0.0D), MOB(1.4D, 2.7D, false, 0.0D), BOAT(1.375D, 0.5625D, true, 0.2D),
@@ -48,6 +50,9 @@ final class Company {
         final double[] shown = new double[3];
         final double[] to = new double[3];
         int left;
+        /** A player's size as the server has it, and as the client shows it. */
+        double[] size = {1.0D, 1.0D};
+        double[] seen = size;
         boolean here;
         /** Places on their way to the client. */
         int coming;
@@ -64,13 +69,14 @@ final class Company {
         }
 
         double[] box() {
-            return new double[] {shown[0] - kind.half, shown[1], shown[2] - kind.half, shown[0] + kind.half,
-                shown[1] + kind.height, shown[2] + kind.half};
+            double half = kind.half * seen[0];
+            return new double[] {shown[0] - half, shown[1], shown[2] - half, shown[0] + half,
+                shown[1] + kind.height * seen[1], shown[2] + half};
         }
     }
 
-    /** One place on its way to the client; {@code first}: its spawn. */
-    record Place(int id, double x, double y, double z, boolean first) {
+    /** One place on its way to the client, and its size there; {@code first}: its spawn. */
+    record Place(int id, double x, double y, double z, double[] size, boolean first) {
     }
 
     private final RealClient client;
@@ -116,7 +122,7 @@ final class Company {
                 o.at[1] = target[1] - (o.kind.solid && r.nextBoolean() ? o.kind.height : 0.0D);
                 o.at[2] = target[2] + r.nextInt(7) - 3;
                 spawn(player, now, o);
-                sent.add(new Place(o.id, o.at[0], o.at[1], o.at[2], !o.here));
+                sent.add(new Place(o.id, o.at[0], o.at[1], o.at[2], o.size, !o.here));
                 o.here = true;
                 o.coming++;
             } else if (r.nextInt(100) >= 60) {
@@ -127,11 +133,26 @@ final class Company {
                     o.at[i] = d[i] == 0 ? o.at[i] : (Math.round(o.at[i] * STEPS) + d[i]) / STEPS;
                 }
                 player.serverEntityDelta(now, o.id, d[0], d[1], d[2], true);
-                sent.add(new Place(o.id, o.at[0], o.at[1], o.at[2], false));
+                resize(player, now, o, r);
+                sent.add(new Place(o.id, o.at[0], o.at[1], o.at[2], o.size, false));
                 o.coming++;
             }
         }
         return sent;
+    }
+
+    /** Now and then a player crouches, gets up, grows or shrinks. */
+    private void resize(PlayerContext player, long now, Other o, Random r) {
+        if (o.kind != Kind.PLAYER || r.nextInt(12) > 0) {
+            return;
+        }
+        boolean crouches = r.nextBoolean();
+        double scale = client.protocol < Protocols.V1_20_5 || r.nextInt(3) > 0 ? 1.0D : 0.5D + r.nextDouble();
+        player.serverEntityPose(now, o.id, crouches ? ConnectionEvents.POSE_CROUCHING : ConnectionEvents.POSE_STANDING);
+        if (client.protocol >= Protocols.V1_20_5) {
+            player.serverEntityAttribute(now, o.id, ConnectionEvents.ATTRIBUTE_SCALE, scale);
+        }
+        o.size = new double[] {scale, crouches ? scale * CROUCHED : scale};
     }
 
     private static void spawn(PlayerContext player, long now, Other o) {
@@ -153,6 +174,7 @@ final class Company {
                 o.to[0] = place.x;
                 o.to[1] = place.y;
                 o.to[2] = place.z;
+                o.seen = place.size;
                 o.left = place.first ? 1 : o.kind == Kind.BOAT ? lerp : 3;
             }
         }
