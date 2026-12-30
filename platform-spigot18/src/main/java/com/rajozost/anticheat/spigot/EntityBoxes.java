@@ -23,6 +23,29 @@ final class EntityBoxes {
     /** The metadata fields every mob has. */
     private static final int MOB_FIELDS = 16;
 
+    /** What ViaBackwards shows a client that does not know it instead, of those that are larger. */
+    private static final class Shown {
+        /** The first release that knows it. */
+        final int since;
+        final EntityType as;
+
+        Shown(int since, EntityType as) {
+            this.since = since;
+            this.as = as;
+        }
+    }
+
+    private static final Map<EntityType, Shown> SHOWN = new HashMap<>();
+
+    static {
+        SHOWN.put(EntityTypes.WARDEN, new Shown(Protocols.V1_19, EntityTypes.IRON_GOLEM));
+        SHOWN.put(EntityTypes.TADPOLE, new Shown(Protocols.V1_19, EntityTypes.PUFFERFISH));
+        SHOWN.put(EntityTypes.SNIFFER, new Shown(Protocols.V1_19_4, EntityTypes.RAVAGER));
+        SHOWN.put(EntityTypes.BREEZE, new Shown(Protocols.V1_20_3, EntityTypes.BLAZE));
+        SHOWN.put(EntityTypes.ARMADILLO, new Shown(Protocols.V1_20_5, EntityTypes.COW));
+        SHOWN.put(EntityTypes.CREAKING, new Shown(Protocols.V1_21_2, EntityTypes.WARDEN));
+    }
+
     private final Map<EntityType, double[]> boxes = new HashMap<>();
     /** The metadata field of a slime's size: from 26.2 on it is a mob with an age. */
     private final int cubeSize;
@@ -52,9 +75,25 @@ final class EntityBoxes {
                 || type != EntityTypes.ARMOR_STAND && type.isInstanceOf(EntityTypes.LIVINGENTITY) ? 0.0D : -1.0D;
     }
 
-    /** Half the width and the height, or null for one that meets no client. */
-    double[] of(EntityType type) {
-        return boxes.get(type);
+    /** Half the width and the height, or null for one that meets no client. {@code protocol}: the client's. */
+    double[] of(EntityType type, int protocol) {
+        double[] box = boxes.get(type);
+        Shown shown = box == null ? null : SHOWN.get(type);
+        if (shown == null || protocol >= shown.since) {
+            return box;
+        }
+        double[] other = of(shown.as, protocol);
+        return new double[]{Math.max(box[0], other[0]), Math.max(box[1], other[1])};
+    }
+
+    /**
+     * Whether it does no more to a client than push it as another player does ({@code LivingEntity.pushEntities}). A
+     * shulker and a happy ghast stand in its way, a ravager throws it, and a dragon and a cube are more than one box.
+     */
+    static boolean onlyPushes(EntityType type) {
+        return type.isInstanceOf(EntityTypes.LIVINGENTITY) && type != EntityTypes.SHULKER
+                && type != EntityTypes.HAPPY_GHAST && type != EntityTypes.RAVAGER && type != EntityTypes.ENDER_DRAGON
+                && type != EntityTypes.SULFUR_CUBE;
     }
 
     /** The metadata field that says how large one is, or -1 for a type that is always as large. */

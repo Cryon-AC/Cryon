@@ -235,7 +235,7 @@ final class InputJudge {
                         continue;
                     }
                     search.runs.velCand = vel ? v - 1 : 0;
-                    for (int k = slowed; k <= Math.min(t.attacks, InputRun.MAX_SLOWDOWNS); k++) {
+                    for (int k = slowed; k <= InputRun.slowdowns(t); k++) {
                         for (int m = 0; m <= 2; m++) {
                             // Two speeds: the attribute's either (speedEither), or walking after either sprint state.
                             for (int sp = 0; sp <= (walk || t.speedEither ? 1 : 0); sp++) {
@@ -359,7 +359,7 @@ final class InputJudge {
                 if (vel ? t.velocity == 0 : t.velocity == 2) {
                     continue;
                 }
-                for (int k = 0; k <= Math.min(t.attacks, InputRun.MAX_SLOWDOWNS); k++) {
+                for (int k = 0; k <= InputRun.slowdowns(t); k++) {
                     for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
                         boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {

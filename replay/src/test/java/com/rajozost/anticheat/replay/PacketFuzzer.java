@@ -1069,6 +1069,7 @@ final class PacketFuzzer {
             mobZ = p.z + o.nextInt(9) - 4;
             sink.serverEntitySpawn(t, MOB, ConnectionEvents.SPAWN_OTHER, mobX, 64.0D, mobZ);
             sink.serverEntityBody(t, MOB, mobX, 64.0D, mobZ, 0.6D / 2.0D, 1.95D);
+            sink.serverEntityPushes(t, MOB);
             return;
         }
         switch (o.nextInt(8)) {

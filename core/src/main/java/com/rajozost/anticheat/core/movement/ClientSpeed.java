@@ -33,11 +33,12 @@ public final class ClientSpeed {
     public static final UUID FROST = new UUID(0x1EAF83FF72074596L, 0xB37AD7A07B3EC4CEL);
     private static final double SPRINT_AMOUNT = 0.30000001192092896D;
     private static final int CAPACITY = 32;
-    private static final int MAX_MODIFIERS = 16;
+    private static final float DEFAULT_WALK = (float) DEFAULT_BASE;
+    private static final float DEFAULT_SPRINT = (float) (DEFAULT_BASE * (1.0D + SPRINT_AMOUNT));
 
     // The snapshot the client certainly holds.
-    private float walk = value(DEFAULT_BASE, null, 0, null, 0, null, 0, false);
-    private float sprint = value(DEFAULT_BASE, null, 0, null, 0, null, 0, true);
+    private float walk = DEFAULT_WALK;
+    private float sprint = DEFAULT_SPRINT;
     private boolean serverSprint;
     /** The client called setSprinting after it processed the snapshot: its sprint modifier follows its sprint flag. */
     private boolean own;
@@ -66,50 +67,28 @@ public final class ClientSpeed {
 
     // This tick (after tick()).
     private long acked = Long.MIN_VALUE;
-    private final double[] adds = new double[MAX_MODIFIERS];
-    private final double[] mults = new double[MAX_MODIFIERS];
-    private final double[] totals = new double[MAX_MODIFIERS];
 
     /**
      * An {@code S20} for the player (already filtered to the movement speed attribute): every modifier counts, the
      * sprint modifier ({@link #SPRINT_MOST}) is kept apart because the client adds or removes it itself.
      */
     public void attributes(long seq, double base, long[] most, long[] least, double[] amounts, int[] ops) {
-        int addCount = 0;
-        int multCount = 0;
-        int totalCount = 0;
         boolean sprintModifier = false;
         for (int i = 0; i < amounts.length; i++) {
-            if (most[i] == SPRINT_MOST && least[i] == SPRINT_LEAST) {
-                sprintModifier = true;
-                continue;
-            }
-            switch (ops[i]) {
-                case 0:
-                    if (addCount < MAX_MODIFIERS) {
-                        adds[addCount++] = amounts[i];
-                    }
-                    break;
-                case 1:
-                    if (multCount < MAX_MODIFIERS) {
-                        mults[multCount++] = amounts[i];
-                    }
-                    break;
-                default:
-                    if (totalCount < MAX_MODIFIERS) {
-                        totals[totalCount++] = amounts[i];
-                    }
-                    break;
-            }
+            sprintModifier |= isSprint(most[i], least[i]);
         }
-        push(seq, value(base, adds, addCount, mults, multCount, totals, totalCount, false),
-                value(base, adds, addCount, mults, multCount, totals, totalCount, true), sprintModifier, false);
+        push(seq, value(base, most, least, amounts, ops, false), value(base, most, least, amounts, ops, true),
+                sprintModifier, false);
+    }
+
+    private static boolean isSprint(long most, long least) {
+        return most == SPRINT_MOST && least == SPRINT_LEAST;
     }
 
     /** The {@code value} of an {@code S20} without the sprint modifier, if it is among them. */
     public static double walking(double value, long[] most, long[] least, double[] amounts) {
         for (int i = 0; i < amounts.length; i++) {
-            if (most[i] == SPRINT_MOST && least[i] == SPRINT_LEAST) {
+            if (isSprint(most[i], least[i])) {
                 return value / (1.0D + amounts[i]);
             }
         }
@@ -143,8 +122,7 @@ public final class ClientSpeed {
 
     /** {@code S07} or {@code S01}: a new player entity with the default attribute and no modifiers. */
     public void newEntity(long seq) {
-        push(seq, value(DEFAULT_BASE, null, 0, null, 0, null, 0, false), value(DEFAULT_BASE, null, 0, null, 0, null, 0, true),
-                false, true);
+        push(seq, DEFAULT_WALK, DEFAULT_SPRINT, false, true);
     }
 
     private void push(long seq, float w, float s, boolean server, boolean newEntity) {
@@ -300,18 +278,24 @@ public final class ClientSpeed {
      * (op 2), with the sprint modifier ({@code 0.30000001192092896}, op 2) last; clamped to 0
      * ({@code SharedMonsterAttributes.movementSpeed} has minimum 0); as a float ({@code getAIMoveSpeed}).
      */
-    static float value(double base, double[] adds, int addCount, double[] mults, int multCount, double[] totals,
-                       int totalCount, boolean sprinting) {
+    private static float value(double base, long[] most, long[] least, double[] amounts, int[] ops,
+                               boolean sprinting) {
         double d0 = base;
-        for (int i = 0; i < addCount; i++) {
-            d0 += adds[i];
+        for (int i = 0; i < amounts.length; i++) {
+            if (ops[i] == 0 && !isSprint(most[i], least[i])) {
+                d0 += amounts[i];
+            }
         }
         double d1 = d0;
-        for (int i = 0; i < multCount; i++) {
-            d1 += d0 * mults[i];
+        for (int i = 0; i < amounts.length; i++) {
+            if (ops[i] == 1 && !isSprint(most[i], least[i])) {
+                d1 += d0 * amounts[i];
+            }
         }
-        for (int i = 0; i < totalCount; i++) {
-            d1 *= 1.0D + totals[i];
+        for (int i = 0; i < amounts.length; i++) {
+            if (ops[i] != 0 && ops[i] != 1 && !isSprint(most[i], least[i])) {
+                d1 *= 1.0D + amounts[i];
+            }
         }
         if (sprinting) {
             d1 *= 1.0D + SPRINT_AMOUNT;

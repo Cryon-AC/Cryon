@@ -180,9 +180,11 @@ final class RealClient {
         answers.put("ClientLevel.getWorldBorder", border);
         answers.put("Level.getWorldBorder", border);
         answers.put("Level.isClientSide", true);
-        Object features = reach.constant("world.flag.FeatureFlags", "VANILLA_SET");
-        answers.put("Level.enabledFeatures", features);
-        answers.put("ClientLevel.enabledFeatures", features);
+        if (reach.has("world.flag.FeatureFlags")) {
+            Object features = reach.constant("world.flag.FeatureFlags", "VANILLA_SET");
+            answers.put("Level.enabledFeatures", features);
+            answers.put("ClientLevel.enabledFeatures", features);
+        }
         answers.put("Level.setBlock", true);
         answers.put("ClientLevel.setBlock", true);
         answers.put("Level.setBlockAndUpdate", true);

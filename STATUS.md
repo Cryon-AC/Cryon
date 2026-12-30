@@ -356,8 +356,5 @@ Automatic bans are off by default (`punishment.auto-ban: false`) and require mor
 
 - Some rules marked *Requires more testing* above count towards a ban by default. Set `ban-vl` and `ban-weight` to 0
   for these rules (`checks.<check>.rules.<rule>`, [CONFIG.md](docs/CONFIG.md#checks)) until they have proven themselves
-  on your server: KillAuraA, WallA/B, AutoClickerC/G, InventoryWalkA, CriticalsC, D, FastPlaceB,
-  PingSpoofA/B, BadPacketsA/B, AutoToolA.
-- Bans already queued in a ban wave still run after `punishment.auto-ban` or the check is turned off. Empty the queue
-  with `/ac banwave clear`.
-- `/pardon` does not reset the earlier-ban count that `punishment.escalation` uses.
+  on your server: KillAuraA, WallA/B, FastPlaceB, PingSpoofA/B, BadPacketsA.
+- Clients newer than 1.8 are only banned for Reach, Hitbox, Misplace, Client and Crasher.

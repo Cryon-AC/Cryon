@@ -62,7 +62,7 @@ final class KnockbackStates {
         start.onGround = ground;
         all = !search.reach.edgeMayHold(w, t);
         least = Double.MAX_VALUE;
-        for (int k = 0; k <= Math.min(t.attacks, InputRun.MAX_SLOWDOWNS) && all; k++) {
+        for (int k = 0; k <= InputRun.slowdowns(t) && all; k++) {
             for (int trig = 0; trig <= 2 && all; trig++) {
                 keys(w, t, k, trig);
             }

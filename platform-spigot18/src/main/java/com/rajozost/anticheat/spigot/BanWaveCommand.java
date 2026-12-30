@@ -12,6 +12,9 @@ import java.util.Locale;
 /** {@code /ac banwave}: the ban wave queue. */
 final class BanWaveCommand {
 
+    /** {@code {check}} of a ban queued by hand. */
+    static final String MANUAL = "Manual";
+
     private final Plugin plugin;
     private final CheckService checks;
 
@@ -76,8 +79,8 @@ final class BanWaveCommand {
                 String reason = args.length > 3 ? String.join(" ", java.util.Arrays.copyOfRange(args, 3,
                         args.length)) : "manual";
                 // By hand: ripe at the next wave regardless of min-queue (queued "long ago").
-                BanWave.Entry e = new BanWave.Entry(target.getUniqueId(), target.getName(), "Manual", 0,
-                        reason, reason, "manually by " + sender.getName(), 0, 0L, sender.getName());
+                BanWave.Entry e = new BanWave.Entry(target.getUniqueId(), target.getName(), MANUAL, 0,
+                        reason, reason, "manually by " + sender.getName(), 0, 0L, sender.getName(), "");
                 if (!checks.queueBan(e)) {
                     sender.sendMessage(ChatColor.RED + "The queue is full.");
                 }

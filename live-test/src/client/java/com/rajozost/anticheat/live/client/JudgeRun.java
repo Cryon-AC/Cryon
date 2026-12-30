@@ -227,7 +227,6 @@ final class JudgeRun {
             }
             client.tick();
             if (company != null) {
-                company.push();
                 company.tick(false);
             }
             up.add(new Sent(at, echoes.keep()));

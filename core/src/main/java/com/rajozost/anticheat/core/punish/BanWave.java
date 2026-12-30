@@ -35,15 +35,17 @@ public final class BanWave {
         public final String detail;
         /** The last violation for staff, e.g. {@code ReachA: ray 3.41 > 3.0, ping 80ms}. */
         public final String last;
-        /** Auto-bans of the player this uptime before this one (a lower bound for escalation). */
+        /** Auto-bans of the player carried out this uptime when this one was decided (a lower bound for escalation). */
         public final int priorBans;
         /** Wall-clock time the ban was queued. */
         public final long queuedAt;
-        /** Who queued it: {@code AntiCheat} or the staff member. */
+        /** Who queued it: {@code Cryon} or the staff member. */
         public final String by;
+        /** ID of the rule whose verdict it was; empty for a ban by hand and one queued before 2026-12-30. */
+        public final String rule;
 
         public Entry(UUID player, String name, String trigger, int vl, String summary, String detail, String last,
-                     int priorBans, long queuedAt, String by) {
+                     int priorBans, long queuedAt, String by, String rule) {
             this.player = player;
             this.name = clean(name);
             this.trigger = clean(trigger);
@@ -54,6 +56,7 @@ public final class BanWave {
             this.priorBans = Math.max(0, priorBans);
             this.queuedAt = queuedAt;
             this.by = clean(by);
+            this.rule = clean(rule);
         }
     }
 
@@ -103,7 +106,7 @@ public final class BanWave {
         Entry old = entries.get(e.player);
         if (old != null) {
             entries.put(e.player, new Entry(e.player, e.name, e.trigger, e.vl, e.summary, e.detail, e.last,
-                    Math.max(old.priorBans, e.priorBans), old.queuedAt, e.by));
+                    Math.max(old.priorBans, e.priorBans), old.queuedAt, e.by, e.rule));
             return true;
         }
         if (entries.size() >= MAX_ENTRIES) {
@@ -189,7 +192,7 @@ public final class BanWave {
             b.append("ban\t").append(e.player).append('\t').append(e.name).append('\t').append(e.trigger)
                     .append('\t').append(e.vl).append('\t').append(e.priorBans).append('\t').append(e.queuedAt)
                     .append('\t').append(e.by).append('\t').append(e.summary).append('\t').append(e.detail)
-                    .append('\t').append(e.last).append('\n');
+                    .append('\t').append(e.last).append('\t').append(e.rule).append('\n');
         }
         return b.toString();
     }
@@ -209,9 +212,10 @@ public final class BanWave {
             try {
                 if (f.length == 2 && f[0].equals("next")) {
                     nextWave = Long.parseLong(f[1].trim());
-                } else if (f.length == 11 && f[0].equals("ban") && entries.size() < MAX_ENTRIES) {
+                } else if ((f.length == 11 || f.length == 12) && f[0].equals("ban") && entries.size() < MAX_ENTRIES) {
                     Entry e = new Entry(UUID.fromString(f[1]), f[2], f[3], Integer.parseInt(f[4]), f[8], f[9],
-                            f[10], Integer.parseInt(f[5]), Long.parseLong(f[6]), f[7]);
+                            f[10], Integer.parseInt(f[5]), Long.parseLong(f[6]), f[7],
+                            f.length == 12 ? f[11] : "");
                     entries.put(e.player, e);
                 }
             } catch (IllegalArgumentException ignored) {

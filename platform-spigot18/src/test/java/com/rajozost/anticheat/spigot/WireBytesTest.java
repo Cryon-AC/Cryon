@@ -61,7 +61,8 @@ class WireBytesTest {
         server = accepted.get(5, TimeUnit.SECONDS);
         wire = server.eventLoop().submit(() -> WireBytes.add(server, latency, waited::add)).get();
         table = new TcpTable(TcpTable.FILES);
-        row = new TcpTable.Row((InetSocketAddress) server.remoteAddress());
+        row = new TcpTable.Row((InetSocketAddress) server.localAddress(),
+                (InetSocketAddress) server.remoteAddress());
     }
 
     @AfterEach

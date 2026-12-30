@@ -62,7 +62,8 @@ final class ModernSpawns {
         }
         sink.serverEntitySpawn(now, spawn.getEntityId(), kind, at.getX(), at.getY(), at.getZ());
         if (kind != -1) {
-            session.bodySizes.spawned(sink, now, spawn.getEntityId(), spawn.getEntityType(), at, boxes);
+            session.bodySizes.spawned(sink, now, spawn.getEntityId(), spawn.getEntityType(), at, boxes,
+                    session.context().protocol());
         }
         if (kind < ConnectionEvents.SPAWN_OTHER) {
             OutboundBridge.schedulePostTransaction(event, session);

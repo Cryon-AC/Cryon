@@ -18,7 +18,7 @@ class BanWaveTest {
 
     private static BanWave.Entry entry(UUID id, String name, long at) {
         return new BanWave.Entry(id, name, "ReachA", 20, "ReachA 20 VL", "ray 3.41 > 3.0", "ReachA: ray, ping 80ms",
-                0, at, "AntiCheat");
+                0, at, "AntiCheat", "ReachA");
     }
 
     @Test
@@ -45,7 +45,7 @@ class BanWaveTest {
         BanWave w = new BanWave();
         UUID a = UUID.randomUUID();
         w.add(entry(a, "A", T0));
-        w.add(new BanWave.Entry(a, "A", "AimP", 104, "score 104", "d", "l", 1, T0 + 50 * MIN, "AntiCheat"));
+        w.add(new BanWave.Entry(a, "A", "AimP", 104, "score 104", "d", "l", 1, T0 + 50 * MIN, "AntiCheat", "ReachA"));
         assertEquals(1, w.size());
         BanWave.Entry e = w.entries().get(0);
         assertEquals(T0, e.queuedAt);
@@ -58,7 +58,7 @@ class BanWaveTest {
         BanWave w = new BanWave();
         w.configure(60, 0, 10, T0, 0.0D);
         UUID a = UUID.randomUUID();
-        w.add(new BanWave.Entry(a, "A", "ReachA", 20, "tab\there", "line\nbreak", "last", 2, T0, "the owner"));
+        w.add(new BanWave.Entry(a, "A", "ReachA", 20, "tab\there", "line\nbreak", "last", 2, T0, "the owner", "ReachA"));
         BanWave r = new BanWave();
         assertEquals(1, r.decode(w.encode()));
         assertEquals(w.nextWave(), r.nextWave());
@@ -68,6 +68,11 @@ class BanWaveTest {
         assertEquals("line break", e.detail);
         assertEquals(2, e.priorBans);
         assertEquals("the owner", e.by);
+        assertEquals("ReachA", e.rule);
+        String line = w.encode().trim();
+        BanWave old = new BanWave();
+        assertEquals(1, old.decode(line.substring(0, line.lastIndexOf('\t'))), "queued before entries named a rule");
+        assertEquals("", old.entries().get(0).rule);
         assertEquals(0, new BanWave().decode("garbage"));
     }
 

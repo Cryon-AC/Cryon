@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.tracking.Boats;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.OtherTargets;
@@ -9,7 +10,24 @@ import io.netty.buffer.ByteBuf;
 /** The spawns of objects, read from the raw 1.8 packet. */
 final class ObjectSpawns {
 
+    private static final int FALLING_BLOCK = 70;
+
     private ObjectSpawns() {
+    }
+
+    /** Tells {@code own} of a falling block: the 1.8 client takes the block out of that cell itself. */
+    static void fallingBlock(ByteBuf buf, PlayerBlocks own, long sequence, long now) {
+        int at = buf.readerIndex();
+        while (buf.getByte(at++) < 0) {
+            // The entity id.
+        }
+        if (buf.getByte(at++) != FALLING_BLOCK) {
+            return;
+        }
+        int y = buf.getInt(at + 4) >> 5;
+        if (y >= 0 && y < 256) {
+            own.falls(buf.getInt(at) >> 5, y, buf.getInt(at + 8) >> 5, buf.getInt(at + 14) & 0xFFF, sequence, now);
+        }
     }
 
     /**

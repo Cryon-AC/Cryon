@@ -35,7 +35,7 @@ class TraceViewerTest {
         Map<String, Integer> format = new TreeMap<>();
         for (Field f : TraceFormat.class.getFields()) {
             if (Modifier.isStatic(f.getModifiers()) && f.getType() == byte.class) {
-                format.put(f.getName(), (int) f.getByte(null));
+                format.put(f.getName(), Byte.toUnsignedInt(f.getByte(null))); // as the viewer reads it
             }
         }
         assertEquals(format, viewer, "viewer.html REC must match TraceFormat (add the record to the viewer's parser)");

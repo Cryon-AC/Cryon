@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.history.HistoryStore;
 import com.rajozost.anticheat.core.history.PlayerHistory;
 import com.rajozost.anticheat.core.profile.ProfileStore;
 import com.rajozost.anticheat.core.profile.ProfileTotals;
+import com.rajozost.anticheat.core.util.BrokenFile;
 import org.bukkit.plugin.Plugin;
 
 import java.io.File;
@@ -35,6 +36,7 @@ public final class HistoryService {
     private final HistoryStore store;
     /** Long-term combat profiles of every player ({@code profiles.dat}), owned by the history thread. */
     private final ProfileStore profiles;
+    private final File profileFile;
     private final Background io;
     /** Violations waiting for the history thread; beyond this a flood is dropped instead of queued without bound. */
     static final int PENDING_MAX = 4096;
@@ -48,7 +50,8 @@ public final class HistoryService {
         this.texts = texts;
         this.io = new Background(plugin, "Cryon-history", "History");
         this.store = new HistoryStore(new File(plugin.getDataFolder(), "history"));
-        this.profiles = new ProfileStore(new File(plugin.getDataFolder(), "profiles.dat"));
+        this.profileFile = new File(plugin.getDataFolder(), "profiles.dat");
+        this.profiles = new ProfileStore(profileFile);
     }
 
     void start() {
@@ -67,7 +70,8 @@ public final class HistoryService {
                 n -= profiles.purge(System.currentTimeMillis() - retentionMillis);
                 plugin.getLogger().info("Profiles: " + n + " players");
             } catch (IOException e) {
-                plugin.getLogger().warning("Profiles: cannot read profiles.dat (" + e.getMessage() + "), starting empty");
+                plugin.getLogger().warning("Profiles: cannot read profiles.dat (" + e.getMessage() + "), starting empty; the file is "
+                        + BrokenFile.kept(profileFile));
             }
         });
         io.scheduleWithFixedDelay(this::flush, FLUSH_SECONDS, FLUSH_SECONDS, TimeUnit.SECONDS);
@@ -113,6 +117,16 @@ public final class HistoryService {
             long now = System.currentTimeMillis();
             io.run(() -> store.recordBan(player, name, reason, now));
         }
+    }
+
+    /** Any thread: {@code name} was pardoned; the escalation starts again. */
+    void forgiveBans(String name) {
+        io.run(() -> {
+            if (store.forgiveBans(name, System.currentTimeMillis())) {
+                plugin.getLogger().info("History: " + name + " was pardoned, earlier auto-bans no longer make the next"
+                        + " one longer");
+            }
+        });
     }
 
     /**
@@ -208,7 +222,7 @@ public final class HistoryService {
 
     private void flush() {
         for (String p : store.flush(System.currentTimeMillis(), IDLE_MILLIS)) {
-            plugin.getLogger().warning("History: cannot write " + p);
+            plugin.getLogger().warning("History: " + p);
         }
         names = store.names("", Integer.MAX_VALUE);
         try {

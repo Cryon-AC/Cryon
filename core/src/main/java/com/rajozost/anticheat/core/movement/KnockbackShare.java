@@ -51,7 +51,7 @@ final class KnockbackShare {
         boolean velocityTick = t.velocity != 0;
         tick = velocityTick ? 0 : client.sinceVelocity;
         explosion = velocityTick && t.velocityAdds;
-        int slowdowns = Math.min(t.attacks, InputRun.MAX_SLOWDOWNS);
+        int slowdowns = InputRun.slowdowns(t);
         search.runs.velCand = 0;
         if (t.velocity == 2) {
             // Dropped: the inputs alone, with the motion the client had (the search had to apply it).

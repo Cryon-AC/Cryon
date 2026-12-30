@@ -225,11 +225,12 @@ public final class PhysicsPlayer {
         boolean eyesWet = (p.body & Body.EYES_WET) != 0;
         p.yaw = yaw;
         p.pitch = pitch;
-        p.airSprinting = p.sprinting; // the last tick's, whatever ended its sprint since
+        p.airSprinting = sprinting; // Entity.updateSwimming: also what the server's flags just made it
         p.crouched = p.sneaking;
         p.dry = false;
         p.start = null;
         p.fluids.begin(world);
+        p.airSprinting = p.sprinting; // the last tick's, whatever ended its sprint since
         boolean water = p.start.inWater;
         boolean swims = (p.start.body & Body.SWIMS) != 0;
         boolean slow = p.start.slow;

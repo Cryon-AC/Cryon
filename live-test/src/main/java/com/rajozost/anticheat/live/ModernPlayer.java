@@ -29,11 +29,26 @@ final class ModernPlayer {
     private int pose;
     private float scale = 1.0F;
     private float nextScale = 1.0F;
+    /** {@code EntityType}'s, of a mob; 0: a player. */
+    private float width;
+    private float height;
 
     ModernPlayer(UUID uuid, double x, double y, double z) {
+        this(uuid, false, x, y, z);
+    }
+
+    private ModernPlayer(UUID uuid, boolean mob, double x, double y, double z) {
         this.uuid = uuid;
-        view = new ClientEntityView(com.rajozost.anticheat.live.net.Connection.BOTS, false, 0L);
+        view = new ClientEntityView(com.rajozost.anticheat.live.net.Connection.BOTS, mob, 0L);
         view.spawnAt(x, y, z);
+    }
+
+    /** The only mob in the tests: a grown cow. */
+    static ModernPlayer cow(UUID uuid, double x, double y, double z) {
+        ModernPlayer cow = new ModernPlayer(uuid, true, x, y, z);
+        cow.width = 0.9F;
+        cow.height = 1.4F;
+        return cow;
     }
 
     void scale(double value) {
@@ -69,8 +84,8 @@ final class ModernPlayer {
 
     /** {@code EntityDimensions.makeBoundingBox}. */
     Aabb box() {
-        float half = 0.6F * scale / 2.0F;
-        float height = (pose == CROUCHING ? 1.5F : pose == SWIMMING || pose == FALL_FLYING || pose == SPIN_ATTACK ? 0.6F : 1.8F) * scale;
+        float half = (width == 0.0F ? 0.6F : width) * scale / 2.0F;
+        float height = this.height != 0.0F ? this.height * scale : (pose == CROUCHING ? 1.5F : pose == SWIMMING || pose == FALL_FLYING || pose == SPIN_ATTACK ? 0.6F : 1.8F) * scale;
         return new Aabb().set(view.x - half, view.y, view.z - half, view.x + half, view.y + height, view.z + half);
     }
 }

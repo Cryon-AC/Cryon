@@ -85,6 +85,9 @@ public final class WorldBlocks {
     private final LongObjectMap<Section> sections = new LongObjectMap<>();
     private final TickChanges[] history = new TickChanges[HISTORY];
     private final short[] unsent = new short[64];
+    /** In a harvest: the sections to remove after it. */
+    private long[] expired = new long[64];
+    private int expiredCount;
     /** Blocks sent since the last harvest ({@link #sent}). */
     private long[] told = new long[64];
     private int toldCount;
@@ -195,30 +198,33 @@ public final class WorldBlocks {
         from = Math.max(from, now - HISTORY + 1);
         source.begin();
         takeTold(changes);
-        long gone = 0L;
-        boolean any = false;
         for (int i = 0; i < sections.capacity(); i++) {
             Section s = sections.valueAt(i);
             if (s == null) {
                 continue;
             }
-            if (s.gone || now - s.near > KEEP) {
-                // Not compared any more, also while it waits to be removed.
-                s.gone = true;
-                gone = sections.keyAt(i);
-                any = true;
-                continue;
-            }
-            look(s, changes, all, (i + now) % LOOK == 0);
+            harvest(s, sections.keyAt(i), changes, all, (i + now) % LOOK == 0);
         }
         Section zero = sections.zeroValue();
-        if (zero != null && !zero.gone) {
-            look(zero, changes, all, now % LOOK == 0);
+        if (zero != null) {
+            harvest(zero, 0L, changes, all, now % LOOK == 0);
         }
-        if (any) {
-            // One a tick is enough.
-            sections.remove(gone);
+        // All of them: players who travel leave more than one a tick behind.
+        for (int i = 0; i < expiredCount; i++) {
+            sections.remove(expired[i]);
         }
+        expiredCount = 0;
+    }
+
+    private void harvest(Section s, long key, TickChanges changes, boolean all, boolean turn) {
+        if (!s.gone && tick - s.near <= KEEP) {
+            look(s, changes, all, turn);
+            return;
+        }
+        if (expiredCount == expired.length) {
+            expired = Arrays.copyOf(expired, 2 * expiredCount);
+        }
+        expired[expiredCount++] = key;
     }
 
     private void takeTold(TickChanges changes) {

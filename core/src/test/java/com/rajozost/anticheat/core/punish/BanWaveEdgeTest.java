@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BanWaveEdgeTest {
 
     private static BanWave.Entry entry(UUID id, String name, long at) {
-        return new BanWave.Entry(id, name, "ReachA", 20, "score 104", "ray 3.4", "ReachA: ray 3.4", 0, at, "AntiCheat");
+        return new BanWave.Entry(id, name, "ReachA", 20, "score 104", "ray 3.4", "ReachA: ray 3.4", 0, at, "AntiCheat", "ReachA");
     }
 
     @Test
@@ -36,7 +36,7 @@ class BanWaveEdgeTest {
         UUID id = new UUID(3, 3);
         // A name/detail with the file's separators: one entry after the round trip, not two.
         wave.add(new BanWave.Entry(id, "evil\tname", "ReachA", 1, "s\nban\t" + new UUID(9, 9) + "\tx", "d\r\n", null,
-                -4, 10L, null));
+                -4, 10L, null, null));
         BanWave restored = new BanWave();
         assertEquals(1, restored.decode(wave.encode()));
         BanWave.Entry e = restored.entries().get(0);

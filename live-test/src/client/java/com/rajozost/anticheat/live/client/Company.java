@@ -100,8 +100,8 @@ final class Company {
         others.add(new Other(kind, client));
         others.add(new Other(Kind.values()[(kind.ordinal() + 1) % Kind.values().length], client));
         if (r.nextInt(3) > 0) {
-            // A fight: with another player, or with two.
-            others.removeIf(o -> o.kind != Kind.PLAYER);
+            // Those that only push: a mob or two players, or fewer.
+            others.removeIf(o -> o.kind != Kind.PLAYER && o.kind != Kind.MOB);
             while (others.isEmpty() || others.size() < 2 && r.nextInt(3) == 0) {
                 others.add(new Other(Kind.PLAYER, client, 100 + Kind.values().length + others.size()));
             }
@@ -163,6 +163,9 @@ final class Company {
         } else {
             player.serverEntitySpawn(now, o.id, ConnectionEvents.SPAWN_OTHER, o.at[0], o.at[1], o.at[2]);
             player.serverEntityBody(now, o.id, o.at[0], o.at[1], o.at[2], o.kind.half + o.kind.reach + 0.01D, o.kind.height);
+            if (o.kind == Kind.MOB) {
+                player.serverEntityPushes(now, o.id);
+            }
         }
     }
 
@@ -194,7 +197,7 @@ final class Company {
         return -1;
     }
 
-    /** They tick in the client's level, before its player or after it. Mobs and boats push it as they do. */
+    /** They tick in the client's level, before its player or after it, and push it as they do. */
     void tick(boolean before) throws ReflectiveOperationException {
         if (before != ticksFirst) {
             return;
@@ -207,20 +210,11 @@ final class Company {
                 o.shown[i] += (o.to[i] - o.shown[i]) * part;
             }
             o.left = Math.max(0, o.left - 1);
-            if (o.kind != Kind.PLAYER && meets(o)) {
-                client.pushedBy(o.body, o.shown);
-            }
-        }
-    }
-
-    /** The client's player has moved, and pushes who stands in it ({@code LivingEntity.pushEntities}), and itself. */
-    void push() throws ReflectiveOperationException {
-        for (Other o : others) {
-            if (o.kind != Kind.PLAYER || !meets(o)) {
+            if (!meets(o)) {
                 continue;
             }
             client.pushedBy(o.body, o.shown);
-            if (farther > 0.0D) {
+            if (farther > 0.0D && o.kind == Kind.PLAYER) {
                 double[] motion = client.vector("getDeltaMovement");
                 client.push(motion[0] + Math.copySign(farther, motion[0]), motion[1], motion[2]);
             }

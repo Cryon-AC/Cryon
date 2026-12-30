@@ -25,6 +25,8 @@ final class BlockLog {
     static final int USE = 8;
     /** A click on the block; {@link #face}, {@link #item}, {@link #sneaking} and the hit's height. */
     static final int CLICK = 5;
+    /** A falling block of id {@code value} was spawned in the cell. */
+    static final int FALL = 9;
 
     static final int STRIDE = 5;
     private static final int MAX = 1 << 15;

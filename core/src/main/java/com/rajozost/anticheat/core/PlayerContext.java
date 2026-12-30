@@ -858,6 +858,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverEntityPushes(long nanos, int entityId) {
+        bodies().onlyPushes(entityId, !Protocols.statesSteps(protocol));
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         world.delta(nanos, entityId, deltaX, deltaY, deltaZ);
     }

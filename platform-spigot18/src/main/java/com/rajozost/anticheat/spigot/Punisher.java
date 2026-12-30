@@ -85,7 +85,7 @@ public final class Punisher {
         }
         BanTracker.Verdict verdict = tracker.record(v.check, v.confirmed, now, ban);
         if (verdict != null) {
-            bans.ban(v, verdict, tracker.bans());
+            bans.ban(v, verdict);
         }
     }
 

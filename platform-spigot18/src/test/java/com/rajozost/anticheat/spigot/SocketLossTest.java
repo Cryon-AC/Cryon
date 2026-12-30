@@ -42,6 +42,23 @@ class SocketLossTest {
         }
     }
 
+    /** What an earlier read left in the buffer is no answer. */
+    @Test
+    void aCutShortReadIsNoCount() throws IOException {
+        try (SocketLoss loss = new SocketLoss(file("123"))) {
+            loss.read();
+            byte[] all = Files.readAllBytes(dir.resolve("netstat"));
+            String text = new String(all, StandardCharsets.US_ASCII);
+            int count = text.indexOf("123");
+            for (int end = 0; end <= count + 3; end++) {
+                Files.write(dir.resolve("netstat"), java.util.Arrays.copyOf(all, end));
+                assertThrows(IOException.class, loss::read, "cut after " + end);
+            }
+            Files.write(dir.resolve("netstat"), all);
+            loss.read();
+        }
+    }
+
     @Test
     void aKernelThatDoesNotCountIsNoted() throws IOException {
         Path other = dir.resolve("other");
