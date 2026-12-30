@@ -6,6 +6,7 @@ import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 import com.rajozost.anticheat.live.net.Buf;
+import com.rajozost.anticheat.live.net.ClientSays;
 import com.rajozost.anticheat.live.net.Connection;
 
 import java.io.IOException;
@@ -282,10 +283,15 @@ public final class ModernClient implements Connection.Listener {
 
     /** Stands where it was teleported to and does what {@code script} does. */
     public ModernClient(String host, int port, String name, Script script) throws IOException {
+        this(host, port, name, script, ClientSays.VANILLA);
+    }
+
+    /** As above; {@code says}: what it tells the server of itself. */
+    public ModernClient(String host, int port, String name, Script script, ClientSays says) throws IOException {
         this.name = name;
         this.script = script;
         hand = new ModernHand(new Random(name.hashCode()));
-        connection = Connection.loginModern(host, port, name, uuid(name));
+        connection = Connection.loginModern(host, port, name, uuid(name), says);
         connection.startReading(name + "-read", this);
         ticks = new Thread(this::frames, name + "-ticks");
         ticks.setDaemon(true);

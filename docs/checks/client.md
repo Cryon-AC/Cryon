@@ -109,6 +109,23 @@ Known false positives: ClientE is not cheating in itself (a legit 1.20 player al
 only and ban-vl 0. ClientF requires a mod list from another version than the connection, which a legit client does not
 send.
 
+## On a modern server (2026-12-30)
+
+A 1.20.2+ client says its brand (`minecraft:brand`) and its settings right after the login, before it joins
+(`ClientHandshakePacketListenerImpl.handleLoginFinished`), and never again on that connection. `ClientMessages` keeps what it
+said until it leaves, also for the session after a server configured it again.
+
+- **A and C** as on 1.8.8. World Downloader's channels are `wdl:...` from 1.13 on.
+- **D**: another spelling of `vanilla`, two brands, unprintable ones, and none at all from a 1.20.2+ client. `vanilla` with a channel
+  that only a mod loader registers by itself: `fabric:`, `fabric-...:`, `forge:`, `neoforge:`, `fml:` or `c:`. A mod's own channel
+  says nothing, and neither does `fabric` without channels: Fabric's loader alone has none.
+- **G**: no settings, or a skin part no release has. Languages come from resource packs and longer views from mods, so they
+  are not judged.
+- **I** as on 1.8.8. **B and F** have no mod list to read, **E** is no news there, and **H** waits for what Lunar registers on newer releases.
+
+`LiveModernClientTest` on Paper 1.20.6, 1.21.11 and 26.4.1, and behind Velocity: the game without mods and with Fabric
+0 flags, on 1.21.11 also after the server configured them again; the four others are reported.
+
 ## The Forge mod list
 The server never starts the Forge handshake, so the Forge client runs in vanilla mode. After the client's first tick
 (join game is handled) the plugin sends `HandshakeReset` (-2) and `ServerHello` (0, protocol 2, dimension 0) on
@@ -117,7 +134,7 @@ is sent afterwards, so FML never compares mods and does not kick; the client jus
 continue. Turned off with `client.forge-mod-list: false`. Only the message format from Forge 1.8.9
 `FMLHandshakeMessage` (protocol facts), no code copied.
 
-Messages that arrive before the player's session exists (Forge `REGISTER` at login) are stored (at most 16 per
+Messages that arrive before the player's session exists (Forge `REGISTER` at login) are stored (at most 16 and 64 KB per
 connection) and handed to the check with the first packet.
 
 ## Display
@@ -128,7 +145,7 @@ connection) and handed to the check with the first packet.
 
 ## Default lists
 Brands and mods are names of known 1.8 cheat clients/mods (wurst, liquidbounce, sigma, vape, xray, freecam, ...).
-Channels: `wdl|` (World Downloader) and the same cheat names. Injected cheats (Vape in Lunar/Forge) change neither brand,
+Channels: `wdl|` and `wdl:` (World Downloader) and the same cheat names. Injected cheats (Vape in Lunar/Forge) change neither brand,
 mods nor channels, so they are caught by the other checks, not here. The lists are a start; add what the server wants
 to ban.
 

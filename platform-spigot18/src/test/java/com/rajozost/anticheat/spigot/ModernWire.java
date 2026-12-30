@@ -13,6 +13,7 @@ import com.github.retrooper.packetevents.netty.NettyManager;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
@@ -25,6 +26,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSe
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
@@ -39,6 +41,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
@@ -114,8 +117,8 @@ final class ModernWire {
         SessionRegistry sessions = new SessionRegistry(null);
         sessions.engine(engine);
         try {
-            CheckRegistry.attachModern(session, () -> config, sink, new WatchOnly(() -> watching),
-                    Occluders.PACKETS_ONLY);
+            CheckRegistry.attachModern(session, () -> config, sink, () -> ClientRules.DEFAULTS,
+                    new WatchOnly(() -> watching), Occluders.PACKETS_ONLY);
             Field byUser = SessionRegistry.class.getDeclaredField("byUser");
             byUser.setAccessible(true);
             @SuppressWarnings("unchecked")
@@ -127,9 +130,32 @@ final class ModernWire {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
-        this.inbound = new ModernInboundBridge(sessions, versions, serverProtocol, failures);
+        this.inbound = new ModernInboundBridge(sessions, versions, serverProtocol, failures, (name, summary) -> { });
         this.outbound = new ModernOutboundBridge(sessions, serverProtocol, failures);
+        introduce();
         session.sink().serverJoinGame(System.nanoTime(), self);
+    }
+
+    /** What every client says of itself before it plays ({@code ClientChecks}). */
+    private void introduce() {
+        receive(PacketType.Play.Client.PLUGIN_MESSAGE, System.nanoTime(), b -> {
+            ByteBufHelper.writeVarInt(b, 15);
+            b.writeBytes("minecraft:brand".getBytes(StandardCharsets.UTF_8));
+            ByteBufHelper.writeVarInt(b, 7);
+            b.writeBytes("vanilla".getBytes(StandardCharsets.UTF_8));
+        });
+        receive(PacketType.Play.Client.CLIENT_SETTINGS, System.nanoTime(), b -> {
+            ByteBufHelper.writeVarInt(b, 5);
+            b.writeBytes("en_us".getBytes(StandardCharsets.UTF_8));
+            b.writeByte(12);
+            ByteBufHelper.writeVarInt(b, 0);
+            b.writeBoolean(true);
+            b.writeByte(0x7F);
+            ByteBufHelper.writeVarInt(b, 1);
+            b.writeBoolean(false);
+            b.writeBoolean(true);
+            ByteBufHelper.writeVarInt(b, 0);
+        });
     }
 
     /** Whether the server's release has this packet. */

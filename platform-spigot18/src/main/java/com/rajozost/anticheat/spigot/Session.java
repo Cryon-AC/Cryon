@@ -378,6 +378,9 @@ public final class Session {
         this.normalPingMillis = millis;
     }
 
+    /** {@link ClientMessages}: the session has heard what its client said before it joined. Network thread. */
+    boolean clientHeard;
+
     /** Network thread: the client's settings packet ({@code C15}). */
     void setClientSettings(String locale, int viewDistance, int chat, int skin) {
         settingsPacked = (viewDistance & 0xFF) | (chat & 0xFF) << 8 | (skin & 0xFF) << 16;

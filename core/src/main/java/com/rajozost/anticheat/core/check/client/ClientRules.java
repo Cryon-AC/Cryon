@@ -23,9 +23,9 @@ public final class ClientRules {
     public static final List<String> DEFAULT_MODS = Collections.unmodifiableList(Arrays.asList(
             "xray", "freecam", "killaura", "aimbot", "aimassist", "autoclick", "triggerbot", "wurst", "liquidbounce",
             "vape", "cheat"));
-    /** Plugin channels: World Downloader ({@code WDL|INIT}, {@code WDL|CONTROL}) and cheat-client names. */
+    /** Plugin channels: World Downloader ({@code WDL|INIT}, from 1.13 {@code wdl:init}) and cheat-client names. */
     public static final List<String> DEFAULT_CHANNELS = Collections.unmodifiableList(Arrays.asList(
-            "wdl|", "wurst", "liquidbounce", "vape"));
+            "wdl|", "wdl:", "wurst", "liquidbounce", "vape"));
 
     /**
      * ClientH: a brand (part, case-insensitive) and the channel part the real client registers at every join.

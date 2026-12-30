@@ -36,7 +36,8 @@ watch-only: false
 checks: {}
 
 client:
-  # Brands of forbidden clients (ClientA). Vanilla/OptiFine send "vanilla", Forge "fml,forge".
+  # Brands of forbidden clients (ClientA). Vanilla/OptiFine send "vanilla", Forge "fml,forge", on modern servers "fabric",
+  # "forge", "neoforge".
   forbidden-brands:
     - wurst
     - liquidbounce
@@ -60,9 +61,10 @@ client:
     - liquidbounce
     - vape
     - cheat
-  # Plugin channels (ClientC). "wdl|" is World Downloader.
+  # Plugin channels (ClientC). "wdl|" is World Downloader, "wdl:" the same from 1.13 on.
   forbidden-channels:
     - "wdl|"
+    - "wdl:"
     - wurst
     - liquidbounce
     - vape

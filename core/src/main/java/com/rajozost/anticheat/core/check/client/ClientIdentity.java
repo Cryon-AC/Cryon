@@ -14,6 +14,8 @@ final class ClientIdentity {
     private String brand;
     private List<String> mods;
     private boolean forgeChannel;
+    /** The first channel of a modern mod loader's own. */
+    private String loaderChannel;
     private boolean probed;
     private volatile String summary = "no brand yet";
 
@@ -43,6 +45,9 @@ final class ClientIdentity {
             return false;
         }
         forgeChannel |= name.equals(ClientChecks.FML_HANDSHAKE);
+        if (loaderChannel == null && ofLoader(name)) {
+            loaderChannel = PayloadText.cut(name);
+        }
         channels.add(PayloadText.cut(name));
         update();
         return true;
@@ -51,6 +56,19 @@ final class ClientIdentity {
     /** It registered Forge's handshake channel. */
     boolean forgeChannel() {
         return forgeChannel;
+    }
+
+    /** A channel that a mod loader or its library registers by itself, or null (1.13+ names). */
+    String loaderChannel() {
+        return loaderChannel;
+    }
+
+    /** {@code c}: {@code c:version} and {@code c:register}, which Fabric and NeoForge share. */
+    private static boolean ofLoader(String channel) {
+        int colon = channel.indexOf(':');
+        String space = colon < 0 ? "" : channel.substring(0, colon);
+        return space.equals("c") || space.equals("forge") || space.equals("neoforge") || space.equals("fml")
+                || space.equals("fabric") || space.startsWith("fabric-");
     }
 
     boolean hasChannel(String part) {
@@ -109,6 +127,12 @@ final class ClientIdentity {
         }
         if (forgeChannel || br.startsWith("fml,")) {
             return "Forge";
+        }
+        if (br.startsWith("feather")) {
+            return "Feather";
+        }
+        if (br.equals("fabric") || br.equals("quilt") || br.equals("neoforge") || br.equals("forge")) {
+            return Character.toUpperCase(br.charAt(0)) + br.substring(1);
         }
         if (br.equals("vanilla")) {
             return "Vanilla/OptiFine";

@@ -22,6 +22,7 @@ import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
+import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
@@ -107,7 +108,7 @@ final class CheckRegistry {
             }
         });
         if (!session.engine().fullPlatform()) {
-            attachModern(session, cfg, sink, service.watch(), obstacles.view(session));
+            attachModern(session, cfg, sink, settings::clientRules, service.watch(), obstacles.view(session));
             return;
         }
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
@@ -193,7 +194,7 @@ final class CheckRegistry {
             + " KillAuraA, E, F, G, I, J, M, O and P, Aim, AutoClicker,"
             + " PacketOrderA-C, F and G, TimerA-C, TickBase, Backtrack, FakeLag, Blink, PingSpoof,"
             + " Criticals, WTap, HitSelect, KnockbackDisplaceC,"
-            + " PhaseA-D, BadPackets, JumpA and B,"
+            + " PhaseA-D, BadPackets, JumpA and B, ClientA, C, D, G and I,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA and D-F, ScaffoldD, F, H and I, NukerA-C, FastBreakA, RefillA-C, ChestStealer, InventoryWalkB/C,"
             + " FastBowB, AutoPot, AutoMine, AutoFish, AntiFireball,"
@@ -203,9 +204,11 @@ final class CheckRegistry {
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
      * far. They only flag ({@link Punisher#stops}).
      */
-    static void attachModern(Session session, Supplier<CheckConfig> cfg, ViolationSink sink, WatchOnly watch,
-                             Occluders occluders) {
+    static void attachModern(Session session, Supplier<CheckConfig> cfg, ViolationSink sink, Supplier<ClientRules> clients,
+                             WatchOnly watch, Occluders occluders) {
         ModernGates gates = new ModernGates(session, false);
+        // What the client says of itself: its brand, its channels and its settings.
+        session.register(ClientChecks.onModernServer(cfg, clients, sink, session.protocol(), !session.startedLate()));
         // Every tick of a 1.21.2+ client is seen (CLIENT_TICK_END), and as long as the server's /tick makes it.
         session.register(new TimerChecks(cfg, sink));
         // What no vanilla client sends, and what it leaves unanswered.
