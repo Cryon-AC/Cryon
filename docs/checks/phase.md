@@ -215,7 +215,7 @@ None known. Possible in theory:
 - PhaseC/D: a block a plugin changes with NMS without any packet or event (as above), and the 1.8 shapes `BlockShapes`
   models (checked against vanilla by the physics oracle, `docs/PHYSICS-ORACLE.md`).
 
-## Modern servers (1.20.5+, experimental)
+## Modern servers (1.20+, experimental)
 
 From 2026-12-22 PhaseA-D also judge native clients on a modern server, with the server's own collision boxes
 of every block it has (`BlockTable`), as the client sees them (`ClientBlocks`, `ClientWorld`):

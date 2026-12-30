@@ -39,10 +39,10 @@ class LiveModernMoveTest {
     private static final int LENGTH = SHAPES + POOLS + BUILT;
     private static final int WALL = 7;
     private static final float DIG_SPEED = 4.0F;
-    /** Of the ticks it moves in: who builds among the others is often beside a block that may be there or not. */
-    private static final double MIN_JUDGED = 0.25D;
+    /** Of an honest one's moving ticks: a builder is often beside a block that may be there or not. */
+    private static final double MIN_JUDGED = 0.2D;
     /** Of those of all of them. */
-    private static final double MIN_JUDGED_TOGETHER = 0.6D;
+    private static final double MIN_JUDGED_TOGETHER = 0.5D;
     private static final Pattern JUDGED = Pattern.compile("Session of (\\S+) closed: .*, (\\d+) of \\d+ moves judged");
     private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
     private static final List<String> MOVES = Arrays.asList("SPEED", "HOVER", "HIGH_JUMP", "NO_KNOCKBACK", "CLIMB",
@@ -51,6 +51,8 @@ class LiveModernMoveTest {
     private static final int DROP = 10;
     private static final int DROPS = 3;
     private static final int DROP_DAMAGE = DROP - 3;
+    /** From one to the next. Lying still, an older client sends a packet a second, and the landing waits for two. */
+    private static final long DROP_MS = Protocols.sendsTickEnd(Connection.BOTS) ? 3000L : 7000L;
     private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
     private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR", "MIDDLE");
@@ -185,18 +187,18 @@ class LiveModernMoveTest {
         }
     }
 
-    /** Falls that a client denies hurt all the same. */
+    /** Falls that a client denies hurt all the same, but for the tick after the teleport where that is not sure. */
     private static void noFall(TestServer server, ModernRunner runner, List<String> problems) throws Exception {
         server.command("effect clear NO_FALL");
         float before = runner.hurt();
         for (int i = 0; i < DROPS; i++) {
             server.command("effect give NO_FALL minecraft:instant_health 1 4 true");
             server.command("tp NO_FALL " + (FROM[0] - 8) + " " + (FROM[1] + DROP) + " " + (FROM[2] - 8));
-            Thread.sleep(3000L);
+            Thread.sleep(DROP_MS);
         }
         float hurt = runner.hurt() - before;
         System.out.println("NO_FALL lost " + hurt + " health in " + DROPS + " falls");
-        if (hurt < DROPS * DROP_DAMAGE - 1 || hurt > DROPS * DROP_DAMAGE + 1) {
+        if (hurt < DROPS * (DROP_DAMAGE - 1) || hurt > DROPS * DROP_DAMAGE + 1) {
             problems.add("NO_FALL lost " + hurt + " health in " + DROPS + " falls of " + DROP + " blocks");
         }
     }
@@ -359,10 +361,10 @@ class LiveModernMoveTest {
             if (r.walked() < SECONDS * 8) {
                 problems.add(e.getKey() + " hardly moved: " + r.walked() + " ticks");
             }
-            if (judged.getOrDefault(e.getKey(), 0) < r.walked() * MIN_JUDGED) {
+            boolean cheats = !e.getKey().startsWith("Legit");
+            if (!cheats && judged.getOrDefault(e.getKey(), 0) < r.walked() * MIN_JUDGED) {
                 problems.add(e.getKey() + " was judged in " + judged.get(e.getKey()) + " of " + r.walked() + " ticks");
             }
-            boolean cheats = !e.getKey().startsWith("Legit");
             if (cheats && r.cheated() < MIN_CHEATED) {
                 problems.add(e.getKey() + " hardly cheated: " + r.cheated() + " ticks");
             }

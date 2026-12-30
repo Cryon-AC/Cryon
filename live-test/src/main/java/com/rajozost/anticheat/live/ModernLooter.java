@@ -147,6 +147,10 @@ public final class ModernLooter implements ModernClient.Script {
     @Override
     public void tick(int tick, Connection out) throws IOException {
         double now = tick * TICK_MS;
+        if (!open) {
+            // Never quite still: the game does not send a look again that a teleport changed and the mouse turned back.
+            pitch = (float) Math.toDegrees(Math.atan2(eye() - TOP, 2.0D)) + (tick / 20 % 2 == 0 ? 0.0F : 0.15F);
+        }
         if (wanted && !open) {
             wanted = false;
             open = true;
@@ -330,7 +334,6 @@ public final class ModernLooter implements ModernClient.Script {
 
     @Override
     public float pitch(int tick, float now) {
-        pitch = (float) Math.toDegrees(Math.atan2(eye() - TOP, 2.0D));
         return pitch;
     }
 }

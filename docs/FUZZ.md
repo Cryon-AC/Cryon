@@ -106,8 +106,8 @@ one per step in the facts of `docs/CLIENT-1.9.md`. Every 15th seed is a 26.3 or 
 
 ## Modern servers
 
-`PacketFuzzer(..., server)` with the server's protocol plays a 1.20.5+ client on that server (`PacketFuzzTest.MODERN`:
-client and server from 1.20.5 to 26.4, 26.3 and 26.4 clients on a server that states steps among them) as `ModernInboundBridge` and `ModernOutboundBridge` hand it to the core. Added to
+`PacketFuzzer(..., server)` with the server's protocol plays a 1.20+ client on that server (`PacketFuzzTest.MODERN`:
+client and server from 1.20 to 26.4, 26.3 and 26.4 clients on a server that states steps among them) as `ModernInboundBridge` and `ModernOutboundBridge` hand it to the core. Added to
 the version's client: teleports with ids, confirmation and answer in one flush; `/rotate` and look-at; poses, `scale` and
 `entity_interaction_range` of both players; shields and swords in either hand; drops; blocks that break at once; double
 clicks; entity positions in 1/4096. `modernServer` (0 flags but `KNOWN_MODERN`), `modernServerChaos` (every field any

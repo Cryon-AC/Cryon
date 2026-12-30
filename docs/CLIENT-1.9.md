@@ -1422,7 +1422,7 @@ fewest to the most ticks it can have run, the ticks counted by the same clock as
 in the span may be before or after the packets of the span. A 1.21.2+ fireball may have stopped at a block or an entity:
 until a packet moves it, its box goes back to where it was last certain.
 
-**A server from 1.20.5 on** (from 2026-12-30) tells more, and `serverSpawnFireball` and `serverFireballMotion` carry it:
+**A server from 1.20 on** (from 2026-12-30) tells more, and `serverSpawnFireball` and `serverFireballMotion` carry it:
 
 | Fact | Value | Where |
 |---|---|---|

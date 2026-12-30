@@ -10,6 +10,7 @@ import com.rajozost.anticheat.live.net.ClientSays;
 import com.rajozost.anticheat.live.net.Connection;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -291,11 +292,24 @@ public final class ModernClient implements Connection.Listener {
         this.name = name;
         this.script = script;
         hand = new ModernHand(new Random(name.hashCode()));
-        connection = Connection.loginModern(host, port, name, uuid(name), says);
+        connection = login(host, port, name, says);
         connection.startReading(name + "-read", this);
         ticks = new Thread(this::frames, name + "-ticks");
         ticks.setDaemon(true);
         ticks.start();
+    }
+
+    /** Logs in, once more where the server at times never reads what a client sends right after its Login Success. */
+    private static Connection login(String host, int port, String name, ClientSays says) throws IOException {
+        try {
+            return Connection.loginModern(host, port, name, uuid(name), says);
+        } catch (SocketTimeoutException e) {
+            if (!ModernServer.chosen().losesLogins()) {
+                throw e;
+            }
+            System.out.println(name + " logs in again: the server did not read its first login");
+            return Connection.loginModern(host, port, name, uuid(name), says);
+        }
     }
 
     private static UUID uuid(String name) {

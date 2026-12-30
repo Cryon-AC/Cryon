@@ -196,6 +196,6 @@ angles fail (sensitivity 35 % and up, yaw within a turn). A fails a look-away-an
 ## Modern servers
 
 The server still pushes along the yaw of the last movement packet before the attack, and the client still aims with its
-own. C judges 1.20+ clients on servers from 1.20.5 on, A and B do not (1.11+). `KnockbackDisplaceChecksTest` with 1.20.6,
+own. C judges 1.20+ clients on servers from 1.20 on, A and B do not (1.11+). `KnockbackDisplaceChecksTest` with 1.20.6,
 1.21.1, 1.21.11 and 26.4 servers: a hand's flicks 0 failures, 98 % of the added angles fail. A real Paper:
 `LiveModernDuelTest` in [LIVE-TEST.md](../LIVE-TEST.md).

@@ -64,6 +64,9 @@ final class ModernEncoder implements InvocationHandler {
     private static final Set<String> WAITS_FOR_THE_NEXT = new HashSet<>(Arrays.asList("traceUsedItem", "traceItemUse",
             "clientBlockPlace", "clientUseRotation", "clientClickPoint", "clientBlockSequence", "clientRawFields"));
 
+    /** The last effect of 1.20 to 1.20.4 ({@code darkness}). */
+    private static final int EFFECTS_1_20 = 33;
+
     /** What the simulation sent and what the core got, in order, with their times. */
     final List<String> sent = new ArrayList<>();
     final List<String> got = new ArrayList<>();
@@ -152,7 +155,11 @@ final class ModernEncoder implements InvocationHandler {
         String name = method.getName();
         if (NOT_ON_THE_WIRE.contains(name) || name.equals("clientInput") && (int) a[1] > 0x7F
                 || name.equals("serverSelfFlags") && (int) a[1] < 0 || name.equals("clientRawFields") && !written(a)
-                || name.endsWith("EntityEffect") && ((int) a[1] != SimSelf.ID || (int) a[2] < 1)) {
+                || name.endsWith("EntityEffect") && ((int) a[1] != SimSelf.ID || (int) a[2] < 1)
+                || name.startsWith("serverTick") && !wire.has(PacketType.Play.Server.TICKING_STATE)
+                || name.endsWith("EntityEffect") && (int) a[2] > EFFECTS_1_20 && wire.serverProtocol < Protocols.V1_20_5
+                || name.equals("serverFireballMotion") && (boolean) a[2]
+                && !wire.has(PacketType.Play.Server.PROJECTILE_POWER)) {
             return null;
         }
         if (name.equals("clientAbilities")) {
@@ -337,6 +344,8 @@ final class ModernEncoder implements InvocationHandler {
 
     private void server(String name, long t, Object[] a) {
         boolean remembered = speedOfRespawn;
+        boolean components = wire.serverProtocol >= Protocols.V1_20_5;
+        int firstEffect = wire.serverProtocol >= Protocols.V1_20_2 ? 1 : 0;
         speedOfRespawn = false;
         switch (name) {
             case "serverSelfFlags":
@@ -348,16 +357,21 @@ final class ModernEncoder implements InvocationHandler {
             case "serverEntityEffect":
                 wire.send(PacketType.Play.Server.ENTITY_EFFECT, t, b -> {
                     varInt(b, (int) a[1]);
-                    varInt(b, (int) a[2] - 1);
-                    varInt(b, (int) a[3]);
+                    varInt(b, (int) a[2] - firstEffect);
+                    if (components) {
+                        varInt(b, (int) a[3]);
+                    } else {
+                        b.writeByte((int) a[3]);
+                    }
                     varInt(b, 200);
                     b.writeByte(0);
+                    b.writeZero(components ? 0 : 1); // no factor data
                 }, null);
                 break;
             case "serverRemoveEntityEffect":
                 wire.send(PacketType.Play.Server.REMOVE_ENTITY_EFFECT, t, b -> {
                     varInt(b, (int) a[1]);
-                    varInt(b, (int) a[2] - 1);
+                    varInt(b, (int) a[2] - firstEffect);
                 }, null);
                 break;
             case "serverMovementSpeed":
@@ -465,9 +479,12 @@ final class ModernEncoder implements InvocationHandler {
                 wire.send(PacketType.Play.Server.OPEN_WINDOW, t, b -> {
                     varInt(b, (int) a[1]);
                     varInt(b, 2);
-                    b.writeByte(8); // the title: an NBT string
-                    byte[] title = "Chest".getBytes(StandardCharsets.UTF_8);
-                    b.writeShort(title.length);
+                    byte[] title = "\"Chest\"".getBytes(StandardCharsets.UTF_8);
+                    if (wire.serverProtocol >= Protocols.V1_20_3) {
+                        b.writeByte(8); // an NBT string
+                        b.writeByte(0);
+                    }
+                    b.writeByte(title.length);
                     b.writeBytes(title);
                 }, null);
                 break;
@@ -494,6 +511,12 @@ final class ModernEncoder implements InvocationHandler {
                 }, null);
                 break;
             case "serverEntitySpawn":
+                if ((int) a[2] == -1 && wire.serverProtocol < Protocols.V1_20_2) {
+                    wire.send(new WrapperPlayServerSpawnPlayer((int) a[1], new UUID(3L, (int) a[1]),
+                            new Vector3d((double) a[3], (double) a[4], (double) a[5]), 0.0F, 0.0F,
+                            Collections.emptyList()), t);
+                    break;
+                }
                 wire.send(new WrapperPlayServerSpawnEntity((int) a[1], new UUID(3L, (int) a[1]),
                         (int) a[2] == -1 ? EntityTypes.PLAYER : (int) a[2] == ConnectionEvents.SPAWN_END_CRYSTAL
                                 ? EntityTypes.END_CRYSTAL : EntityTypes.ZOMBIE,
@@ -626,7 +649,11 @@ final class ModernEncoder implements InvocationHandler {
             if (wire.serverProtocol >= Protocols.V26_4) {
                 b.writeBoolean(true);
             }
-            varInt(b, 1); // the sound
+            if (wire.serverProtocol < Protocols.V1_20_5) {
+                b.writeZero(2); // the sound: its name and no range of its own
+            } else {
+                varInt(b, 1);
+            }
             if (wire.serverProtocol >= Protocols.V1_21_9) {
                 varInt(b, 0);
             }
@@ -901,7 +928,7 @@ final class ModernEncoder implements InvocationHandler {
     /** 26.4 left out the seed's hash and whether it is a debug world. */
     private void respawn(long t, int mode) {
         wire.send(PacketType.Play.Server.RESPAWN, t, b -> {
-            varInt(b, 0);
+            varInt(b, 0); // up to 1.20.4 a name, an empty one
             byte[] world = "minecraft:overworld".getBytes(StandardCharsets.UTF_8);
             varInt(b, world.length);
             b.writeBytes(world);
@@ -914,12 +941,17 @@ final class ModernEncoder implements InvocationHandler {
                 b.writeBoolean(false);
             }
             b.writeBoolean(false);
+            if (wire.serverProtocol < Protocols.V1_20_2) {
+                b.writeByte(respawnKeeps);
+            }
             b.writeBoolean(false);
             varInt(b, 0);
             if (wire.serverProtocol >= Protocols.V1_21_2) {
                 varInt(b, 63);
             }
-            b.writeByte(respawnKeeps);
+            if (wire.serverProtocol >= Protocols.V1_20_2) {
+                b.writeByte(respawnKeeps);
+            }
         }, null);
     }
 

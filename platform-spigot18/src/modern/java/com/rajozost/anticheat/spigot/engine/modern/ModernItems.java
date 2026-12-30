@@ -129,11 +129,19 @@ final class ModernItems {
 
     /** In place of the {@code getBasePotionData} of the API this compiles against, which newer servers drop. */
     private static MethodHandle basePotion() {
+        MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+        MethodType type = MethodType.methodType(PotionType.class);
         try {
-            return MethodHandles.publicLookup().findVirtual(PotionMeta.class, "getBasePotionType",
-                    MethodType.methodType(PotionType.class));
+            return lookup.findVirtual(PotionMeta.class, "getBasePotionType", type);
         } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("this server has no PotionMeta.getBasePotionType", e);
+            // Before 1.20.2.
+        }
+        try {
+            Class<?> data = Class.forName("org.bukkit.potion.PotionData");
+            return MethodHandles.filterReturnValue(lookup.findVirtual(PotionMeta.class, "getBasePotionData",
+                    MethodType.methodType(data)), lookup.findVirtual(data, "getType", type));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("this server does not tell what a potion is", e);
         }
     }
 
@@ -142,9 +150,9 @@ final class ModernItems {
             return false;
         }
         try {
-            // PotionType.HEALING or STRONG_HEALING, null for a potion of a plugin's own effects.
+            // PotionType.HEALING or STRONG_HEALING, INSTANT_HEAL before 1.20.5, null for a plugin's own effects.
             PotionType type = (PotionType) BASE_POTION.invokeExact((PotionMeta) meta);
-            return type != null && type.name().endsWith("HEALING");
+            return type != null && (type.name().endsWith("HEALING") || type.name().equals("INSTANT_HEAL"));
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {

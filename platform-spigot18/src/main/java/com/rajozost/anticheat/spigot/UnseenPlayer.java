@@ -49,8 +49,11 @@ final class UnseenPlayer {
             user.writePacketSilently(new WrapperPlayServerPlayerInfoUpdate(
                     WrapperPlayServerPlayerInfoUpdate.Action.ADD_PLAYER,
                     new WrapperPlayServerPlayerInfoUpdate.PlayerInfo(profile)));
-            user.writePacketSilently(new WrapperPlayServerSpawnEntity(entityId, Optional.of(profile.getUUID()),
-                    EntityTypes.PLAYER, at, 0F, 0F, 0F, 0, Optional.empty()));
+            // Up to 1.20.1 a player has a spawn packet of its own, and the other one makes none.
+            user.writePacketSilently(server < Protocols.V1_20_2
+                    ? new WrapperPlayServerSpawnPlayer(entityId, profile.getUUID(), at, 0F, 0F, data)
+                    : new WrapperPlayServerSpawnEntity(entityId, Optional.of(profile.getUUID()),
+                            EntityTypes.PLAYER, at, 0F, 0F, 0F, 0, Optional.empty()));
             user.writePacketSilently(new WrapperPlayServerEntityMetadata(entityId, data));
             return;
         }

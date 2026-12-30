@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.potion.PotionType;
+import com.github.retrooper.packetevents.protocol.potion.PotionTypes;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAddEntityMotion;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEffect;
@@ -22,6 +23,8 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayWorldBor
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.Translation;
+import com.rajozost.anticheat.core.version.ViaSettings;
 
 import java.util.List;
 
@@ -38,7 +41,7 @@ final class ModernOwnPlayer {
     private static final int USE_INDEX = 8;
     /** {@code LivingEntity.DATA_HEALTH_ID}. */
     private static final int HEALTH_INDEX = 9;
-    /** Effects count from 0 since 1.20.5, from 1 before and in {@link ConnectionEvents#serverEntityEffect}. */
+    /** Effects count from 0 since 1.20.2, from 1 before and in {@link ConnectionEvents#serverEntityEffect}. */
     private static final ClientVersion EFFECT_IDS = ClientVersion.V_1_20_5;
     private static final long TICK_MILLIS = 50L;
 
@@ -162,6 +165,12 @@ final class ModernOwnPlayer {
             entity = effect.getEntityId();
             type = effect.getPotionType();
             amplifier = effect.getEffectAmplifier();
+            if (amplifier < 0 && Translation.clampsEffects(session.protocol(), session.engine().protocol())) {
+                // ViaVersion takes a Jump Boost below none from it and gives an attribute instead (ViaAttributeTap).
+                given = type != PotionTypes.JUMP_BOOST
+                        || (session.context().viaSettings() & ViaSettings.NEGATIVE_JUMP_BOOST) == 0;
+                amplifier = 0;
+            }
         } else {
             WrapperPlayServerRemoveEntityEffect effect = new WrapperPlayServerRemoveEntityEffect(event);
             entity = effect.getEntityId();

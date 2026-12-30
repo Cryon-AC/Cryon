@@ -1,9 +1,14 @@
 package com.rajozost.anticheat.live;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.live.net.Connection;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -13,8 +18,9 @@ import java.util.regex.Pattern;
  * {@code -Dlive.velocity=true} on a Velocity in front of it.
  */
 public enum ModernServer {
-    /** Of bots only: Cryon runs on servers from 1.20.5 on. */
-    V1_20_4("1.20.4", 0, null),
+    /** Paper runs on Spigot's names up to here. */
+    V1_20_1("1.20.1", 196, "234a9b32098100c6fc116664d64e36ccdb58b5b649af0f80bcccb08b0255eaea"),
+    V1_20_4("1.20.4", 499, "cabed3ae77cf55deba7c7d8722bc9cfd5e991201c211665f9265616d9fe5c77b"),
     V1_20_6("1.20.6", 151, "4b011f5adb5f6c72007686a223174fce82f31aeb4b34faf4652abc840b47e640"),
     V1_21_1("1.21.1", 133, "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9"),
     V1_21_3("1.21.3", 83, "87e973e1d338e869e7fdbc4b8fadc1579d7bb0246a0e0cf6e5700ace6c8bc17e"),
@@ -31,6 +37,7 @@ public enum ModernServer {
 
     private static final String URL = "https://fill-data.papermc.io/v1/objects/";
     private static final boolean VELOCITY = Boolean.getBoolean("live.velocity");
+    private static final Pattern BREAK_SPEED = Pattern.compile("attribute (\\S+) minecraft:block_break_speed base set (\\S+)");
     private static final Pattern WRITTEN = Pattern.compile("LIVESTATES written");
 
     private final String release;
@@ -76,9 +83,39 @@ public enum ModernServer {
         return !hasCopperTools() ? 8.0F : bots().hasCopperTools() ? 5.0F : 6.0F;
     }
 
+    /**
+     * Paper before 1.20.2, with or without Cryon: of 12 logins at once about 1 in 50 never gets further than its Login
+     * Success, because the server's switch of the connection to its play packets races with its network thread.
+     */
+    boolean losesLogins() {
+        return compareTo(V1_20_1) <= 0;
+    }
+
+    /** Reach, size, gravity and the like are attributes, and an item has components. */
+    public boolean hasReachAttributes() {
+        return compareTo(V1_20_6) >= 0;
+    }
+
+    /** The bots know their digging speed: it is Haste, or an attribute they have too. */
+    public boolean tellsDigSpeed() {
+        return !hasReachAttributes()
+                || Protocols.hasAttribute(Connection.BOTS, ConnectionEvents.ATTRIBUTE_BLOCK_BREAK_SPEED);
+    }
+
     /** Swift Sneak and the like are attributes, and wind charges no experiment. */
     public boolean hasGearAttributes() {
         return compareTo(V1_21_1) >= 0;
+    }
+
+    /** An item carries its picture's name, by which a totem or crystal can look like another item's. */
+    public boolean hasItemModels() {
+        return compareTo(V1_21_3) >= 0 && bots().compareTo(V1_21_3) >= 0;
+    }
+
+    /** The command that keeps an explosion from moving {@code player}. */
+    public String unmovedByExplosions(String player) {
+        return hasGearAttributes() ? "attribute " + player + " minecraft:explosion_knockback_resistance base set 1"
+                : "item replace entity " + player + " armor.feet with diamond_boots[enchantments={\"minecraft:blast_protection\":10}]";
     }
 
     /** Whether the bots dig with them: behind a Velocity they keep to the tools that every release has. */
@@ -132,8 +169,7 @@ public enum ModernServer {
     public ModernStates states(TestServer server, String name) throws IOException, InterruptedException {
         Path file = Paths.get(System.getProperty("live.dir")).resolve(name + suffix() + ".tsv").toAbsolutePath();
         write(server, file);
-        // 1.20.5 put its new states behind those of 1.20.4, but for the trial spawner's before the last few.
-        ModernServer first = bots() == V1_20_4 ? V1_20_6 : bots();
+        ModernServer first = bots();
         if (this == first) {
             return new ModernStates(file, file);
         }
@@ -150,6 +186,19 @@ public enum ModernServer {
         server.waitFor(WRITTEN, 30);
     }
 
+    /** Haste in place of the digging speed, and an item's components as the tag that 1.20.4 has for them. */
+    private static String before1205(String command) {
+        Matcher speed = BREAK_SPEED.matcher(command);
+        if (speed.matches()) {
+            return "effect give " + speed.group(1) + " minecraft:haste infinite "
+                    + (Math.round((Float.parseFloat(speed.group(2)) - 1.0F) / 0.2F) - 1) + " true";
+        }
+        return command.replace("[unbreakable={}", "{Unbreakable:1b").replace("[enchantments", "{enchantments")
+                .replaceAll("enchantments=\\{(\"[a-z_:]+\"):(\\d+)}]", "Enchantments:[{id:$1,lvl:$2s}]}")
+                .replaceAll(",count:(\\d+)}", ",Count:$1b}").replace("1b]", "1b}")
+                .replaceAll("\\[potion_contents=\\{potion:(\"[a-z_:]+\")}(,max_stack_size=\\d+)?]", "{Potion:$1}");
+    }
+
     /** A command of 1.21.11 as this release has it. */
     private String command(String command) {
         String c = command;
@@ -161,11 +210,14 @@ public enum ModernServer {
             // A block set without "strict" takes the shape that fits the blocks beside it.
             c = c.replaceFirst("^((?:setblock|fill) .*) strict$", "$1");
         }
-        if (this == V1_20_6) {
+        if (compareTo(V1_20_6) <= 0) {
             c = c.replace("heavy_core", "lantern"); // an experiment there
+        }
+        if (!hasReachAttributes()) {
+            c = before1205(c);
         }
         return compareTo(V1_21_1) > 0 ? c : c.replace("run rotate @s", "run tp @s ~ ~ ~")
                 .replaceFirst("minecraft:(block_break_speed|sneaking_speed) ", "minecraft:player.$1 ")
-                .replace("minecraft:movement_speed ", "minecraft:generic.movement_speed ");
+                .replaceFirst("minecraft:(movement_speed|knockback_resistance) ", "minecraft:generic.$1 ");
     }
 }

@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The blocks of a modern server (1.20.5+) as movement and sight know them. The server has some 30,000 block states, but
+ * The blocks of a modern server (1.20+) as movement and sight know them. The server has some 30,000 block states, but
  * only some 1,500 differ in anything the checks read, so its engine asks each one once at startup and gives equal ones
  * the same state here: {@link #FIRST} and up, above the {@code id << 4 | data} of 1.8, so {@link BlockStates} carries
  * either. Immutable once built; the arrays that are returned are not to be written.

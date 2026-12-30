@@ -35,6 +35,7 @@ public final class SimClient {
     /** Players of modern servers: of the server's release and older. */
     public static List<SimClient> modern() {
         List<SimClient> list = new ArrayList<>();
+        list.add(on(Protocols.V1_20_3, Protocols.V1_20_3));
         list.add(on(Protocols.V1_20_5, Protocols.V1_20_5));
         list.add(on(Protocols.V1_21_11, Protocols.V1_21));
         list.add(on(Protocols.V1_21_11, Protocols.V1_21_11));

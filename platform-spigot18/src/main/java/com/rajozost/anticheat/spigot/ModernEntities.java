@@ -5,8 +5,6 @@ import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
-import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
-import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.SteppedPositionPath;
@@ -23,16 +21,12 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerProjectilePower;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import com.rajozost.anticheat.core.ConnectionEvents;
-import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -57,28 +51,18 @@ final class ModernEntities {
     private final int serverProtocol;
     /** 26.3+: an entity's moves and position syncs are paths of steps with their ticks. */
     private final boolean steps;
-    private final EntityBoxes boxes;
-    /** What {@link ConnectionEvents#serverSpawnFireball} calls the fireballs that can be picked, or not, as on 1.8. */
-    private final Map<EntityType, Integer> fireballs = new HashMap<>();
+    private final ModernSpawns spawns;
 
     ModernEntities(int serverProtocol, ServerEngine engine) {
         this.serverProtocol = serverProtocol;
         this.steps = Protocols.statesSteps(serverProtocol);
-        this.boxes = new EntityBoxes(serverProtocol, engine.entitySizes());
-        fireball(engine, EntityTypes.FIREBALL, Fireballs.LARGE);
-        fireball(engine, EntityTypes.SMALL_FIREBALL, Fireballs.SMALL);
-        fireball(engine, EntityTypes.WITHER_SKULL, Fireballs.WITHER_SKULL);
-    }
-
-    private void fireball(ServerEngine engine, EntityType type, int kind) {
-        if (engine.picksProjectile(type.getName().toString()) == (kind == Fireballs.LARGE)) {
-            fireballs.put(type, kind);
-        }
+        this.spawns = new ModernSpawns(serverProtocol, engine);
     }
 
     static boolean reads(PacketType.Play.Server type) {
         switch (type) {
             case SPAWN_ENTITY:
+            case SPAWN_PLAYER:
             case ENTITY_RELATIVE_MOVE:
             case ENTITY_RELATIVE_MOVE_AND_ROTATION:
             case ENTITY_ROTATION:
@@ -99,7 +83,10 @@ final class ModernEntities {
         ConnectionEvents sink = session.sink();
         switch (type) {
             case SPAWN_ENTITY:
-                spawn(event, session, sink, now);
+                spawns.spawn(event, session, sink, now);
+                break;
+            case SPAWN_PLAYER:
+                ModernSpawns.player(event, session, sink, now);
                 break;
             case DESTROY_ENTITIES: {
                 int[] ids = new WrapperPlayServerDestroyEntities(event).getEntityIds();
@@ -178,52 +165,6 @@ final class ModernEntities {
             default:
                 break;
         }
-    }
-
-    private void spawn(PacketSendEvent event, Session session, ConnectionEvents sink, long now) {
-        WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(event);
-        Integer fireball = fireballs.get(spawn.getEntityType());
-        if (fireball != null) {
-            Vector3d at = spawn.getPosition();
-            Vector3d speed = spawn.getVelocity().orElse(Vector3d.zero());
-            sink.serverSpawnFireball(now, spawn.getEntityId(), fireball, at.getX(), at.getY(), at.getZ(), speed.getX(),
-                    speed.getY(), speed.getZ());
-            OutboundBridge.schedulePostTransaction(event, session);
-            return;
-        }
-        int kind = kind(spawn.getEntityType());
-        if (kind == 0) {
-            if (spawn.getEntityType() == EntityTypes.FIREWORK_ROCKET) {
-                session.lastRocket = spawn.getEntityId();
-            }
-            return;
-        }
-        Vector3d at = spawn.getPosition();
-        sink.serverEntitySpawn(now, spawn.getEntityId(), kind, at.getX(), at.getY(), at.getZ());
-        if (kind != -1) {
-            session.bodySizes.spawned(sink, now, spawn.getEntityId(), spawn.getEntityType(), at, boxes);
-        }
-        if (kind < ConnectionEvents.SPAWN_OTHER) {
-            OutboundBridge.schedulePostTransaction(event, session);
-        }
-    }
-
-    /** The type {@link ConnectionEvents#serverEntitySpawn} gets, or 0 for what no player can hit (items, arrows). */
-    static int kind(EntityType type) {
-        if (type == EntityTypes.PLAYER) {
-            return -1;
-        }
-        if (type == EntityTypes.END_CRYSTAL) {
-            return ConnectionEvents.SPAWN_END_CRYSTAL;
-        }
-        if (type == EntityTypes.ENDER_DRAGON) {
-            return ConnectionEvents.SPAWN_DRAGON;
-        }
-        return type.isInstanceOf(EntityTypes.LIVINGENTITY) || type.isInstanceOf(EntityTypes.BOAT)
-                || type.isInstanceOf(EntityTypes.MINECART_ABSTRACT) || type.isInstanceOf(EntityTypes.ITEM_FRAME)
-                || type == EntityTypes.PAINTING || type == EntityTypes.INTERACTION || type == EntityTypes.FIREBALL
-                || type == EntityTypes.SMALL_FIREBALL || type == EntityTypes.WITHER_SKULL
-                ? ConnectionEvents.SPAWN_OTHER : 0;
     }
 
     /** Whether the packet, which starts with an entity id, is about a player the client shows or about itself. */

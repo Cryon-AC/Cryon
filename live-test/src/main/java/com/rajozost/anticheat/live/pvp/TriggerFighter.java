@@ -15,6 +15,9 @@ import java.util.Set;
  */
 public final class TriggerFighter extends PvpPlayer {
 
+    private static final int S_ENTITY_POSITION_SYNC = 0x23;
+    private static final int S_MOVE_ENTITY_POS = 0x33;
+    private static final int S_MOVE_ENTITY_POS_ROT = 0x34;
     private static final int PLAYER = 155;
     private static final int INVISIBLE = 0x20;
     private static final double NEAR = 10.0D;
@@ -53,6 +56,12 @@ public final class TriggerFighter extends PvpPlayer {
             if (in.readVarInt() == PLAYER) {
                 players.put(entity, new double[] {in.readDouble(), in.readDouble(), in.readDouble()});
             }
+        } else if (id == S_ENTITY_POSITION_SYNC || id == S_MOVE_ENTITY_POS || id == S_MOVE_ENTITY_POS_ROT) {
+            double[] at = players.get(in.readVarInt());
+            for (int i = 0; at != null && i < 3; i++) {
+                at[i] = id == S_ENTITY_POSITION_SYNC ? in.readDouble() : at[i] + in.readShort() / 4096.0D;
+            }
+            return;
         } else if (id == S_REMOVE_ENTITIES) {
             for (int n = in.readVarInt(); n > 0; n--) {
                 players.remove(in.readVarInt());

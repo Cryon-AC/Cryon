@@ -28,7 +28,7 @@ class ServerEnginesTest {
         assertEquals(774, engine.protocol());
         assertFalse(engine.fullPlatform());
         assertNull(engine.canary((short) -1));
-        assertEquals(766, ServerEngines.select(766, "1.20.5", true).protocol());
+        assertEquals(763, ServerEngines.select(763, "1.20", true).protocol());
     }
 
     @Test
@@ -42,7 +42,7 @@ class ServerEnginesTest {
     @Test
     void otherServersAreRefused() {
         for (boolean modernAllowed : new boolean[]{false, true}) {
-            assertNull(ServerEngines.select(765, "1.20.4", modernAllowed));
+            assertNull(ServerEngines.select(762, "1.19.4", modernAllowed));
             assertNull(ServerEngines.select(340, "1.12.2", modernAllowed));
             assertNull(ServerEngines.select(-1, "?", modernAllowed)); // PacketEvents could not tell
             // What PacketEvents says of a server newer than it knows.

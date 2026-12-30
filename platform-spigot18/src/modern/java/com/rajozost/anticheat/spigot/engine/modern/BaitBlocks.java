@@ -15,8 +15,7 @@ final class BaitBlocks {
     private final int voidAir;
 
     BaitBlocks() throws ReflectiveOperationException {
-        Method blockOf = Class.forName("org.bukkit.craftbukkit.util.CraftMagicNumbers").getMethod("getBlock",
-                Material.class);
+        Method blockOf = ServerNames.method(ServerBlocks.MAGIC, "getBlock", Material.class);
         usual = new int[ServerBlocks.block(ServerBlocks.STATES.length - 1) + 1];
         Arrays.fill(usual, -1);
         for (Material m : Material.values()) {

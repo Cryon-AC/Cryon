@@ -28,7 +28,7 @@ import java.util.Map;
 import java.util.logging.Level;
 
 /**
- * Paper 1.20.5-26.x ({@code docs/design/multi-server-version.md}), compiled against the Spigot API 1.17.1 for Java
+ * Paper 1.20-26.x ({@code docs/design/multi-server-version.md}), compiled against the Spigot API 1.17.1 for Java
  * 17 and loaded only on such a server ({@code ServerEngines}), behind {@code -Dcryon.modernServer=true}. A check runs on
  * it once the engine and its bridges have the server's facts that it judges by ({@code CheckRegistry.attachModern}).
  */
@@ -77,6 +77,7 @@ public final class ModernEngine implements ServerEngine {
         }
         try {
             ServerDigs.load();
+            Armor.load();
             digs = true;
         } catch (RuntimeException | LinkageError e) {
             Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read how fast this server's items break blocks.", e);
@@ -87,6 +88,7 @@ public final class ModernEngine implements ServerEngine {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read how large this server's entities or blocks are.", e);
         }
+        ServerNames.forget();
     }
 
     @Override
@@ -123,7 +125,10 @@ public final class ModernEngine implements ServerEngine {
     public boolean picksProjectile(String entityType) {
         Tag<EntityType> picked = Bukkit.getTag(Tag.REGISTRY_ENTITY_TYPES,
                 NamespacedKey.minecraft("redirectable_projectile"), EntityType.class);
-        return picked != null && picked.getValues().stream().anyMatch(t -> t.getKey().toString().equals(entityType));
+        if (picked == null) {
+            return ServerEngine.super.picksProjectile(entityType); // before 1.20.5
+        }
+        return picked.getValues().stream().anyMatch(t -> t.getKey().toString().equals(entityType));
     }
 
     @Override

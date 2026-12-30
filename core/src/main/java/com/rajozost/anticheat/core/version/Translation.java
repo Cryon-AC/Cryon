@@ -33,12 +33,26 @@ public final class Translation {
     }
 
     /**
-     * Whether everything that moves a client's player is followed for it on a modern server: from 1.20 on. ViaVersion
-     * makes the attributes of a 1.21+ client on an older server itself: only in a packet whose id is known.
+     * Whether everything that moves a client's player is followed for it on a modern server: from 1.20 on. The
+     * attributes that ViaVersion makes itself only in a packet whose id is known.
      */
     public static boolean follows(int client, int server) {
-        return client >= Protocols.V1_20 && server >= Protocols.V1_20_5
-                && (client < Protocols.V1_21 || server >= Protocols.V1_21 || Protocols.attributesPacketId(client) >= 0);
+        return client >= Protocols.V1_20 && server >= Protocols.V1_20
+                && (!makesAttributes(client, server) || Protocols.attributesPacketId(client) >= 0);
+    }
+
+    /**
+     * Whether ViaVersion makes attributes for the client that the server has none of: reach and a jump's height from
+     * 1.20.5, what gear does from 1.21.
+     */
+    public static boolean makesAttributes(int client, int server) {
+        return client >= Protocols.V1_21 && server < Protocols.V1_21
+                || client >= Protocols.V1_20_5 && server < Protocols.V1_20_5;
+    }
+
+    /** Whether the client takes none for the levels below none that the server's effects may have. */
+    public static boolean clampsEffects(int client, int server) {
+        return client >= Protocols.V1_20_5 && server < Protocols.V1_20_5;
     }
 
     /** The motion that a packet sets. */

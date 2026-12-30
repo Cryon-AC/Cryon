@@ -27,8 +27,10 @@ class LiveModernThrowTest {
     private static final int HURTS = Integer.getInteger("live.throw.hurts", 60);
     private static final int THROWS = 20;
     private static final int APART = 8;
+    /** Before 1.20.5 an item's stack size can't be changed: they get a new potion before each hurt. */
+    private static final boolean STACKS = ModernServer.chosen().hasReachAttributes();
     private static final String POTION = "splash_potion[potion_contents={potion:\"minecraft:strong_healing\"},"
-            + "max_stack_size=64] 64";
+            + "max_stack_size=64]" + (STACKS ? " 64" : "");
 
     private final Map<ModernThrower.Way, ModernThrower> throwers = new EnumMap<>(ModernThrower.Way.class);
     private final Map<ModernThrower.Way, ModernClient> clients = new EnumMap<>(ModernThrower.Way.class);
@@ -94,6 +96,9 @@ class LiveModernThrowTest {
         for (int i = 0; i < HURTS; i++) {
             Thread.sleep(1100L);
             for (ModernThrower.Way way : ModernThrower.Way.values()) {
+                if (!STACKS && !way.shoots()) {
+                    server.command("item replace entity " + way + " hotbar.0 with " + POTION);
+                }
                 if (way.waits() || i % 6 == 0) {
                     server.command("damage " + way + " 2");
                 }

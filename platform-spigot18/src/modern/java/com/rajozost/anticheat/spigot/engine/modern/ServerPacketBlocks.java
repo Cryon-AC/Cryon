@@ -18,6 +18,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.type;
+
 /**
  * {@link PacketBlocks} by {@link ServerBlocks} as the clients of one release have them, and what each item sets, asked of
  * the server once at startup.
@@ -46,13 +48,13 @@ final class ServerPacketBlocks implements PacketBlocks {
         Material[] all = Material.values();
         placed = new short[all.length];
         poured = new short[all.length];
-        Method item = Class.forName("org.bukkit.craftbukkit.util.CraftMagicNumbers").getMethod("getItem", Material.class);
-        Class<?> blockItem = ServerBlockReader.type("net.minecraft.world.item.BlockItem");
-        Class<?> wallItem = ServerBlockReader.type("net.minecraft.world.item.StandingAndWallBlockItem");
-        Class<?> waterItem = ServerBlockReader.type("net.minecraft.world.item."
+        Method item = ServerNames.method(ServerBlocks.MAGIC, "getItem", Material.class);
+        Class<?> blockItem = type("net.minecraft.world.item.BlockItem");
+        Class<?> wallItem = type("net.minecraft.world.item.StandingAndWallBlockItem");
+        Class<?> waterItem = type("net.minecraft.world.item."
                 + (server >= Protocols.V26_4 ? "PlaceOnFluidBlockItem" : "PlaceOnWaterBlockItem"));
-        Class<?> bucket = ServerBlockReader.type("net.minecraft.world.item.BucketItem");
-        Method block = blockItem.getMethod("getBlock");
+        Class<?> bucket = type("net.minecraft.world.item.BucketItem");
+        Method block = ServerNames.method(blockItem, "getBlock");
         int water = ServerBlockReader.onlyState("water", view);
         for (Material m : all) {
             int i = m.ordinal();
