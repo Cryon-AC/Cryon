@@ -50,7 +50,8 @@ final class ClientTicks implements ViaInputTap.Reader {
     /**
      * The client ended a tick, whatever ViaVersion made of that. One that sent no movement (idle, dead, loading, looking
      * through another entity) becomes the flying packet a 1.8 client would have sent: ViaVersion writes it from 5.13 on,
-     * but not in the tick after a teleport's answer.
+     * but not in the tick after a teleport's answer. It tells of a change of the on-ground, so without a packet it is
+     * the last tick's, not the answer's.
      */
     @Override
     public void clientTickDone(long nanos) {
@@ -67,7 +68,7 @@ final class ClientTicks implements ViaInputTap.Reader {
         session.packets.markInWorld();
         session.packets.markFlying(nanos);
         if (context.ends().moves() == 0 && !context.ticksMissing(nanos)) {
-            session.sink().clientFlying(nanos, false, 0, 0, 0, false, 0F, 0F, context.self().onGround());
+            session.sink().clientFlying(nanos, false, 0, 0, 0, false, 0F, 0F, context.self().tickGround());
             session.setback.noteTeleportAnswers(); // as the bridges after every other flying packet
         }
         session.sink().clientTickDone(nanos);

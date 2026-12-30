@@ -227,9 +227,12 @@ final class ModernMove {
                 double ax = clip.dx;
                 double ay = clip.dy;
                 double az = clip.dz;
-                clip.collideAll(w, sMinX + Math.min(0, ox), sMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
-                        sMaxY, sMaxZ + Math.max(0, oz), 0.0D, step, 0.0D);
-                double up = clip.dy;
+                double gMinX = sMinX + Math.min(0, ox);
+                double gMinZ = sMinZ + Math.min(0, oz);
+                double gMaxX = sMaxX + Math.max(0, ox);
+                double gMaxZ = sMaxZ + Math.max(0, oz);
+                clip.collideAll(w, gMinX, sMinY, gMinZ, gMaxX, sMaxY, gMaxZ, 0.0D, step, 0.0D);
+                double up = clip.upTo(w, heights, gMinX, gMinZ, gMaxX, gMaxZ, sMaxY, clip.dy);
                 if (up < step) {
                     clip.collideAll(w, sMinX, sMinY + up, sMinZ, sMaxX, sMaxY + up, sMaxZ, ox, 0.0D, oz);
                     if (clip.dx * clip.dx + clip.dz * clip.dz > ax * ax + az * az) {

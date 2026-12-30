@@ -87,6 +87,23 @@ class TickEndSessionTest {
         assertFalse(ctx.answersHideTicks());
     }
 
+    /** The answer says that it is off the ground, whatever it stands on; one that stands still has nothing to correct. */
+    @Test
+    void itStandsWhereATeleportLeftIt() {
+        Session session = session(true, ViaSettings.DEFAULTS);
+        PlayerContext ctx = session.context();
+        List<Boolean> ground = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ground.add(p.self().onGround()));
+        move(session, 0.5D);
+        end(session);
+        ctx.serverPlayerPosLook(now, 0.5D, 64.0D, 0.5D, 10.0F, 0.0F, 0);
+        ctx.clientFlying(now, true, 0.5D, 64.0D, 0.5D, true, 10.0F, 0.0F, false);
+        end(session);
+        end(session);
+        assertEquals(Arrays.asList(true, true, true).toString(), ground.toString());
+        assertEquals(Arrays.asList(false, true, true).toString(), ticks.toString());
+    }
+
     /** ViaVersion's idle packets may arrive here: they come on a clock of their own, so the client stays one that skips. */
     @Test
     void withViaVersionsIdlePacketsNothingChanges() {

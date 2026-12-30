@@ -381,7 +381,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         respawns.onTick(hasPos || hasLook);
         tickHadLook = hasLook;
         tickMaybeUse = hasPos && hasLook && UseRotations.candidate(protocol, self, x, y, z, onGround);
-        tickStatusOnly = !hasPos && !hasLook && onGround == (skipsTicks() ? self.tickGround() : self.onGround());
+        tickStatusOnly = !hasPos && !hasLook && onGround == (Protocols.newerThan18(protocol) ? self.tickGround() : self.onGround());
         ends.onMove(!tickMaybeUse && !selfPossiblyRiding() && (!hasLook || packetAnswers() == ends.answersAtEnd()
                 && teleports.pending() == 0 && !teleports.maybeAnswer() && (turns == null || !turns.pending())));
         float tickYaw = hasLook ? yaw : self.yaw();

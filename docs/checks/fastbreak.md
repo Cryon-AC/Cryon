@@ -33,8 +33,8 @@ Each client tick between START and FINISH gets the **most** damage it could have
   (`clickBlock` sends START before `onPlayerDamageBlock` syncs the slot; the main thread may also move an item late).
   A slot changed later in the dig does not count: `isHittingPosition` compares the held item, so the client starts the
   dig again. The server reads the item in the slot the client holds in wire order as well as its own held item;
-- on the ground if either of the last two flying packets said so; never in water (only makes legit slower), but on
-  modern servers (below);
+- on the ground if either of the last two flying packets said so (a 1.9+ client's teleport answers say nothing of it);
+  never in water (only makes legit slower), but on modern servers (below);
 - the highest possible Haste and lowest possible Mining Fatigue. A tick is credited at its flying packet or FINISH.
   Both clients process effect changes before clicks. Both old and new levels count until a later transaction is
   answered. The 1.7 estimate floors negative speed at zero so uncertain Haste cannot subtract progress.
