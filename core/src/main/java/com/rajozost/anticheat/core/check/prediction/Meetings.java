@@ -16,6 +16,9 @@ final class Meetings {
     /** A sneaking client looks for something to stand on this far down before it moves off an edge. */
     private static final double SNEAK_DOWN = 1.0D;
 
+    /** All a way no longer than this meets is near enough to its end for {@link BoatTicks} to note it. */
+    private static final double SHORT = 4.0D;
+
     /** Where the last tick left the player, NaN before the first. */
     private final double[] last = {Double.NaN, 0.0D, 0.0D};
     /** Who only pushes. */
@@ -26,7 +29,8 @@ final class Meetings {
 
     /**
      * The tick went from the last one's end, or from where a teleport or a block ({@code back}) put it, to where the
-     * client says it is. False also if others only pushed it as {@link #pushers} says.
+     * client says it is. False also if others only pushed it as {@link #pushers} says, or are boats at rest ({@link
+     * Bodies#restingBoats}): the engine has those stand in its way.
      */
     boolean possible(PlayerContext player, boolean teleported, boolean back) {
         SelfState self = player.self();
@@ -59,8 +63,11 @@ final class Meetings {
         way[5] = Math.max(fromZ, z) + h;
         boolean known = pushers.tick(player, last, teleported ? put : null, v, way);
         ends(x, y, z);
+        // Of a step the client asks nobody above its head who stands there (Entity.collide).
+        double top = way[3] - way[0] < SHORT && way[4] - way[1] < SHORT && way[5] - way[2] < SHORT
+                ? Math.max(fromY, y) + PlayerPhysics.HEIGHT : Double.NEGATIVE_INFINITY;
         return !known || (teleported || back) && pushers.any() || !player.bodies().free(way[0], way[1], way[2], way[3],
-                way[4], way[5], player.latency().sentSequence());
+                way[4], way[5], top, player.latency().sentSequence());
     }
 
     private void ends(double x, double y, double z) {

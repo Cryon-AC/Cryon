@@ -388,6 +388,8 @@ public final class TraceFormat {
     public static final byte SERVER_ROD_PULL = 127;
     /** {@code int entityId} (from 2026-12-30). See {@code ConnectionEvents.serverEntityPushes}. */
     public static final byte SERVER_ENTITY_PUSHES = -128;
+    /** {@code int entityId, float halfWidth} (from 2026-12-30). See {@code ConnectionEvents.serverEntityBoat}. */
+    public static final byte SERVER_ENTITY_BOAT = -127;
 
     private TraceFormat() {
     }

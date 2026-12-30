@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BodiesTest {
 
+    private static final double NO_BOATS = Double.NEGATIVE_INFINITY;
+
     private final Bodies bodies = new Bodies();
     private long sent = 100L;
 
@@ -24,7 +26,7 @@ class BodiesTest {
     }
 
     private boolean free(double x, double y, double z) {
-        return bodies.free(x - 0.3D, y, z - 0.3D, x + 0.3D, y + 1.8D, z + 0.3D, sent)
+        return bodies.free(x - 0.3D, y, z - 0.3D, x + 0.3D, y + 1.8D, z + 0.3D, NO_BOATS, sent)
                 && bodies.walkers(x - 0.3D, y, z - 0.3D, x + 0.3D, y + 1.8D, z + 0.3D, sent, new int[8]) == 0;
     }
 
@@ -69,13 +71,13 @@ class BodiesTest {
         int[] ids = new int[2];
         bodies.put(1, true, 5.0D, 64.0D, 5.0D, 0.3D, 1.8D, sent);
         bodies.put(2, true, 9.0D, 64.0D, 5.0D, 0.3D, 1.8D, sent);
-        assertTrue(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, sent));
+        assertTrue(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, NO_BOATS, sent));
         assertEquals(1, bodies.walkers(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, sent, ids));
         assertEquals(1, ids[0]);
         assertEquals(2, bodies.walkers(4.0D, 64.0D, 4.0D, 10.0D, 65.0D, 6.0D, sent, ids));
         assertEquals(-1, bodies.walkers(4.0D, 64.0D, 4.0D, 10.0D, 65.0D, 6.0D, sent, new int[1]));
         bodies.put(3, false, 5.0D, 64.0D, 5.0D, 0.7D, 1.6D, sent);
-        assertFalse(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, sent));
+        assertFalse(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, NO_BOATS, sent));
         assertEquals(1, bodies.walkers(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, sent, ids));
         // Another may stand on or against whom a boat or a horse carries.
         bodies.rides(1, 3);
@@ -85,9 +87,9 @@ class BodiesTest {
     @Test
     void aMobOnlyPushesOnceTheServerSaysSo() {
         bodies.put(1, false, 5.0D, 64.0D, 5.0D, 0.7D, 2.7D, sent);
-        assertFalse(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 66.0D, 6.0D, sent));
+        assertFalse(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 66.0D, 6.0D, NO_BOATS, sent));
         bodies.onlyPushes(1, true);
-        assertTrue(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 66.0D, 6.0D, sent));
+        assertTrue(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 66.0D, 6.0D, NO_BOATS, sent));
         assertEquals(1, bodies.walkers(4.0D, 64.0D, 4.0D, 6.0D, 66.0D, 6.0D, sent, new int[2]));
         double[] feet = new double[6];
         assertTrue(bodies.feet(1, feet));
@@ -269,7 +271,7 @@ class BodiesTest {
                 x += (random.nextDouble() - 0.5D) * 0.6D;
                 z += (random.nextDouble() - 0.5D) * 0.6D;
                 boolean isFree = told.free(Math.min(x, ox) - 0.3D, 64.0D, Math.min(z, oz) - 0.3D,
-                        Math.max(x, ox) + 0.3D, 65.8D, Math.max(z, oz) + 0.3D, t)
+                        Math.max(x, ox) + 0.3D, 65.8D, Math.max(z, oz) + 0.3D, NO_BOATS, t)
                         && told.walkers(Math.min(x, ox) - 0.3D, 64.0D, Math.min(z, oz) - 0.3D,
                         Math.max(x, ox) + 0.3D, 65.8D, Math.max(z, oz) + 0.3D, t, new int[6]) == 0;
                 boolean pushed = false;
@@ -314,5 +316,49 @@ class BodiesTest {
         ticks(30, sent + 1);
         assertEquals(0, bodies.size());
         assertTrue(free(0.0D, 64.0D, 0.0D));
+    }
+
+    /** What the engine has stand in the client's way is at rest where the client surely shows it. */
+    @Test
+    void boatsStandWhereTheClientShowsThem() {
+        double[] box = new double[6];
+        bodies.put(1, false, 5.5D, 64.0D, 5.5D, 0.8975D, 0.5625D, sent++);
+        bodies.boat(1, 0.6875D);
+        assertTrue(bodies.restingBoats().any());
+        ticks(10, sent);
+        assertEquals(-1, near(7.0D));
+        assertFalse(bodies.free(5.0D, 64.0D, 5.0D, 6.0D, 65.0D, 6.0D, 66.0D, sent));
+        ticks(2, sent);
+        int slot = near(7.0D);
+        bodies.restingBoats().copyBox(slot, box, 0);
+        assertArrayEquals(new double[] {4.8125D, 64.0D, 4.8125D, 6.1875D, 64.5625D, 6.1875D}, box, 0.0D);
+        assertEquals(-1, near(20.0D));
+        assertTrue(bodies.free(5.0D, 64.0D, 5.0D, 6.0D, 65.0D, 6.0D, 66.0D, sent));
+        assertFalse(bodies.free(5.0D, 64.0D, 5.0D, 6.0D, 65.0D, 6.0D, 64.0D, sent));
+        assertEquals(1, bodies.walkers(5.0D, 64.0D, 5.0D, 6.0D, 65.0D, 6.0D, sent, new int[8]));
+
+        bodies.moved(1, 4096, 0, 0, sent++);
+        assertEquals(-1, near(7.0D));
+        ticks(12, sent);
+        assertEquals(slot, near(7.0D));
+
+        // Steered by the client, or pushed by a piston there: known again once it was sent somewhere.
+        bodies.left(1);
+        ticks(12, sent);
+        assertEquals(-1, near(7.0D));
+        bodies.moved(1, 0, 0, 0, sent++);
+        ticks(12, sent);
+        assertEquals(slot, near(7.0D));
+        bodies.piston(9, 64, 5);
+        ticks(12, sent);
+        assertEquals(-1, near(7.0D));
+
+        bodies.destroyed(1, sent++);
+        ticks(12, sent);
+        assertFalse(bodies.restingBoats().any());
+    }
+
+    private int near(double x) {
+        return bodies.restingBoats().next(0, x, 64.0D, 5.5D, 1.0D);
     }
 }

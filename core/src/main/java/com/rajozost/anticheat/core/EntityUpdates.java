@@ -318,6 +318,9 @@ final class EntityUpdates {
         boats.onAttach(from, vehicleId, entityId == player.selfEntityId(), latency.sentSequence());
         riding.onAttach(entityId, vehicleId, latency.sentSequence(), player.pickAcked());
         bodies.rides(entityId, vehicleId);
+        if (entityId == player.selfEntityId() && from != -1) {
+            bodies.left(from);
+        }
         if (vehicleId != -1 || from == -1) {
             return;
         }

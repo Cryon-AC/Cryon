@@ -118,6 +118,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityBoat(long nanos, int entityId, double halfWidth) {
+        first.serverEntityBoat(nanos, entityId, halfWidth);
+        second.serverEntityBoat(nanos, entityId, halfWidth);
+    }
+
+    @Override
     public void serverSpawnFireball(long nanos, int entityId, int type, double x, double y, double z, double speedX,
                                     double speedY, double speedZ) {
         first.serverSpawnFireball(nanos, entityId, type, x, y, z, speedX, speedY, speedZ);

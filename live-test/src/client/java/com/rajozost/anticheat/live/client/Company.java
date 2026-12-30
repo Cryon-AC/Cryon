@@ -18,6 +18,7 @@ final class Company {
     private static final double STEPS = 4096.0D;
     private static final double SPEED = 0.35D;
     private static final double REACH = 2.5D;
+    private static final int LONG_REST = 120;
     /** {@code Pose.CROUCHING}: how much of a player's height is left. */
     private static final double CROUCHED = 1.5D / 1.8D;
 
@@ -54,6 +55,8 @@ final class Company {
         double[] size = {1.0D, 1.0D};
         double[] seen = size;
         boolean here;
+        /** Ticks a boat or ghast stays where it was put. */
+        int rests;
         /** Places on their way to the client. */
         int coming;
 
@@ -125,6 +128,9 @@ final class Company {
                 sent.add(new Place(o.id, o.at[0], o.at[1], o.at[2], o.size, !o.here));
                 o.here = true;
                 o.coming++;
+                o.rests = o.kind.solid ? r.nextInt(LONG_REST) : 0;
+            } else if (o.rests > 0) {
+                o.rests--;
             } else if (r.nextInt(100) >= 60) {
                 int[] d = new int[3];
                 for (int i = 0; i < 3; i++) {
@@ -165,6 +171,8 @@ final class Company {
             player.serverEntityBody(now, o.id, o.at[0], o.at[1], o.at[2], o.kind.half + o.kind.reach + 0.01D, o.kind.height);
             if (o.kind == Kind.MOB) {
                 player.serverEntityPushes(now, o.id);
+            } else if (o.kind == Kind.BOAT) {
+                player.serverEntityBoat(now, o.id, o.kind.half);
             }
         }
     }

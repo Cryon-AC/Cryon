@@ -130,7 +130,7 @@ final class ModernMoveProof {
         double maxY = Math.max(y, self.y()) + top;
         double maxZ = Math.max(z, self.z()) + half;
         long sent = player.latency().sentSequence();
-        return player.bodies().free(minX, minY, minZ, maxX, maxY, maxZ, sent)
+        return player.bodies().free(minX, minY, minZ, maxX, maxY, maxZ, Double.NEGATIVE_INFINITY, sent)
                 ? player.bodies().walkers(minX, minY, minZ, maxX, maxY, maxZ, sent, ids) : -1;
     }
 
