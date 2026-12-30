@@ -623,3 +623,10 @@ double-click that takes every stack of an item at once: no rule may confirm them
 B), one slot every 150-200 ms wherever it is (ChestStealerD), or turn while the chest is open (InventoryWalkB). The server
 must agree with every slot the clicks said they changed (on a server of the clients' own release).
 `-Dlive.chest.rounds` (12) and `-Dlive.chest.seed` (1). Report: `live-modern-chest-report.md`.
+
+### Potions and bows (`LiveModernThrowTest`)
+
+Seven clients throw healing potions or shoot. A hand that turns down and back, one that heals two to nine ticks after the
+damage and an archer may not be confirmed by any rule. A throw with a rotation of its own and a look
+turned away for two ticks must be by AutoPotB, heals in the tick after the damage by AutoPotC and a shot aimed for one tick
+by FastBowB. `-Dlive.throw.hurts` (60): how often the server hurts them. Report: `live-modern-throw-report.md`.

@@ -291,7 +291,7 @@ final class ModernWire {
 
         @Override
         public int heldItem(Object bukkitPlayer, int heldSlot) {
-            return mainHand << 16;
+            return heldItemId(bukkitPlayer, heldSlot) << 16;
         }
 
         @Override

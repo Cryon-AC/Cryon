@@ -1013,7 +1013,9 @@ public interface ConnectionEvents {
      * of that tick follows, unless the tick sent none, in which case ViaVersion counts this one as its movement and
      * ends the tick without another. From 2026-12-22 also the {@code C06} a 1.17-1.20.6 client sends itself before
      * each use-item packet ({@code MultiPlayerGameMode.useItem}: current position, within the move threshold of the
-     * last sent one), which never stands for its tick ({@code version.UseRotations}).
+     * last sent one), which never stands for its tick ({@code version.UseRotations}). From 2026-12-30 also the rotation
+     * in the use-item packet itself, of a 1.21+ client on a 1.21+ server, with the position it last sent
+     * ({@code Protocols.useNamesRotation}).
      */
     default void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
     }

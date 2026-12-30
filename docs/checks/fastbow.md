@@ -31,3 +31,8 @@ above). No silent bow traces yet; simulated in `FastBowAimTest`.
 A reads TimerA's extra ticks, which judges every 1.9+ client. B judges a release only when its span and the jump's span
 are proven one tick for a client that skips idle ticks (1.9-1.21.1), as AutoPotB.
 Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks".
+
+## On a modern server (2026-12-30)
+
+`MultiPlayerGameMode.releaseUsingItem` still comes before the tick's movement, and the server still shoots with the look
+of the movement packet before it: B judges 1.20+ clients as it does on 1.8.8 (`LiveModernThrowTest`).

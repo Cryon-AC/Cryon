@@ -8,6 +8,13 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.potion.PotionType;
+
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 
 /**
  * A modern server's item types by {@link Material}: the numeric id the checks and the traces know ({@link
@@ -30,6 +37,11 @@ final class ModernItems {
     /** {@code FoodData.needsFood} is true below 20; at 19 the client may not yet know the server's level. */
     private static final int SURELY_HUNGRY = 18;
     private static final int FULL = 20;
+
+    /** The 1.8 data values that tell a check something: a potion of Instant Health, a player's head. */
+    private static final int HEALING = 5;
+    private static final int PLAYER = 3;
+    private static final MethodHandle BASE_POTION = basePotion();
 
     private static final short[] IDS;
     private static final byte[] USES;
@@ -91,6 +103,52 @@ final class ModernItems {
             return item == null ? 0 : IDS[item.getType().ordinal()];
         } catch (RuntimeException e) {
             return -1;
+        }
+    }
+
+    /** {@code id << 16 | data} as {@link #id}, with the data value an item of its kind had in 1.8 if a check asks. */
+    static int held(Object bukkitPlayer, int slot) {
+        if (!(bukkitPlayer instanceof Player)) {
+            return -1;
+        }
+        try {
+            ItemStack item = stack(((Player) bukkitPlayer).getInventory(), slot);
+            return item == null ? 0 : IDS[item.getType().ordinal()] << 16 | data(item);
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    private static int data(ItemStack item) {
+        Material type = item.getType();
+        if (type == Material.PLAYER_HEAD) {
+            return PLAYER;
+        }
+        return (type == Material.SPLASH_POTION || type == Material.POTION) && heals(item.getItemMeta()) ? HEALING : 0;
+    }
+
+    /** In place of the {@code getBasePotionData} of the API this compiles against, which newer servers drop. */
+    private static MethodHandle basePotion() {
+        try {
+            return MethodHandles.publicLookup().findVirtual(PotionMeta.class, "getBasePotionType",
+                    MethodType.methodType(PotionType.class));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("this server has no PotionMeta.getBasePotionType", e);
+        }
+    }
+
+    private static boolean heals(ItemMeta meta) {
+        if (!(meta instanceof PotionMeta)) {
+            return false;
+        }
+        try {
+            // PotionType.HEALING or STRONG_HEALING, null for a potion of a plugin's own effects.
+            PotionType type = (PotionType) BASE_POTION.invokeExact((PotionMeta) meta);
+            return type != null && type.name().endsWith("HEALING");
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IllegalStateException(e);
         }
     }
 

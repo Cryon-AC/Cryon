@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
@@ -20,6 +21,7 @@ import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
+import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
@@ -189,6 +191,7 @@ final class CheckRegistry {
             + " PhaseA-D, BadPacketsA-C, K, M and U,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA and D-F, ScaffoldD, F, H and I, NukerB, FastBreakA, RefillA-C, ChestStealer, InventoryWalkB/C,"
+            + " FastBowB, AutoPot,"
             + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
     /**
@@ -309,6 +312,9 @@ final class CheckRegistry {
         session.register(new InventoryTurnChecks(cfg, sink));
         session.register(new ChestStealerChecks(cfg, sink));
         session.register(new RefillPaceChecks(cfg, sink));
+        // The rotation of a throw and a shot against the camera's, and heals timed to the damage.
+        session.register(new FastBowChecks(cfg, sink));
+        session.register(new AutoPotChecks(cfg, sink));
     }
 
     /**

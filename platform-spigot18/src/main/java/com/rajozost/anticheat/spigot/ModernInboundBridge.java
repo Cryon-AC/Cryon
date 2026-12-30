@@ -34,6 +34,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import org.bukkit.entity.Player;
@@ -332,18 +333,23 @@ final class ModernInboundBridge implements PacketListener {
     private static void use(Session session, WrapperPlayClientUseItem use, Object player, long now) {
         ConnectionEvents sink = session.sink();
         InteractionHand hand = use.getHand();
+        if (Protocols.useNamesRotation(session.protocol(), session.engine().protocol())
+                && !CrasherChecks.invalidNumbers(false, 0.0D, 0.0D, 0.0D, true, use.getYaw(), use.getPitch())) {
+            SelfState self = session.context().self();
+            sink.clientUseRotation(now, self.x(), self.y(), self.z(), use.getYaw(), use.getPitch(), self.onGround());
+        }
         sequence(session, use.getSequence(), now);
         int slot = slot(session, hand);
         if (session.blocks() != null) {
             session.blocks().used(player, slot, use.getYaw(), use.getPitch(), use.getSequence(), now);
         }
-        int item = session.engine().heldItemId(player, slot);
+        int item = session.engine().heldItem(player, slot);
         int kind = session.engine().itemUse(player, slot);
         if (hand == InteractionHand.OFF_HAND) {
-            sink.clientOffhand(now, ConnectionEvents.OFFHAND_USE, item, kind, 0, 0, 0, 0);
+            sink.clientOffhand(now, ConnectionEvents.OFFHAND_USE, item >> 16, kind, 0, 0, 0, 0);
             return;
         }
-        sink.traceUsedItem(now, item, 0);
+        sink.traceUsedItem(now, item >> 16, item < 0 ? 0 : item & 0xFFFF);
         sink.traceItemUse(now, kind);
         sink.clientBlockPlace(now, ConnectionEvents.PLACE_FACE_USE_ITEM);
     }
