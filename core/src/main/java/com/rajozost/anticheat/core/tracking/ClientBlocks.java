@@ -73,19 +73,15 @@ public final class ClientBlocks {
     public static final int LATE = 5;
 
     static final int MAX_CELLS = 1 << 14;
-    static final int MAX_ACTIONS = 128;
     /** Unloads kept after the client has handled them, before they are swept. */
     private static final int UNLOADS = 1024;
-    /** The cells a change reaches at once through its neighbours' shapes: fences, stairs, the other half of a door. */
-    private static final int NEIGHBOURS = 2;
-    /** And through blocks that had not joined what the client sees beside them, each by one more. */
+    /**
+     * What a change reaches beyond its {@link OwnActions#NEIGHBOURS}, through blocks that had not joined what the
+     * client sees beside them, each by one more.
+     */
     private static final int STALE = 4;
-    /** Vines and walls hand it on down their column. */
-    private static final int CHAIN = 64;
     /** Where a click may have placed scaffolding, or a bucket's water: the server's change there is the client's too. */
     private static final int CLICK_REACH = 8;
-    /** The {@code y} of a {@link #START} that broke nothing, or a {@link #LATE} that was not: near no cell. */
-    private static final int NOWHERE = 1 << 20;
     /** A block shown to this client alone is looked at again after so many transactions. */
     private static final int SHOWN_AGAIN = 20;
 
@@ -143,37 +139,12 @@ public final class ClientBlocks {
     /** For the state before a change ({@link #BEFORE}). */
     private final LastReads reads = new LastReads();
 
-    // The client's own digs and clicks the server's answer to which it may not have handled, oldest first (a ring).
-    private final int[] actionX = new int[MAX_ACTIONS];
-    private final int[] actionY = new int[MAX_ACTIONS];
-    private final int[] actionZ = new int[MAX_ACTIONS];
-    private final int[] actionKind = new int[MAX_ACTIONS];
-    private final int[] actionNumber = new int[MAX_ACTIONS];
-    private final int[] actionPrior = new int[MAX_ACTIONS];
-    private final int[] actionPredicted = new int[MAX_ACTIONS];
-    private final long[] actionNanos = new long[MAX_ACTIONS];
-    /** The last transaction the client had answered and the last one the server had sent when the action arrived. */
-    private final long[] actionAnswered = new long[MAX_ACTIONS];
-    private final long[] actionSequence = new long[MAX_ACTIONS];
-    /** What was sent up to then may have been so before the server handled the action; {@link #NOT_YET} known. */
-    private final long[] actionBehind = new long[MAX_ACTIONS];
-    /** The server did as the client, and the world shows it: not one of several it handled in the same tick. */
-    private final boolean[] actionDone = new boolean[MAX_ACTIONS];
-    private final boolean[] actionSeen = new boolean[MAX_ACTIONS];
-    /** {@link #apart}: what the blocks around it joined on the server need not be what they joined on the client. */
-    private final boolean[] actionApart = new boolean[MAX_ACTIONS];
-    /** The block of which it set a state ({@link #stateOf}), or -1. */
-    private final int[] actionBlock = new int[MAX_ACTIONS];
-    /** {@link #order} as the action arrived. */
-    private final long[] actionOrder = new long[MAX_ACTIONS];
-    /** The sequence of the server's answer, {@link Long#MAX_VALUE} until it is written. */
-    private final long[] actionAnswer = new long[MAX_ACTIONS];
-    /** Where the player stood at the action. */
-    private final double[] actionStood = new double[3 * MAX_ACTIONS];
-    private final double[] stands = new double[3];
-    private static final long NOT_YET = Long.MAX_VALUE;
-    private int firstAction;
-    private int actions;
+    private final OwnActions own = new OwnActions();
+    /** See {@link #keeps(boolean)}. */
+    private boolean keeps = true;
+    /** The last word of the server's on the cell that is looked at which the client surely had, and that it may have had. */
+    private long surely;
+    private long maybe;
     private final ActionResults results = new ActionResults();
 
     /** The most cells {@link #takeAgain} gives at once; more stay unknown until the server changes them. */
@@ -187,7 +158,7 @@ public final class ClientBlocks {
     /** {@link CellStates#guess} of the last {@link #peek}. */
     private boolean guessed;
     private long decidedBy;
-    private final int[] nearby = new int[MAX_ACTIONS];
+    private final int[] nearby = new int[OwnActions.MAX];
     // See changedBefore and mayJoinAnew.
     private int cellX;
     private int cellY;
@@ -210,6 +181,15 @@ public final class ClientBlocks {
 
     public ClientBlocks(BlockTable table) {
         this.table = table;
+    }
+
+    /**
+     * Whether the client keeps to itself what the server says of a cell it changed until the server has answered that, and
+     * then shows it: from 1.19 on. An older one shows what it did or was told last, so what the server says nothing of
+     * stays as the client made it, and is sent again ({@link #takeAgain}).
+     */
+    public synchronized void keeps(boolean keeps) {
+        this.keeps = keeps;
     }
 
     // Network thread: what the server writes.
@@ -240,7 +220,7 @@ public final class ClientBlocks {
         reads.clear();
         head = 0;
         queued = 0;
-        actions = 0;
+        own.clear();
         again = 0;
         pistons.clear();
     }
@@ -248,9 +228,9 @@ public final class ClientBlocks {
     /** Chunk data: the client gets the blocks as they were when it was built. */
     public synchronized void chunk(int chunkX, int chunkZ, long sequence) {
         column(chunkX, chunkZ, sequence, LOADED);
-        for (int i = 0; i < actions; i++) {
-            int a = firstAction + i & MAX_ACTIONS - 1;
-            if (actionAnswer[a] == Long.MAX_VALUE) {
+        for (int i = 0; i < own.size() && keeps; i++) {
+            int a = own.at(i);
+            if (own.answer[a] == Long.MAX_VALUE) {
                 keepsBehind(a, sequence);
             }
         }
@@ -265,12 +245,13 @@ public final class ClientBlocks {
         for (int dx = -STALE; dx <= STALE; dx++) {
             for (int dz = -STALE; dz <= STALE; dz++) {
                 int beside = Math.abs(dx) + Math.abs(dz);
-                for (int dy = beside <= 1 ? -CHAIN : beside - STALE; dy <= STALE - beside; dy++) {
-                    int x = actionX[a] + dx;
-                    int y = actionY[a] + dy;
-                    int z = actionZ[a] + dz;
+                for (int dy = beside <= 1 ? -OwnActions.CHAIN : beside - STALE; dy <= STALE - beside; dy++) {
+                    int x = own.x[a] + dx;
+                    int y = own.y[a] + dy;
+                    int z = own.z[a] + dz;
                     long[] r = cells.get(key(x, y, z));
-                    if (r == null ? beside + Math.abs(dy) <= NEIGHBOURS && unloadedSince(x, z, actionAnswered[a])
+                    if (r == null
+                            ? beside + Math.abs(dy) <= OwnActions.NEIGHBOURS && unloadedSince(x, z, own.answered[a])
                             : replaced(r, x, z)) {
                         sent(x, y, z, BlockStates.UNKNOWN, sequence);
                     }
@@ -331,7 +312,7 @@ public final class ClientBlocks {
             }
         }
         int n = (int) r[COUNT];
-        if (n > 0 && r[FIRST + 2 * n - 2] == state) {
+        if (n > 0 && r[FIRST + 2 * n - 2] == state && keeps) {
             return;
         }
         if (n == KEPT) {
@@ -348,12 +329,7 @@ public final class ClientBlocks {
 
     /** {@code BLOCK_CHANGED_ACK}: the client drops its predictions up to {@code number}, and shows what it was sent. */
     public synchronized void answered(int number, long sequence) {
-        for (int i = 0; i < actions; i++) {
-            int a = firstAction + i & MAX_ACTIONS - 1;
-            if (actionNumber[a] <= number && actionAnswer[a] == Long.MAX_VALUE) {
-                actionAnswer[a] = sequence;
-            }
-        }
+        own.answered(number, sequence);
     }
 
     /** A piston's block event: the client moves its blocks itself, in ticks of its own. */
@@ -370,9 +346,7 @@ public final class ClientBlocks {
 
     /** Where the player stands as it does what follows ({@link #act}). */
     public synchronized void stands(double x, double y, double z) {
-        stands[0] = x;
-        stands[1] = y;
-        stands[2] = z;
+        own.stands(x, y, z);
     }
 
     /**
@@ -385,33 +359,16 @@ public final class ClientBlocks {
      */
     public synchronized void act(int kind, int x, int y, int z, int prior, int predicted, int number, long nanos,
                                  long answered, long sequence) {
-        dropActions();
-        if (actions == MAX_ACTIONS) {
-            firstAction = firstAction + 1 & MAX_ACTIONS - 1;
-            actions--;
-        }
-        int a = firstAction + actions++ & MAX_ACTIONS - 1;
-        actionKind[a] = kind;
-        actionX[a] = x;
-        actionY[a] = y;
-        actionZ[a] = z;
-        actionPrior[a] = prior;
-        actionPredicted[a] = predicted <= A_BLOCK ? BlockStates.UNKNOWN : predicted;
-        actionBlock[a] = predicted <= A_BLOCK ? A_BLOCK - predicted : -1;
-        actionNumber[a] = number;
-        actionNanos[a] = nanos;
-        actionAnswered[a] = answered;
-        actionSequence[a] = sequence;
-        actionBehind[a] = NOT_YET;
-        actionOrder[a] = order;
-        System.arraycopy(stands, 0, actionStood, 3 * a, 3);
-        actionAnswer[a] = Long.MAX_VALUE;
-        actionSeen[a] = false;
-        actionApart[a] = false;
+        own.drop(tickedBefore);
+        int a = own.add(x, y, z, number, nanos, answered, sequence, order);
+        own.kind[a] = kind;
+        own.prior[a] = prior;
+        own.predicted[a] = predicted <= A_BLOCK ? BlockStates.UNKNOWN : predicted;
+        own.block[a] = predicted <= A_BLOCK ? A_BLOCK - predicted : -1;
         for (int chunkX = x - STALE >> 4; chunkX <= x + STALE >> 4; chunkX++) {
             for (int chunkZ = z - STALE >> 4; chunkZ <= z + STALE >> 4; chunkZ++) {
                 long[] c = columns.get(columnKey(chunkX, chunkZ));
-                if (c != null && c[1] == LOADED && c[0] >= answered) {
+                if (keeps && c != null && c[1] == LOADED && c[0] >= answered) {
                     keepsBehind(a, c[0]);
                 }
             }
@@ -455,11 +412,6 @@ public final class ClientBlocks {
         return guessed;
     }
 
-    private boolean sameStand(int a, int b) {
-        return actionStood[3 * a] == actionStood[3 * b] && actionStood[3 * a + 1] == actionStood[3 * b + 1]
-                && actionStood[3 * a + 2] == actionStood[3 * b + 2];
-    }
-
     private int look(int x, int y, int z, int now, boolean unsent, long answered, long tick, boolean remember) {
         found.clear();
         long columnSince = Long.MIN_VALUE;
@@ -489,7 +441,8 @@ public final class ClientBlocks {
         if ((r != null || unsent) && pistons.near(x, y, z, tick)) {
             found.lose();
         }
-        if (actions > 0) {
+        if (own.size() > 0) {
+            words(r != null && (c == null || c[3] <= r[ORDER]) ? r : null, columnSince, answered);
             ownStates(r, x, y, z, now, unsent, columnSince, answered, tick);
         }
         return found.state();
@@ -505,40 +458,11 @@ public final class ClientBlocks {
      * change and the block that it restores collides with its player, it puts the player where that stood as it made the
      * change ({@code ClientLevel.syncBlockState}). Three numbers each into {@code out}, the latest first, as far as they
      * fit; returns how many there are: after the server hung, all that it changed meanwhile. Not what it surely did
-     * before a packet that had answered {@code since}: that one tells of it.
+     * before a packet that had answered {@code since}: that one tells of it. Nowhere for one that keeps nothing
+     * ({@link #keeps(boolean)}).
      */
     public synchronized int returns(long since, long answered, long tick, double[] out) {
-        int n = 0;
-        int before = -1;
-        for (int i = actions - 1; i >= 0; i--) {
-            int a = firstAction + i & MAX_ACTIONS - 1;
-            if (actionY[a] != NOWHERE && actionNanos[a] < tick && goesBack(i, since, answered)
-                    && (before < 0 || !sameStand(a, before))) {
-                if (3 * n < out.length) {
-                    System.arraycopy(actionStood, 3 * a, out, 3 * n, 3);
-                }
-                before = a;
-                n++;
-            }
-        }
-        return n;
-    }
-
-    /**
-     * True if the client may have dropped what the {@code i}th action set after {@code since} and by {@code answered}: with
-     * the answer to it, or to a later one of the same cells that it made before that came. The later one holds the cell
-     * on, but the client still knows where it stood at the first ({@code BlockStatePredictionHandler}).
-     */
-    private boolean goesBack(int i, long since, long answered) {
-        int a = firstAction + i & MAX_ACTIONS - 1;
-        long until = actionAnswer[a];
-        for (int k = i + 1; k < actions && until < since; k++) {
-            int b = firstAction + k & MAX_ACTIONS - 1;
-            if (until >= actionAnswered[b] && away(b, actionX[a], actionY[a], actionZ[a]) <= 2 * NEIGHBOURS) {
-                until = Math.max(until, actionAnswer[b]);
-            }
-        }
-        return until >= since && until <= answered;
+        return keeps ? own.returns(since, answered, tick, out) : 0;
     }
 
     /** What the server's packets leave in the cell: the newest state the client has handled, or that and the next. */
@@ -565,6 +489,20 @@ public final class ClientBlocks {
         found.event = CellStates.ALONE;
     }
 
+    /** {@link #surely} and {@link #maybe}; {@code r} is null if chunk data replaced it. */
+    private void words(long[] r, long columnSince, long answered) {
+        surely = columnSince;
+        maybe = columnSince;
+        for (int i = r == null ? -1 : (int) r[COUNT] - 1; i >= 0 && surely == columnSince; i--) {
+            long sent = r[FIRST + 2 * i + 1];
+            maybe = sent <= answered ? Math.max(maybe, sent) : maybe;
+            surely = sent < answered ? Math.max(surely, sent) : surely;
+        }
+        if (r != null && r[COUNT] == KEPT && r[FIRST + 1] > answered) {
+            maybe = Math.max(maybe, answered); // an earlier word may have been dropped
+        }
+    }
+
     /** What the client's own digs and clicks before the tick leave in the cell, until it has the server's answer. */
     private void ownStates(long[] r, int x, int y, int z, int now, boolean unsent, long columnSince, long answered,
                            long tick) {
@@ -573,39 +511,39 @@ public final class ClientBlocks {
         for (int n = near - 1; n >= 0 && (found.unseen || !found.unclear); n--) {
             steps++;
             int a = nearby[n];
-            int away = away(a, x, y, z);
+            int away = own.away(a, x, y, z);
             // Beside it the client may have had to wait for the server's word: sand falls only then.
-            found.event = away == 0 ? -1L - actionNumber[a] : CellStates.ALONE;
-            if (away > NEIGHBOURS) {
-                if (unsent || r != null && r[FIRST + 2 * (int) r[COUNT] - 1] >= actionSequence[a]) {
+            found.event = away == 0 ? -1L - own.number[a] : CellStates.ALONE;
+            if (away > OwnActions.NEIGHBOURS) {
+                if (unsent || r != null && r[FIRST + 2 * (int) r[COUNT] - 1] >= own.sequence[a]) {
                     found.add(now);
                 }
                 // A fence hands the change on only if it had not joined what the client sees beside it: a block in
                 // flight or shown to this client alone, or one that a plugin set without a word to its neighbours.
                 if ((found.either(this, BlockTable.JOINS) || r != null && hadJoined())
-                        && (chained(a, x, y, z) || away <= STALE || mayJoinAnew(a))) {
+                        && (own.chained(a, x, y, z) || away <= STALE || mayJoinAnew(a))) {
                     found.lose();
                 }
                 continue;
             }
             boolean here = away == 0;
-            if (columnSince >= actionAnswered[a] || here && actionKind[a] == OTHER) {
+            if (columnSince >= own.answered[a] || here && own.kind[a] == OTHER) {
                 // Chunk data may have come after it and replaced what the client had set. Or nobody knows what it set.
                 found.lose();
                 continue;
             }
-            if (here && found.unseen && actionPrior[a] != BlockStates.UNKNOWN && !changedBefore(a)) {
+            if (here && found.unseen && own.prior[a] != BlockStates.UNKNOWN && !changedBefore(a)) {
                 // The first change of a cell nobody had looked at: the server still held the old state as it arrived.
                 found.unseen = false;
                 found.unclear = false;
                 found.guess = true;
-                found.add(actionPrior[a]);
+                found.add(own.prior[a]);
             }
-            if (here && actionKind[a] != AS_SERVER && actionPredicted[a] != BlockStates.UNKNOWN) {
-                found.add(actionPredicted[a]);
+            if (here && own.kind[a] != AS_SERVER && own.predicted[a] != BlockStates.UNKNOWN) {
+                found.add(own.predicted[a]);
                 continue;
             }
-            if (!actionSeen[a]) {
+            if (!own.seen[a]) {
                 // The server's world does not show yet what it makes of it.
                 found.lose();
                 continue;
@@ -614,13 +552,13 @@ public final class ClientBlocks {
             found.add(made == ActionResults.NOT_KEPT ? now : made);
             if (here) {
                 // The server did nothing there, but the client may have set something. Or not what the server did.
-                if (!actionDone[a] || mayJoinAnew(a)) {
+                if (!own.done[a] || mayJoinAnew(a)) {
                     found.lose();
                 }
             } else if (found.either(this, BlockTable.JOINS)) {
                 // Refused, or not the last of its tick: the server never joined the blocks beside it as the client did.
                 // Or the client joined them to something else than the server.
-                if (!actionDone[a] || made == ActionResults.NOT_KEPT || mayJoinAnew(a)) {
+                if (!own.done[a] || made == ActionResults.NOT_KEPT || mayJoinAnew(a)) {
                     found.lose();
                 }
             } else if (changedBefore(a) && hadJoined()) {
@@ -634,50 +572,45 @@ public final class ClientBlocks {
      * The actions that may show in the cell in the tick, the latest first, into {@link #nearby}; returns how many. One
      * whose answer the client has still does if a later one, made before that answer came, joined the cell anew and is
      * not answered, or is held on by a later one still. With a dig that is not answered the cell is what that left
-     * ({@link CellStates#only}), whatever was before.
+     * ({@link CellStates#only}), whatever was before. Where the client does not keep the server's word to itself, that
+     * replaces what it did before.
      */
     private int near(int x, int y, int z, long columnSince, long answered, long tick) {
         int near = 0;
         // An action beside the cell that was answered then or later is held on by those after it.
         long held = answered;
-        for (int i = actions - 1; i >= 0; i--) {
+        for (int i = own.size() - 1; i >= 0; i--) {
             steps++;
-            int a = firstAction + i & MAX_ACTIONS - 1;
-            int away = away(a, x, y, z);
-            if (away > CLICK_REACH && !chained(a, x, y, z) || actionNanos[a] > tick || actionKind[a] == LATE) {
+            int a = own.at(i);
+            int away = own.away(a, x, y, z);
+            if (away > CLICK_REACH && !own.chained(a, x, y, z) || own.nanos[a] > tick || own.kind[a] == LATE) {
                 continue;
             }
-            if (away == 0 && actionKind[a] == GONE && actionAnswer[a] > answered
-                    && columnSince < actionAnswered[a]) {
-                found.only(actionPredicted[a]);
+            if (!keeps && surely > own.answered[a]) {
+                continue;
+            }
+            if (away == 0 && own.kind[a] == GONE && own.answer[a] > answered
+                    && (keeps ? columnSince : maybe) < own.answered[a]) {
+                found.only(own.predicted[a]);
                 return near;
             }
-            if (actionAnswer[a] < held) {
+            if (own.answer[a] < held) {
                 continue;
             }
-            if (actionAnswer[a] >= answered || away > 0 || actionPredicted[a] == BlockStates.UNKNOWN
-                    || is(actionPredicted[a], BlockTable.JOINS)) {
+            if (own.answer[a] >= answered || away > 0 || own.predicted[a] == BlockStates.UNKNOWN
+                    || is(own.predicted[a], BlockTable.JOINS)) {
                 nearby[near++] = a;
             }
-            if (away <= NEIGHBOURS) {
-                held = Math.min(held, actionAnswered[a]);
+            if (keeps && away <= OwnActions.NEIGHBOURS) {
+                held = Math.min(held, own.answered[a]);
             }
         }
         return near;
     }
 
-    private int away(int a, int x, int y, int z) {
-        return Math.abs(x - actionX[a]) + Math.abs(y - actionY[a]) + Math.abs(z - actionZ[a]);
-    }
-
-    /** True if vines or walls may hand the action on down to the cell. */
-    private boolean chained(int a, int x, int y, int z) {
-        return y <= actionY[a] && actionY[a] - y <= CHAIN && Math.abs(x - actionX[a]) + Math.abs(z - actionZ[a]) <= 1;
-    }
-
     /** The server's state in a cell by the action's as it had handled it, before what else happened in that tick. */
     private int made(int a, int x, int y, int z) {
-        return results.at(a, x - actionX[a], y - actionY[a], z - actionZ[a]);
+        return results.at(a, x - own.x[a], y - own.y[a], z - own.z[a]);
     }
 
     // What was sent of the cell of {@link #at} and of those around it, for any action: gathered once, when first asked for.
@@ -698,20 +631,20 @@ public final class ClientBlocks {
             chunkSent = Long.MIN_VALUE;
             firstSent = Long.MAX_VALUE;
             gather(0, 0, 0);
-            for (int i = 0; i < actions && !lost; i++) {
+            for (int i = 0; i < own.size() && !lost; i++) {
                 steps++;
-                gaveBack(firstAction + i & MAX_ACTIONS - 1, 0);
+                gaveBack(own.at(i), 0);
             }
             hereLost = lost;
             hereChunk = chunkSent;
             hereFirst = firstSent;
         }
-        return hereLost || hereChunk >= actionAnswered[a] || hereFirst <= actionBehind[a];
+        return hereLost || hereChunk >= own.answered[a] || hereFirst <= own.behind[a];
     }
 
     /** True if the client may have had other blocks around the cell, or around the vine or wall above it. */
     private boolean mayJoinAnew(int a) {
-        if (actionApart[a]) {
+        if (own.apart[a]) {
             return true;
         }
         if (!gatheredAround) {
@@ -728,15 +661,15 @@ public final class ClientBlocks {
                 gather(0, dy, -1);
                 gather(0, dy, 1);
             }
-            for (int i = 0; i < actions && !lost; i++) {
+            for (int i = 0; i < own.size() && !lost; i++) {
                 steps++;
-                gaveBack(firstAction + i & MAX_ACTIONS - 1, 1);
+                gaveBack(own.at(i), 1);
             }
             aroundLost = lost;
             aroundChunk = chunkSent;
             aroundFirst = firstSent;
         }
-        return aroundLost || aroundChunk >= actionAnswered[a] || aroundFirst <= actionBehind[a];
+        return aroundLost || aroundChunk >= own.answered[a] || aroundFirst <= own.behind[a];
     }
 
     private void gather(int dx, int dy, int dz) {
@@ -758,11 +691,11 @@ public final class ClientBlocks {
 
     /** Chunk data gave a cell that was gathered back what the action had changed. */
     private void gaveBack(int a, int around) {
-        int beside = Math.abs(cellX - actionX[a]) + Math.abs(cellZ - actionZ[a]);
-        int dy = actionY[a] - cellY;
+        int beside = Math.abs(cellX - own.x[a]) + Math.abs(cellZ - own.z[a]);
+        int dy = own.y[a] - cellY;
         if (beside == 0 ? dy >= -around && dy <= 2 * around : beside <= around && (dy == 0 || dy == 1)) {
-            long[] c = columns.get(columnKey(actionX[a] >> 4, actionZ[a] >> 4));
-            lost |= c != null && c[0] >= actionAnswered[a];
+            long[] c = columns.get(columnKey(own.x[a] >> 4, own.z[a] >> 4));
+            lost |= c != null && c[0] >= own.answered[a];
         }
     }
 
@@ -791,12 +724,7 @@ public final class ClientBlocks {
      * server tick the player may have jumped or taken another tool, and the server may still refuse the dig.
      */
     public synchronized void broken(int x, int y, int z) {
-        for (int i = 0; i < actions; i++) {
-            int a = firstAction + i & MAX_ACTIONS - 1;
-            if (actionKind[a] == START && !actionSeen[a] && actionX[a] == x && actionY[a] == y && actionZ[a] == z) {
-                actionKind[a] = MAYBE;
-            }
-        }
+        own.broken(x, y, z);
     }
 
     /**
@@ -811,50 +739,50 @@ public final class ClientBlocks {
      *                {@code Long.MAX_VALUE} if there is none
      */
     public synchronized void settle(World world, long last, boolean whole, long behind) {
-        dropActions();
+        own.drop(tickedBefore);
         int handled = world.handled();
         boolean later = false;
-        for (int i = actions - 1; i >= 0; i--) {
-            int a = firstAction + i & MAX_ACTIONS - 1;
-            boolean first = !actionSeen[a] && isHandled(a, handled);
-            if (actionKind[a] == LATE) {
+        for (int i = own.size() - 1; i >= 0; i--) {
+            int a = own.at(i);
+            boolean first = !own.seen[a] && own.isHandled(a, handled);
+            if (own.kind[a] == LATE) {
                 if (!whole || !first) {
                     continue;
                 }
                 if (!late(world, a)) {
-                    actionSeen[a] = true;
-                    actionY[a] = NOWHERE;
+                    own.seen[a] = true;
+                    own.y[a] = OwnActions.NOWHERE;
                     continue;
                 }
-                actionKind[a] = actionPredicted[a] == BlockStates.UNKNOWN ? OTHER : MAYBE;
+                own.kind[a] = own.predicted[a] == BlockStates.UNKNOWN ? OTHER : MAYBE;
             }
-            boolean told = whole && actionBehind[a] == NOT_YET && (first || actionSeen[a]);
+            boolean told = whole && own.behind[a] == OwnActions.NOT_YET && (first || own.seen[a]);
             if (told) {
-                actionBehind[a] = Math.max(lastSent, actionSequence[a]);
+                own.behind[a] = Math.max(lastSent, own.sequence[a]);
             }
             if (first) {
-                actionSeen[a] = true;
-                if (actionKind[a] == START && !brokeNothing(world, a)) {
-                    actionKind[a] = MAYBE;
+                own.seen[a] = true;
+                if (own.kind[a] == START && !brokeNothing(world, a)) {
+                    own.kind[a] = MAYBE;
                 }
             }
-            if (told && actionKind[a] == START) {
-                at(actionX[a], actionY[a], actionZ[a]);
+            if (told && own.kind[a] == START) {
+                at(own.x[a], own.y[a], own.z[a]);
                 if (!changedBefore(a)) {
-                    actionY[a] = NOWHERE;
+                    own.y[a] = OwnActions.NOWHERE;
                     continue;
                 }
-                actionKind[a] = MAYBE;
+                own.kind[a] = MAYBE;
             }
             if (first) {
-                results.keep(world, a, actionX[a], actionY[a], actionZ[a]);
-                actionApart[a] = apart(world, a);
-                int now = made(a, actionX[a], actionY[a], actionZ[a]);
+                results.keep(world, a, own.x[a], own.y[a], own.z[a]);
+                own.apart[a] = apart(world, a);
+                int now = made(a, own.x[a], own.y[a], own.z[a]);
                 // Of the block that it set: somebody else's may stand there by the same tick, and it was refused.
-                actionDone[a] = !later && actionKind[a] != OTHER && (actionPredicted[a] == BlockStates.UNKNOWN
-                        ? now != actionPrior[a] && !follows(i, handled) && actionBlock[a] >= 0
-                                && world.block(actionX[a], actionY[a], actionZ[a]) == actionBlock[a]
-                        : now == actionPredicted[a]);
+                own.done[a] = !later && own.kind[a] != OTHER && (own.predicted[a] == BlockStates.UNKNOWN
+                        ? now != own.prior[a] && !own.follows(i, handled) && own.block[a] >= 0
+                                && world.block(own.x[a], own.y[a], own.z[a]) == own.block[a]
+                        : now == own.predicted[a]);
                 later = true;
             }
             if (told) {
@@ -884,7 +812,7 @@ public final class ClientBlocks {
             if (!replaced) {
                 int now = world.state(x, y, z);
                 if (r[newest + 1] >= answered || now == BlockStates.UNKNOWN || world.unsent(x, y, z)
-                        || acted(x, y, z)) {
+                        || own.near(x, y, z)) {
                     enqueue(key, Math.max(r[newest + 1], answered));
                     continue;
                 }
@@ -903,30 +831,25 @@ public final class ClientBlocks {
 
     /** True if the server's block that a {@link #LATE} action was judged by was still on its way to the client. */
     private boolean late(World world, int a) {
-        int x = actionX[a];
-        int y = actionY[a];
-        int z = actionZ[a];
+        int x = own.x[a];
+        int y = own.y[a];
+        int z = own.z[a];
         long[] r = cells.get(key(x, y, z));
-        if (r != null && r[ORDER] > actionOrder[a]) {
-            for (int i = (int) r[COUNT] - 1; i >= 0 && r[FIRST + 2 * i + 1] >= actionSequence[a]; i--) {
-                if (r[FIRST + 2 * i] == actionPrior[a]) {
+        if (r != null && r[ORDER] > own.order[a]) {
+            for (int i = (int) r[COUNT] - 1; i >= 0 && r[FIRST + 2 * i + 1] >= own.sequence[a]; i--) {
+                if (r[FIRST + 2 * i] == own.prior[a]) {
                     return true;
                 }
             }
         }
-        return world.unsent(x, y, z) && world.state(x, y, z) == actionPrior[a];
+        return world.unsent(x, y, z) && world.state(x, y, z) == own.prior[a];
     }
 
     private boolean brokeNothing(World world, int a) {
-        int x = actionX[a];
-        int y = actionY[a];
-        int z = actionZ[a];
-        return world.state(x, y, z) == actionPrior[a] && !world.breaks(x, y, z);
-    }
-
-    /** The server handles them in their order, and answers with the number of the last. */
-    private boolean isHandled(int a, int handled) {
-        return actionNumber[a] <= handled || actionAnswer[a] != Long.MAX_VALUE;
+        int x = own.x[a];
+        int y = own.y[a];
+        int z = own.z[a];
+        return world.state(x, y, z) == own.prior[a] && !world.breaks(x, y, z);
     }
 
     /**
@@ -940,8 +863,8 @@ public final class ClientBlocks {
             for (int dz = Math.abs(dy) - reach; dz <= reach - Math.abs(dy); dz++) {
                 int left = reach - Math.abs(dy) - Math.abs(dz);
                 for (int dx = -left; dx <= left; dx++) {
-                    if ((dx | dy | dz) != 0 && world.unsent(actionX[a] + dx, actionY[a] + dy, actionZ[a] + dz)
-                            && !joinedAnew(world, actionX[a] + dx, actionY[a] + dy, actionZ[a] + dz)) {
+                    if ((dx | dy | dz) != 0 && world.unsent(own.x[a] + dx, own.y[a] + dy, own.z[a] + dz)
+                            && !joinedAnew(world, own.x[a] + dx, own.y[a] + dy, own.z[a] + dz)) {
                         return true;
                     }
                 }
@@ -956,8 +879,8 @@ public final class ClientBlocks {
         if (now == 0) {
             return false;
         }
-        for (int i = actions - 1; i >= 0; i--) {
-            if (away(firstAction + i & MAX_ACTIONS - 1, x, y, z) == 0) {
+        for (int i = own.size() - 1; i >= 0; i--) {
+            if (own.away(own.at(i), x, y, z) == 0) {
                 return true;
             }
         }
@@ -981,56 +904,41 @@ public final class ClientBlocks {
         return read >= 0 && reads.answered(read) > columnSince ? reads.state(read) : BlockStates.UNKNOWN;
     }
 
-    /** True if the server handled another action beside the {@code i}th's in the same tick before it. */
-    private boolean follows(int i, int handled) {
-        int a = firstAction + i & MAX_ACTIONS - 1;
-        for (int k = 0; k < i; k++) {
-            int b = firstAction + k & MAX_ACTIONS - 1;
-            if (!actionSeen[b] && actionKind[b] != LATE && isHandled(b, handled)
-                    && away(b, actionX[a], actionY[a], actionZ[a]) <= NEIGHBOURS) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** True if an own change of the client that the server has not answered may have changed the cell as well. */
-    private boolean acted(int x, int y, int z) {
-        for (int i = 0; i < actions; i++) {
-            int a = firstAction + i & MAX_ACTIONS - 1;
-            if (away(a, x, y, z) <= NEIGHBOURS + 1) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
      * With the answer the client goes back to what a cell was when it set it, but one that it set twice for the same
      * click keeps the state in between ({@code ClientLevel.setBlock} keeps the old state after it has told the blocks
      * beside): a fence that a refused dig parted from its neighbour, and that joined another one anew in return, stays
      * parted. Only blocks beside that had not joined what they stand next to do so. The server knows nothing of it, so
-     * where it may have come to that the state is not known, and is to be sent again ({@link #takeAgain}).
+     * where it may have come to that the state is not known, and is to be sent again ({@link #takeAgain}). So is all that a
+     * client that {@link #keeps(boolean) keeps} nothing may have changed and the server said nothing of.
      */
     private void rejoined(World world, int a) {
+        boolean alike = own.done[a] && (keeps || wereAlike(a));
         for (int dx = -STALE; dx <= STALE; dx++) {
             for (int dz = -STALE; dz <= STALE; dz++) {
                 int beside = Math.abs(dx) + Math.abs(dz);
                 for (int dy = beside - STALE; dy <= STALE - beside; dy++) {
-                    int x = actionX[a] + dx;
-                    int y = actionY[a] + dy;
-                    int z = actionZ[a] + dz;
+                    int x = own.x[a] + dx;
+                    int y = own.y[a] + dy;
+                    int z = own.z[a] + dz;
                     int now = world.state(x, y, z);
                     at(x, y, z);
                     long[] r = cells.get(key(x, y, z));
                     int shown = r == null || replaced(r, x, z) ? now : (int) r[FIRST + 2 * (int) r[COUNT] - 2];
-                    if (beside == 0 && dy == 0 || !is(now, BlockTable.JOINS) && !is(shown, BlockTable.JOINS)
-                            || r != null && r[FIRST + 2 * (int) r[COUNT] - 1] > actionSequence[a]
-                            || actionDone[a] && !mayJoinAnew(a)) {
+                    boolean here = beside == 0 && dy == 0;
+                    boolean agree = here && own.kind[a] == GONE && now == own.predicted[a];
+                    if (here ? keeps || agree && shown == now
+                            : !is(now, BlockTable.JOINS) && !is(shown, BlockTable.JOINS)
+                                    || alike && !mayJoinAnew(a)) {
                         continue;
                     }
-                    long since = actionAnswer[a] == Long.MAX_VALUE ? lastSent : actionAnswer[a];
-                    sent(x, y, z, BlockStates.UNKNOWN,
+                    if (keeps ? r != null && r[FIRST + 2 * (int) r[COUNT] - 1] > own.sequence[a]
+                            : world.unsent(x, y, z) || toldSince(a, x, z, r)) {
+                        continue;
+                    }
+                    long since = own.answer[a] != Long.MAX_VALUE ? own.answer[a]
+                            : keeps ? lastSent : Math.max(lastSent, own.sequence[a]);
+                    sent(x, y, z, agree ? now : BlockStates.UNKNOWN,
                             r == null ? since : Math.max(since, r[FIRST + 2 * (int) r[COUNT] - 1]));
                     if (shown == now && !world.unsent(x, y, z) && again < sentAgain.length / 3) {
                         sentAgain[3 * again] = x;
@@ -1040,6 +948,29 @@ public final class ClientBlocks {
                 }
             }
         }
+    }
+
+    /** True if the client surely had the server's blocks around the action, so that it joined them as the server did. */
+    private boolean wereAlike(int a) {
+        for (int dx = -STALE; dx <= STALE; dx++) {
+            for (int dz = Math.abs(dx) - STALE; dz <= STALE - Math.abs(dx); dz++) {
+                int up = STALE - Math.abs(dx) - Math.abs(dz);
+                for (int dy = -up; dy <= up; dy++) {
+                    at(own.x[a] + dx, own.y[a] + dy, own.z[a] + dz);
+                    if (changedBefore(a)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** True if the client was told of the cell after the action, so that it shows nothing of that any more. */
+    private boolean toldSince(int a, int x, int z, long[] r) {
+        long[] c = columns.get(columnKey(x >> 4, z >> 4));
+        return c != null && (c[0] > own.answered[a] || c[3] > own.order[a])
+                || r != null && (r[FIRST + 2 * (int) r[COUNT] - 1] > own.answered[a] || r[ORDER] > own.order[a]);
     }
 
     /**
@@ -1062,25 +993,6 @@ public final class ClientBlocks {
     private boolean replaced(long[] r, int x, int z) {
         long[] c = columns.get(columnKey(x >> 4, z >> 4));
         return c != null && c[3] > r[ORDER];
-    }
-
-    private void dropActions() {
-        while (actions > 0 && actionAnswer[firstAction] < tickedBefore) {
-            // The later ones that a cell it changed may be held on by, see near.
-            long until = actionAnswer[firstAction];
-            for (int i = 1; i < actions; i++) {
-                int b = firstAction + i & MAX_ACTIONS - 1;
-                if (until >= actionAnswered[b] && away(b, actionX[firstAction], actionY[firstAction],
-                        actionZ[firstAction]) <= 2 * NEIGHBOURS) {
-                    until = Math.max(until, actionAnswer[b]);
-                }
-            }
-            if (until >= tickedBefore) {
-                return;
-            }
-            firstAction = firstAction + 1 & MAX_ACTIONS - 1;
-            actions--;
-        }
     }
 
     private void enqueue(long key, long sequence) {

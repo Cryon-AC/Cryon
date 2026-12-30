@@ -265,6 +265,10 @@ network thread:
   meanwhile (`BlockStatePredictionHandler`). A click is about the block the client saw: the world may already hold one
   that is sent a moment later, so what a check last read in the cell comes before it, and where nobody had read it the
   drain settles it once all is told (`LATE`);
+- a client before 1.19 keeps nothing to itself (`ClientBlocks.keeps`): it shows what it did or was told last. What the
+  server refuses without a word, or never told of, it goes on showing, so that is unknown and sent again (`takeAgain`).
+  Its digs and clicks have no numbers, and ViaVersion gives all of them 0: `ModernInboundBridge` writes ours into the
+  packet before the server reads it, and ViaBackwards keeps the server's answer from the client;
 - when the server has handled such a click is its own word, the number it is about to answer with
   (`World.handled`), and only then is its world the outcome. Where somebody else changed a block beside it in that same
   tick (`apart`), or another block than the client's stands there, a fence need not have joined the same on both sides:
@@ -391,4 +395,4 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-30): a fishing rod that pulls the player it hooked (`RodHooks`, `serverRodPull`): the client moves by it alone, the server sends no velocity | `RodPullTest`: 0 flags for seven client releases pulled every 1-3 s, where Speed, Spider and Bhop flagged hundreds of times before; live, the honest runners of `LiveModernMoveTest` are fished all the way: 0 flags |
 | | Built (2026-12-30): the anti-ESP without its names (`ModernShield`, `docs/checks/anti-esp.md`) | `ModernShieldTest`: the bytes of six server releases; `LiveModernShieldTest`: a second client learns nothing of a player who is hurt, healed and under effects |
 | | Built (2026-12-30): NoSlow and KillAuraE for shields, crossbows, tridents and a plugin's own items, by the server's flag byte (`USE_HELD`), and no use is sure while an item is on cooldown (`docs/CLIENT-1.9.md`, "On a modern server") | `ModernItemUseTest`: 0 failures behind a shield for six client and server pairs, NoSlow in 26 to 60 % of its ticks; `ItemCooldownsTest`; live, the runner who does not slow behind its shield is set back |
-| | Built (2026-12-30): clients from 1.19 on, by the same translation (`Protocols.followedOnModern`): one before 1.19 numbers no digs or clicks, so what it shows after them is not followed yet | Mojang's own 1.18.2 to 1.19.4, tick for tick: 0 differences (`docs/PHYSICS-ORACLE.md`); 1.19.4 and 1.19.2 bots on Paper 1.20.4 to 26.4.1 (`LiveModernMoveTest` and the other modern live tests) |
+| | Built (2026-12-30): clients from 1.17 on, by the same translation (`Protocols.followedOnModern`), those before 1.19 with blocks of their own (`ClientBlocks.keeps`) | Mojang's own 1.17.1 to 1.19.4, tick for tick: 0 differences (`docs/PHYSICS-ORACLE.md`); `ClientBlocksTest`: 300 seeds without a wrong block; 1.19.4, 1.19.2, 1.18.2 and 1.17.1 bots on Paper 1.20.4 to 26.4.1 (`LiveModernMoveTest` and the other modern live tests) |

@@ -161,11 +161,11 @@ final class ModernInboundBridge implements PacketListener {
             // 26.3+: the main hand's swing after an attack, a miss and in a tick that digs. Using something tells none.
             sink.clientSwing(now);
         } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
-            useOn(session, new WrapperPlayClientPlayerBlockPlacement(event), event.getPlayer(), now);
+            useOn(session, ActionNumbers.useOn(session, event), event.getPlayer(), now);
         } else if (type == PacketType.Play.Client.USE_ITEM) {
-            use(session, new WrapperPlayClientUseItem(event), event.getPlayer(), now);
+            use(session, ActionNumbers.use(session, event), event.getPlayer(), now);
         } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
-            dig(session, new WrapperPlayClientPlayerDigging(event), event.getPlayer(), now);
+            dig(session, ActionNumbers.dig(session, event), event.getPlayer(), now);
         } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
             windows.click(event.getByteBuf(), session.protocol(), sink, now);
         } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
@@ -399,13 +399,12 @@ final class ModernInboundBridge implements PacketListener {
             return;
         }
         Vector3i at = dig.getBlockPosition();
-        if (action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING) {
+        if (ActionNumbers.breaks(action)) {
             sequence(session, dig.getSequence(), now);
         }
         sink.clientRawFields(now, ConnectionEvents.RAW_DIG, id, at.getX(), at.getY(), at.getZ(), dig.getBlockFaceId());
         sink.clientDigging(now, id);
-        if ((action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING)
-                && player instanceof Player) {
+        if (ActionNumbers.breaks(action) && player instanceof Player) {
             boolean sure = session.blocks() != null && session.blocks().dug(player, at,
                     action == DiggingAction.FINISHED_DIGGING, dig.getSequence(), now);
             session.engine().digTarget(sink, now, (Player) player, session.protocol(), session.heldSlot(), at, sure);

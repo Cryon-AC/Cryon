@@ -143,7 +143,7 @@ class ProtocolsTest {
     /** ViaVersion's {@code ServerboundPackets1_19} to {@code 1_20_5}. */
     @Test
     void sneakIdPerRelease() {
-        int[][] ids = {{47, -1}, {758, -1}, {759, 0x1D}, {760, 0x1E}, {761, 0x1D}, {762, 0x1E}, {763, 0x1E}, {764, 0x21},
+        int[][] ids = {{47, -1}, {754, -1}, {756, 0x1B}, {758, 0x1B}, {759, 0x1D}, {760, 0x1E}, {761, 0x1D}, {762, 0x1E}, {763, 0x1E}, {764, 0x21},
                 {765, 0x22}, {766, 0x25}, {767, 0x25}, {768, -1}, {Protocols.UNKNOWN, -1}};
         for (int[] release : ids) {
             assertEquals(release[1], Protocols.sneakPacketId(release[0]), "protocol " + release[0]);

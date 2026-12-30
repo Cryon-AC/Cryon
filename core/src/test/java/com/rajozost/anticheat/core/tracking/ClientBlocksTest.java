@@ -271,8 +271,8 @@ class ClientBlocksTest {
                 }
             }
         }
-        assertTrue(most <= 4 * ClientBlocks.MAX_ACTIONS + 20, "steps: " + most);
-        assertTrue(most > ClientBlocks.MAX_ACTIONS, "the actions were kept: " + most);
+        assertTrue(most <= 4 * OwnActions.MAX + 20, "steps: " + most);
+        assertTrue(most > OwnActions.MAX, "the actions were kept: " + most);
     }
 
     /**
@@ -332,5 +332,23 @@ class ClientBlocksTest {
             all += p.asked;
         }
         assertTrue(known > 0.86 * all, known + " of " + all);
+    }
+
+    /** Nor is it for a client before 1.19, which shows at once what it does and is told. */
+    @Test
+    void norOfAClientThatKeepsNothingToItself() {
+        long known = 0;
+        long exact = 0;
+        long all = 0;
+        for (int seed = 0; seed < 300; seed++) {
+            BlocksPlay p = new BlocksPlay(seed, false);
+            p.hangs = seed % 3 == 0;
+            p.run(1200);
+            known += p.known;
+            exact += p.exact;
+            all += p.asked;
+        }
+        assertTrue(known > 0.86 * all, known + " of " + all);
+        assertTrue(exact > 0.86 * all, exact + " of " + all);
     }
 }

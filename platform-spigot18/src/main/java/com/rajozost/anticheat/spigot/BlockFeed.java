@@ -58,6 +58,7 @@ final class BlockFeed implements BlockRay.Cells {
      * test ({@code LiveBlocks}, by reflection).
      */
     boolean whole;
+    private int number;
     private long usedAt;
     private boolean second;
     private float aimedYaw;
@@ -68,6 +69,7 @@ final class BlockFeed implements BlockRay.Cells {
         this.table = server.table();
         this.player = player;
         this.client = new ClientBlocks(table);
+        client.keeps(player.protocol() >= Protocols.V1_19);
         this.dugCells = new DugCells(server.stateOfBlock(0), player.latency());
         player.addTickListener((p, nanos) -> client.ticked(p.latency().ackedSequence()));
     }
@@ -88,9 +90,18 @@ final class BlockFeed implements BlockRay.Cells {
             return null;
         }
         server = seen;
+        client.keeps(protocol >= Protocols.V1_19);
         client.forget();
         dugCells.newWorld();
         return this;
+    }
+
+    /**
+     * For the next dig or click of a client that numbers none: the server answers with it, and ViaBackwards keeps the
+     * answer from the client.
+     */
+    int number() {
+        return ++number;
     }
 
     /** The server's blocks as this client is shown them. */

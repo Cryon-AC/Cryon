@@ -642,7 +642,7 @@ clients are judged by the same model, fed by the server's own packets instead of
 | A client that reaches 1.2 farther | 23 of 25 hits fail ReachA, nothing but ReachA/B |
 | A client with boxes grown by 0.3 | 55 of 62 hits fail HitboxA, nothing but HitboxA |
 
-Not judged yet: hits on mobs, clients before 1.19 and sessions that began after their player joined
+Not judged yet: hits on mobs, clients before 1.17 and sessions that began after their player joined
 (`/reload`: the reach and scale the client was told are unknown). Right-click hit points (ReachC, ReachD, HitboxD) are not registered. An item
 with a custom `attack_range` component would let a legit client hit farther than its attribute says: vanilla has it
 only on spears; a server that gives it to other weapons needs ReachA/B and HitboxA/B off.

@@ -95,7 +95,7 @@ Until that arrives, at most 2 s after the session's first tick, the session's vi
   Not judged: KeepSprint (the attack speed ViaVersion writes on the proxy is not known here).
 - Unknown: kicked by `kick-unknown`.
 
-On a modern server the client is first taken for one of the server's own release, and any other release from 1.19 on is
+On a modern server the client is first taken for one of the server's own release, and any other release from 1.17 on is
 judged by its own rules a second after the naming (`docs/design/multi-server-version.md`, 3.5).
 
 The startup log names the setup it found (`Client versions: ...`: ViaVersion on this server, behind a proxy, or no
