@@ -1,4 +1,4 @@
-# AimH, AimM, AimP (smoothing, smoothing without momentum, reflexes and frozen pitch)
+# AimH, AimM, AimP (smoothing, smoothing without momentum, reflexes on both axes and frozen pitch)
 
 Heuristics on combat rotations. AimH judges while the player attacked within the last 20 ticks; ticks with a server-set
 rotation, spectator/camera spans and riding are skipped. Alerts and `violations.log` only (ban-vl 0). AimA to G, I to L,
@@ -231,10 +231,11 @@ hand at 15-18 FPS stays under 0.06).
 
 ## AimP: the aim follows the target like no hand can (2026-12-22, #331)
 
-One check for aim that tracks without a hand: an aura, an aim assist alone, or one on top of the player's own hand. Two
-signs fail into one buffer: the turn answers a move before a hand can have seen it, or the yaw tracks while the pitch
-stays frozen. It replaces AimJ and AimO. Code: `ReflexCheck` and `FrozenPitchCheck`; tests `AimReflexTest`,
-`AimReactionTest`, `AimEvasionTest`, `FrozenPitchCheckTest`.
+One check for aim that tracks without a hand: an aura, an aim assist alone, or one on top of the player's own hand.
+Three signs fail into one buffer: the turn answers a move before a hand can have seen it, the pitch follows a jump faster
+than a hand does, or the yaw tracks while the pitch stays frozen. It replaces AimJ and AimO. Code: `ReflexCheck`,
+`PitchReflexCheck` (both on `ReflexFit` and `RunningScore`) and `FrozenPitchCheck`; tests `AimReflexTest`,
+`PitchReflexTest`, `AimReactionTest`, `AimEvasionTest`, `FrozenPitchCheckTest`.
 
 ### Reflexes
 
@@ -259,6 +260,29 @@ at most sqrt(2) times that one; a chance peak in one tick is not. For a hand bot
 standard deviation 1.5. A window fails when the sum of a score's last 1-12 values, over the root of their number, passes
 `margin` (**5**), so a weak assist adds up over minutes. Weight 2 at the margin up to 3.5 at 1.75 times it, threshold
 3.5: one clear window or two in a row confirm. Alerts only, ban-vl 0, no mitigation. 1.9+ clients too.
+
+### Up and down (2026-12-30, #871)
+
+An opponent who jumps, is knocked up or lands moves 5-15 degrees up or down on the screen in a few ticks, and no strafe
+foretells it. An aura that aims at a point of the body, and an assist that turns both axes, answer that with the pitch
+at once. People hardly do: they keep the crosshair at one height and let the opponent hop through it.
+
+**Rule.** The same regression on the pitch, with these differences:
+
+| | Yaw | Pitch |
+|---|---|---|
+| Rows in a window | 400 | 200 |
+| The later turn | ticks k + 1 and k + 2 | ticks k + 1 to k + 3 |
+| Tested against | no answer | what the quickest hands do: 0.6 degrees per degree of the move, 0.35 in tick k itself |
+| Left out | error over 30, turn over 20, move over 15 degrees | yaw off by over 30 or turned by over 20, pitch move or turn over 45 |
+
+Foresight is taken off in the same way, the last 1-12 windows add up in the same way, and `margin` (5), the weight and
+the buffer are the same. Only the yaw's windows take from the buffer: an assist that leaves the pitch alone passes here.
+A window counts rows and skips the ticks between them, so an opponent who jumps now and then fills one too.
+
+How far people follow: over 282 hours of public recordings of 2,045 players the pitch answers 0.14 degrees within three
+ticks (median window; 1 in 100 windows 0.7), an aura that closes half the angle per tick about 1. On the yaw the same
+people answer 0.3-0.5 degrees within three ticks, so there the two ticks and the test against no answer stay.
 
 ### Frozen pitch
 
@@ -303,7 +327,26 @@ Legit: 14 fitted hands (`docs/HUMAN-MODEL.md`), 112 sessions of 20 minutes in re
 score 3.9, **0 failures**. Frozen pitch: 0 failures on 180 corpus and archive traces (longest run 6) and on the
 simulated hand at 0-200 % sensitivity, cinematic, zoom and 8-400 FPS.
 
-Recorded traces: every legit trace stays at 3.8 or below except two of 2026-10, `legit-player-lag75-190ms` (6.7) and
+Up and down, 2026-12-30, on 56 sessions of 20 minutes in the same recorded fights (sessions confirmed, median seconds of
+fighting to the first confirmation by any Aim or KillAura rule):
+
+| Cheat | Before | Now |
+|---|---|---|
+| Assist on a human hand, both axes, 0.2 of the angle a tick | 28, - | 43, 667 s |
+| The same, 0.3 | 52, 532 s | 56, 129 s |
+| The same, 0.5 | 56, 169 s | 56, 41 s |
+| Assist on a human hand, yaw only, 0.3 / 0.5 | 51, 398 s / 56, 173 s | 50, 427 s / 56, 173 s |
+| Aura, a random 0.1-0.6 / 0.3-0.9 of the angle a tick | 56, 181 s / 56, 111 s | 56, 89 s / 56, 42 s |
+| Aura, 0.2 / 0.5 / 0.8 of the angle a tick | 56, 245 s / 67 s / 56 s | 56, 224 s / 40 s / 34 s |
+| Aura, at most 10 / 20 degrees a tick | 56, 82 s / 60 s | 56, 66 s / 38 s |
+| Aura, eased path over 7 / 4 / 2 ticks | 56, 233 s / 161 s / 65 s | 56, 83 s / 58 s / 40 s |
+| Aura with half its last turn as momentum, 0.2 / 0.4 | 56, 180 s / 93 s | 56, 90 s / 35 s |
+
+Legit: 0 failures of the pitch rule on the fitted hands, on all corpus and archive traces (highest 1.5, and 4.4 on
+`legit-player-lag75-190ms`, see below) and on the 2,219 players of the public recordings (54,762 windows, highest 4.8).
+The AimAssist trace (`aimassist-vape-adaptive-closest`) now fails both on the yaw and the pitch, and is confirmed.
+
+Recorded traces, yaw: every legit trace stays at 3.8 or below except two of 2026-10, `legit-player-lag75-190ms` (6.7) and
 `legit-player-lag150-330ms` (8.6), which fail one window each, unconfirmed (`?AimP` in `corpus.tsv`). Eight traces of
 other cheats fail too (reach, backtrack, lag range, fake lag; three are confirmed), as does the AimAssist trace (7.7,
 unconfirmed: it holds one window). On the two legit traces the turn answers 50-100 ms after the move, as on the
@@ -313,8 +356,8 @@ windows, too few to tell.
 
 The score of every window also goes into the player's long-term profile (`profile.md`): shown to staff, never a flag.
 
-**Cost.** Per fight tick three `atan2`, one `atan` and a write to a ring of floats; per 400 rows four 14 x 14 solves.
-About 18 KB per player, allocated at the first fight. JMH (`ReplayBench -p family=KillAura`, two
+**Cost.** Per fight tick five `atan2`, one `atan` and a write to two rings of floats; per 400 rows of the yaw and per 200
+of the pitch four 14 x 14 solves. About 27 KB per player, allocated at the first fight. JMH (`ReplayBench -p family=KillAura`, two
 runs each): time within the noise (3.8-4.2 against 3.7-4.1 microseconds per client tick with the bare context), 4 B per
 tick more.
 

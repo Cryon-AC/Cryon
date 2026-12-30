@@ -14,7 +14,7 @@ state.
 | Trace | Fails the build when |
 |---|---|
 | legit / pending (corpus or synthetic) | a check raises more violations than in the baseline: a new false flag (not in a family the trace lists as `~Family`: recorded with that cheat on, or `?Family`: nobody knows whether it was, e.g. `?AutoClicker`) |
-| cheat (corpus or synthetic) | a check that flagged in the baseline raises nothing (lost detection) or less than half (weakened) |
+| cheat (corpus or synthetic) | a check that flagged in the baseline raises nothing (lost detection) or less than half (weakened); on a trace listing `~Family` (only that cheat was on), a check of another family raises more than in the baseline |
 | synthetic legit | any violation in a check family the generator models, except a documented false positive it names (`known`) |
 | synthetic cheat | an expected check raises nothing |
 | any | a trace is missing from the baseline, or the baseline holds a trace that is no longer replayed |

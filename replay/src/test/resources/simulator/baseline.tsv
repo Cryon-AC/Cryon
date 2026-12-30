@@ -45,7 +45,7 @@ legit-drop4-alfa.actrace	legit	-
 legit-lag75-alfa-02.actrace	legit	-
 legit-lag75-delta002-02.actrace	legit	-
 legit-drop4-delta002.actrace	legit	-
-aimassist-vape-adaptive-closest.actrace	pending	AimP=1
+aimassist-vape-adaptive-closest.actrace	cheat	AimP=2
 killaura-vape-angle25-aimassist.actrace	cheat	AutoClickerD=48 AutoClickerI=28 HitboxA=4
 backtrack-drip-delay100-alfa-03.actrace	cheat	AimP=1 AutoClickerJ=8 BacktrackA=43
 backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27
@@ -359,7 +359,7 @@ sim-legit-fight-lag75-delta002-02	legit	-
 sim-legit-fight-keepsprint-slinky-trace6	legit	-
 sim-legit-fight-velocity-LEGITCPS034	legit	AimM=1
 sim-legit-fight-highping-200ms-25min	legit	-
-sim-aimassist-hand	cheat	AimM=1 AimP=4
+sim-aimassist-hand	cheat	AimM=1 AimP=23
 sim-triggerbot-hand	cheat	KillAuraI=37
 sim-legit-net-human-velocity-LEGITCPS029	legit	-
 sim-legit-net-human-velocity-LEGITCPS034	legit	-

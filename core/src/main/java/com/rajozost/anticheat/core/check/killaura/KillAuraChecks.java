@@ -24,7 +24,7 @@ import java.util.function.Supplier;
  * {@link YawStepCheck} (D),
  * {@link SilentAimCheck} (G), {@link TriggerCheck} and {@link CrystalRhythmCheck} (I), {@link MultiTargetCheck}
  * (M), {@link FirstChanceCheck} (O), {@link ShareCheck}, {@link TurnStartCheck} and {@link TurnSpeedCheck} (AimH),
- * {@link CorrectionCheck} (AimM), {@link FrozenPitchCheck} and {@link ReflexCheck} (AimP).
+ * {@link CorrectionCheck} (AimM), {@link FrozenPitchCheck}, {@link ReflexCheck} and {@link PitchReflexCheck} (AimP).
  *
  * <p>1.9+ clients (ViaVersion) take the same way: the rules read the client's release ({@link Protocols}) and how many
  * ticks its span may hold ({@link com.rajozost.anticheat.core.TickSpans#tickGap}).
@@ -59,6 +59,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private final CorrectionCheck correction = new CorrectionCheck(sub(CheckType.AIM_M));
     private final FrozenPitchCheck frozenPitch = new FrozenPitchCheck(sub(CheckType.AIM_P));
     private final ReflexCheck reflex = new ReflexCheck(sub(CheckType.AIM_P));
+    private final PitchReflexCheck pitchReflex = new PitchReflexCheck(sub(CheckType.AIM_P));
 
     private final CameraWatch camera;
     private AimTick tick = AimTick.first();
@@ -235,6 +236,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         correction.onTick(t);
         frozenPitch.onTick(t, rotation.step());
         reflex.onTick(t);
+        pitchReflex.onTick(t);
         turnStart.onTick(t);
         turnSpeed.onTick(t);
     }
@@ -286,6 +288,16 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     /** AimP: the largest score of any judged window or run of windows (research), or -Infinity. */
     public double reflexScore() {
         return reflex.maxScore();
+    }
+
+    /** AimP: the largest score of the pitch's answer to moves up and down (research), or -Infinity. */
+    public double pitchReflexScore() {
+        return pitchReflex.maxScore();
+    }
+
+    /** AimP: windows whose pitch was judged (research). */
+    public long pitchReflexWindows() {
+        return pitchReflex.judgedWindows();
     }
 
     /** AimP: windows of this session whose reflexes were judged (long-term profile; any thread). */

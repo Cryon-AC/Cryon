@@ -1102,9 +1102,10 @@ public enum CheckType {
      */
     AIM_P("Aim", "P", "aim followed the target like no hand can: faster than it can be seen, or with a frozen pitch",
             "The aim followed the target like no hand can: over 20+ seconds of fighting it answered the "
-                    + "target's sudden moves within 100 ms of seeing them (a human needs 150-250 ms), or it tracked "
-                    + "the target for 12+ ticks while the pitch did not move at all. Catches tracking auras and aim "
-                    + "assists, also ones that only help the player's own hand.",
+                    + "target's sudden moves within 100 ms of seeing them (a human needs 150-250 ms), it went up and "
+                    + "down with the target's jumps, or it tracked the target for 12+ ticks while the pitch did not "
+                    + "move at all. Catches tracking auras and aim assists, also ones that only help the player's own "
+                    + "hand.",
             Rule.of(3.5D, 0.05D, 5.0D).statistical()),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick",
             "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: "

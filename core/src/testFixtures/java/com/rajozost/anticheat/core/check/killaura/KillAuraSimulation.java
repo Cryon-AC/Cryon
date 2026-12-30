@@ -318,6 +318,12 @@ public final class KillAuraSimulation {
         public double assistShare;
         /** The assist also pulls the pitch (to the middle of the body). */
         public boolean assistPitch;
+        /** The assist turns at most this many degrees per 50 ms ("speed"). */
+        public double assistSpeed = Double.POSITIVE_INFINITY;
+        /** The assist lets go of the yaw inside this share of the target's half width ("stop on target"). */
+        public double assistFree;
+        /** The assist aims at where the target was drawn this long ago. */
+        public double assistDelayMs;
 
         /** The hand and clicks of fitted corpus players (either may be null), at the hand's sensitivity. */
         public Profile human(HumanHand.Skill hand, HumanClicks.Skill clicks) {
@@ -627,9 +633,7 @@ public final class KillAuraSimulation {
     private double zBefore;
     /** Track: the front player's position as last sent (1/32 blocks). */
     private final int[] sentFixed = new int[3];
-    /** Aim assist: the turn not yet a whole count. */
-    private double assistLeftX;
-    private double assistLeftY;
+    private final HandAssist assist;
 
     // Camera.
     private boolean cinematicKey;
@@ -705,6 +709,7 @@ public final class KillAuraSimulation {
         this.sensitivity = profile.sensitivity;
         this.sensitivityD = profile.sensitivity;
         this.mouse = Protocols.mouseTurn(profile.protocol);
+        this.assist = new HandAssist(profile);
         this.human = profile.humanHand == null ? null : new HumanHand(profile.humanHand, new Random(seed * 31L + 17));
         this.humanClicks = profile.humanClicks == null ? null
                 : new HumanClicks(profile.humanClicks, new Random(seed * 31L + 19));
@@ -1936,23 +1941,6 @@ public final class KillAuraSimulation {
         return (float) mouseStep();
     }
 
-    /** This frame's whole counts of the aim assist, added to the hand's in {@link #humanCounts}. */
-    private void assist(double dtMs, double targetYaw, double targetPitch, double step) {
-        double part = 1.0D - Math.pow(1.0D - p.assistShare, dtMs / 50.0D);
-        double error = targetYaw - yaw;
-        error -= 360.0D * Math.round(error / 360.0D);
-        assistLeftX += error * part / step;
-        int whole = (int) assistLeftX;
-        assistLeftX -= whole;
-        humanCounts[0] += whole;
-        if (p.assistPitch) {
-            assistLeftY -= (targetPitch - pitch) * part / step;
-            whole = (int) assistLeftY;
-            assistLeftY -= whole;
-            humanCounts[1] += whole;
-        }
-    }
-
     /** {@code Entity.setAngles}. */
     private void setAngles(float yawIn, float pitchIn) {
         yaw = (float) ((double) yaw + (double) yawIn * 0.15D);
@@ -2003,7 +1991,8 @@ public final class KillAuraSimulation {
             double step = 0.15D * f * f * f * 8.0D * zoomed();
             human.frame(t, dtMs, targetYaw, targetPitch, yaw, pitch, step, humanCounts);
             if (p.assistShare > 0.0D) {
-                assist(dtMs, targetYaw, targetPitch, step);
+                assist.frame(t, dtMs, targetYaw, targetPitch, Math.sqrt(dx * dx + dz * dz), yaw, pitch, step,
+                        humanCounts);
             }
             return new double[]{humanCounts[0], humanCounts[1]};
         }

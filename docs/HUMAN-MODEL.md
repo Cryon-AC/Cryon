@@ -120,7 +120,8 @@ them over three ticks; the hand sees the frames' positions.
 - `FightTracks` (replay tests) cuts the tracks from the legit corpus: every run of ticks on one opponent, back to back
   with a short walk between; 20 minutes over the 14 traces. `AimReflexTest.strafes` draws random ones for `core`.
 - `Profile.assistShare` puts an aim assist on top of the hand: a share of the angle left per tick, spread over the
-  frames in whole mouse counts, for the yaw and with `assistPitch` the pitch.
+  frames in whole mouse counts, for the yaw and with `assistPitch` the pitch. `assistSpeed` caps its turn (degrees per
+  tick), `assistFree` lets go near the middle of the box, `assistDelayMs` aims at where the target was (`HandAssist`).
 - `SimScenarios` `sim-legit-fight-*`: every hand in 10 minutes of these fights, judged by
   the Aim, KillAura, Reach, Hitbox and Misplace families. The red team's
   `aim-assist-hand` searches the assist's strength on them, `clicker-human-model` the clicks' rate, spread, double

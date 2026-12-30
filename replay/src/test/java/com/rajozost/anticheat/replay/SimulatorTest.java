@@ -37,7 +37,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   family the trace was recorded with ({@code ~Family}, {@link CorpusTest#cheatFamily}) or whose cheat may have been
  *   on ({@code ?Family}, {@link CorpusTest#unknownFamily}).</li>
  *   <li>Cheat traces: a check that flagged in the baseline must still flag, with at least half as many violations
- *   (a lost or weakened detection); a synthetic cheat must raise its expected checks and never one marked {@code -ID} (another family's).</li>
+ *   (a lost or weakened detection), and where only one family's cheat was on ({@code ~Family}) more flags of another
+ *   are false ones; a synthetic cheat must raise its expected checks and never one marked {@code -ID} (another family's).</li>
  *   <li>A synthetic legit pattern may not raise a single violation in any check it models, except a documented
  *   false positive it names ({@code known}).</li>
  * </ul>
@@ -77,10 +78,10 @@ class SimulatorTest {
             return c == null ? 0 : c;
         }
 
-        /** A cheat trace, or a legit one recorded with this check's family on ({@code ~Family}). */
+        /** Its flags are right: {@link CorpusTest#cheatFor}. */
         boolean cheatFor(String id) {
             CheckType t = CheckType.byId(id);
-            return label.equals("cheat") || t != null && CorpusTest.cheatFamily(expected, t);
+            return t == null ? label.equals("cheat") : CorpusTest.cheatFor(label, expected, t);
         }
 
         /** Nobody knows whether this check's cheat was on ({@code ?Family}): its flags here prove nothing. */
@@ -177,7 +178,7 @@ class SimulatorTest {
     }
 
     /** One report row (trace, label, status, flags, change); adds any problem to {@code failures}. */
-    private static String[] judge(Result r, TreeMap<String, Integer> base, List<String> failures) {
+    static String[] judge(Result r, TreeMap<String, Integer> base, List<String> failures) {
         List<String> problems = new ArrayList<>();
         if (r.synthetic) {
             if (r.label.equals("legit")) {
@@ -312,7 +313,7 @@ class SimulatorTest {
                 change.append(change.length() == 0 ? "" : ", ").append(id).append(' ').append(was).append(" → ")
                         .append(now);
                 worse |= !r.unknownFor(id)
-                        && (r.label.equals("cheat") ? was > 0 && now * 2 < was : now > was && !r.cheatFor(id));
+                        && (r.label.equals("cheat") && now * 2 < was || now > was && !r.cheatFor(id));
             }
             if (change.length() > 0) {
                 out.add((worse ? "⚠️ " : "") + "`" + r.name + "` (" + r.label + "): " + change);
