@@ -99,7 +99,9 @@ class LiveModernMoveTest {
         }
         runners.values().forEach(r -> r.pickaxe(on.pickaxeSpeed()));
         try (TestServer server = on.in("server-modern-move")) {
+            server.mobs();
             server.start("checks:\n  Movement:\n    rules:\n      GroundSpoofA:\n        mitigate: true\n"); // noFall
+            server.command("gamerule spawn_mobs false");
             ModernStates names = on.states(server, "modern-move-states");
             try (LagProxy near = new LagProxy(server.joinPort(), new LagProxy.Profile("near", 25, 10, 0.0D), seed);
                  LagProxy far = new LagProxy(server.joinPort(), new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
@@ -160,12 +162,11 @@ class LiveModernMoveTest {
         }
         server.awaitJoined(clients);
         server.command("gamerule block_drops false");
-        server.command("gamerule spawn_mobs false");
         server.command("gamerule mob_griefing false");
         server.command("tp @a " + (FROM[0] - 8) + " " + FROM[1] + " " + (FROM[2] - 8));
         Thread.sleep(2000L);
         arena(server);
-        cows(server, random);
+        cows(server, random, problems);
         LiveModernPhaseTest.ready(server, clients, DIG_SPEED);
         for (ModernClient c : clients) {
             server.command("effect give " + c.name + " minecraft:fire_resistance infinite 0 true");
@@ -282,10 +283,17 @@ class LiveModernMoveTest {
     }
 
     /** They walk about among the runners, who push through them. */
-    private static void cows(TestServer server, Random random) throws Exception {
+    private static void cows(TestServer server, Random random, List<String> problems) throws Exception {
         for (int i = 0; i < COWS; i++) {
             server.command("summon minecraft:cow " + (FROM[0] + 1 + random.nextInt(WIDTH - 2) + 0.5D) + " " + (FROM[1] + 3) + " "
                     + (FROM[2] + 1 + random.nextInt(LENGTH - 2) + 0.5D) + " {PersistenceRequired:1b,Invulnerable:1b}");
+        }
+        Thread.sleep(1000L);
+        int before = server.output(0).size();
+        server.command("tag @e[type=minecraft:cow] add seen");
+        Thread.sleep(500L);
+        if (server.output(before).stream().noneMatch(l -> l.contains(" " + COWS + " entities"))) {
+            problems.add("the server did not keep the " + COWS + " cows");
         }
     }
 
