@@ -117,7 +117,9 @@ final class TriggerBait {
 
     private void hide() {
         left = 0;
-        shown.hide(session.user(), session.engine().protocol());
+        if (session.engine().plays(session.user())) {
+            shown.hide(session.user(), session.engine().protocol()); // else its world is gone
+        }
         session.sink().serverDecoy(System.nanoTime(), ConnectionEvents.DECOY_GONE, shown.entityId, -1, 0);
     }
 

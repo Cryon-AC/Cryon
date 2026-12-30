@@ -437,6 +437,11 @@ final class ModernWire {
         }
 
         @Override
+        public boolean plays(User user) {
+            return user.getEncoderState() == ConnectionState.PLAY; // as ModernEngine
+        }
+
+        @Override
         public int digTarget(ConnectionEvents sink, long now, Player player, int client, int wireSlot, Vector3i p,
                              boolean sure) {
             // As ModernEngine.
@@ -452,10 +457,14 @@ final class ModernWire {
         private ServerVersion version;
         /** Where the plugin's own packets go: nowhere, unless a test takes them. */
         static Consumer<PacketWrapper<?>> own = packet -> { };
+        /** The same for those written past the bridges ({@code ...Silently}). */
+        static Consumer<PacketWrapper<?>> silent = packet -> { };
         private final ProtocolManager protocols = (ProtocolManager) Proxy.newProxyInstance(
                 ProtocolManager.class.getClassLoader(), new Class<?>[]{ProtocolManager.class}, (p, m, a) -> {
                     if (m.getName().equals("sendPacket") && a[1] instanceof PacketWrapper) {
                         own.accept((PacketWrapper<?>) a[1]);
+                    } else if (m.getName().endsWith("Silently") && a[1] instanceof PacketWrapper) {
+                        silent.accept((PacketWrapper<?>) a[1]);
                     }
                     return null;
                 });

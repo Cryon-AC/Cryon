@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.Check;
+import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -174,6 +175,8 @@ final class InfoCommand {
         InteractChecks interact = session.check(InteractChecks.class);
         PhaseChecks phase = session.check(PhaseChecks.class);
         PredictionChecks prediction = session.check(PredictionChecks.class);
+        CombatChecks combat = session.check(CombatChecks.class);
+        sender.sendMessage(ChatColor.WHITE + " hits judged " + (combat == null ? 0 : combat.evaluatedAttacks()));
         sender.sendMessage(ChatColor.WHITE + " judged against blocks: InteractA " + (interact == null ? 0
                 : interact.wallJudged()) + ", PhaseA " + (phase == null ? 0 : phase.judged()) + ", PredictionA "
                 + (prediction == null ? 0 : prediction.judged())

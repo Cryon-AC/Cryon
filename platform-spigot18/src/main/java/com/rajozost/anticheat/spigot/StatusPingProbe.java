@@ -65,8 +65,7 @@ final class StatusPingProbe implements PacketListener, Listener {
     private volatile boolean addressBroken;
     private volatile Method socketAddress;
 
-    private final JoinPings<User> joinPings = new JoinPings<>(
-            (user, id) -> user.sendPacketSilently(new WrapperPlayServerKeepAlive(id)), this::handJoinPing);
+    private final JoinPings<User> joinPings = new JoinPings<>(this::writeJoinPing, this::handJoinPing);
 
     /** Status connections whose response was written, waiting for their ping: when it was written. */
     private final Map<User, Long> open = new ConcurrentHashMap<>();
@@ -162,6 +161,12 @@ final class StatusPingProbe implements PacketListener, Listener {
     /** Network thread, every keep-alive answer: true (and the answer is ours, to drop) if it answers a join ping. */
     boolean takeJoinPing(User user, long id, long now) {
         return joinPings.take(user, id, now);
+    }
+
+    private void writeJoinPing(User user, long id) {
+        if (sessions.engine().plays(user)) {
+            user.sendPacketSilently(new WrapperPlayServerKeepAlive(id));
+        }
     }
 
     private void handJoinPing(User user, long roundTrip) {

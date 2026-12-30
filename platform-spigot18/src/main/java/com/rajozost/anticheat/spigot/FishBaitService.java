@@ -217,6 +217,9 @@ final class FishBaitService implements Listener {
     /** Event loop. */
     private void write(Session session, AutoFishChecks fish, Order order, int hook, Vector3d at) {
         User user = session.user();
+        if (!session.engine().plays(user)) {
+            return;
+        }
         FishBait bait = order.bait;
         order.bait.write(user, session.versionPending() || Protocols.newerThan18(session.protocol()), hook, at, order.pulse);
         session.sink().serverFishSignal(System.nanoTime(), ConnectionEvents.FISH_BAIT, hook, bait.ordinal(),
@@ -232,7 +235,7 @@ final class FishBaitService implements Listener {
             boolean last = t == order.ticks;
             if (plugin.isEnabled()) {
                 Bukkit.getScheduler().runTaskLater(plugin, () -> ChannelHelper.runInEventLoop(user.getChannel(), () -> {
-                    if (fish.baitPending()) {
+                    if (fish.baitPending() && session.engine().plays(user)) {
                         bait.goOn(user, hook, order.pulse, last); // else the hook is in, or a fish bites
                     }
                 }), t);

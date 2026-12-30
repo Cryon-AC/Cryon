@@ -231,12 +231,12 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
     }
 
     /**
-     * The client may have worked on a chunk since the answer before {@code sequence}. One that also handles what comes
+     * The client may have worked on a chunk or a new screen since the answer before {@code sequence}. One that also handles what comes
      * while a frame works answers all of it in that frame, and the frame may have begun before the tick was due: the
      * proof begins again, with the frames after this answer.
      */
     private static boolean mayHaveWorked(PlayerContext player, long sequence) {
-        return player.lastChunkSeq() >= sequence - 1 && Protocols.handlesPacketsAsTheyCome(player.protocol());
+        return player.hadToLoad(sequence - 1) && Protocols.handlesPacketsAsTheyCome(player.protocol());
     }
 
     /** A tick or an answer arrived: whether a possible freeze ended with it, which slows the timer. */

@@ -26,6 +26,7 @@ public final class WindowState {
      */
     private long proofAcked = Long.MIN_VALUE;
     private long serverCloseSeq = Long.MIN_VALUE;
+    private long lastOpenSeq = -1L;
     /** Slots of the chest the {@code S2D} being dispatched opens, 0 for another window. */
     private int chestSlots;
     /** World actions that arrived this tick while the window was certainly open. */
@@ -96,11 +97,20 @@ public final class WindowState {
         chestSlots = slots;
     }
 
-    /** {@code S2D}: open on the client only once it processed the packet, proven by the first click. */
-    void serverOpen(int windowId) {
+    /**
+     * {@code S2D}, written after transaction {@code seq}: open on the client only once it processed the packet, proven by
+     * the first click.
+     */
+    void serverOpen(int windowId, long seq) {
+        lastOpenSeq = seq;
         openWindow = windowId;
         serverWindow = windowId;
         proven = false;
+    }
+
+    /** The own transaction before the last {@code S2D}, -1 without any. The first screen of its kind takes a client long. */
+    long lastOpenSeq() {
+        return lastOpenSeq;
     }
 
     /** {@code S2E} or a respawn, written after transaction {@code seq}. */

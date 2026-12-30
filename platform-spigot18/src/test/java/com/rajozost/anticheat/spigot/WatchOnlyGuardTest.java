@@ -108,7 +108,7 @@ class WatchOnlyGuardTest {
         known("OwnPackets.send", 1, OWN_PING);
         known("OwnPackets.sendTransaction", 1, OWN_PING);
         known("OwnPackets.writeTransactionBeforeSend", 1, OWN_PING);
-        known("StatusPingProbe.new", 1, OWN_PING);
+        known("StatusPingProbe.writeJoinPing", 1, OWN_PING);
         known("OwnPackets.sendBlocks", 1, "Setbacks.guard");
         known("OwnPackets.sendSelfVelocity", 1, "Setbacks.guard");
         known("PlaybackFigure.act", 3, PLAYBACK);

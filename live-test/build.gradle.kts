@@ -173,11 +173,48 @@ tasks.register<Test>("clientOracleTest") {
     group = "verification"
     testClassesDirs = client.output.classesDirs
     classpath = client.runtimeClasspath
+    filter { includeTestsMatching("*OracleTest") }
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/client-oracle-report.md").get().asFile.absolutePath)
     systemProperty("oracle.work", layout.buildDirectory.dir("oracle/client").get().asFile.absolutePath)
     systemProperty("oracle.jars", "$liveCache/oracle")
     listOf("oracle.java21", "oracle.java25", "oracle.releases", "oracle.only", "oracle.seeds", "oracle.ticks", "oracle.seed", "oracle.first",
         "oracle.lateSneaks")
+        .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+}
+
+// The real game (docs/LIVE-TEST.md): the same clients with their window, on a real server with Cryon. What the window
+// needs beyond the server's libraries, as Mojang's 1.21.11 has it.
+val gameWindow by configurations.creating { isTransitive = false }
+
+dependencies {
+    listOf("lwjgl", "lwjgl-freetype", "lwjgl-glfw", "lwjgl-jemalloc", "lwjgl-openal", "lwjgl-opengl", "lwjgl-stb", "lwjgl-tinyfd").forEach {
+        gameWindow("org.lwjgl:$it:3.3.3")
+        gameWindow("org.lwjgl:$it:3.3.3:natives-linux")
+    }
+    gameWindow("com.ibm.icu:icu4j:77.1")
+    gameWindow("commons-codec:commons-codec:1.19.0")
+    gameWindow("org.apache.commons:commons-compress:1.28.0")
+    gameWindow("org.jcraft:jorbis:0.0.17")
+}
+
+tasks.register<Test>("gameTest") {
+    description = "Mojang's own game plays on Paper with Cryon and is never flagged (needs xvfb-run and Mesa)."
+    group = "verification"
+    testClassesDirs = client.output.classesDirs
+    classpath = client.runtimeClasspath
+    filter { includeTestsMatching("*LiveGameTest") }
+    dependsOn(pluginJar, helperJar)
+    systemProperty("live.plugin", pluginJar.get().archiveFile.get().asFile.absolutePath)
+    systemProperty("live.helper", helperJar.get().archiveFile.get().asFile.absolutePath)
+    systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
+    systemProperty("oracle.jars", "$liveCache/oracle")
+    inputs.files(gameWindow)
+    doFirst { systemProperty("game.window", gameWindow.asPath) }
+    listOf("oracle.java21", "oracle.java25", "live.modernJava", "live.server", "live.client", "live.cache", "game.minutes", "game.seed", "game.floor",
+        "player.only", "player.only.GameNear", "player.only.GameFar", "player.slot")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }

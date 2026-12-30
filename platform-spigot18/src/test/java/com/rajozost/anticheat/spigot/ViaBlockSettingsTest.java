@@ -45,6 +45,34 @@ class ViaBlockSettingsTest {
         };
     }
 
+    /** The two settings that keep others from pushing a 1.9+ client. */
+    public interface PushConfig {
+        boolean isPreventCollision();
+
+        boolean isAutoTeam();
+    }
+
+    private static int pushes(boolean prevents, boolean teams) {
+        return ViaBlockSettings.pushes(new PushConfig() {
+            public boolean isPreventCollision() {
+                return prevents;
+            }
+
+            public boolean isAutoTeam() {
+                return teams;
+            }
+        }, PushConfig.class);
+    }
+
+    @Test
+    void nobodyPushesAClientOnlyWithBothOfItsSettings() {
+        assertEquals(ModernBlocks.VIA_NO_PUSH, pushes(true, true));
+        assertEquals(0, pushes(true, false));
+        assertEquals(0, pushes(false, true));
+        assertEquals(0, ViaBlockSettings.pushes(null, PushConfig.class));
+        assertEquals(0, ViaBlockSettings.pushes(config(true, "packet", true), Config.class));
+    }
+
     @Test
     void readsTheLoadedSettings() {
         int both = ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES;

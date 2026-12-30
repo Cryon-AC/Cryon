@@ -73,6 +73,12 @@ public final class ModernBlocks implements PredictionWorld {
      */
     public static final int VIA_VINES = 2;
 
+    /**
+     * Nobody pushes the client: ViaVersion gives every team it is in the collision rule "never", and puts it in one of
+     * its own while the server has it in none ({@code prevent-collision} with {@code auto-team}, both on by default).
+     */
+    public static final int VIA_NO_PUSH = 4;
+
     private static final int VINE = 106;
     private static final int LADDER = 65;
 
@@ -105,7 +111,7 @@ public final class ModernBlocks implements PredictionWorld {
 
     /**
      * This view over {@code world} for a client of {@code protocol} (same instance every call), with what is known of
-     * the ViaVersion that translates for it ({@link #VIA_JOINS}, {@link #VIA_VINES}).
+     * the ViaVersion that translates for it ({@link #VIA_JOINS}, {@link #VIA_VINES}, {@link #VIA_NO_PUSH}).
      */
     public ModernBlocks of(PredictionWorld world, int protocol, int via) {
         this.world = world;
@@ -289,7 +295,7 @@ public final class ModernBlocks implements PredictionWorld {
 
     @Override
     public boolean pushFree(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-        return world.pushFree(minX, minY, minZ, maxX, maxY, maxZ);
+        return (via & VIA_NO_PUSH) != 0 || world.pushFree(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     @Override

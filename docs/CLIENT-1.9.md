@@ -1494,8 +1494,11 @@ Measured: `docs/checks/antifireball.md`.
 - WTapD, WTapE and HitSelectA need proven ticks: an idle 1.9-1.21.1 client is judged less than a 1.8.9 one. No legit 1.9+
   trace has confirmed WTapA-E, HitSelectA, B, BlockHitA and ShiftA yet; their numbers come from simulated clients and
   1.8 traces replayed as 1.9+.
-- Entity pushing: ViaVersion's `prevent-collision` (default on) turns the 1.9+ collision rule off for players; with
-  it off, the 1.9+ push rules are not modelled separately from 1.8's.
+- Entity pushing: with ViaVersion's `prevent-collision` and `auto-team` (both on by default) nobody pushes a 1.9+ client: each
+  team it is in has the collision rule "never", and it is in one of ViaVersion's own while the server has it in none
+  (`PlayerPacketRewriter1_9`, `EntityTracker1_9.sendTeamPacket`). So its moves among players and mobs are judged like any
+  other (`ModernBlocks.VIA_NO_PUSH`, 2026-12-30; before, a real client that fights lost every fourth of its ticks). With
+  either off, or ViaVersion on the proxy, a move that may have met somebody is not judged.
 - The lower eyes (0.4 swimming or lying, 1.27 or 1.54 crouched without shift) are allowed only where a 1.13+ client that
   may sprint can have swum (water within a block of its box) or a block is in the way of a standing one ("The eye of a 1.9+
   client"). There a dry sprinter still gets the swimming one.

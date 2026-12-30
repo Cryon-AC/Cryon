@@ -122,6 +122,10 @@ public final class TimerSimulation {
         public double loadsPerSecond = 0;
         int loadPackets = 20;
         public double loadMs = 5;
+        /** Windows instead of chunks. */
+        boolean loadsWindows;
+        /** Something that a client takes long over only in the first seconds of a game: nobody is told of it. */
+        boolean loadsUntold;
         /** How long a tick takes the client, up to twice as long, and while it is busy (chance per second, for up to). */
         double tickMs = 0;
         double busyPerSecond = 0;
@@ -422,7 +426,11 @@ public final class TimerSimulation {
                     sink.serverCamera(nanos, e.id == CAMERA_AWAY ? SELF + 1 : SELF);
                     break;
                 case SERVER_LOAD:
-                    sink.traceChunk(nanos, ConnectionEvents.CHUNK_LOAD, e.id, 0);
+                    if (p.loadsWindows) {
+                        sink.serverOpenWindow(nanos, 1);
+                    } else if (!p.loadsUntold) {
+                        sink.traceChunk(nanos, ConnectionEvents.CHUNK_LOAD, e.id, 0);
+                    }
                     break;
                 case CLIENT_TX:
                     sink.clientTransaction(nanos, 0, e.id, true);

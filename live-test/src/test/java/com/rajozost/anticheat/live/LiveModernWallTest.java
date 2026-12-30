@@ -28,7 +28,10 @@ class LiveModernWallTest {
     private static final long SECONDS = Long.getLong("live.wall.seconds", 60L);
     /** Hits through a block that the cheat needs: a fight by chance in the open goes on, to three times as long. */
     private static final int BEHIND = 40;
-    /** Of those hits: what the client saw there may be unknown, or its pose; a flag takes two failures. */
+    /**
+     * Of those of them through a whole block (the edge of another's outline may hide nobody): what the client saw there
+     * may be unknown, or its pose; a flag takes two failures.
+     */
     private static final double CAUGHT = 0.3D;
 
     @Test
@@ -169,7 +172,7 @@ class LiveModernWallTest {
                     .mapToInt(Map.Entry::getValue).sum();
             boolean confirmed = v.of(e.getKey()).stream()
                     .anyMatch(c -> c.check.startsWith("Wall") && c.line.contains("confirmed=true"));
-            if (cheats && (f.behind() < BEHIND || walls < f.behind() * CAUGHT || !confirmed)) {
+            if (cheats && (f.behind() < BEHIND || walls < f.cubes() * CAUGHT || !confirmed)) {
                 problems.add(e.getKey() + " hit " + f.behind() + " times through blocks, flagged " + walls);
             }
             for (Violations.Entry flag : v.of(e.getKey())) {

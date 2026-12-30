@@ -5,10 +5,10 @@ import com.rajozost.anticheat.core.movement.ModernBlocks;
 import java.lang.reflect.Method;
 
 /**
- * What this server's ViaVersion does to the blocks of 1.13+ clients, as {@code ModernBlocks} flags, from the
- * configuration the running ViaVersion has loaded ({@code Via.getConfig()}, read by reflection). Anything that cannot be
- * read from it (no ViaVersion, an API without one of the settings, any error) knows nothing: 0, so the shapes that
- * depend on it stay uncertain.
+ * What this server's ViaVersion does to the blocks of 1.13+ clients and to who pushes a 1.9+ one, as {@code
+ * ModernBlocks} flags, from the configuration the running ViaVersion has loaded ({@code Via.getConfig()}, read by
+ * reflection). Anything that cannot be read from it (no ViaVersion, an API without one of the settings, any error) knows
+ * nothing: 0, so the shapes that depend on it stay uncertain, and a move among others is not judged.
  */
 final class ViaBlockSettings {
 
@@ -23,7 +23,8 @@ final class ViaBlockSettings {
         try {
             Class<?> via = Class.forName(VIA, true, loader);
             Object config = via.getMethod("getConfig").invoke(null);
-            return of(config, Class.forName(CONFIG, false, loader));
+            Class<?> type = Class.forName(CONFIG, false, loader);
+            return of(config, type) | pushes(config, type);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             return 0;
         }
@@ -55,6 +56,16 @@ final class ViaBlockSettings {
                 reduce = (Boolean) v;
             }
             return ModernBlocks.viaFlags((Boolean) joins, (String) method, reduce, (Boolean) vineFix);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /** {@link ModernBlocks#VIA_NO_PUSH} if both of its settings are on; 0 if one is not, or cannot be read. */
+    static int pushes(Object config, Class<?> type) {
+        try {
+            return Boolean.TRUE.equals(type.getMethod("isPreventCollision").invoke(config))
+                    && Boolean.TRUE.equals(type.getMethod("isAutoTeam").invoke(config)) ? ModernBlocks.VIA_NO_PUSH : 0;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             return 0;
         }
