@@ -74,3 +74,69 @@ No allocation unless the check reports; at most 4 anchors are followed at a time
 ## Known false positives
 
 None in the simulator up to 18 rolled clicks per second.
+
+# AnchorAuraB
+
+Code: `core/.../check/anchoraura/AnchorBaitChecks`, when the items are dealt in `core/.../check/BaitWindows`, the statistics in
+`core/.../check/DelayDraws`, the items in `platform-spigot18/.../AnchorBait`, `HotbarBait` and `Lookalikes`. New: alerts and
+`violations.log` only, nothing is punished (ban-vl 0).
+
+AnchorAuraB fails a player whose anchors a module or a macro charges, however long and however unevenly it waits, and whoever
+aims. 1.21.2+ clients on servers from 1.21.2 to 26.4, in survival and adventure.
+
+## The bait
+
+In an anchor fight (three anchors within 10 s) the glowstone of the hotbar is written to the client anew now and then, half
+of the time as a **look-alike**: an item frame with glowstone's picture, name and stack size. On an anchor and on any side of
+any block the client does the same with both: it swings and counts one down, and the packet of the click is the same. The
+server's own inventory is never touched, so every click still charges the anchor.
+
+A player sees glowstone either way and plays on. A module looks for the item, finds none and does nothing.
+
+- A **window** opens when the client surely has the items (the transaction behind them was answered) and ends with the first
+  click with glowstone, or without one 3 s after the anchor it was for.
+- With real glowstone the client lights the anchor itself, with a look-alike the server's answer does. So the real items
+  come back at that first click, in every window: up to it nothing tells the two apart, and nothing after it counts. A click
+  on an anchor that is still dark to the client has the server write the inventory once more.
+- Only with a median ping up to 100 ms: with more, that light would come late enough to see.
+- The rest is as with CrystalAuraB (`docs/checks/crystalaura.md`): dealt while the hand holds something else, a sample of 8
+  windows, more only while something speaks for a module, only plain items and at least four in a stack, not with
+  `watch-only`, not when the rule is off (`checks.KillAura.rules.AnchorAuraB.enabled: false`).
+
+## The evidence
+
+A hand cannot see which it has, so at every delay from the anchor to the glowstone it has the real one as often as not,
+whatever its habits are. Each window is a bet on the draw, placed by what the windows before it showed at such a delay
+(`DelayDraws`), for four limits between "soon" and "late" at once (200, 400, 700 and 1,200 ms). Whatever a hand does, the mean
+of what those bets win is 1, so no assumption about hands is needed. A module always has the real one when it is soon; its
+player, who charges by hand once nothing happens, is late.
+
+A report needs ln 1,000,000, the next one ln 10 more; the second confirms. That takes about 25-30 windows.
+
+## Results
+
+`AnchorBaitSimulation`: 1.21.11, 10-minute fights, one way 5-50 ms, jitter 0-7 ms. All modules draw their delays anew for each
+click; the numbers are for players who never charge an anchor by hand, and for those who do 30, 60 or 90 % of the time once
+nothing happens.
+
+| Who | Reported | Anchors until then |
+|---|---|---|
+| Hands, 60-660 ms from anchor to glowstone, even or not, that forget up to 30 % of the anchors and charge others twice | 0 of 10,000, highest evidence 10.5 of 13.8 | |
+| The hand places, the module charges and sets off, no delay | 100 / 100 / 100 / 100 % | 36-53 |
+| ... 2-5 ticks | 100 / 100 / 100 / 100 % | 39-53 |
+| ... 4-9 ticks | 100 / 100 / 99 / 93 % | 56-73 |
+| ... 0-12 ticks | 100 / 100 / 95 / 91 % | 56-82 |
+| Aura that does all of it, no delay | 100 / 100 / 100 / 100 % | 17-45 |
+| ... 2-5 ticks | 100 / 100 / 100 / 100 % | 17-49 |
+| ... 4-9 ticks | 100 / 97 / 92 / 91 % | 21-69 |
+
+- **Mojang's own clients**, 1.21.3 to 26.4.1, read the plugin's packets and click with both items on every side of an anchor,
+  obsidian, stone and a crafting table (`ClientOracleTest`, `docs/PHYSICS-ORACLE.md`). Nothing differs.
+- A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
+- Unit tests `AnchorBaitChecksTest`, `DelayDrawsTest`, `AnchorBaitTest`, `LookalikesTest`.
+- Requires more testing.
+
+## Known false positives
+
+None known. What a player can notice, without a report: what CrystalAuraB's look-alikes show as well (the item's id with
+advanced tooltips, a resource pack that picks textures by the item), and an anchor that lights up a round trip later.
