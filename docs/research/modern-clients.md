@@ -95,7 +95,7 @@ detected by class.
 | `cancel-swing-in-inventory` | true | 1.16+: swings with a container open never arrive | BadPacketsH, KillAura with a window (G8) |
 | `change-1_9-hitbox`, `change-1_14-hitbox` | false, false | The server's own box of a sneaking 1.9+/1.14+ player is 1.6/1.5 (Bukkit listener) | PredictionA, Phase 1.9+ (G6) |
 | `fix-low-snow-collision`, `vine-climb-fix`, `serverside-blockconnections` | false, false, true | Block shapes the client gets | PredictionA 1.9+ (G6) |
-| `prevent-collision` | true | No player push for 1.9+ | PredictionA (handled as "not modelled") |
+| `prevent-collision` | true | No player push for 1.9+ | PredictionA (`ModernBlocks.VIA_NO_PUSH`) |
 | `emulate-negative-jump-boost` | true | 1.20.5+: negative jump boost emulated | PredictionA jump (G6) |
 | `fix-1_21-placement-rotation` | true | The `C06` before each 1.21+ use | handled |
 | `packet-limiter` | on, 800/s | Via kicks a flood before any check sees it | Crasher (none) |
