@@ -114,23 +114,25 @@ class LiveModernPvpTest {
         if (!"modern".equals(System.getProperty("live.scenario"))) {
             return;
         }
+        ModernServer on = ModernServer.chosen();
         crystals("LegitCrystal", 1L, CrystalFighter.Way.HAND);
         crystals("LegitSwitcher", 12L, CrystalFighter.Way.SWITCHES);
         anchors("LegitAnchor", new AnchorFighter(2L));
         totems("LegitTotem", 3L, TotemFighter.Way.KEYS);
         totems("LegitInventory", 4L, TotemFighter.Way.INVENTORY);
         crystals("SlowCrystal", 5L, CrystalFighter.Way.AURA, "KillAuraG");
-        crystals("HeldCrystal", 13L, CrystalFighter.Way.MODULE_LOOKS, "CrystalAuraB");
+        if (on.hasItemModels()) {
+            crystals("HeldCrystal", 13L, CrystalFighter.Way.MODULE_LOOKS, "CrystalAuraB");
+            totems("SlowTotem", 11L, TotemFighter.Way.MODULE_LOOKS, "AutoTotemB");
+        }
         anchors("FastAnchor", new AnchorFighter(6L, 1, 1, false), "AnchorAuraA");
         anchors("SlowAnchor", new AnchorFighter(7L, 2, 5, false), "ScaffoldD");
         anchors("ExactAnchor", new AnchorFighter(10L, 3, 9, true), "AnchorAuraA", "BadPacketsK");
         totems("FastTotem", 8L, TotemFighter.Way.MODULE_KEYS, "AutoTotemA");
         totems("OpensInventory", 9L, TotemFighter.Way.MODULE_INVENTORY, "RefillB");
-        totems("SlowTotem", 11L, TotemFighter.Way.MODULE_LOOKS, "AutoTotemB");
         triggers("LegitSword", 12L, false, (int) SECONDS / 6);
         triggers("Trigger", 13L, true, (int) SECONDS / 4, "KillAuraP", "KillAuraI", "KillAuraO");
         Path dir = Paths.get(System.getProperty("live.dir"));
-        ModernServer on = ModernServer.chosen();
         List<String> problems = new ArrayList<>();
         StringBuilder report = new StringBuilder("## Crystals, ankre, totems og triggerbots (" + on + ")\n\n");
         try (TestServer server = on.in("server-modern-pvp")) {
@@ -192,7 +194,7 @@ class LiveModernPvpTest {
             }
             server.command("gamemode survival " + e.getKey());
             server.command("tp " + e.getKey() + " " + (x + 0.5D) + " " + Y + " 0.5 0 0");
-            server.command("attribute " + e.getKey() + " minecraft:explosion_knockback_resistance base set 1");
+            server.command(ModernServer.chosen().unmovedByExplosions(e.getKey()));
             server.command("effect give " + e.getKey() + " minecraft:saturation infinite 255 true");
             if (!(e.getValue().script instanceof TotemFighter)) {
                 server.command("effect give " + e.getKey() + " minecraft:resistance infinite 255 true");

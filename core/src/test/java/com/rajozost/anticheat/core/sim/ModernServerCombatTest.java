@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Ground truth for a modern server (1.20.5+): the simulated client of each release fights a player whose moves come in
+ * Ground truth for a modern server (1.20+): the simulated client of each release fights a player whose moves come in
  * 1/4096 blocks and whose position syncs come in blocks, and who changes pose and scale, while the attacker's own scale
  * and reach change too. The core reconstructs every attack from the wire log.
  */
@@ -25,8 +25,8 @@ class ModernServerCombatTest {
     private static final double[][] NETWORK_PROFILES = {
             {0, 0}, {20, 5}, {60, 20}, {150, 40}, {300, 120}, {80, 200},
     };
-    /** 1.20.5, 1.21, 1.21.2, 1.21.4, 1.21.5, 1.21.7, 1.21.9, 1.21.11, 26.1, 26.2, 26.3, 26.4. */
-    private static final int[] RELEASES = {766, 767, 768, 769, 770, 772, 773, 774, 775, 776, 777, 778};
+    /** 1.20.1, 1.20.4, 1.20.5, 1.21, 1.21.2, 1.21.4, 1.21.5, 1.21.7, 1.21.9, 1.21.11, 26.1, 26.2, 26.3, 26.4. */
+    private static final int[] RELEASES = {763, 765, 766, 767, 768, 769, 770, 772, 773, 774, 775, 776, 777, 778};
 
     private static VanillaCombatSimulation.Config config(int protocol, double[] net, long seed) {
         VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
@@ -60,7 +60,7 @@ class ModernServerCombatTest {
                     VanillaCombatSimulation.Config cfg = config(protocol, net, seed);
                     if (seed >= 2) {
                         cfg.poseChance = 0.1;
-                        cfg.attributeChance = 0.1;
+                        cfg.attributeChance = cfg.serverProtocol >= Protocols.V1_20_5 ? 0.1 : 0;
                     }
                     String at = protocol + " net " + net[0] + "/" + net[1] + " seed " + seed + " ";
                     run(cfg, r -> {
@@ -140,7 +140,7 @@ class ModernServerCombatTest {
     @Test
     void aClientOfAnotherReleaseIsJudgedByItsOwnRules() {
         int[] judged = {0};
-        for (int server : new int[]{766, 767, 768, 774, 776, 777, 778}) {
+        for (int server : new int[]{763, 765, 766, 767, 768, 774, 776, 777, 778}) {
             for (int protocol : new int[]{763, 764, 765, 766, 767, 768, 770, 774, 776, 777, 778}) {
                 if (protocol == server) {
                     continue;
@@ -150,7 +150,7 @@ class ModernServerCombatTest {
                     cfg.serverProtocol = server;
                     cfg.tickEnd = Protocols.sendsTickEnd(protocol) && Protocols.sendsTickEnd(server);
                     cfg.poseChance = 0.1;
-                    cfg.attributeChance = 0.1;
+                    cfg.attributeChance = cfg.serverProtocol >= Protocols.V1_20_5 ? 0.1 : 0;
                     String at = protocol + " on " + server + " net " + net[0] + "/" + net[1] + " ";
                     run(cfg, r -> {
                         if (r.status == AttackResult.Status.OK) {
@@ -204,7 +204,7 @@ class ModernServerCombatTest {
         }
         if (seed >= 2) {
             cfg.poseChance = 0.1;
-            cfg.attributeChance = 0.1;
+            cfg.attributeChance = cfg.serverProtocol >= Protocols.V1_20_5 ? 0.1 : 0;
         }
         return cfg;
     }

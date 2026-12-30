@@ -152,7 +152,7 @@ The visibility test (`... autofish synlig`) was removed again the same day: the 
 
 ## On a modern server (2026-12-30)
 
-1.20+ clients on servers from 1.20.5 on, judged by time as every 1.9+ client.
+1.20+ clients on servers from 1.20 on, judged by time as every 1.9+ client.
 
 - **A**: the same splash (`entity.fishing_bobber.splash`, volume 0.25) at the hook that `PlayerFishEvent` names. The bite
   itself is a field of the hook there (`FishingHook.DATA_BITING`), but the server sends that a tick after the sound.

@@ -18,7 +18,7 @@ public final class ServerEngines {
     /**
      * The engine for a server speaking {@code protocol} ({@code release} its name, such as 1.21.11), or null if this
      * build does not run on it: the checks would judge every player against another server's rules. 1.8.8 (protocol
-     * 47, every 1.8.x server); Paper 1.20.5 and newer only with {@link #MODERN_FLAG} while the modern engine is being
+     * 47, every 1.8.x server); Paper 1.20 and newer only with {@link #MODERN_FLAG} while the modern engine is being
      * built (phase 2 of {@code docs/design/multi-server-version.md}).
      */
     public static ServerEngine select(int protocol, String release, boolean modernAllowed) {
@@ -55,8 +55,8 @@ public final class ServerEngines {
                 + modernChecks : "") + ". Disabled.";
     }
 
-    /** True for a server the modern engine is built for: 1.20.5 and newer. */
+    /** True for a server the modern engine is built for: 1.20 and newer. */
     public static boolean modern(int protocol) {
-        return protocol >= Protocols.V1_20_5;
+        return protocol >= Protocols.V1_20;
     }
 }

@@ -159,7 +159,7 @@ public interface ServerEngine {
 
     /**
      * Whether a player's crosshair picks the projectile {@code entityType} ({@code minecraft:fireball}), so that a hit
-     * sends it back: the tag {@code redirectable_projectile}, which a data pack may change.
+     * sends it back: the tag {@code redirectable_projectile} (1.20.5+), which a data pack may change.
      */
     default boolean picksProjectile(String entityType) {
         return entityType.equals("minecraft:fireball");

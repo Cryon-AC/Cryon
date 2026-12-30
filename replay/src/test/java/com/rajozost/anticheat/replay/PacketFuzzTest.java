@@ -282,7 +282,9 @@ class PacketFuzzTest {
             new Client(Protocols.V26_1, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V26_1),
             new Client(Protocols.V26_3, Protocols.V26_3), new Client(Protocols.V26_4, Protocols.V26_3),
             new Client(Protocols.V1_20_3, Protocols.V1_20_5), new Client(Protocols.V1_20, Protocols.V1_21),
-            new Client(Protocols.V26_4, Protocols.V26_4)};
+            new Client(Protocols.V26_4, Protocols.V26_4), new Client(Protocols.V1_20, Protocols.V1_20),
+            new Client(Protocols.V1_20_3, Protocols.V1_20_3), new Client(Protocols.V1_20_5, Protocols.V1_20),
+            new Client(Protocols.V1_21_11, Protocols.V1_20_3)};
 
     static Client modern(long seed) {
         return MODERN[(int) Math.floorMod(seed, (long) MODERN.length)];
@@ -375,7 +377,7 @@ class PacketFuzzTest {
             PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills,
                     client.namedAfter, client.server);
             f.worldEvents = client.worldEvents;
-            f.tickCommands = client.tickCommands;
+            f.tickCommands = client.tickCommands && client.server >= Protocols.V1_20_3;
             f.rough = client.rough;
             if (client.teleports != null) {
                 f.teleports(client.teleports);

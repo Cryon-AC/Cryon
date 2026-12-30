@@ -7,17 +7,16 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Queue;
 
-import static com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader.constant;
-import static com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader.type;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.constant;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.field;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.find;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.hidden;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.type;
 
 /**
  * Reads blocks out of a modern server's own chunks as states of {@link #TABLE}, without the {@code BlockData} that the
@@ -33,6 +32,13 @@ final class ServerBlocks {
     private static final String SOURCE = "net.minecraft.server.level.ServerChunkCache";
     private static final String HOLDER = "net.minecraft.server.level.ChunkHolder";
     private static final String CHUNK = "net.minecraft.world.level.chunk.LevelChunk";
+    private static final String GAME = "net.minecraft.server.network.ServerGamePacketListenerImpl";
+    /** What it shares with the configuration's, from 1.20.2. */
+    private static final String COMMON = "net.minecraft.server.network.ServerCommonPacketListenerImpl";
+    private static final String CONNECTION = "net.minecraft.network.Connection";
+
+    /** Bukkit's materials to the server's blocks and items. */
+    static final String MAGIC = "org.bukkit.craftbukkit.util.CraftMagicNumbers";
 
     // Resolved with the class, and final, so the JIT inlines through them.
     private static final MethodHandle GET_LEVEL = find("org.bukkit.craftbukkit.CraftWorld", "getHandle", LEVEL)
@@ -69,21 +75,23 @@ final class ServerBlocks {
     private static final MethodHandle GET_LISTENER = field("net.minecraft.server.level.ServerPlayer", "connection")
             .asType(MethodType.methodType(Object.class, Object.class));
     private static final MethodHandle GET_CONNECTION = field(
-            "net.minecraft.server.network.ServerCommonPacketListenerImpl", "connection")
+            ServerNames.known(COMMON) != null ? COMMON : GAME, "connection")
             .asType(MethodType.methodType(Object.class, Object.class));
-    private static final MethodHandle GET_QUEUED = field("net.minecraft.network.Connection", "pendingActions")
+    private static final MethodHandle GET_QUEUED = field(CONNECTION,
+            ServerNames.hasField(CONNECTION, "queue") ? "queue" : "pendingActions")
             .asType(MethodType.methodType(Queue.class, Object.class));
     /** The last of a player's digs and clicks that was handled since the last BLOCK_CHANGED_ACK, or -1. */
-    private static final MethodHandle GET_HANDLED = field(
-            "net.minecraft.server.network.ServerGamePacketListenerImpl", "ackBlockChangesUpTo")
+    private static final MethodHandle GET_HANDLED = field(GAME, "ackBlockChangesUpTo")
             .asType(MethodType.methodType(int.class, Object.class));
-    private static final MethodHandle NEW_POSITION = position();
+    private static final MethodHandle NEW_POSITION = ServerNames.maker("net.minecraft.core.BlockPos",
+            int.class, int.class, int.class)
+            .asType(MethodType.methodType(Object.class, int.class, int.class, int.class));
     /** {@code Level.isRaining}: from this strength on. */
     private static final float RAINS = 0.2F;
     private static final MethodHandle GET_RAIN = find(LEVEL_BASE, "getRainLevel", "float", float.class)
             .asType(MethodType.methodType(float.class, Object.class, float.class));
     private static final MethodHandle IS_RAINING = find(LEVEL_BASE, "isRainingAt", "boolean",
-            ServerBlockReader.type("net.minecraft.core.BlockPos"))
+            type("net.minecraft.core.BlockPos"))
             .asType(MethodType.methodType(boolean.class, Object.class, Object.class));
     private static final MethodHandle GET_PROGRESS = find(
             "net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase", "getDestroyProgress", "float",
@@ -284,52 +292,6 @@ final class ServerBlocks {
     /** What a client leaves of a block that it breaks. */
     static int remains(int state) {
         return BlockTable.holds(state) ? REMAINS[state - BlockTable.FIRST] : state;
-    }
-
-    static MethodHandle find(String owner, String name, String returns, Class<?>... parameters) {
-        try {
-            Method m = type(owner).getMethod(name, parameters);
-            // Covariant overrides leave bridges behind: take the method that returns what is meant.
-            for (Method other : type(owner).getMethods()) {
-                if (other.getName().equals(name) && other.getReturnType() == type(returns)
-                        && Arrays.equals(other.getParameterTypes(), parameters)) {
-                    m = other;
-                }
-            }
-            return MethodHandles.lookup().unreflect(m);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("this server has no " + owner + "." + name, e);
-        }
-    }
-
-    private static MethodHandle hidden(String owner, String name, Class<?>... parameters) {
-        try {
-            Method m = type(owner).getDeclaredMethod(name, parameters);
-            m.setAccessible(true);
-            return MethodHandles.lookup().unreflect(m);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("this server has no " + owner + "." + name, e);
-        }
-    }
-
-    private static MethodHandle field(String owner, String name) {
-        try {
-            Field f = type(owner).getDeclaredField(name);
-            f.setAccessible(true);
-            return MethodHandles.lookup().unreflectGetter(f);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("this server has no " + owner + "." + name, e);
-        }
-    }
-
-    private static MethodHandle position() {
-        try {
-            return MethodHandles.lookup().unreflectConstructor(type("net.minecraft.core.BlockPos")
-                    .getConstructor(int.class, int.class, int.class))
-                    .asType(MethodType.methodType(Object.class, int.class, int.class, int.class));
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("this server has no BlockPos(int, int, int)", e);
-        }
     }
 
     static RuntimeException failed(Throwable e) {

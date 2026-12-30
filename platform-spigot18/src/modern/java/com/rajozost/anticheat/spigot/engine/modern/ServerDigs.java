@@ -12,9 +12,13 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 
-import static com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader.type;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.constant;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.find;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.method;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.type;
 
 /**
  * What the held item does to the block of a dig's START or FINISH ({@link ConnectionEvents#digSpeed}), asked of the
@@ -29,32 +33,30 @@ final class ServerDigs {
     private static final String ITEM = "net.minecraft.world.item.ItemStack";
     private static final String ITEM_TYPE = "net.minecraft.world.item.Item";
 
-    private static final MethodHandle GET_INVENTORY = ServerBlocks.find("net.minecraft.world.entity.player.Player",
+    private static final MethodHandle GET_INVENTORY = find("net.minecraft.world.entity.player.Player",
             "getInventory", "net.minecraft.world.entity.player.Inventory")
             .asType(MethodType.methodType(Object.class, Object.class));
-    private static final MethodHandle GET_ITEM = ServerBlocks.find("net.minecraft.world.entity.player.Inventory",
+    private static final MethodHandle GET_ITEM = find("net.minecraft.world.entity.player.Inventory",
             "getItem", ITEM, int.class).asType(MethodType.methodType(Object.class, Object.class, int.class));
-    private static final MethodHandle GET_HELD = ServerBlocks.find("net.minecraft.world.entity.LivingEntity",
+    private static final MethodHandle GET_HELD = find("net.minecraft.world.entity.LivingEntity",
             "getMainHandItem", ITEM).asType(MethodType.methodType(Object.class, Object.class));
-    private static final MethodHandle GET_SPEED = ServerBlocks.find(ITEM, "getDestroySpeed", "float", type(BLOCK_STATE))
+    private static final MethodHandle GET_SPEED = find(ITEM, "getDestroySpeed", "float", type(BLOCK_STATE))
             .asType(MethodType.methodType(float.class, Object.class, Object.class));
-    private static final MethodHandle IS_TOOL = ServerBlocks.find(ITEM, "isCorrectToolForDrops", "boolean",
+    private static final MethodHandle IS_TOOL = find(ITEM, "isCorrectToolForDrops", "boolean",
             type(BLOCK_STATE)).asType(MethodType.methodType(boolean.class, Object.class, Object.class));
-    private static final MethodHandle NEEDS_TOOL = ServerBlocks.find(STATE, "requiresCorrectToolForDrops", "boolean")
+    private static final MethodHandle NEEDS_TOOL = find(STATE, "requiresCorrectToolForDrops", "boolean")
             .asType(MethodType.methodType(boolean.class, Object.class));
-    private static final MethodHandle GET_HARDNESS = ServerBlocks.find(STATE, "getDestroySpeed", "float",
+    private static final MethodHandle GET_HARDNESS = find(STATE, "getDestroySpeed", "float",
             type("net.minecraft.world.level.BlockGetter"), type("net.minecraft.core.BlockPos"))
             .asType(MethodType.methodType(float.class, Object.class, Object.class, Object.class));
 
-    private static final MethodHandle GET_ITEM_TYPE = ServerBlocks.find(ITEM, "getItem", ITEM_TYPE)
+    private static final MethodHandle GET_ITEM_TYPE = find(ITEM, "getItem", ITEM_TYPE)
             .asType(MethodType.methodType(Object.class, Object.class));
-    private static final MethodHandle GET_ITEM_ID = ServerBlocks.find(ITEM_TYPE, "getId", "int", type(ITEM_TYPE))
+    private static final MethodHandle GET_ITEM_ID = find(ITEM_TYPE, "getId", "int", type(ITEM_TYPE))
             .asType(MethodType.methodType(int.class, Object.class));
-    private static final MethodHandle ITEM_BY_ID = ServerBlocks.find(ITEM_TYPE, "byId", ITEM_TYPE, int.class)
+    private static final MethodHandle ITEM_BY_ID = find(ITEM_TYPE, "byId", ITEM_TYPE, int.class)
             .asType(MethodType.methodType(Object.class, int.class));
-    /** Another item with the same components of its own. */
-    private static final MethodHandle AS_ITEM = ServerBlocks.find(ITEM, "transmuteCopy", ITEM,
-            type("net.minecraft.world.level.ItemLike"), int.class)
+    private static final MethodHandle AS_ITEM = asItem()
             .asType(MethodType.methodType(Object.class, Object.class, Object.class, int.class));
 
     /** {@link ToolBlocks#freeSince} of each block. */
@@ -118,9 +120,8 @@ final class ServerDigs {
 
     /** The server's own id of it, as {@link ClientView#item} reads them. */
     static int itemId(Material item) throws ReflectiveOperationException {
-        Object of = Class.forName("org.bukkit.craftbukkit.util.CraftMagicNumbers").getMethod("getItem", Material.class)
-                .invoke(null, item);
-        return (Integer) Class.forName(ITEM_TYPE).getMethod("getId", Class.forName(ITEM_TYPE)).invoke(null, of);
+        Object of = method(ServerBlocks.MAGIC, "getItem", Material.class).invoke(null, item);
+        return (Integer) method(ITEM_TYPE, "getId", type(ITEM_TYPE)).invoke(null, of);
     }
 
     private static Object item(Object player, int slot) throws Throwable {
@@ -136,10 +137,20 @@ final class ServerDigs {
                 : (Object) AS_ITEM.invokeExact(item, (Object) ITEM_BY_ID.invokeExact(shown), 1);
     }
 
+    /** Another item with the same components of its own; before 1.20.5 only its type says how it digs. */
+    private static MethodHandle asItem() {
+        Class<?> like = type("net.minecraft.world.level.ItemLike");
+        try {
+            return find(ITEM, "transmuteCopy", ITEM, like, int.class);
+        } catch (IllegalStateException e) {
+            return MethodHandles.dropArguments(ServerNames.maker(ITEM, like, int.class), 0, Object.class);
+        }
+    }
+
     private static int[] freeSince() {
         try {
-            Object blocks = ServerBlockReader.constant("net.minecraft.core.registries.BuiltInRegistries", "BLOCK");
-            MethodHandle name = ServerBlocks.find("net.minecraft.world.level.block.Block", "getDescriptionId",
+            Object blocks = constant("net.minecraft.core.registries.BuiltInRegistries", "BLOCK");
+            MethodHandle name = find("net.minecraft.world.level.block.Block", "getDescriptionId",
                     "java.lang.String");
             int[] since = new int[ServerBlocks.block(ServerBlocks.STATES.length - 1) + 1];
             for (Object block : (Iterable<?>) blocks) {

@@ -429,7 +429,7 @@ public interface ConnectionEvents {
 
     /**
      * {@code S1D EntityEffect}; {@code effectId} is the potion id, {@code amplifier} 0 for level I. A modern server's
-     * effects keep the numbers they had up to 1.20.4: counted from 1.
+     * effects keep the numbers they had up to 1.20.1: counted from 1.
      */
     void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier);
 

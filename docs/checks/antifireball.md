@@ -47,10 +47,10 @@ flags.
 
 ## On a modern server (2026-12-30)
 
-Servers from 1.20.5 on, 1.20+ clients. The places come in 1/4096 block or as doubles, the motion as the client's release
+Servers from 1.20 on, 1.20+ clients. The places come in 1/4096 block or as doubles, the motion as the client's release
 reads it, and `PROJECTILE_POWER` says what a tick adds, also after somebody sent the fireball back. Which ones can be picked
 is the server's own tag `redirectable_projectile`: a data pack that changes it for a fireball takes that one out of the
-check (`ServerEngine.picksProjectile`). The eye may also be that of a player who swims or crawls.
+check (`ServerEngine.picksProjectile`). Before 1.20.5 there is no such tag: the ghast's, as in 1.8. The eye may also be that of a player who swims or crawls.
 
 Measured on Paper 1.20.6, 1.21.11 and 26.4.1 (`LiveModernFireballTest`, 1.21.11 clients), 45 fireballs past each: a hand that
 hits what is under its crosshair 0 flags in 33 hits, a module that hits what is near confirmed by AntiFireballA at its

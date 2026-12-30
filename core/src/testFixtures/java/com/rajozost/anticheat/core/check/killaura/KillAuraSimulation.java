@@ -163,7 +163,7 @@ public final class KillAuraSimulation {
          */
         public boolean tickEnd;
         /**
-         * The server's protocol: 47 (1.8.8), or a modern server (1.20.5+), whose teleports carry an id the client
+         * The server's protocol: 47 (1.8.8), or a modern server (1.20+), whose teleports carry an id the client
          * confirms and whose entities spawn in blocks.
          */
         public int server = 47;

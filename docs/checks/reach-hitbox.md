@@ -579,7 +579,8 @@ clients are judged by the same model, fed by the server's own packets instead of
   shown target but not that base. The tracker keeps blocks in doubles for both servers (1/32 is exact in them).
 - **Reach** is the client's own `entity_interaction_range` (3.0; the server adds creative's 2.0 and whatever a plugin or
   item changes), as it had it when it attacked; while a change is on its way the larger value counts. A client before
-  1.20.5 has no such attribute, nor a scale: 3.0, creative 6.0.
+  1.20.5 has no such attribute, nor a scale: 3.0, creative 6.0. A server before 1.20.5 sends none to a newer client
+  either: 3.0, and in creative the 5.0 ViaVersion tells it.
 - **Box and eye**: other players' pose comes from the server (standing 1.8, crouching 1.5, gliding, swimming, crawling
   and a riptide spin 0.6, sleeping and dying 0.2), their `scale` counts from their next tick; the own eye follows the
   own scale and pose, and an elytra start at once. While two own scales are possible, each pose is measured at both.

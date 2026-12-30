@@ -21,7 +21,6 @@ final class NewerBlocks {
 
     /** Per release what it brought, by the game's names ({@code clientOracleTest} compares it with each client). */
     private static final String FILE = "/blocks-since.txt";
-    private static final String CONVERTER = "org.bukkit.craftbukkit.util.CraftMagicNumbers";
 
     private NewerBlocks() {
     }
@@ -30,7 +29,7 @@ final class NewerBlocks {
     static int[][] of(int client, int size) {
         try {
             Set<String> newer = since(client);
-            Method block = Class.forName(CONVERTER).getMethod("getBlock", Material.class);
+            Method block = ServerNames.method(ServerBlocks.MAGIC, "getBlock", Material.class);
             boolean[] unknown = new boolean[ServerBlocks.block(size - 1) + 1];
             int[] items = new int[Material.values().length];
             Arrays.setAll(items, id -> id);

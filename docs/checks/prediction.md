@@ -304,9 +304,9 @@ half the seeds hungry with food 4): legit seeds 1-8 have no flags (26-37 double 
 sprint ticks with flight allowed each). NoFall: GroundSpoofA 839/771; anti-knockback: VelocityD 24/27; omni-sprint:
 SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/1040 (two seeds each).
 
-## Modern servers (1.20.5+, 2026-12-28)
+## Modern servers (1.20+, 2026-12-28)
 
-Experimental. Registered on servers from 1.20.5 on for clients from 1.20 on (`Translation.follows`).
+Experimental. Registered on servers from 1.20 on for clients from 1.20 on (`Translation.follows`).
 The engine is the same one (`docs/ENGINE.md`), told by the server itself what it used to know of a 1.8 server:
 
 | What | From |

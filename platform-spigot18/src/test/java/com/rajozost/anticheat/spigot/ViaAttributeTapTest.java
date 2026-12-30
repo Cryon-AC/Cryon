@@ -127,6 +127,27 @@ class ViaAttributeTapTest {
         }
     }
 
+    /** Before 1.21 a modifier has a number for a name: creative's reach on a server before 1.20.5. */
+    @Test
+    void theReachOfA1205Client() {
+        tap(Protocols.V1_20_5);
+        ByteBuf packet = Unpooled.buffer();
+        for (int i : new int[] {0x75, SELF & 0x7F | 0x80, SELF >> 7, 2}) {
+            packet.writeByte(i);
+        }
+        packet.writeByte(6).writeDouble(4.5D).writeByte(1);
+        packet.writeLong(1L).writeLong(2L).writeDouble(0.5D).writeByte(0);
+        packet.writeByte(7).writeDouble(3.0D).writeByte(0);
+        channel.writeOutbound(packet);
+        assertSame(packet, channel.readOutbound());
+        assertEquals(2, told.size());
+        assertSame(Attributes.BLOCK_INTERACTION_RANGE, told.get(0).getAttribute());
+        assertEquals(5.0D, told.get(0).calcValue());
+        assertSame(Attributes.ENTITY_INTERACTION_RANGE, told.get(1).getAttribute());
+        assertEquals(3.0D, told.get(1).calcValue());
+        channel.finish();
+    }
+
     @Test
     void anotherEntitysAndOtherPacketsOnlyPass() {
         ViaAttributeTap tap = tap(Protocols.V1_21_11);
@@ -167,5 +188,8 @@ class ViaAttributeTapTest {
         assertFalse(ViaAttributeTap.wanted(Protocols.V1_20_5, Protocols.V1_20_5));
         assertFalse(ViaAttributeTap.wanted(Protocols.V1_21_11, Protocols.V1_21));
         assertFalse(ViaAttributeTap.wanted(Protocols.V1_21_11, 47));
+        assertTrue(ViaAttributeTap.wanted(Protocols.V1_21_11, Protocols.V1_20));
+        assertTrue(ViaAttributeTap.wanted(Protocols.V1_20_5, Protocols.V1_20_3));
+        assertFalse(ViaAttributeTap.wanted(Protocols.V1_20_3, Protocols.V1_20));
     }
 }

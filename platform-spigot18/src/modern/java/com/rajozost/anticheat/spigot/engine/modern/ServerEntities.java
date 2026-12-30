@@ -9,22 +9,28 @@ import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.constant;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.find;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.type;
+
 /** What a modern server's own classes tell of its entities: how large each type is, and whether a player may glide. */
 final class ServerEntities {
 
     private static final String ITEM = "net.minecraft.world.item.Item";
     static final String STACK = "net.minecraft.world.item.ItemStack";
+    private static final String KIND = "net.minecraft.world.entity.EntityType";
+    private static final String DIMENSIONS = "net.minecraft.world.entity.EntityDimensions";
     static final String SLOT = "net.minecraft.world.entity.EquipmentSlot";
 
-    static final MethodHandle GET_WORN = ServerBlocks.find("net.minecraft.world.entity.LivingEntity",
-            "getItemBySlot", STACK, ServerBlockReader.type(SLOT))
+    static final MethodHandle GET_WORN = find("net.minecraft.world.entity.LivingEntity",
+            "getItemBySlot", STACK, type(SLOT))
             .asType(MethodType.methodType(Object.class, Object.class, Object.class));
-    static final MethodHandle GET_ITEM = ServerBlocks.find(STACK, "getItem", ITEM)
+    static final MethodHandle GET_ITEM = find(STACK, "getItem", ITEM)
             .asType(MethodType.methodType(Object.class, Object.class));
 
-    private static final Object[] SLOTS = ServerBlockReader.type(SLOT).getEnumConstants();
-    private static final Object CHEST = ServerBlockReader.constant(SLOT, "CHEST");
-    private static final Object ELYTRA = ServerBlockReader.constant("net.minecraft.world.item.Items", "ELYTRA");
+    private static final Object[] SLOTS = type(SLOT).getEnumConstants();
+    private static final Object CHEST = constant(SLOT, "CHEST");
+    private static final Object ELYTRA = constant("net.minecraft.world.item.Items", "ELYTRA");
     /** {@code LivingEntity.canGlideUsing}; null before 1.21.2. */
     private static final MethodHandle CAN_GLIDE = canGlide();
 
@@ -56,8 +62,8 @@ final class ServerEntities {
 
     private static MethodHandle canGlide() {
         try {
-            return MethodHandles.lookup().unreflect(ServerBlockReader.type("net.minecraft.world.entity.LivingEntity")
-                    .getMethod("canGlideUsing", ServerBlockReader.type(STACK), ServerBlockReader.type(SLOT)))
+            return MethodHandles.lookup().unreflect(ServerNames.method(type("net.minecraft.world.entity.LivingEntity"),
+                    "canGlideUsing", type(STACK), type(SLOT)))
                     .asType(MethodType.methodType(boolean.class, Object.class, Object.class));
         } catch (NoSuchMethodException e) {
             return null;
@@ -68,20 +74,25 @@ final class ServerEntities {
 
     /** At startup, {@code EntityType.getDimensions}: width and height by name ({@code minecraft:pig}). */
     static Map<String, double[]> sizes() throws ReflectiveOperationException {
-        Object registry = Class.forName("net.minecraft.core.registries.BuiltInRegistries").getField("ENTITY_TYPE").get(null);
-        Class<?> kind = Class.forName("net.minecraft.world.entity.EntityType");
+        Object registry = constant("net.minecraft.core.registries.BuiltInRegistries", "ENTITY_TYPE");
         // Not the registry's own: Paper takes that class's name for Spigot's of another one up to 1.21.11.
-        Method name = kind.getMethod("getKey", kind);
-        Method size = kind.getMethod("getDimensions");
-        Class<?> dimensions = Class.forName("net.minecraft.world.entity.EntityDimensions");
-        Method width = dimensions.getMethod("width");
-        Method height = dimensions.getMethod("height");
+        Method name = ServerNames.method(KIND, "getKey", type(KIND));
+        Method size = ServerNames.method(KIND, "getDimensions");
+        MethodHandle width = ServerNames.field(DIMENSIONS, "width");
+        MethodHandle height = ServerNames.field(DIMENSIONS, "height");
         Map<String, double[]> sizes = new HashMap<>();
         for (Object type : (Iterable<?>) registry) {
             Object box = size.invoke(type);
-            sizes.put(name.invoke(null, type).toString(),
-                    new double[]{(Float) width.invoke(box), (Float) height.invoke(box)});
+            sizes.put(name.invoke(null, type).toString(), new double[] {read(width, box), read(height, box)});
         }
         return sizes;
+    }
+
+    private static float read(MethodHandle field, Object box) {
+        try {
+            return (float) field.invoke(box);
+        } catch (Throwable e) {
+            throw ServerBlocks.failed(e);
+        }
     }
 }

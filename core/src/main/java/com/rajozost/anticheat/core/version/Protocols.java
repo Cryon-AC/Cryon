@@ -522,11 +522,11 @@ public final class Protocols {
     }
 
     /**
-     * The id of the clientbound {@code UPDATE_ATTRIBUTES} packet in the protocol of a 1.21+ client, or -1 before 1.21 and
-     * for a number not listed (ViaVersion's {@code ClientboundPackets1_21} to {@code 26_4}; the same packet in each).
+     * The id of the clientbound {@code UPDATE_ATTRIBUTES} packet in the protocol of a 1.20.5+ client, or -1 before that
+     * and for a number not listed (ViaVersion's {@code ClientboundPackets1_20_5} to {@code 26_4}).
      */
     public static int attributesPacketId(int protocol) {
-        if (protocol < V1_21 || protocol > V26_4) {
+        if (protocol < V1_20_5 || protocol > V26_4) {
             return -1;
         }
         if (protocol < V1_21_9) {

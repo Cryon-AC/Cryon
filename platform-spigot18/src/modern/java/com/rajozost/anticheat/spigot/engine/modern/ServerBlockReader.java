@@ -11,6 +11,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.constant;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.method;
+import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.type;
+
 /**
  * Asks a modern server for the shape and the effects of every block state it has, once at startup, so nothing about
  * them is written down here per release. Plain reflection: about 30,000 states, a dozen questions each.
@@ -73,9 +77,9 @@ final class ServerBlockReader {
         type(BLOCKS + "StairBlock"), type(BLOCKS + "DoorBlock"), type(BLOCKS + "ChestBlock"),
         type(BLOCKS + "PipeBlock"), gate, type(BLOCKS + "VineBlock"), type(BLOCKS + "MultifaceBlock"),
         type(BLOCKS + "BellBlock"), type(BLOCKS + "BigDripleafBlock"), type(BLOCKS + "PointedDripstoneBlock"),
-        known("SpeleothemBlock"), known("RedStoneWireBlock"), known("RedstoneWireBlock"),
+        ServerNames.known(BLOCKS + "SpeleothemBlock"), ServerNames.known(BLOCKS + "RedStoneWireBlock"), ServerNames.known(BLOCKS + "RedstoneWireBlock"),
         type(BLOCKS + "TripWireBlock"), type(BLOCKS + "FireBlock"), type(BLOCKS + "AttachedStemBlock"),
-        type(BLOCKS + "GrowingPlantBlock"), known("MossyCarpetBlock"), known("HangingMossBlock")};
+        type(BLOCKS + "GrowingPlantBlock"), ServerNames.known(BLOCKS + "MossyCarpetBlock"), ServerNames.known(BLOCKS + "HangingMossBlock")};
     private final Class<?>[] clickable = {type(BLOCKS + "DoorBlock"), trapdoor, gate, type(BLOCKS + "CakeBlock"),
         type(BLOCKS + "CandleCakeBlock"), type(BLOCKS + "TntBlock")};
     private final Method friction = method(BLOCKS + "Block", "getFriction");
@@ -102,14 +106,14 @@ final class ServerBlockReader {
         String[] names = {"minX", "minY", "minZ", "maxX", "maxY", "maxZ"};
         Method blocks = null;
         try {
-            blocks = type(STATE).getMethod("blocksMotion");
+            blocks = ServerNames.method(type(STATE), "blocksMotion");
         } catch (NoSuchMethodException e) {
             // 26.3+
         }
         motion = blocks;
         blocksFlow = blocks != null ? null : constant("net.minecraft.tags.BlockTags", "BLOCKS_FLUID_FLOW");
         for (int i = 0; i < 6; i++) {
-            sides[i] = type("net.minecraft.world.phys.AABB").getField(names[i]);
+            sides[i] = ServerNames.publicField("net.minecraft.world.phys.AABB", names[i]);
         }
     }
 
@@ -398,48 +402,5 @@ final class ServerBlockReader {
         int from = at + name.length() + 2;
         int comma = s.indexOf(',', from);
         return s.substring(from, comma < 0 ? s.indexOf(']', from) : comma);
-    }
-
-    static Class<?> type(String name) {
-        switch (name) {
-            case "int":
-                return int.class;
-            case "float":
-                return float.class;
-            case "boolean":
-                return boolean.class;
-            default:
-                break;
-        }
-        try {
-            return Class.forName(name);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalStateException("this server has no " + name, e);
-        }
-    }
-
-    /** A block of a later release, null if this one has none. */
-    private static Class<?> known(String block) {
-        try {
-            return Class.forName(BLOCKS + block);
-        } catch (ClassNotFoundException e) {
-            return null;
-        }
-    }
-
-    private static Method method(String owner, String name, Class<?>... parameters) {
-        try {
-            return type(owner).getMethod(name, parameters);
-        } catch (NoSuchMethodException e) {
-            throw new IllegalStateException("this server has no " + owner + "." + name, e);
-        }
-    }
-
-    static Object constant(String owner, String name) {
-        try {
-            return type(owner).getField(name).get(null);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("this server has no " + owner + "." + name, e);
-        }
     }
 }

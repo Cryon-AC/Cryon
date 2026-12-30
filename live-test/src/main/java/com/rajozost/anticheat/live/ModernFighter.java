@@ -15,9 +15,14 @@ public final class ModernFighter extends ModernWalker {
     private static final double BLOCKS = 4.5D;
     /** It runs at the other player from farther away than this. */
     private static final double NEAR = 1.5D;
+    /** Ticks without a hit after which it looks for a way around whatever is between them, for a second at a time. */
+    private static final int LOST = 60;
+    private static final int AROUND = 20;
 
     private final boolean through;
     private final Random random;
+    /** Ticks since its last hit. */
+    private int since;
     private double[] other;
     private boolean clicked;
     private volatile int open;
@@ -78,6 +83,7 @@ public final class ModernFighter extends ModernWalker {
             return through;
         }
         open++;
+        since = 0;
         return true;
     }
 
@@ -92,7 +98,11 @@ public final class ModernFighter extends ModernWalker {
             mover.updatePose(mover.sneak);
             return new ModernClient.Move(mover.x, mover.y, mover.z, mover.onGround, false);
         }
-        if (other != null && random.nextInt(4) > 0) {
+        since++;
+        boolean around = since >= LOST && since % LOST < AROUND;
+        if (around && since % LOST == 0) {
+            mover.yaw = random.nextInt(360);
+        } else if (!around && other != null && random.nextInt(4) > 0) {
             double dx = other[0] - mover.x;
             double dz = other[2] - mover.z;
             if (Math.hypot(dx, dz) > NEAR) {

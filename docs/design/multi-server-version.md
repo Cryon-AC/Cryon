@@ -3,7 +3,7 @@
 Status: **design, accepted by the owner (2026-12-22)**, built in the phases of §5. Claim and progress: #307.
 
 Cryon runs on PaperSpigot 1.8.8 today, with 1.8.9 clients (and 1.7 and 1.9+ clients through ViaRewind/ViaVersion).
-This document is the plan for running the same anticheat on modern servers (Paper 1.20.5-1.21.x and 26.x first,
+This document is the plan for running the same anticheat on modern servers (Paper 1.20-1.21.x and 26.x first,
 then older modern servers), the way Grim runs on 1.8-26.x, without giving up anything on 1.8.8.
 
 ## 1. Rules
@@ -150,7 +150,7 @@ a modern server is called supported.
 AntiCheatPlugin.onEnable
   ServerEngines.select(PacketEvents server version)   // once
     1.8.8           -> LegacyEngine     (today's code, unchanged)
-    1.20.5 .. 26.x  -> ModernEngine     (loaded by name: Class.forName, never linked from common code)
+    1.20 .. 26.x    -> ModernEngine     (loaded by name: Class.forName, never linked from common code)
     anything else   -> refused with a clear message (as today for non-1.8 servers)
 ```
 
@@ -243,9 +243,16 @@ requires more testing.
 `MethodHandle`s once at startup to the vanilla level (`ServerLevel.getChunkSource().getChunkNow`, the chunk sections,
 `Block.BLOCK_STATE_REGISTRY.getId`): a loaded check, two array reads and an identity-map lookup, no allocation, main
 thread only (inside `ParallelDrain` as today). Paper runs Mojang's names from 1.20.5 and every server is unobfuscated
-from 26.1, so one reader covers Paper 1.20.5+ and all 26.x servers. Spigot before 26.1 (obfuscated) and Paper
-1.17-1.20.4 (Spigot names) get name tables per release in a later phase. Where no reader binds, the world checks are
-not judged; the rest still runs.
+from 26.1. Paper before that runs on Spigot's names, but carries the table from the one to the other in its own jar
+(`META-INF/mappings/reobf.tiny`): `ServerNames` finds every class, method and field by Mojang's name on both, once at
+startup, so one reader covers Paper 1.20+ and all 26.x servers. Spigot before 26.1 has no such table. Where no reader
+binds, the world checks are not judged; the rest still runs.
+
+**Servers before 1.20.5** have no attributes for reach, size, steps, falls, jumps and digging speed: they are the
+client's own numbers. To a 1.20.5+ client ViaVersion tells some of them itself (its reach in creative, no jump for a
+negative Jump Boost), which `ViaAttributeTap` reads as it does those of 1.21. Enchantments are a list in an item's tag,
+which the server also changes in place, so `Armor` compares its contents too. `/tick` came with 1.20.3, the
+configuration phase with 1.20.2.
 
 **What the client sees.** The differences are followed instead of a copy of every chunk per player, which is where Grim
 spends its memory. On 1.8.8 that is `BlockSync`; on a modern server `ClientBlocks` (core), one per connection, fed by the
@@ -374,4 +381,5 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-29): PredictionA and the rules that share its engine for a 1.20+ client of another release, by what ViaVersion and ViaBackwards make of the packets that move a player (`Translation`; `docs/checks/prediction.md`, "Clients of another release") | 1.21.11 bots on Paper 1.20.6, 1.21.1, 1.21.4, 1.21.8, 26.2 and 26.3, and 1.20.4, 1.20.6, 1.21.1 and 1.21.3 bots on newer ones: 0 flags on legit ones, every movement cheat caught (`LiveModernMoveTest`) |
 | | Built (2026-12-29): InteractA, D and E, ScaffoldF and H, NukerB and FastBreakA for clients of another release, by the blocks and the tools they are shown (`docs/checks/fastbreak.md`, "Modern servers") | 1.21.11 and 1.21.1 bots on Paper 1.21.1, 1.21.11 and 26.3, with copper pickaxes from 1.21.9 on: 0 flags on legit ones, digging through a block, clicking air and breaking early caught |
 | | Built (2026-12-30): ScaffoldE for 1.11+ clients, by the exact point of every click (`docs/checks/scaffold.md`) | Paper 1.20.6, 1.21.11 and 26.4.1: 0 flags on legit runners, a builder that looks at the middle of every side is caught |
-| 7 | Paper 1.17-1.20.4, Spigot, 1.9-1.12.2 servers | Live test per version |
+| 7 | Paper 1.17-1.19.4, Spigot, 1.9-1.12.2 servers | Live test per version |
+| | Built (2026-12-30): Paper 1.20-1.20.4, with every check that runs on 1.20.5 (`ServerNames`) | Every modern live test on Paper 1.20.4 with 1.21.11 bots, movement also with native 1.20.4 ones, movement and PvP on 1.20.1: 0 flags on legit ones, the cheats caught as on 1.20.6 |

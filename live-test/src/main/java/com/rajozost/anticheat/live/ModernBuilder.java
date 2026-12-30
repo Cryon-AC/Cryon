@@ -39,7 +39,7 @@ public class ModernBuilder implements ModernClient.Script {
 
     final ModernWorld world = new ModernWorld();
     private final boolean creative;
-    /** {@code BLOCK_BREAK_SPEED}, as the server was told to set it; 1 for a client that has no such attribute. */
+    /** {@code BLOCK_BREAK_SPEED}, as the server was told to set it; 1 for a client that knows nothing of it. */
     private final float speed;
     private final Random random;
     private int x0;
@@ -69,7 +69,7 @@ public class ModernBuilder implements ModernClient.Script {
 
     public ModernBuilder(boolean creative, float speed, long seed) {
         this.creative = creative;
-        this.speed = Protocols.hasAttribute(Connection.BOTS, ConnectionEvents.ATTRIBUTE_BLOCK_BREAK_SPEED) ? speed : 1.0F;
+        this.speed = ModernServer.chosen().tellsDigSpeed() ? speed : 1.0F;
         random = new Random(seed);
     }
 

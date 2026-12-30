@@ -958,7 +958,7 @@ final class PacketFuzzer {
     private void shape(long t) {
         postTransaction = true;
         count(K_SHAPE);
-        switch (n.nextInt(4)) {
+        switch (server >= Protocols.V1_20_5 ? n.nextInt(4) : 3) { // older ones have neither attribute
             case 0: {
                 float scale = n.nextInt(3) == 0 ? 1.0F : 0.5F + n.nextFloat() * 1.5F;
                 sink.serverEntityAttribute(t, SELF, ConnectionEvents.ATTRIBUTE_SCALE, scale);

@@ -41,6 +41,7 @@ final class LiveBlocks implements Listener {
     private static final int SET_EVERY = 4;
     private static final int SHOW_EVERY = 25;
     private static final int REFRESH_EVERY = 80;
+    private static final String[] SIDES = {"minX", "minY", "minZ", "maxX", "maxY", "maxZ"};
     private static final String[] SETS = {"air", "air", "air", "stone", "slime_block", "oak_fence", "white_carpet", "sand",
         "dragon_head", "honey_block"};
 
@@ -247,27 +248,36 @@ final class LiveBlocks implements Listener {
      * {@code getShape}, {@code getInteractionShape}): six numbers a box, with spaces between.
      */
     static void states(String file) throws ReflectiveOperationException, IOException {
-        Class<?> block = Class.forName("net.minecraft.world.level.block.Block");
-        Object registry = block.getField("BLOCK_STATE_REGISTRY").get(null);
-        Method byId = method(registry, "byId");
-        int size = (Integer) call(registry, "size");
-        Class<?> cryon = Class.forName("com.rajozost.anticheat.spigot.engine.modern.ServerBlocks", true,
-                org.bukkit.Bukkit.getPluginManager().getPlugin("Cryon").getClass().getClassLoader());
+        ServerSide server = new ServerSide();
+        Object registry = server.constant("net.minecraft.world.level.block.Block", "BLOCK_STATE_REGISTRY");
+        Method byId = server.method("net.minecraft.core.IdMapper", "byId", int.class);
+        int size = (Integer) server.method("net.minecraft.core.IdMapper", "size").invoke(registry);
+        Class<?> cryon = server.type("com.rajozost.anticheat.spigot.engine.modern.ServerBlocks");
         short[] states = (short[]) field(cryon, null, "STATES");
-        Object nothing = Class.forName("net.minecraft.world.level.EmptyBlockGetter").getField("INSTANCE").get(null);
-        Object origin = Class.forName("net.minecraft.core.BlockPos").getField("ZERO").get(null);
+        Object nothing = server.constant("net.minecraft.world.level.EmptyBlockGetter", "INSTANCE");
+        Object origin = server.constant("net.minecraft.core.BlockPos", "ZERO");
+        String[] kinds = {"getCollisionShape", "getShape", "getInteractionShape"};
+        Method[] shapes = new Method[kinds.length];
+        for (int k = 0; k < kinds.length; k++) {
+            shapes[k] = server.method("net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase", kinds[k],
+                    server.type("net.minecraft.world.level.BlockGetter"), server.type("net.minecraft.core.BlockPos"));
+        }
+        Method boxes = server.method("net.minecraft.world.phys.shapes.VoxelShape", "toAabbs");
+        Field[] sides = new Field[SIDES.length];
+        for (int k = 0; k < SIDES.length; k++) {
+            sides[k] = server.field("net.minecraft.world.phys.AABB", SIDES[k]);
+        }
         try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(Paths.get(file)))) {
             for (int i = 0; i < size; i++) {
                 Object state = byId.invoke(registry, i);
                 out.print(i + "\t" + states[i] + "\t" + state + "\t");
-                for (String kind : new String[] {"getCollisionShape", "getShape", "getInteractionShape"}) {
-                    Object shape = method(state, kind, 2).invoke(state, nothing, origin);
-                    for (Object box : (List<?>) call(shape, "toAabbs")) {
-                        for (String side : new String[] {"minX", "minY", "minZ", "maxX", "maxY", "maxZ"}) {
-                            out.print(field(box, side) + " ");
+                for (int k = 0; k < shapes.length; k++) {
+                    for (Object box : (List<?>) boxes.invoke(shapes[k].invoke(state, nothing, origin))) {
+                        for (Field side : sides) {
+                            out.print(side.get(box) + " ");
                         }
                     }
-                    out.print(kind.equals("getInteractionShape") ? "\n" : "\t");
+                    out.print(k == shapes.length - 1 ? "\n" : "\t");
                 }
             }
         }

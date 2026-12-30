@@ -114,10 +114,7 @@ final class ModernGates {
             // It has the blocks it was made with.
             return client >= Protocols.V1_11 && (blocks || !proxied);
         }
-        if (check == ModernRefillChecks.class || check == InventoryWalkChecks.class) {
-            return Protocols.sendsTickEnd(older);
-        }
-        if (check == JumpChecks.class) {
+        if (check == ModernRefillChecks.class || check == InventoryWalkChecks.class || check == JumpChecks.class) {
             return Protocols.sendsTickEnd(client); // its keys: from the server's own packets or ViaInputTap
         }
         return true;

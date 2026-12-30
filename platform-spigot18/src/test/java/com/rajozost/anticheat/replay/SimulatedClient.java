@@ -2,8 +2,9 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.version.Protocols;
 
-/** The packet fuzzer's 1.20.5+ client on a modern server, for tests outside its package. */
+/** The packet fuzzer's 1.20+ client on a modern server, for tests outside its package. */
 public final class SimulatedClient {
 
     /** Its own entity id. */
@@ -25,8 +26,8 @@ public final class SimulatedClient {
     public static void play(long seed, boolean chaos, int ticks, int[] pair, ConnectionEvents out) {
         PacketFuzzer client = new PacketFuzzer(seed, chaos ? PacketFuzzer.Mode.CHAOS : PacketFuzzer.Mode.VANILLA, ticks,
                 pair[0], new PacketFuzzTest.Client(pair[0], pair[1]).tickEnd, false, 0L, pair[1]);
-        // On a third of them an operator uses /tick all along.
-        client.tickCommands = !chaos && seed % 3 == 0;
+        // On a third of them an operator uses /tick (1.20.3+) all along.
+        client.tickCommands = !chaos && seed % 3 == 0 && pair[1] >= Protocols.V1_20_3;
         // On half of them the player dies, respawns and changes worlds.
         client.worldEvents = seed / 3 % 2 == 0;
         client.run(out);
