@@ -134,6 +134,19 @@ public interface ServerEngine {
         return null;
     }
 
+    /**
+     * Main thread: what a block change names for one more of the block last dug ({@code AutoMineChecks.lastBlock}), -1
+     * unless it is a whole block that stays where it is put.
+     */
+    default int baitState(int block) {
+        return -1;
+    }
+
+    /** Main thread: what a block change names for the air in that cell, -1 if it holds anything else or is not loaded. */
+    default int air(World world, int x, int y, int z) {
+        return -1;
+    }
+
     /** Width and height of each entity type by its name ({@code minecraft:pig}); one that is not told is not in it. */
     default Map<String, double[]> entitySizes() {
         return Collections.emptyMap();

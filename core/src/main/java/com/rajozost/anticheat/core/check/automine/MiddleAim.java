@@ -44,6 +44,8 @@ final class MiddleAim {
     private float judgedPitch;
     private boolean unturned;
     private double off;
+    /** {@link #ways}. */
+    private int ways;
     private long judged;
 
     /** The client started to dig this block; its look comes with the tick's flying packet. */
@@ -91,17 +93,20 @@ final class MiddleAim {
         pick.follow(player);
         int heights = pick.eyes(player, eyes, 0);
         off = Double.POSITIVE_INFINITY;
+        ways = 0;
         for (int h = 0; h < heights; h++) {
             // Worked out before the tick's movement or after it, and sent before the dig or after it.
-            nearest(eyeX, eyeY + eyes[h], eyeZ, yaw, pitch);
-            nearest(eyeX, eyeY + eyes[h], eyeZ, self.yaw(), self.pitch());
-            nearest(self.baseX(), self.baseY() + eyes[h], self.baseZ(), self.yaw(), self.pitch());
+            nearest(eyeX, eyeY + eyes[h], eyeZ, yaw, pitch, 1 << 3 * h);
+            nearest(eyeX, eyeY + eyes[h], eyeZ, self.yaw(), self.pitch(), 2 << 3 * h);
+            nearest(self.baseX(), self.baseY() + eyes[h], self.baseZ(), self.yaw(), self.pitch(), 4 << 3 * h);
         }
         judged++;
         return off > CLOSE_DEGREES ? OFF : off > EXACT_DEGREES ? CLOSE : EXACT;
     }
 
-    private void nearest(double fromX, double fromY, double fromZ, float yaw, float pitch) {
+    private void nearest(double fromX, double fromY, double fromZ, float yaw, float pitch, int way) {
+        double before = off;
+        off = Double.POSITIVE_INFINITY;
         double dx = x + 0.5D - fromX;
         double dy = y + 0.5D - fromY;
         double dz = z + 0.5D - fromZ;
@@ -112,6 +117,10 @@ final class MiddleAim {
         point(dx, dy + 0.5D, dz, yaw, pitch);
         point(dx, dy, dz - 0.5D, yaw, pitch);
         point(dx, dy, dz + 0.5D, yaw, pitch);
+        if (off <= CLOSE_DEGREES) {
+            ways |= way;
+        }
+        off = Math.min(off, before);
     }
 
     private void point(double dx, double dy, double dz, float yaw, float pitch) {
@@ -130,6 +139,14 @@ final class MiddleAim {
     /** Degrees past the nearest point, on the worse axis, for the last judged block. */
     double off() {
         return off;
+    }
+
+    /**
+     * The ways to work the look out that fit the last judged block, a bit each: from which eye height, before or after
+     * the tick's movement, sent before or after the dig. A bot always does it in the same one.
+     */
+    int ways() {
+        return ways;
     }
 
     long judged() {

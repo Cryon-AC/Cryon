@@ -6,10 +6,12 @@ import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.blocks.WorldBlocks;
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.UnsentBlocks;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
@@ -18,6 +20,9 @@ import org.bukkit.entity.Player;
  * 1.8 Bukkit API freely ({@code ServerApiGuardTest} exempts them): only a 1.8.8 server ever loads them.
  */
 public final class LegacyEngine implements ServerEngine {
+
+    private static final int SAND = 12;
+    private static final int GRAVEL = 13;
 
     private final DirtyChunks dirty = new DirtyChunks();
 
@@ -90,6 +95,17 @@ public final class LegacyEngine implements ServerEngine {
     @Override
     public WorldBlocks.Source sections(World world) {
         return NmsSections.of(world, dirty);
+    }
+
+    @Override
+    public int baitState(int block) {
+        return block != SAND && block != GRAVEL && BlockShapes.fullCube(block) ? block << 4 : -1;
+    }
+
+    @Override
+    public int air(World world, int x, int y, int z) {
+        return y > 0 && y < world.getMaxHeight() && world.isChunkLoaded(x >> 4, z >> 4)
+                && world.getBlockAt(x, y, z).getType() == Material.AIR ? 0 : -1;
     }
 
     @Override

@@ -8,13 +8,12 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
 import com.rajozost.anticheat.core.check.automine.BaitCell;
 import com.rajozost.anticheat.core.check.automine.BlockBait;
-import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -32,7 +31,8 @@ import java.util.function.IntConsumer;
  * AutoMineA's bait. While a player digs block after block, now and then (every {@value #MIN_SECONDS}-{@value #MAX_SECONDS}
  * s, at random) its client alone is shown one more of the block it is digging, for {@value #SHOWN_TICKS} ticks, in air
  * behind and above it ({@link BaitCell}). Only something that reads the client's world finds it. The server's world is
- * never changed, and digs at the bait stop in {@link InboundBridge}. It goes early if the player rises or turns towards it.
+ * never changed: digs at the bait stop in {@link InboundBridge}, and a modern server, which must answer every dig, finds
+ * air there. It goes early if the player rises or turns towards it.
  *
  * <p>Main thread; the packets are written on the player's network thread. A tick costs a look at the baits that are out,
  * and once a second one volatile read per player.
@@ -55,12 +55,14 @@ final class MineBaitService {
     private static final double RISEN = 0.3D;
     /** Farther in a tick than anyone walks: a teleport. */
     private static final double TELEPORTED = 4.0D;
-    private static final int SAND = 12;
-    private static final int GRAVEL = 13;
+    /** The eye above the feet of a player of the usual size who stands or sneaks: only for it is the bait out of sight. */
+    private static final double LOW_EYE = 1.2D;
+    private static final double HIGH_EYE = 1.7D;
 
     private final JavaPlugin plugin;
     private final SessionRegistry sessions;
     private final CheckService checks;
+    private final ServerEngine engine;
     private final BaitCell cell = new BaitCell();
     private final Map<UUID, Shown> shown = new HashMap<>();
     /** Per player: the tick its next bait may come. */
@@ -107,6 +109,7 @@ final class MineBaitService {
         this.plugin = plugin;
         this.sessions = sessions;
         this.checks = checks;
+        this.engine = sessions.engine();
     }
 
     void start() {
@@ -177,7 +180,8 @@ final class MineBaitService {
             bait.until = Math.min(bait.until, ticks + TURNED_TICKS);
         }
         boolean teleported = dx * dx + dz * dz > TELEPORTED * TELEPORTED;
-        if (!teleported && !checks.watch().on() && ticks < bait.until && at.getY() - bait.feetY <= RISEN && air(bait.world, bait.x, bait.y, bait.z)) {
+        if (!teleported && !checks.watch().on() && ticks < bait.until && at.getY() - bait.feetY <= RISEN
+                && engine.air(bait.world, bait.x, bait.y, bait.z) >= 0) {
             return false;
         }
         remove(bait, teleported ? ConnectionEvents.BAIT_VOID : ConnectionEvents.BAIT_GONE);
@@ -186,12 +190,12 @@ final class MineBaitService {
 
     private void remove(Shown bait, int action) {
         // Something was built there: the server has sent that block itself.
-        boolean air = air(bait.world, bait.x, bait.y, bait.z);
+        int air = engine.air(bait.world, bait.x, bait.y, bait.z);
         run(bait, () -> {
-            if (air) {
-                bait.session.packets.send(bait.x, bait.y, bait.z, 0);
+            if (air >= 0) {
+                bait.session.packets.send(bait.x, bait.y, bait.z, air);
             }
-            record(bait, air ? action : ConnectionEvents.BAIT_VOID, 0);
+            record(bait, air >= 0 ? action : ConnectionEvents.BAIT_VOID, 0);
         });
     }
 
@@ -217,27 +221,30 @@ final class MineBaitService {
         Session session = sessions.get(id);
         AutoMineChecks mine = session == null ? null : session.check(AutoMineChecks.class);
         if (mine == null || session.user() == null || !session.followsBlocks() || !mine.mining(now)
-                || !baitable(mine.lastBlock()) || !canTake(player)) {
+                || !canTake(player)) {
+            return;
+        }
+        int state = engine.baitState(mine.lastBlock());
+        if (state < 0) {
             return;
         }
         Location at = player.getLocation();
         World world = at.getWorld();
-        if (!cell.find(at.getX(), at.getY(), at.getZ(), at.getYaw(), at.getPitch(), (x, y, z) -> air(world, x, y, z))
+        if (!cell.find(at.getX(), at.getY(), at.getZ(), at.getYaw(), at.getPitch(), (x, y, z) -> engine.air(world, x, y, z) >= 0)
                 || session.blockSync().ghost(cell.x(), cell.y(), cell.z())
                 || cell.distance() > NEAR && ThreadLocalRandom.current().nextInt(PATIENCE) != 0) {
             return;
         }
         tests.remove(id);
         next.put(id, ticks + 20 * ThreadLocalRandom.current().nextInt(MIN_SECONDS, MAX_SECONDS + 1));
-        show(player, session, mine, at, test);
+        show(player, session, mine, state, at, test);
     }
 
-    private void show(Player player, Session session, AutoMineChecks mine, Location at, Test test) {
+    private void show(Player player, Session session, AutoMineChecks mine, int state, Location at, Test test) {
         Shown bait = new Shown(session, at, cell, ticks + SHOWN_TICKS);
         shown.put(player.getUniqueId(), bait);
         String name = player.getName();
         IntConsumer report = test == null ? null : result -> onMain(() -> tell(test.staff, name, text(result)));
-        int state = mine.lastBlock() << 4;
         run(bait, () -> {
             mine.reportBait(report);
             session.packets.send(bait.x, bait.y, bait.z, state);
@@ -245,21 +252,12 @@ final class MineBaitService {
         });
     }
 
-    /** A whole block that stays where it is put. */
-    private static boolean baitable(int id) {
-        return id != SAND && id != GRAVEL && BlockShapes.fullCube(id);
-    }
-
     /** On the ground, digging as survival players do: someone who flies could meet the bait. */
     private static boolean canTake(Player player) {
         GameMode mode = player.getGameMode();
         return (mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE) && !player.isDead() && !player.isFlying()
-                && !player.isInsideVehicle() && player.isOnGround() && !player.hasPermission(Permissions.BYPASS);
-    }
-
-    private static boolean air(World world, int x, int y, int z) {
-        return y > 0 && y < world.getMaxHeight() && world.isChunkLoaded(x >> 4, z >> 4)
-                && world.getBlockAt(x, y, z).getType() == Material.AIR;
+                && !player.isInsideVehicle() && player.isOnGround() && !player.hasPermission(Permissions.BYPASS)
+                && player.getEyeHeight() > LOW_EYE && player.getEyeHeight() < HIGH_EYE;
     }
 
     /** Network thread: a dig at the block this client alone is shown, where the server has air to break. */

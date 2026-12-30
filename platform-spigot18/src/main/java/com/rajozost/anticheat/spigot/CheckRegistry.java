@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
@@ -193,7 +194,7 @@ final class CheckRegistry {
             + " PhaseA-D, BadPackets, JumpA and B,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA and D-F, ScaffoldD, F, H and I, NukerA-C, FastBreakA, RefillA-C, ChestStealer, InventoryWalkB/C,"
-            + " FastBowB, AutoPot,"
+            + " FastBowB, AutoPot, AutoMine,"
             + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
     /**
@@ -244,6 +245,10 @@ final class CheckRegistry {
         // One block per tick, and the block of the dig that was started; digs at air are BlockClickChecks'.
         if (gates.judges(NukerChecks.class)) {
             session.register(new NukerChecks(cfg, sink));
+        }
+        // Block after block by software: its look, its turns, and MineBaitService's bait.
+        if (gates.judges(AutoMineChecks.class)) {
+            session.register(new AutoMineChecks(cfg, sink));
         }
         if (gates.judges(JumpChecks.class)) {
             session.register(new JumpChecks(cfg, sink)); // by the jump key only these clients send

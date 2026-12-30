@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.CheckSet;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
+import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
@@ -71,7 +72,7 @@ final class ModernGates {
         if (check == BlockClickChecks.class) {
             return blocks && client >= Protocols.V1_20;
         }
-        if (check == NukerChecks.class) {
+        if (check == NukerChecks.class || check == AutoMineChecks.class) {
             return client >= Protocols.V1_20;
         }
         if (check == PredictionChecks.class) {

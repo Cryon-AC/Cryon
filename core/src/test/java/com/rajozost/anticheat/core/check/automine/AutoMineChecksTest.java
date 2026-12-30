@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -153,6 +154,21 @@ class AutoMineChecksTest {
         assertFalse(checks.mining(t));
     }
 
+    /** A modern server's blocks have no 1.8 ids: the bait is one of its own. */
+    @Test
+    void aModernServerNamesItsOwnBlock() {
+        ctx.serverVersion(t, Protocols.V1_21_11);
+        ctx.clientDigging(t, ConnectionEvents.DIG_START);
+        ctx.digSpeed(t, 1234, 8.0F, 1.5F, ConnectionEvents.DIG_DROPS);
+        ctx.digTarget(t, 0, -40, 2, -1, 1, 0);
+        assertEquals(1234, checks.lastBlock());
+        tick();
+        // One that the client may not have as the server has it.
+        ctx.clientDigging(t, ConnectionEvents.DIG_START);
+        ctx.digTarget(t, 1, -40, 2, -1, 1, 0);
+        assertEquals(1234, checks.lastBlock());
+    }
+
     // ---- B ----------------------------------------------------------------------------------------------------------
 
     private void look(double x, double y, double z) {
@@ -186,6 +202,17 @@ class AutoMineChecksTest {
     @Test
     void theExactMiddleOfBlockAfterBlockIsReported() {
         aimed(3, 0.0D, true);
+        assertEquals(1, checks.violations(CheckType.AUTOMINE_B));
+    }
+
+    @Test
+    void theExactMiddleIsReportedOnAModernServer() {
+        ctx.serverVersion(t, Protocols.V1_21_11);
+        ctx.clientVersion(t, Protocols.V1_21_11);
+        ctx.clientTickEnd(t);
+        aimed(3, 0.0D, true);
+        assertEquals(1, checks.violations(CheckType.AUTOMINE_B));
+        aimed(12, 0.1D, true);
         assertEquals(1, checks.violations(CheckType.AUTOMINE_B));
     }
 
