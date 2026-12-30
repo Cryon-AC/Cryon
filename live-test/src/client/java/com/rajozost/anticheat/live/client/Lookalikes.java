@@ -6,10 +6,11 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * AutoTotemB's and CrystalAuraB's look-alikes, read out of the plugin's packets by the client itself: the same picture, name,
+ * AutoTotemB's, CrystalAuraB's and AnchorAuraB's look-alikes, read out of the plugin's packets by the client itself: the same picture, name,
  * rarity, tooltip and size as the real item's. A totem's does the same nothing when used, being of the same class; what is
  * missing is what saves its holder, and the server does that. The crystals' does the same on the blocks where a crystal
- * can stand ({@link CrystalClicks}).
+ * can stand ({@link CrystalClicks}), the glowstone's on an anchor and wherever glowstone can be placed ({@link
+ * GlowstoneClicks}).
  */
 final class Lookalikes {
 
@@ -22,18 +23,24 @@ final class Lookalikes {
     /** Name, stack size and picture tell the bare item from the real one: a comparison that misses them proves nothing. */
     private static final int BARE = 3;
 
+    /** Name in {@link LookalikeItems}, the item, what takes its place, and how many. */
+    private static final String[][] ITEMS = {
+        {LookalikeItems.TOTEM, "TOTEM_OF_UNDYING", "RECOVERY_COMPASS", "1"},
+        {LookalikeItems.CRYSTALS, "END_CRYSTAL", "ARMOR_STAND", "10"},
+        {LookalikeItems.GLOWSTONE, "GLOWSTONE", "ITEM_FRAME", "10"}};
+
     private final RealClient client;
-    /** {@link LookalikeItems#TOTEM} or {@link LookalikeItems#CRYSTALS}. */
-    private final String name;
+    /** Of {@link #ITEMS}. */
+    private final String[] item;
     private final boolean totem;
     private final Reach reach;
     private final Object registries;
     private final Iterable<?> components;
 
-    private Lookalikes(RealClient client, String name, Object registries) throws ReflectiveOperationException {
+    private Lookalikes(RealClient client, String[] item, Object registries) throws ReflectiveOperationException {
         this.client = client;
-        this.name = name;
-        this.totem = name.equals(LookalikeItems.TOTEM);
+        this.item = item;
+        this.totem = item == ITEMS[0];
         this.reach = client.reach;
         this.registries = registries;
         this.components = (Iterable<?>) Reach.field(reach.type("core.registries.BuiltInRegistries"), "DATA_COMPONENT_TYPE")
@@ -64,33 +71,38 @@ final class Lookalikes {
             return List.of(); // LookalikesTest: no server of this protocol writes one
         }
         Object registries = registries(client.reach);
+        client.answers.put("Level.registryAccess", registries);
+        client.answers.put("ClientLevel.registryAccess", registries); // 26.4+: a block's sounds
         List<String> wrong = new ArrayList<>();
-        for (String name : new String[] {LookalikeItems.TOTEM, LookalikeItems.CRYSTALS}) {
-            for (String line : new Lookalikes(client, name, registries).compare()) {
-                wrong.add(name + ": " + line);
+        for (String[] item : ITEMS) {
+            for (String line : new Lookalikes(client, item, registries).compare()) {
+                wrong.add(item[0] + ": " + line);
             }
         }
         return wrong.isEmpty() ? List.of(SAME) : wrong;
     }
 
     private List<String> compare() throws ReflectiveOperationException {
-        Object vanilla = stack(totem ? "TOTEM_OF_UNDYING" : "END_CRYSTAL", totem ? 1 : 10);
+        int amount = Integer.parseInt(item[3]);
+        Object vanilla = stack(item[1], amount);
         List<String> bare = new ArrayList<>();
-        compare(vanilla, stack(totem ? "RECOVERY_COMPASS" : "ARMOR_STAND", totem ? 1 : 10), 2, bare);
+        compare(vanilla, stack(item[2], amount), 2, bare);
         List<String> wrong = new ArrayList<>();
         if (bare.size() < BARE) {
             wrong.add("the other item as it comes differs only in " + bare);
         }
         Object[] seen = new Object[4];
         for (int i = 0; i < seen.length; i++) {
-            seen[i] = item(i >= 2, i % 2, wrong);
+            seen[i] = read(i >= 2, i % 2, wrong);
             boolean same = Boolean.TRUE.equals(reach.callStatic(vanilla.getClass(), "isSameItem", vanilla, seen[i]));
             if (same == i >= 2) {
                 wrong.add("item " + i + " is " + seen[i]);
             }
             compare(vanilla, seen[i], i, wrong);
-            if (!totem) {
+            if (item == ITEMS[1]) {
                 CrystalClicks.compare(client, vanilla, seen[i], wrong);
+            } else if (item == ITEMS[2]) {
+                GlowstoneClicks.compare(client, vanilla, seen[i], wrong);
             }
         }
         for (int i = 0; i < seen.length; i++) {
@@ -109,9 +121,9 @@ final class Lookalikes {
                 .newInstance(reach.constant("world.item.Items", item), amount);
     }
 
-    private Object item(boolean lookalike, int look, List<String> wrong) throws ReflectiveOperationException {
+    private Object read(boolean lookalike, int look, List<String> wrong) throws ReflectiveOperationException {
         ClassLoader loader = reach.type("world.item.ItemStack").getClassLoader();
-        byte[] bytes = LookalikeItems.packet(name, client.protocol, lookalike, look);
+        byte[] bytes = LookalikeItems.packet(item[0], client.protocol, lookalike, look);
         Class<?> bytebuf = Class.forName("io.netty.buffer.ByteBuf", true, loader);
         Object raw = Class.forName("io.netty.buffer.Unpooled", true, loader).getMethod("wrappedBuffer", byte[].class)
                 .invoke(null, (Object) bytes);

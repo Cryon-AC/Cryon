@@ -8,13 +8,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** The items AutoTotemB and CrystalAuraB write into a hand ({@code lookalike-items.txt}), by the server's protocol. */
+/** The items AutoTotemB, CrystalAuraB and AnchorAuraB write into a hand ({@code lookalike-items.txt}), by the server's protocol. */
 public final class LookalikeItems {
 
     /** One totem for the off hand. */
     public static final String TOTEM = "totem";
     /** Ten end crystals for the first slot of the hotbar. */
     public static final String CRYSTALS = "crystals";
+    /** Ten glowstone for the same slot. */
+    public static final String GLOWSTONE = "glowstone";
 
     private static final int REAL = 2;
     private static final int LOOKALIKE = 4;

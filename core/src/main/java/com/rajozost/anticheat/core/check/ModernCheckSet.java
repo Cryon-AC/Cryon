@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
+import com.rajozost.anticheat.core.check.anchoraura.AnchorBaitChecks;
 import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
@@ -78,7 +79,7 @@ public final class ModernCheckSet {
         ClientBlocks blocks();
 
         /** Whoever deals the items these judge adds them; nothing to judge without. */
-        default void addBaits(TotemBaitChecks totems, CrystalBaitChecks crystals) {
+        default void addBaits(TotemBaitChecks totems, CrystalBaitChecks crystals, AnchorBaitChecks anchors) {
         }
     }
 
@@ -219,7 +220,8 @@ public final class ModernCheckSet {
             host.add(new AutoTotemChecks(config, sink));
         }
         if (gates.judges(TotemBaitChecks.class)) {
-            host.addBaits(new TotemBaitChecks(config, sink), new CrystalBaitChecks(config, sink));
+            host.addBaits(new TotemBaitChecks(config, sink), new CrystalBaitChecks(config, sink),
+                    new AnchorBaitChecks(config, sink));
         }
         if (gates.judges(AnchorAuraChecks.class)) {
             host.add(new AnchorAuraChecks(config, sink));

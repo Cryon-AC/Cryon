@@ -26,6 +26,10 @@ final class Lookalikes {
         return named(lookalike ? crystal() : ItemStack.builder().type(ItemTypes.END_CRYSTAL), look, amount);
     }
 
+    static ItemStack glowstone(boolean lookalike, int look, int amount) {
+        return named(lookalike ? glowstone() : ItemStack.builder().type(ItemTypes.GLOWSTONE), look, amount);
+    }
+
     /** Made at the first use, when the server's version is known. */
     private static final class Totems {
         static final ItemStack[] REAL = {real(0), real(1)};
@@ -50,10 +54,21 @@ final class Lookalikes {
                 .component(ComponentTypes.MAX_STACK_SIZE, 64);
     }
 
+    /** On any side of any block an item frame swings and is used up as glowstone is; the server charges the anchor. */
+    private static ItemStack.Builder glowstone() {
+        return as(ItemTypes.ITEM_FRAME, "block", ItemTypes.GLOWSTONE);
+    }
+
     private static ItemStack.Builder as(ItemType item, ItemType shown) {
+        return as(item, "item", shown);
+    }
+
+    /** {@code kind}: a block's item is named as the block. */
+    private static ItemStack.Builder as(ItemType item, String kind, ItemType shown) {
         return ItemStack.builder().type(item)
                 .component(ComponentTypes.ITEM_MODEL, new ItemModel(shown.getName()))
-                .component(ComponentTypes.ITEM_NAME, Component.translatable("item.minecraft." + shown.getName().getKey()));
+                .component(ComponentTypes.ITEM_NAME,
+                        Component.translatable(kind + ".minecraft." + shown.getName().getKey()));
     }
 
     private static ItemStack named(ItemStack.Builder item, int look, int amount) {

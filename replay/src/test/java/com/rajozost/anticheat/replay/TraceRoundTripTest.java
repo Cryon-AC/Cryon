@@ -276,7 +276,10 @@ class TraceRoundTripTest {
             writer.clientOffhand(3L, ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
             writer.serverOffhandTotem(4L, ConnectionEvents.TOTEM_SHOWN | ConnectionEvents.TOTEM_ASKED);
             writer.serverOffhandTotem(5L, 0);
-            writer.serverHotbarCrystals(6L, ConnectionEvents.CRYSTALS_SHOWN | ConnectionEvents.CRYSTALS_LOOKALIKE);
+            writer.serverHotbarItems(6L, ConnectionEvents.HOTBAR_SHOWN | ConnectionEvents.HOTBAR_LOOKALIKE);
+            writer.serverHotbarItems(7L, ConnectionEvents.HOTBAR_SHOWN | ConnectionEvents.HOTBAR_LOOKALIKE
+                    | ConnectionEvents.HOTBAR_GLOWSTONE);
+            writer.serverHotbarItems(8L, ConnectionEvents.HOTBAR_GLOWSTONE);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -306,8 +309,8 @@ class TraceRoundTripTest {
             }
 
             @Override
-            public void serverHotbarCrystals(long nanos, int flags) {
-                seen.add(nanos + " crystals " + flags);
+            public void serverHotbarItems(long nanos, int flags) {
+                seen.add(nanos + " hotbar " + flags);
             }
 
             @Override
@@ -324,7 +327,7 @@ class TraceRoundTripTest {
         });
         assertEquals(java.util.Arrays.asList("1 2 2001 0 -30000000 -64 30000000 5", "2 1 -1 -1 0 0 0 0", "2 pop",
                 "2 piston -30000000 -64 30000000", "2 rod", "2 number 70000", "2 true -30000000 -64 30000000 5 1.0 0.123456 0.5",
-                "3 4 -1 0 0 0 0 0", "4 totem 9", "5 totem 0", "6 crystals 3"), seen);
+                "3 4 -1 0 0 0 0 0", "4 totem 9", "5 totem 0", "6 hotbar 3", "7 hotbar 7", "8 hotbar 4"), seen);
     }
 
     @Test

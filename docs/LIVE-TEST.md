@@ -534,8 +534,8 @@ Report: `live-test/build/live/live-modern-report.md`.
 ### Crystals, anchors, totems and triggerbots (`LiveModernPvpTest`)
 
 1.21.11 clients (`live/pvp`: `PvpPlayer` is the tick of `Minecraft.tick` with a mouse and keys) fight alone on their own
-floor: six with hands (crystals, crystals with a sword in between, anchors, totems with keys, totems in the inventory, a sword
-against another player) and nine as modules do. The hands may not be flagged at all, each module must be flagged by its own check:
+floor: seven with hands (crystals, crystals with a sword in between, anchors at two speeds, totems with keys, totems in the
+inventory, a sword against another player) and ten as modules do. The hands may not be flagged at all, each module must be flagged by its own check:
 
 | Client | Module | Must flag |
 |---|---|---|
@@ -544,6 +544,7 @@ against another player) and nine as modules do. The hands may not be flagged at 
 | FastAnchor | an anchor's clicks 1 tick apart | AnchorAuraA |
 | SlowAnchor | 2-5 ticks apart, turned for each click only | ScaffoldD |
 | ExactAnchor | 3-9 ticks apart, at the exact middle, clicked after the movement packet, look kept 4 ticks | AnchorAuraA |
+| HeldAnchor | a hand places and sets off; glowstone 2-5 random ticks later while its item is glowstone, else by the hand after 750 ms | AnchorAuraB |
 | FastTotem | swap key in the tick that sees the pop | AutoTotemA |
 | OpensInventory | opens the inventory for a tick to swap a totem | RefillB |
 | SlowTotem | swap key 2-8 random ticks after its off hand holds no totem | AutoTotemB |

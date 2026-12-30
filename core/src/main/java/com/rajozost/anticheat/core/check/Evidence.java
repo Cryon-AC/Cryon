@@ -14,7 +14,7 @@ public final class Evidence {
     /** Evidence of the first report. */
     public static final double FIRST = Math.log(1.0E6D);
     /** Evidence between two reports after it. */
-    static final double NEXT = Math.log(10.0D);
+    public static final double NEXT = Math.log(10.0D);
 
     private final double[] kinds;
     private final double choice;

@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
+import com.rajozost.anticheat.core.check.anchoraura.AnchorBaitChecks;
 import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
@@ -103,7 +104,7 @@ public final class ModernGates {
         if (check == AutoTotemChecks.class) {
             return older >= Protocols.V1_11;
         }
-        if (check == TotemBaitChecks.class || check == CrystalBaitChecks.class) {
+        if (check == TotemBaitChecks.class || check == CrystalBaitChecks.class || check == AnchorBaitChecks.class) {
             return showsLookalikes(client, server);
         }
         if (check == AnchorAuraChecks.class) {

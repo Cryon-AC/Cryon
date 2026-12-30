@@ -205,8 +205,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
-    public void serverHotbarCrystals(long nanos, int flags) {
-        listeners.onHotbarCrystals(flags, nanos);
+    public void serverHotbarItems(long nanos, int flags) {
+        listeners.onHotbarItems(flags, nanos);
     }
 
     @Override

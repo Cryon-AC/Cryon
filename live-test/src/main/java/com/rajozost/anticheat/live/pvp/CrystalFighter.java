@@ -22,9 +22,6 @@ public final class CrystalFighter extends PvpPlayer {
         MODULE_LOOKS
     }
 
-    private static final int S_SET_SLOT = 0x14;
-    private static final int S_SET_PLAYER_INVENTORY = 0x6A;
-    private static final int FIRST_HOTBAR = 36;
     private static final int END_CRYSTAL = 1282;
     private static final int CRYSTALS = 0;
     private static final int SWORD = 1;
@@ -73,15 +70,10 @@ public final class CrystalFighter extends PvpPlayer {
             for (int n = in.readVarInt(); n > 0; n--) {
                 crystals.remove(in.readVarInt());
             }
-        } else if (id == S_SET_SLOT && ownFirst(in) || id == S_SET_PLAYER_INVENTORY && in.readVarInt() == CRYSTALS) {
-            real = in.readVarInt() > 0 && in.readVarInt() == END_CRYSTAL;
+        } else {
+            int item = set(id, in, CRYSTALS);
+            real = item < 0 ? real : item == END_CRYSTAL;
         }
-    }
-
-    private static boolean ownFirst(Buf in) {
-        int window = in.readVarInt();
-        in.readVarInt();
-        return window == 0 && in.readShort() == FIRST_HOTBAR;
     }
 
     @Override
@@ -164,10 +156,10 @@ public final class CrystalFighter extends PvpPlayer {
         hits++;
     }
 
-    /** The crystal the crosshair is on, or -1. */
+    /** The crystal the crosshair is on, or -1. One out of reach hides the block behind it all the same. */
     private int target() {
         int best = -1;
-        double nearest = Math.min(blockDistance, ENTITY_REACH);
+        double nearest = blockDistance;
         for (Map.Entry<Integer, double[]> e : crystals.entrySet()) {
             double[] c = e.getValue();
             double at = enters(c[0] - 1.0D, c[1], c[2] - 1.0D, c[0] + 1.0D, c[1] + 2.0D, c[2] + 1.0D);
@@ -175,6 +167,10 @@ public final class CrystalFighter extends PvpPlayer {
                 nearest = at;
                 best = e.getKey();
             }
+        }
+        if (best >= 0 && nearest > ENTITY_REACH) {
+            onBlock = false;
+            return -1;
         }
         return best;
     }

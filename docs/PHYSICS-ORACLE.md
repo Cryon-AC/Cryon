@@ -370,10 +370,11 @@ a model without the wall and one with the wall's stone to every query are caught
 - `ReleaseBlocks`: every block state of each release as the plugin's table has it and how it breaks, and what every tool
   digs, against the same of the next release, both ways round. They may differ only where `ServerBlockReader.release` and
   `ToolBlocks` say so: the plugin judges a player of another release on the server's blocks and tools (`docs/design/multi-server-version.md`, 3.5).
-- `Lookalikes` (`-Doracle.only=lookalikes`, two minutes for all releases): the client reads AutoTotemB's look-alike totem and
-  CrystalAuraB's look-alike crystals out of the plugin's packets (`lookalike-items.txt`, which `LookalikesTest` holds the
-  plugin to) and has to find nothing a player could tell them from the real ones by. `CrystalClicks` uses both kinds of
-  crystals on obsidian and bedrock: the same result and the same count. `Unseen` (the same part): KillAuraP's invisible player
+- `Lookalikes` (`-Doracle.only=lookalikes`, two minutes for all releases): the client reads AutoTotemB's look-alike totem,
+  CrystalAuraB's crystals and AnchorAuraB's glowstone out of the plugin's packets (`lookalike-items.txt`, which
+  `LookalikesTest` holds the plugin to) and has to find nothing a player could tell them from the real ones by.
+  `CrystalClicks` uses both kinds of crystals on obsidian and bedrock, `GlowstoneClicks` both kinds of glowstone on every
+  side of an anchor and other blocks: the same result and the same count. `Unseen` (the same part): KillAuraP's invisible player
   is under the crosshair and can be hit as any other, and nothing of it is drawn for the player.
 
 It runs once a day (`daily.yml`), every night on four seeds it has not played before; the report is `live-test/build/oracle/client-oracle-report.md`. A tick the engine does not

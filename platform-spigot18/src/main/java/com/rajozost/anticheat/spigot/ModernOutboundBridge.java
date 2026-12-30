@@ -7,6 +7,7 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCloseWindow;
@@ -44,9 +45,10 @@ final class ModernOutboundBridge implements PacketListener {
     private final ModernEntities others;
     private final ModernShield shield;
     private final boolean blocks;
-    /** The totem of undying and the end crystal in the server's registry. */
+    /** The totem of undying, the end crystal and glowstone in the server's registry. */
     private final int totem;
     private final int crystal;
+    private final int glowstone;
 
     ModernOutboundBridge(SessionRegistry sessions, int serverProtocol, ModernShield shield, FailureLog failures) {
         this.sessions = sessions;
@@ -58,6 +60,7 @@ final class ModernOutboundBridge implements PacketListener {
         this.blocks = sessions.engine().blocks() != null;
         this.totem = ItemTypes.TOTEM_OF_UNDYING.getId(ClientVersion.getById(serverProtocol));
         this.crystal = ItemTypes.END_CRYSTAL.getId(ClientVersion.getById(serverProtocol));
+        this.glowstone = ItemTypes.GLOWSTONE.getId(ClientVersion.getById(serverProtocol));
     }
 
     @Override
@@ -237,9 +240,17 @@ final class ModernOutboundBridge implements PacketListener {
     }
 
     private static void clicksDone(PacketSendEvent event, Session session) {
-        CrystalBait bait = session.check(CrystalBait.class);
-        if (bait != null) {
-            bait.clickDone(event);
+        HotbarBait crystals = session.check(CrystalBait.class);
+        HotbarBait anchors = session.check(AnchorBait.class);
+        if (crystals == null && anchors == null) {
+            return;
+        }
+        int last = new WrapperPlayServerAcknowledgeBlockChanges(event).getSequence();
+        if (crystals != null) {
+            crystals.clicksDone(event, last);
+        }
+        if (anchors != null) {
+            anchors.clicksDone(event, last);
         }
     }
 
@@ -306,10 +317,17 @@ final class ModernOutboundBridge implements PacketListener {
             if (bait != null) {
                 bait.sent(event, ModernWindows.plain(buf, inventory, totem) == 1, now);
             }
-        } else if (slot >= CrystalBait.HOTBAR_SLOT && slot < CrystalBait.HOTBAR_SLOT + CrystalBait.HOTBAR) {
-            CrystalBait bait = session.check(CrystalBait.class);
+        } else if (slot >= HotbarBait.HOTBAR_SLOT && slot < HotbarBait.HOTBAR_SLOT + HotbarBait.HOTBAR) {
+            // Both counts first: whoever rewrites the packet reads it to the end.
+            int crystals = ModernWindows.plain(buf, inventory, crystal);
+            int glowstones = crystals > 0 ? 0 : ModernWindows.plain(buf, inventory, glowstone);
+            HotbarBait bait = session.check(CrystalBait.class);
             if (bait != null) {
-                bait.sent(event, ModernWindows.plain(buf, inventory, crystal));
+                bait.sent(event, crystals);
+            }
+            bait = session.check(AnchorBait.class);
+            if (bait != null) {
+                bait.sent(event, glowstones);
             }
         }
     }
@@ -320,9 +338,13 @@ final class ModernOutboundBridge implements PacketListener {
         if (totem != null) {
             totem.allSent(now);
         }
-        CrystalBait crystals = session.check(CrystalBait.class);
+        HotbarBait crystals = session.check(CrystalBait.class);
         if (crystals != null) {
             crystals.allSent(now);
+        }
+        HotbarBait anchors = session.check(AnchorBait.class);
+        if (anchors != null) {
+            anchors.allSent(now);
         }
     }
 

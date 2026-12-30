@@ -124,8 +124,9 @@ None in the simulator with a hand's own rhythm. A hand is assumed not to answer 
 
 # CrystalAuraB
 
-Code: `core/.../check/crystalaura/CrystalBaitChecks`, the statistics in `core/.../check/CrystalDraws`, the items in
-`platform-spigot18/.../CrystalBait` and `Lookalikes`. New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
+Code: `core/.../check/crystalaura/CrystalBaitChecks`, when the items are dealt in `core/.../check/BaitWindows`, the statistics in
+`core/.../check/CrystalDraws`, the items in `platform-spigot18/.../CrystalBait`, `HotbarBait` and `Lookalikes`.
+New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
 
 1.21.2+ clients on servers from 1.21.2 to 26.4, in survival and adventure.
 

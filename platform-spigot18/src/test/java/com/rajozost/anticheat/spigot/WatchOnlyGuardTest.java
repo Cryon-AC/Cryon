@@ -67,8 +67,8 @@ class WatchOnlyGuardTest {
         known("CheckMenu.stop", 1, MENU);
         known("SettingsPages.clickSettings", 1, MENU);
         known("CheckRegistry.fallDebt", 1, "CheckRegistry.fallDebt");
-        known("CrystalBait.sent", 1, "CrystalBait.allowed");
-        known("CrystalBait.write", 1, "CrystalBait.allowed");
+        known("HotbarBait.sent", 1, "HotbarBait.allowed");
+        known("HotbarBait.write", 1, "HotbarBait.allowed");
         // Anti-ESP works by the settings the plugin hands it; the shared names by those a session starts with.
         for (String[] shield : new String[][] {{"after", "1"}, {"attach", "1"}, {"attributes", "2"}, {"destroy", "1"},
             {"equipment", "1"}, {"hideFakeName", "1"}, {"playerInfo", "1"}, {"refreshAll", "2"}, {"rewrite", "6"},

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.BaitWindows;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.sim.CrystalBaitSimulation;
 import com.rajozost.anticheat.core.sim.CrystalBaitSimulation.Who;
@@ -19,7 +20,7 @@ class CrystalBaitChecksTest {
     private static final int SECOND = 20;
 
     /** One fight against the check. */
-    private static final class Fight implements CrystalBaitChecks.Table {
+    private static final class Fight implements BaitWindows.Table {
         final PlayerContext player = new PlayerContext(UUID.randomUUID(), "t");
         final CrystalBaitSimulation sim;
         final CrystalBaitChecks check;
@@ -73,7 +74,7 @@ class CrystalBaitChecksTest {
             for (int seed = 0; seed < 80; seed++) {
                 Fight fight = new Fight(seed, c -> c.who = who);
                 assertEquals(0, fight.flags, who + " " + seed);
-                assertTrue(fight.check.judged() >= 2 * CrystalBaitChecks.SAMPLE, who + " " + seed + " " + fight.check.judged());
+                assertTrue(fight.check.judged() >= 2 * BaitWindows.SAMPLE, who + " " + seed + " " + fight.check.judged());
             }
         }
     }
@@ -112,11 +113,11 @@ class CrystalBaitChecksTest {
         int runs = 40;
         for (int seed = 0; seed < runs; seed++) {
             Fight fight = new Fight(seed, c -> c.ticks = 290 * SECOND);
-            assertTrue(fight.sim.dealt >= CrystalBaitChecks.SAMPLE, seed + ": " + fight.sim.dealt);
+            assertTrue(fight.sim.dealt >= BaitWindows.SAMPLE, seed + ": " + fight.sim.dealt);
             assertTrue(fight.putBack >= 1, seed + ": left as they were");
             dealt += fight.sim.dealt;
         }
-        assertTrue(dealt <= 2 * CrystalBaitChecks.SAMPLE * runs, "" + dealt);
+        assertTrue(dealt <= 2 * BaitWindows.SAMPLE * runs, "" + dealt);
     }
 
     /** The odd crystal is no fight. */

@@ -117,7 +117,7 @@ class LiveModernPvpTest {
         ModernServer on = ModernServer.chosen();
         crystals("LegitCrystal", 1L, CrystalFighter.Way.HAND);
         crystals("LegitSwitcher", 12L, CrystalFighter.Way.SWITCHES);
-        anchors("LegitAnchor", new AnchorFighter(2L));
+        anchors("LegitAnchor", new AnchorFighter(2L, 62.0D, false));
         totems("LegitTotem", 3L, TotemFighter.Way.KEYS);
         totems("LegitInventory", 4L, TotemFighter.Way.INVENTORY);
         crystals("SlowCrystal", 5L, CrystalFighter.Way.AURA, "KillAuraG");
@@ -132,6 +132,10 @@ class LiveModernPvpTest {
         totems("OpensInventory", 9L, TotemFighter.Way.MODULE_INVENTORY, "RefillB");
         triggers("LegitSword", 12L, false, (int) SECONDS / 6);
         triggers("Trigger", 13L, true, (int) SECONDS / 4, "KillAuraP", "KillAuraI", "KillAuraO");
+        anchors("LegitCharger", new AnchorFighter(14L, 105.0D, false));
+        if (on.hasItemModels()) {
+            anchors("HeldAnchor", new AnchorFighter(15L, 70.0D, true), "AnchorAuraB");
+        }
         Path dir = Paths.get(System.getProperty("live.dir"));
         List<String> problems = new ArrayList<>();
         StringBuilder report = new StringBuilder("## Crystals, ankre, totems og triggerbots (" + on + ")\n\n");

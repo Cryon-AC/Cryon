@@ -21,7 +21,7 @@ public final class ClientOracle {
     static final String JUDGED = "JUDGED ";
     /** A model made wrong on purpose, or a cheat, passed. */
     static final String MISSED = "MISSED ";
-    /** AutoTotemB's and CrystalAuraB's look-alikes against the real items. */
+    /** AutoTotemB's, CrystalAuraB's and AnchorAuraB's look-alikes against the real items. */
     static final String LOOKALIKE = "LOOKALIKE ";
 
     /** KillAuraP's invisible player: under the crosshair, and nothing to see. */
