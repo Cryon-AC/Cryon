@@ -154,16 +154,22 @@ public final class SkippedTicks {
      * how late the client ran its ticks: at least as many as its frames leave room for ({@link #byFrames}).
      */
     public int mostUnsteady(int bound, long nanos, long answered) {
-        if (steady(nanos, answered)) {
-            return Math.max(bound, byFrames(nanos));
-        }
+        return steady(nanos, answered) ? Math.max(bound, byFrames(nanos)) : Math.max(bound + 1, room(nanos, answered));
+    }
+
+    /**
+     * The ticks that the anchor with the least room leaves for this packet, whatever the delay did each way: 0 before the
+     * client answered anything. After a hang of a second a whole window of packets comes at once, and they vouch for each
+     * other ({@link #sure}); only the least that a packet came behind in the seconds before tells that all came late.
+     */
+    public int room(long nanos, long answered) {
         long least = Math.min(nanos - answered, Math.min(leastBehind, leastBehindBefore)) - SLACK_NANOS;
         int anchors = (int) Math.min(Math.max(0L, recorded - unanswered), WINDOW);
         long most = anchors == 0 ? 0L : Integer.MAX_VALUE;
         for (int back = 1; back <= anchors; back++) {
             most = Math.min(most, (nanos - least - answers[(int) ((recorded - back) % WINDOW)]) / TICK_NANOS - back);
         }
-        return (int) Math.max(bound + 1L, most);
+        return (int) Math.max(0L, most);
     }
 
     /**

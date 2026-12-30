@@ -66,6 +66,25 @@ class BadPacketsVersionTest {
         assertEquals(1, failures(CheckType.BADPACKETS_L));
     }
 
+    /** What comes at once after a hang is a tick apart, whatever the client left out in between. */
+    @Test
+    void aBurstAfterAHangHidesTicksL() {
+        version(Protocols.V1_17_1);
+        double x = 1.0;
+        for (int i = 1; i <= 60; i++) {
+            player.serverTransaction(i * 50L * MS, 0, (short) -i, false);
+            player.clientTransaction((i * 50L + 20) * MS, 0, (short) -i, true);
+            fly(i * 50L + 20, true, x += 0.05, true, i);
+        }
+        long over = 110 * 50L + 20;
+        for (int i = 61; i <= 85; i++) {
+            fly(over, true, x += 0.05, true, i);
+        }
+        // It stood still since, and says so in the twentieth tick.
+        fly(over, true, x, false, 0);
+        assertEquals(0, failures(CheckType.BADPACKETS_L));
+    }
+
     @Test
     void sameStreamOnOneEightFailsL() {
         fly(0, true, 1.0, true, 0F);
