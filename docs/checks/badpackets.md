@@ -233,6 +233,8 @@ flying packet; the next frame's answer then lands between the action and the nex
   its arrival; when the span's flying packet arrives with either changed, the action was post (`postActionThisTick`).
 - 1.21.2+ clients whose tick ends are read (from 2026-12-28, `docs/CLIENT-1.9.md`): an action between a tick's movement
   packet and its `CLIENT_TICK_END` is post, without an answer in between (`ActionOrder.afterMovement`).
+- The sprint C0B of a 1.19.3+ client that may ride says nothing: `LocalPlayer.tick` sends a rider's look, its vehicle's
+  place and only then its sprint (from 2026-12-30: the real 1.21.11 client was flagged as it got into a boat).
 - Not judged in a tick where a teleport or respawn may have applied (`rotationForcedThisTick`: a fresh player can skip
   a flying packet) or while the camera may be on another entity. Attacks are KillAuraA's. C0D, C16, chat, C0C and
   abilities are not judged (sent from places that are not tick-bound, or no event in our model).

@@ -54,6 +54,30 @@ class ModernItemUseTest {
         {Protocols.V1_21_4, Protocols.V1_21_4}, {Protocols.V1_21_11, Protocols.V1_21_11},
         {Protocols.V1_21_11, Protocols.V1_18_2}, {Protocols.V1_21_11, Protocols.V1_20}};
 
+    /**
+     * The client stops eating with the status that ends its meal, clicks on, full now, and walks at full speed a tick
+     * before the server's flags of the meal are cleared.
+     */
+    @Test
+    void aMealThatFillsAndTheClickAfterItFailNothing() {
+        List<String> failures = new ArrayList<>();
+        for (int[] pair : SERVERS) {
+            for (long seed = 1; seed <= 4; seed++) {
+                Outcome o = run(pair[1], seed, Cheat.NONE, Protocols.sendsTickEnd(pair[1]), sim -> {
+                    sim.server = pair[0];
+                    sim.itemUse = true;
+                    sim.fills = true;
+                });
+                assertTrue(o.prediction.judged(InputRule.ITEM) > TICKS / 50,
+                        pair[1] + " PredictionA judged " + o.prediction.judged(InputRule.ITEM));
+                if (!o.flags.isEmpty()) {
+                    failures.add(pair[1] + " on " + pair[0] + " seed " + seed + " " + o.flags + " " + o.details);
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
     private static Outcome guard(int[] pair, long seed, Cheat cheat) {
         return run(pair[1], seed, cheat, Protocols.sendsTickEnd(pair[1]), sim -> {
             sim.server = pair[0];

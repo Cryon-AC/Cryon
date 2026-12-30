@@ -38,6 +38,7 @@ way, a position left out or a respawn make a tick unstrict, so none of them need
   may have ended, no slot switch, no window. Also at walls, on ice, in water and under knockback.
   Modern servers: a shield, a crossbow and whatever else may be refused at the click from the server's flag byte on
   (`docs/CLIENT-1.9.md`, "On a modern server").
+  A meal ends with the status that finishes it (`serverUseDone`); the server's flag byte follows a tick later.
 - **InventoryWalk**: a window was on the screen for the whole tick: open at the end of the last tick and of this one and
   proven by `C16` or a click since it opened, or proven in this tick and still open at its end (`runTick` opens and clicks
   screens before the move). 1.21.2+ clients report their keys instead.

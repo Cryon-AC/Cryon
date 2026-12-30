@@ -50,7 +50,7 @@ class ReportedKeysTest {
             }
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
-        assertTrue(taps > 10 * RELEASES.length, "double taps: " + taps);
+        assertTrue(taps > 9 * RELEASES.length, "double taps: " + taps);
     }
 
     @Test

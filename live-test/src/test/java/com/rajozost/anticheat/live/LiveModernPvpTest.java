@@ -243,7 +243,7 @@ class LiveModernPvpTest {
         rivals.values().forEach(ModernClient::disconnect);
         for (Fighter f : fighters.values()) {
             if (f.client.closed() != null) {
-                problems.add(f.client.name + " lost its connection: " + f.client.closed());
+                problems.add(server.lost(f.client.name, f.client.closed()));
             }
             f.client.disconnect();
         }

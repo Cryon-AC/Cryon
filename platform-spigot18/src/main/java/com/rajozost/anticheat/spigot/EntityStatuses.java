@@ -10,7 +10,8 @@ final class EntityStatuses {
     private static final int HURT = 2;
     /** Of the own entity: {@code EntityLivingBase.handleStatusUpdate} runs {@code onDeath} on the client. */
     private static final int DEAD = 3;
-    private static final int USE_DONE = 9;
+    /** The server finished what the player ate or drank: the client stops using it. */
+    static final int USE_DONE = 9;
 
     private EntityStatuses() {
     }

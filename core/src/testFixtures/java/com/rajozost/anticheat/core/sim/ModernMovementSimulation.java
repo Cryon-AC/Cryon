@@ -98,6 +98,8 @@ public final class ModernMovementSimulation {
     private static final int KIND_SHIELD = 5;
     /** The server wrote a new stack for the slot (a sword worn by a hit). */
     private static final int KIND_STACK = 6;
+    /** The player is not full any more ({@code S06}). */
+    private static final int KIND_HUNGRY = 10;
     private static final int IN_USE = 0;
     private static final int IN_END = 1;
     private static final int IN_SPRINT = 2;
@@ -138,6 +140,11 @@ public final class ModernMovementSimulation {
      * axe puts on cooldown ({@code ItemCooldowns}): its use is sent all the same, and starts at neither side.
      */
     public boolean guards;
+    /**
+     * With {@link #itemUse}, on a modern server: every meal fills the player for a while, and it goes on clicking: the
+     * click after a meal starts at neither side, before the server's flags of the meal are cleared.
+     */
+    public boolean fills;
     /** What the shield leaves of the keys, in percent: a data pack's {@code use_effects}. */
     public int usePace = 20;
     /** Uses of the shield that the client did not start, for it was on cooldown. */
@@ -345,6 +352,11 @@ public final class ModernMovementSimulation {
     // The server's flags of the player.
     private int serverUse = ConnectionEvents.USE_NONE;
     private int serverEating;
+    /** Server ticks until it tells the end of a meal. */
+    private int serverEaten;
+    /** {@link #fills}: ticks until the server's player is hungry again, and whether the client's is full. */
+    private int serverFull;
+    private boolean full;
     private boolean serverSprint;
     private int serverFlags;
 
@@ -438,6 +450,9 @@ public final class ModernMovementSimulation {
         double threshold = Protocols.movementThreshold(protocol);
         boolean skips = Protocols.skipsTicks(protocol, tickEnd);
         half = (1 + r.nextInt(4)) * TICK / 2;
+        if (fills) {
+            half = 0L; // near enough to answer a packet before the server's next tick
+        }
         nextServer = nanos + TICK;
         lastDelivery = nanos;
         long due = nanos;
@@ -560,6 +575,9 @@ public final class ModernMovementSimulation {
                     }
                 } else if (p[1] == KIND_EATEN) {
                     using = false;
+                    full = fills;
+                } else if (p[1] == KIND_HUNGRY) {
+                    full = false;
                 } else if (p[1] == KIND_STACK) {
                     // The use goes on with the same item from 1.13, only with the same stack before.
                     handReplaced |= protocol < Protocols.V1_13 && p[2] == slot;
@@ -962,10 +980,10 @@ public final class ModernMovementSimulation {
         if (!itemUse) {
             return;
         }
-        if (useKey ? ur.nextInt(30) == 0 : ur.nextInt(12) == 0) {
+        if (useKey ? ur.nextInt(fills ? 300 : 30) == 0 : ur.nextInt(12) == 0) {
             useKey = !useKey;
             useClick = useKey;
-        } else if (useKey && ur.nextInt(25) == 0) {
+        } else if (useKey && !fills && ur.nextInt(25) == 0) {
             useTap = true;
         }
         if (ur.nextInt(120) == 0) {
@@ -1133,14 +1151,18 @@ public final class ModernMovementSimulation {
             guard(at);
             return;
         }
-        sink.traceItemUse(at, item);
+        boolean meal = fills && item == ConnectionEvents.USE_CONSUME;
+        sink.traceItemUse(at, !meal ? item : serverFull > 0 ? ConnectionEvents.USE_NONE : ConnectionEvents.USE_HELD);
         sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
-        toServer.add(new long[] {at, IN_USE, item});
+        if (!meal || serverFull == 0) {
+            toServer.add(new long[] {at, IN_USE, item});
+        }
         usingShield = item == ConnectionEvents.USE_BLOCK && sword == SwordBlocking.VIA_SHIELD;
         usingSlot = slot;
         // A stack replaced before the use began is the one it uses.
         handReplaced = false;
-        using = item != ConnectionEvents.USE_BLOCK || sword == SwordBlocking.VIA_SWORD || usingShield && shield;
+        using = item != ConnectionEvents.USE_BLOCK && !(meal && full) || sword == SwordBlocking.VIA_SWORD
+                || usingShield && shield;
         if (usingShield && !shield) {
             deliver(at, KIND_SHIELD, 1, 0, 0);
         }
@@ -1456,12 +1478,21 @@ public final class ModernMovementSimulation {
         if (guards) {
             wearShield(t);
         }
+        // The server ticks its players after it has told what their flags and slots are: those come a tick later. Both
+        // sides tick at the same instant here, the client first: another tick lets its next click come in between.
+        boolean ate = serverEaten > 0 && --serverEaten == 0;
+        if (serverFull > 0 && --serverFull == 0) {
+            deliver(t, KIND_HUNGRY, 0, 0, 0);
+        }
         if (serverUse == ConnectionEvents.USE_CONSUME && --serverEating < 0) {
+            serverEaten = fills ? 2 : 1;
+            serverFull = fills ? 15 : 0;
             serverUse = ConnectionEvents.USE_NONE;
             deliver(t, KIND_EATEN, 0, 0, 0);
-            sink.serverSetSlot(t, 0, 36 + 1);
+            sink.serverUseDone(t);
         }
-        int flags = (serverSprint ? FLAG_SPRINT : 0) | (serverUse != ConnectionEvents.USE_NONE ? FLAG_USE : 0);
+        boolean uses = serverEaten > 0 || serverUse != ConnectionEvents.USE_NONE;
+        int flags = (serverSprint ? FLAG_SPRINT : 0) | (uses ? FLAG_USE : 0);
         if (flags != serverFlags) {
             int told = server == 0 ? FLAG_SPRINT | FLAG_USE : flags ^ serverFlags;
             serverFlags = flags;
@@ -1472,6 +1503,9 @@ public final class ModernMovementSimulation {
                 sink.serverSelfUse(t, (flags & FLAG_USE) != 0 ? ConnectionEvents.USE_FLAG_USING : 0);
             }
             deliver(t, KIND_FLAGS, flags, told, 0);
+        }
+        if (ate) {
+            sink.serverSetSlot(t, 0, 36 + 1);
         }
     }
 
@@ -1581,7 +1615,7 @@ public final class ModernMovementSimulation {
 
     private long jitter(int steps) {
         long jitter = JITTER_STEP * r.nextInt(steps);
-        return frameNanos == 0 ? jitter : 0L;
+        return frameNanos == 0 && !fills ? jitter : 0L;
     }
 
     /** The first frame at or after {@code due}. */

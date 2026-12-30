@@ -431,6 +431,19 @@ public final class TestServer implements Closeable {
         }
     }
 
+    /** A player whose connection is gone, with the last lines of the server's log that may say why. */
+    public String lost(String name, String reason) {
+        List<String> said = new ArrayList<>();
+        for (String line : output(0)) {
+            if (line.contains(name) ? line.contains("onnection") || line.contains("kick") || line.contains("WARN")
+                    : line.contains("ERROR]") || line.contains("Exception")) {
+                said.add(line.trim());
+            }
+        }
+        return name + " lost its connection: " + reason + "; the server's log: "
+                + String.join(" | ", said.subList(Math.max(0, said.size() - 6), said.size()));
+    }
+
     public long pid() {
         try {
             return (Long) Process.class.getMethod("pid").invoke(process);

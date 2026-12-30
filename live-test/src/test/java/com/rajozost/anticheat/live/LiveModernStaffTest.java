@@ -69,7 +69,7 @@ class LiveModernStaffTest {
             console(server, report);
             for (ModernClient c : new ModernClient[]{staff, cheater}) {
                 if (c.closed() != null) {
-                    problems.add(c.name + " lost its connection: " + c.closed());
+                    problems.add(server.lost(c.name, c.closed()));
                 }
                 c.disconnect();
             }

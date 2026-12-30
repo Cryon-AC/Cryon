@@ -158,7 +158,7 @@ class LiveModernPhaseTest {
         report.append("- Serveren: ").append(did.substring(did.indexOf("stopped: ") + 9)).append('\n');
         for (ModernClient c : clients) {
             if (c.closed() != null) {
-                problems.add(c.name + " lost its connection: " + c.closed());
+                problems.add(server.lost(c.name, c.closed()));
             }
             c.disconnect();
         }
