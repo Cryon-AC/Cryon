@@ -123,6 +123,20 @@ public final class SyncedValue {
         return false;
     }
 
+    /** What the client that answered {@code ackedSeq} just did shows that it has {@code value}, if that {@link #came}. */
+    public void proven(double value, long ackedSeq) {
+        for (int i = 0; i < count && seqs[i] <= ackedSeq; i++) {
+            if (pending[i] == value) {
+                appliedLow = value;
+                appliedHigh = value;
+                for (; i >= 0; i--) {
+                    drop();
+                }
+                return;
+            }
+        }
+    }
+
     /** Every value the client may be using, in {@code out} ({@link #MAX_VALUES} long); returns how many. */
     public int values(double[] out) {
         int n = 0;

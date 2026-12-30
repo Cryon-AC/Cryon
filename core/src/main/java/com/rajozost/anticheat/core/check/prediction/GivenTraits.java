@@ -48,6 +48,9 @@ final class GivenTraits {
      * something else may have reached it, or it is given what the engine does not play.
      */
     boolean write(ModernSelf self, long acked, OwnTraits out) {
+        if (self.startedGlide()) {
+            levitation.proven(0.0D, acked); // no client begins to glide while it has it
+        }
         boolean sure = true;
         for (SyncedValue effect : effects) {
             effect.onAcked(acked);

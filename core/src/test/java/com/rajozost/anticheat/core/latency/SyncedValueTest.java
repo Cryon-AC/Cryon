@@ -79,4 +79,20 @@ class SyncedValueTest {
         v.onAcked(4);
         assertEquals(4.0 + (SyncedValue.CAPACITY - 1) * 0.1, v.high());
     }
+
+    @Test
+    void whatTheClientDidProvesAValueThatMayHaveCome() {
+        SyncedValue value = new SyncedValue(2.0D);
+        value.set(0.0D, 4L);
+        value.set(3.0D, 4L);
+        value.set(0.0D, 9L);
+        value.proven(0.0D, 3L);
+        assertEquals(2.0D, value.applied());
+        value.proven(5.0D, 9L);
+        assertEquals(2.0D, value.applied());
+        value.proven(0.0D, 4L);
+        assertEquals(0.0D, value.applied());
+        assertEquals(3.0D, value.high(), "what came after it may have come too");
+        assertEquals(0.0D, value.latest());
+    }
 }
