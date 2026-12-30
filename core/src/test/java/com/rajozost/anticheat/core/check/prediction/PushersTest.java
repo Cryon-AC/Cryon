@@ -87,6 +87,21 @@ class PushersTest {
         assertFalse(pushers.any());
     }
 
+    /** Its next tick has the new size, and may come before the player's own. */
+    @Test
+    void whoGrowsPushesAtOnce() {
+        joins(Protocols.V1_21_11);
+        player.serverEntitySpawn(nanos, 1, -1, 1.2D, 64.0D, 0.5D);
+        for (int i = 0; i < 10; i++) {
+            moves(ping(), 0.5D, 0.5D);
+        }
+        range(NOBODY);
+        player.serverEntityAttribute(nanos, 1, ConnectionEvents.ATTRIBUTE_SCALE, 1.5D);
+        moves(ping(), 0.5D, 0.5D);
+        assertTrue(known);
+        assertEquals(-0.05D * Math.sqrt(0.7D), pushers.minX, 1.0e-4D);
+    }
+
     @Test
     void alsoFromWhereATeleportPutTheClient() {
         joins(Protocols.V1_21_11);

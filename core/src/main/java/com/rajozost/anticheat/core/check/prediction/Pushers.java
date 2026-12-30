@@ -90,13 +90,14 @@ final class Pushers {
             return count < 0;
         }
 
-        boolean has(int id) {
+        /** Where {@code id} is in the arrays, or -1. */
+        int index(int id) {
             for (int k = 0; k < count; k++) {
                 if (ids[k] == id) {
-                    return true;
+                    return k;
                 }
             }
-            return false;
+            return -1;
         }
 
         /**
@@ -104,14 +105,13 @@ final class Pushers {
          * {@code at}, {@code height} being its own.
          */
         boolean add(int id, double[] at, double height, double[] out) {
-            for (int k = 0; k < count; k++) {
-                if (ids[k] == id) {
-                    for (int i = 0; i < 3; i++) {
-                        out[i] = Math.min(out[i], box[6 * k + i]);
-                        out[i + 3] = Math.max(out[i + 3], box[6 * k + i + 3]);
-                    }
-                    return true;
+            int k = index(id);
+            if (k >= 0) {
+                for (int i = 0; i < 3; i++) {
+                    out[i] = Math.min(out[i], box[6 * k + i]);
+                    out[i + 3] = Math.max(out[i + 3], box[6 * k + i + 3]);
                 }
+                return true;
             }
             boolean far = false;
             for (int i = 0; i < 3; i++) {
@@ -164,21 +164,26 @@ final class Pushers {
             known &= pushes(last, k, now, at, put, v);
         }
         for (int k = 0; k < now.count; k++) {
-            if (!last.has(now.ids[k])) {
+            if (last.index(now.ids[k]) < 0) {
                 known &= pushes(now, k, last, at, put, v);
             }
         }
         return known;
     }
 
-    /** One of {@code shown}, from there or from where the {@code other} tick showed it. False if that is not known. */
+    /**
+     * One of {@code shown}, from there or from where the {@code other} tick showed it, as large as in either. False if
+     * that is not known.
+     */
     private boolean pushes(Near shown, int k, Near other, double[] at, double[] put, double v) {
         System.arraycopy(shown.box, 6 * k, box, 0, 6);
-        double height = shown.height[k];
+        int j = other.index(shown.ids[k]);
+        double halfWidth = j < 0 ? shown.halfWidth[k] : Math.max(shown.halfWidth[k], other.halfWidth[j]);
+        double height = j < 0 ? shown.height[k] : Math.max(shown.height[k], other.height[j]);
         boolean known = other.add(shown.ids[k], at, height, box);
-        push(shown.halfWidth[k], height, at[0], at[1], at[2], v);
+        push(halfWidth, height, at[0], at[1], at[2], v);
         if (put != null) {
-            push(shown.halfWidth[k], height, put[0], put[1], put[2], v);
+            push(halfWidth, height, put[0], put[1], put[2], v);
         }
         return known;
     }
