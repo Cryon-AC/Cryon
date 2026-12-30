@@ -129,6 +129,67 @@ class HistoryStoreTest {
         assertEquals(n - PlayerHistory.RECENT + 1, h.recent().get(PlayerHistory.RECENT - 1).count);
     }
 
+    /** A folder in the file's place cannot be read, as a locked file or one too many open: nothing of it is lost. */
+    @Test
+    void whatCouldNotBeReadIsKeptAndPutBeforeTheNew() throws IOException {
+        HistoryStore store = new HistoryStore(dir);
+        store.load(new ArrayList<>());
+        store.record(reach(3, true, 0.4), 1000L);
+        store.recordBan(ALICE, "Alice", "first", 2000L);
+        store.flush(2000L, 0L);
+        java.nio.file.Path file = dir.toPath().resolve(ALICE + HistoryStore.SUFFIX);
+        java.nio.file.Path away = dir.toPath().resolve("away");
+        java.nio.file.Files.move(file, away);
+        java.nio.file.Files.createDirectories(file.resolve("x"));
+
+        HistoryStore restarted = new HistoryStore(dir);
+        restarted.load(new ArrayList<>());
+        restarted.record(reach(1, false, 0.1), 3000L);
+        assertEquals(2, restarted.flush(3000L, 0L).size(), "not read, not written");
+        java.nio.file.Files.delete(file.resolve("x"));
+        java.nio.file.Files.delete(file);
+        java.nio.file.Files.move(away, file);
+        restarted.recordBan(ALICE, "Alice", "second", 4000L);
+        assertTrue(restarted.flush(4000L, 0L).isEmpty());
+
+        HistoryStore again = new HistoryStore(dir);
+        again.load(new ArrayList<>());
+        PlayerHistory h = again.find(ALICE);
+        assertEquals(2, h.bans());
+        assertEquals(2, h.failed());
+        assertEquals(1, h.confirmed());
+        assertEquals(1000L, h.firstMillis());
+        assertEquals(4000L, h.lastMillis());
+        assertEquals(3, h.checks().get(0).getValue().maxCount);
+        assertEquals(4, h.recent().size());
+        assertEquals("second", h.recent().get(0).detail);
+        assertEquals("first", h.recent().get(2).detail);
+    }
+
+    @Test
+    void aDamagedFileIsSetAside() throws IOException {
+        java.nio.file.Path file = dir.toPath().resolve(ALICE + HistoryStore.SUFFIX);
+        java.nio.file.Files.write(file, new byte[]{1, 2, 3, 4, 5});
+        HistoryStore store = new HistoryStore(dir);
+        store.load(new ArrayList<>());
+        store.record(reach(1, false, 0.1), 1000L);
+        assertEquals(1, store.flush(1000L, 0L).size());
+        assertEquals(5, java.nio.file.Files.size(dir.toPath().resolve(ALICE + HistoryStore.SUFFIX + ".broken")));
+        assertEquals(1, store.find(ALICE).failed());
+    }
+
+    @Test
+    void aPardonStartsTheBansAgainAndKeepsTheirEntries() throws IOException {
+        HistoryStore store = new HistoryStore(dir);
+        store.load(new ArrayList<>());
+        store.recordBan(ALICE, "Alice", "first", 1000L);
+        assertTrue(store.forgiveBans("alice", 2000L));
+        assertEquals(0, store.find(ALICE).bans());
+        assertEquals(1, store.find(ALICE).recent().size());
+        org.junit.jupiter.api.Assertions.assertFalse(store.forgiveBans("alice", 3000L), "none left");
+        org.junit.jupiter.api.Assertions.assertFalse(store.forgiveBans("Bob", 3000L));
+    }
+
     @Test
     void purgeDeletesOldPlayers() throws IOException {
         HistoryStore store = new HistoryStore(dir);

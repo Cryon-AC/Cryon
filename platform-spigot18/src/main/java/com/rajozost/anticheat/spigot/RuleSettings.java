@@ -163,6 +163,11 @@ public final class RuleSettings {
         return false;
     }
 
+    /** Whether {@code rule} still runs and can lead to a ban. */
+    boolean bans(CheckType rule) {
+        return config.get(rule).enabled && banRules.bans(rule);
+    }
+
     /** Auto-ban rules (mode, ban-vl and weight per check, score); read on network threads. */
     public BanRules banRules() {
         return banRules;

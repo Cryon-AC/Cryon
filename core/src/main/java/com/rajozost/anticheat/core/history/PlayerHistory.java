@@ -53,6 +53,14 @@ public final class PlayerHistory {
             c.lastMillis = lastMillis;
             return c;
         }
+
+        void add(CheckStat o) {
+            failed += o.failed;
+            confirmed += o.confirmed;
+            maxCount = Math.max(maxCount, o.maxCount);
+            maxMagnitude = Math.max(maxMagnitude, o.maxMagnitude);
+            lastMillis = Math.max(lastMillis, o.lastMillis);
+        }
     }
 
     /** Failed attacks of one kind, with the newest one's evidence, or a ban. Immutable. */
@@ -168,6 +176,41 @@ public final class PlayerHistory {
         touch(millis, name);
         bans++;
         add(new Entry(millis, millis, 1, null, BAN, 0, true, 0.0D, -1, clip(reason)));
+    }
+
+    /** Staff took the bans back: the next one is the first again. The entries stay. False if there were none. */
+    boolean forgiveBans() {
+        boolean any = bans > 0;
+        bans = 0;
+        return any;
+    }
+
+    /** Puts what the file held, once it can be read, before what was recorded since. */
+    void putBefore(PlayerHistory older) {
+        firstMillis = older.firstMillis == 0 ? firstMillis : older.firstMillis;
+        lastMillis = Math.max(lastMillis, older.lastMillis);
+        failed += older.failed;
+        confirmed += older.confirmed;
+        bans += older.bans;
+        if (older.peakRating > peakRating) {
+            peakRating = older.peakRating;
+            peakRatingMillis = older.peakRatingMillis;
+        }
+        for (Map.Entry<String, CheckStat> e : older.checks.entrySet()) {
+            CheckStat mine = checks.get(e.getKey());
+            if (mine == null) {
+                checks.put(e.getKey(), e.getValue().copy());
+            } else {
+                mine.add(e.getValue());
+            }
+        }
+        List<Entry> newer = recent();
+        System.arraycopy(older.recent, 0, recent, 0, RECENT);
+        head = older.head;
+        size = older.size;
+        for (int i = newer.size() - 1; i >= 0; i--) {
+            add(newer.get(i));
+        }
     }
 
     private void touch(long millis, String name) {
