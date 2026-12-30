@@ -198,7 +198,7 @@ it (signatures are decided there):
 | Clicks, digs, item uses, windows (done, on the 1.8 events) | `USE_ITEM_ON` with the main hand is a 1.8 block click (`clientBlockPlace` with the face, then `placeTarget`; `traceUsedItem` now before both), `USE_ITEM` a 1.8 item use. Items keep their numeric ids (`NumericItemIds`; `ITEM_MODERN` for those without one) |
 | The off hand (`clientOffhand`; done) | One right click tries the main hand, then the off hand. Its packets are events of their own, never clicks: uses, uses on a block or entity, its swing, the key that swaps the hands |
 | Block sequence ack | The client's own predicted block changes end exactly at the ack |
-| Object entities (crystals: `serverEntitySpawn` with `SPAWN_END_CRYSTAL`, done; boats, minecarts) | Collision and crystal hits |
+| Object entities (crystals: `serverEntitySpawn` with `SPAWN_END_CRYSTAL`, done; boats at rest: `RestingBoats`, done; minecarts) | Collision and crystal hits |
 
 ### 3.4 The server version in the core
 
@@ -286,7 +286,8 @@ Paper 1.21.11, 1.21.1 and 26.3, the last two through ViaVersion (`LiveModernBloc
 
 Players keep their tracking (#280), in 1/4096 units. Mobs, boats and what others ride have one box each around every place
 the client may show them at (`Bodies`), with the server's own size for the type, including `scale` (1.20.5+): enough for
-their pushes and for hits on them, at one look-up an update. End crystals are tracked as mobs.
+their pushes and for hits on them, at one look-up an update. A boat that rests is also a box the player cannot walk
+through and can stand on (`serverEntityBoat`); one on its way leaves the ticks it may touch unjudged. End crystals are tracked as mobs.
 
 ### 3.7 Items, effects, enchantments, attributes
 

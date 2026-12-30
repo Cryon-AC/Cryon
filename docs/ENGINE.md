@@ -55,7 +55,7 @@ answers with one of them at a time; `EitherBlocks` decides whether the tick can 
 change in packets of their own, `BlockStates.decidedBy`) or the position does not show which one is. On a modern server
 `CellStates` says which change together (those of one packet), and two that do not are also played with one of them alone.
 What a tick begins with (`ModernStart`: liquids, pose) is made anew for each of these worlds. The boats of a 1.8
-client are boxes on top of the blocks (`BlockStates.solids`), given with each tick by `BoatTicks`. The shapes are in `BlockShapes` (`PlayerShapes`: those that hang on the player), what a block is made of in `Materials`,
+client, and those at rest on a modern server (`RestingBoats`), are boxes on top of the blocks (`BlockStates.solids`), given with each tick by `BoatTicks`. The shapes are in `BlockShapes` (`PlayerShapes`: those that hang on the player), what a block is made of in `Materials`,
 and `BlockEffects` answers for both kinds of world what a block does to a player.
 
 ## The check around it

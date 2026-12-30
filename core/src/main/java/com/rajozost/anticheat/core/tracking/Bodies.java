@@ -125,7 +125,7 @@ public final class Bodies {
         return list[index];
     }
 
-    /** The client's own player got off it: until it is sent somewhere it is where the client steered it. */
+    /** The client's own player got off it (-1: off none): until it is sent somewhere it is where the client steered it. */
     public void left(int id) {
         ShownBody b = bodies.get(id);
         if (b != null) {

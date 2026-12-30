@@ -195,7 +195,7 @@ final class Footing {
 
     /** A block is right under a box there. */
     private boolean holds(BlockStates w, double x, double y, double z, double half) {
-        clip.collide(w, x - half, y - 1.0E-6D, z - half, x + half, y, z + half);
+        clip.blocks(w, x - half, y - 1.0E-6D, z - half, x + half, y, z + half);
         return clip.boxes.size() != 0;
     }
 

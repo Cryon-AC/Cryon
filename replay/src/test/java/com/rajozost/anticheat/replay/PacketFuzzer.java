@@ -1049,7 +1049,7 @@ final class PacketFuzzer {
         }
     }
 
-    /** A zombie near the client, or a step of it. No packet of the client's own answers any. */
+    /** A zombie (in chaos also a boat) near the client, or a step of it. No packet of the client's own answers any. */
     private void mob(long t) {
         if (!mobHere) {
             mobHere = true;
@@ -1057,7 +1057,11 @@ final class PacketFuzzer {
             mobZ = p.z + o.nextInt(9) - 4;
             sink.serverEntitySpawn(t, MOB, ConnectionEvents.SPAWN_OTHER, mobX, 64.0D, mobZ);
             sink.serverEntityBody(t, MOB, mobX, 64.0D, mobZ, 0.6D / 2.0D, 1.95D);
-            sink.serverEntityPushes(t, MOB);
+            if (mode == Mode.CHAOS && o.nextBoolean()) {
+                sink.serverEntityBoat(t, MOB, 0.6875D);
+            } else {
+                sink.serverEntityPushes(t, MOB);
+            }
             return;
         }
         switch (o.nextInt(8)) {

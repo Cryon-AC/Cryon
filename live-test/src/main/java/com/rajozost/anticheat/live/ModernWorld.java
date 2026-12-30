@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
+import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
@@ -83,7 +84,14 @@ public final class ModernWorld {
         return seen;
     }
 
+    /** The boats in the way of the next move. */
+    final BoxList boats = new BoxList();
     private final BlockStates seen = new BlockStates() {
+        @Override
+        public BoxList solids() {
+            return boats;
+        }
+
         @Override
         public int state(int x, int y, int z) {
             return loaded(x, z) ? states.table(ModernWorld.this.state(x, y, z)) : UNKNOWN;

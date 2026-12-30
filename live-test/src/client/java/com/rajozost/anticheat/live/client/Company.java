@@ -15,6 +15,7 @@ import java.util.Random;
 final class Company {
 
     /** {@code VecDeltaCodec}. */
+    private static final double HAIR = 1.0E-7D;
     private static final double STEPS = 4096.0D;
     private static final double SPEED = 0.35D;
     private static final double REACH = 2.5D;
@@ -237,13 +238,13 @@ final class Company {
                 && p[1] < b[4] && (o.kind != Kind.BOAT || p[1] <= b[1]);
     }
 
-    /** {@code EntityGetter.getEntityCollisions}. */
+    /** {@code EntityGetter.getEntityCollisions}: it asks {@link #HAIR} around the box. */
     private List<double[]> solids(double[] box) {
         List<double[]> met = new ArrayList<>();
         for (Other o : others) {
             double[] b = o.box();
-            if (o.kind.solid && o.here && box[3] > b[0] && box[0] < b[3] && box[4] > b[1] && box[1] < b[4]
-                    && box[5] > b[2] && box[2] < b[5]) {
+            if (o.kind.solid && o.here && box[3] + HAIR > b[0] && box[0] - HAIR < b[3] && box[4] + HAIR > b[1]
+                    && box[1] - HAIR < b[4] && box[5] + HAIR > b[2] && box[2] - HAIR < b[5]) {
                 met.add(b);
             }
         }

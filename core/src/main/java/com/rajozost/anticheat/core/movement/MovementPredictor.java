@@ -96,6 +96,12 @@ public final class MovementPredictor extends PredictedTick {
             giveUp(t);
             client.motionSlack = slack;
         }
+        if (t.besideVehicle && (t.onGround || stopped) && !Double.isNaN(client.state.fallDistance)) {
+            client.state.fallDistance = t.onGround ? 0.0D : Double.NaN; // it may have landed on the boat
+        }
+        if (t.besideVehicle && Protocols.modernCollision(world.protocol())) {
+            client.state.body |= Body.UNSURE; // the boat may have held it in its pose, or put it in another
+        }
         if (client.known && (client.state.uncertain || blocks.learning() || search.runs.capped && dig.touched > 0)) {
             client.webUnsure |= blocks.mayEndInWeb(client.state);
         }

@@ -64,14 +64,17 @@ final class Meetings {
         way[4] = Math.max(fromY, y) + up;
         way[5] = Math.max(fromZ, z) + h;
         boolean known = pushers.tick(player, last, teleported ? put : null, v, way);
+        long sent = player.latency().sentSequence();
+        // What pushed it before the teleport stood where it did then.
+        known &= !teleported || player.bodies().free(last[0] - h, last[1] - v, last[2] - h, last[0] + h, last[1] + up,
+                last[2] + h, last[1] + up, sent);
         ends(x, y, z);
         // Of a step the client asks nobody above its head who stands there (Entity.collide).
         double top = way[3] - way[0] < SHORT && way[4] - way[1] < SHORT && way[5] - way[2] < SHORT
                 ? Math.max(fromY, y) + PlayerPhysics.HEIGHT : Double.NEGATIVE_INFINITY;
-        // One that came to it put it in a pose that nothing it sends tells of.
-        return !known || (teleported || back) && pushers.any() || !player.bodies().free(way[0], way[1], way[2], way[3],
-                way[4], way[5], top, player.latency().sentSequence()) || player.bodies().inBoat(fromX, fromY, fromZ, v)
-                || player.bodies().inBoat(x, y, z, v);
+        // One that came to it put it in a pose that nothing it sends tells of. None lets it in by itself.
+        return !known || (teleported || back) && pushers.any() || !player.bodies().free(way[0], way[1], way[2],
+                way[3], way[4], way[5], top, sent) || player.bodies().inBoat(fromX, fromY, fromZ, v);
     }
 
     private void ends(double x, double y, double z) {

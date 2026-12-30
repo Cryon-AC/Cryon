@@ -38,6 +38,7 @@ class LiveModernMoveTest {
     private static final int WIDTH = 26;
     private static final long SEEN_NANOS = 120_000_000_000L;
     private static final int COWS = 16;
+    private static final int BOATS = 16;
     /** Rows of single blocks, of pools and floors, and those the players build in. */
     private static final int SHAPES = 13;
     private static final int POOLS = 19;
@@ -167,6 +168,7 @@ class LiveModernMoveTest {
         Thread.sleep(2000L);
         arena(server);
         cows(server, random, problems);
+        boats(server, random);
         LiveModernPhaseTest.ready(server, clients, DIG_SPEED);
         for (ModernClient c : clients) {
             server.command("effect give " + c.name + " minecraft:fire_resistance infinite 0 true");
@@ -296,6 +298,15 @@ class LiveModernMoveTest {
         Thread.sleep(500L);
         if (server.output(before).stream().noneMatch(l -> l.contains(" " + COWS + " entities"))) {
             problems.add("the server did not keep the " + COWS + " cows");
+        }
+    }
+
+    /** At rest where nobody runs into them, and on their way after that: a server moves a boat a player pushes. */
+    private static void boats(TestServer server, Random random) throws Exception {
+        for (int i = 0; i < BOATS; i++) {
+            server.command("summon " + ModernServer.chosen().boat() + " " + (FROM[0] + 2 + random.nextInt(WIDTH - 4)) + " "
+                    + (FROM[1] + 3) + " " + (FROM[2] + 2 + random.nextInt(LENGTH - 4)) + " {Invulnerable:1b,UUID:[I;0,"
+                    + ModernPlayer.BOAT + ",-2147483648," + i + "]}");
         }
     }
 
@@ -457,7 +468,7 @@ class LiveModernMoveTest {
                     .append(judged.get(e.getKey())).append(" bedømt, ").append(r.unsure()).append(" usikre), ")
                     .append(r.knocked()).append(" skub, ").append(r.hooked.pulled()).append(" ryk med en fiskestang, ").append(r.used()).append(" gange skjold, ")
                     .append(r.clickedOn()).append(" klik med det, ").append(r.places()).append(" placeringer, ").append(r.digs())
-                    .append(" gravet, ").append(r.cheated()).append(" ticks snydt: ").append(seen).append('\n');
+                    .append(" gravet, ").append(r.onBoats()).append(" ticks på en båd, ").append(r.cheated()).append(" ticks snydt: ").append(seen).append('\n');
             if (r.walked() < SECONDS * 8) {
                 problems.add(e.getKey() + " hardly moved: " + r.walked() + " ticks");
             }

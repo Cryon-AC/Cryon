@@ -15,6 +15,8 @@ final class BoxClip {
     private final PlayerBox box;
 
     final BoxList boxes = new BoxList();
+    /** Where the entities begin in them, after the blocks. */
+    private int solidsFrom;
 
     /** Result of {@link #collideBoxes}. */
     double dx;
@@ -30,22 +32,27 @@ final class BoxClip {
     /** {@code World.getCollidingBoundingBoxes} for the query box (blocks only). */
     void collide(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
                          double maxZ) {
-        gather(w, minX, minY, minZ, maxX, maxY, maxZ, null);
+        gather(w, w.solids(), minX, minY, minZ, maxX, maxY, maxZ, null);
     }
 
-    /** {@link #collide} without what the query only grazes. {@code heights}: gets those of what is left. */
+    /** {@link #collide} without the entities that stand in the way, for what asks the blocks alone. */
+    void blocks(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        gather(w, null, minX, minY, minZ, maxX, maxY, maxZ, null);
+    }
+
+    /** {@link #collide} without the blocks the query only grazes. {@code heights}: gets those of what is left. */
     void meet(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
               StepHeights heights) {
-        gather(w, minX, minY, minZ, maxX, maxY, maxZ, heights);
-        for (int i = boxes.size() - 1; i >= 0; i--) {
+        gather(w, w.solids(), minX, minY, minZ, maxX, maxY, maxZ, heights);
+        for (int i = solidsFrom - 1; i >= 0; i--) {
             if (grazes(i, minX, minY, minZ, maxX, maxY, maxZ)) {
                 boxes.remove(i);
             }
         }
     }
 
-    private void gather(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
-                        StepHeights heights) {
+    private void gather(BlockStates w, BoxList solids, double minX, double minY, double minZ, double maxX,
+                        double maxY, double maxZ, StepHeights heights) {
         boxes.clear();
         if (box.pastX) {
             // Also the blocks the client's box is in by an ulp, where the one built from the position ends on them.
@@ -82,14 +89,13 @@ final class BoxClip {
                 }
             }
         }
-        BoxList solids = w.solids();
+        solidsFrom = boxes.size();
         if (solids != null) {
-            int first = boxes.size();
-            boxes.addMeeting(solids, minX, minY, minZ, maxX, maxY, maxZ);
-            for (int i = first; heights != null && i < boxes.size(); i++) {
-                if (!grazes(i, minX, minY, minZ, maxX, maxY, maxZ)) {
-                    heights.box(boxes.minY(i), boxes.maxY(i));
-                }
+            // EntityGetter.getEntityCollisions asks a hair around the box, and drops none it only grazes.
+            double hair = Protocols.modernCollision(p.protocol) ? 1.0E-7D : 0.0D;
+            boxes.addMeeting(solids, minX - hair, minY - hair, minZ - hair, maxX + hair, maxY + hair, maxZ + hair);
+            for (int i = solidsFrom; heights != null && i < boxes.size(); i++) {
+                heights.box(boxes.minY(i), boxes.maxY(i));
             }
             if (solids.grazes(p.x, box.minY, p.z)) {
                 boxes.markUncertain();
