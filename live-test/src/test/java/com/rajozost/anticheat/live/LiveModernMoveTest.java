@@ -246,6 +246,8 @@ class LiveModernMoveTest {
     /** Falls that a client denies hurt all the same, but for the tick after the teleport where that is not sure. */
     private static void noFall(TestServer server, ModernRunner runner, List<String> problems) throws Exception {
         server.command("effect clear NO_FALL");
+        // Its run may have ended in lava: what still burns it is no fall.
+        server.command("effect give NO_FALL minecraft:fire_resistance 60 0 true");
         server.command("livehurts NO_FALL");
         int from = server.lines();
         float before = runner.hurt();
