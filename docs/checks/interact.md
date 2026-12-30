@@ -4,7 +4,7 @@ Block interactions the 1.8.9 client could not have made from where it stood: ope
 through walls (ChestAura, GhostHand), through other players, digging out of reach or without looking (Nuker), and
 anything done from a freecam position. Code: `core/.../check/interact/InteractChecks` (`PlaceListener`, `DigListener`,
 `TickListener`), InteractA's main-thread half in `platform-spigot18/.../WallService`. Native 1.8.x clients only;
-on modern servers `BlockClickChecks` judges A, D and E and `ClickPointChecks` InteractF (both below). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing
+on modern servers `BlockClickChecks` judges A, D and E, `ClickCoverChecks` B and `ClickPointChecks` InteractF (all below). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing
 cancelled.
 
 | Check | Fails | Targets |
@@ -216,6 +216,26 @@ what it stops at with the packet. InteractF asks whether a click lies on that ra
 | Paper 1.21.1, 1.21.11 and 26.3 (`LiveModernMoveTest`), 1.21.1 and 1.21.11 runners that click what they look at | | 0; both cheats confirmed |
 
 Clicks wait in a ring of 32 per player for the main thread's drain. Nothing is allocated but the text of a failure.
+
+## InteractB on modern servers (2026-12-30)
+
+The pick takes the first of a block and an entity on the ray, and an entity out of its reach still stops it: a click or a
+dig through a player is never vanilla's. `ClickCoverChecks` asks for a ray of the tick on which nobody comes first.
+
+- **Who is around** is taken at the packet's arrival, before its tick moves anybody (`PlayerCovers`, as WallB): the part of
+  a player's box that every position the client may show has in common, and end crystals.
+- **The rays** are those of the pick (`BlockClick`): the rotations of the tick, three eye heights, every sine. A click's
+  exact point leaves one or two of them; for a dig all that meet its block count, half a block larger, as an open shulker
+  box reaches out of its cell. One open ray is enough to pass.
+- **Not judged:** a click no ray leads to (InteractF's), while the player may ride, spectate or change its size, a spear
+  (it looks past whoever stands close), a dig while the server may have put the player back, and players (not crystals)
+  while the client may have ticked without telling: up to 1.21.1 that is two clicks in three on a line of 200 ms.
+
+| Measured (`ClickCoverChecksTest`) | Through somebody | Failures |
+|---|---|---|
+| Fights with a bystander in six pairs of client and server from 1.20 to 26.4, 0-300 ms | none | 0 of 432 fights with clicks, 0 of 432 with digs |
+| The same, through the target and the bystander | 21,000 clicks a pair | 55-85 %, every fight confirmed |
+| | 21,000 digs a pair | 22-41 %, 70 to 72 of 72 fights confirmed |
 
 ## InteractF: clicks the game never sends (modern servers, 2026-12-22, #335)
 

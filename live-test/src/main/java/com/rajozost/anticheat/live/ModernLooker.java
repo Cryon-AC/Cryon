@@ -28,7 +28,9 @@ abstract class ModernLooker extends ModernBuilder {
         /** Says that a block is broken at 70 % of its damage, which is what a server takes. */
         FAST,
         /** Clicks what its look is on, but always looks at the middle of that side. */
-        MIDDLE
+        MIDDLE,
+        /** Clicks and digs through the other players. */
+        PLAYERS
     }
 
     private static final int C_USE_ITEM = 0x40;
@@ -40,6 +42,8 @@ abstract class ModernLooker extends ModernBuilder {
     private static final float TURN = 18.0F;
     /** The cells it looks through for one to cheat with: most are air, and most blocks lie open. */
     private static final int TRIES = 12;
+    /** Ticks it looks at a block through a player, who walks on. */
+    private static final int AT_ONE = 8;
     /** Blocks that do something when they are clicked by a player that does not sneak. */
     private static final List<String> ANSWERS = Arrays.asList("oak_door", "oak_trapdoor", "oak_fence_gate", "chest",
             "ender_chest", "anvil", "hopper", "brewing_stand", "lectern", "bell", "stonecutter", "grindstone", "flower_pot",
@@ -56,6 +60,8 @@ abstract class ModernLooker extends ModernBuilder {
     private int targetTicks;
     /** The side that {@link Hand#MIDDLE} placed at last. */
     private int side = -1;
+    /** Whom {@link Hand#PLAYERS} looked through at last. */
+    private boolean through;
     private volatile int misclicks;
     private volatile int uses;
 
@@ -77,6 +83,9 @@ abstract class ModernLooker extends ModernBuilder {
 
     /** Where it stands. */
     abstract double[] at();
+
+    /** Whether another player's box is nearer than this on the ray. */
+    abstract boolean someoneBefore(double[] eye, Vec3 ray, double distance);
 
     private double[] eyes() {
         double[] at = at();
@@ -110,7 +119,7 @@ abstract class ModernLooker extends ModernBuilder {
             if (target == null) {
                 return false;
             }
-            targetTicks = 10 + random.nextInt(40);
+            targetTicks = hand == Hand.PLAYERS ? AT_ONE : 10 + random.nextInt(40);
         }
         targetTicks--;
         double[] eye = eyes();
@@ -132,14 +141,21 @@ abstract class ModernLooker extends ModernBuilder {
 
     /** Cheats with its digs, for which it looks for blocks all the time. */
     private boolean digsWrong() {
-        return hand == Hand.THROUGH || hand == Hand.FAST;
+        return hand == Hand.THROUGH || hand == Hand.FAST || hand == Hand.PLAYERS;
+    }
+
+    private double distance(double[] point) {
+        double[] eye = eyes();
+        return Math.sqrt((point[0] - eye[0]) * (point[0] - eye[0]) + (point[1] - eye[1]) * (point[1] - eye[1])
+                + (point[2] - eye[2]) * (point[2] - eye[2]));
     }
 
     /** Where to look: in a cell of the region, or null. {@link Hand#THROUGH} if it can at a block behind another. */
     private double[] aim() {
         double[] aim = null;
         int through = hand == Hand.THROUGH ? 1 : 0;
-        for (int tries = digsWrong() ? TRIES : 1; tries > 0 && !meets(aim, through); tries--) {
+        for (int tries = hand == Hand.PLAYERS ? 8 * TRIES : digsWrong() ? TRIES : 1; tries > 0 && !(meets(aim, through)
+                && (hand != Hand.PLAYERS || someoneBefore(eyes(), look, distance(aim)))); tries--) {
             int[] cell = aims();
             if (reaches(cell[0], cell[1], cell[2])) {
                 aim = new double[] {cell[0] + random.nextDouble(), cell[1] + random.nextDouble(),
@@ -186,10 +202,15 @@ abstract class ModernLooker extends ModernBuilder {
         return Math.max(-most, Math.min(most, v));
     }
 
-    /** {@code Entity.pick} from where the last tick ended, through the first {@code through} blocks. */
+    /**
+     * {@code Entity.pick} from where the last tick ended, through the first {@code through} blocks; null too if the
+     * crosshair is on another player.
+     */
     private BlockHit looksAt(int through) {
         LookVector.variant(Protocols.lookFormula(Connection.BOTS), 0, yaw, pitch, look);
-        return BlockHit.pick(world, eyes(), look, RANGE, through);
+        BlockHit at = BlockHit.pick(world, eyes(), look, RANGE, through);
+        this.through = at != null && someoneBefore(eyes(), look, distance(at.point()));
+        return this.through && hand != Hand.PLAYERS ? null : at;
     }
 
     @Override
@@ -220,6 +241,7 @@ abstract class ModernLooker extends ModernBuilder {
             targetTicks = hand == Hand.MIDDLE ? 0 : targetTicks; // another block is in front of it
             return;
         }
+        misclicks += through ? 1 : 0;
         int digs = hand == Hand.FAST ? 1 : hand == Hand.MIDDLE ? 4 : 2;
         if (inRegion(at.x, at.y, at.z) && random.nextInt(digs) == 0) {
             dig(out, at);

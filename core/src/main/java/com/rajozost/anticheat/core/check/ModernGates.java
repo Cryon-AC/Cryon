@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
+import com.rajozost.anticheat.core.check.interact.ClickCoverChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
@@ -67,7 +68,7 @@ public final class ModernGates {
         if (check == PhaseChecks.class) {
             return blocks;
         }
-        if (check == WallChecks.class || check == EntityWallChecks.class) {
+        if (check == WallChecks.class || check == EntityWallChecks.class || check == ClickCoverChecks.class) {
             return blocks && entities && client >= Protocols.V1_20;
         }
         if (check == BlockClickChecks.class) {

@@ -36,6 +36,11 @@ final class BlockHit {
         return new BlockHit(x, y, z, face, new double[] {0.5D + 0.5D * d[0], 0.5D + 0.5D * d[1], 0.5D + 0.5D * d[2]}, false);
     }
 
+    /** Where in the world. */
+    double[] point() {
+        return new double[] {x + at[0], y + at[1], z + at[2]};
+    }
+
     /** The middle of the cell's side. */
     boolean middle() {
         for (int axis = 0; axis < 3; axis++) {

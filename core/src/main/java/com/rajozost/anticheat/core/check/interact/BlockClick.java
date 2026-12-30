@@ -1,5 +1,9 @@
 package com.rajozost.anticheat.core.check.interact;
 
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.ModernSelf;
+import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.BlockPick;
 
 import java.util.UUID;
@@ -53,6 +57,57 @@ final class BlockClick {
     UUID player;
     String name;
     long ping;
+
+    /** The place of the pick, from the state at the packet's arrival: before its tick moves anything. */
+    void arrived(PlayerContext player, BlockPick pick, int x, int y, int z) {
+        SelfState self = player.self();
+        ModernSelf modern = player.modernSelf();
+        judged = self.hasPosition() && self.hasLook() && !player.selfPossiblyRiding() && !modern.tinyPossible()
+                && !player.gameMode().possiblyAtPick(GameModeTracker.SPECTATOR, false) && modern.scale().sure();
+        if (!judged) {
+            return;
+        }
+        pick.follow(player);
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        feetX = self.baseX();
+        feetY = self.baseY();
+        feetZ = self.baseZ();
+        slack = pick.positionSlack(self) + ClickPointChecks.ROUNDING;
+        backSlack = pick.threshold() + ClickPointChecks.ROUNDING;
+        boolean creative = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, false);
+        range = Math.max(modern.blockRange(), creative ? InteractChecks.CREATIVE_REACH : 0.0D);
+        // Any pose, as ClickPointChecks: the point of a click is only on the ray of another by chance.
+        float scale = (float) modern.scale().applied();
+        heights[0] = (float) SelfState.EYE_HEIGHT * scale;
+        heights[1] = (float) pick.sneakEye() * scale;
+        heights[2] = (float) BlockPick.SWIM_EYE_HEIGHT * scale;
+        yaw = self.yaw();
+        pitch = self.pitch();
+        tickYaw = self.tickYaw();
+        tickPitch = self.tickPitch();
+    }
+
+    /** After {@link #arrived}: it is a click, at this point of the block. */
+    void point(int side, float cursorX, float cursorY, float cursorZ) {
+        dig = false;
+        this.side = side;
+        judged &= side >= 0 && side <= 5;
+        px = x + (double) cursorX;
+        py = y + (double) cursorY;
+        pz = z + (double) cursorZ;
+    }
+
+    /** The looks of the pick, at the end of the tick; false if they are not known. */
+    boolean tickEnded(PlayerContext player, BlockPick pick) {
+        judged &= !player.rotationForcedThisTick() && !player.camera().cameraAwayThisTick();
+        if (judged) {
+            rotations = pick.rotations(yaw, pitch, player.self().yaw(), player.self().pitch(), tickYaw, tickPitch,
+                    player.skipsTicks(), yaws, pitches);
+        }
+        return judged;
+    }
 
     /** Down, up, north, south, west, east: y, y, z, z, x, x. */
     static int axis(int side) {
