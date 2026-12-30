@@ -53,8 +53,10 @@ final class Meetings {
         // A position the client left out is this far from the one it gave.
         double v = Protocols.movementThreshold(player.protocol());
         double h = PlayerPhysics.HALF_WIDTH + v;
-        double down = self.sneaking() || self.sneakLate() ? SNEAK_DOWN : v;
-        double up = PlayerPhysics.HEIGHT + own.stepHeight().high() + v;
+        double step = own.stepHeight().high();
+        // Of a fall that ends on somebody it may still step up, at once.
+        double down = self.sneaking() || self.sneakLate() ? SNEAK_DOWN : self.onGround() ? step + v : v;
+        double up = PlayerPhysics.HEIGHT + step + v;
         way[0] = Math.min(fromX, x) - h;
         way[1] = Math.min(fromY, y) - down;
         way[2] = Math.min(fromZ, z) - h;
