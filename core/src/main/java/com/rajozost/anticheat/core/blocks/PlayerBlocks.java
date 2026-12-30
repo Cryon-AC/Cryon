@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core.blocks;
 
-import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.util.LongObjectMap;
 
@@ -106,6 +105,12 @@ public final class PlayerBlocks {
         log.add(BlockLog.BLOCK, 0, 0, false, BlockKeys.key(x, y, z), state & 0xFFFFL, sequence, packet);
     }
 
+    /** {@code S0E}: a falling block of this id was spawned in the cell after {@code sequence}. */
+    public void falls(int x, int y, int z, int id, long sequence, long nanos) {
+        packet(nanos);
+        log.add(BlockLog.FALL, 0, 0, false, BlockKeys.key(x, y, z), id, sequence, packet);
+    }
+
     /** {@code S21}, {@code S26}: the whole column was sent after {@code sequence}, or taken from the client. */
     public void columnSent(int chunkX, int chunkZ, boolean load, long sequence, long nanos) {
         packet(nanos);
@@ -206,7 +211,8 @@ public final class PlayerBlocks {
             if (sequence <= oldWorld && BlockLog.own(kind)) {
                 continue;
             }
-            if (kind == BlockLog.TICK || kind == BlockLog.BLOCK || kind == BlockLog.SECTIONS) {
+            if (kind == BlockLog.TICK || kind == BlockLog.BLOCK || kind == BlockLog.SECTIONS
+                    || kind == BlockLog.FALL) {
                 newest = sequence;
             }
             switch (kind) {
@@ -226,6 +232,9 @@ public final class PlayerBlocks {
                         columns.setInBlank(BlockKeys.x(key), BlockKeys.y(key), BlockKeys.z(key));
                     }
                     history(key).sent(state == 0xFFFF ? BlockStates.UNKNOWN : state, sequence, a[i + 4]);
+                    break;
+                case BlockLog.FALL:
+                    history(key).falls((int) value, sequence, a[i + 4]);
                     break;
                 case BlockLog.SECTIONS:
                     int mask = (int) value & 0xFFFF;
@@ -411,16 +420,7 @@ public final class PlayerBlocks {
     private int known(int x, int y, int z, long acked, long nanos) {
         timed = sentSections.any() || cells.get(BlockKeys.key(x, y, z)) != null || columns.timed(x, z, acked);
         read(x, y, z, acked, nanos);
-        int first = shape(states.states[0]);
-        int second = first;
-        for (int i = 0; i < states.size; i++) {
-            int s = shape(states.states[i]);
-            if (s == BlockStates.UNKNOWN || s != first && second != first && s != second) {
-                return BlockStates.UNKNOWN;
-            }
-            second = s == first ? second : s;
-        }
-        return first == second ? first : second == 0 ? first | BlockStates.OR_AIR : first | BlockStates.OR_STATE | second << 16;
+        return states.either();
     }
 
     /** Whether the client has the chunk in that client tick ({@link #state}): {@link #EMPTY}, {@link #LOADED}, {@link #MAYBE}. */
@@ -458,10 +458,6 @@ public final class PlayerBlocks {
         }
         int after = Math.max(Math.max(since + 1, done + 2 - TICKS), firstTick);
         return after <= done + 1 && acked >= began[Math.floorMod(after, TICKS)];
-    }
-
-    private static int shape(int state) {
-        return state < 0 || BlockShapes.dataMatters(state >>> 4) ? state : state & ~15;
     }
 
     /** {@link BlockStates#decidedBy} for a cell {@link #state} gave two states. */

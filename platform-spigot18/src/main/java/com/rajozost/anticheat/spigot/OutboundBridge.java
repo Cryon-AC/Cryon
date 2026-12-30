@@ -187,6 +187,10 @@ final class OutboundBridge implements PacketListener {
             MobMetadata.spawned(sink, now, spawn);
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.SPAWN_ENTITY) {
+            PlayerBlocks own = session.ownBlocks();
+            if (own != null) {
+                ObjectSpawns.fallingBlock((ByteBuf) event.getByteBuf(), own, session.context().latency().sentSequence(), now);
+            }
             if (ObjectSpawns.spawn((ByteBuf) event.getByteBuf(), Protocols.newerThan18(session.protocol()), sink, now)) {
                 schedulePostTransaction(event, session);
             }

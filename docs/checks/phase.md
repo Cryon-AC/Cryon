@@ -81,6 +81,10 @@ has answered.
 The first and the last of the three were found by the physics oracle (vanilla 1.8.8 against walls near 0, 0). 1.13+ clients forgive 1E-7, so for them
 there is no such case.
 
+**Sand that falls under the player** (from 2026-12-30, `FallingSandPhaseTest`). A 1.8 client takes the block away when
+the falling block's entity comes, a packet before the server says so, and drops the tick after. A real player was flagged
+and set back ("moved 0.0784"); now the block may be gone from the entity on (`CellHistory.FALLS`).
+
 ## PhaseB
 
 Only for one tick's move (the tick before sent its position, or left it out: then the start is within 0.03 and every

@@ -28,6 +28,9 @@ else.
   packet, the same action. More than two states: not known, and the tick is not judged.
 - A block changed on the server but not sent yet is not in the copy. If 64 or more are waiting in a chunk, the server
   only remembers that there are many: the copy waits for the next tick.
+- Sand, gravel and the like: the client takes the block away itself in the first tick of the falling block's entity
+  (`S0E`), after its player has moved and before the server sends the change. From the entity on the block may be gone;
+  if a plugin keeps it, until the block is sent again.
 - A missing column is vanilla's one empty chunk, shared by all of them: what the client sets in one shows in every
   other. In the one tick that may have the column or not, the engine plays both.
 - For a session that began after its client's chunks were sent (a reload), a column nothing was told of counts as there.
