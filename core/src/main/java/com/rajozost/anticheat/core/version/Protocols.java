@@ -34,6 +34,7 @@ public final class Protocols {
     public static final int V1_18 = 757;
     public static final int V1_18_2 = 758;
     public static final int V1_19 = 759;
+    public static final int V1_19_1 = 760;
     public static final int V1_19_3 = 761;
     public static final int V1_19_4 = 762;
     public static final int V1_20 = 763;
@@ -295,6 +296,14 @@ public final class Protocols {
     }
 
     /**
+     * Whether the client is judged on a modern server as the server's own release is, through ViaBackwards: from 1.19 on
+     * it waits for the server's answer to its own digs and clicks ({@code BLOCK_CHANGED_ACK}).
+     */
+    public static boolean followedOnModern(int client) {
+        return client >= V1_19;
+    }
+
+    /**
      * 1.19+: the client puts a player inside a block back where it stood when it changed that block itself, once the
      * server's answer brings the block back ({@code ClientLevel.syncBlockState}).
      */
@@ -537,11 +546,14 @@ public final class Protocols {
 
     /**
      * The id of the serverbound {@code PLAYER_COMMAND} packet in the protocol of a client that says there when it
-     * sneaks, known for 1.19.4 to 1.21.1, whose word ViaBackwards passes on late ({@code ViaInputTap}); otherwise -1.
+     * sneaks, known for 1.19 to 1.21.1, whose word ViaBackwards passes on late ({@code ViaInputTap}); otherwise -1.
      */
     public static int sneakPacketId(int protocol) {
-        if (protocol < V1_19_4 || protocol >= V1_21_2) {
+        if (protocol < V1_19 || protocol >= V1_21_2) {
             return -1;
+        }
+        if (protocol < V1_19_4) {
+            return protocol == V1_19_1 ? 0x1E : 0x1D;
         }
         return protocol < V1_20_2 ? 0x1E : protocol < V1_20_3 ? 0x21 : protocol < V1_20_5 ? 0x22 : 0x25;
     }

@@ -40,6 +40,16 @@ public final class ClientOracle {
      * {@code .seeds}, {@code .ticks}.
      */
     public static void main(String[] args) throws Exception {
+        PrintStream err = System.err; // the game puts its own in place, which says nothing without a log
+        try {
+            play(args);
+        } catch (Throwable t) {
+            t.printStackTrace(err);
+            System.exit(1);
+        }
+    }
+
+    private static void play(String[] args) throws Exception {
         ClientRelease release = ClientRelease.of(args[0]);
         Path dir = Paths.get(args[1]);
         PrintStream out = System.out;

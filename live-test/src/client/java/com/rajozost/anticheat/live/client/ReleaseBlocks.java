@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 /**
  * What every block is to one release's client, in a file, so that two releases can be compared: ViaVersion shows a
@@ -46,6 +47,8 @@ final class ReleaseBlocks {
     private static final String[][] SAME = {{", Optional[3.4028235E38] Optional.empty sword_instantly_mines", ""},
             {"shears_extreme_breaking_speed", "leaves"}, {"shears_major_breaking_speed", "wool"},
             {"shears_minor_breaking_speed", "vine vine glow_lichen glow_lichen"}};
+    /** Up to 1.19.4 their material gave way to other blocks, though no click did that to them. */
+    private static final Pattern FLOWERS = Pattern.compile(".*minecraft:(sunflower|lilac|rose_bush|peony)}.*");
     /** New names of blocks that were there before. */
     private static final Set<String> RENAMED = Set.of("short_grass", "iron_chain");
 
@@ -61,7 +64,7 @@ final class ReleaseBlocks {
         String[] otherwise = new String[blocks.states.length];
         for (Object changed : blocks.changed) {
             otherwise[(Integer) field(changed, "id")] = "\t" + field(changed, "release") + "\t"
-                    + physics(blocks.table(), (Short) field(changed, "otherwise"));
+                    + physics(blocks.table(), (Short) field(changed, "otherwise"), 0);
         }
         Object registry = client.reach.constant("world.level.block.Block", "BLOCK_STATE_REGISTRY");
         Method byId = client.reach.method(registry.getClass(), "byId", 1);
@@ -69,7 +72,8 @@ final class ReleaseBlocks {
         lines.add(String.valueOf(blocks.protocol()));
         for (int id = 0; id < blocks.states.length; id++) {
             Object state = byId.invoke(registry, id);
-            lines.add(state + "\t" + physics(blocks.table(), blocks.states[id]) + "\t" + digs(client.reach, state)
+            int stays = FLOWERS.matcher(state.toString()).matches() ? BlockTable.REPLACEABLE : 0;
+            lines.add(state + "\t" + physics(blocks.table(), blocks.states[id], stays) + "\t" + digs(client.reach, state)
                     + (otherwise[id] == null ? "" : otherwise[id]));
         }
         tools(client.reach, lines);
@@ -127,11 +131,59 @@ final class ReleaseBlocks {
         return field.get(of);
     }
 
-    private static String physics(BlockTable table, int state) {
-        return !BlockTable.holds(state) ? "state " + state : String.join(" ", Arrays.toString(table.boxes(state)),
-                Arrays.toString(table.outline(state)), "" + table.friction(state), "" + table.speed(state),
-                "" + table.jump(state), "" + table.fluid(state), Integer.toHexString(table.traits(state) & ~TAGGED));
+    private static String physics(BlockTable table, int state, int stays) {
+        return !BlockTable.holds(state) ? "state " + state : String.join(" ", shape(table.boxes(state)),
+                shape(table.outline(state)), "" + table.friction(state), "" + table.speed(state),
+                "" + table.jump(state), "" + table.fluid(state),
+                Integer.toHexString(table.traits(state) & ~TAGGED & ~stays));
     }
+
+    /** What the boxes fill, however a release cuts it into boxes: where that changes on each axis, and which cells. */
+    private static String shape(double[] boxes) {
+        double[][] cuts = new double[3][];
+        for (int axis = 0; axis < 3; axis++) {
+            int on = axis;
+            cuts[axis] = IntStream.range(0, boxes.length).filter(i -> i % 3 == on).mapToDouble(i -> boxes[i]).sorted()
+                    .distinct().toArray();
+        }
+        for (int axis = 0; axis < 3; axis++) {
+            for (int i = cuts[axis].length - 2; i > 0; i--) {
+                if (slice(boxes, cuts, axis, i - 1).equals(slice(boxes, cuts, axis, i))) {
+                    int cut = i;
+                    double[] all = cuts[axis];
+                    cuts[axis] = IntStream.range(0, all.length).filter(k -> k != cut).mapToDouble(k -> all[k]).toArray();
+                }
+            }
+        }
+        StringBuilder cells = new StringBuilder(Arrays.deepToString(cuts));
+        for (int i = 0; i < cuts[0].length - 1; i++) {
+            cells.append(' ').append(slice(boxes, cuts, 0, i));
+        }
+        return cells.toString();
+    }
+
+    /** Which cells the boxes fill between two cuts that follow each other on an axis. */
+    private static String slice(double[] boxes, double[][] cuts, int axis, int i) {
+        StringBuilder cells = new StringBuilder();
+        double[] at = new double[3];
+        at[axis] = (cuts[axis][i] + cuts[axis][i + 1]) / 2.0D;
+        int one = (axis + 1) % 3;
+        int two = (axis + 2) % 3;
+        for (int j = 0; j < cuts[one].length - 1; j++) {
+            at[one] = (cuts[one][j] + cuts[one][j + 1]) / 2.0D;
+            for (int k = 0; k < cuts[two].length - 1; k++) {
+                at[two] = (cuts[two][k] + cuts[two][k + 1]) / 2.0D;
+                boolean filled = false;
+                for (int b = 0; b < boxes.length; b += 6) {
+                    filled |= at[0] > boxes[b] && at[0] < boxes[b + 3] && at[1] > boxes[b + 1] && at[1] < boxes[b + 4]
+                            && at[2] > boxes[b + 2] && at[2] < boxes[b + 5];
+                }
+                cells.append(filled ? '#' : '.');
+            }
+        }
+        return cells.toString();
+    }
+
 
     /**
      * The blocks that both have and that are not to the one's client what the plugin says on the other's server, either

@@ -3,7 +3,7 @@ package com.rajozost.anticheat.live.net;
 import java.util.Map;
 
 /** 1.20.4's: items are NBT, attributes have names, and none of the player's reach, size, steps, falls or jumps. */
-final class NbtClient extends OlderClient {
+class NbtClient extends OlderClient {
 
     /** The protocol of 1.20.3 and 1.20.4. */
     static final int PROTOCOL = 765;
@@ -28,7 +28,11 @@ final class NbtClient extends OlderClient {
     private static final int ARMOR_THERE = 0;
 
     NbtClient() {
-        super(READS, WRITES, PLAYER, ROCKET);
+        this(READS, WRITES, PLAYER, ROCKET);
+    }
+
+    NbtClient(int[][] reads, int[][] writes, int playerType, int rocketType) {
+        super(reads, writes, playerType, rocketType);
     }
 
     @Override
@@ -55,7 +59,7 @@ final class NbtClient extends OlderClient {
         }
         in.readVarInt();
         in.readByte();
-        Map<String, Integer> has = Nbt.enchantments(in);
+        Map<String, Integer> has = Nbt.enchantments(in, namedRoots());
         return new int[] {has.getOrDefault("soul_speed", 0), has.getOrDefault("depth_strider", 0),
                 has.getOrDefault("swift_sneak", 0)};
     }

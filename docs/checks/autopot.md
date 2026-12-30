@@ -37,7 +37,7 @@ Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks".
 
 ## On a modern server (2026-12-30)
 
-From 1.20 on all three judge 1.20+ clients.
+From 1.20 on all three judge 1.19+ clients.
 
 - **B**: a 1.21+ server gets the rotation in the use itself, so nothing else can stand for it (`Protocols.useNamesRotation`).
   A 1.21.2+ client also reports the end of each tick: then every use is held to the look its own tick ends with, also

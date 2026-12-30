@@ -36,6 +36,8 @@ public enum ModernServer {
     public static final String NO_SETBACKS = "mitigation:\n  setback: false\n";
 
     private static final String URL = "https://fill-data.papermc.io/v1/objects/";
+    /** The release of the bots, that of a server here or 1.19.4 or 1.19.2. */
+    private static final String CLIENT = System.getProperty("live.client", V1_21_11.release);
     private static final boolean VELOCITY = Boolean.getBoolean("live.velocity");
     private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
     private static final Pattern BREAK_SPEED = Pattern.compile("attribute (\\S+) minecraft:block_break_speed base set (\\S+)");
@@ -56,9 +58,9 @@ public enum ModernServer {
         return named(System.getProperty("live.server", V1_21_11.release));
     }
 
-    /** The one of the bots' own release ({@code Connection.BOTS}). */
+    /** The one of the bots' own release ({@code Connection.BOTS}), or the first after it. */
     private static ModernServer bots() {
-        return named(System.getProperty("live.client", V1_21_11.release));
+        return CLIENT.startsWith("1.19") ? V1_20_1 : named(CLIENT);
     }
 
     private static ModernServer named(String wanted) {
@@ -71,7 +73,7 @@ public enum ModernServer {
     }
 
     public boolean ofTheBots() {
-        return this == bots();
+        return release.equals(CLIENT);
     }
 
     /** What the bots dig with: ViaBackwards shows a client before 1.21.9 an iron pickaxe for a copper one. */
@@ -90,6 +92,11 @@ public enum ModernServer {
      */
     boolean losesLogins() {
         return compareTo(V1_20_1) <= 0;
+    }
+
+    /** Whether an answer to what kept the connection before the world came is one too many after that. */
+    boolean forgetsKeepAlives() {
+        return compareTo(V26_2) >= 0;
     }
 
     /** Reach, size, gravity and the like are attributes, and an item has components. */
@@ -131,13 +138,13 @@ public enum ModernServer {
 
     @Override
     public String toString() {
-        return "Paper " + release + (ofTheBots() ? "" : " med " + bots().release + "-klienter gennem ViaVersion"
+        return "Paper " + release + (ofTheBots() ? "" : " med " + CLIENT + "-klienter gennem ViaVersion"
                 + (VELOCITY ? " på Velocity" : ""));
     }
 
     /** What a report's name ends with. */
     public String suffix() {
-        String clients = bots() == V1_21_11 ? "" : "-klient-" + bots().release;
+        String clients = bots() == V1_21_11 ? "" : "-klient-" + CLIENT;
         return ofTheBots() ? clients : clients + "-" + release + (VELOCITY ? "-velocity" : "");
     }
 

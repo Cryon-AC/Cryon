@@ -318,4 +318,19 @@ class ClientBlocksTest {
         assertTrue(known > 0.89 * all, known + " of " + all);
         assertTrue(slowKnown > 0.88 * slow, slowKnown + " of " + slow);
     }
+
+    /** Nor when the server hangs for up to two seconds, and the client goes on. */
+    @Test
+    void norWhileTheServerHangs() {
+        long known = 0;
+        long all = 0;
+        for (int seed = 0; seed < 100; seed++) {
+            BlocksPlay p = new BlocksPlay(seed);
+            p.hangs = true;
+            p.run(1200);
+            known += p.known;
+            all += p.asked;
+        }
+        assertTrue(known > 0.86 * all, known + " of " + all);
+    }
 }

@@ -319,6 +319,7 @@ final class BlockFeed implements BlockRay.Cells {
             }
             if (before && (at == 0 || is(at, BlockTable.REPLACEABLE))) {
                 placed(ClientBlocks.MAYBE, x, y, z, at, placed, number, now);
+                dugCells.sent(x, y, z, server.blockPlacedBy(bukkitPlayer, slot));
                 before = guessed;
             } else if (before && !is(at, BlockTable.OUTLINE_CUBE)) {
                 // A slab onto its half, one more layer of snow, one more candle.
@@ -339,6 +340,7 @@ final class BlockFeed implements BlockRay.Cells {
         if (saw == BlockStates.UNKNOWN || open(BlockStates.first(saw))
                 || BlockStates.twoStates(saw) && open(BlockStates.second(saw))) {
             placed(ClientBlocks.MAYBE, x, y, z, at, placed, number, now);
+            dugCells.sent(x, y, z, server.blockPlacedBy(bukkitPlayer, slot));
         } else if (client.guessed()) {
             placed(ClientBlocks.LATE, x, y, z, at, placed, number, now);
         }

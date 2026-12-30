@@ -102,11 +102,11 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     }
 
     /**
-     * On a modern server the client's own packets are not modelled for one before 1.20, which ViaBackwards translates:
+     * On a modern server the client's own packets are not modelled for one before 1.19, which ViaBackwards translates:
      * there it is held to its answers (A, B, M), the order of its tick (K), its yaw (V) and the entities it has (C, U).
      */
     private static boolean translatedUp(PlayerContext player) {
-        return player.serverProtocol() != Protocols.V1_8 && player.protocol() < Protocols.V1_20;
+        return player.serverProtocol() != Protocols.V1_8 && !Protocols.followedOnModern(player.protocol());
     }
 
     private PacketRule rule(CheckType type) {

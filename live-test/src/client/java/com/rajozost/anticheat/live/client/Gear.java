@@ -45,11 +45,7 @@ final class Gear {
     private Object stack(String item) throws ReflectiveOperationException {
         Reach reach = client.reach;
         Object type = reach.constant("world.item.Items", item);
-        Object holder = reach.call(type, "builtInRegistryHolder");
-        if (reach.method(holder.getClass(), "bindComponents", 1) != null) {
-            // 26.x: an item's components come with the data packs; none matters here.
-            reach.call(holder, "bindComponents", reach.constant("core.component.DataComponentMap", "EMPTY"));
-        }
+        client.bind(type); // none of its components matters here
         return reach.call(type, "getDefaultInstance");
     }
 

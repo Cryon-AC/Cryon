@@ -127,6 +127,9 @@ class LiveModernPhaseTest {
         Thread.sleep(2000L);
         arena(server);
         ready(server, clients, FAST);
+        for (ModernClient c : clients) {
+            items(server, c); // before they click: a server that starts slowly may take a while to hand them out
+        }
         server.command("liveblocks start " + said + " " + FROM[0] + " " + FROM[1] + " " + (FROM[2] + LENGTH - CHANGED)
                 + " " + WIDTH + " " + HEIGHT + " " + CHANGED + " " + CANCELLED_PERCENT + " 7 "
                 + String.join(" ", walkers.keySet()));

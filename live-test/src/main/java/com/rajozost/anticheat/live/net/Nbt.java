@@ -21,10 +21,13 @@ public final class Nbt {
     }
 
     /** The enchantments in the root of an item of 1.20.4 or older, by name without a namespace; none without a root. */
-    static Map<String, Integer> enchantments(Buf in) {
+    static Map<String, Integer> enchantments(Buf in, boolean namedRoot) {
         Map<String, Integer> found = new HashMap<>();
         if (in.readUnsignedByte() == 0) {
             return found;
+        }
+        if (namedRoot) {
+            in.skip(in.readUnsignedShort());
         }
         for (int type = in.readUnsignedByte(); type != 0; type = in.readUnsignedByte()) {
             if (!string(in).equals("Enchantments") || type != 9) {

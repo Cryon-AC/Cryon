@@ -126,9 +126,11 @@ public final class SelfWord {
         return states != 0L && (states & (CERTAIN | NEW)) == 0L;
     }
 
-    /** Whether the first of {@code states}, which came for certain, says if it glides. */
-    public static boolean tellsGlide(long states) {
-        return (states & CERTAIN) != 0L && flags(state(states));
+    /** Whether the first of {@code states}, which came for certain, says if it glides ({@link #settled}). */
+    public static boolean tellsGlide(long states, boolean started, boolean ended) {
+        int state = state(states);
+        return (states & CERTAIN) != 0L && flags(state)
+                && ((states & NEW) != 0L || !((state & GLIDES) != 0 ? ended : started));
     }
 
     /** The first state of {@code states}, 0 none. */
@@ -195,11 +197,7 @@ public final class SelfWord {
         }
         int state = state(states);
         int b = (state & USED) != 0 ? body(state & ALL_USE, body) : body;
-        if (!flags(state)) {
-            return b;
-        }
-        boolean glides = (state & GLIDES) != 0;
-        return (states & NEW) == 0L && (glides ? ended : started) ? b : glides ? b | Body.GLIDES : b & ~Body.GLIDES;
+        return !tellsGlide(states, started, ended) ? b : (state & GLIDES) != 0 ? b | Body.GLIDES : b & ~Body.GLIDES;
     }
 
     /** {@link #settled} of a tick that was not played: whether it glides is what the server said last. */

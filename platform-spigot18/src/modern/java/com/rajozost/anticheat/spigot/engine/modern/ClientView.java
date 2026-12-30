@@ -32,9 +32,9 @@ final class ClientView {
         return new ClientView(server, ServerBlocks.STATES, null, null);
     }
 
-    /** Null for a client whose blocks are not known: before 1.20. */
+    /** Null for a client whose blocks are not known: before 1.19. */
     static ClientView of(int client, int server) {
-        if (client < Protocols.V1_20) {
+        if (!Protocols.followedOnModern(client)) {
             return null;
         }
         int[][] via = client < server ? ShownByVia.of(client, server, ServerBlocks.STATES.length) : null;

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
+import com.rajozost.anticheat.live.net.Connection;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -37,10 +38,11 @@ public final class ModernStates {
     /**
      * {@code own}: from a 1.21.11 server, lines of id, the state in Cryon's table there, the name, the collision boxes,
      * the outline and the inside, by id; that table is in {@code <own>.table}. {@code server}: the same from the server
-     * the client plays on, whose blocks have other ids; a state is what has the same boxes and traits in its table.
+     * the client plays on, whose blocks have other ids; a state is what has the same boxes and traits in its table. For
+     * a client before 1.20 {@code own} is from a 1.20.1 server ({@link EarlierBlocks}).
      */
     ModernStates(Path own, Path server) throws IOException {
-        String[] lines = lines(own);
+        String[] lines = EarlierBlocks.of(Connection.BOTS, lines(own));
         names = new String[lines.length];
         table = new int[lines.length];
         boxes = new double[lines.length][];

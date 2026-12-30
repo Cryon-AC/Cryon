@@ -24,7 +24,8 @@ class TranslationTest {
         assertFalse(Translation.follows(Protocols.V26_4 + 1, Protocols.V1_20_3));
         assertFalse(Translation.follows(Protocols.V1_20, Protocols.V1_19_4));
         assertTrue(Translation.follows(Protocols.V1_20_3, Protocols.V26_4));
-        assertFalse(Translation.follows(Protocols.V1_19_4, Protocols.V1_21));
+        assertTrue(Translation.follows(Protocols.V1_19, Protocols.V1_21));
+        assertFalse(Translation.follows(Protocols.V1_18_2, Protocols.V1_21));
         assertTrue(Translation.follows(Protocols.V1_21_2, Protocols.V1_21_11));
         assertTrue(Translation.follows(Protocols.V1_21_2, Protocols.V26_4));
     }
