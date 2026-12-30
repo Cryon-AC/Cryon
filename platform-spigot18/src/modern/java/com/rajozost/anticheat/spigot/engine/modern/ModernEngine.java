@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.MainTick;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import com.rajozost.anticheat.spigot.engine.TraceCells;
 import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Tag;
@@ -99,6 +100,11 @@ public final class ModernEngine implements ServerEngine {
     @Override
     public int air(World world, int x, int y, int z) {
         return baits == null ? -1 : baits.air(world, x, y, z);
+    }
+
+    @Override
+    public TraceCells traceCells() {
+        return blocks == null ? null : new StateCells(blocks);
     }
 
     @Override

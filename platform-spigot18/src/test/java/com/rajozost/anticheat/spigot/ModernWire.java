@@ -31,6 +31,7 @@ import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import com.rajozost.anticheat.spigot.engine.TraceCells;
 import io.github.retrooper.packetevents.impl.netty.NettyManagerImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -305,6 +306,11 @@ final class ModernWire {
 
         @Override
         public Entity hookOut(PlayerFishEvent event) {
+            return null;
+        }
+
+        @Override
+        public TraceCells traceCells() {
             return null;
         }
 

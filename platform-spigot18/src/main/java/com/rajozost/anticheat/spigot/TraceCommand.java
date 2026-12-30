@@ -251,8 +251,7 @@ final class TraceCommand {
 
 
     private void startBlockTask() {
-        // TraceBlocks reads 1.8 block ids: a modern server's traces have no blocks yet.
-        if (blockTask == null && sessions.engine().fullPlatform()) {
+        if (blockTask == null) {
             blockTask = Bukkit.getScheduler().runTaskTimer(plugin,
                     MainTick.timed(com.rajozost.anticheat.core.perf.Perf.Part.TRACE, this::sampleBlocks), 1L, 1L);
         }
@@ -277,16 +276,12 @@ final class TraceCommand {
             UUID id = e.getKey();
             Player player = Bukkit.getPlayer(id);
             Session session = sessions.get(id);
-            if (player == null || session == null) {
+            TraceBlocks blocks = player == null || session == null ? null : TraceBlocks.of(traceBlocks, session);
+            if (blocks == null) {
                 continue;
             }
-            TraceBlocks blocks = traceBlocks.get(id);
-            if (blocks == null) {
-                blocks = new TraceBlocks();
-                traceBlocks.put(id, blocks);
-            }
             org.bukkit.Location at = player.getLocation();
-            blocks.prepare(player.getWorld(), at.getX(), at.getY(), at.getZ());
+            blocks.prepare(session, player, at.getX(), at.getY(), at.getZ());
             TraceWriter writer = e.getValue();
             blocks.write(session, () -> traces.get(id) == writer, writer);
         }

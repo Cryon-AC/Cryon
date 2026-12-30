@@ -5,6 +5,7 @@ import com.rajozost.anticheat.live.net.Connection;
 import com.rajozost.anticheat.live.net.LagProxy;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +19,8 @@ import java.util.Map;
 import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -55,6 +58,8 @@ class LiveModernMoveTest {
     private static final long DROP_MS = Protocols.sendsTickEnd(Connection.BOTS) ? 3000L : 7000L;
     private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
+    /** Of its positions on the ground: a block it broke itself is gone for the server a trip later, and the other way. */
+    private static final double STANDS = 0.95D;
     private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR", "MIDDLE");
     /** The floor's strips, two blocks wide. */
     private static final String[] FLOORS = {"soul_sand", "honey_block", "slime_block", "ice", "blue_ice", "mud", "magma_block"};
@@ -97,6 +102,7 @@ class LiveModernMoveTest {
                 }
             }
             flags(Violations.read(server.dataFolder().resolve("violations.log")), runners, judged, problems, report);
+            traces(server.dataFolder().resolve("traces"), problems, report);
         }
         report.append(problems.isEmpty() ? "\nResultat: OK\n" : "\nResultat: FEJL\n");
         for (String p : problems) {
@@ -107,6 +113,26 @@ class LiveModernMoveTest {
         System.out.println(report);
         if (!problems.isEmpty()) {
             fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
+        }
+    }
+
+    /** The traces hold the blocks the players stood on. */
+    private static void traces(Path dir, List<String> problems, StringBuilder report) throws IOException {
+        List<Path> files;
+        try (Stream<Path> all = Files.list(dir)) {
+            files = all.filter(f -> f.getFileName().toString().contains("_Legit")).sorted().collect(Collectors.toList());
+        }
+        if (files.isEmpty()) {
+            problems.add("no trace of an honest player");
+        }
+        for (Path file : files) {
+            TracedBlocks t = new TracedBlocks(file);
+            report.append("- ").append(file.getFileName()).append(": ").append(t.blocks).append(" blokke, ")
+                    .append(t.held).append(" af ").append(t.stands).append(" gange på jorden står spilleren på en\n");
+            if (t.unnamed > 0 || t.stands < 100 || t.held < STANDS * t.stands) {
+                problems.add(file.getFileName() + ": " + t.unnamed + " unnamed blocks, stands on one " + t.held + " of "
+                        + t.stands + " times");
+            }
         }
     }
 

@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.blocks.WorldBlocks;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import com.rajozost.anticheat.spigot.engine.TraceCells;
 import com.rajozost.anticheat.spigot.engine.UnsentBlocks;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -36,6 +37,11 @@ public final class LegacyEngine implements ServerEngine {
     @Override
     public String describe() {
         return "1.8.8 (protocol 47)";
+    }
+
+    @Override
+    public TraceCells traceCells() {
+        return new IdCells();
     }
 
     @Override

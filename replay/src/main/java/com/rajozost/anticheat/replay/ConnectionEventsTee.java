@@ -673,6 +673,13 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void traceBlockState(long nanos, int state, double[] boxes, double[] outline, float friction, float speed,
+                                float jump, int fluid, int traits) {
+        first.traceBlockState(nanos, state, boxes, outline, friction, speed, jump, fluid, traits);
+        second.traceBlockState(nanos, state, boxes, outline, friction, speed, jump, fluid, traits);
+    }
+
+    @Override
     public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
         first.traceChunk(nanos, kind, chunkX, chunkZ);
         second.traceChunk(nanos, kind, chunkX, chunkZ);

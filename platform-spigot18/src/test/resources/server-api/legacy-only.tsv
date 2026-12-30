@@ -69,8 +69,6 @@ com.rajozost.anticheat.spigot.BukkitPredictionWorld	org.bukkit.potion.PotionEffe
 com.rajozost.anticheat.spigot.ItemKeys	org.bukkit.Material.getMaterial(I)Lorg/bukkit/Material;	legacy-only
 com.rajozost.anticheat.spigot.Setbacks	org.bukkit.block.Block.getData()B	legacy-only
 com.rajozost.anticheat.spigot.Setbacks	org.bukkit.block.Block.getTypeId()I	missing
-com.rajozost.anticheat.spigot.TraceBlocks	org.bukkit.block.Block.getData()B	legacy-only
-com.rajozost.anticheat.spigot.TraceBlocks	org.bukkit.block.Block.getTypeId()I	missing
 com.rajozost.anticheat.spigot.VelocityProbe	org.bukkit.Material.STATIONARY_LAVA:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.VelocityProbe	org.bukkit.Material.STATIONARY_WATER:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.VelocityProbe	org.bukkit.Material.WEB:Lorg/bukkit/Material;	missing

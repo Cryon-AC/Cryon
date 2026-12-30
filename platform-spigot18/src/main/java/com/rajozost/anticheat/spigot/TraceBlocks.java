@@ -2,13 +2,15 @@ package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.util.LongIntMap;
 import com.rajozost.anticheat.replay.ReplayRecorder;
-import org.bukkit.Chunk;
+import com.rajozost.anticheat.spigot.engine.TraceCells;
 import org.bukkit.World;
-import org.bukkit.block.Block;
+import org.bukkit.entity.Player;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -37,7 +39,13 @@ final class TraceBlocks {
     private static final int NONE = -1;
     private static final int WINDOW = 16 * 16 * 16;
 
-    /** Last written state per cell ({@code id << 4 | data}, never negative). */
+    /** The server's blocks; what their states are, or null for 1.8's own. */
+    private final TraceCells cells;
+    private final BlockTable table;
+    /** The {@link #table}'s states the trace has been told of, and those of the last scan it has not. */
+    private final BitSet named = new BitSet();
+    private final BitSet unnamed = new BitSet();
+    /** Last written state per cell ({@code ConnectionEvents.traceBlock}, never negative). */
     private final LongIntMap written = new LongIntMap();
     /** What the scans read last, by {@code (x & 15, z & 15, y & 15)}: valid while the generation matches. */
     private final long[] windowKey = new long[WINDOW];
@@ -46,10 +54,10 @@ final class TraceBlocks {
     /** Bumped whenever {@link #written} is emptied: every window cell is then unknown again. */
     private int generation = 1;
     /**
-     * The prepared box's chunks, null where not loaded: a box of at most 17 cells per side touches at most 2 x 2,
-     * indexed {@code (chunkX - baseX) * 2 + (chunkZ - baseZ)}.
+     * Which of the prepared box's chunks are loaded: a box of at most 17 cells per side touches at most 2 x 2, indexed
+     * {@code (chunkX - baseX) * 2 + (chunkZ - baseZ)}.
      */
-    private final Chunk[] chunks = new Chunk[4];
+    private final boolean[] loaded = new boolean[4];
     private int baseX;
     private int baseZ;
     private int x0;
@@ -64,9 +72,9 @@ final class TraceBlocks {
     /** {@link #written} was emptied and the trace has not been told yet ({@link #takeNewBox()}). */
     private boolean resetPending = true;
     private boolean reportedReset;
-    /** The box last reported by {@link #takeNewBox()}; {@code reportedY0} -1: none (or an empty box). */
+    /** The box last reported by {@link #takeNewBox()}. */
     private int reportedX0;
-    private int reportedY0 = -1;
+    private int reportedY0;
     private int reportedZ0;
     private int reportedX1;
     private int reportedY1;
@@ -74,16 +82,27 @@ final class TraceBlocks {
     private int[] out = new int[256];
     private int count;
 
+    TraceBlocks(TraceCells cells) {
+        this.cells = cells;
+        table = cells.table();
+    }
+
     /**
-     * Cells around {@code x, y, z} whose state ({@code id << 4 | data}) differs from what was last written, as
-     * {x, y, z, state} quadruples in {@link #result()}; returns how many. Main thread.
+     * Cells around {@code x, y, z} whose state differs from what was last written, as {x, y, z, state} quadruples in
+     * {@link #result()}; returns how many. Main thread.
      */
     int scan(World w, double x, double y, double z) {
         prepare(w, x, y, z);
         return scan();
     }
 
-    /** Main thread: the box around {@code x, y, z} and its loaded chunks (never loads one) for {@link #scan()}. */
+    /** Main thread: the box around {@code x, y, z}, where the session's player is, for {@link #scan()}. */
+    void prepare(Session session, Player player, double x, double y, double z) {
+        cells.enter(player, session.blocks() == null ? null : session.blocks().shown());
+        prepare(player.getWorld(), x, y, z);
+    }
+
+    /** The box and its loaded chunks (never loads one). */
     void prepare(World w, double x, double y, double z) {
         boolean first = !w.getUID().equals(world) || written.size() > MAX_CELLS;
         if (first) {
@@ -98,18 +117,18 @@ final class TraceBlocks {
         x1 = bx + r;
         z0 = bz - r;
         z1 = bz + r;
-        y0 = Math.max(0, by - (first ? FIRST_DOWN : DOWN));
-        y1 = Math.min(255, by + (first ? FIRST_UP : UP));
+        y0 = Math.max(cells.lowest(), by - (first ? FIRST_DOWN : DOWN));
+        y1 = Math.min(cells.highest(), by + (first ? FIRST_UP : UP));
         baseX = x0 >> 4;
         baseZ = z0 >> 4;
         for (int i = 0; i < 4; i++) {
             int cx = baseX + (i >> 1);
             int cz = baseZ + (i & 1);
             boolean inBox = cx <= x1 >> 4 && cz <= z1 >> 4;
-            chunks[i] = inBox && w.isChunkLoaded(cx, cz) ? w.getChunkAt(cx, cz) : null;
+            loaded[i] = inBox && cells.column(i, w, cx, cz);
         }
-        boxRead = chunks[0] != null && (x1 >> 4 == baseX || chunks[2] != null) && (z1 >> 4 == baseZ || chunks[1] != null)
-                && (x1 >> 4 == baseX || z1 >> 4 == baseZ || chunks[3] != null);
+        boxRead = loaded[0] && (x1 >> 4 == baseX || loaded[2]) && (z1 >> 4 == baseZ || loaded[1])
+                && (x1 >> 4 == baseX || z1 >> 4 == baseZ || loaded[3]);
     }
 
     /**
@@ -178,23 +197,18 @@ final class TraceBlocks {
      * The prepared box's new or changed cells (see {@link #scan(World, double, double, double)}). Reads only the
      * prepared chunks' blocks: on a drain lane while the main thread waits, or on the main thread.
      */
-    @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     int scan() {
         count = 0;
         int gen = generation;
         for (int cx = x0; cx <= x1; cx++) {
             for (int cz = z0; cz <= z1; cz++) {
-                Chunk chunk = chunks[((cx >> 4) - baseX) * 2 + (cz >> 4) - baseZ];
-                if (chunk == null) {
+                int chunk = ((cx >> 4) - baseX) * 2 + (cz >> 4) - baseZ;
+                if (!loaded[chunk]) {
                     continue;
                 }
-                int lx = cx & 15;
-                int lz = cz & 15;
-                int column = lx << 8 | lz << 4;
+                int column = (cx & 15) << 8 | (cz & 15) << 4;
                 for (int cy = y0; cy <= y1; cy++) {
-                    // The same block World.getBlockAt gives (CraftWorld looks the chunk up again for every call).
-                    Block b = chunk.getBlock(lx, cy, lz);
-                    int state = b.getTypeId() << 4 | (b.getData() & 0xF);
+                    int state = cells.state(chunk, cx, cy, cz);
                     long key = key(cx, cy, cz);
                     int slot = column | cy & 15;
                     if (windowGeneration[slot] == gen && windowKey[slot] == key && windowState[slot] == state) {
@@ -212,21 +226,34 @@ final class TraceBlocks {
                 }
             }
         }
-        for (int i = 0; i < 4; i++) {
-            chunks[i] = null;
-        }
+        cells.leave();
         return count;
     }
 
-    /** A recorder's blocks: a new segment's keyframe holds none, so the surroundings are written again. */
-    static TraceBlocks of(Map<UUID, TraceBlocks> blocks, UUID player, ReplayRecorder recorder) {
-        TraceBlocks b = blocks.get(player);
-        boolean reset = recorder.takeBlocksReset();
-        if (b == null) {
-            b = new TraceBlocks();
-            blocks.put(player, b);
-        } else if (reset) {
+    /**
+     * A recorder's blocks, or null while they cannot be read: a new segment's keyframe holds none, so the surroundings
+     * are written again.
+     */
+    static TraceBlocks of(Map<UUID, TraceBlocks> blocks, Session session, ReplayRecorder recorder) {
+        TraceBlocks b = of(blocks, session);
+        if (b != null && recorder.takeBlocksReset()) {
             b.reset();
+        }
+        return b;
+    }
+
+    /** The player's in {@code blocks}, or null while they cannot be read. */
+    static TraceBlocks of(Map<UUID, TraceBlocks> blocks, Session session) {
+        UUID player = session.context().uuid();
+        TraceBlocks b = blocks.get(player);
+        if (b == null) {
+            boolean known = session.engine().fullPlatform() || session.blocks() != null;
+            TraceCells cells = known ? session.engine().traceCells() : null;
+            if (cells == null) {
+                return null;
+            }
+            b = new TraceBlocks(cells);
+            blocks.put(player, b);
         }
         return b;
     }
@@ -236,37 +263,68 @@ final class TraceBlocks {
      * {@code open} there. Main thread or a drain lane, as {@link #scan()}.
      */
     void write(Session session, BooleanSupplier open, ConnectionEvents trace) {
+        News news = news();
+        if (news != null) {
+            ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
+                if (open.getAsBoolean()) {
+                    news.write(System.nanoTime(), trace);
+                }
+            });
+        }
+    }
+
+    /** What a scan of the prepared box finds, or null if that is nothing new. */
+    News news() {
         int n = scan();
         boolean box = takeNewBox();
         if (n == 0 && !box) {
-            return;
+            return null;
         }
-        boolean scanReset = reportedReset;
-        int bx0 = reportedX0;
-        int by0 = reportedY0;
-        int bz0 = reportedZ0;
-        int bx1 = reportedX1;
-        int by1 = reportedY1;
-        int bz1 = reportedZ1;
-        int[] cells = Arrays.copyOf(out, n * 4);
-        ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
-            if (!open.getAsBoolean()) {
-                return;
-            }
-            long now = System.nanoTime();
+        News news = new News(box, reportedReset, table, unnamed.stream().toArray(), Arrays.copyOf(out, n * 4),
+                new int[] {reportedX0, reportedY0, reportedZ0, reportedX1, reportedY1, reportedZ1});
+        named.or(unnamed);
+        unnamed.clear();
+        return news;
+    }
+
+    /** One scan's, for the network thread. */
+    static final class News {
+
+        private final boolean box;
+        private final boolean reset;
+        private final BlockTable table;
+        private final int[] states;
+        private final int[] cells;
+        private final int[] at;
+
+        private News(boolean box, boolean reset, BlockTable table, int[] states, int[] cells, int[] at) {
+            this.box = box;
+            this.reset = reset;
+            this.table = table;
+            this.states = states;
+            this.cells = cells;
+            this.at = at;
+        }
+
+        void write(long now, ConnectionEvents trace) {
             if (box) {
-                trace.traceScan(now, scanReset, bx0, by0, bz0, bx1, by1, bz1);
+                trace.traceScan(now, reset, at[0], at[1], at[2], at[3], at[4], at[5]);
+            }
+            for (int s : states) {
+                trace.traceBlockState(now, s, table.boxes(s), table.outline(s), table.friction(s), table.speed(s),
+                        table.jump(s), table.fluid(s), table.traits(s));
             }
             for (int i = 0; i < cells.length; i += 4) {
                 trace.traceBlock(now, cells[i], cells[i + 1], cells[i + 2], cells[i + 3]);
             }
-        });
+        }
     }
 
     private void forget() {
         written.clear();
+        named.clear();
+        unnamed.clear();
         generation++;
-        reportedY0 = -1;
         resetPending = true;
     }
 
@@ -292,6 +350,9 @@ final class TraceBlocks {
         out[i + 2] = z;
         out[i + 3] = state;
         count++;
+        if (table != null && BlockTable.holds(state) && !named.get(state)) {
+            unnamed.set(state);
+        }
     }
 
     private static long key(int x, int y, int z) {

@@ -219,7 +219,7 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
 
     /** Main thread, every tick while anyone records: new or changed blocks around reporters (at most 16). */
     private void sampleBlocks() {
-        if (reporters == 0 || !settings.blocks || !sessions.engine().fullPlatform()) {
+        if (reporters == 0 || !settings.blocks) {
             blocks.clear();
             return;
         }
@@ -244,9 +244,12 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
             if (player == null) {
                 continue;
             }
-            TraceBlocks b = TraceBlocks.of(blocks, id, r);
+            TraceBlocks b = TraceBlocks.of(blocks, s, r);
+            if (b == null) {
+                continue;
+            }
             player.getLocation(at);
-            b.prepare(player.getWorld(), at.getX(), at.getY(), at.getZ());
+            b.prepare(s, player, at.getX(), at.getY(), at.getZ());
             b.write(s, () -> s.recorders.report() == r, r);
         }
         at.setWorld(null);

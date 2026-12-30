@@ -199,7 +199,7 @@ final class ReplayService {
             }
         }
         ReplaySettings settings = checks.settings().replaySettings();
-        if (!settings.recording() || !sessions.engine().fullPlatform()) { // TraceBlocks reads 1.8's block ids
+        if (!settings.recording()) {
             blocks.clear();
             return;
         }
@@ -229,9 +229,12 @@ final class ReplayService {
                 continue;
             }
             r.world(player.getWorld().getName());
-            TraceBlocks b = TraceBlocks.of(blocks, id, r);
+            TraceBlocks b = TraceBlocks.of(blocks, s, r);
+            if (b == null) {
+                continue;
+            }
             player.getLocation(at);
-            b.prepare(player.getWorld(), at.getX(), at.getY(), at.getZ());
+            b.prepare(s, player, at.getX(), at.getY(), at.getZ());
             scanSessions[n] = s;
             scanRecorders[n] = r;
             scanBlocks[n] = b;

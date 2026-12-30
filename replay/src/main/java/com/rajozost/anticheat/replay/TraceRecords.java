@@ -594,6 +594,13 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void traceBlockState(long nanos, int state, double[] boxes, double[] outline, float friction, float speed,
+                                float jump, int fluid, int traits) {
+        record(TraceFormat.TRACE_BLOCK_STATE, nanos).i16(state).boxes(boxes).boxes(outline).f32(friction).f32(speed)
+                .f32(jump).i8(fluid).i32(traits).end();
+    }
+
+    @Override
     public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
         record(TraceFormat.TRACE_CHUNK, nanos).i8(kind).i32(chunkX).i32(chunkZ).end();
     }

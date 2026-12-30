@@ -377,6 +377,11 @@ public final class TraceFormat {
     public static final byte SERVER_SPAWN_FIREBALL = 123;
     /** {@code int id, bool power, double x, y, z} (from 2026-12-30). See {@code ConnectionEvents.serverFireballMotion}. */
     public static final byte SERVER_FIREBALL_MOTION = 124;
+    /**
+     * {@code short state, boxes, boxes outline, float friction, speed, jump, byte fluid, int traits}, boxes as
+     * {@code byte count} and six doubles each (from 2026-12-30). Trace-only: see {@code ConnectionEvents.traceBlockState}.
+     */
+    public static final byte TRACE_BLOCK_STATE = 125;
 
     private TraceFormat() {
     }
