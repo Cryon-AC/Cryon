@@ -269,6 +269,8 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
   later), so it does not create an onset.
 - KnockbackDelayD: frame hitches or a low frame rate that happen to fall in several knockback windows early in a
   fight, before the references have seen one. The prior per independent window covers three in a few knockbacks.
+- KnockbackDelayD: a frame rate that drops for some seconds of a combo, or hitches in it, while the references come from
+  calmer seconds: 90 of 4,000 simulated kit fights of two minutes, 64 confirmed (packet fuzzer, `kits`, 2026-12-30).
 - KnockbackDelayD: a client whose frame rate drops on every hit it takes (a hit sound or particle effect that stalls a
   weak PC) while it does not drop on its own hits. The references come from the same fights; no legit trace has it.
 

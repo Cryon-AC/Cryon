@@ -80,6 +80,14 @@ a failure at 22 fps 37 before, 0 after; 28 fps 26 and 0; 34 fps 14 and 0; 0 at e
 0.8x is confirmed at every rate, 0.9x from 23 fps, 0.95x from 60 fps in every session (below that a fall of 0.95x is
 within a frame of real time).
 
+**Below 10 fps (2026-12-30).** A computer that draws 5-9 frames a second runs two to four ticks in every frame, so a legit
+fall comes a whole frame of 110-200 ms late and takes 7-40 % longer. Frames that long were taken for packets a lag cheat
+holds. What tells them apart is how even they are: the intervals of drawn frames deviate by less than a tenth of a frame (2-7 ms
+measured), the releases of FakeLag and LagRange in the real traces by 22 ms or more. So frames up to 210 ms (5 fps) that even explain
+a fall as shorter ones do. Kit fights in the packet fuzzer (`kits`): 7 of 3,800 flagged before, 0 of 4,000 after. Falls at 0.6x are
+confirmed at every rate from 5 fps, 0.8x at most of them; the traces of lag cheats and `sim-criticals-timer-0.8` keep every
+flag.
+
 **Frame rate on a shaky line (2026-12-22).** Jitter near the frame time runs the two heaps into one, and a legit player at
 22-45 fps with 18-25 ms of jitter was judged without the frame rule (packet fuzzer, vanilla seed 5000404, 32 fps). Three
 facts are left when the heaps are not: two heaps `f` apart deviate by at most `f / 2`, so the frame is at least twice the
