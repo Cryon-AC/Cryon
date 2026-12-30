@@ -184,7 +184,7 @@ class AutoPotVersionTest {
                     ctx.clientUseRotation(t, sentX, 64, 0.5, yaw + silent, pitch, true);
                 } else if (own || translated) {
                     double useX = own ? x : sentX;
-                    if (!uses.offer(protocol, ctx.self(), 0, t, useX, 64, 0.5, yaw + silent, pitch, true, ctx)) {
+                    if (!uses.offer(ctx, 0, t, useX, 64, 0.5, yaw + silent, pitch, true, ctx)) {
                         ctx.clientFlying(t, true, useX, 64, 0.5, true, yaw + silent, pitch, true);
                     }
                 }
@@ -199,7 +199,7 @@ class AutoPotVersionTest {
             boolean moved = Math.abs(x - sentX) > Protocols.movementThreshold(protocol) || ++reminder >= 20;
             boolean turned = yaw != sentYaw || pitch != sentPitch;
             if (!moved || !turned
-                    || !uses.offer(protocol, ctx.self(), 0, t, x, 64, 0.5, yaw, pitch, true, ctx)) {
+                    || !uses.offer(ctx, 0, t, x, 64, 0.5, yaw, pitch, true, ctx)) {
                 uses.flush(ctx.self(), ctx);
                 if (moved || turned || tickEnd) {
                     ctx.clientFlying(t, moved, x, 64, 0.5, turned, yaw, pitch, true);

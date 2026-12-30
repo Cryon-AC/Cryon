@@ -95,9 +95,29 @@ public final class PutBacks {
         if (!(dx * dx + dy * dy + dz * dz <= farthest * farthest)) {
             return;
         }
+        put(cx, cy, cz, reach, height, dug, true, self.x(), self.y(), self.z(), sentSequence);
+        if (dug) {
+            placedHere(cx, cy, cz, reach, height, sentSequence);
+        }
+    }
+
+    /**
+     * The client digs a block that one of its clicks may have placed. If the server has not answered that click, the
+     * client holds on to where it stood then: only the first change of a cell keeps its place.
+     */
+    private void placedHere(int cx, int cy, int cz, int reach, double height, long sentSequence) {
+        for (int i = size - 1; i >= 0; i--) {
+            if (!dug[i] && Math.abs(cellX[i] - cx) + Math.abs(cellY[i] - cy) + Math.abs(cellZ[i] - cz) == 1) {
+                put(cx, cy, cz, reach, height, true, false, atX[i], atY[i], atZ[i], sentSequence);
+            }
+        }
+    }
+
+    private void put(int cx, int cy, int cz, int reach, double height, boolean dug, boolean fresh, double x, double y,
+            double z, long sentSequence) {
         for (int i = 0; i < size; i++) {
-            if (this.dug[i] == dug && cellX[i] == cx && cellY[i] == cy && cellZ[i] == cz && atX[i] == self.x() && atY[i] == self.y()
-                    && atZ[i] == self.z()) {
+            if (this.dug[i] == dug && cellX[i] == cx && cellY[i] == cy && cellZ[i] == cz && atX[i] == x && atY[i] == y
+                    && atZ[i] == z) {
                 sent[i] = sentSequence;
                 this.reach[i] = Math.max(this.reach[i], reach);
                 this.height[i] = Math.max(this.height[i], height);
@@ -107,18 +127,18 @@ public final class PutBacks {
         if (size == SIZE) {
             remove(0);
         }
-        add(cx, cy, cz, reach, height, dug, self.x(), self.y(), self.z(), sentSequence);
+        add(cx, cy, cz, reach, height, dug, fresh, x, y, z, sentSequence);
     }
 
-    private void add(int cx, int cy, int cz, int reach, double height, boolean dug, double x, double y, double z,
-            long sentSequence) {
+    private void add(int cx, int cy, int cz, int reach, double height, boolean dug, boolean fresh, double x, double y,
+            double z, long sentSequence) {
         cellX[size] = cx;
         cellY[size] = cy;
         cellZ[size] = cz;
         this.reach[size] = reach;
         this.height[size] = height;
         this.dug[size] = dug;
-        fresh[size] = true;
+        this.fresh[size] = fresh;
         atX[size] = x;
         atY[size] = y;
         atZ[size] = z;
@@ -158,7 +178,7 @@ public final class PutBacks {
             }
             if (loose && size < SIZE) {
                 // It may have changed it in a tick it did not send, before it was put back: from either.
-                add(cellX[i], cellY[i], cellZ[i], reach[i], height[i], dug[i], x, y, z, sent[i]);
+                add(cellX[i], cellY[i], cellZ[i], reach[i], height[i], dug[i], true, x, y, z, sent[i]);
             } else {
                 // Put back first, then the next change: it stood there already.
                 atX[i] = x;
@@ -181,6 +201,17 @@ public final class PutBacks {
             double dz = toZ - atZ[i];
             if (dx * dx + dz * dz <= most * most && inside(i, px, py, pz, LEFT_OUT)
                     && (atX[i] != px || atY[i] != py || atZ[i] != pz)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the client, last at {@code px, py, pz}, may have been put back to {@code toX, toY, toZ} since. */
+    public boolean mayStandAt(double px, double py, double pz, double toX, double toY, double toZ) {
+        for (int i = 0; i < size; i++) {
+            if (Math.abs(toX - atX[i]) <= LEFT_OUT && Math.abs(toY - atY[i]) <= LEFT_OUT
+                    && Math.abs(toZ - atZ[i]) <= LEFT_OUT && inside(i, px, py, pz, LEFT_OUT)) {
                 return true;
             }
         }

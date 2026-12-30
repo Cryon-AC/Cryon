@@ -982,6 +982,7 @@ Facts (decompiled 1.14.4, 1.15.2, 1.16.1, 1.21.4; ViaVersion source):
   (`absMoveTo`) to where it stood when it changed the block first: a dig down in a protected area, a gate it opened and
   walked into. Its motion, on-ground and pose go on, no packet tells of it, and the next move starts there.
   `tracking.PutBacks` keeps the last 16 blocks a client changed with that place, for 12 answered transactions.
+  A block it placed and digs before the server answered the click keeps the place of the click.
   PredictionA tries the place as one more start of the tick; NoSlow, KeepSprint, Velocity and Jump take such a tick as after a teleport (`PlayerContext.placements`), only if the move fits it at least as
   well as going on; Phase starts from the new position. `BlockSync.predicts` holds the client's own door or block
   until the answer (5 transactions after the server's packet).

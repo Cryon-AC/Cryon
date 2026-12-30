@@ -34,8 +34,7 @@ final class HeldPackets {
     boolean offerUse(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
         // A modern client's teleport answer is told by its confirmation and never held.
         int pending = session.engine().protocol() == Protocols.V1_8 ? session.context().pendingTeleports() : 0;
-        return uses.offer(session.protocol(), session.context().self(), pending, nanos, x, y, z, yaw, pitch, onGround,
-                session.sink());
+        return uses.offer(session.context(), pending, nanos, x, y, z, yaw, pitch, onGround, session.sink());
     }
 
     /** The held packets were followed by something else than a use-item packet. */

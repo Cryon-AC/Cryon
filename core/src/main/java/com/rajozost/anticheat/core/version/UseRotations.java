@@ -1,14 +1,17 @@
 package com.rajozost.anticheat.core.version;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.PutBacks;
 
 /**
  * Position-and-look packets that are written for a use-item packet, not for a tick, told apart from the client's own
  * flying packets before they reach the checks ({@link ConnectionEvents#clientUseRotation}):
  * <ul>
  *   <li>1.17-1.20.6 ({@link Protocols#useSendsPosition}): the client's own, at its current position, which is the last
- *   sent one or within the move threshold of it, with the onGround last sent.</li>
+ *   sent one or within the move threshold of it, with the onGround last sent; or where the server's answer to a dig has
+ *   put it back since ({@link PutBacks}).</li>
  *   <li>1.21+ ({@link Protocols#useCarriesRotation}): ViaVersion's, at its stored last position.</li>
  * </ul>
  * Each is held until the next packet tells: a use-item {@code C08} (face 255) right after it makes it and every packet
@@ -38,15 +41,19 @@ public final class UseRotations {
     private boolean onGround;
     /** Teleports were not yet answered: the first held packet may be an answer. */
     private boolean teleporting;
+    /** Not where the client was last: only a use that follows shows that it stood there without a tick. */
+    private boolean putBack;
 
     /**
      * Holds the packet if it may be a use rotation; the caller passes it on otherwise (after {@link #flush}).
      *
      * @param pendingTeleports teleports not yet answered
      */
-    public boolean offer(int protocol, SelfState self, int pendingTeleports, long nanos, double x, double y, double z,
+    public boolean offer(PlayerContext player, int pendingTeleports, long nanos, double x, double y, double z,
             float yaw, float pitch, boolean onGround, ConnectionEvents sink) {
-        if (!candidate(protocol, self, x, y, z, onGround)) {
+        SelfState self = player.self();
+        boolean there = candidate(player.protocol(), self, x, y, z, onGround);
+        if (!there && !returned(player, x, y, z, onGround)) {
             flush(self, sink);
             return false;
         }
@@ -57,8 +64,9 @@ public final class UseRotations {
         }
         if (held == 0) {
             teleporting = pendingTeleports > 0;
+            putBack = !there;
             nanos0 = nanos;
-            this.protocol = protocol;
+            protocol = player.protocol();
             this.x = x;
             this.y = y;
             this.z = z;
@@ -90,6 +98,10 @@ public final class UseRotations {
 
     /** Anything else came next: the held packets go on in order, each judged against the rotation the last tick sent. */
     public void flush(SelfState self, ConnectionEvents sink) {
+        if (putBack) {
+            release(sink);
+            return;
+        }
         for (int i = 0; i < held; i++) {
             long at = i == 0 ? nanos0 : nanos1;
             // The first tick after a teleport's answer is equal to it (the S08 cleared the motion): the client still owes
@@ -116,6 +128,14 @@ public final class UseRotations {
     /** Packets held. */
     public int held() {
         return held;
+    }
+
+    /** Not {@link #candidate}, but where a 1.19-1.20.6 client may have been put back since its last flying packet. */
+    private static boolean returned(PlayerContext player, double x, double y, double z, boolean onGround) {
+        PutBacks backs = player.putBacks();
+        SelfState self = player.self();
+        return backs != null && Protocols.useSendsPosition(player.protocol()) && onGround == self.tickGround()
+                && self.hasPosition() && backs.mayStandAt(self.x(), self.y(), self.z(), x, y, z);
     }
 
     /** The packet has the shape of a use's: where the client last reported to be, on the ground it was on. */

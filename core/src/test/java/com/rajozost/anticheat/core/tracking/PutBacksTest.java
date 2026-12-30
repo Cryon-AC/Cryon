@@ -138,6 +138,37 @@ class PutBacksTest {
         assertEquals(1L, player.placements());
     }
 
+    /** It digs what it placed before the server answered the click: back to where it stood at that one. */
+    @Test
+    void outOfTheBlockItPlacedAndDug() {
+        for (boolean offhand : new boolean[] {false, true}) {
+            assertEquals(0.3D, placedAndDug(offhand, 4));
+            assertEquals(0.6D, placedAndDug(offhand, 14));
+        }
+    }
+
+    /** Where it is put back to from the block, {@code later} ticks after it placed that at x = 0.3. */
+    private double placedAndDug(boolean offhand, int later) {
+        transaction = -1;
+        PlayerContext player = client(Protocols.V1_21);
+        player.serverVersion(nanos, Protocols.V1_21);
+        tick(player, 0.3D, 4.0D);
+        if (offhand) {
+            player.clientOffhand(nanos, ConnectionEvents.OFFHAND_USE_ON, STONE, ConnectionEvents.USE_NONE, 2, 4, 0, 4);
+        } else {
+            player.clientBlockPlace(nanos, 4);
+            player.placeTarget(nanos, 2, 4, 0, 0, 8, 8);
+        }
+        for (int i = 1; i <= later; i++) {
+            tick(player, 0.3D + 0.3D * i / later, 4.0D);
+        }
+        dig(player, 1, 4, 0, STONE);
+        tick(player, 0.8D, 4.0D);
+        tick(player, 1.0D, 4.0D);
+        tick(player, 0.4D, 4.0D);
+        return backX;
+    }
+
     @Test
     void notByAClickOutOfReach() {
         PlayerContext player = client(Protocols.V1_21);
