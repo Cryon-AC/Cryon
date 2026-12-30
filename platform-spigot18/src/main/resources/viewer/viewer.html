@@ -159,7 +159,8 @@ const REC = {
   SERVER_ENTITY_LOOK: 110, SERVER_ENTITY_CUE: 111, CLIENT_TICK_DONE: 112,
   SERVER_BLOCK_BAIT: 113, SERVER_SELF_USE: 114,
   SERVER_ENTITY_BODY: 115, SERVER_ROCKET: 116, DIG_SPEED: 117, SERVER_TRANSACTION_WAITS: 118, SERVER_OFFHAND_TOTEM: 119, SERVER_HOTBAR_CRYSTALS: 120, SERVER_USE_DONE: 121,
-  SERVER_ENTITY_STARTS_AT_ONCE: 122, SERVER_SPAWN_FIREBALL: 123, SERVER_FIREBALL_MOTION: 124
+  SERVER_ENTITY_STARTS_AT_ONCE: 122, SERVER_SPAWN_FIREBALL: 123, SERVER_FIREBALL_MOTION: 124,
+  TRACE_BLOCK_STATE: 125
 };
 const MAGIC = 0x41435452;
 
@@ -190,6 +191,7 @@ class Rd {
   i64() { this.need(8); const x = this.v.getBigInt64(this.p); this.p += 8; return x; }
   f32() { this.need(4); const x = this.v.getFloat32(this.p); this.p += 4; return x; }
   f64() { this.need(8); const x = this.v.getFloat64(this.p); this.p += 8; return x; }
+  boxes() { return Array.from({ length: this.u8() }, () => Array.from({ length: 6 }, () => this.f64())); }
   utf() { const n = this.u16(); this.need(n); const s = this.dec.decode(new Uint8Array(this.v.buffer, this.v.byteOffset + this.p, n)); this.p += n; return s; }
 }
 
@@ -198,6 +200,16 @@ function eyeHeight(sneak) { return sneak ? EYE_SNEAK : EYE; }
 function look(yaw, pitch) {
   const y = yaw * Math.PI / 180, p = pitch * Math.PI / 180;
   return [-Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p)];
+}
+
+/** How a modern server's block state is drawn: the box around all of its own, null for air. */
+function stateShape(state, boxes, fluid) {
+  if (!boxes.length && !fluid) return null;
+  const low = i => Math.min(...boxes.map(b => b[i])), high = i => Math.max(...boxes.map(b => b[i]));
+  const y0 = boxes.length ? low(1) : 0, y1 = boxes.length ? high(4) : 0.875;
+  const inset = boxes.length ? Math.max(0, Math.min(low(0), low(2), 1 - high(3), 1 - high(5))) : 0;
+  const color = boxes.length ? "hsl(" + ((state * 47) % 360) + ",18%,48%)" : fluid & 32 ? "#e5641c" : "#3f76e4";
+  return { y0, y1, inset, color, see: !!fluid, full: y0 === 0 && y1 === 1 && inset === 0 && !fluid };
 }
 
 /** Box of an entity at feet (x, y, z), grown by the 1.8 hit border (0.1). */
@@ -268,7 +280,7 @@ function parseTrace(buf, fileName) {
     fileName: fileName || "", player: r.utf(), uuid: (r.i64(), r.i64(), ""), comment: r.utf(), protocol: 47, serverProtocol: 47,
     duration: 0, records: 0, truncated: false, unknownType: -1,
     ticks: { t: [], x: [], y: [], z: [], yaw: [], pitch: [], bits: [] },
-    entities: new Map(), attacks: [], swings: [], flags: [], events: [], blocks: [], rtt: [], health: [],
+    entities: new Map(), attacks: [], swings: [], flags: [], events: [], blocks: [], shapes: null, rtt: [], health: [],
     selfId: -1, hasBlocks: false, hasFlagRecords: false
   };
   const T = m.ticks;
@@ -514,6 +526,10 @@ function parseTrace(buf, fileName) {
         case REC.CLIENT_TICK_END: case REC.CLIENT_TICK_DONE: case REC.SERVER_TRANSACTION_WAITS: break;
         case REC.SOCKET_SAMPLE: r.i64(); r.u8(); r.i64(); r.i64(); r.i32(); r.i32(); break;
         case REC.CLIENT_USE_ROTATION: r.f64(); r.f64(); r.f64(); r.f32(); r.f32(); r.bool(); break;
+        case REC.TRACE_BLOCK_STATE: {
+          const st = r.u16(), hard = r.boxes(), outline = r.boxes(); r.f32(); r.f32(); r.f32();
+          (m.shapes = m.shapes || new Map()).set(st, stateShape(st, hard.length ? hard : outline, r.u8())); r.i32(); break;
+        }
         case REC.TRACE_CHUNK: r.u8(); r.i32(); r.i32(); break;
         case REC.TRACE_ENTITY_VIEW: r.i32(); r.f64(); r.f64(); r.f64(); r.f64(); r.f64(); r.f64(); break;
         case REC.CLIENT_INPUT: r.i16(); break;
@@ -797,6 +813,7 @@ if (typeof module !== "undefined") module.exports = { parseTrace, REC, clientPos
   const DYES = ["#e9ecec", "#f07613", "#bd44b3", "#3aafd9", "#f8c627", "#70b919", "#ed8dac", "#3e4447", "#8e8e86",
     "#158991", "#792aac", "#35399d", "#724728", "#546d1b", "#a12722", "#141519"];
   function blockShape(s) {
+    if (M.shapes) return M.shapes.get(s) || null; // a modern server's own states
     const id = s >> 4, meta = s & 15;
     if (id === 0 || PLANTS.has(id)) return null;
     let y0 = 0, y1 = 1, inset = 0;

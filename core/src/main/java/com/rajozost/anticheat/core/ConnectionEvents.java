@@ -512,9 +512,23 @@ public interface ConnectionEvents {
     /**
      * Not a packet, traces only: the server world's block state ({@code id << 4 | data}, as 1.8 sends it) at
      * {@code x, y, z} near the traced player, written by the platform when the cell is first scanned and whenever it
-     * changes. Lets a replay rebuild the collision world the movement checks need. Live connections never get it.
+     * changes. Lets a replay rebuild the collision world the movement checks need. Live connections never get it. On a
+     * modern server the state is the client's one of a {@code BlockTable}, named by {@link #traceBlockState} before, or
+     * {@link #STATE_UNKNOWN}.
      */
     default void traceBlock(long nanos, int x, int y, int z, int state) {
+    }
+
+    /** {@link #traceBlock} on a modern server: a block whose shape is not known. */
+    int STATE_UNKNOWN = 0xFFFF;
+
+    /**
+     * Not a packet, traces only: what {@code state} is in the {@code BlockTable} of a modern server (which differs from
+     * one release to the next), before the first {@link #traceBlock} that has it and again after each
+     * {@link #traceScan} with {@code reset} (from 2026-12-30). The rest as {@code BlockTable} gives it.
+     */
+    default void traceBlockState(long nanos, int state, double[] boxes, double[] outline, float friction, float speed,
+                                 float jump, int fluid, int traits) {
     }
 
     /** {@link #traceChunk}: the client drops the column ({@code S21}, ground-up with no sections). */

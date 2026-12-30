@@ -247,6 +247,24 @@ public final class BlockTable {
             return FIRST + i;
         }
 
+        /** Another table's {@code state} at its own place, as that one gives it (a trace's). */
+        public void put(int state, double[] boxes, double[] outline, float friction, float speed, float jump, int fluid,
+                        int traits) {
+            int i = state - FIRST;
+            for (; size <= i; size++) {
+                this.boxes[size] = new double[0];
+                outlines[size] = this.boxes[size];
+                this.traits[size] = UNSURE;
+            }
+            this.boxes[i] = Arrays.equals(boxes, CUBE) ? CUBE : boxes;
+            outlines[i] = Arrays.equals(outline, CUBE) ? CUBE : outline;
+            this.friction[i] = friction;
+            this.speed[i] = speed;
+            this.jump[i] = jump;
+            this.fluid[i] = (byte) fluid;
+            this.traits[i] = traits;
+        }
+
         public BlockTable build() {
             return new BlockTable(this);
         }

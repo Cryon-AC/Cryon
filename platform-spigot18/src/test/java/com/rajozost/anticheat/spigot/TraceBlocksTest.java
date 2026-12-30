@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.rajozost.anticheat.spigot.engine.legacy.IdCells;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -39,7 +40,7 @@ class TraceBlocksTest {
     private static long run(long seed, int ticks) {
         Random rnd = new Random(seed);
         FakeWorld[] worlds = {new FakeWorld(rnd.nextLong()), new FakeWorld(rnd.nextLong())};
-        TraceBlocks fast = new TraceBlocks();
+        TraceBlocks fast = new TraceBlocks(new IdCells());
         Reference plain = new Reference();
         int w = 0;
         double x = rnd.nextInt(64) - 32 + rnd.nextDouble();

@@ -47,9 +47,21 @@ final class OwnPlayerRecords {
             case TraceFormat.SERVER_MOVEMENT_SPEED:
                 movementSpeed(in, nanos, sink);
                 break;
+            case TraceFormat.TRACE_BLOCK_STATE:
+                sink.traceBlockState(nanos, in.readUnsignedShort(), boxes(in), boxes(in), in.readFloat(), in.readFloat(),
+                        in.readFloat(), in.readUnsignedByte(), in.readInt());
+                break;
             default:
                 throw new IOException("unknown record type " + type);
         }
+    }
+
+    private static double[] boxes(DataInputStream in) throws IOException {
+        double[] boxes = new double[6 * in.readUnsignedByte()];
+        for (int i = 0; i < boxes.length; i++) {
+            boxes[i] = in.readDouble();
+        }
+        return boxes;
     }
 
     private static void movementSpeed(DataInputStream in, long nanos, ConnectionEvents sink) throws IOException {

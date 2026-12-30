@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -782,6 +783,34 @@ class TraceRoundTripTest {
         });
         assertEquals(java.util.Arrays.asList("velocity 1 7 -3200 2880 8000", "explosion 2 0.5 -0.25 1.0",
                 "effect 3 7 1 1", "remove 4 7 8"), seen);
+    }
+
+    @Test
+    void blockStatesOfAModernServerRoundTrip() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        double[] box = {0.0D, 0.0D, 0.1D, 1.0D, 0.5D, 1.0D, 0.0D, 0.5D, 0.0D, 0.5D, 1.0D, 1.0D};
+        try (TraceWriter writer = new TraceWriter(bytes, "states", UUID.randomUUID(), "")) {
+            writer.traceBlockState(1L, 8191, box, new double[0], 0.98F, 0.4F, 0.5F, 0x38, 0xF7FFFFFF);
+            writer.traceBlock(1L, 7, -64, -9, 8191);
+            writer.traceBlock(1L, 7, -63, -9, com.rajozost.anticheat.core.ConnectionEvents.STATE_UNKNOWN);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void traceBlockState(long nanos, int state, double[] boxes, double[] outline, float friction,
+                                        float speed, float jump, int fluid, int traits) {
+                assertArrayEquals(box, boxes);
+                seen.add("state " + nanos + " " + state + " " + outline.length + " " + friction + " " + speed + " " + jump
+                        + " " + fluid + " " + traits);
+            }
+
+            @Override
+            public void traceBlock(long nanos, int x, int y, int z, int state) {
+                seen.add("block " + x + " " + y + " " + z + " " + state);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("state 1 8191 0 0.98 0.4 0.5 56 -134217729", "block 7 -64 -9 8191",
+                "block 7 -63 -9 65535"), seen);
     }
 
     @Test

@@ -75,6 +75,14 @@ class TraceRecord {
         }
     }
 
+    TraceRecord boxes(double[] boxes) {
+        i8(boxes.length / 6);
+        for (double edge : boxes) {
+            f64(edge);
+        }
+        return this;
+    }
+
     TraceRecord bool(boolean value) {
         try {
             out.writeBoolean(value);

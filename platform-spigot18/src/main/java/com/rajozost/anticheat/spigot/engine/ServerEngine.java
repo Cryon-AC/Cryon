@@ -152,6 +152,9 @@ public interface ServerEngine {
     /** The player's hook if it is out after this event, else null. */
     Entity hookOut(PlayerFishEvent event);
 
+    /** Reads the blocks around one player for its traces; null while this server's cannot be read. */
+    TraceCells traceCells();
+
     /** Width and height of each entity type by its name ({@code minecraft:pig}); one that is not told is not in it. */
     default Map<String, double[]> entitySizes() {
         return Collections.emptyMap();
