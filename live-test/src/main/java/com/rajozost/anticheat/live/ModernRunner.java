@@ -115,6 +115,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     private int hovers;
     /** Everybody else, as the client shows them in this tick. */
     final List<Aabb> beside = new ArrayList<>();
+    private final List<Aabb> pushes = new ArrayList<>();
     boolean moves;
     volatile int walked;
     volatile int unsure;
@@ -503,16 +504,17 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
                 p.collidedHorizontally);
     }
 
-    /** {@code LivingEntity.pushEntities}. */
+    /** The others' {@code LivingEntity.pushEntities}. */
     final void pushed() {
         PlayerPhysics p = player.body;
-        for (Aabb box : beside) {
+        for (Aabb box : pushes) {
             if (!p.onLadder && box.minX < p.x + 0.3D && box.maxX > p.x - 0.3D && box.minZ < p.z + 0.3D
                     && box.maxZ > p.z - 0.3D && box.minY < p.y + player.height() && box.maxY > p.y) {
                 player.pushedBy((box.minX + box.maxX) / 2.0D - p.x, (box.minZ + box.maxZ) / 2.0D - p.z);
                 note("pushed");
             }
         }
+        pushes.clear();
         beside.clear();
     }
 
@@ -538,6 +540,11 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     @Override
     public void beside(Aabb box) {
         beside.add(new Aabb().set(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ));
+    }
+
+    @Override
+    public void pushes(Aabb box) {
+        pushes.add(box);
     }
 
     @Override

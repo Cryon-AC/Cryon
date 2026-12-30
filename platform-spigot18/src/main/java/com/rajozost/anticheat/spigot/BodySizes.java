@@ -35,12 +35,14 @@ final class BodySizes {
     /** Scratch: where one is. */
     final double[] at = new double[3];
 
-    void spawned(ConnectionEvents sink, long now, int id, EntityType type, Vector3d where, EntityBoxes boxes) {
-        double[] box = boxes.of(type);
+    /** {@code protocol}: the client's. */
+    void spawned(ConnectionEvents sink, long now, int id, EntityType type, Vector3d where, EntityBoxes boxes,
+                 int protocol) {
+        double[] box = boxes.of(type, protocol);
         if (box == null) {
             return;
         }
-        sink.serverEntityBody(now, id, where.getX(), where.getY(), where.getZ(), box[0], box[1]);
+        body(sink, now, id, type, where.getX(), where.getY(), where.getZ(), box[0], box[1]);
         int sizeIndex = boxes.sizeIndex(type);
         if (sizeIndex != -1 || type == EntityTypes.RAVAGER) {
             changing.put(id, new Changing(type, box, sizeIndex));
@@ -61,7 +63,15 @@ final class BodySizes {
             return;
         }
         double times = one.type == EntityTypes.PHANTOM ? 1.0D + 0.15D * size : size;
-        sink.serverEntityBody(now, id, at[0], at[1], at[2], one.box[0] * times, one.box[1] * times);
+        body(sink, now, id, one.type, at[0], at[1], at[2], one.box[0] * times, one.box[1] * times);
+    }
+
+    private static void body(ConnectionEvents sink, long now, int id, EntityType type, double x, double y, double z,
+                             double halfWidth, double height) {
+        sink.serverEntityBody(now, id, x, y, z, halfWidth, height);
+        if (EntityBoxes.onlyPushes(type)) {
+            sink.serverEntityPushes(now, id);
+        }
     }
 
     void status(PlayerContext player, ConnectionEvents sink, long now, int id, int status) {

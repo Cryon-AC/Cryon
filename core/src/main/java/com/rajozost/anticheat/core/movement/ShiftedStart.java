@@ -135,7 +135,7 @@ final class ShiftedStart {
 
     /** How much longer than its own a move can be from a start beside it: off ice, or pushed out of a block. */
     private static final double SHIFT_LONGER = 0.25D;
-    /** How much higher: up a step (0.6), or out of a liquid (0.3). */
+    /** How much higher: up a step (0.6, and what the player's own step height has more), or out of a liquid (0.3). */
     private static final double SHIFT_HIGHER = 0.65D;
 
     /**
@@ -338,7 +338,8 @@ final class ShiftedStart {
             }
         }
         if (Math.sqrt(wayX * wayX + wayZ * wayZ) > longest + verdict.tolerance + SHIFT_LONGER
-                || Math.abs(wayY) > highest + verdict.tolerance + SHIFT_HIGHER) {
+                || Math.abs(wayY) > highest + verdict.tolerance + SHIFT_HIGHER
+                        + Math.max(0.0D, (double) middle.own.stepHeight - PlayerPhysics.STEP_HEIGHT)) {
             return false;
         }
         double moveX = middle.x - around.x;

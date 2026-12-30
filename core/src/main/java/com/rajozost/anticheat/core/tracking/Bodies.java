@@ -40,6 +40,15 @@ public final class Bodies {
     private static final class Body {
         final int id;
         final boolean player;
+        /** It only pushes, as a player does. */
+        boolean pushes;
+        /** It is on its way for {@link #SETTLE_PLAYER} ticks at most. */
+        boolean quick;
+        /** Half the width and the height, with its scale and {@link #MARGIN}: the least and the most it ever had. */
+        double leastHalf = Double.POSITIVE_INFINITY;
+        double mostHalf;
+        double leastHeight = Double.POSITIVE_INFINITY;
+        double mostHeight;
         /** Index in {@link #list}. */
         int index;
         double x;
@@ -61,6 +70,8 @@ public final class Bodies {
         Body(int id, boolean player) {
             this.id = id;
             this.player = player;
+            this.pushes = player;
+            this.quick = player;
             clear(box, 0);
             clear(box, 6);
         }
@@ -68,18 +79,23 @@ public final class Bodies {
         /** The client may show it at a place, as large as it is now. */
         void at(double px, double py, double pz) {
             double half = halfWidth * scale + MARGIN;
+            double top = height * scale + MARGIN;
+            leastHalf = Math.min(leastHalf, half);
+            mostHalf = Math.max(mostHalf, half);
+            leastHeight = Math.min(leastHeight, top);
+            mostHeight = Math.max(mostHeight, top);
             box[0] = Math.min(box[0], px - half);
             box[1] = Math.min(box[1], py - MARGIN);
             box[2] = Math.min(box[2], pz - half);
             box[3] = Math.max(box[3], px + half);
-            box[4] = Math.max(box[4], py + height * scale + MARGIN);
+            box[4] = Math.max(box[4], py + top);
             box[5] = Math.max(box[5], pz + half);
         }
 
         /** The boxes start over once the client has surely been on its way to the newer one's places for long enough. */
         void settle(long settled, long sent) {
             if (settled > since) {
-                double left = player ? LEFT_PLAYER : LEFT_OTHER;
+                double left = quick ? LEFT_PLAYER : LEFT_OTHER;
                 for (int i = 0; i < 6; i++) {
                     double behind = box[i + 6] - box[i];
                     box[i + 6] = box[i] + left * (i < 3 ? Math.min(0.0D, behind) : Math.max(0.0D, behind));
@@ -146,7 +162,44 @@ public final class Bodies {
         b.z = z;
         b.halfWidth = halfWidth;
         b.height = height;
+        b.pushes = player;
+        b.quick = player;
         b.at(x, y, z);
+    }
+
+    /** {@link ConnectionEvents#serverEntityPushes}. {@code quick}: the client shows a mob's moves in three ticks. */
+    public void onlyPushes(int id, boolean quick) {
+        Body b = bodies.get(id);
+        if (b != null) {
+            b.pushes = true;
+            b.quick = quick;
+        }
+    }
+
+    /**
+     * Where the feet of one of the {@link #walkers} may be shown: min x, y, z, max x, y, z into {@code out}. False if it
+     * is not followed.
+     */
+    public boolean feet(int id, double[] out) {
+        Body b = bodies.get(id);
+        if (b == null) {
+            return false;
+        }
+        for (int i = 0; i < 3; i++) {
+            out[i] = Math.min(b.box[i], b.box[i + 6]) + (i == 1 ? MARGIN : b.leastHalf);
+            out[i + 3] = Math.max(b.box[i + 3], b.box[i + 9]) - (i == 1 ? b.leastHeight : b.leastHalf);
+        }
+        return true;
+    }
+
+    /** Half the width of one of the {@link #walkers}, the most it had. */
+    public double halfWidth(int id) {
+        return bodies.get(id).mostHalf;
+    }
+
+    /** The height of one of the {@link #walkers}, the most it had. */
+    public double height(int id) {
+        return bodies.get(id).mostHeight;
     }
 
     public boolean has(int id) {
@@ -267,7 +320,7 @@ public final class Bodies {
     }
 
     private void settle(Body b, long sent) {
-        b.settle(b.player ? settledPlayer : settledOther, sent);
+        b.settle(b.quick ? settledPlayer : settledOther, sent);
     }
 
     private void remove(Body b) {
@@ -279,8 +332,8 @@ public final class Bodies {
     }
 
     /**
-     * Whether no entity can have been shown in the box in the ticks since the last call for a tick, not counting the
-     * players on their own feet, which only push ({@link #walkers}).
+     * Whether no entity can have been shown in the box in the ticks since the last call for a tick, not counting those
+     * that only push, on their own feet ({@link #walkers}).
      */
     public boolean free(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, long sent) {
         if (full) {
@@ -289,20 +342,20 @@ public final class Bodies {
         for (int i = 0; i < size; i++) {
             Body b = list[i];
             if (b.vehicle != NONE && carried(b, minX, minY, minZ, maxX, maxY, maxZ)
-                    || !(b.player && b.vehicle == NONE) && in(b, minX, minY, minZ, maxX, maxY, maxZ, sent)) {
+                    || !(b.pushes && b.vehicle == NONE) && in(b, minX, minY, minZ, maxX, maxY, maxZ, sent)) {
                 return false;
             }
         }
         return true;
     }
 
-    /** How many players on their own feet can have been shown there, in {@code ids}; -1 if it cannot hold them. */
+    /** How many that only push, on their own feet, can have been shown there, in {@code ids}; -1 if there is no room. */
     public int walkers(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, long sent,
                        int[] ids) {
         int n = 0;
         for (int i = 0; i < size; i++) {
             Body b = list[i];
-            if (b.player && b.vehicle == NONE && in(b, minX, minY, minZ, maxX, maxY, maxZ, sent)) {
+            if (b.pushes && b.vehicle == NONE && in(b, minX, minY, minZ, maxX, maxY, maxZ, sent)) {
                 if (n == ids.length) {
                     return -1;
                 }
@@ -342,6 +395,9 @@ public final class Bodies {
                 continue;
             }
             out.serverEntityBody(now, b.id, b.x, b.y, b.z, b.halfWidth, b.height);
+            if (b.pushes) {
+                out.serverEntityPushes(now, b.id);
+            }
             if (b.scale != 1.0D) {
                 out.serverEntityAttribute(now, b.id, ConnectionEvents.ATTRIBUTE_SCALE, b.scale);
             }

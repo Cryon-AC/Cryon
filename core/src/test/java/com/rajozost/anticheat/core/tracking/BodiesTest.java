@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -76,6 +77,26 @@ class BodiesTest {
         // Another may stand on or against whom a boat or a horse carries.
         bodies.rides(1, 3);
         assertEquals(0, bodies.walkers(4.0D, 64.0D, 4.0D, 6.0D, 65.0D, 6.0D, sent, ids));
+    }
+
+    @Test
+    void aMobOnlyPushesOnceTheServerSaysSo() {
+        bodies.put(1, false, 5.0D, 64.0D, 5.0D, 0.7D, 2.7D, sent);
+        assertFalse(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 66.0D, 6.0D, sent));
+        bodies.onlyPushes(1, true);
+        assertTrue(bodies.free(4.0D, 64.0D, 4.0D, 6.0D, 66.0D, 6.0D, sent));
+        assertEquals(1, bodies.walkers(4.0D, 64.0D, 4.0D, 6.0D, 66.0D, 6.0D, sent, new int[2]));
+        double[] feet = new double[6];
+        assertTrue(bodies.feet(1, feet));
+        assertArrayEquals(new double[] {5.0D, 64.0D, 5.0D, 5.0D, 64.0D, 5.0D}, feet, 1.0e-9D);
+        // Half as large, a place it had while it was larger is still one of its feet.
+        bodies.moved(1, 4096, 0, 0, sent);
+        bodies.scale(1, 0.5D);
+        assertTrue(bodies.feet(1, feet));
+        assertTrue(feet[0] <= 5.0D && feet[3] >= 6.0D && feet[1] <= 64.0D && feet[4] >= 64.0D);
+        assertTrue(bodies.halfWidth(1) >= 0.7D && bodies.height(1) >= 2.7D);
+        bodies.rides(1, 9);
+        assertEquals(0, bodies.walkers(4.0D, 64.0D, 4.0D, 6.0D, 66.0D, 6.0D, sent, new int[2]));
     }
 
     @Test

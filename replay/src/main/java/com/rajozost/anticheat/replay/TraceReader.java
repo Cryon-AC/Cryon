@@ -431,6 +431,9 @@ public final class TraceReader {
                 sink.serverEntityBody(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),
                         in.readFloat(), in.readFloat());
                 break;
+            case TraceFormat.SERVER_ENTITY_PUSHES:
+                sink.serverEntityPushes(nanos, in.readInt());
+                break;
             case TraceFormat.DIG_SPEED:
                 sink.digSpeed(nanos, in.readInt(), in.readFloat(), in.readFloat(), in.readByte());
                 break;

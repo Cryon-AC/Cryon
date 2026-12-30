@@ -174,8 +174,12 @@ public final class ModernClient implements Connection.Listener {
             return false;
         }
 
-        /** Another player as it is shown, before the move of the tick. */
+        /** Another player or a mob as it is shown, before the move of the tick. */
         default void beside(Aabb box) {
+        }
+
+        /** The same once it has ticked, after the player: from there it pushes it. */
+        default void pushes(Aabb box) {
         }
 
         /** In a fight, before the clicks of a tick: where it sees the other player. */
@@ -253,6 +257,9 @@ public final class ModernClient implements Connection.Listener {
     /** Packets between two bundle delimiters: handled together, so no tick sees half of them. Null outside a bundle. */
     private List<Object[]> bundle;
     private final Map<Integer, ModernPlayer> players = new HashMap<>();
+    /** Everything else, and what of it lives. */
+    private final Map<Integer, ModernPlayer> strangers = new HashMap<>();
+    private final Map<Integer, ModernPlayer> mobs = new HashMap<>();
     private final ModernHand hand;
     private int selfId;
     /** The player it fights, or null. */
@@ -458,6 +465,8 @@ public final class ModernClient implements Connection.Listener {
                 configuring = true;
                 at = null;
                 players.clear();
+                strangers.clear();
+                mobs.clear();
                 // A round trip of a real player: what the server writes meanwhile is read in the configuration phase.
                 Thread.sleep(CONFIGURATION_DELAY_MS);
                 connection.send(C_CONFIGURATION_ACKNOWLEDGED, new Buf());
@@ -554,17 +563,26 @@ public final class ModernClient implements Connection.Listener {
             UUID uuid = in.readUuid();
             if (in.readVarInt() == PLAYER_TYPE) {
                 players.put(entity, new ModernPlayer(uuid, in.readDouble(), in.readDouble(), in.readDouble()));
+            } else {
+                strangers.put(entity, ModernPlayer.cow(uuid, in.readDouble(), in.readDouble(), in.readDouble()));
             }
         } else if (id == S_REMOVE_ENTITIES) {
             for (int n = in.readVarInt(); n > 0; n--) {
-                players.remove(in.readVarInt());
+                int entity = in.readVarInt();
+                players.remove(entity);
+                strangers.remove(entity);
+                mobs.remove(entity);
             }
         } else if (id == S_UPDATE_ATTRIBUTES) {
-            attributes(in.readVarInt(), in);
+            int entity = in.readVarInt();
+            if (strangers.containsKey(entity)) {
+                mobs.put(entity, strangers.get(entity)); // only what lives has some
+            }
+            attributes(entity, in);
         } else if (id == S_MOVE_ENTITY_POS || id == S_MOVE_ENTITY_POS_ROT || id == S_ENTITY_POSITION_SYNC
                 || id == S_MOVE_ENTITY_ROT || id == S_SET_ENTITY_DATA) {
             int entity = in.readVarInt();
-            ModernPlayer p = players.get(entity);
+            ModernPlayer p = players.containsKey(entity) ? players.get(entity) : strangers.get(entity);
             if (p == null) {
                 int pose = script != null && entity == selfId && id == S_SET_ENTITY_DATA ? ModernPlayer.pose(in) : -1;
                 if (pose != -1) {
@@ -575,7 +593,9 @@ public final class ModernClient implements Connection.Listener {
             if (id == S_ENTITY_POSITION_SYNC) {
                 p.view.sync(in.readDouble(), in.readDouble(), in.readDouble());
             } else if (id == S_SET_ENTITY_DATA) {
-                p.data(in);
+                if (players.containsKey(entity)) {
+                    p.data(in);
+                }
             } else if (id == S_MOVE_ENTITY_ROT) {
                 p.view.rotation(); // starts its interpolation again, from where it is shown
             } else {
@@ -909,10 +929,10 @@ public final class ModernClient implements Connection.Listener {
         click(t);
         work(t, c);
         for (ModernPlayer p : players.values()) {
-            if (script != null) {
-                script.beside(p.box());
-            }
-            p.tick();
+            ticks(p);
+        }
+        for (ModernPlayer p : mobs.values()) {
+            ticks(p);
         }
         scale = nextScale;
         if (script == null) {
@@ -949,6 +969,16 @@ public final class ModernClient implements Connection.Listener {
         }
         connection.send(C_TICK_END, new Buf());
         sentTicks++;
+    }
+
+    private void ticks(ModernPlayer other) {
+        if (script != null) {
+            script.beside(other.box());
+        }
+        other.tick();
+        if (script != null) {
+            script.pushes(other.box());
+        }
     }
 
     /**
