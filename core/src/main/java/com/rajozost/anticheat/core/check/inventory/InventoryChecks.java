@@ -19,7 +19,7 @@ import java.util.function.Supplier;
  * <ul>
  *   <li>A: {@code margin} ticks of at least {@link #MIN_SPEED} blocks that keep more than {@link #MAX_KEPT} of the speed;
  *       friction alone takes 9 %. Swimming 1.13+ clients keep more ({@link #SWIM_KEPT}, {@link #CURRENT})</li>
- *   <li>B: any turn. After a failure the window must be proven again (a portal closes it without a packet)</li>
+ *   <li>B: any turn ({@link InventoryTurnChecks})</li>
  *   <li>D: a window click or close while still sprinting; not 1.13+, which sprint on while they swim</li>
  * </ul>
  */
@@ -51,18 +51,8 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
 
     private final SubCheck a = sub(CheckType.INVENTORY_WALK_A);
     private final TickSpans spans = new TickSpans();
-    /** A client close ({@code C0D}) arrived since the previous flying packet. */
-    private boolean closedThisTick;
-
-    private boolean openLastTick;
-    private boolean turnArmed;
-    /** InventoryWalkB failed in the window that is open. */
-    private boolean turnFailed;
-    private boolean rotationKnown;
-    private float lastYaw;
-    private float lastPitch;
-    private final SubCheck b = sub(CheckType.INVENTORY_WALK_B);
-    private long turnTicksJudged;
+    /** InventoryWalkB. */
+    private final InventoryTurnChecks turns;
     private final SubCheck d = sub(CheckType.INVENTORY_WALK_D);
     private long sprintClicksJudged;
     /**
@@ -72,7 +62,8 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
     private boolean sprintArmed;
 
     public InventoryChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.INVENTORY_WALK_A, CheckType.INVENTORY_WALK_B, CheckType.INVENTORY_WALK_D);
+        super(config, sink, CheckType.INVENTORY_WALK_A, CheckType.INVENTORY_WALK_D);
+        turns = new InventoryTurnChecks(config, sink);
     }
 
     @Override
@@ -116,7 +107,8 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
             judge(player, speed);
         }
         previousSpeed = speed;
-        judgeTurn(player);
+        turns.onClientTick(player, nanos);
+        sprintArmed = player.window().certainlyOpen();
     }
 
     @Override
@@ -131,8 +123,8 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
 
     @Override
     public void onWindowClose(PlayerContext player, boolean fromServer) {
+        turns.onWindowClose(player, fromServer);
         if (!fromServer) {
-            closedThisTick = true;
             judgeSprint(player, "closed");
         }
     }
@@ -160,42 +152,6 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
                 : "window " + open));
     }
 
-    /** InventoryWalkB: a rotation change in a tick a proven window was on screen for its whole span. */
-    private void judgeTurn(PlayerContext player) {
-        boolean open = player.window().certainlyOpen();
-        if (player.window().proofsThisTick() > 0) {
-            turnArmed = true;
-        }
-        float yaw = player.self().yaw();
-        float pitch = player.self().pitch();
-        boolean closed = closedThisTick;
-        closedThisTick = false;
-        if (open && openLastTick && turnArmed && rotationKnown && !closed && !player.rotationForcedThisTick()
-                && !player.selfPossiblyRiding()) {
-            turnTicksJudged++;
-            float dYaw = Math.abs(yaw - lastYaw);
-            float dPitch = Math.abs(pitch - lastPitch);
-            CheckSettings s = settings(CheckType.INVENTORY_WALK_B);
-            if (s.enabled && (dYaw > s.margin || dPitch > s.margin)) {
-                turnArmed = false;
-                turnFailed = true;
-                b.failWeighted(player, s, sink, 2.0D, Math.max(dYaw, dPitch), String.format(
-                        "turned %.2f/%.2f degrees with %s open", dYaw, dPitch,
-                        player.window().openWindow() == 0 ? "the inventory" : "window "
-                                + player.window().openWindow()));
-            }
-        }
-        if (!open && openLastTick) {
-            CheckSettings s = settings(CheckType.INVENTORY_WALK_B);
-            b.pass(s);
-        }
-        openLastTick = open;
-        sprintArmed = open;
-        lastYaw = yaw;
-        lastPitch = pitch;
-        rotationKnown = true;
-    }
-
     private void judge(PlayerContext player, double speed) {
         CheckSettings s = settings(CheckType.INVENTORY_WALK_A);
         if (!s.enabled || walkingTicks < Math.max(1, (int) s.margin) || walkingTicks < nextFailAt) {
@@ -213,11 +169,7 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
         if (windowFailed) {
             a.forget();
         }
-        if (turnFailed) {
-            b.forget();
-        }
         windowFailed = false;
-        turnFailed = false;
     }
 
     private void endWindow(int open) {
@@ -232,7 +184,6 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
         walkingTicks = 0;
         nextFailAt = 0;
         windowFailed = false;
-        turnFailed = false;
     }
 
     public long failuresD() {
@@ -245,16 +196,16 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
     }
 
     public int violationsB() {
-        return b.violations();
+        return turns.violations(CheckType.INVENTORY_WALK_B);
     }
 
     public long failuresB() {
-        return b.failures();
+        return turns.failures(CheckType.INVENTORY_WALK_B);
     }
 
     /** Ticks InventoryWalkB judged (a proven window on screen for the whole tick). */
     public long turnTicksJudged() {
-        return turnTicksJudged;
+        return turns.ticksJudged();
     }
 
     /** Windows that were open and have closed. */

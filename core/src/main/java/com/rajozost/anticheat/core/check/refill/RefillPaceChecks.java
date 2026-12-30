@@ -14,7 +14,7 @@ import java.util.function.Supplier;
 
 /**
  * RefillC: shift-clicks from slot to slot of the own inventory, against the way the mouse had to go ({@link SlotPace}).
- * Clients before 1.17. See {@code docs/checks/refill.md}.
+ * On a 1.8 server only clients before 1.17. See {@code docs/checks/refill.md}.
  */
 public final class RefillPaceChecks extends CheckFamily implements PlayerContext.WindowListener,
         PlayerContext.TransactionListener, PlayerContext.TickListener {

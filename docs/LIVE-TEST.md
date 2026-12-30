@@ -615,3 +615,11 @@ The same clients in two lanes of three, each after the next one and the last aft
 Five hit whoever their crosshair meets first and may not be confirmed by any rule. The last hits its opponent all the
 same, which WallB or WallE must confirm.
 `-Dlive.crowd.seconds` (120) and `-Dlive.crowd.seed` (1). Report: `live-modern-crowd-report.md`.
+
+### Chests (`LiveModernChestTest`)
+
+Five clients each empty a chest of their own, filled again and again. Two do it as a hand, one of them with the shift
+double-click that takes every stack of an item at once: no rule may confirm them. The others take everything at once (ChestStealerA or
+B), one slot every 150-200 ms wherever it is (ChestStealerD), or turn while the chest is open (InventoryWalkB). The server
+must agree with every slot the clicks said they changed (on a server of the clients' own release).
+`-Dlive.chest.rounds` (12) and `-Dlive.chest.seed` (1). Report: `live-modern-chest-report.md`.

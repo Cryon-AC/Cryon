@@ -14,7 +14,6 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerHeldItemChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenHorseWindow;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerRotation;
@@ -161,7 +160,7 @@ final class ModernOutboundBridge implements PacketListener {
                 break;
             }
             case OPEN_WINDOW:
-                sink.serverOpenWindow(now, new WrapperPlayServerOpenWindow(event).getContainerId());
+                windows.open(event.getByteBuf(), sink, now);
                 OutboundBridge.schedulePostTransaction(event, session);
                 break;
             case OPEN_HORSE_WINDOW:
@@ -173,6 +172,7 @@ final class ModernOutboundBridge implements PacketListener {
                 break;
             case OPEN_SIGN_EDITOR:
             case OPEN_BOOK:
+            case SHOW_DIALOG:
                 // The client puts it in the place of the open window without closing that one.
                 sink.serverCloseWindow(now, 0);
                 break;
@@ -271,6 +271,7 @@ final class ModernOutboundBridge implements PacketListener {
             case CLOSE_WINDOW:
             case OPEN_SIGN_EDITOR:
             case OPEN_BOOK:
+            case SHOW_DIALOG:
             case HELD_ITEM_CHANGE:
             case SET_SLOT:
             case SET_PLAYER_INVENTORY:

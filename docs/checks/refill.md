@@ -34,8 +34,8 @@ confirmed. A click pressed right before the screen appeared lands once.
 A refill that opens the inventory, waits like a hand and takes a potion every 50-300 ms passes A and B. RefillC judges
 the way from slot to slot of the three rows above the hotbar exactly as [ChestStealerD](cheststealer.md) does in a chest
 (`SlotPace`, the same limits and the same evidence, kept apart from the chests'): only shift-clicks, and clicks that move
-nothing speak for a hand. Class `RefillPaceChecks`. Not judged: creative, and clients from 1.17 on, whose clicks do not
-carry the stack.
+nothing speak for a hand. Class `RefillPaceChecks`. Not judged: creative, and on a 1.8 server clients from 1.17 on, whose
+clicks do not carry the stack. A modern server tells what they moved (`cheststealer.md`, "On a modern server").
 
 **Results** (`LootSimulation` with `refill`: 3-8 potions at a time). Refills until the confirmed flag, median of 30:
 

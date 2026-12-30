@@ -15,8 +15,8 @@ import com.rajozost.anticheat.core.version.TickGrid;
  *       a second and more. Slower than that a hand has time to spare and may keep a beat.</li>
  * </ul>
  *
- * <p>Clicks on empty slots and several slots in one tick speak for a hand ({@link #SWEEP}). Clients from 1.17 on do not
- * say what they clicked on and are not judged.
+ * <p>Clicks on empty slots and several slots in one tick speak for a hand ({@link #SWEEP}). On a 1.8 server
+ * clients from 1.17 on do not say what they clicked on and are not judged.
  *
  * <p>Network thread only, no allocation unless it reports. See {@code docs/checks/cheststealer.md}.
  */

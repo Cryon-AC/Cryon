@@ -618,6 +618,8 @@ public interface ConnectionEvents {
     /**
      * The item a {@code C0E ClickWindow} carries (1.8: the stack the client saw in the clicked slot), as its 1.8 item
      * id, or -1 for an empty slot. Sent right before {@link #clientWindowClick} for the same packet (from 2026-11-23).
+     * On a modern server only for shift-clicks (from 2026-12-30): what the click moved, or -1 if it moved nothing; an item
+     * without such an id has the server's, shifted by 16 bits.
      */
     default void clientClickedItem(long nanos, int itemId) {
     }
