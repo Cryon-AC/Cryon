@@ -31,6 +31,7 @@ final class ServerPacketBlocks implements PacketBlocks {
     /** Those of the other releases: this one for a release that has every block as the server's; empty if not known. */
     private final Map<Integer, Optional<ServerPacketBlocks>> others = new ConcurrentHashMap<>();
     private final short[] placed;
+    private final short[] blocks;
     private final Set<Short> doors = new HashSet<>();
     private final short[] poured;
     private final int mud;
@@ -47,6 +48,7 @@ final class ServerPacketBlocks implements PacketBlocks {
         this.view = view;
         Material[] all = Material.values();
         placed = new short[all.length];
+        blocks = new short[all.length];
         poured = new short[all.length];
         Method item = ServerNames.method(ServerBlocks.MAGIC, "getItem", Material.class);
         Class<?> blockItem = type("net.minecraft.world.item.BlockItem");
@@ -59,6 +61,7 @@ final class ServerPacketBlocks implements PacketBlocks {
         for (Material m : all) {
             int i = m.ordinal();
             placed[i] = NOTHING;
+            blocks[i] = (short) BlockStates.UNKNOWN;
             poured[i] = NOTHING;
             Object it = m.isLegacy() || !m.isItem() ? null : item.invoke(null, m);
             if (waterItem.isInstance(it)) {
@@ -68,9 +71,13 @@ final class ServerPacketBlocks implements PacketBlocks {
             } else if (blockItem.isInstance(it)) {
                 Object b = block.invoke(it);
                 // For a block it does not know, the client's item is another too: which one, nobody says here.
-                int only = ServerBlockReader.known(b, view) ? ServerBlockReader.onlyState(b, view) : BlockStates.UNKNOWN;
-                placed[i] = (short) (only != BlockStates.UNKNOWN || !ServerBlockReader.known(b, view) ? only
-                        : ClientBlocks.stateOf(ServerBlockReader.blockOf(b)));
+                if (ServerBlockReader.known(b, view)) {
+                    int only = ServerBlockReader.onlyState(b, view);
+                    blocks[i] = (short) ClientBlocks.stateOf(ServerBlockReader.blockOf(b));
+                    placed[i] = only != BlockStates.UNKNOWN ? (short) only : blocks[i];
+                } else {
+                    placed[i] = (short) BlockStates.UNKNOWN;
+                }
                 if (ServerBlockReader.door(b)) {
                     doors.add(placed[i]);
                 }
@@ -189,6 +196,12 @@ final class ServerPacketBlocks implements PacketBlocks {
     public int placedBy(Object bukkitPlayer, int slot) {
         Material held = ModernItems.type(bukkitPlayer, slot);
         return held == null ? NOTHING : placed[held.ordinal()];
+    }
+
+    @Override
+    public int blockPlacedBy(Object bukkitPlayer, int slot) {
+        Material held = ModernItems.type(bukkitPlayer, slot);
+        return held == null ? BlockStates.UNKNOWN : blocks[held.ordinal()];
     }
 
     @Override

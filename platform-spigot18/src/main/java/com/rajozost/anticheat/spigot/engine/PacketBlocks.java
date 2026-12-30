@@ -61,6 +61,9 @@ public interface PacketBlocks {
      */
     int placedBy(Object bukkitPlayer, int slot);
 
+    /** What {@link #placedBy} places as {@link #stateOfBlock}; {@code BlockStates.UNKNOWN} also if it is no block. */
+    int blockPlacedBy(Object bukkitPlayer, int slot);
+
     /** True if that is a door: the cell above gets the other half. */
     boolean door(int placed);
 

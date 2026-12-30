@@ -22,6 +22,8 @@ class BlockFeedTest {
 
     private static final int AIR = 0;
     private static final int STONE = BlockTable.FIRST;
+    private static final int WOOL = STONE + 1;
+    private static final int STONES = 70;
 
     /** Without the answer the client may go on seeing its own block, and no tick near it can be judged. */
     @Test
@@ -57,11 +59,39 @@ class BlockFeedTest {
         }
     }
 
+    /**
+     * A server that hangs still has the stone that the client dug out: what the client places there and digs again
+     * meanwhile breaks as fast as that, until the server tells it of the stone.
+     */
+    @Test
+    void aDigOfWhatTheClientPlacedIsNotTimedAsTheServersBlock() {
+        ModernWire wire = new ModernWire(Protocols.V1_21_11, Protocols.V1_21_11, 7, violation -> { }, null, blocks());
+        BlockFeed feed = wire.session.blocks();
+        Vector3i at = new Vector3i(1, STONES, 1);
+        wire.send(new WrapperPlayServerBlockChange(at, 1), 1L);
+        answered(wire, -1);
+        feed.client().chunk(0, 0, 0L);
+        assertTrue(feed.dug(null, at, false, 1, 2L), "the server's stone");
+        assertTrue(feed.dug(null, at, true, 2, 3L), "the server's stone");
+        feed.usedOn(null, 0, new Vector3i(1, STONES - 1, 1), 1, 3, 4L);
+        assertFalse(feed.dug(null, at, false, 4, 5L), "the client's wool");
+        assertFalse(feed.dug(null, at, true, 5, 6L), "the client's wool");
+        wire.send(new WrapperPlayServerBlockChange(at, 1), 7L);
+        assertFalse(feed.dug(null, at, false, 6, 8L), "the stone is on its way");
+        answered(wire, -2);
+        assertTrue(feed.dug(null, at, false, 7, 9L), "the server's stone again");
+    }
+
+    private static void answered(ModernWire wire, int id) {
+        wire.send(new WrapperPlayServerPing(id), 1L);
+        wire.receive(PacketType.Play.Client.PONG, 1L, b -> b.writeInt(id));
+    }
+
     private static int seen(ClientBlocks client) {
         return client.state(1, 64, 1, STONE, false, 5L, 4L);
     }
 
-    /** A server with one block, and none of it in the world. */
+    /** A server with stone at one height only, and a client that places wool. */
     private static PacketBlocks blocks() {
         BlockTable.Builder table = new BlockTable.Builder();
         double[] cube = {0, 0, 0, 1, 1, 1};
@@ -79,8 +109,16 @@ class BlockFeedTest {
                             return (int) args[0] == 0 ? AIR : STONE;
                         case "at":
                         case "stateOfBlockAt":
+                            return (int) args[2] == STONES ? STONE : AIR;
                         case "remains":
                             return AIR;
+                        case "placedBy":
+                            return STONE;
+                        case "blockPlacedBy":
+                            return WOOL;
+                        case "turnedBy":
+                            return PacketBlocks.NOTHING;
+                        case "door":
                         case "unsent":
                             return false;
                         default:
