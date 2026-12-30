@@ -328,9 +328,7 @@ public final class PlayerPhysics {
         }
         keys.damp();
         glides.falls();
-        if (own.slowFalling || own.levitation != 0) {
-            falls.reset();
-        }
+        falls.held();
         double x0 = x;
         double y0 = y;
         double z0 = z;
@@ -439,16 +437,16 @@ public final class PlayerPhysics {
 
     void jump(BlockStates w) {
         if (protocol >= Protocols.V1_14) {
-            // LivingEntity.jumpFromGround: the power in float; 1.20.5+ no jump without power, 1.21.2+ keeps a faster
-            // upward motion.
+            // LivingEntity.jumpFromGround: the power in float, only 1.17 to 1.19.4 add Jump Boost to it as a double;
+            // 1.20.5+ no jump without power, 1.21.2+ keeps a faster upward motion.
             float f = own.jumpStrength * footing.jumpFactor(w);
-            if (jumpBoost != 0) {
-                f += 0.1F * (float) jumpBoost;
-            }
-            if (protocol >= Protocols.V1_20_5 && f <= 1.0E-5F) {
+            double boost = jumpBoost != 0 ? (double) (0.1F * (float) jumpBoost) : 0.0D;
+            boolean doubles = protocol >= Protocols.V1_17 && protocol < Protocols.V1_20;
+            double up = doubles ? (double) f + boost : (double) (f + (float) boost);
+            if (protocol >= Protocols.V1_20_5 && up <= (double) 1.0E-5F) {
                 return;
             }
-            motionY = protocol >= Protocols.V1_21_2 ? Math.max((double) f, motionY) : (double) f;
+            motionY = protocol >= Protocols.V1_21_2 ? Math.max(up, motionY) : up;
         } else {
             motionY = (double) JUMP_MOTION;
             if (jumpBoost != 0) {
@@ -602,6 +600,7 @@ public final class PlayerPhysics {
     private void sink(BlockStates w, double gravity) {
         if (own.levitation != 0) {
             motionY = SpecialMotion.levitation(motionY, own.levitation - 1);
+            falls.lifted();
             return;
         }
         // The client sinks at 0.1 instead when the chunk at ((int) posX, (int) posZ) is not loaded on it

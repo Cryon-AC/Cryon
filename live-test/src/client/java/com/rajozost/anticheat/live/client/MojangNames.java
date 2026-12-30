@@ -19,6 +19,9 @@ import java.util.zip.ZipFile;
 /** Gives a client's classes the names they have in Mojang's source, from the file Mojang publishes with each release. */
 final class MojangNames extends Remapper {
 
+    /** What a block is asked for from 1.18.2 on; before that the tag itself, which gets its name here. */
+    private static final String TAG_KEY = "net/minecraft/tags/TagKey";
+
     private final Map<String, String> classes = new HashMap<>();
     private final Map<String, String> inJar = new HashMap<>();
     /** {@code owner.name desc} in the jar's names to the source's name. */
@@ -40,6 +43,11 @@ final class MojangNames extends Remapper {
                 classes.put(short_, name);
                 inJar.put(name, short_);
             }
+        }
+        String tag = inJar.get("net/minecraft/tags/Tag");
+        if (tag != null && !inJar.containsKey(TAG_KEY)) {
+            classes.put(tag, TAG_KEY);
+            inJar.put(TAG_KEY, tag);
         }
         String owner = null;
         for (String line : lines) {

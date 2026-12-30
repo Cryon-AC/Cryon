@@ -1,4 +1,27 @@
 # The blocks and tools that a release brought, for ClientsWithout: per protocol, names without "minecraft:".
+759
+    frogspawn mangrove_button mangrove_door mangrove_fence mangrove_fence_gate mangrove_leaves mangrove_log
+    mangrove_planks mangrove_pressure_plate mangrove_propagule mangrove_roots mangrove_sign mangrove_slab
+    mangrove_stairs mangrove_trapdoor mangrove_wall_sign mangrove_wood mud mud_brick_slab mud_brick_stairs
+    mud_brick_wall mud_bricks muddy_mangrove_roots ochre_froglight packed_mud pearlescent_froglight
+    potted_mangrove_propagule reinforced_deepslate sculk sculk_catalyst sculk_shrieker sculk_vein
+    stripped_mangrove_log stripped_mangrove_wood verdant_froglight
+761
+    acacia_hanging_sign acacia_wall_hanging_sign bamboo_block bamboo_button bamboo_door bamboo_fence
+    bamboo_fence_gate bamboo_hanging_sign bamboo_mosaic bamboo_mosaic_slab bamboo_mosaic_stairs bamboo_planks
+    bamboo_pressure_plate bamboo_sign bamboo_slab bamboo_stairs bamboo_trapdoor bamboo_wall_hanging_sign
+    bamboo_wall_sign birch_hanging_sign birch_wall_hanging_sign chiseled_bookshelf crimson_hanging_sign
+    crimson_wall_hanging_sign dark_oak_hanging_sign dark_oak_wall_hanging_sign jungle_hanging_sign
+    jungle_wall_hanging_sign mangrove_hanging_sign mangrove_wall_hanging_sign oak_hanging_sign oak_wall_hanging_sign
+    piglin_head piglin_wall_head spruce_hanging_sign spruce_wall_hanging_sign stripped_bamboo_block
+    warped_hanging_sign warped_wall_hanging_sign
+762
+    cherry_button cherry_door cherry_fence cherry_fence_gate cherry_hanging_sign cherry_leaves cherry_log
+    cherry_planks cherry_pressure_plate cherry_sapling cherry_sign cherry_slab cherry_stairs cherry_trapdoor
+    cherry_wall_hanging_sign cherry_wall_sign cherry_wood decorated_pot pink_petals potted_cherry_sapling
+    potted_torchflower stripped_cherry_log stripped_cherry_wood suspicious_sand torchflower torchflower_crop
+763
+    calibrated_sculk_sensor pitcher_crop pitcher_plant sniffer_egg suspicious_gravel
 765
     chiseled_copper chiseled_tuff chiseled_tuff_bricks copper_bulb copper_door copper_grate copper_trapdoor crafter
     exposed_chiseled_copper exposed_copper_bulb exposed_copper_door exposed_copper_grate exposed_copper_trapdoor

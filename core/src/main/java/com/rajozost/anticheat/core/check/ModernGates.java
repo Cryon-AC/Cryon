@@ -63,27 +63,27 @@ public final class ModernGates {
     /** Whether the check judges it; a check not named here judges everybody. */
     public boolean judges(Class<?> check) {
         if (check == CombatChecks.class || check == KillAuraChecks.class || fightsOnTheLine(check)) {
-            return entities && client >= Protocols.V1_20;
+            return entities && Protocols.followedOnModern(client);
         }
         if (check == PhaseChecks.class) {
             return blocks;
         }
         if (check == WallChecks.class || check == EntityWallChecks.class || check == ClickCoverChecks.class) {
-            return blocks && entities && client >= Protocols.V1_20;
+            return blocks && entities && Protocols.followedOnModern(client);
         }
         if (check == BlockClickChecks.class) {
-            return blocks && client >= Protocols.V1_20;
+            return blocks && Protocols.followedOnModern(client);
         }
         if (check == NukerChecks.class || check == AutoMineChecks.class || check == AutoFishChecks.class
                 || check == AntiFireballChecks.class) {
-            return client >= Protocols.V1_20;
+            return Protocols.followedOnModern(client);
         }
         if (check == PredictionChecks.class) {
             return blocks && entities && Translation.follows(client, server)
                     && !(proxied && (Translation.makesAttributes(client, server) || Protocols.answersApart(client, server)));
         }
         if (check == FastBreakChecks.class) {
-            return blocks && entities && client >= Protocols.V1_20
+            return blocks && entities && Protocols.followedOnModern(client)
                     && !(proxied && Translation.makesAttributes(client, server));
         }
         return judgesItems(check);

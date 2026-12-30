@@ -80,7 +80,7 @@ class OlderClient extends Dialect {
         for (int i = 0; i < 3; i++) {
             out.writeDouble(in.readFloat());
         }
-        int does = in.readVarInt();
+        int does = in.readable() == 0 ? 0 : in.readVarInt(); // 1.20.3+
         if (blocks > 0 && (does == 1 || does == 2)) {
             throw new IllegalStateException("an explosion that breaks blocks");
         }

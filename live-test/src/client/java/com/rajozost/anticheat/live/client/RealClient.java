@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -46,6 +47,7 @@ final class RealClient {
         "world/level/block/PowderSnowBlock.canEntityWalkOnPowderSnow",
         "world/entity/EntityFluidInteraction.hasFluidAndLoaded", "world/level/blockscan/BlockScanUtils.sectionBasedScan",
         "client/multiplayer/prediction/BlockStatePredictionHandler", "network/Connection.send",
+        "client/multiplayer/ProfileKeyPairManager",
         "network/protocol/PacketUtils.ensureRunningOnSameThread", "world/entity/LivingEntity.canGlideUsing",
         "world/entity/projectile/ProjectileUtil.getHitResultOnMoveVector",
         "world/item/enchantment/EnchantmentHelper.getTridentSpinAttackStrength",
@@ -95,7 +97,10 @@ final class RealClient {
                 paths(HOLLOW), paths(REAL), Set.of(SharedBlocks.LOADED_WITH_THE_CLIENT));
         Thread.currentThread().setContextClassLoader(loader);
         reach = new Reach(loader);
-        reach.callStatic(reach.type("SharedConstants"), "tryDetectVersion");
+        Class<?> shared = reach.type("SharedConstants");
+        if (reach.method(shared, "tryDetectVersion", 0) != null) {
+            reach.callStatic(shared, "tryDetectVersion");
+        } // else it looks when it is asked for
         reach.callStatic(reach.type("server.Bootstrap"), "bootStrap");
         ClientTags tags = new ClientTags(reach, jars.get(0));
         tags.bind("BLOCK", "block");
@@ -108,8 +113,8 @@ final class RealClient {
         level = hollow("client.multiplayer.ClientLevel");
         connection = hollow("client.multiplayer.ClientPacketListener");
         options = hollow("client.Options");
-        off = hollow("client.OptionInstance");
-        window = hollow("client.OptionInstance");
+        off = known("client.OptionInstance");
+        window = known("client.OptionInstance");
         water = reach.constant("tags.FluidTags", "WATER");
         survival = reach.constant("world.level.GameType", "SURVIVAL");
         world(loader);
@@ -128,6 +133,11 @@ final class RealClient {
         return reach.hollow(reach.type(type));
     }
 
+    /** The same of a class that not every release here has; null for the others. */
+    private Object known(String type) throws ReflectiveOperationException {
+        return reach.has(type) && !reach.type(type).isInterface() ? hollow(type) : null;
+    }
+
     /** The game around the player, as far as anything asks. */
     private void world(ClassLoader loader) throws ReflectiveOperationException {
         for (String key : KEYS) {
@@ -135,7 +145,8 @@ final class RealClient {
             keys.put(mapping, key);
             Reach.set(options, "key" + key, mapping);
         }
-        Object random = reach.callStatic(reach.type("util.RandomSource"), "create", 1L);
+        Object random = reach.has("util.RandomSource") ? reach.callStatic(reach.type("util.RandomSource"), "create", 1L)
+                : new Random(1L);
         Reach.set(game, "options", options);
         Reach.set(game, "gui", hollow("client.gui.Gui"));
         Reach.set(game, "gameMode", hollow("client.multiplayer.MultiPlayerGameMode"));
@@ -147,13 +158,16 @@ final class RealClient {
             Reach.flag(level, "isClientSide", true);
         }
         answers.put("Minecraft.getInstance", game);
+        answers.put("Minecraft.getConnection", connection);
         answers.put("Minecraft.getSoundManager", hollow("client.sounds.SoundManager"));
         answers.put("Minecraft.getTutorial", hollow("client.tutorial.Tutorial"));
         answers.put("ClientPacketListener.getLocalGameProfile", Class.forName("com.mojang.authlib.GameProfile", true,
                 loader).getConstructor(UUID.class, String.class).newInstance(new UUID(1L, 2L), "oracle"));
         answers.put("ClientPacketListener.hasClientLoaded", true);
         answers.put("ClientLevel.getBlockStatePredictionHandler",
-                hollow("client.multiplayer.prediction.BlockStatePredictionHandler"));
+                known("client.multiplayer.prediction.BlockStatePredictionHandler"));
+        answers.put("Minecraft.getProfileKeyPairManager", known("client.multiplayer.ProfileKeyPairManager"));
+        answers.put("ProfileKeyPairManager.profilePublicKey", Optional.empty());
         answers.put("ClientLevel.toString", "level");
         answers.put("EntityFluidInteraction.hasFluidAndLoaded", true);
         answers.put("ClientLevel.hasChunk", true);
@@ -167,8 +181,9 @@ final class RealClient {
         answers.put("Level.getWorldBorder", border);
         answers.put("Level.isClientSide", true);
         answers.put("Level.getRandom", random);
-        answers.put("Level.damageSources", hollow("world.damagesource.DamageSources"));
+        answers.put("Level.damageSources", known("world.damagesource.DamageSources"));
         answers.put("Level.getSharedSpawnPos", reach.constant("core.BlockPos", "ZERO"));
+        answers.put("ClientLevel.getSharedSpawnPos", reach.constant("core.BlockPos", "ZERO"));
         answers.put("Level.dimensionType", Reach.record(reach.type("world.level.dimension.DimensionType"),
                 "minY", -64, "height", 384, "logicalHeight", 384));
         if (reach.has("world.attribute.EnvironmentAttributeSystem")) {
@@ -321,13 +336,17 @@ final class RealClient {
     Object stranger() throws ReflectiveOperationException {
         Object stranger = hollow("world.entity.item.ItemEntity");
         Reach.set(stranger, "passengers", field("passengers"));
+        Reach.set(stranger, "deltaMovement", vector(new double[3]));
         return stranger;
     }
 
     /** Another player, whom this one can hit. */
     Object rival() throws ReflectiveOperationException {
         Constructor<?> constructor = reach.type("client.player.RemotePlayer").getConstructors()[0];
-        return constructor.newInstance(level, answers.get("ClientPacketListener.getLocalGameProfile"));
+        Object[] arguments = new Object[constructor.getParameterCount()]; // 1.19 to 1.19.2: and the key of its chat
+        arguments[0] = level;
+        arguments[1] = answers.get("ClientPacketListener.getLocalGameProfile");
+        return constructor.newInstance(arguments);
     }
 
     /** {@code MultiPlayerGameMode.attack}, but for its packet. */
@@ -370,13 +389,16 @@ final class RealClient {
     void teleport(int id, double[] to, double[] motion, float yaw, float pitch, int relative)
             throws ReflectiveOperationException {
         Class<?> type = reach.type("network.protocol.game.ClientboundPlayerPositionPacket");
-        Object axes = reach.callStatic(reach.anyType("world.entity.Relative", "world.entity.RelativeMovement"), "unpack",
-                relative);
+        Object axes = reach.callStatic(reach.anyType("world.entity.Relative", "world.entity.RelativeMovement",
+                "network.protocol.game.ClientboundPlayerPositionPacket$RelativeArgument"), "unpack", relative);
         Object packet;
         if (type.isRecord()) {
             Object change = Reach.record(reach.type("world.entity.PositionMoveRotation"), "position", vector(to),
                     "deltaMovement", vector(motion), "yRot", yaw, "xRot", pitch);
             packet = Reach.record(type, "id", id, "change", change, "relatives", axes);
+        } else if (protocol >= Protocols.V1_17 && protocol < Protocols.V1_19_4) {
+            packet = type.getConstructor(double.class, double.class, double.class, float.class, float.class, Set.class,
+                    int.class, boolean.class).newInstance(to[0], to[1], to[2], yaw, pitch, axes, id, false);
         } else {
             packet = type.getConstructor(double.class, double.class, double.class, float.class, float.class, Set.class,
                     int.class).newInstance(to[0], to[1], to[2], yaw, pitch, axes, id);
@@ -516,7 +538,10 @@ final class RealClient {
     }
 
     /** 26.x: an item's components come with the data packs; here it has none. */
-    private void bind(Object item) throws ReflectiveOperationException {
+    void bind(Object item) throws ReflectiveOperationException {
+        if (!reach.has("core.component.DataComponentMap")) {
+            return;
+        }
         Object holder = reach.call(item, "builtInRegistryHolder");
         if (reach.method(holder.getClass(), "bindComponents", 1) != null) {
             reach.call(holder, "bindComponents", reach.constant("core.component.DataComponentMap", "EMPTY"));

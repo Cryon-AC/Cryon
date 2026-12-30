@@ -35,6 +35,22 @@ final class FallCount {
         p.fallSlack = 0.0D;
     }
 
+    /** Before the move: Slow Falling and Levitation end the fall; until 1.19.4 only Slow Falling on the way down. */
+    void held() {
+        boolean holds = p.protocol >= Protocols.V1_20 ? p.own.slowFalling || p.own.levitation != 0
+                : p.own.slowFalling && p.motionY <= 0.0D;
+        if (holds) {
+            reset();
+        }
+    }
+
+    /** Levitation lifted the player after the move: until 1.19.4 that ends the fall, so not in a liquid or a glide. */
+    void lifted() {
+        if (p.protocol < Protocols.V1_20) {
+            reset();
+        }
+    }
+
     /** The move from {@code start} to {@code end} was counted, and the client went to {@code sent} instead. */
     void follow(double start, double end, double sent) {
         if (p.fallDistance > 0.0D) {
@@ -43,9 +59,14 @@ final class FallCount {
         }
     }
 
-    /** {@code checkFallDistanceAccumulation}: a glide that hardly sinks has fallen a block at most. */
+    /**
+     * {@code checkSlowFallDistance}: a glide that hardly sinks has fallen a block at most, and just a block until 1.19.2.
+     */
     void glides() {
-        if (p.motionY > -0.5D && !(p.fallDistance + p.fallSlack <= 1.0D)) {
+        if (p.motionY > -0.5D && p.protocol < Protocols.V1_19_3) {
+            p.fallDistance = 1.0D;
+            p.fallSlack = 0.0D;
+        } else if (p.motionY > -0.5D && !(p.fallDistance + p.fallSlack <= 1.0D)) {
             double least = Double.isNaN(p.fallDistance) ? 0.0D : p.fallDistance - p.fallSlack;
             p.fallSlack = Math.max(0.0D, 1.0D - Math.max(0.0D, least));
             p.fallDistance = 1.0D;
@@ -85,10 +106,10 @@ final class FallCount {
         }
     }
 
-    /** {@code Entity.move} until 26.3: the move {@code dx, dy, dz} from where the player stands. */
+    /** {@code Entity.move} from 1.18.2 until 26.3: the move {@code dx, dy, dz} from where the player stands. */
     void along(BlockStates w, double dx, double dy, double dz) {
         double lsq = dx * dx + dy * dy + dz * dz;
-        if (p.fallDistance == 0.0D || lsq < 1.0D || p.protocol >= Protocols.V26_4) {
+        if (p.fallDistance == 0.0D || lsq < 1.0D || p.protocol < Protocols.V1_18_2 || p.protocol >= Protocols.V26_4) {
             return;
         }
         double part = p.protocol >= Protocols.V1_21_9 ? Math.min(1.0D, REACH / Math.sqrt(lsq)) : 1.0D;

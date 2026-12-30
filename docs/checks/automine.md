@@ -3,7 +3,7 @@
 Mining bots and macros that dig as fast as vanilla, in reach and with their look turned to the block, so that FastBreak,
 Nuker and Interact have nothing to say. Code: `core/.../check/automine/` (`AutoMineChecks`; `BlockBait`, `BaitCell`,
 `MiddleAim`, `TurnRoute`), the bait in `platform-spigot18/.../MineBaitService`. Alerts only, ban-vl 0, nothing cancelled.
-1.8, 1.7 and 1.9+ clients on a 1.8 server, 1.20+ clients on a modern one.
+1.8, 1.7 and 1.9+ clients on a 1.8 server, 1.19+ clients on a modern one.
 
 | Rule | Fails | Targets |
 |---|---|---|

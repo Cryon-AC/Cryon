@@ -4,12 +4,14 @@ import com.rajozost.anticheat.live.TestServer;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 /**
  * The releases whose real client the movement engine is held to: Mojang's own files, downloaded and checked, never
@@ -17,6 +19,30 @@ import java.util.zip.ZipFile;
  */
 enum ClientRelease {
 
+    V1_18_2(21, "2e9a3e3107cca00d6bc9c97bf7d149cae163ef21/client.jar",
+            "1d09e3639644b6b2254499469d0765cc005a286d19f3fa595b0ed8fb07971ec7",
+            "c8f83c5655308435b3dcf03c06d9fe8740a77469/server.jar",
+            "57be9d1e35aa91cfdfa246adb63a0ea11a946081e0464d08bc3d36651718a343",
+            "a661c6a55a0600bd391bdbbd6827654c05b2109c/client.txt",
+            "a2aa6ee1030bfef79e9b2e08e79de1637fdd7ecb5bf8891cf2e9a4b186042543"),
+    V1_19_2(21, "055b30d860ead928cba3849ba920c88b6950b654/client.jar",
+            "e1ac65de9b471b6916cc457fdcff00c1bafac17027aa79100c4df893b3d956db",
+            "f69c284232d7c7580bd89a5a4931c3581eae1378/server.jar",
+            "b26727069ef5f61c704add9a378ac90e3d271fd7876c0bd3dcfbe9fd0bec4d96",
+            "8e8c9be5dc27802caba47053d4fdea328f7f89bd/client.txt",
+            "c5db94c44c1ce6c5d3bfce64152831090310c202f4abe4375adbb3454afcec76"),
+    V1_19_3(21, "977727ec9ab8b4631e5c12839f064092f17663f8/client.jar",
+            "b7228c23dbc8988129561af3918dd469577de842d2eb3c7dabe00316bf9a44d6",
+            "c9df48efed58511cdd0213c56b9013a7b5c9ac1f/server.jar",
+            "4ebd3ad142512953d0193ae3a1d1a30c896907de7c68780977151f6cc79f1e1b",
+            "42366909cc612e76208d34bf1356f05a88e08a1d/client.txt",
+            "f72a4675ae77fa16966a0338567e30ee3a64bb7476932e264e8b25937f664a1b"),
+    V1_19_4(21, "958928a560c9167687bea0cefeb7375da1e552a8/client.jar",
+            "0e79cf7f07c107e9a1fe22ed703e472372b44149e64114944f0811abbd25f3ec",
+            "8f3112a1049751cc472ec13e397eade5336ca7ae/server.jar",
+            "a524a10da550741785c8c3a0fb39047f106b0c7c2cfa255e8278cb6f1abe3f53",
+            "f14771b764f943c154d3a6fcb47694477e328148/client.txt",
+            "5ef270b938f89cfc77371e0deee9f9044c41d9a373fa11dcb1fd1923272c4606"),
     V1_20_1(21, "0c3ec587af28e5a785c0b4a7b8a30f9a8f78f838/client.jar",
             "56b71336d2b4fdffd197f56595b0da93e32a946f78f382a299b8f4b92758bb0f",
             "84194a2f286ef7c14ed7ce0090dba59902951553/server.jar",
@@ -154,6 +180,9 @@ enum ClientRelease {
         }
         Path server = TestServer.download(FILES + files[2], files[3], dir.resolve("server.jar"));
         try (ZipFile zip = new ZipFile(server.toFile())) {
+            if (zip.getEntry("META-INF/libraries/") == null && zip.getEntry("META-INF/libraries.list") == null) {
+                together(zip, dir.resolve("libraries").resolve("libraries.jar"));
+            }
             for (ZipEntry e : zip.stream().filter(z -> z.getName().startsWith("META-INF/libraries/")
                     && z.getName().endsWith(".jar")).toList()) {
                 Path target = dir.resolve("libraries").resolve(e.getName().substring(e.getName().lastIndexOf('/') + 1));
@@ -164,5 +193,20 @@ enum ClientRelease {
         }
         Files.delete(server);
         Files.createFile(done);
+    }
+
+    /** Until 1.17.1 the server's jar has its libraries' files among its own, which lie in no folder or the game's. */
+    private static void together(ZipFile server, Path target) throws IOException {
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(target))) {
+            out.putNextEntry(new ZipEntry("META-INF/MANIFEST.MF"));
+            out.write("Manifest-Version: 1.0\nMulti-Release: true\n".getBytes(StandardCharsets.UTF_8));
+            for (ZipEntry e : server.stream().filter(z -> !z.isDirectory() && z.getName().indexOf('/') > 0
+                    && !z.getName().matches("(net/minecraft|assets|data|META-INF/[^/]*$).*")).toList()) {
+                out.putNextEntry(new ZipEntry(e.getName()));
+                try (InputStream in = server.getInputStream(e)) {
+                    in.transferTo(out);
+                }
+            }
+        }
     }
 }

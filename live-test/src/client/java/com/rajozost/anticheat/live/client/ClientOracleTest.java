@@ -122,7 +122,7 @@ class ClientOracleTest {
         private final double least;
 
         Played(ClientRelease release) {
-            least = release.id().startsWith("1.20.") || release.id().equals("1.21.1") ? JUDGED_WITHOUT_ENDS : JUDGED;
+            least = release.compareTo(ClientRelease.V1_21_1) <= 0 ? JUDGED_WITHOUT_ENDS : JUDGED;
         }
 
         /** {@link ClientOracle#RESULT}: the engine's moves against the client's. */
@@ -133,8 +133,8 @@ class ClientOracleTest {
             scenes++;
             ticks += played;
             uncertain += unjudged;
-            double most = r[1].equals("placed") ? UNCERTAIN_PLACED : UNCERTAIN;
-            if (Integer.parseInt(r[5]) > 0 || unjudged > most * played) {
+            double open = r[1].equals("placed") ? UNCERTAIN_PLACED : UNCERTAIN;
+            if (Integer.parseInt(r[5]) > 0 || unjudged > open * played) {
                 wrong(lines, at);
             }
         }

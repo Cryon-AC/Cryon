@@ -288,7 +288,7 @@ view at rest, resting now and then, or following a target that strafes:
 | Legit 1.12.2, 10-110 ms a tick | 49 / 0 of 432 | 6 / 0 |
 | Legit 1.8.9, quick or 10-30 ms a tick, 0.2-2 % loss, 8-150 fps | 3 / 0 of 1,440 | 3 / 0 |
 | Backtrack of three kinds, 80-250 ms, 20-144 fps, half of it lets keep-alives through | 240 / 132 of 432 | 274 / 135 |
-| Backtrack once every 1.5-6 s | 52 / 0 of 480 | 54 / 0 |
+| Backtrack once every 1.5-6 s | 52 / 0 of 480 | 53 / 0 |
 
 Requires more testing on real slow computers.
 

@@ -29,6 +29,7 @@ final class WordStarts {
     /** Before a tick that is played. */
     void begin(ClientTick t) {
         int n = client.altStartCount;
+        boolean told = false;
         if (t.word != 0L) {
             boolean exact = client.exact();
             boolean waits = SelfWord.waits(t.word);
@@ -38,6 +39,7 @@ final class WordStarts {
                 ladder |= p.onLadder;
                 p.body = SelfWord.settled(t.word, p.body, startedGlide, p.onLadder || endedGlide);
             }
+            told = SelfWord.tellsGlide(t.word, startedGlide, ladder || endedGlide);
             startedGlide &= waits;
             endedGlide = waits && (endedGlide || ladder);
             n = join();
@@ -53,12 +55,15 @@ final class WordStarts {
             startedGlide = false;
             endedGlide = false;
         }
-        glides(t);
+        glides(told);
         startedGlide |= t.startsGlide;
     }
 
-    /** Whether it glides: which of its starts do, and what a tick followed by nearness alone left open. */
-    private void glides(ClientTick t) {
+    /**
+     * Whether it glides: which of its starts do, and what a tick followed by nearness alone left open. {@code told}: the
+     * server did.
+     */
+    private void glides(boolean told) {
         if (client.glideUnsure && client.exact()) {
             // Where its motion is known again, the next move tells.
             client.glideUnsure = false;
@@ -78,7 +83,7 @@ final class WordStarts {
         for (int i = 0; i < client.altStartCount; i++) {
             client.eitherGlide |= ((client.altStart(i).body ^ client.state.body) & Body.GLIDES) != 0;
         }
-        client.glideUnsure &= client.eitherGlide || !SelfWord.tellsGlide(t.word);
+        client.glideUnsure &= client.eitherGlide || !told;
     }
 
     /** Leaves out the starts the word made alike; how many others are left. */
@@ -121,15 +126,16 @@ final class WordStarts {
     /**
      * After a tick from a start not known: nothing of its motion yet, if the word may have given the client another box
      * than the closest start's, in water where that one is out of it; or if it kept a motion through a teleport that
-     * nobody knows, of which a cobweb may have hidden most.
+     * nobody knows, of which a cobweb may have hidden most. {@code landed}: it ended where one of the starts does; if
+     * not, somebody pushed it, and the closest may be the wrong one.
      */
-    static void learned(BlockStates w, ClientState client, TickStart from, ClientTick t) {
+    static void learned(BlockStates w, ClientState client, TickStart from, ClientTick t, boolean landed) {
         if (w.table() != null && from.fuzzy && client.settle < Margins.SETTLED
                 && (t.word != 0L && from.others > 0 || client.resetUnsure && t.resetKeeps != 0)) {
             client.motionSlack = Margins.MAX_SLACK;
         }
         // Nor if it may have glided: that keeps the whole move, of which any other tick loses some.
-        client.glideUnsure |= from.fuzzy && client.eitherGlide;
+        client.glideUnsure |= client.eitherGlide && (from.fuzzy || !landed);
         if (client.glideUnsure) {
             client.settle = 0;
             client.motionSlack = Margins.MAX_SLACK;
@@ -139,7 +145,7 @@ final class WordStarts {
     /** Before a tick that is not: what goes on through it. */
     void skipped(ClientTick t) {
         client.state.body = SelfWord.skipped(t.word, client.state.body) | (t.startsGlide ? Body.GLIDES : 0);
-        client.glideUnsure &= !SelfWord.tellsGlide(t.word);
+        client.glideUnsure &= !SelfWord.tellsGlide(t.word, startedGlide, endedGlide);
         startedGlide = t.startsGlide || startedGlide && SelfWord.waits(t.word);
     }
 }

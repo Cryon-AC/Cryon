@@ -30,6 +30,7 @@ final class ServerBlockReader {
     private static final String GRATE = "copper_grate";
     private static final String CHORUS = "block.minecraft.chorus_flower";
     private static final String PETALS = "block.minecraft.pink_petals";
+    private static final String TORCHFLOWER = "block.minecraft.torchflower_crop";
     private static final String[] DIRECTIONS = {"down", "up", "north", "south", "west", "east"};
 
     private final Object nowhere = constant("net.minecraft.world.level.EmptyBlockGetter", "INSTANCE");
@@ -143,11 +144,11 @@ final class ServerBlockReader {
 
     /**
      * The release that changed the block for who stands in, on or before it, 0 for all the others: every release's blocks
-     * from 1.20.1 to 26.4.1 were compared with the next one's (docs/PHYSICS-ORACLE.md).
+     * from 1.17.1 to 26.4.1 were compared with the next one's (docs/PHYSICS-ORACLE.md).
      */
     private static int release(String block) {
-        return block.equals(PETALS) || block.equals(CHORUS) ? Protocols.V1_20_2 : block.equals(DRAGON_HEAD) ? Protocols.V26_3
-                : block.equals(HONEY) || block.endsWith(GRATE) ? Protocols.V26_4 : 0;
+        return block.equals(TORCHFLOWER) ? Protocols.V1_20 : block.equals(PETALS) || block.equals(CHORUS)
+                ? Protocols.V1_20_2 : block.equals(DRAGON_HEAD) ? Protocols.V26_3 : block.equals(HONEY) || block.endsWith(GRATE) ? Protocols.V26_4 : 0;
     }
 
     /** The state id of a water source, what a waterlogged block leaves. */
@@ -278,6 +279,8 @@ final class ServerBlockReader {
             fluid ^= BlockTable.FALLING; // until 26.4 the water in it counts as falling
         } else if (changed.equals(PETALS)) {
             outline = new double[] {0.0D, 0.0D, 0.0D, 1.0D, 0.1875D, 1.0D}; // up to 1.20.1 as wide with one as with four
+        } else if (changed.equals(TORCHFLOWER)) {
+            outline[4] = 0.625D; // in 1.19.4 as high when it is new
         } else if (changed.equals(CHORUS)) {
             traits |= BlockTable.STURDY * 0xF; // up to 1.20.1 a flow stops at it
         }

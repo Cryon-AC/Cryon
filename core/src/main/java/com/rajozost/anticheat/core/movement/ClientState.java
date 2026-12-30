@@ -32,7 +32,7 @@ final class ClientState {
     boolean groundUnsure;
     /** Some of the starts of this tick glide and others do not. */
     boolean eitherGlide;
-    /** Such a tick was followed from a start that was not exact, so whether the client glides since is not known. */
+    /** Such a tick was followed by nearness alone, so whether the client glides since is not known. */
     boolean glideUnsure;
     /**
      * What else the last tick may have left where the client stands against a wall, from a start only known to within
@@ -234,6 +234,9 @@ final class ClientState {
 
     /** The client may glide or spin, which the rules for a walk do not cover. */
     boolean flies() {
+        if (glideUnsure) {
+            return true;
+        }
         for (int i = 0; i <= altStartCount; i++) {
             if ((start(i).body & Body.GLIDES) != 0 || start(i).spin > 0) {
                 return true;

@@ -3,6 +3,7 @@ package com.rajozost.anticheat.live.client;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
 
+import com.rajozost.anticheat.core.version.Protocols;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -81,6 +82,9 @@ final class SharedBlocks implements BlockStates {
         if (name.equals("chain")) {
             return find("iron_chain"); // 1.21.9
         }
+        if (protocol < Protocols.V1_20) {
+            return find("air"); // one of the scenes' blocks came later
+        }
         throw new IllegalArgumentException("no block " + name);
     }
 
@@ -89,7 +93,8 @@ final class SharedBlocks implements BlockStates {
         Object block = find(open < 0 ? text : text.substring(0, open));
         Object state = reach.call(block, "defaultBlockState");
         Object properties = reach.call(block, "getStateDefinition");
-        for (String pair : open < 0 ? new String[0] : text.substring(open + 1, text.length() - 1).split(",")) {
+        boolean later = open >= 0 && reach.call(state, "isAir").equals(true);
+        for (String pair : open < 0 || later ? new String[0] : text.substring(open + 1, text.length() - 1).split(",")) {
             int equals = pair.indexOf('=');
             Object property = reach.call(properties, "getProperty", pair.substring(0, equals));
             Optional<?> value = (Optional<?>) reach.call(property, "getValue", pair.substring(equals + 1));

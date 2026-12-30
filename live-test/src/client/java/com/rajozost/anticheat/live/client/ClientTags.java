@@ -2,6 +2,8 @@ package com.rajozost.anticheat.live.client;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -37,6 +39,10 @@ final class ClientTags {
         Object key = reach.call(entries, "key");
         Class<?> id = reach.anyType("resources.Identifier", "resources.ResourceLocation");
         Class<?> tagKey = reach.type("tags.TagKey");
+        if (reach.method(tagKey, "create", 2) == null) {
+            fill(entries, id, kind, tags);
+            return;
+        }
         Map<String, List<Object>> of = new HashMap<>();
         for (String tag : tags.keySet()) {
             Object it = reach.callStatic(tagKey, "create", key, id(id, tag));
@@ -47,9 +53,32 @@ final class ClientTags {
             }
         }
         for (Object value : (Iterable<?>) entries) {
-            Object holder = reach.call(entries, "wrapAsHolder", value);
+            Object holder = reach.method(entries.getClass(), "wrapAsHolder", 1) != null
+                    ? reach.call(entries, "wrapAsHolder", value) // 1.19.3+
+                    : reach.call(reach.call(entries, "asHolderIdMap"), "byId", reach.call(entries, "getId", value));
             String name = reach.call(entries, "getKey", value).toString();
             reach.call(holder, "bindTags", of.getOrDefault(name, Collections.emptyList()));
+        }
+    }
+
+    /** Up to 1.18.1 the tags are lists of their own ({@code StaticTagHelper}), which the server's packet fills. */
+    private void fill(Object entries, Class<?> id, String kind, Map<String, Set<String>> tags)
+            throws ReflectiveOperationException {
+        String holder = "tags." + (kind.equals("entity_type") ? "EntityType"
+                : Character.toUpperCase(kind.charAt(0)) + kind.substring(1)) + "Tags";
+        for (Field f : reach.type(holder).getDeclaredFields()) {
+            f.setAccessible(true);
+            Object tag = Modifier.isStatic(f.getModifiers()) ? f.get(null) : null;
+            if (tag == null || reach.method(tag.getClass(), "getName", 0) == null) {
+                continue;
+            }
+            Set<String> names = new HashSet<>();
+            expand(tags, reach.call(reach.call(tag, "getName"), "getPath").toString(), names);
+            Set<Object> members = new HashSet<>();
+            for (String name : names) {
+                members.add(reach.call(entries, "get", id(id, name.substring(name.indexOf(':') + 1))));
+            }
+            Reach.set(tag, "tag", reach.callStatic(reach.type("tags.TagKey"), "fromSet", members));
         }
     }
 

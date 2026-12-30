@@ -171,6 +171,9 @@ final class Reach {
     /** A record with these components ({@code name, value, ...}), the others 0, 1.0, false, empty or null. */
     static Object record(Class<?> type, Object... components) throws ReflectiveOperationException {
         RecordComponent[] all = type.getRecordComponents();
+        if (all == null) {
+            return plain(type, components);
+        }
         Class<?>[] types = new Class<?>[all.length];
         Object[] values = new Object[all.length];
         for (int i = 0; i < all.length; i++) {
@@ -185,6 +188,19 @@ final class Reach {
         Constructor<?> constructor = type.getDeclaredConstructor(types);
         constructor.setAccessible(true);
         return constructor.newInstance(values);
+    }
+
+    /** The same of a class that became a record in a later release: those of these fields it has. */
+    private static Object plain(Class<?> type, Object... components) throws ReflectiveOperationException {
+        Object made = UNSAFE.allocateInstance(type);
+        for (int k = 0; k < components.length; k += 2) {
+            Field f = field(type, (String) components[k]);
+            if (f != null) {
+                f.setAccessible(true);
+                f.set(made, components[k + 1]);
+            }
+        }
+        return made;
     }
 
     /** The fields and what is in them, for a failure's message. */
