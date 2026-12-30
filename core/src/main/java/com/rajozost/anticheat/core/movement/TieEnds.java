@@ -14,13 +14,24 @@ final class TieEnds {
     double spread;
     /** Sneaking held one of them at an edge; after the search only with {@link ClientTick#sneakEither}. */
     boolean edged;
+    /** The {@link PlayerPhysics#body} bits that any, and that all of the ticks have that end within the slack. */
+    int any;
+    int all;
     /** Any of them may have sneaked or not ({@link ClientTick#sneakEither}): its pose is one of two in the next tick. */
     private boolean eitherPose;
 
     void begin(ClientTick t) {
         most = t.depthStrider < 0 ? ClientState.MAX_LEVEL_STARTS : ClientState.MAX_TIE_STARTS;
         eitherPose = t.sneakEither;
+        any = 0;
+        all = -1;
         clear();
+    }
+
+    /** A tick that ends as {@code p}; {@code within} the slack or not. */
+    void near(PlayerPhysics p, boolean within) {
+        any |= within ? p.body : 0;
+        all &= within ? p.body : -1;
     }
 
     void clear() {

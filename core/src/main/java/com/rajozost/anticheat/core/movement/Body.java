@@ -25,7 +25,10 @@ public final class Body {
     public static final int TOUCHED_LAVA = 16;
     /** {@link PlayerPhysics#body}: the pose depended on a block not known. */
     public static final int UNSURE = 32;
-    /** {@link PlayerPhysics#body}: a swim may have begun in a tick that was not played ({@link PoseFit#skipped}). */
+    /**
+     * {@link PlayerPhysics#body}: a swim may have begun in a tick that was not played ({@link PoseFit#skipped}) or with
+     * a shift key not known ({@link MovementPredictor}); with {@link #SWIMS}: or not. Until a tick shows which.
+     */
     public static final int SWIM_UNSEEN = 64;
     /**
      * {@link PlayerPhysics#body}: 1.9-1.13, an ulp of the client's box against a wall decided whether it took the new
@@ -53,19 +56,34 @@ public final class Body {
         if ((body & POSE_EITHER) != 0) {
             return body ^ CROUCHING;
         }
+        if ((body & (SWIMS | SWIM_UNSEEN)) == (SWIMS | SWIM_UNSEEN)) {
+            return dry(body & ~(POSE | SWIMS));
+        }
         if ((body & SWIMS) != 0) {
             // The server's own flags (sent back to the player after a sprint or a sneak, without the swimming bit) stop
             // a swim, which only shows where the eyes are over the water.
             return body & ~SWIMS;
         }
-        return (body & SWIM_UNSEEN) != 0 ? body & ~(POSE | SWIM_UNSEEN) | SWIMMING | SWIMS | EYES_WET : body;
+        return (body & SWIM_UNSEEN) != 0 ? body & ~POSE | SWIMMING | SWIMS | EYES_WET : body;
     }
 
-    /** Whether two ticks leave the same body: with {@link #POSE_EITHER} both poses stay open whichever explained it. */
+    /**
+     * {@code body} without a swim, if whether it swims is open: nor does one begin, for which its eyes would have to be
+     * in the water. The {@link #other} does.
+     */
+    public static int dry(int body) {
+        return (body & (SWIMS | SWIM_UNSEEN)) == SWIM_UNSEEN ? body & ~EYES_WET : body;
+    }
+
+    /**
+     * Whether two ticks leave the same body: with {@link #POSE_EITHER} both poses stay open whichever explained it, with
+     * {@link #SWIM_UNSEEN} both the swim and none.
+     */
     static boolean same(int a, int b) {
         a &= ~WAS_IN_SNOW;
         b &= ~WAS_IN_SNOW;
-        return a == b || (a & b & POSE_EITHER) != 0 && ((a ^ b) & ~POSE) == 0;
+        return a == b || (a & b & POSE_EITHER) != 0 && ((a ^ b) & ~POSE) == 0
+                || (a & b & SWIM_UNSEEN) != 0 && ((a ^ b) & ~(POSE | SWIMS | EYES_WET)) == 0;
     }
 
     /** Whether the pose of {@link PlayerPhysics#body} is not standing (crouching, swimming or crawling). */

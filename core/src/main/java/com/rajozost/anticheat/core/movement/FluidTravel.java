@@ -54,7 +54,7 @@ final class FluidTravel {
         boolean under = p.protocol >= Protocols.V1_16 && p.protocol < Protocols.V26_4 ? (b & Body.EYES_WET) != 0 : eyes;
         boolean sprinted = p.airSprinting && !p.struck;
         boolean swims = sprinted && !flewBefore && ((b & Body.SWIMS) != 0 ? s.inWater
-                : under && (p.protocol < Protocols.V1_17_1 || waterAtFeet(w)));
+                : under && maySwim(w));
         b = b & ~(Body.SWIMS | Body.EYES_WET) | (swims ? Body.SWIMS : 0) | (eyes ? Body.EYES_WET : 0);
         if (!sprinted || !s.inWater) {
             b &= ~Body.SWIM_UNSEEN;
@@ -140,6 +140,11 @@ final class FluidTravel {
     /** The eyes of the pose under the water's surface ({@code Entity.isEyeInFluid}, 1.14 {@code isUnderLiquid}). */
     private boolean eyesInWater(BlockStates w, ModernFluid f) {
         return f.covers(w, p.protocol, p.x, p.y + eyeHeight(p.body & Body.POSE), p.z);
+    }
+
+    /** Whether a client that sprints with its eyes in the water swims from here. */
+    boolean maySwim(BlockStates w) {
+        return p.protocol < Protocols.V1_17_1 || waterAtFeet(w);
     }
 
     static double eyeHeight(int pose) {
