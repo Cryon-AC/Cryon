@@ -253,8 +253,8 @@ final class Setbacks {
      */
     @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     private void resyncBlocks(Session session, Player player, double x, double y, double z, long now) {
-        if (!setbackRules.get().resyncBlocks) {
-            return;
+        if (!setbackRules.get().resyncBlocks || !session.engine().fullPlatform()) {
+            return; // on a modern server BlockService asks for every block the client may have wrong
         }
         BlockSync sync = session.blockSync();
         World world = player.getWorld();

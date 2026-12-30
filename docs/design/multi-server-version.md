@@ -31,7 +31,7 @@ then older modern servers), the way Grim runs on 1.8-26.x, without giving up any
 
 - One `ServerEngine` per server, chosen once at startup (`engine/ServerEngines`): `LegacyEngine` for 1.8.8, `ModernEngine`
   (source set `modern`, Java 17, its own `ModernIn/OutboundBridge`) with `-Dcryon.modernServer=true`. Checks:
-  `CheckRegistry.attachModern`, flag only. Staff's side is the same class on both, `StaffTools`; the menu's items are named
+  `CheckRegistry.attachModern`; what a flag stops is the same as on 1.8.8 (`docs/CLIENT-1.9.md`). Staff's side is the same class on both, `StaffTools`; the menu's items are named
   per release in `menu/Icon`.
 - `/tick rate`: `TickRate`. Own reach, size and pose: `ModernSelf`; others': `serverEntityPose/Attribute` →
   `TrackedPlayer`, positions in 1/4096 and doubles. Server rotations without a teleport: `ServerTurns`.
@@ -170,7 +170,7 @@ inlines the calls.
 - Packet bridges are separate classes (`ModernInboundBridge`, `ModernOutboundBridge`), not branches in the 1.8.8
   ones, which read several packets straight from their 1.8 bytes.
 - Until it runs the whole plugin, the modern engine starts only with `-Dcryon.modernServer=true`, with the checks of
-  `CheckRegistry.attachModern` (`CheckRegistry.MODERN_CHECKS`; only flags) and what staff use (`StaffTools`: `/cryon`, the
+  `CheckRegistry.attachModern` (`CheckRegistry.MODERN_CHECKS`), the setbacks and refused hits of their flags, and what staff use (`StaffTools`: `/cryon`, the
   menu, replays, telemetry; not `/cryon play` and `lasthit`); without
   the flag the plugin refuses a modern server, as before, and never loads PacketEvents there (its handler on the
   server's channel would outlive the disabled plugin, and nobody could join).
@@ -368,6 +368,7 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-30): fireballs: AntiFireballA and B, with the motion and the power the server sends (`serverSpawnFireball`, `serverFireballMotion`; `docs/checks/antifireball.md`, "On a modern server") | Paper: a hand 0 flags, two modules caught (`LiveModernFireballTest`) |
 | | Built (2026-12-30): what the client says of itself, most of it in the configuration phase: ClientA, C, D, G and I (`ClientMessages`; `docs/checks/client.md`, "On a modern server") | Paper: two honest clients 0 flags, four others reported (`LiveModernClientTest`) |
 | | Built (2026-12-30): `/cryon` and the menu, replays, recordings, margins, telemetry and reports (`StaffTools`) | Paper 1.20.6, 1.21.11 and 26.4.1: an operator opens all 22 checks in the menu and switches one, and every console command answers (`LiveModernStaffTest`) |
+| | Built (2026-12-30): what a flag does on 1.8.8 (`Setbacks`, `HitMitigation`, the fall a NoFall owes; `docs/CLIENT-1.9.md`, "What a flag does") | The bots that move as no client does are set back and those that move as one never are; hits from too far away do not reach the server, and every hit of the others does; a denied fall hurts (`LiveModernMoveTest`, `LiveModernServerTest`) |
 | 6 | Older and newer clients on modern servers (ViaBackwards, ViaRewind, 1.8.9 included), with Via's mapping chain | 1.8.9 bots through ViaRewind: 0 flags legit |
 | | Built (2026-12-29): the blocks a 1.20+ client of another release is shown (§3.5), and PhaseA-D and Wall on them | 1.21.11 bots on Paper 1.21.1 and 26.3 with ViaVersion: no wrong block, 0 flags on legit ones, both phasers and hits through blocks caught |
 | | Built (2026-12-29): PredictionA and the rules that share its engine for a 1.20+ client of another release, by what ViaVersion and ViaBackwards make of the packets that move a player (`Translation`; `docs/checks/prediction.md`, "Clients of another release") | 1.21.11 bots on Paper 1.20.6, 1.21.1, 1.21.4, 1.21.8, 26.2 and 26.3, and 1.20.4, 1.20.6, 1.21.1 and 1.21.3 bots on newer ones: 0 flags on legit ones, every movement cheat caught (`LiveModernMoveTest`) |

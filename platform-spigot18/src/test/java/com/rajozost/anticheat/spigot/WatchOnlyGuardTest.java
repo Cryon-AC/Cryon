@@ -77,8 +77,8 @@ class WatchOnlyGuardTest {
         known("ForgeProbe.send", 2, "CheckRegistry.clientRules");
         known("HitHold.release", 1, "HitHoldBridge.handle");
         known("HitHoldBridge.handle", 1, "HitHoldBridge.handle");
+        known("HitMitigation.attack", 1, "HitMitigation.attack");
         known("InboundBridge.drop", 1, "InboundBridge.drop");
-        known("InboundBridge.attack", 1, "InboundBridge.attack");
         // The timer's extra tick, the answers to three of our own pings, and a dig at AutoMineA's bait.
         known("InboundBridge.handleReceive", 5, "InboundBridge.handleReceive", "MineBaitService.tick",
                 "MineBaitService.force");
@@ -94,8 +94,7 @@ class WatchOnlyGuardTest {
         known("LegacyEngine.send", 1, OWN_PING);
         known("ModernInboundBridge.handleReceive", 1, OWN_PING);
         known("ModernInboundBridge.keepAlive", 1, OWN_PING);
-        // The look of one of our setbacks, and the sword's wear.
-        known("OutboundBridge.handleSend", 2, "Setbacks.guard", "CheckRegistry.attach");
+        known("OutboundBridge.handleSend", 1, "CheckRegistry.attach"); // the sword's wear
         known("OwnPackets.send", 1, OWN_PING);
         known("OwnPackets.sendTransaction", 1, OWN_PING);
         known("OwnPackets.writeTransactionBeforeSend", 1, OWN_PING);
@@ -111,6 +110,7 @@ class WatchOnlyGuardTest {
         known("PlaybackService.moveTo", 3, PLAYBACK);
         known("PlaybackStage.look", 1, PLAYBACK);
         known("PlaybackStage.takes", 1, PLAYBACK);
+        known("SetbackTeleport.keepLook", 1, "Setbacks.guard");
         known("SetbackTeleport.send", 1, "Setbacks.guard");
         known("Setbacks.askedSetback", 1, "Setbacks.guard");
         known("Setbacks.blinkSetback", 1, "Setbacks.guard");

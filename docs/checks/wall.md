@@ -535,7 +535,7 @@ random neighbours): 415,975 cases each, 0 deviations. 1.13.2 is read from the de
 
 # On a modern server (from 2026-12-28, #307)
 
-WallA, WallC and WallD judge 1.20+ clients on a 1.20.5+ server too, only flags, with the same proofs. Requires more
+WallA, WallC and WallD judge 1.20+ clients on a 1.20.5+ server too, with the same proofs. Requires more
 testing. What differs:
 
 - **Blocks.** What the client itself saw when it picked (`ClientBlocks`, `docs/design/multi-server-version.md`): its own

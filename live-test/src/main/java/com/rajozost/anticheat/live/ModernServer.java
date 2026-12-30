@@ -26,6 +26,9 @@ public enum ModernServer {
     V26_3("26.3", 278, "4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80"),
     V26_4_1("26.4.1", 93, "ba670a4a7c901911a4c54a5ac234c20428db3ea5c50bacb11ca2c5d614f12d5f");
 
+    /** The {@code config.yml} for bots that do not move as a client does: a setback would come with every other move. */
+    public static final String NO_SETBACKS = "mitigation:\n  setback: false\n";
+
     private static final String URL = "https://fill-data.papermc.io/v1/objects/";
     private static final boolean VELOCITY = Boolean.getBoolean("live.velocity");
     private static final Pattern WRITTEN = Pattern.compile("LIVESTATES written");

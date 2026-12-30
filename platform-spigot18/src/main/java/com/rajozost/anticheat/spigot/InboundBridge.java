@@ -330,7 +330,7 @@ final class InboundBridge implements PacketListener {
                 return;
             }
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-                attack(session, interact.getEntityId(), event, now);
+                checks.hits().attack(session, interact.getEntityId(), event, now);
             } else if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
                 // The hit point relative to the entity, as the floats on the wire (KillAuraJ).
                 Vector3f at = interact.getTarget().orElse(null);
@@ -565,23 +565,6 @@ final class InboundBridge implements PacketListener {
         }
     }
 
-    private void attack(Session session, int target, PacketReceiveEvent event, long now) {
-        long overflow = session.context().droppedAttacks();
-        session.sink().clientAttack(now, target);
-        // Beyond the attacks one client tick is judged for (16): no check sees it, so the server never applies it.
-        // Costs a vanilla client nothing: clicks it buffered over a freeze all go in one tick, at the same target,
-        // inside its hurt resistance. (Never counted for a client that skips idle ticks, whose span is not one
-        // tick: PlayerContext.droppedAttacks.)
-        boolean unjudged = session.context().droppedAttacks() != overflow && checks.punisher().stops(session);
-        if (!unjudged && !checks.hits().shouldCancelAttack(session, now)) {
-            // Held by HitHoldBridge until the tick's flying packet brings the verdict.
-            session.markAttackToHold(session.context().attackSerial());
-        } else if (checks.watch().allows(WatchOnly.Act.HIT, session)) {
-            // Still judged and reported by the checks; only the server never applies it.
-            event.setCancelled(true);
-            session.penalties.countCancelledAttack();
-        }
-    }
 
     /** {@link ServerEngine#digTarget}, sure of the block by what the client was sent ({@link DugCells}). */
     private int digTarget(Session session, ConnectionEvents sink, long now, org.bukkit.entity.Player player, Vector3i at,

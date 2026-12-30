@@ -55,6 +55,11 @@ owes its damage at the landing the prediction proves:
   itself on the next on-ground packet, so every vanilla rule applies: Feather Falling, Protection, the `FALL` damage
   event other plugins see, creative/invulnerable.
 
+On a modern server (from 2026-12-30) the same: from 1.21.5 on the landing's own move counts and the damage is rounded
+down (`LivingEntity.calculateFallDamage`), so the debt is counted that way there (`Protocols.landingCounts`), and the
+server takes what its block, the player's boots and its `safe_fall_distance` give off it. `LiveModernMoveTest`: a client
+that denies three falls of 10 blocks loses the 7 half hearts of each.
+
 Measured (`NoFallDebtTest`, 20-block pillar): legit walk-off 0 failures, 0 owed. NoFall on every falling tick: owed 16
 (`ceil(18.77 - 3)`; 1.8.9 counts 18.77 of the 20 blocks). One claim per fall: the claim's part was dealt by the server,
 the debt is the rest. Slime floor: 0 owed.

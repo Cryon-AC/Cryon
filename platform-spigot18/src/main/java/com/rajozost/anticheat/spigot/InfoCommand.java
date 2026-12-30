@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.Check;
+import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.punish.BanRules;
@@ -83,8 +84,9 @@ final class InfoCommand {
                 + ", game mode " + ctx.gameMode().latest()
                 + ", impossible hits cancelled " + session.penalties.cancelledAttacks());
         HitHold hold = session.hitHold();
+        boolean held = session.check(HitValidator.class) != null;
         sender.sendMessage(ChatColor.WHITE + " hit validation "
-                + (checks.settings().validateHits() ? "on" : "off")
+                + (!held ? "not for this client" : checks.settings().validateHits() ? "on" : "off")
                 + ": hits passed " + hold.passed + ", refused reach " + hold.refusedReach + ", hitbox "
                 + hold.refusedHitbox + ", backtrack " + hold.refusedBacktrack + ", wall " + hold.refusedWall + ", aimed through a wall " + hold.refusedAim
                 + ", no tick end " + hold.refusedOverflow + ", of backtrack over a second late " + hold.refusedStalled);

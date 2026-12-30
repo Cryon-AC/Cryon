@@ -60,9 +60,7 @@ final class ClientTicks implements ViaInputTap.Reader {
         session.packets.markFlying(nanos);
         if (context.ends().moves() == 0 && !context.ticksMissing(nanos)) {
             session.sink().clientFlying(nanos, false, 0, 0, 0, false, 0F, 0F, context.self().onGround());
-            if (session.engine().protocol() == Protocols.V1_8) {
-                session.setback.noteTeleportAnswers(); // as InboundBridge after every other flying packet
-            }
+            session.setback.noteTeleportAnswers(); // as the bridges after every other flying packet
         }
         session.sink().clientTickDone(nanos);
     }

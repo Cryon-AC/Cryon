@@ -95,12 +95,11 @@ public final class Punisher {
 
     /**
      * Any thread: whether cheating costs this client anything (a setback, cancelled hits, dropped packets) besides the
-     * flag. Not on a modern server, not before a proxy has named the version ({@link ClientVersions}), and not for a 1.9+
-     * client with {@code mitigation.newer-clients} off.
+     * flag. Not before a proxy has named the version ({@link ClientVersions}), and not for a 1.9+ client with
+     * {@code mitigation.newer-clients} off.
      */
     boolean stops(Session session) {
-        return session.engine().fullPlatform() && !session.versionPending()
-                && stops(session.protocol(), settings.stopNewer());
+        return !session.versionPending() && stops(session.protocol(), settings.stopNewer());
     }
 
     static boolean stops(int protocol, boolean stopNewer) {

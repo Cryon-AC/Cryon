@@ -101,6 +101,7 @@ final class ModernOutboundBridge implements PacketListener {
                 break;
             case PLAYER_POSITION_AND_LOOK: {
                 WrapperPlayServerPlayerPositionAndLook to = new WrapperPlayServerPlayerPositionAndLook(event);
+                SetbackTeleport.keepLook(event, session, to);
                 Vector3d motion = to.getDeltaMovement();
                 sink.serverTeleport(now, to.getTeleportId(), to.getX(), to.getY(), to.getZ(), motion.getX(),
                         motion.getY(), motion.getZ(), to.getYaw(), to.getPitch(), to.getRelativeFlags().getFullMask());

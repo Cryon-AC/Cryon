@@ -109,6 +109,11 @@ final class CheckRegistry {
         });
         if (!session.engine().fullPlatform()) {
             attachModern(session, cfg, sink, settings::clientRules, service.watch(), obstacles.view(session));
+            session.context().addTickListener(session.setback::trackTick); // where a Blink began
+            PredictionChecks prediction = session.check(PredictionChecks.class);
+            if (prediction != null) {
+                prediction.setFallDebt(fallDebt(session));
+            }
             return;
         }
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
@@ -202,7 +207,7 @@ final class CheckRegistry {
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
-     * far. They only flag ({@link Punisher#stops}).
+     * far.
      */
     static void attachModern(Session session, Supplier<CheckConfig> cfg, ViolationSink sink, Supplier<ClientRules> clients,
                              WatchOnly watch, Occluders occluders) {

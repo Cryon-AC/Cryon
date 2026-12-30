@@ -503,7 +503,7 @@ whether they need more evidence.
 
 ## Modern servers (from 2026-12-22)
 
-On a modern server (only flags; every client, no position needed) clicks are counted from the packets of 1.21.11:
+On a modern server (every client, no position needed) clicks are counted from the packets of 1.21.11:
 
 - An attack counts as the click, its swing directly after it does not count again. A swing that belongs to a right click
   (`USE_ITEM_ON`, `USE_ITEM`, 1.15+ `INTERACT`), to a drop or to a dig is no click.

@@ -257,7 +257,7 @@ Spread over more ticks, one move in each, it is PredictionA's and GroundSpoofB's
 
 ## Modern servers (from 2026-12-22)
 
-A, B and C also judge clients on a modern server (only flags): the client's own packets arrive untranslated, so B needs no
+A, B and C also judge clients on a modern server: the client's own packets arrive untranslated, so B needs no
 exception for a dropped swing there. D and E are 1.8's. 2,000 fuzzed connections and the live test on Paper 1.21.11: 0
 flags.
 

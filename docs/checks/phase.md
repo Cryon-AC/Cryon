@@ -217,7 +217,7 @@ None known. Possible in theory:
 
 ## Modern servers (1.20.5+, experimental)
 
-From 2026-12-22 PhaseA-D also judge native clients on a modern server, only flags, with the server's own collision boxes
+From 2026-12-22 PhaseA-D also judge native clients on a modern server, with the server's own collision boxes
 of every block it has (`BlockTable`), as the client sees them (`ClientBlocks`, `ClientWorld`):
 
 - The box and the step height are the client's own: the `scale` and `step_height` attributes the server sent. The ticks

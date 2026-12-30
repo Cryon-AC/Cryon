@@ -614,7 +614,7 @@ public final class ModernClient implements Connection.Listener {
             double distance = distance(box);
             if (script == null ? distance <= range + (cheat == Cheat.REACH ? CHEAT_REACH : 0.0D)
                     : script.hits(position[0], position[1] + eye(), position[2], look(), distance, range)) {
-                int first = cheat != null ? target : first(target, distance);
+                int first = cheat != Cheat.NONE ? target : first(target, distance);
                 attack(first == target || script == null || script.hitsFirst() ? first : target);
                 if (distance > 3.0D) {
                     farHits++;

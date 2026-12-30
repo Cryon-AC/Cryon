@@ -273,8 +273,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     /**
      * A server whose engine does not run the whole plugin yet ({@link ServerEngine#fullPlatform()}): the modern packet
-     * bridges, one ping per tick, the checks of {@code CheckRegistry.attachModern}, which only flag, and all of
-     * {@link StaffTools}; no anti-ESP.
+     * bridges, one ping per tick, the checks of {@code CheckRegistry.attachModern} with their setbacks and refused hits,
+     * and all of {@link StaffTools}; no anti-ESP.
      */
     private void enableModern() {
         checks.load();
@@ -294,13 +294,14 @@ public final class AntiCheatPlugin extends JavaPlugin {
         staff = new StaffTools(this, sessions, checks, mainTick);
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new ModernInboundBridge(sessions, versions, sessions.engine().protocol(),
-                        mainTick.failures(), checks::logClient), PacketListenerPriority.LOWEST);
+                        mainTick.failures(), checks.hits(), checks::logClient), PacketListenerPriority.LOWEST);
         outbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol(), mainTick.failures()),
                         PacketListenerPriority.MONITOR);
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks, new WorldCopies(sessions.engine())));
         if (sessions.engine().blocks() != null) {
-            new BlockService(this, sessions, checks.registry().obstacles()).start(mainTick);
+            new BlockService(this, sessions, checks.registry().obstacles(),
+                    new Setbacks(this, checks.settings()::setbackRules, checks.watch())).start(mainTick);
         }
         mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
@@ -329,7 +330,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                     + (prediction == null ? 0 : prediction.judged()) + " of " + s.context().self().tick() + " moves judged");
         });
         getLogger().warning("Experimental: on this server Cryon runs only " + CheckRegistry.MODERN_CHECKS
-                + ", and only flags. Use a 1.8.8 server for the whole anticheat.");
+                + ". Use a 1.8.8 server for the whole anticheat.");
     }
 
     /** {@code 1.21.11} from {@code 1.21.11-R0.1-SNAPSHOT}. */

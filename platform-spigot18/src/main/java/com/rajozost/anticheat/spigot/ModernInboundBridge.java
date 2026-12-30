@@ -50,13 +50,15 @@ final class ModernInboundBridge implements PacketListener {
 
     private final SessionRegistry sessions;
     private final FailureLog failures;
+    private final HitMitigation hits;
     private final ModernWindows windows;
     private final ClientVersions versions;
     private final ClientMessages messages;
 
     ModernInboundBridge(SessionRegistry sessions, ClientVersions versions, int serverProtocol, FailureLog failures,
-                        BiConsumer<String, String> clientLog) {
+                        HitMitigation hits, BiConsumer<String, String> clientLog) {
         this.sessions = sessions;
+        this.hits = hits;
         this.versions = versions;
         this.failures = failures;
         this.windows = new ModernWindows(serverProtocol);
@@ -147,7 +149,7 @@ final class ModernInboundBridge implements PacketListener {
             // 26.1+: an attack is a packet of its own.
             int target = new WrapperPlayClientAttack(event).getEntityId();
             if (!session.triggerBait.takes(target, true, event, now)) {
-                sink.clientAttack(now, target);
+                hits.attack(session, target, event, now);
             }
         } else if (type == PacketType.Play.Client.ANIMATION) {
             if (new WrapperPlayClientAnimation(event).getHand() == InteractionHand.MAIN_HAND) {
@@ -256,6 +258,7 @@ final class ModernInboundBridge implements PacketListener {
         }
         session.sink().clientFlying(now, hasPos, hasPos ? x : 0, hasPos ? y : 0, hasPos ? z : 0, hasLook,
                 hasLook ? yaw : 0F, hasLook ? pitch : 0F, onGround);
+        session.setback.noteTeleportAnswers();
     }
 
     /** A teleport's answer in one packet ({@link Protocols#confirmsWithPosition}): the two of before. */
@@ -271,6 +274,7 @@ final class ModernInboundBridge implements PacketListener {
         session.held.takeConfirmed();
         sink.clientFlying(now, true, confirm.getX(), confirm.getY(), confirm.getZ(), true, confirm.getYaw(),
                 confirm.getPitch(), false);
+        session.setback.noteTeleportAnswers();
     }
 
     /** Before the client's first tick is judged: who it is, as in InboundBridge (the login's own task can run later). */
@@ -280,15 +284,14 @@ final class ModernInboundBridge implements PacketListener {
         session.packets.markFlying(now);
     }
 
-    private static void interact(Session session, WrapperPlayClientInteractEntity interact, PacketReceiveEvent event,
-                                 long now) {
+    private void interact(Session session, WrapperPlayClientInteractEntity interact, PacketReceiveEvent event, long now) {
         if (session.triggerBait.takes(interact, event, now)) {
             return;
         }
         ConnectionEvents sink = session.sink();
         int target = interact.getEntityId();
         if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-            sink.clientAttack(now, target);
+            hits.attack(session, target, event, now);
         } else if (interact.getHand() == InteractionHand.OFF_HAND) {
             sink.clientOffhand(now, ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE, target, 0, 0, 0);
         } else if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {

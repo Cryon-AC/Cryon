@@ -77,6 +77,10 @@ class NoFallDebtTest {
     }
 
     static Result run(int height, int floor, Mode mode, int protocol) {
+        return run(height, floor, mode, protocol, Protocols.V1_8);
+    }
+
+    static Result run(int height, int floor, Mode mode, int protocol, int server) {
         Tower w = new Tower(height, floor, protocol);
         Result r = new Result();
         PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, r.violations::add);
@@ -87,6 +91,9 @@ class NoFallDebtTest {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
         ctx.addListeners(checks);
         ctx.addTickListener((p, nanos) -> checks.drain(w));
+        if (server != Protocols.V1_8) {
+            ctx.serverVersion(0L, server);
+        }
         ctx.serverJoinGame(0L, 1);
         if (Protocols.newerThan18(protocol)) {
             ctx.clientVersion(0L, protocol);
@@ -208,6 +215,19 @@ class NoFallDebtTest {
             assertTrue(count(spoof, CheckType.GROUNDSPOOF_A) > 5, protocol + " " + spoof.violations);
             assertEquals(1, spoof.debts.size(), "protocol " + protocol);
             assertEquals(16, spoof.debts.get(0)[0], "protocol " + protocol);
+        }
+    }
+
+    /** From 1.21.5 on the landing's own move counts: all 20 blocks, less three. */
+    @Test
+    void newerServersCountTheWholeFall() {
+        for (int[] v : new int[][] {{Protocols.V1_20_5, 16}, {Protocols.V1_21_4, 16}, {Protocols.V1_21_5, 17},
+                {Protocols.V1_21_11, 17}}) {
+            Result legit = run(20, 1, Mode.LEGIT, Protocols.V1_21_11, v[0]);
+            assertEquals(0, legit.owed, "server " + v[0]);
+            Result spoof = run(20, 1, Mode.SPOOF_ALL, Protocols.V1_21_11, v[0]);
+            assertEquals(1, spoof.debts.size(), "server " + v[0] + " " + spoof.violations);
+            assertEquals(v[1], spoof.debts.get(0)[0], "server " + v[0]);
         }
     }
 

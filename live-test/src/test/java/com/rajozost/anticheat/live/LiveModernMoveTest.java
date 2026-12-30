@@ -44,6 +44,13 @@ class LiveModernMoveTest {
     /** Of those of all of them. */
     private static final double MIN_JUDGED_TOGETHER = 0.6D;
     private static final Pattern JUDGED = Pattern.compile("Session of (\\S+) closed: .*, (\\d+) of \\d+ moves judged");
+    private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
+    private static final List<String> MOVES = Arrays.asList("SPEED", "HOVER", "HIGH_JUMP", "NO_KNOCKBACK", "CLIMB",
+            "FAKE_FALL", "KEEP_FALL");
+    /** How high the one that denies its falls is dropped from, how often, and what vanilla takes for each. */
+    private static final int DROP = 10;
+    private static final int DROPS = 3;
+    private static final int DROP_DAMAGE = DROP - 3;
     private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
     private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR");
@@ -72,7 +79,7 @@ class LiveModernMoveTest {
         }
         runners.values().forEach(r -> r.pickaxe(on.pickaxeSpeed()));
         try (TestServer server = on.in("server-modern-move")) {
-            server.start(null);
+            server.start("checks:\n  Movement:\n    rules:\n      GroundSpoofA:\n        mitigate: true\n"); // noFall
             ModernStates names = on.states(server, "modern-move-states");
             try (LagProxy near = new LagProxy(server.joinPort(), new LagProxy.Profile("near", 25, 10, 0.0D), seed);
                  LagProxy far = new LagProxy(server.joinPort(), new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
@@ -145,6 +152,8 @@ class LiveModernMoveTest {
             r.moves(false);
         }
         Thread.sleep(1500L);
+        setBacks(server, runners, problems);
+        noFall(server, runners.get("NO_FALL"), problems);
         for (ModernClient c : clients) {
             if (c.closed() != null) {
                 problems.add(c.name + " lost its connection: " + c.closed());
@@ -157,6 +166,38 @@ class LiveModernMoveTest {
             if (m.find()) {
                 judged.put(m.group(1), Integer.parseInt(m.group(2)));
             }
+        }
+    }
+
+    /** The server puts who moves as no client can back, and no one else. */
+    private static void setBacks(TestServer server, Map<String, ModernRunner> runners, List<String> problems)
+            throws Exception {
+        for (String name : runners.keySet()) {
+            int from = server.lines();
+            server.command("cryon info " + name);
+            Thread.sleep(300L);
+            Matcher m = SETBACKS.matcher(String.join("\n", server.output(from)));
+            int setbacks = m.find() ? Integer.parseInt(m.group(1)) : -1;
+            System.out.println(name + " setbacks " + (setbacks < 0 ? "unknown" : m.group()));
+            if (setbacks < 0 || MOVES.contains(name) && setbacks == 0 || name.startsWith("Legit") && setbacks > 0) {
+                problems.add(name + " was set back " + setbacks + " times");
+            }
+        }
+    }
+
+    /** Falls that a client denies hurt all the same. */
+    private static void noFall(TestServer server, ModernRunner runner, List<String> problems) throws Exception {
+        server.command("effect clear NO_FALL");
+        float before = runner.hurt();
+        for (int i = 0; i < DROPS; i++) {
+            server.command("effect give NO_FALL minecraft:instant_health 1 4 true");
+            server.command("tp NO_FALL " + (FROM[0] - 8) + " " + (FROM[1] + DROP) + " " + (FROM[2] - 8));
+            Thread.sleep(3000L);
+        }
+        float hurt = runner.hurt() - before;
+        System.out.println("NO_FALL lost " + hurt + " health in " + DROPS + " falls");
+        if (hurt < DROPS * DROP_DAMAGE - 1 || hurt > DROPS * DROP_DAMAGE + 1) {
+            problems.add("NO_FALL lost " + hurt + " health in " + DROPS + " falls of " + DROP + " blocks");
         }
     }
 
